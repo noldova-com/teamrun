@@ -5887,6 +5887,10 @@ export declare class Resources {
    * The app-server notification that names a turn as it starts, as a compaction's turn is named: `turn/started`.
    */
   public static readonly turnStartedNotification: string;
+  /**
+   * Name of the turn a started turn belongs to: `rootTurnId`; a review's own turn names the one `review/start` answered with, under which the review ends.
+   */
+  public static readonly rootTurnIdField: string;
   public static readonly turnPlanUpdatedNotification: string;
   public static readonly planField: string;
   public static readonly stepField: string;

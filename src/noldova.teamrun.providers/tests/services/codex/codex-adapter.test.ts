@@ -6526,6 +6526,23 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async stopsAReviewByItsOwnTurnAndEndsItWithTheTurnItBelongsToAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_REVIEW: "hold" });
+    const listener = new RecordingTurnListener();
+    const stop = new AbortController();
+    try {
+      const review = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/review", null), listener, stop.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 1, review);
+      stop.abort();
+      const turn = await review;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "turn-1", null]), JSON.stringify([turn.outcome, turn.nativeTurnId, turn.error]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async runsReviewOnTheChatsThreadAndFailsWithCodexsRefusal(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter();

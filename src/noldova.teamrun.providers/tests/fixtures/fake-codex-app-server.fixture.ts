@@ -32,6 +32,7 @@ export class FakeCodexAppServer {
   private lastTurnSettings: unknown = null;
   private readonly collaborations: Map<string, unknown> = new Map();
   private readonly holding: Map<string, string> = new Map();
+  private readonly reviews: Map<string, string> = new Map();
   private readonly acceptedInterrupts: { threadId: string; turnId: string }[] = [];
   private subAgentResult: string | null = null;
   private afterSubAgentEnd: (() => void) | null = null;
@@ -714,6 +715,11 @@ export class FakeCodexAppServer {
     this.respond(id, { turn: { id: turn.turnId }, reviewThreadId: turn.threadId });
     this.notify("item/started", { ...turn, item: entered });
     this.notify("item/completed", { ...turn, item: entered });
+    this.notify("turn/started", { threadId: turn.threadId, turn: { id: `${turn.turnId}-review`, rootTurnId: turn.turnId, status: "inProgress" } });
+    if (process.env["TEAMRUN_FAKE_CODEX_REVIEW"] === "hold") {
+      this.reviews.set(`${turn.turnId}-review`, turn.turnId);
+      return;
+    }
     this.notify("item/completed", { ...turn, item: { id: "review-exited", type: "exitedReviewMode", review: "No issues found." } });
     this.notify("item/completed", { ...turn, item: { id: "review-text", type: "agentMessage", text: JSON.stringify({ target, delivery: params["delivery"] ?? null }) } });
     this.notify("turn/completed", { threadId: turn.threadId, turn: { id: turn.turnId, status: "completed" } });
@@ -1114,6 +1120,9 @@ export class FakeCodexAppServer {
     this.heldMove?.();
     this.heldMove = null;
     const threadId = String(params["threadId"]);
+    const reviewed = this.reviews.get(String(params["turnId"]));
+    if (reviewed !== undefined)
+      this.notify("turn/completed", { threadId, turn: { id: reviewed, rootTurnId: reviewed, status: "interrupted" } });
     const turnId = this.holding.get(threadId);
     if (turnId !== String(params["turnId"]))
       return;

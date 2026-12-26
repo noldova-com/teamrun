@@ -2197,6 +2197,7 @@ export class Resources {
   public static readonly deltaField: string = "delta";
   public static readonly turnCompletedNotification: string = "turn/completed";
   public static readonly turnStartedNotification: string = "turn/started";
+  public static readonly rootTurnIdField: string = "rootTurnId";
   public static readonly turnPlanUpdatedNotification: string = "turn/plan/updated";
   public static readonly planField: string = "plan";
   public static readonly stepField: string = "step";

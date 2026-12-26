@@ -45,6 +45,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private readonly start: PromiseWithResolvers<string> = Promise.withResolvers<string>();
   private currentObserved: ObservedSettings;
   private currentTurnId: string | null = null;
+  private rootTurnId: string | null = null;
   private currentOutcome: TurnOutcome | null = null;
   private currentError: string | null = null;
   private currentAction: ReplyAction | null = null;
@@ -119,6 +120,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public begin(turnId: string): void {
     ArgumentException.throwIfNullOrWhitespace(turnId, Resources.turnIdParameterName);
 
+    if (turnId === this.rootTurnId)
+      return;
     this.currentTurnId = turnId;
     this.start.resolve(turnId);
   }
@@ -204,7 +207,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
         this.noteSample(params);
         break;
       case Resources.turnStartedNotification:
-        this.begin(params.readObject(Resources.turnField).readNonBlankString(Resources.idField));
+        this.handleTurnStarted(params.readObject(Resources.turnField));
         break;
       case Resources.turnCompletedNotification:
         await this.flushAsync();
@@ -361,9 +364,19 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     await this.listener.onDetailAsync(new TurnDetail(willRetry ? DetailKind.Note : DetailKind.Error, text, null, null));
   }
 
+  private handleTurnStarted(turn: JsonReader): void {
+    const id = turn.readNonBlankString(Resources.idField);
+    const root = turn.toJson()[Resources.rootTurnIdField];
+    this.begin(id);
+    this.rootTurnId = Object.isString(root) && root !== id ? root : null;
+  }
+
   private handleCompleted(turn: JsonReader): void {
-    if (!Object.isNull(this.currentTurnId) && turn.readString(Resources.idField) !== this.currentTurnId)
+    const id = turn.readString(Resources.idField);
+    if (!Object.isNull(this.currentTurnId) && id !== this.currentTurnId && id !== this.rootTurnId)
       return;
+    if (id === this.rootTurnId)
+      this.currentTurnId = id;
 
     const status = turn.readString(Resources.statusField);
     if (status === Resources.completedTurnStatus) {
