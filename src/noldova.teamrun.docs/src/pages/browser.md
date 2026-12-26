@@ -123,6 +123,10 @@ To remove pages from it:
 - **Clear browsing data…**, in the **More** menu of a tab of your own, also signs you out of the sites you opened in your own tabs.
   Your bookmarks stay.
 
+To sign out of those sites and keep your history, use **Delete what sites saved…** in Settings, on the **Browser** page.
+It deletes their cookies, sign-ins and other data, and your answers about the camera, the microphone and what you copied.
+Your bookmarks and open tabs stay too, and an open page shows you signed out once it loads again.
+
 To keep no new pages, turn off **Save history** in Settings, on the **Browser** page.
 What is already kept stays until you remove it or it's 90 days old.
 
@@ -137,6 +141,25 @@ Until that page is closed, it keeps the sign-ins and the allowed sites it was op
 A site you allow there with **Allow this site for the workspace** counts for the earlier project, whose other chats may then open it too.
 If the chat had no project, the site counts for all chats without a project, since they share one workspace.
 The chat's next page uses the new project's.
+
+### When a site asks for your camera, microphone or what you copied
+
+In a tab of your own, a page can ask to use the camera or the microphone, or to read what you copied.
+A line above the page names the site and what it asks for:
+
+- **Block** says no, now and the next time;
+- **Allow once** says yes for this time;
+- **Allow** says yes, and the site isn't asked about again.
+
+The cross at the end closes the question without an answer.
+Until you answer, the page gets nothing.
+To change an answer later, open **Site details** with the shield at the end of the address field.
+
+While a page may use the camera or the microphone, its tab shows a camera or a microphone.
+On a Mac, the system also asks you once whether TeamRun may use them.
+
+No teammate can answer the question or use any of the three, and none can act in a page that may use your camera or microphone until the page has loaded again.
+In a tab a teammate has used, you're asked again, whatever you answered before.
 
 ### Sign in to a site
 
@@ -167,7 +190,8 @@ Click it to open **Site details**:
 - the site, and whether its address is HTTPS or HTTP;
 - how many requests were blocked on this page, and the three hosts blocked most;
 - **Block ads and trackers**, the switch for this site;
-- **Stop cross-site tracking**, a switch of its own for this site.
+- **Stop cross-site tracking**, a switch of its own for this site;
+- what you answered when the site [asked for your camera, microphone or what you copied](#when-a-site-asks-for-your-camera-microphone-or-what-you-copied).
 
 Changing either switch reloads the page.
 
@@ -205,7 +229,8 @@ In Settings, on the **Browser** page, under **Ads and trackers**:
 A change to either of the last two applies to a page once it loads again.
 A page that is already open keeps what it was loaded with, and its shield asks you to reload it.
 The switch in **Site details** reloads the page for you.
-With both **Block ads and trackers** and **Stop cross-site tracking** off there is no shield, except on a page that still has to be reloaded.
+With both **Block ads and trackers** and **Stop cross-site tracking** off, a page that can ask for your camera, microphone or what you copied has a button for **Site details** in the shield's place.
+Other pages have none, except one that still has to be reloaded.
 
 ![The Browser settings under Ads and trackers: Block ads and trackers, Run scriptlets on pages, Don't block on these sites, Stop cross-site tracking and Don't stop tracking on these sites](/screenshots/browser-ads-settings.png)
 
