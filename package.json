@@ -65,9 +65,9 @@
     "@noldova/context.json": "0.0.24",
     "@noldova/context.processes": "0.0.24",
     "@noldova/context.text": "0.0.24",
-    "@noldova/desktop.cli": "0.0.87",
-    "@noldova/desktop.protocol": "0.0.87",
-    "@noldova/desktop.runtime": "0.0.87",
+    "@noldova/desktop.cli": "0.0.88",
+    "@noldova/desktop.protocol": "0.0.88",
+    "@noldova/desktop.runtime": "0.0.88",
     "@noldova/terminal.protocol": "0.0.29",
     "parse5": "8.1.1"
   },
