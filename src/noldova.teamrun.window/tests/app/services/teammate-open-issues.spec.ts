@@ -7,6 +7,7 @@
  */
 
 import type { Signal } from "@angular/core";
+import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { HostAccount, HostingNames, type HostItem, HostItemList, HostReference, HostReferenceList, HostSignIn,
@@ -265,7 +266,7 @@ describe("TeammateOpenIssues", () => {
 
   it("sends no second request once the first one meets the host's limit", async () => {
     nameMany();
-    const until = timer.time + 60_000;
+    const until = timer.time + 600_000;
     context.answerModule(togetherMethod, () => {
       throw limited(until);
     });

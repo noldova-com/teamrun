@@ -27,6 +27,7 @@ import {
   TeammateUpdateParams,
   type Teammate,
   TeammateIdParams,
+  TeammateIssueList,
   TeammatePlaceParams,
   SharedMcpProviderSetParams,
   SharedMcpServerDefinition,

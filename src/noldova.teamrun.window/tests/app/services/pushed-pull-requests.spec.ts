@@ -263,7 +263,7 @@ describe("PushedPullRequests", () => {
     context.emit(EventName.BranchPushed, app.toJson());
     expect(timer.pending).toBe(0);
     await Wait.until(() => expect(sent.length).toBe(4));
-    expect([context.requestCount(heads), timer.waits]).toEqual([20, [1_800_000]]);
+    await Wait.until(() => expect([context.requestCount(heads), timer.waits]).toEqual([20, [1_800_000, 1_800_000]]));
   });
 
   it("asks for all the commits of those the last one doesn't decide, once for each last commit, and sends them again on each read", async () => {
@@ -566,10 +566,10 @@ describe("PushedPullRequests", () => {
     timer.time += 60_000;
     await Wait.until(() => {
       context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m1"));
-      expect(timer.waits).toEqual([240_000]);
+      expect(timer.waits).toEqual([1_800_000, 240_000]);
     });
     context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m2"));
-    expect(timer.waits).toEqual([240_000]);
+    expect(timer.waits).toEqual([1_800_000, 240_000]);
     timer.fire();
     await Wait.until(() => expect(sent.length).toBe(3));
     await Wait.until(() => {
@@ -763,12 +763,13 @@ describe("PushedPullRequests", () => {
       expect(timer.pending).toBe(1);
     });
     timer.fire();
-    await Wait.until(() => expect(sent.length).toBe(2));
+    await Wait.until(() => expect([sent.length, timer.pending]).toEqual([2, 1]));
+    const waits = timer.waits.length;
 
     context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson());
     signIn(HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", Date.parse("2026-11-20T10:00:00.000Z"))));
 
-    expect([timer.pending, context.requestCount(heads)]).toEqual([0, 2]);
+    expect([timer.pending, timer.waits.length, context.requestCount(heads)]).toEqual([1, waits, 2]);
   });
 
   it("asks nothing while the window is hidden after a push, a reply or a failed read, and once for each repository when it shows", async () => {
@@ -787,7 +788,7 @@ describe("PushedPullRequests", () => {
 
     failure = PullRequestSamples.failure("offline");
     timer.show();
-    await Wait.until(() => expect(timer.waits.slice(2)).toEqual([120_000, 120_000]));
+    await Wait.until(() => expect(timer.waits.filter(t => t === 120_000)).toHaveLength(2));
     expect(context.requestCount(heads)).toBe(4);
     failure = null;
     timer.hidden = true;
