@@ -22,6 +22,7 @@ import type { IOrganizationService } from "../../interfaces/i-organization.servi
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { Guid } from "../../models/guid.js";
+import { MovedTeammate } from "../../models/moved-teammate.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
@@ -69,7 +70,8 @@ export class TeammatesService implements ITeammatesService {
     });
   }
 
-  public async updateAsync(params: TeammateUpdateParams, checked: Teammate | null = null): Promise<Teammate> {
+  public async updateAsync(params: TeammateUpdateParams, checked: Teammate | null = null,
+    movingAsync?: (current: Teammate, next: Teammate, transaction: SqlTransaction) => Promise<MovedTeammate>): Promise<Teammate> {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(params.teammateId, transaction);
       if (!Object.isUndefined(params.expectedProviderId) && params.expectedProviderId !== current.providerId)
@@ -80,11 +82,14 @@ export class TeammatesService implements ITeammatesService {
       const providerId = params.providerId ?? current.providerId;
       await this.requireUniqueNameAsync(name, current.id, transaction);
       await this.requireTeammatesAsync(params.usageHandOffs ?? [], transaction);
+      let next = params.applyTo(current, new Date().toISOString());
       if (providerId !== current.providerId) {
         await this.requireProviderAsync(providerId, transaction);
-        await this.chats.resetTeammateSessionsAsync(current.id, transaction);
+        const moved = await movingAsync?.(current, next, transaction) ?? new MovedTeammate(next, new Map<string, string>());
+        next = moved.teammate;
+        await this.chats.resetTeammateSessionsAsync(current.id, moved.chatModes, transaction);
       }
-      const saved = await this.saveAsync(params.applyTo(current, new Date().toISOString()), transaction);
+      const saved = await this.saveAsync(next, transaction);
       if (saved.name !== current.name)
         await this.retitleOrganizationChatsAsync(saved, transaction);
       return saved;

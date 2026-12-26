@@ -619,6 +619,9 @@ describe("ChatStoreService", () => {
       expect([await moved, await made, await store.makeDefault("c1", "alice")]).toEqual([true, true, true]);
       expect(chosen()).toEqual([settings("high", "a3"), { chatId: "c1", teammateId: "alice", settings: null }]);
       expect([store.teammate("alice")?.providerId, context.count(MethodName.TeammateUpdate)]).toEqual(["a3", 1]);
+      const [update] = context.allParametersOf(MethodName.TeammateUpdate);
+      expect(update).toMatchObject({ teammateId: "alice", providerId: "a3" });
+      expect(update).not.toHaveProperty("mode");
     });
 
     it("saves nothing for a choice the chat already has, and none for one like the teammate's own", async () => {

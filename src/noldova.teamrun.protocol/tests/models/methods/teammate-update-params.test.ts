@@ -142,11 +142,15 @@ export class TeammateUpdateParamsTests {
     const renamed = TeammateUpdateParams.changing(teammate, { name: "Bea", role: "Review" });
     const same = TeammateUpdateParams.changing(teammate, { name: "Alice", role: "Review", providerId: "providerId-1" });
     const shown = TeammateUpdateParams.changing(teammate, { effort: "low" }, "providerId-0");
+    const moved = [TeammateUpdateParams.changing(teammate, { providerId: "providerId-2", mode: "plan" }),
+      TeammateUpdateParams.changing(teammate, { providerId: "providerId-2" }), TeammateUpdateParams.changing(teammate, { mode: "plan" })];
 
     Assert.areEqual(JSON.stringify({ teammateId: "teammate-1", model: "model-b", speed: null, expectedProviderId: "providerId-1" }), JSON.stringify(changed?.toJson()));
     Assert.areEqual(JSON.stringify({ teammateId: "teammate-1", name: "Bea" }), JSON.stringify(renamed?.toJson()));
     Assert.isNull(same);
     Assert.areEqual(JSON.stringify({ teammateId: "teammate-1", effort: "low", expectedProviderId: "providerId-0" }), JSON.stringify(shown?.toJson()));
+    Assert.areEqual(JSON.stringify([{ teammateId: "teammate-1", providerId: "providerId-2", mode: "plan", expectedProviderId: "providerId-1" },
+      { teammateId: "teammate-1", providerId: "providerId-2" }, null]), JSON.stringify(moved.map(t => t?.toJson() ?? null)));
   }
 
   @TestMethod
