@@ -287,7 +287,8 @@ export class MemberProviderTests {
     Assert.areEqual(JSON.stringify(before.map(t => t?.toJson())), JSON.stringify(kept.map(t => t?.toJson())));
     Assert.areEqual(lines.length, keptLines.length);
     Assert.areEqual(far.id, provider?.id);
-    Assert.areEqual("ask", (await host.chats.findMemberAsync(params))?.mode);
+    for (const teammate of [alice, bob])
+      Assert.areEqual("ask", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id)))?.mode);
     Assert.isNull(await host.providers.findAsync(far.id));
   }
 

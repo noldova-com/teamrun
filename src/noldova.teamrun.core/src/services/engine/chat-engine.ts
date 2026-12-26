@@ -823,7 +823,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     await this.providers.deleteAsync(params, async (provider, transaction) => {
       for (const member of await this.chats.listMembersOnProviderAsync(provider.id, transaction)) {
         const teammate = await this.requireTeammateAsync(member.teammateId, transaction);
-        const kind = await this.stricterKindAsync(teammate, member, transaction);
+        const kind = await this.stricterKindAsync(teammate, member, true, transaction);
         const mode = Object.isNull(kind) ? null : await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
         if (!Object.isNull(kind) && Object.isNull(mode)) {
           const chat = await this.requireChatAsync(member.chatId, transaction);
@@ -846,7 +846,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async movedModeAsync(teammate: Teammate, member: ChatMember, movedTo: string | null, transaction: SqlTransaction): Promise<string | null> {
-    const kind = movedTo ?? await this.stricterKindAsync(teammate, member, transaction);
+    const kind = movedTo ?? await this.stricterKindAsync(teammate, member, false, transaction);
     if (Object.isNull(kind))
       return null;
     const mode = await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
@@ -865,7 +865,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return isKnown && await this.modeCeilingOfAsync(teammate, source, member.chatId, false, transaction) < Resources.handOffUnrestrictedLevel;
   }
 
-  private async stricterKindAsync(teammate: Teammate, member: ChatMember, transaction: SqlTransaction): Promise<string | null> {
+  private async stricterKindAsync(teammate: Teammate, member: ChatMember, isRemoved: boolean, transaction: SqlTransaction): Promise<string | null> {
     const there = teammate.inChat(member.settings);
     const [own, source] = [await this.ownKindOfAsync(teammate, transaction), await this.ownKindOfAsync(there, transaction)];
     if (Object.isNull(own) || Object.isNull(source))
@@ -874,7 +874,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (!here.modes.some(t => t.id === member.mode))
       return null;
     const followed = ModeLevels.levelOf(adapter, await this.followedModeAsync(teammate, adapter, member.chatId, transaction));
-    const carried = ModeLevels.translate(here, followed);
+    const carried = isRemoved ? null : ModeLevels.translate(here, followed);
     const level = await this.modeCeilingOfAsync(there, source, member.chatId, false, transaction);
     return level < (Object.isNull(carried) ? followed : ModeLevels.levelOf(here, carried)) ? own : null;
   }

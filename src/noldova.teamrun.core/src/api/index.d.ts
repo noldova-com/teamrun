@@ -4025,7 +4025,7 @@ export interface IChatEngine {
 
   /**
    * Deletes a provider as `IProvidersService.deleteAsync` does, and in the same transaction puts each chat that chose it back on its teammate's own
-   * settings, with the line a move back leaves. A mode chosen there that allows less than the teammate's own stays when its own provider has one.
+   * settings, with the line a move back leaves. A mode there that allows less than the teammate's own stays, as the closest one of its own provider.
    * @param params The provider id.
    * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist, or `ErrorCode.InvalidParams`, with nothing deleted, when the
    * teammate's own provider has no mode that allows as little as the one in a chat.
