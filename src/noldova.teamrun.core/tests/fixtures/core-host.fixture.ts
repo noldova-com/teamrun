@@ -27,6 +27,7 @@ import {
   FolderCheckTimings,
   FolderProbe,
   MessagesService,
+  ModelListWaits,
   PlanUsageService,
   ProjectsService,
   ProvidersService,
@@ -172,7 +173,8 @@ export class CoreHost implements AsyncDisposable {
     this.windows = new WindowsService(this.events, this.chats, 50);
     this.computerUseGrants = new ComputerUseGrantsService(this.rememberedGrants, this.chats, this.teammates, this.appDescriptions,
       new ComputerUseGrantTimings(1_000, 60_000), this.timer);
-    this.kinds = new ProviderKindsService(this.registry, this.providers, this.events, new FakeToolUpdateChecks(true), this.planUsage, this.teammates, this.log);
+    this.kinds = new ProviderKindsService(this.registry, this.providers, this.events, new FakeToolUpdateChecks(true), this.planUsage, this.teammates, this.log, null,
+      new ModelListWaits(this.events, this.timer));
     this.engine = new ChatEngine(this.context, this.projects, this.chats, this.messages, this.approvals,
       this.providers, this.teammates, this.registry, this.events, this.attachments, readHopLimit, this.log, readCommand, this.tasks, this.planUsage, tools,
       this.checkpoints, this.sharedServers, null, runsCommands ? this.commands : null, readTitleModel, readIdleCompaction, this.timer, readTurnLimit,

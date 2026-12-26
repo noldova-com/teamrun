@@ -7,6 +7,7 @@
  */
 
 import type {
+  ModelListSource,
   PlanUsage,
   PlanUsageParams,
   ProviderKind,
@@ -25,7 +26,7 @@ export interface IProviderKindsService extends IKnownModels {
   list(): readonly ProviderKind[];
   listAsync(refresh: boolean): Promise<readonly ProviderKind[]>;
   listModelsAsync(params: ProviderListModelsParams): Promise<readonly string[]>;
-  listModelListWaits(): readonly string[];
+  listModelListWaits(): readonly ModelListSource[];
   exactModelAsync(providerId: string, model: string | null): Promise<string | null>;
   listInstallations(): Promise<readonly ProviderKindInstallation[]>;
   checkInstallationsAsync(): Promise<readonly ProviderKindInstallation[]>;

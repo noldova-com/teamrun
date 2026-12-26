@@ -6,19 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Provider } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
 
 import type { PiKeyEntry } from "./pi-key-entry.js";
 
 export class PiKeyHold {
   public readonly key: string;
   public readonly provider: Provider;
+  public readonly reading: Promise<ApiKeyVendor | null>;
   public readonly ready: Promise<PiKeyEntry | null>;
   public count: number = 1;
 
-  public constructor(key: string, provider: Provider, ready: Promise<PiKeyEntry | null>) {
+  public constructor(key: string, provider: Provider, reading: Promise<ApiKeyVendor | null>, ready: Promise<PiKeyEntry | null>) {
     this.key = key;
     this.provider = provider;
+    this.reading = reading;
     this.ready = ready;
   }
 }

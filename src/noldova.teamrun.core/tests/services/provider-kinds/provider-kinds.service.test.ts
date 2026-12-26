@@ -13,7 +13,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ModelListWaits, PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatResponder, ChatResponderParams, ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
-  ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState, ProviderListModelsParams, ProviderTool, RequestedSettings,
+  ModelListSource, ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState, ProviderListModelsParams, ProviderTool, RequestedSettings,
   TeammateCreateParams, TeammateFallback, TeammateUpdateParams, UsageReset, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
@@ -108,7 +108,7 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
-  public async namesAProviderWhileItsModelListWaitsForASavedSecret(): Promise<void> {
+  public async namesAModelListWithItsFolderWhileItWaitsForASavedSecret(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     const timer = new ManualTimer();
@@ -117,18 +117,18 @@ export class ProviderKindsServiceTests {
     const secret = Promise.withResolvers<void>();
     host.adapter.listModelsSecret = secret.promise;
 
-    const reading = kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+    const reading = kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id, false, "/work"));
     const usual = kinds.modelCatalogAsync(new ProviderListModelsParams("fake", null));
     await host.until("the wait for the secret", () => timer.pending === 1, new BoundingWork("the model list", reading));
     const early = kinds.listModelListWaits().length;
     timer.advance(Resources.secretWaitDelay);
     await host.until("the event of the wait", () => host.listener.count(EventName.ModelListWaitsChanged) === 1);
-    const during = kinds.listModelListWaits().join();
+    const during = kinds.listModelListWaits().map(t => t.key).join();
     secret.resolve();
     const models = [(await reading).models.length, (await usual).models.length];
     await host.until("the event of the wait's end", () => host.listener.count(EventName.ModelListWaitsChanged) === 2);
 
-    Assert.areEqual(`0 ${provider.id} 0`, `${early} ${during} ${kinds.listModelListWaits().length}`);
+    Assert.areEqual(`0 ${new ModelListSource(provider.id, "/work").key} 0`, `${early} ${during} ${kinds.listModelListWaits().length}`);
     Assert.areEqual("2,2", models.join());
   }
 

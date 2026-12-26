@@ -103,6 +103,7 @@ import {
   MessagesMovedPayload,
   MessageStatus,
   MethodName,
+  ModelListSource,
   NameOrder,
   OutsideConnection,
   type OwnMcpServer,
@@ -2986,9 +2987,9 @@ export class ChatStoreService {
         break;
       }
       case EventName.ModelListWaitsChanged: {
-        const waits = ChatStoreService.readArray(event.payload, String);
+        const waits = ChatStoreService.readArray(event.payload, ModelListSource.fromJson);
         this.captureEvent(event, JSON.stringify([EventName.ModelListWaitsChanged]));
-        this.modelListWaitsSignal.set(new Set(waits));
+        this.modelListWaitsSignal.set(new Set(waits.map(t => t.key)));
         break;
       }
       case EventName.ProviderKindInstallationChanged: {
@@ -3293,7 +3294,7 @@ export class ChatStoreService {
       const preferred = await this.request(MethodName.DefaultTeammateRead, null);
       const [listed, listedAttached, listedWaits] = await Promise.all([this.request(MethodName.ProjectList, null), this.request(MethodName.AttachedFolderList, null),
         this.request(MethodName.ModelListWaitList, null)]);
-      const waits = ChatStoreService.readArray(listedWaits, String);
+      const waits = ChatStoreService.readArray(listedWaits, ModelListSource.fromJson);
       const listings = ChatStoreService.readArray(listed, ProjectListing.fromJson);
       const attached = ChatStoreService.readArray(listedAttached, AttachedFolderState.fromJson);
       const projects = listings.map(t => t.project);
@@ -3311,7 +3312,7 @@ export class ChatStoreService {
         return;
       this.setProviders(providers);
       this.runningSignInsSignal.set(new Set(signIns.providerIds));
-      this.modelListWaitsSignal.set(new Set(waits));
+      this.modelListWaitsSignal.set(new Set(waits.map(t => t.key)));
       if (!Object.isNull(installations))
         this.installationsSignal.set(ChatStoreService.keyed(installations, t => t.kind));
       this.setTeammates(teammates);

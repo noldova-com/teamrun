@@ -38,6 +38,7 @@ import {
   type MessageAttachment,
   MessageDelivery,
   MessageStatus,
+  ModelListSource,
   MentionResolver,
   type MentionSpan,
   NameOrder,
@@ -286,13 +287,14 @@ export class ComposerComponent {
   protected readonly stopping: Signal<boolean>;
   protected readonly canStop: Signal<boolean>;
   protected readonly secretWaiting: Signal<string | null>;
+  protected readonly isStopOff: Signal<boolean>;
   protected readonly activeResponderId: Signal<string | null>;
   protected readonly addressed: Signal<readonly Teammate[]>;
   protected readonly several: Signal<boolean>;
   protected readonly locked: Signal<boolean>;
   protected readonly recipientModes: Signal<ReadonlyMap<string, RecipientMode>>;
   protected readonly warns: Signal<boolean>;
-  private readonly recipientsLoading: Signal<boolean>;
+  private readonly unreadRecipients: Signal<readonly Teammate[]>;
   protected readonly chatPlanFirstOffered: Signal<boolean>;
   protected readonly chatPlanFirst: Signal<boolean>;
   private readonly openedId: WritableSignal<string | null> = signal(null);
@@ -391,12 +393,16 @@ export class ComposerComponent {
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
     this.canStop = computed(() => this.fanOut()?.running() ?? store.canStop(this.conversationId()));
+    this.isStopOff = computed(() => this.stopping() && Object.isNull(this.secretWaiting()));
     this.secretWaiting = computed(() => {
       if (Object.isNull(this.leaveWait()) || !this.sendHolds().includes(SendHold.ReadsModels))
         return null;
       const waits = store.modelListWaits();
-      const asked = [this.chosenProvider(), ...this.recipients().map(t => t.providerId)];
-      return asked.some(t => !Object.isNull(t) && waits.has(t)) ? KeyringWait.textOf(navigator.platform, Resources.secretWaiting) : null;
+      const chosen = this.chosenProvider();
+      const read = this.unreadRecipients().map(t => new ModelListSource(t.providerId, null));
+      if (this.modelsLoading() && !Object.isNull(chosen))
+        read.push(new ModelListSource(chosen, this.catalogFolder()));
+      return read.some(t => waits.has(t.key)) ? KeyringWait.textOf(navigator.platform, Resources.secretWaiting) : null;
     });
     this.activeResponderId = computed(() => {
       const id = this.responderId();
@@ -544,7 +550,7 @@ export class ComposerComponent {
         .set(SendHold.ReadsChat, store.isLoadingChat(this.conversationId()))
         .set(SendHold.Acting, this.fanOut()?.stopping() === true || store.isActingIn(this.conversationId()))
         .set(SendHold.NoKind, Object.isNull(this.kind()))
-        .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.recipientsLoading()))
+        .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.unreadRecipients().length > 0))
         .set(SendHold.ImagesUnsupported, isNew && this.imagesUnsupported())
         .set(SendHold.NeedsProvider, isNew && this.needsProvider())
         .set(SendHold.SignedOut, isNew && this.isSignedOut() && !this.isCommand())
@@ -642,8 +648,8 @@ export class ComposerComponent {
         modes.set(teammate.id, this.modeOf(teammate));
       return modes;
     });
-    this.recipientsLoading = computed(() => this.addressed()
-      .some(t => store.providers().some(u => u.id === t.providerId) && Object.isUndefined(this.catalogOf(t))));
+    this.unreadRecipients = computed(() => this.addressed()
+      .filter(t => store.providers().some(u => u.id === t.providerId) && Object.isUndefined(this.catalogOf(t))));
     this.chatPlanFirstOffered = computed(() => this.addressed().map(t => this.catalogOf(t)).some(t => !Object.isUndefined(t) && !Object.isNull(t.planMode)));
     this.chatPlanFirst = computed(() => store.conversation(this.conversationId())?.planFirst === true);
     this.warns = computed(() => this.several() ? [...this.recipientModes().values()].some(t => t.unrestricted) : this.unrestricted() && !this.planFirst());
@@ -896,7 +902,7 @@ export class ComposerComponent {
       this.cancelEditing();
       return;
     }
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !this.canStop() && Object.isNull(this.secretWaiting()) || this.stopping())
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !this.canStop() && Object.isNull(this.secretWaiting()) || this.isStopOff())
       return;
     event.preventDefault();
     void this.stop();
@@ -1142,7 +1148,7 @@ export class ComposerComponent {
   protected async stop(): Promise<void> {
     this.box().nativeElement.focus();
     const fanOut = this.fanOut();
-    if (!this.canStop()) {
+    if (!this.canStop() || this.stopping()) {
       this.isTakenBack = true;
       this.leaveWait()?.();
       return;

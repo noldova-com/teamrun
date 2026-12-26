@@ -21,7 +21,7 @@ import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, Com
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult,
   StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
-import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus,
+import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus, ModelListSource,
   ProviderSignInCommand, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
   ApiKey,
@@ -3357,8 +3357,8 @@ export interface IProviderKindsService extends IKnownModels {
    */
   modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
 
-  /** The ids of the providers whose `modelCatalogAsync` has waited for a saved secret for `Resources.secretWaitDelay` or longer. */
-  listModelListWaits(): readonly string[];
+  /** The lists whose `modelCatalogAsync` has waited for a saved secret for `Resources.secretWaitDelay` or longer. */
+  listModelListWaits(): readonly ModelListSource[];
 
   /**
    * The exact id to save for a chosen model: when the last catalog read has no model under that id, or the id can move, reads the provider's catalog now and takes the
@@ -15537,18 +15537,18 @@ export declare class ProviderUpdates implements Disposable, IUnaskedUpdate {
 }
 
 /**
- * The providers whose model list waits for a saved secret, such as while the system's keyring asks for the person's password.
+ * The model lists that wait for a saved secret, such as while the system's keyring asks for the person's password.
  */
 export declare class ModelListWaits {
   /**
-   * @param events Where `ModelListWaitsChanged` is published when a provider starts to wait and when its last read ends.
+   * @param events Where `ModelListWaitsChanged` is published when a list starts to wait and when its last read ends.
    * @param timer Counts `Resources.secretWaitDelay`; a `NodeTimer` by default.
    */
   public constructor(events: IEventSink, timer?: ITimer);
-  /** The ids of the providers that wait now. */
-  public list(): readonly string[];
-  /** The wait to give the provider's adapter while it lists its models: it follows each read and stops none. */
-  public waitOf(providerId: string): ISecretWait;
+  /** The lists that wait now, each once. */
+  public list(): readonly ModelListSource[];
+  /** The wait to give a provider's adapter while it reads that list: it follows each read and stops none. */
+  public waitOf(source: ModelListSource): ISecretWait;
 }
 
 /**
@@ -15597,7 +15597,7 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * @inheritdoc
    */
-  public listModelListWaits(): readonly string[];
+  public listModelListWaits(): readonly ModelListSource[];
 
   /**
    * See {@link IKnownModels.knownModelsOf}.

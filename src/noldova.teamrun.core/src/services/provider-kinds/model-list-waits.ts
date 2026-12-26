@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Event, EventName } from "@noldova/teamrun.protocol";
+import { Event, EventName, type ModelListSource } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ISecretWait } from "../../interfaces/i-secret-wait.js";
@@ -19,22 +19,22 @@ import { ModelListWait } from "./model-list-wait.js";
 export class ModelListWaits {
   private readonly events: IEventSink;
   private readonly timer: ITimer;
-  private readonly waits: Map<string, number> = new Map();
+  private readonly waits: ModelListSource[] = [];
 
   public constructor(events: IEventSink, timer: ITimer = new NodeTimer()) {
     this.events = events;
     this.timer = timer;
   }
 
-  public list(): readonly string[] {
-    return [...this.waits.keys()];
+  public list(): readonly ModelListSource[] {
+    return [...new Map(this.waits.map(t => [t.key, t])).values()];
   }
 
-  public waitOf(providerId: string): ISecretWait {
-    return new ModelListWait(read => void this.followAsync(providerId, read));
+  public waitOf(source: ModelListSource): ISecretWait {
+    return new ModelListWait(read => void this.followAsync(source, read));
   }
 
-  private async followAsync(providerId: string, read: Promise<unknown>): Promise<void> {
+  private async followAsync(source: ModelListSource, read: Promise<unknown>): Promise<void> {
     const answered = new AbortController();
     const end = (): void => answered.abort();
     void read.then(end, end);
@@ -44,19 +44,16 @@ export class ModelListWaits {
     catch {
       return;
     }
-    this.count(providerId, 1);
+    this.change(() => this.waits.push(source));
     await Promise.allSettled([read]);
-    this.count(providerId, -1);
+    this.change(() => this.waits.splice(this.waits.indexOf(source), 1));
   }
 
-  private count(providerId: string, change: number): void {
-    const before = this.waits.get(providerId) ?? 0;
-    const after = before + change;
-    if (after === 0)
-      this.waits.delete(providerId);
-    else
-      this.waits.set(providerId, after);
-    if (before === 0 || after === 0)
-      this.events.publish(new Event(EventName.ModelListWaitsChanged, [...this.list()]));
+  private change(apply: () => unknown): void {
+    const before = this.list().length;
+    apply();
+    const listed = this.list();
+    if (listed.length !== before)
+      this.events.publish(new Event(EventName.ModelListWaitsChanged, listed.map(t => t.toJson())));
   }
 }

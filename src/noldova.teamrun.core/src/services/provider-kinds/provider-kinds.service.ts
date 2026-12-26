@@ -12,6 +12,7 @@ import {
   ErrorCode,
   Event,
   EventName,
+  ModelListSource,
   type PlanUsage,
   type PlanUsageParams,
   type Provider,
@@ -109,7 +110,7 @@ export class ProviderKindsService implements IProviderKindsService {
     const provider = await this.resolveProviderAsync(params.kind, params.providerId);
     if (provider?.enabled === false)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id]);
-    const wait = Object.isNull(provider) ? null : this.listWaits.waitOf(provider.id);
+    const wait = Object.isNull(provider) ? null : this.listWaits.waitOf(new ModelListSource(provider.id, params.workingDirectory));
     const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, params.refresh, params.workingDirectory, wait));
     if (!Object.isNull(provider) && !list.partial && Object.isNull(params.workingDirectory)) {
       this.catalogs.set(provider.id, list);
@@ -120,7 +121,7 @@ export class ProviderKindsService implements IProviderKindsService {
     return !Object.isNull(planMode) && list.modes.some(t => t.id === planMode) ? list.withPlanMode(planMode) : list;
   }
 
-  public listModelListWaits(): readonly string[] {
+  public listModelListWaits(): readonly ModelListSource[] {
     return this.listWaits.list();
   }
 

@@ -1690,8 +1690,8 @@ export declare enum MethodName {
    */
   RestorableBackupRead = "RestorableBackupRead",
   /**
-   * Lists the providers whose model list has waited for a saved secret for two seconds or longer, such as while the system's keyring asks for the
-   * person's password. Parameters: none. Result: the `Provider` ids, an array of strings.
+   * Lists the model lists that have waited for a saved secret for two seconds or longer, such as while the system's keyring asks for the
+   * person's password. Parameters: none. Result: an array of `ModelListSource`.
    */
   ModelListWaitList = "ModelListWaitList"
 }
@@ -1923,8 +1923,8 @@ export declare enum EventName {
   /** A try to make the daily backup ended, so `DailyBackupRead` can answer something else. Payload: none. */
   DailyBackupChanged = "DailyBackupChanged",
   /**
-   * A provider's model list has waited for a saved secret for two seconds, or the secret's read ended. Payload: the ids of every provider that waits
-   * now, as `ModelListWaitList` answers.
+   * A provider's model list has waited for a saved secret for two seconds, or the secret's read ended. Payload: every list that waits now, as
+   * `ModelListWaitList` answers.
    */
   ModelListWaitsChanged = "ModelListWaitsChanged"
 }
@@ -15614,6 +15614,29 @@ export declare class ProviderTool {
   /**
    * Renders the JSON object `fromJson` accepts.
    */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names one model list: a provider's, read for one folder or for none, since a project's configuration can change what a provider lists.
+ */
+export declare class ModelListSource {
+  /** The `Provider`'s id. */
+  public readonly providerId: string;
+  /** The folder the list is read for, or `null` for no folder. */
+  public readonly workingDirectory: string | null;
+  /**
+   * @throws ArgumentException when `providerId` is blank.
+   */
+  public constructor(providerId: string, workingDirectory: string | null);
+  /** Text that is the same for two sources only when they name the same list. */
+  public get key(): string;
+  /**
+   * Reads the source from untrusted JSON.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ModelListSource;
+  /** Renders the JSON object `fromJson` accepts. */
   public toJson(): JsonObject;
 }
 

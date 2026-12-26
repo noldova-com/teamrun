@@ -84,6 +84,7 @@ import {
   MessagesMovedPayload,
   MessageStatus,
   MethodName,
+  ModelListSource,
   OrganizationChat,
   OwnMcpServer,
   OwnMcpServerState,
@@ -4668,22 +4669,24 @@ describe("ChatStoreService", () => {
     expect(context.noticeText()).not.toBeNull();
   });
 
-  it("knows the providers whose model list waits for a saved secret when it loads and as they change, also during the load", async () => {
+  it("knows the model lists that wait for a saved secret when it loads and as they change, also during the load", async () => {
     const listed = new DeferredResponse();
-    context.answer(MethodName.ModelListWaitList, () => ["a1"]);
+    const chosen = new ModelListSource("a1", "/work");
+    const other = new ModelListSource("a1", null);
+    context.answer(MethodName.ModelListWaitList, () => [chosen.toJson()]);
     await store.initialize();
 
     const loaded = [...store.modelListWaits()];
-    context.emit(EventName.ModelListWaitsChanged, ["a2"]);
+    context.emit(EventName.ModelListWaitsChanged, [other.toJson()]);
     const changed = [...store.modelListWaits()];
     context.answer(MethodName.ModelListWaitList, () => listed.promise);
     const loading = store.resync();
     await Wait.until(() => expect(context.count(MethodName.ModelListWaitList)).toBe(2));
     context.emit(EventName.ModelListWaitsChanged, []);
-    listed.resolve(["a2"]);
+    listed.resolve([other.toJson()]);
     await loading;
 
-    expect([loaded, changed, [...store.modelListWaits()]]).toEqual([["a1"], ["a2"], []]);
+    expect([loaded, changed, [...store.modelListWaits()]]).toEqual([[chosen.key], [other.key], []]);
   });
 
   it("finds the provider added in a kind's usual folder, in any case on Windows and without its end's separator", async () => {

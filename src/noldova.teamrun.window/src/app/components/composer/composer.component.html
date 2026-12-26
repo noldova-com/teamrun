@@ -131,8 +131,8 @@ LICENSE file in the root directory of this source tree.
       </button>
       @if (canStop() || secretWaiting() !== null) {
         <button #stopButton type="button" nol-icon-button class="nol-teamrun-composer-stop" [icon]="resources.stopGlyph"
-          [label]="stopping() ? resources.stoppingLabel : resources.stopLabel" [nolTooltip]="stopping() ? resources.stoppingLabel : resources.stopLabel"
-          [disabled]="stopping()" (click)="stop()"></button>
+          [label]="isStopOff() ? resources.stoppingLabel : resources.stopLabel" [nolTooltip]="isStopOff() ? resources.stoppingLabel : resources.stopLabel"
+          [disabled]="isStopOff()" (click)="stop()"></button>
       }
       @if (runningReply()) {
         @let chosen = replyingDelivery();

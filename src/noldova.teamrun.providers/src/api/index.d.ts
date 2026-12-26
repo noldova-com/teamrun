@@ -68,7 +68,7 @@ import type {
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
-import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SteerHold } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SteerHold } from "@noldova/teamrun.protocol";
 import type {
   AcpAgentListing,
   AcpLocalCommandAddParams,
@@ -15904,11 +15904,13 @@ export declare class PiKeyHold {
   public readonly key: string;
   /** The provider as it was when the hold was made. */
   public readonly provider: Provider;
+  /** The read of its key, which ends before anything waits for the profile's file; gives the key's vendor, or `null` for a provider without a key. */
+  public readonly reading: Promise<ApiKeyVendor | null>;
   /** The entry once it's written, or `null` for a provider without a key. */
   public readonly ready: Promise<PiKeyEntry | null>;
   /** How many processes hold it. */
   public count: number;
-  public constructor(key: string, provider: Provider, ready: Promise<PiKeyEntry | null>);
+  public constructor(key: string, provider: Provider, reading: Promise<ApiKeyVendor | null>, ready: Promise<PiKeyEntry | null>);
 }
 
 /**
@@ -15942,7 +15944,8 @@ export declare class PiApiKeys {
   /**
    * Counts one more process for the provider's key and, for its first, writes the entry, or removes TeamRun's entries when it has no key.
    * @param provider The provider, or `null` for Pi's own default profile, which takes no key.
-   * @param wait Waits for the key on a turn's behalf, and gives the hold back when the turn is stopped; `null` by default.
+   * @param wait Follows only the key's read, not the wait for the profile's file, and gives the hold back when the turn is stopped; `null` by
+   * default.
    * @returns The hold to release, or `null` when there's nothing to hold.
    * @throws SignInException when the person's own sign-in for the key's vendor is in the profile; ProviderStoppedException when the provider's
    * live row no longer has that key, or after `closeAsync`; a failed key read or lock throws as well.

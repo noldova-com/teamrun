@@ -258,6 +258,7 @@ export { ProviderModelList } from "../models/provider-model-list.js";
 export { OwnMcpServerState } from "../enums/own-mcp-server-state.js";
 export { OwnMcpServer } from "../models/own-mcp-server.js";
 export { ProviderMcpServerList } from "../models/provider-mcp-server-list.js";
+export { ModelListSource } from "../models/model-list-source.js";
 export { ProviderListModelsParams } from "../models/methods/provider-list-models-params.js";
 export { Request } from "../models/request.js";
 export { RequestedSettings } from "../models/requested-settings.js";

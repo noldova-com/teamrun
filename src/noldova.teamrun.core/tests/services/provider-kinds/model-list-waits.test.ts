@@ -9,18 +9,18 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ModelListWaits, Resources } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { type Event, EventName } from "@noldova/teamrun.protocol";
+import { type Event, EventName, ModelListSource } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ModelListWaitsTests {
   @TestMethod
-  public async namesAProviderFromTwoSecondsOnUntilItsLastReadEndsAsync(): Promise<void> {
+  public async namesAListFromTwoSecondsOnUntilItsLastReadEndsAsync(): Promise<void> {
     const timer = new ManualTimer();
     const events: Event[] = [];
     const waits = new ModelListWaits({ publish: t => events.push(t) }, timer);
     const first = Promise.withResolvers<string>();
     const second = Promise.withResolvers<string>();
-    const wait = waits.waitOf("a1");
+    const wait = waits.waitOf(new ModelListSource("a1", null));
 
     const reading = wait.awaitAsync(first.promise);
     wait.watch(second.promise);
@@ -37,16 +37,38 @@ export class ModelListWaitsTests {
     second.reject(new Error("The keyring is closed."));
     await ModelListWaitsTests.afterMicrotasksAsync();
 
-    Assert.areEqual("|a1|a1|", [early, both, one, waits.list()].map(t => t.join()).join("|"));
+    Assert.areEqual("|a1|a1|", [early, both, one, waits.list()].map(t => t.map(u => u.providerId).join()).join("|"));
     Assert.areEqual("key", read);
-    Assert.areEqual(`${EventName.ModelListWaitsChanged} ["a1"]|${EventName.ModelListWaitsChanged} []`, events.map(t => `${t.name} ${JSON.stringify(t.payload)}`).join("|"));
+    Assert.areEqual(`${EventName.ModelListWaitsChanged} [{"providerId":"a1","workingDirectory":null}]|${EventName.ModelListWaitsChanged} []`, events.map(t => `${t.name} ${JSON.stringify(t.payload)}`).join("|"));
+  }
+
+  @TestMethod
+  public async tellsTheListsOfOneProviderApartByTheirFolderAsync(): Promise<void> {
+    const timer = new ManualTimer();
+    const events: Event[] = [];
+    const waits = new ModelListWaits({ publish: t => events.push(t) }, timer);
+    const plain = Promise.withResolvers<void>();
+    const inFolder = Promise.withResolvers<void>();
+
+    waits.waitOf(new ModelListSource("a1", null)).watch(plain.promise);
+    waits.waitOf(new ModelListSource("a1", "/work")).watch(inFolder.promise);
+    timer.advance(Resources.secretWaitDelay);
+    await ModelListWaitsTests.afterMicrotasksAsync();
+    const both = waits.list().map(t => t.workingDirectory);
+    plain.resolve();
+    await ModelListWaitsTests.afterMicrotasksAsync();
+    const one = waits.list().map(t => t.workingDirectory);
+    inFolder.resolve();
+    await ModelListWaitsTests.afterMicrotasksAsync();
+
+    Assert.areEqual(JSON.stringify([[null, "/work"], ["/work"], 0, 4]), JSON.stringify([both, one, waits.list().length, events.length]));
   }
 
   @TestMethod
   public async saysNothingOfAReadThatEndsWithinTwoSecondsOrOfOtherWorkAsync(): Promise<void> {
     const timer = new ManualTimer();
     const events: Event[] = [];
-    const wait = new ModelListWaits({ publish: t => events.push(t) }, timer).waitOf("a1");
+    const wait = new ModelListWaits({ publish: t => events.push(t) }, timer).waitOf(new ModelListSource("a1", null));
 
     const read = await wait.awaitAsync(Promise.resolve("key"));
     const failed = await Assert.throwsAsync(() => wait.awaitAsync(Promise.reject(new Error("The keyring is closed."))), Error);
