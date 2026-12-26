@@ -13,7 +13,7 @@ import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostingProtocolException, HostItem, HostItemList, HostReferenceList } from "@noldova/git.hosting.protocol";
-import { EventName, IssuesSettleParams, MethodName, ProtocolException, type TeammateIssue, TeammateIssueList } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, ProtocolException, type TeammateIssue, TeammateIssueList } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { TeammateSourceState } from "../enums/teammate-source-state";
@@ -40,6 +40,7 @@ export class TeammateOpenIssues {
   private readonly answers: WritableSignal<number> = signal(0);
   private reads: Map<string, IssueRead> = new Map();
   private limit: RateLimit = new RateLimit();
+  private account: number = 0;
   private cancel: (() => void) | null = null;
   private isListing: boolean = false;
   private isListOwed: boolean = false;
@@ -92,6 +93,8 @@ export class TeammateOpenIssues {
 
   public listOf(teammateId: string, repositories: ReadonlySet<string> | null = null): OpenIssueList {
     const state = this.access.state();
+    if (state === TeammateSourceState.Failed)
+      return new OpenIssueList([], [new SourceFailure(Resources.accessFailureKey, String(this.access.failure()), () => this.access.readAgain())], false);
     if (state !== TeammateSourceState.Shown)
       return state === TeammateSourceState.Reading ? OpenIssueList.reading : OpenIssueList.none;
     const unread = this.unread();
@@ -141,13 +144,14 @@ export class TeammateOpenIssues {
       const reads = new Map<string, IssueRead>();
       for (const issue of issues) {
         const key = IssueRead.keyOf(issue);
-        const read = this.reads.get(key) ?? new IssueRead(issue);
-        read.nameAgain(issue);
-        reads.set(key, read);
+        const read = this.reads.get(key) ?? IssueRead.of(issue);
+        read?.nameAgain(issue);
+        if (!Object.isNull(read))
+          reads.set(key, read);
       }
       this.reads = reads;
       this.unread.set(null);
-      this.issues.set(issues);
+      this.issues.set([...reads.values()].map(t => t.issue));
     }
     catch (error) {
       if (!TeammateOpenIssues.isExpected(error))
@@ -175,8 +179,9 @@ export class TeammateOpenIssues {
   private onSignIn(isSame: boolean): void {
     if (isSame)
       return;
+    this.account++;
     this.limit = new RateLimit();
-    this.reads = new Map((this.issues() ?? []).map(t => [IssueRead.keyOf(t), new IssueRead(t)]));
+    this.reads = new Map([...this.reads].map(([key, read]) => [key, read.startOver()]));
     this.answers.update(t => t + 1);
     this.readDue();
   }
@@ -223,31 +228,48 @@ export class TeammateOpenIssues {
 
   private async readAsync(due: readonly IssueRead[]): Promise<void> {
     this.isReading = true;
-    const limit = this.limit;
-    for (const read of due)
-      read.start();
+    const { account } = this;
     const batched = due.filter(t => t.isBatched);
     const left = due.filter(t => !t.isBatched);
     for (let start = 0; start < batched.length; start += HostReferenceList.maximumReferences)
-      left.push(...await this.readTogetherAsync(batched.slice(start, start + HostReferenceList.maximumReferences), limit));
+      left.push(...await this.readTogetherAsync(batched.slice(start, start + HostReferenceList.maximumReferences), account));
     for (const read of left)
-      await this.readOneAsync(read, limit);
-    await this.settleAsync(due.filter(t => t.isOver));
+      await this.readOneAsync(read, account);
+    if (account === this.account)
+      await this.settleAsync(due.filter(t => t.isOver));
     this.isReading = false;
     this.answers.update(t => t + 1);
     this.readDue();
   }
 
-  private async readTogetherAsync(reads: readonly IssueRead[], limit: RateLimit): Promise<readonly IssueRead[]> {
+  private startWanted(reads: readonly IssueRead[], account: number): readonly IssueRead[] {
+    if (account !== this.account || this.timer.isHidden() || this.access.state() !== TeammateSourceState.Shown)
+      return [];
+    const wanted = reads.filter(t => this.holders.has(t.teammateId));
+    const isHeld = this.limit.until > this.timer.now();
+    for (const read of wanted) {
+      read.start();
+      if (isHeld)
+        read.fail(this.limit.failure, this.limit.until);
+    }
+    return isHeld ? [] : wanted;
+  }
+
+  private async readTogetherAsync(due: readonly IssueRead[], account: number): Promise<readonly IssueRead[]> {
+    const reads = this.startWanted(due, account);
+    if (reads.length === 0)
+      return [];
     let items: readonly HostItem[];
     try {
       items = HostItemList.fromJson(await this.context.requestAsync(GitHubNames.readReferencesMethod,
         new HostReferenceList(reads.map(t => t.reference)).toJson())).items;
     }
     catch (error) {
-      this.failAll(reads, error, limit);
+      this.failAll(reads, error, account);
       return [];
     }
+    if (account !== this.account)
+      return [];
     const found = new Map(items.map(t => [t.reference.text.toLowerCase(), t]));
     return reads.filter(t => {
       const item = found.get(t.reference.text.toLowerCase());
@@ -257,11 +279,9 @@ export class TeammateOpenIssues {
     });
   }
 
-  private async readOneAsync(read: IssueRead, limit: RateLimit): Promise<void> {
-    if (limit.until > this.timer.now()) {
-      read.fail(limit.failure, limit.until);
+  private async readOneAsync(read: IssueRead, account: number): Promise<void> {
+    if (this.startWanted([read], account).length === 0)
       return;
-    }
     try {
       const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, read.reference.toJson());
       const isSeen = !Object.isNull(answer);
@@ -269,34 +289,34 @@ export class TeammateOpenIssues {
         this.timer.now() + (isSeen ? Resources.pullRequestBranchReadInterval : Resources.pullRequestLongestReadInterval));
     }
     catch (error) {
-      this.failAll([read], error, limit);
+      this.failAll([read], error, account);
     }
   }
 
-  private failAll(reads: readonly IssueRead[], error: unknown, limit: RateLimit): void {
+  private failAll(reads: readonly IssueRead[], error: unknown, account: number): void {
     if (!TeammateOpenIssues.isExpected(error))
       throw error;
-    limit.extend(error);
-    const dueAt = Math.max(this.timer.now() + Resources.pullRequestBranchReadInterval, limit.until);
+    if (account !== this.account)
+      return;
+    this.limit.extend(error);
+    const dueAt = Math.max(this.timer.now() + Resources.pullRequestBranchReadInterval, this.limit.until);
     for (const read of reads)
       read.fail(error.message, dueAt);
     this.context.log(Resources.formatIssuesUnread([...new Set(reads.map(t => t.path))].join(Resources.issuePathSeparator), error.message));
   }
 
   private async settleAsync(reads: readonly IssueRead[]): Promise<void> {
-    for (const [repository, { host, path }] of new Map(reads.map(t => [t.repository, t]))) {
-      const settled = reads.filter(t => t.repository === repository);
-      try {
-        await this.context.requestAsync(Resources.formatQualifiedName(MethodName.IssuesSettle),
-          new IssuesSettleParams(host, path, settled.map(t => t.reference.number)).toJson());
-        for (const read of settled)
-          read.isSettled = true;
-      }
-      catch (error) {
-        if (!TeammateOpenIssues.isExpected(error))
-          throw error;
-        this.context.log(Resources.formatIssuesNotSettled(path, error.message));
-      }
+    if (reads.length === 0)
+      return;
+    try {
+      await this.context.requestAsync(Resources.formatQualifiedName(MethodName.IssuesSettle), new TeammateIssueList(reads.map(t => t.issue)).toJson());
+      for (const read of reads)
+        read.isSettled = true;
+    }
+    catch (error) {
+      if (!TeammateOpenIssues.isExpected(error))
+        throw error;
+      this.context.log(Resources.formatIssuesNotSettled([...new Set(reads.map(t => t.path))].join(Resources.issuePathSeparator), error.message));
     }
   }
 

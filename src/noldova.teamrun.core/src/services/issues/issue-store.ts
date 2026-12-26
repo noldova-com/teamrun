@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import type { IssuesSettleParams, PullRequestsMatchParams, PullRequestTextParams, TeammateIssue } from "@noldova/teamrun.protocol";
+import type { PullRequestsMatchParams, PullRequestTextParams, TeammateIssue, TeammateIssueList } from "@noldova/teamrun.protocol";
 
 import { IssueMention } from "../../models/issue-mention.js";
 import { IssueName } from "../../models/issue-name.js";
@@ -34,28 +34,35 @@ export class IssueStore {
   public async nameAsync(teammateId: string, names: readonly IssueName[], namedAt: string): Promise<boolean> {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       let count = 0;
-      for (const { repository, number } of names)
-        count += await transaction.executeAsync(new SqlQuery(Resources.nameIssue, [teammateId, repository, number, namedAt, teammateId]));
+      for (const { host, repository, number } of names)
+        count += await transaction.executeAsync(new SqlQuery(Resources.nameIssue, [teammateId, host, repository, number, namedAt, teammateId]));
       return count > 0;
     });
   }
 
-  public async listUnreadTextsAsync(params: PullRequestsMatchParams, transaction: SqlTransaction): Promise<readonly string[]> {
+  public async listUnreadTextsAsync(params: PullRequestsMatchParams, now: number, transaction: SqlTransaction): Promise<readonly string[]> {
     const commits = new Map(params.pullRequests.map(t => [t.head.url, t.commitIds]));
+    const since = new Date(now - Resources.pullRequestTextAge).toISOString();
     return (await transaction.queryAsync(new SqlQuery(Resources.selectPullRequestTexts, [JSON.stringify([...commits.keys()])])))
-      .filter(t => commits.get(t.readString(Resources.urlColumn))?.includes(t.readNullableString(Resources.commitIdColumn) ?? String.empty) !== true)
+      .filter(t => commits.get(t.readString(Resources.urlColumn))?.includes(t.readNullableString(Resources.commitIdColumn) ?? String.empty) !== true
+        || t.readString(Resources.checkedAtColumn) <= since)
       .map(t => t.readString(Resources.urlColumn));
   }
 
-  public async saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<void> {
-    await this.context.database.connection.executeAsync(new SqlQuery(Resources.savePullRequestText,
-      [params.url, params.commitId, JSON.stringify(IssueNameReader.numbersOf(params.text, params.path)), readAt]));
+  public async saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean> {
+    const numbers = JSON.stringify(IssueNameReader.numbersOf(params.text, params.host, params.path));
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
+      if (await transaction.executeAsync(new SqlQuery(Resources.checkPullRequestText, [readAt, params.url, params.commitId, numbers])) > 0)
+        return false;
+      await transaction.executeAsync(new SqlQuery(Resources.savePullRequestText, [params.url, params.commitId, numbers, readAt, readAt]));
+      return true;
+    });
   }
 
-  public async settleAsync(params: IssuesSettleParams, settledAt: string): Promise<void> {
+  public async settleAsync(params: TeammateIssueList): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
-      for (const number of params.numbers)
-        await transaction.executeAsync(new SqlQuery(Resources.settleIssue, [IssueWork.keyOf(params.host, params.path, number), settledAt]));
+      for (const { host, path, number, newestAt } of params.issues)
+        await transaction.executeAsync(new SqlQuery(Resources.settleIssue, [IssueWork.keyOf(host, path, number), newestAt]));
     });
   }
 
@@ -65,7 +72,8 @@ export class IssueStore {
 
   private async listMentionsAsync(transaction: SqlTransaction): Promise<readonly IssueMention[]> {
     return (await transaction.queryAsync(new SqlQuery(Resources.selectIssueNames))).map(t => new IssueMention(t.readString(Resources.teammateIdColumn),
-      new IssueName(t.readString(Resources.repositoryColumn), t.readInteger(Resources.numberColumn)), t.readString(Resources.namedAtColumn)));
+      new IssueName(t.readString(Resources.hostColumn), t.readString(Resources.repositoryColumn), t.readInteger(Resources.numberColumn)),
+      t.readString(Resources.namedAtColumn)));
   }
 
   private async listBranchWorkAsync(transaction: SqlTransaction): Promise<readonly IssueWork[]> {

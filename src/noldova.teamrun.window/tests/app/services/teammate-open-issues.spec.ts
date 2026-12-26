@@ -11,7 +11,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { HostAccount, HostingNames, type HostItem, HostItemList, HostReference, HostReferenceList, HostSignIn,
   ReferenceState } from "@noldova/git.hosting.protocol";
-import { EventName, IssuesSettleParams, MethodName, TeammateIssue, TeammateIssueList } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, TeammateIssue, TeammateIssueList } from "@noldova/teamrun.protocol";
 
 import type { OpenIssueList } from "../../../src/app/models/open-issue-list";
 import { TeammateOpenIssues } from "../../../src/app/services/teammate-open-issues";
@@ -34,13 +34,25 @@ describe("TeammateOpenIssues", () => {
   let signIn: HostSignIn;
 
   const named = (number: number, teammateId: string = "t1", path: string = "noldova-com/app", host: string = "github.com",
-    namedAt: string = "2026-12-26T08:00:00.000Z"): TeammateIssue => new TeammateIssue(teammateId, host, path, number, namedAt);
+    newestAt: string = "2026-12-26T08:00:00.000Z"): TeammateIssue => new TeammateIssue(teammateId, host, path, number, "2026-12-26T08:00:00.000Z", newestAt);
+  const newer = (number: number): TeammateIssue => named(number, "t1", "noldova-com/app", "github.com", "2026-12-26T09:00:00.000Z");
+  const close = (number: number): void => {
+    items.set(number, PullRequestSamples.issue("app", number, ReferenceState.ClosedDone));
+  };
+  const nameMany = (): void => {
+    issues = Array.from({ length: HostReferenceList.maximumReferences + 1 }, (_, index) => named(index + 1));
+    items = new Map(issues.map(t => [t.number, PullRequestSamples.issue("app", t.number)]));
+  };
+  const together = (parameters: JsonValue): JsonValue => new HostItemList(HostReferenceList.fromJson(parameters).references.flatMap(t => {
+    const item = items.get(t.number);
+    return Object.isUndefined(item) ? [] : [item];
+  })).toJson();
   const shown = (list: Signal<OpenIssueList>): readonly number[] => list().items.map(t => t.reference.number);
   const askedTogether = (): readonly (readonly number[])[] => context.requests.filter(t => t.method === togetherMethod)
     .map(t => HostReferenceList.fromJson(t.parameters).references.map(u => u.number));
   const askedAlone = (): readonly number[] => context.requests.filter(t => t.method === aloneMethod).map(t => HostReference.fromJson(t.parameters).number);
-  const settled = (): readonly string[] => context.allParametersOf(MethodName.IssuesSettle).map(t => IssuesSettleParams.fromJson(t))
-    .map(t => `${t.path} ${t.numbers.join("+")}`);
+  const settled = (): readonly string[] => context.allParametersOf(MethodName.IssuesSettle).map(t => TeammateIssueList.fromJson(t).issues)
+    .map(t => `${[...new Set(t.map(u => u.path))].join()} ${t.map(u => u.number).join("+")}`);
   const changed = (event: EventName = EventName.TeammateIssuesChanged): void => context.emit(event, null);
   const accountOf = (login: string): HostSignIn => HostSignIn.signedIn(new HostAccount(login, null, null, ["repo"]));
   const limited = (until: number): RuntimeRequestException => new RuntimeRequestException(FailureCode.Unavailable, "The rate limit is used up.",
@@ -55,10 +67,7 @@ describe("TeammateOpenIssues", () => {
       .answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues).toJson())
       .answer(MethodName.IssuesSettle, () => null)
       .answerModule(signInMethod, () => signIn.toJson())
-      .answerModule(togetherMethod, t => new HostItemList(HostReferenceList.fromJson(t).references.flatMap(u => {
-        const item = items.get(u.number);
-        return Object.isUndefined(item) ? [] : [item];
-      })).toJson())
+      .answerModule(togetherMethod, together)
       .answerModule(aloneMethod, () => null);
     context.changeDependency("git", true);
     context.changeDependency("git-github", true);
@@ -100,7 +109,7 @@ describe("TeammateOpenIssues", () => {
       expect(timer.pending).toBe(0);
 
       items.set(1, PullRequestSamples.issue("app", 1));
-      issues = [named(1, "t1", "noldova-com/app", "github.com", "2026-12-26T09:00:00.000Z"), named(2)];
+      issues = [newer(1), named(2)];
       changed();
       await Wait.until(() => expect(shown(list)).toEqual([1]));
       expect(askedTogether()).toEqual([[1, 2], [1, 2], [1]]);
@@ -196,6 +205,136 @@ describe("TeammateOpenIssues", () => {
     signIn = HostSignIn.signedOut();
     context.emitModule("git-github.signInChanged", signIn.toJson());
     await Wait.until(() => expect([list().isPending, list().items]).toEqual([false, []]));
+  });
+
+  it("says when the sign-in couldn't be checked and checks it again when asked", async () => {
+    context.answerModule(signInMethod, () => {
+      throw PullRequestSamples.failure("offline");
+    });
+    lists.stop();
+    lists = new TeammateOpenIssues(context, timer);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect([list().failures, list().isPending]).toEqual([["offline"], false]));
+
+    context.answerModule(signInMethod, () => signIn.toJson());
+    list().unread[0]?.retry?.();
+    await Wait.until(() => expect([list().failures, shown(list)]).toEqual([[], [1, 2]]));
+  });
+
+  it("leaves out an issue on a host GitHub's module can't ask, and lists the others", async () => {
+    issues = [named(1), named(5, "t2", "org/My Project/_git/app", "dev.example.com")];
+    const [list, other] = [lists.follow("t1"), lists.follow("t2")];
+    await readAsync(list);
+
+    expect([shown(list), other().isPending, other().items, other().failures]).toEqual([[1], false, [], []]);
+  });
+
+  it("reads a closed issue again after a push alone, and tells the engine only what the host answered for that push", async () => {
+    close(1);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(settled()).toEqual(["noldova-com/app 1"]));
+    context.answerModule(togetherMethod, () => {
+      throw PullRequestSamples.failure("offline");
+    });
+    issues = [newer(1), named(2)];
+    changed(EventName.BranchPushed);
+    await Wait.until(() => expect(list().failures).toEqual(["Couldn't read the issues of noldova-com/app: offline"]));
+    expect(settled()).toEqual(["noldova-com/app 1"]);
+
+    items.set(1, PullRequestSamples.issue("app", 1));
+    context.answerModule(togetherMethod, together);
+    list().unread[0]?.retry?.();
+    await Wait.until(() => expect([shown(list), settled()]).toEqual([[1, 2], ["noldova-com/app 1"]]));
+  });
+
+  it("reads an issue once more that is named while the host is asked, and settles only the last answer", async () => {
+    const answer = new DeferredResponse();
+    context.answerModule(togetherMethod, () => answer.promise);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(askedTogether()).toHaveLength(1));
+    issues = [newer(1), named(2)];
+    changed();
+    await Wait.until(() => expect(context.count(MethodName.TeammateIssueList)).toBe(2));
+    await Wait.until(() => expect(lists.listOf("t1").isPending).toBe(true));
+    context.answerModule(togetherMethod, together);
+    answer.resolve(new HostItemList([PullRequestSamples.issue("app", 1, ReferenceState.ClosedDone), PullRequestSamples.issue("app", 2)]).toJson());
+
+    await Wait.until(() => expect(shown(list)).toEqual([1, 2]));
+    expect([askedTogether(), settled()]).toEqual([[[1, 2], [1]], []]);
+  });
+
+  it("sends no second request once the first one meets the host's limit", async () => {
+    nameMany();
+    const until = timer.time + 60_000;
+    context.answerModule(togetherMethod, () => {
+      throw limited(until);
+    });
+    const list = lists.follow("t1");
+    await readAsync(list);
+    expect([askedTogether().length, askedAlone(), list().failures]).toEqual([1, [],
+      ["Couldn't read the issues of noldova-com/app: The rate limit is used up."]]);
+
+    context.answerModule(togetherMethod, together);
+    timer.time = until;
+    timer.fire();
+    await Wait.until(() => expect(shown(list)).toHaveLength(HostReferenceList.maximumReferences + 1));
+  });
+
+  it("asks no more once the window is hidden during a request, and goes on with the rest when it is shown", async () => {
+    nameMany();
+    const answer = new DeferredResponse();
+    context.answerModule(togetherMethod, () => answer.promise);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(askedTogether()).toHaveLength(1));
+    const first = context.requests.filter(t => t.method === togetherMethod).map(t => t.parameters);
+    context.answerModule(togetherMethod, together);
+    timer.hide();
+    items.delete(1);
+    for (const parameters of first)
+      answer.resolve(together(parameters));
+    await Wait.until(() => expect(shown(list)).toHaveLength(HostReferenceList.maximumReferences - 1));
+    expect([askedTogether().length, askedAlone()]).toEqual([1, []]);
+
+    timer.show();
+    await Wait.until(() => expect(shown(list)).toHaveLength(HostReferenceList.maximumReferences));
+    expect([askedTogether().slice(1), askedAlone()]).toEqual([[[1, HostReferenceList.maximumReferences + 1]], [1]]);
+  });
+
+  it("asks no more for a teammate nobody follows any longer", async () => {
+    nameMany();
+    const answer = new DeferredResponse();
+    context.answerModule(togetherMethod, () => answer.promise);
+    lists.follow("t1");
+    const other = lists.follow("t2");
+    await Wait.until(() => expect(askedTogether()).toHaveLength(1));
+    lists.unfollow("t1");
+    close(1);
+    answer.resolve(new HostItemList([...items.values()].slice(0, HostReferenceList.maximumReferences)).toJson());
+
+    await Wait.until(() => expect(settled()).toEqual(["noldova-com/app 1"]));
+    expect([askedTogether().length, askedAlone(), other().items]).toEqual([1, [], []]);
+  });
+
+  it("takes neither an answer nor a failure that comes after another account signed in", async () => {
+    const [closed, refused] = [new DeferredResponse(), new DeferredResponse()];
+    context.answerModule(togetherMethod, () => closed.promise);
+    context.emitModule("git-github.signInChanged", signIn.toJson());
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(askedTogether()).toHaveLength(1));
+    context.answerModule(togetherMethod, () => refused.promise);
+    signIn = accountOf("other");
+    context.emitModule("git-github.signInChanged", signIn.toJson());
+    await Wait.until(() => expect(context.requestCount(signInMethod)).toBeGreaterThan(2));
+    closed.resolve(new HostItemList([1, 2].map(t => PullRequestSamples.issue("app", t, ReferenceState.ClosedDone))).toJson());
+    await Wait.until(() => expect(askedTogether()).toHaveLength(2));
+    context.answerModule(togetherMethod, together);
+    signIn = accountOf("third");
+    context.emitModule("git-github.signInChanged", signIn.toJson());
+    await Wait.until(() => expect(context.requestCount(signInMethod)).toBeGreaterThan(3));
+    refused.reject(limited(timer.time + 60_000));
+
+    await Wait.until(() => expect(shown(list)).toEqual([1, 2]));
+    expect([settled(), list().failures, askedAlone()]).toEqual([[], [], []]);
   });
 
   it("lists again after each change that can give a teammate an issue, once more for a change during a read, and not for nobody", async () => {

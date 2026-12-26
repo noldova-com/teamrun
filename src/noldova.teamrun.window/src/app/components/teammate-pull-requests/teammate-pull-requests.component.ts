@@ -61,7 +61,7 @@ export class TeammatePullRequestsComponent {
   protected readonly failing: Signal<readonly ChatPullRequest[]> = computed(() => this.items().filter(t => t.isFailing));
   protected readonly running: Signal<number> = computed(() => this.items().filter(t => t.isChecking).length);
   protected readonly issues: Signal<OpenIssueList> = computed(() => this.issueRead()());
-  protected readonly failures: Signal<readonly string[]> = computed(() => [...this.list().failures, ...this.issues().failures]);
+  protected readonly failures: Signal<readonly string[]> = computed(() => [...new Set([...this.list().failures, ...this.issues().failures])]);
   protected readonly issueCount: Signal<number> = computed(() => this.issues().isPending ? 0 : this.issues().items.length);
   protected readonly isShown: Signal<boolean> = computed(() => this.list().total > 0 || this.issues().items.length > 0 || this.failures().length > 0);
   protected readonly isCounted: Signal<boolean> = computed(() => !this.list().isPending && this.list().total > 0);

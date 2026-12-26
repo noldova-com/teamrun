@@ -122,7 +122,6 @@ export { UnusedFilesKind } from "../enums/unused-files-kind.js";
 export { ChatWrittenFolders } from "../models/methods/chat-written-folders.js";
 export { ChatWrittenFoldersParams } from "../models/methods/chat-written-folders-params.js";
 export { CreatedPullRequestList } from "../models/methods/created-pull-request-list.js";
-export { IssuesSettleParams } from "../models/methods/issues-settle-params.js";
 export { PullRequestTextParams } from "../models/methods/pull-request-text-params.js";
 export { PullRequestsMatch } from "../models/methods/pull-requests-match.js";
 export { PullRequestsMatchParams } from "../models/methods/pull-requests-match-params.js";

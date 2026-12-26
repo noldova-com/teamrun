@@ -131,7 +131,6 @@ import {
   PersonFlagRemoveParams,
   PullRequestsMatchParams,
   PullRequestTextParams,
-  IssuesSettleParams,
   type Project,
   ProjectIdParams,
   ProjectOpenParams,
@@ -728,7 +727,7 @@ export class RequestDispatcher {
       case MethodName.TeammateIssueList:
         return (await RequestDispatcher.require(this.issues, method).listAsync()).toJson();
       case MethodName.IssuesSettle:
-        await RequestDispatcher.require(this.issues, method).settleAsync(IssuesSettleParams.fromJson(payload));
+        await RequestDispatcher.require(this.issues, method).settleAsync(TeammateIssueList.fromJson(payload));
         return null;
       case MethodName.MessageSearch:
         return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload), signal)).toJson();

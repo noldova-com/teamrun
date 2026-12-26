@@ -76,7 +76,7 @@ export class BranchPushStore {
         [found.host, found.pushedPath, branch, pullRequest.head.url]))).length > 0)
         undecided.push(pullRequest.head.url);
     }
-    return new PullRequestClaims(created, undecided, isGiven, await this.context.issues.listUnreadTextsAsync(found, transaction));
+    return new PullRequestClaims(created, undecided, isGiven, await this.context.issues.listUnreadTextsAsync(found, Date.now(), transaction));
   }
 
   public async listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]> {

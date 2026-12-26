@@ -222,7 +222,7 @@ export class WorkViewComponent {
     const groups = [...this.teammateReads()].map(([id, read]) => {
       const { items, numbered, unread, isPending } = read();
       const issues = this.issuesOf(id);
-      return this.teammateGroup(id, items, numbered, [...unread, ...issues.unread], isPending, issues);
+      return this.teammateGroup(id, items, numbered, SourceFailure.unique([...unread, ...issues.unread]), isPending, issues);
     });
     const areOwnersKnown = this.teammateIds().every(t => this.teammateLists.isRecordRead(t));
     return [...groups, ...[...this.otherChats()].map(([chatId, list]) => new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, true, list.items,

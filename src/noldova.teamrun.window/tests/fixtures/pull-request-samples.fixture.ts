@@ -35,7 +35,7 @@ export class PullRequestSamples {
   }
 
   public static namedIssue(teammateId: string, repository: string, number: number): TeammateIssue {
-    return new TeammateIssue(teammateId, "github.com", `noldova-com/${repository}`, number, SampleData.timestamp);
+    return new TeammateIssue(teammateId, "github.com", `noldova-com/${repository}`, number, SampleData.timestamp, SampleData.timestamp);
   }
 
   public static issuesTogether(parameters: JsonValue): JsonValue {

@@ -114,7 +114,6 @@ import type {
   PullRequestsMatch,
   PullRequestsMatchParams,
   PullRequestTextParams,
-  IssuesSettleParams,
   PushedRepository,
   PushedRepositoryList,
   TeammateIssue,
@@ -5271,6 +5270,8 @@ export declare class Resources {
   public static readonly selectTeammateBranches: string;
   public static readonly selectPullRequestIssues: string;
   public static readonly selectPullRequestTexts: string;
+  public static readonly pullRequestTextAge: number;
+  public static readonly checkPullRequestText: string;
   public static readonly savePullRequestText: string;
   public static readonly settleIssue: string;
   public static readonly selectSettledIssues: string;
@@ -5281,6 +5282,7 @@ export declare class Resources {
   public static readonly authorColumn: string;
   public static readonly askedIdColumn: string;
   public static readonly urlColumn: string;
+  public static readonly checkedAtColumn: string;
   public static readonly repositoryColumn: string;
   public static readonly numberColumn: string;
   public static readonly numbersColumn: string;
@@ -23339,13 +23341,15 @@ export declare class OwedPushes {
 
 /** An issue a text names, with the repository when the text gives one. */
 export declare class IssueName {
+  /** The host in lower case, such as `github.com`, when the text gives the issue's address; otherwise empty. */
+  public readonly host: string;
   /** The repository in lower case, as `name` or `owner/name`; empty when the text gives only the number. */
   public readonly repository: string;
   /** The issue's number. */
   public readonly number: number;
-  public constructor(repository: string, number: number);
-  /** Whether the name can mean an issue of a repository, such as `owner/name`. A number alone can mean one of any. */
-  public isIn(path: string): boolean;
+  public constructor(host: string, repository: string, number: number);
+  /** Whether the name can mean an issue of a repository, such as `owner/name`. A number alone can mean one of any, and only an address says the host. */
+  public isIn(host: string, path: string): boolean;
 }
 
 /** That a message to a teammate named an issue, and when it last did. */
@@ -23378,7 +23382,7 @@ export declare class IssueNameReader {
   /** Finds the numbers in a branch's name that stand alone or after `issue` or `gh`, such as in `me/12-fix`; none of a version such as `1.2.3`. */
   public static numbersIn(branch: string): readonly number[];
   /** Finds the numbers a text names in one repository. */
-  public static numbersOf(text: string, path: string): readonly number[];
+  public static numbersOf(text: string, host: string, path: string): readonly number[];
 }
 
 /** Decides which issues teammates have. */
@@ -23386,7 +23390,7 @@ export declare class TeammateIssues {
   /**
    * A teammate has an issue when a message to it named the issue and its own work names it too. When that holds for two teammates, the one a message
    * named it to last has it. A settled issue stays out until a message, a push or a pull request names it later.
-   * @param settled When each issue was last known to be closed or a pull request, by `IssueWork.keyOf`.
+   * @param settled What named each issue last when it was known to be closed or a pull request, as a time, by `IssueWork.keyOf`.
    * @returns The issues, the one named last first.
    */
   public static listOf(mentions: readonly IssueMention[], works: readonly IssueWork[], settled: ReadonlyMap<string, string>): readonly TeammateIssue[];
@@ -23402,12 +23406,18 @@ export declare class IssueStore {
    * @returns Whether one of them is new or named later than before.
    */
   public nameAsync(teammateId: string, names: readonly IssueName[], namedAt: string): Promise<boolean>;
-  /** Lists the given pull requests a teammate has whose text wasn't read since their last push. */
-  public listUnreadTextsAsync(params: PullRequestsMatchParams, transaction: SqlTransaction): Promise<readonly string[]>;
-  /** Keeps the numbers of the issues a pull request's text names in its own repository; the text itself isn't kept. */
-  public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<void>;
-  /** Keeps that numbers are closed issues or pull requests. */
-  public settleAsync(params: IssuesSettleParams, settledAt: string): Promise<void>;
+  /**
+   * Lists the given pull requests a teammate has whose text wasn't read since their last push or in the last 30 minutes, the one read longest ago first:
+   * a text can change without a push.
+   */
+  public listUnreadTextsAsync(params: PullRequestsMatchParams, now: number, transaction: SqlTransaction): Promise<readonly string[]>;
+  /**
+   * Keeps the numbers of the issues a pull request's text names in its own repository; the text itself isn't kept.
+   * @returns Whether the numbers or the commit are new.
+   */
+  public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
+  /** Keeps that numbers are closed issues or pull requests, up to what named them last when the host was asked. */
+  public settleAsync(params: TeammateIssueList): Promise<void>;
   /** Forgets what messages named to a deleted teammate. */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 }
@@ -23429,7 +23439,7 @@ export interface ITeammateIssuesService {
   /** Keeps which issues a pull request's text names. */
   saveTextAsync(params: PullRequestTextParams): Promise<void>;
   /** Leaves closed issues and pull requests out until they are named again. */
-  settleAsync(params: IssuesSettleParams): Promise<void>;
+  settleAsync(params: TeammateIssueList): Promise<void>;
 }
 
 /** Answers from what is kept and publishes `TeammateIssuesChanged` after a pull request's text. */
@@ -23437,7 +23447,7 @@ export declare class TeammateIssuesService implements ITeammateIssuesService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listAsync(): Promise<TeammateIssueList>;
   public saveTextAsync(params: PullRequestTextParams): Promise<void>;
-  public settleAsync(params: IssuesSettleParams): Promise<void>;
+  public settleAsync(params: TeammateIssueList): Promise<void>;
 }
 
 /** Creates the tables for the issues teammates have and owes the reading of the messages saved before. */

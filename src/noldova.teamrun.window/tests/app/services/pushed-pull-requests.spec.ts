@@ -59,7 +59,7 @@ describe("PushedPullRequests", () => {
   const textOf = (number: number): JsonValue => new HostPullRequest(PullRequestSamples.item("app", number, ReferenceState.Open), [], [], [], false,
     "Closes #7.", null, []).toJson();
   const savedTexts = (): readonly (readonly string[])[] => context.allParametersOf(MethodName.PullRequestTextSave).map(t => PullRequestTextParams.fromJson(t))
-    .map(t => [t.path, t.url, t.commitId, t.text]);
+    .map(t => [t.host, t.path, t.url, t.commitId, t.text]);
   const matches = (): readonly string[] => sent.map(t => `${t.path} ${t.forkPath} ${t.pullRequests.map(p => p.head.number).join("+")}`);
   const listFork = (): void => {
     repositories = [fork];
@@ -286,19 +286,85 @@ describe("PushedPullRequests", () => {
     expect(context.requests.filter(t => t.method === commits).map(t => HostReference.fromJson(t.parameters).number)).toEqual([2, 2]);
   });
 
-  it("reads the texts the engine asks for, at most 20 on each read, and sends each with its title and last commit", async () => {
+  it("reads the texts the engine asks for, at most 20 on each read, the others a minute later, and says how many are left", async () => {
     unread = [1];
     context.answerModule(text, t => textOf(HostReference.fromJson(t).number)).answer(MethodName.PullRequestTextSave, () => null);
 
     await pushed.startAsync();
-    await Wait.until(() => expect(savedTexts()).toEqual([["noldova-com/app", "https://github.com/noldova-com/app/pull/1", newer, "Change 1\nCloses #7."]]));
+    await Wait.until(() => expect(savedTexts()).toEqual([["github.com", "noldova-com/app",
+      "https://github.com/noldova-com/app/pull/1", newer, "Change 1\nCloses #7."]]));
 
     answer = fullList();
-    unread = answer.rows.map(t => t.reference.number);
+    unread = Array.from({ length: 42 }, (_, index) => index + 2);
     context.emit(EventName.BranchPushed, app.toJson());
-    await Wait.until(() => expect(savedTexts()).toHaveLength(21));
-    context.emit(EventName.BranchPushed, app.toJson());
-    await Wait.until(() => expect(savedTexts()).toHaveLength(41));
+    await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 22 pull requests of noldova-com/app name."));
+    expect([savedTexts().length, timer.waits.at(-1)]).toEqual([21, 60_000]);
+    timer.fire();
+    await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 2 pull requests of noldova-com/app name."));
+    unread = unread.slice(0, -1);
+    timer.fire();
+    await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBeNull());
+    expect(new Set(savedTexts().map(([, , url]) => url)).size).toBe(42);
+  });
+
+  it("says which texts it couldn't read or save, waits longer after each failure, and reads the ones not tried yet first", async () => {
+    const read: number[] = [];
+    answer = fullList();
+    unread = Array.from({ length: 21 }, (_, index) => index + 1);
+    context.fail(MethodName.PullRequestTextSave, "busy").answerModule(text, t => {
+      const { number } = HostReference.fromJson(t);
+      read.push(number);
+      return textOf(number);
+    });
+    await pushed.startAsync();
+    await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Couldn't read which issues the pull requests of noldova-com/app name: busy"));
+    expect([read.length, timer.waits.at(-1), pushed.readsOf(app).failure]).toEqual([20, 120_000, null]);
+
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(240_000));
+    expect(read[20]).toBe(21);
+    unread = [];
+    timer.fire();
+    await Wait.until(() => expect([pushed.readsOf(app).textFailure, timer.waits.at(-1)]).toEqual([null, 1_800_000]));
+  });
+
+  it("reads no further text once the host's limit is used up, and goes on when it ends", async () => {
+    unread = [1, 2];
+    const until = timer.time + 600_000;
+    context.answer(MethodName.PullRequestTextSave, () => null).answerModule(text, () => {
+      throw new RuntimeRequestException(FailureCode.Unavailable, "The rate limit is used up.", { [HostingNames.rateLimitedUntilDetail]: until });
+    });
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(600_000));
+    expect([context.requestCount(text), pushed.readsOf(app).textFailure])
+      .toEqual([1, "Couldn't read which issues the pull requests of noldova-com/app name: The rate limit is used up."]);
+
+    context.answerModule(text, t => textOf(HostReference.fromJson(t).number));
+    timer.time = until;
+    timer.fire();
+    await Wait.until(() => expect(savedTexts()).toHaveLength(2));
+  });
+
+  it("reads no further text while the window is hidden, and saves none for an account that signed out meanwhile", async () => {
+    unread = [1, 2];
+    const [first, second] = [new DeferredResponse(), new DeferredResponse()];
+    context.answer(MethodName.PullRequestTextSave, () => null).answerModule(text, () => first.promise);
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.requestCount(text)).toBe(1));
+    timer.hide();
+    first.resolve(textOf(1));
+    await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 1 pull request of noldova-com/app names."));
+    timer.fire();
+    expect(context.requestCount(text)).toBe(1);
+
+    context.answerModule(text, () => second.promise);
+    timer.show();
+    await Wait.until(() => expect(context.requestCount(text)).toBe(2));
+    unread = [];
+    signIn(HostSignIn.signedOut());
+    second.resolve(textOf(2));
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(1_800_000));
+    expect(savedTexts()).toHaveLength(1);
   });
 
   it("logs a text it couldn't read, goes on with the others, and lets a fault of its own through", async () => {

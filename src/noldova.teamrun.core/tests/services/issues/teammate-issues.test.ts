@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { IssueMention, IssueName, IssueWork, TeammateIssues } from "@noldova/teamrun.core";
 
@@ -20,6 +21,24 @@ export class TeammateIssuesTests {
     const works = [TeammateIssuesTests.work("ann", 1, "5"), TeammateIssuesTests.work("ann", 3, "5"), TeammateIssuesTests.work("ann", 4, "5")];
 
     Assert.areEqual("ann:1", TeammateIssuesTests.listOf(mentions, works));
+  }
+
+  @TestMethod
+  public givesAnIssueNamedByItsAddressOnlyOnThatHost(): void {
+    const work = [TeammateIssuesTests.work("ann", 1, "5")];
+
+    Assert.areEqual("ann:1", TeammateIssuesTests.listOf([TeammateIssuesTests.named("ann", "o/app", 1, "1", "GitHub.com")], work));
+    Assert.areEqual("", TeammateIssuesTests.listOf([TeammateIssuesTests.named("ann", "o/app", 1, "1", "git.example.com")], work));
+  }
+
+  @TestMethod
+  public saysWhenAMessageOrTheWorkNamedAnIssueLast(): void {
+    const newest = (namedAt: string, workedAt: string): string => TeammateIssues.listOf([TeammateIssuesTests.named("ann", "", 1, namedAt)],
+      [TeammateIssuesTests.work("ann", 1, "2"), TeammateIssuesTests.work("ann", 1, workedAt)], TeammateIssuesTests.none)
+      .map(t => `${t.namedAt} ${t.newestAt}`).join();
+
+    Assert.areEqual("1 5", newest("1", "5"));
+    Assert.areEqual("6 6", newest("6", "5"));
   }
 
   @TestMethod
@@ -53,8 +72,8 @@ export class TeammateIssuesTests {
     return TeammateIssues.listOf(mentions, works, settled).map(t => `${t.teammateId}:${t.number}`).join(" ");
   }
 
-  private static named(teammateId: string, repository: string, number: number, namedAt: string): IssueMention {
-    return new IssueMention(teammateId, new IssueName(repository, number), namedAt);
+  private static named(teammateId: string, repository: string, number: number, namedAt: string, host: string = String.empty): IssueMention {
+    return new IssueMention(teammateId, new IssueName(host, repository, number), namedAt);
   }
 
   private static work(teammateId: string, number: number, namedAt: string): IssueWork {

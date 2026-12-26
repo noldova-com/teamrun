@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Event, EventName, type IssuesSettleParams, type PullRequestTextParams, TeammateIssueList } from "@noldova/teamrun.protocol";
+import { Event, EventName, type PullRequestTextParams, TeammateIssueList } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ITeammateIssuesService } from "../../interfaces/i-teammate-issues.service.js";
@@ -26,11 +26,11 @@ export class TeammateIssuesService implements ITeammateIssuesService {
   }
 
   public async saveTextAsync(params: PullRequestTextParams): Promise<void> {
-    await this.context.issues.saveTextAsync(params, new Date().toISOString());
-    this.events.publish(new Event(EventName.TeammateIssuesChanged, null));
+    if (await this.context.issues.saveTextAsync(params, new Date().toISOString()))
+      this.events.publish(new Event(EventName.TeammateIssuesChanged, null));
   }
 
-  public async settleAsync(params: IssuesSettleParams): Promise<void> {
-    await this.context.issues.settleAsync(params, new Date().toISOString());
+  public async settleAsync(params: TeammateIssueList): Promise<void> {
+    await this.context.issues.settleAsync(params);
   }
 }

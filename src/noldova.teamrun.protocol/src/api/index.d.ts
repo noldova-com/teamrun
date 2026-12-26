@@ -1316,7 +1316,7 @@ export declare enum MethodName {
   TeammateIssueList = "TeammateIssueList",
   /**
    * Leaves numbers the host has as closed issues or as pull requests out of `TeammateIssueList`, until a message, a push or a pull request names one again.
-   * Payload: `IssuesSettleParams`. Result: none.
+   * Payload: `TeammateIssueList`, with each issue as it was listed when the host was asked. Result: none.
    */
   IssuesSettle = "IssuesSettle",
   /**
@@ -21738,6 +21738,8 @@ export declare class TeammateIssue {
   public readonly number: number;
   /** When a message to the teammate last named it, as an ISO 8601 text. */
   public readonly namedAt: string;
+  /** When a message, a push or a pull request last named it, as an ISO 8601 text. */
+  public readonly newestAt: string;
 
   /**
    * Initializes it.
@@ -21746,10 +21748,11 @@ export declare class TeammateIssue {
    * @param path The repository's path, such as `owner/name`.
    * @param number The issue's number.
    * @param namedAt When a message to the teammate last named it, as an ISO 8601 text.
+   * @param newestAt When a message, a push or a pull request last named it, as an ISO 8601 text.
    * @throws ArgumentException When a text is empty or whitespace.
    * @throws ArgumentOutOfRangeException When the number isn't a whole number above 0.
    */
-  public constructor(teammateId: string, host: string, path: string, number: number, namedAt: string);
+  public constructor(teammateId: string, host: string, path: string, number: number, namedAt: string, newestAt: string);
 
   /**
    * Validates and creates it from a parsed JSON value.
@@ -21767,7 +21770,7 @@ export declare class TeammateIssue {
 }
 
 /**
- * Result of `TeammateIssueList`.
+ * Result of `TeammateIssueList`, and parameters of `IssuesSettle`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -21795,47 +21798,14 @@ export declare class TeammateIssueList {
 }
 
 /**
- * Parameters of `IssuesSettle`.
- * @remarks
- * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
- * path; `toJson` renders the canonical wire shape.
- */
-export declare class IssuesSettleParams {
-  /** The repository's host. */
-  public readonly host: string;
-  /** The repository's path. */
-  public readonly path: string;
-  /** The numbers the host has as a closed issue or as a pull request. */
-  public readonly numbers: readonly number[];
-
-  /**
-   * Initializes it.
-   * @param host The repository's host.
-   * @param path The repository's path.
-   * @param numbers The numbers the host has as a closed issue or as a pull request.
-   * @throws ArgumentException When a text is empty or whitespace.
-   */
-  public constructor(host: string, path: string, numbers: readonly number[]);
-
-  /**
-   * Validates and creates it from a parsed JSON value.
-   * @param value A parsed JSON value.
-   * @param path The JSON path the errors report; `$` when omitted.
-   * @throws JsonException When a field is missing or isn't of its kind.
-   */
-  public static fromJson(value: unknown, path?: string): IssuesSettleParams;
-
-  /** Renders the JSON object `fromJson` accepts. */
-  public toJson(): JsonObject;
-}
-
-/**
  * Parameters of `PullRequestTextSave`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
  */
 export declare class PullRequestTextParams {
+  /** The host of the repository the pull request is open in, such as `github.com`. */
+  public readonly host: string;
   /** The path of the repository the pull request is open in. */
   public readonly path: string;
   /** The pull request's page. */
@@ -21847,13 +21817,14 @@ export declare class PullRequestTextParams {
 
   /**
    * Initializes it.
+   * @param host The host of the repository the pull request is open in, such as `github.com`.
    * @param path The path of the repository the pull request is open in.
    * @param url The pull request's page.
    * @param commitId The pull request's last commit when its text was read.
    * @param text Its title and its description.
    * @throws ArgumentException When a text is empty or whitespace.
    */
-  public constructor(path: string, url: string, commitId: string, text: string);
+  public constructor(host: string, path: string, url: string, commitId: string, text: string);
 
   /**
    * Validates and creates it from a parsed JSON value.
@@ -21966,7 +21937,10 @@ export declare class PullRequestsMatch {
    * commits decide whether that push gave them.
    */
   public readonly undecided: readonly string[];
-  /** The pages of the given pull requests a teammate has whose text wasn't read since their last push, for `PullRequestTextSave`. */
+  /**
+   * The pages of the given pull requests a teammate has whose text wasn't read since their last push or for a while, for `PullRequestTextSave`, the one
+   * read longest ago first.
+   */
   public readonly unreadTexts: readonly string[];
 
   /**

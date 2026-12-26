@@ -15,26 +15,32 @@ import { PullRequestBranch } from "./pull-request-branch";
 
 export class IssueRead {
   private readonly branch: PullRequestBranch;
-  private owner: string;
-  private namedAt: string;
-  private readNamedAt: string | null = null;
+  private named: TeammateIssue;
+  private readFor: string | null = null;
+  private answeredFor: string | null = null;
   private dueAt: number = 0;
 
   public readonly reference: HostReference;
-  public readonly host: string;
   public readonly path: string;
   public item: HostItem | null = null;
   public failure: string | null = null;
   public isKnown: boolean = false;
   public isSettled: boolean = false;
 
-  public constructor(issue: TeammateIssue) {
-    this.owner = issue.teammateId;
-    this.host = issue.host;
+  private constructor(issue: TeammateIssue) {
+    this.named = issue;
     this.path = issue.path;
-    this.namedAt = issue.namedAt;
     this.branch = new PullRequestBranch(issue.host, issue.path, String.empty);
     this.reference = this.branch.referenceOf(issue.number);
+  }
+
+  public static of(issue: TeammateIssue): IssueRead | null {
+    try {
+      return new IssueRead(issue);
+    }
+    catch {
+      return null;
+    }
   }
 
   public static keyOf(issue: TeammateIssue): string {
@@ -42,7 +48,11 @@ export class IssueRead {
   }
 
   public get teammateId(): string {
-    return this.owner;
+    return this.named.teammateId;
+  }
+
+  public get issue(): TeammateIssue {
+    return this.named;
   }
 
   public get isBatched(): boolean {
@@ -58,27 +68,32 @@ export class IssueRead {
   }
 
   public get isOver(): boolean {
-    return !Object.isNull(this.item) && !this.isOpenIssue && !this.isSettled;
+    return !Object.isNull(this.item) && !this.isOpenIssue && !this.isSettled && this.answeredFor === this.named.newestAt;
+  }
+
+  public startOver(): IssueRead {
+    return new IssueRead(this.named);
   }
 
   public nameAgain(issue: TeammateIssue): void {
-    this.owner = issue.teammateId;
-    this.namedAt = issue.namedAt;
+    this.named = issue;
   }
 
   public dueIn(now: number): number {
-    if (this.namedAt !== this.readNamedAt)
+    if (this.named.newestAt !== this.readFor)
       return 0;
     return this.isSettled ? Infinity : Math.max(0, this.dueAt - now);
   }
 
   public start(): void {
-    this.readNamedAt = this.namedAt;
+    this.readFor = this.named.newestAt;
+    this.answeredFor = null;
     this.isSettled = false;
   }
 
   public answer(item: HostItem | null, dueAt: number): void {
     this.item = item;
+    this.answeredFor = this.readFor;
     this.failure = null;
     this.isKnown = true;
     this.dueAt = dueAt;

@@ -667,6 +667,7 @@ export class Resources {
   public static readonly headFailureSource: string = "head";
   public static readonly originFailureSource: string = "origin";
   public static readonly issueFailureSource: string = "issues";
+  public static readonly pullRequestTextFailureSource: string = "pullRequestTexts";
   public static readonly issuePathSeparator: string = ", ";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
@@ -3044,6 +3045,14 @@ export class Resources {
 
   public static formatIssuesNotSettled(path: string, reason: string): string {
     return `Couldn't save which issues of ${path} are closed: ${reason}`;
+  }
+
+  public static formatPullRequestTextsUnread(path: string, reason: string): string {
+    return `Couldn't read which issues the pull requests of ${path} name: ${reason}`;
+  }
+
+  public static formatPullRequestTextsLeft(path: string, count: number): string {
+    return `Still reading which issues ${count} pull ${count === 1 ? "request" : "requests"} of ${path} ${count === 1 ? "names" : "name"}.`;
   }
 
   public static formatPullRequestTextUnread(url: string, reason: string): string {
