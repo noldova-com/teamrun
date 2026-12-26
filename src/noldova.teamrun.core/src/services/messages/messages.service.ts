@@ -526,6 +526,10 @@ export class MessagesService implements IMessagesService {
     return record.readInteger(Resources.sequenceColumn) + 1;
   }
 
+  public hasStartedAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean> {
+    return this.existsAsync(new MessageQuery(Resources.selectWrittenMessageExists, [chatId], MessageReach.none), transaction);
+  }
+
   public async findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace> {
     const waiting = new Map<string, number>();
     const starting = new Set<string>();

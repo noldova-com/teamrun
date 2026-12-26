@@ -52,6 +52,7 @@ export interface IMessagesService {
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+  hasStartedAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean>;
   findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
   makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
