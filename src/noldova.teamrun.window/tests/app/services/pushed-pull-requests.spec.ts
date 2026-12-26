@@ -299,12 +299,13 @@ describe("PushedPullRequests", () => {
     context.emit(EventName.BranchPushed, app.toJson());
     await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 22 pull requests of noldova-com/app name."));
     expect([savedTexts().length, timer.waits.at(-1)]).toEqual([21, 60_000]);
+    unread = unread.slice(20);
     timer.fire();
     await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 2 pull requests of noldova-com/app name."));
-    unread = unread.slice(0, -1);
+    unread = unread.slice(20);
     timer.fire();
     await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBeNull());
-    expect(new Set(savedTexts().map(([, , url]) => url)).size).toBe(42);
+    expect(new Set(savedTexts().map(([, , url]) => url)).size).toBe(43);
   });
 
   it("says how many texts are left also when they were all read before", async () => {
