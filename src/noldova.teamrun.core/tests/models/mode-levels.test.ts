@@ -30,6 +30,16 @@ export class ModeLevelsTests {
   }
 
   @TestMethod
+  public countsAModeThatIsUnmarkedOrUnlistedAsAllowingEverythingAtMost(): void {
+    const adapter = ModeLevelsTests.adapter();
+
+    const levels = [null, "read", "ask", "plain", "edit", "all", "gone"].map(t => ModeLevels.mostOf(adapter, t));
+
+    Assert.areEqual([ModeLevelsTests.unrestricted, ModeLevelsTests.readOnly, ModeLevelsTests.asks, ModeLevelsTests.unrestricted,
+      ModeLevelsTests.editsUnasked, ModeLevelsTests.unrestricted, ModeLevelsTests.unrestricted].join(","), levels.join(","));
+  }
+
+  @TestMethod
   public translatesToTheDefaultAtTheCeilingsLevelElseTheFirstElseTheHighestBelowItAndNeverToThePlanMode(): void {
     const adapter = ModeLevelsTests.adapter();
     const levels = [ModeLevelsTests.unrestricted, ModeLevelsTests.editsUnasked, ModeLevelsTests.asks, ModeLevelsTests.readOnly];
