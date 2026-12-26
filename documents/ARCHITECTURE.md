@@ -312,13 +312,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ChatEngine.setMemberSettingsAsync` moves it: it refuses with a conflict while a reply in the chat is open, forgets the teammate's session there, so the next turn starts with a handover, and carries the mode over with the same authority or less, as a usage hand-off does.
   Where every mode of the new provider allows more, it refuses the move until the person chooses a mode that allows as much, so a move never widens what a teammate may do; a mode whose provider doesn't say what it allows counts as allowing everything.
   A teammate without a mode, on a provider whose default mode isn't known, has nothing to compare, so the new provider's default applies.
-  On the way back a mode chosen in the chat stays when it allows less than the teammate's own, as the closest mode of its own provider; any other follows the teammate's own again.
+  On the way back a mode chosen in the chat, its provider's default included, stays when it allows less than the teammate's own, as the closest mode of its own provider; any other follows the teammate's own again.
   At a usage limit the chat's provider comes first, then `Teammate.ownEntry`, the teammate's own account, and then its list: `Teammate.takeOvers` gives that order, empty while the list is, and `SustainRouter` keeps the own entry before the ones it sorts by their reset.
   The note in the chat then also has the provider's name as `provider`, `null` once the teammate is back on its own.
   When the chat stays on its provider and goes back to that provider's default model, the note has that provider's name as `defaultOf` instead.
   Moving the teammate itself leaves such a chat as it is, and `ChatEngine.deleteProviderAsync` puts each chat on the deleted provider back on the teammate's own in the same transaction, with the same note.
   Nobody chose to go back there, so each mode in such a chat that allows less than the teammate's own stays, also one that only came along with the move.
   Where the teammate's own provider has no mode that allows as little, it refuses the deletion, names the chat and the teammate, and changes nothing, until the person chooses a mode there that allows more.
+  Both refusals say to turn the chat's provider on again first when it's turned off, since the message box offers no modes for it then.
   In the window, `ChatStoreService.teammateIn` gives the same teammate, and `moveMember` and `chooseInChat` save one after the other for each chat and teammate, so a model picked while a move saves is kept on the new provider.
   Only the message box offers providers; an agent's `teamrun_set_chat_settings` keeps the chat's provider and can't choose one.
 - The model, effort and speed of one chat follow these rules:

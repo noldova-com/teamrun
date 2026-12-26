@@ -824,11 +824,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       for (const member of await this.chats.listMembersOnProviderAsync(provider.id, transaction)) {
         const teammate = await this.requireTeammateAsync(member.teammateId, transaction);
         const kind = await this.stricterKindAsync(teammate, member, true, transaction);
-        const mode = Object.isNull(kind) ? null : await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
+        const mode = Object.isNull(kind) ? null : await this.keptModeAsync(teammate, member, kind, transaction);
         if (!Object.isNull(kind) && Object.isNull(mode)) {
           const chat = await this.requireChatAsync(member.chatId, transaction);
           const own = this.registry.get(kind).descriptor.displayName;
-          throw new ServiceException(ErrorCode.InvalidParams, Resources.formatRemovalModeNotKept(provider.label, teammate.name, chat.title, own),
+          throw new ServiceException(ErrorCode.InvalidParams, Resources.formatRemovalModeNotKept(provider, teammate.name, chat.title, own),
             [provider.id, chat.id, teammate.id]);
         }
         await this.chats.returnMemberAsync(new ChatMemberParams(member.chatId, teammate.id), mode, transaction);
@@ -849,11 +849,21 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const kind = movedTo ?? await this.stricterKindAsync(teammate, member, false, transaction);
     if (Object.isNull(kind))
       return null;
-    const mode = await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
-    if (Object.isNull(mode) && await this.limitsModeAsync(teammate.inChat(member.settings), member, kind, transaction))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModeNotKept(teammate.name, this.registry.get(kind).descriptor.displayName),
-        [teammate.id]);
+    const mode = Object.isNull(movedTo) ? await this.keptModeAsync(teammate, member, kind, transaction)
+      : await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
+    const there = teammate.inChat(member.settings);
+    if (Object.isNull(mode) && await this.limitsModeAsync(there, member, kind, transaction)) {
+      const present = await this.findProviderAsync(there.providerId, transaction);
+      throw new ServiceException(ErrorCode.InvalidParams,
+        Resources.formatModeNotKept(teammate.name, this.registry.get(kind).descriptor.displayName, present), [teammate.id]);
+    }
     return mode;
+  }
+
+  private async keptModeAsync(teammate: Teammate, member: ChatMember, kind: string, transaction: SqlTransaction): Promise<string | null> {
+    const mode = await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
+    const source = await this.ownKindOfAsync(teammate.inChat(member.settings), transaction);
+    return Object.isNull(mode) && source === kind ? this.registry.get(kind).defaultMode : mode;
   }
 
   private async limitsModeAsync(teammate: Teammate, member: ChatMember, kind: string, transaction: SqlTransaction): Promise<boolean> {
@@ -871,12 +881,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (Object.isNull(own) || Object.isNull(source))
       return null;
     const [adapter, here] = [this.registry.get(own), this.registry.get(source)];
-    if (!here.modes.some(t => t.id === member.mode))
+    const mode = await this.ownModeOfAsync(there, source, member.chatId, false, transaction) ?? here.defaultMode;
+    if (!here.modes.some(t => t.id === mode))
       return null;
     const followed = ModeLevels.levelOf(adapter, await this.followedModeAsync(teammate, adapter, member.chatId, transaction));
     const carried = isRemoved ? null : ModeLevels.translate(here, followed);
-    const level = await this.modeCeilingOfAsync(there, source, member.chatId, false, transaction);
-    return level < (Object.isNull(carried) ? followed : ModeLevels.levelOf(here, carried)) ? own : null;
+    return ModeLevels.levelOf(here, mode) < (Object.isNull(carried) ? followed : ModeLevels.levelOf(here, carried)) ? own : null;
   }
 
   private async choiceOfAsync(teammate: Teammate, given: ChatMemberSettings | null): Promise<OfferedChoice | null> {

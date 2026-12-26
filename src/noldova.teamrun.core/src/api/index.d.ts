@@ -9449,10 +9449,10 @@ export declare class Resources {
     provider?: string | null, defaultOf?: string | null): string;
 
   /** Formats the refusal of a move to a provider none of whose modes stays within the teammate's mode in the chat. */
-  public static formatModeNotKept(name: string, kind: string): string;
+  public static formatModeNotKept(name: string, kind: string, present: Provider | null): string;
 
   /** Formats the refusal to delete a provider a chat uses for a teammate whose own provider has no mode that stays within the one in the chat. */
-  public static formatRemovalModeNotKept(provider: string, name: string, chat: string, kind: string): string;
+  public static formatRemovalModeNotKept(provider: Provider, name: string, chat: string, kind: string): string;
 
   /** Formats the refusal of a teammate's turn setting a teammate's model and effort in another chat. */
   public static formatMemberSettingsOutsideChat(chatId: string): string;
