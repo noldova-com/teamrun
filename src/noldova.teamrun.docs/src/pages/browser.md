@@ -71,6 +71,8 @@ You can scroll, zoom, search, copy, print and save it, also a form you filled in
 Teammates can't read a PDF in the browser.
 In a tab a teammate uses it stays empty, and a line above it says that you can see it once the agent stops using the tab.
 If it's still empty then, choose **Show it**.
+A PDF that a site made from a form the teammate sent can stay empty even so.
+Go back and send the form yourself, if sending it twice does no harm.
 
 ### Right-click on a page
 

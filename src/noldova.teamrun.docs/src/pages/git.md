@@ -96,7 +96,14 @@ Choose another job, or another step, to read its log.
 
 ### Run it again, or cancel it
 
-Once the run has ended, **Re-run** at the top of the page runs it again: the failed jobs, all jobs or the job you see.
+Once the run has ended, **Re-run** at the top of the page offers what can run again:
+
+- **the failed jobs,** and with them any that were cancelled; when none failed, the cancelled jobs;
+- **all jobs;**
+- **the job you see,** unless it was skipped.
+
+Jobs that depend on the ones you choose run again too.
+
 While the run goes, **Cancel run** is there instead, and stops the jobs that still run or wait.
 Both say what happens and ask you first; a job that publishes or deploys something does so again when it runs again.
 
