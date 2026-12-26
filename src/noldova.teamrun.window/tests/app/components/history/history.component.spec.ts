@@ -4283,12 +4283,14 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
       .toEqual([count, true, true, true]);
   });
 
-  it("covers rows that aren't read with calm bars while the scrollbar is dragged, shows the time beside the thumb until the release, and shows neither for a wheel", { timeout: 60_000 }, async () => {
+  it("covers rows that aren't read with calm bars while the scrollbar is dragged, over still ones under the rows from the press on, shows the time beside the thumb until the release, and shows none of it for a wheel", { timeout: 60_000 }, async () => {
     context.answer(MethodName.MessageShapeList, t => {
       const { beforeSequence, limit } = MessageShapeListParams.fromJson(t);
       return new MessageShapes(beforeSequence - limit, Array.from({ length: limit }, () => new MessageShape(SampleData.timestamp, 240, null))).toJson();
     });
-    const shown = (): readonly number[] => [".layer", ".time"].map(t => feed.element().querySelectorAll(`nol-teamrun-drag-bars ${t}`).length);
+    const all = (selector: string): readonly HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>(selector)];
+    const shown = (): readonly number[] => [all("nol-teamrun-drag-bars .layer"), all("nol-teamrun-drag-bars .time"), all(".still-bars").filter(t => getComputedStyle(t).visibility === "visible")].map(t => t.length);
+    const lefts = (): readonly number[] => [".still-bars", "nol-teamrun-drag-bars .avatar"].map(t => Math.round(all(t)[0]?.getBoundingClientRect().left ?? 0));
     await long.settleAsync();
     const view = long.viewport();
     view.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
@@ -4296,18 +4298,21 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     await LongHistory.frameAsync();
     const wheeled = shown();
     await long.settleAsync();
-    const thumb = long.grabThumb();
+    const thumb = long.grabThumb(view.clientHeight * (view.scrollTop / (view.scrollHeight - view.clientHeight)));
+    await LongHistory.frameAsync();
     const pressed = shown();
     for (const share of [0.4, 0.3, 0.2]) {
       thumb.moveTo(Math.round(view.scrollHeight * share));
       await LongHistory.frameAsync();
     }
     const dragged = shown();
-    await Wait.until(() => expect(shown()).toEqual([0, 1]), { timeout: 5_000 });
+    const [still, avatar] = lefts();
+    await Wait.until(() => expect(shown()).toEqual([0, 1, 1]), { timeout: 5_000 });
     document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-    await LongHistory.framesAsync(2);
+    await Wait.until(() => expect(shown()).toEqual([0, 0, 0]), { timeout: 5_000 });
 
-    expect([wheeled, pressed, dragged[0], shown()]).toEqual([[0, 0], [0, 0], 1, [0, 0]]);
+    expect([wheeled, pressed, dragged[0], dragged[2]]).toEqual([[0, 0, 0], [0, 0, 1], 1, 1]);
+    expect(still).toBe(avatar);
   });
 
   it("keeps the thumb's place and size through a drag to the first message and back while pages load, the top message moving one way, shows each end within 30 frames, and moves nothing on release", { timeout: 60_000 }, async () => {

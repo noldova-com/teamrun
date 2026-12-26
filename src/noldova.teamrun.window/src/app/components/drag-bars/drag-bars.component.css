@@ -15,7 +15,6 @@
   font-size: var(--nol-text-message);
   line-height: var(--nol-line-message);
 
-  --nol-teamrun-drag-bar: color-mix(in srgb, var(--nol-text) 11%, transparent);
   --nol-teamrun-drag-time-height: calc(var(--nol-line-label) + var(--nol-space-2) + 2 * var(--nol-border-width));
 }
 

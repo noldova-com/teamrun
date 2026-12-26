@@ -69,6 +69,7 @@ LICENSE file in the root directory of this source tree.
           [awaitsFlash]="item.id === flashRowId() && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" [opensAtEnd]="item.id === rowOpenedAtEnd()" (flashReady)="startFlash()" />
       }
     </ng-template>
+    <div nolVirtualListUnder class="still-bars" aria-hidden="true"></div>
     <nol-teamrun-drag-bars nolVirtualListCover [chatId]="drawnChatId()" [source]="source" [drag]="list.scrollbarDrag()" [isOpening]="isOpening()" />
   </nol-virtual-list>
   <nol-teamrun-request-out-of-sight [chatId]="drawnChatId()" [history]="host" [isOpening]="isOpening()" [isReaderAtEnd]="isReaderAtEnd()" />
