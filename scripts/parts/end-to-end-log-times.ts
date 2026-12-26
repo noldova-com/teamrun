@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { TotalsException } from "../totals/totals.exception.ts";
 
 export class EndToEndLogTimes {
-  private static readonly JOB: RegExp = /End-to-end test \((?<target>[^,)]+)/u;
+  private static readonly JOB: RegExp = /End-to-end test \((?<target>[^,)]+)(?:, (?<part>\d+) of (?<parts>\d+))?\)/u;
   private static readonly RAN: RegExp = /(?:✓|ok) +\d+ \S*?e2e[/\\](?<spec>\S+?\.spec\.ts):\d+:\d+ › .*\((?<time>[\d.]+)(?<unit>ms|s|m)\)\s*$/u;
   private static readonly SKIPPED: RegExp = / - +\d+ \S*?e2e[/\\](?<spec>\S+?\.spec\.ts):\d+:\d+ › /u;
   private static readonly UNIT_SECONDS: ReadonlyMap<string, number> = new Map([["ms", 0.001], ["s", 1], ["m", 60]]);
@@ -34,6 +34,25 @@ export class EndToEndLogTimes {
     if (Object.isUndefined(target))
       throw new TotalsException(`The end-to-end test's times know no target ${name}.`);
     return target;
+  }
+
+  public static checkComplete(run: string, jobs: readonly string[]): void {
+    const found = new Map([...EndToEndLogTimes.TARGETS.values()].map(t => [t, new Array<string>()]));
+    let parts = new Map<string, number>();
+    for (const job of jobs) {
+      const target = EndToEndLogTimes.targetOf(job);
+      if (Object.isNull(target))
+        continue;
+      const groups = EndToEndLogTimes.JOB.exec(job)?.groups;
+      found.get(target)?.push(groups?.["part"] ?? "1");
+      parts = parts.set(target, Number(groups?.["parts"] ?? 1));
+    }
+    for (const [target, numbers] of found) {
+      const expected = Array.from({ length: parts.get(target) ?? 1 }, (_, i) => String(i + 1));
+      const has = numbers.length === 0 ? "none" : numbers.join(", ");
+      if (numbers.toSorted().join() !== expected.join())
+        throw new TotalsException(`The run ${run} needs each of ${target}'s end-to-end parts once, ${expected.join(", ")}, and has ${has}.`);
+    }
   }
 
   public add(target: string, run: string, log: string): void {
