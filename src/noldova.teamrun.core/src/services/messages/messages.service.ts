@@ -392,6 +392,11 @@ export class MessagesService implements IMessagesService {
     return Object.isUndefined(record) ? null : Provenance.fromJson(JsonReader.parse(record.readString(Resources.provenanceColumn)).toJson());
   }
 
+  public async findLastDefaultProvenanceAsync(chatId: string, transaction?: SqlTransaction): Promise<Provenance | null> {
+    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastDefaultProvenance, [chatId], MessageReach.none), transaction);
+    return Object.isUndefined(record) ? null : Provenance.fromJson(JsonReader.parse(record.readString(Resources.provenanceColumn)).toJson());
+  }
+
   public async listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]> {
     const rows = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const isOwed = await SearchIndexRebuild.isOwedAsync(transaction);

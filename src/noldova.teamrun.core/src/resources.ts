@@ -2097,6 +2097,11 @@ export class Resources {
     + "(SELECT u.messageId FROM messageFacts u WHERE u.chatId = ? AND u.teammateId IS ? AND u.hasUsage = 1 ORDER BY u.sequence DESC LIMIT 1), "
     + "(SELECT f.messageId FROM messageFacts f WHERE f.chatId = ? AND f.teammateId IS ? AND f.isFinished = 1 ORDER BY f.endedAt DESC LIMIT 1)) "
     + "ORDER BY r.sequence DESC LIMIT 1";
+  public static readonly selectLastDefaultProvenance: string = `SELECT json_extract(${Resources.formatStoredJson("m")}, '$.provenance') AS provenance `
+    + "FROM messages m CROSS JOIN messageFacts f ON f.messageId = m.id WHERE m.chatId = ? AND f.teammateId IS NULL "
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' `
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.teammateId') IS NULL `
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance') IS NOT NULL ORDER BY m.sequence DESC LIMIT 1`;
   public static readonly selectTeammateChatFolders: string =
     "SELECT f.chatId, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
     + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "

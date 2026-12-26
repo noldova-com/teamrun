@@ -2771,6 +2771,14 @@ export interface IMessagesService {
   findLastProvenanceAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Provenance | null>;
 
   /**
+   * Finds the settings and provider of the latest reply of a chat's former default teammate, however that reply ended.
+   * @param chatId The conversation id.
+   * @param transaction The transaction to read in, if any.
+   * @returns The reply's provenance, or `null` when no reply of the chat is without a teammate.
+   */
+  findLastDefaultProvenanceAsync(chatId: string, transaction?: SqlTransaction): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat.
    */
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
@@ -15135,6 +15143,11 @@ export declare class MessagesService implements IMessagesService {
    * See {@link IMessagesService.findLastProvenanceAsync}.
    */
   public findLastProvenanceAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Provenance | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public findLastDefaultProvenanceAsync(chatId: string, transaction?: SqlTransaction): Promise<Provenance | null>;
 
   /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.

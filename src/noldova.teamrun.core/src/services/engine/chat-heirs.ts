@@ -87,7 +87,7 @@ export class ChatHeirs {
   private async takeOverAsync(chatId: string, left: ChatInheritance, heir: Teammate, transaction: SqlTransaction): Promise<Chat> {
     const params = new ChatMemberParams(chatId, heir.id);
     const member = await this.chats.addMemberAsync(params, transaction);
-    const provenance = await this.messages.findLastProvenanceAsync(chatId, null, transaction);
+    const provenance = await this.messages.findLastDefaultProvenanceAsync(chatId, transaction);
     const requested = left.requested ?? provenance?.requested ?? null;
     const provider = await this.providerOfAsync(Object.isNull(left.requested) ? provenance?.providerId ?? null : left.providerId, transaction);
     if (!Object.isNull(requested) && !Object.isNull(provider) && provider.kind === requested.kind && this.registry.has(provider.kind)) {
@@ -96,7 +96,7 @@ export class ChatHeirs {
       await this.chats.setMemberModeAsync(new ChatMemberModeParams(chatId, heir.id, mode), transaction);
       const fork = left.forkedSession;
       if (!Object.isNull(fork) && !left.sessionReset && fork.matches(provider.kind, provider.id))
-        await this.chats.setMemberForkAsync(params, fork.withOrigin(provenance?.nativeSessionId ?? null), transaction);
+        await this.chats.setMemberForkAsync(params, fork.withOrigin((await this.messages.findLastProvenanceAsync(chatId, null, transaction))?.nativeSessionId ?? null), transaction);
       else {
         const session = left.sessionReset ? null : await this.messages.findResumableSessionAsync(chatId, provider.kind, provider.id, transaction);
         await this.chats.setMemberSessionAsync(params, session, !Object.isNull(session), Object.isNull(session) ? null : provider.id, transaction);

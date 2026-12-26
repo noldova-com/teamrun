@@ -161,6 +161,29 @@ export class ChatHeirsTests {
   }
 
   @TestMethod
+  public async keepsTheProviderAndSettingsOfTheChatsLastReplyThoughItWasStopped(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const bob = await ChatHeirsTests.teammateAsync(host, "Bob", work);
+    const requested = new RequestedSettings("fake", "fake-large", "high");
+    const only = await OldChat.createAsync(host, new ChatInheritance(null, null));
+    const later = await OldChat.createAsync(host, new ChatInheritance(null, null));
+    const stopped = (chat: Chat, sequence: number): Message => ChatHeirsTests.answered(chat, sequence, requested, spare.id, "session-2")
+      .withStatus(MessageStatus.Cancelled, ChatHeirsTests.at(sequence));
+    await host.messages.insertAsync(stopped(only, 1));
+    await host.messages.insertAsync(ChatHeirsTests.answered(later, 1, new RequestedSettings("fake", null, null), work.id, "session-1"));
+    await host.messages.insertAsync(stopped(later, 3));
+    await host.messages.insertAsync(new Message("bobs", later.id, 4, MessageAuthor.Provider, null, MessageStatus.Cancelled, [],
+      ChatHeirsTests.provenance(new RequestedSettings("fake", null, null), work.id, null), ChatHeirsTests.at(4), null, null, [], bob.id, "Bob"));
+
+    const members = [await ChatHeirsTests.memberAfterAsync(host, only, alice), await ChatHeirsTests.memberAfterAsync(host, later, alice)];
+
+    Assert.areEqual([spare.id, spare.id].map(t => `fake-large high ${t}`).join("|"),
+      members.map(t => [t?.settings?.model, t?.settings?.effort, t?.settings?.providerId].join(" ")).join("|"));
+  }
+
+  @TestMethod
   public async takesOverAResetAndAForkOfARewind(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const work = await host.createProviderAsync();
