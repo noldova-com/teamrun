@@ -118,6 +118,8 @@ export class OwnCompactions {
         if (replaces)
           await this.replaceSessionAsync(reply.chatId, teammateId, transaction);
       });
+    if (replaces)
+      this.log?.write(Resources.formatSessionEnded(reply.chatId, teammateId, session, Resources.sessionCompactedReason));
     return true;
   }
 

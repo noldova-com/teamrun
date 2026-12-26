@@ -79,6 +79,16 @@ export class ReplySettingsReader {
     return listed;
   }
 
+  public async nextAsync(member: ChatMember): Promise<NextSettings | null> {
+    const teammate = await this.teammates.findAsync(member.teammateId);
+    const provider = Object.isNull(teammate) ? null : await this.providers.findAsync(teammate.inChat(member.settings).providerId);
+    if (Object.isNull(teammate) || Object.isNull(provider) || !this.registry.has(provider.kind))
+      return null;
+    const prepared = await this.preparedAsync(member, teammate, provider);
+    return await this.replySustain.nextFallbackAsync(teammate, prepared, member.chatId)
+      ?? new NextSettings(provider.id, prepared, teammate.sustain);
+  }
+
   public async readRunningAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings> {
     const turn = this.state.turns.get(params.senderToken);
     const run = Object.isUndefined(turn) ? undefined : this.state.replyRuns.get(turn);
@@ -105,11 +115,15 @@ export class ReplySettingsReader {
   }
 
   private async memberOfAsync(member: ChatMember, teammate: Teammate, provider: Provider, models: IKnownModels): Promise<ChatReplySettings> {
-    const prepared = (await this.teammateSettingsOfAsync(teammate, provider.kind, member.chatId, false))
-      .withPlanFirst(await this.plansFirstAsync(member.chatId, provider.kind, teammate.id));
+    const prepared = await this.preparedAsync(member, teammate, provider);
     const fallback = await this.replySustain.nextFallbackAsync(teammate, prepared, member.chatId);
     const next = fallback ?? new NextSettings(provider.id, prepared);
     return this.settingsOfAsync(member.chatId, teammate.id, next, ReplySettingsReader.chosenOf(member, next.requested, Object.isNull(fallback)), models);
+  }
+
+  private async preparedAsync(member: ChatMember, teammate: Teammate, provider: Provider): Promise<RequestedSettings> {
+    return (await this.teammateSettingsOfAsync(teammate, provider.kind, member.chatId, false))
+      .withPlanFirst(await this.plansFirstAsync(member.chatId, provider.kind, teammate.id));
   }
 
   private static chosenOf(member: ChatMember, next: RequestedSettings, isOwn: boolean): readonly string[] {

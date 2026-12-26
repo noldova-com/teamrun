@@ -31,5 +31,6 @@ export interface IBackgroundTasksService {
   ownersOf(chatId: string, taskIds: readonly string[]): readonly string[];
   clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
   forget(chatIds: readonly string[]): void;
+  stopReplies(messageIds: ReadonlySet<string>): void;
   stopTeammate(teammateId: string, chatId: string | null): void;
 }

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Readable } from "node:stream";
+import type { Readable, Writable } from "node:stream";
 
 import type { ICliPart, ICliPartContext } from "@noldova/desktop.cli";
 
@@ -46,17 +46,19 @@ export class CliPart implements ICliPart {
   private readonly environment: Readonly<Record<string, string | undefined>>;
   private readonly input: Readable;
   private readonly powerShell: boolean;
+  private readonly errorOutput: Writable;
 
   public constructor(environment: Readonly<Record<string, string | undefined>> = process.env, input: Readable = process.stdin,
-    platform: NodeJS.Platform = process.platform) {
+    platform: NodeJS.Platform = process.platform, errorOutput: Writable = process.stderr) {
     this.environment = environment;
     this.input = input;
     this.powerShell = platform === Resources.windowsPlatform;
+    this.errorOutput = errorOutput;
   }
 
   public async activateAsync(context: ICliPartContext): Promise<void> {
     const client = new RuntimeClient(context);
-    const sender = new SendCommand(client, this.environment, this.input);
+    const sender = new SendCommand(client, this.environment, this.input, this.errorOutput);
     const token = new TurnToken(this.environment);
     const commands: readonly TeamRunCommand[] = [
       new ProjectsCommand(client),

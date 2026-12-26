@@ -1533,7 +1533,7 @@ export class ChatStoreService {
         return null;
       const chosen = settings(t);
       const model = { model: chosen.model, effort: chosen.effort, speed: chosen.speed };
-      return TeammateUpdateParams.changing(t, Object.isNull(chosen.providerId) ? model : { ...model, providerId: chosen.providerId, mode: null }, providerId);
+      return TeammateUpdateParams.changing(t, Object.isNull(chosen.providerId) ? model : { ...model, providerId: chosen.providerId }, providerId);
     });
   }
 

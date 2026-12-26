@@ -22,9 +22,11 @@ export class LocalChatMessage {
   public readonly turnId: string | null;
   public readonly summaryStart: number | null;
   public readonly files: readonly string[];
+  public readonly contextEnd: number | null;
 
   public constructor(role: string, text: string | null, parts: readonly LocalContentPart[] = [], toolCalls: readonly LocalToolCall[] = [],
-    toolCallId: string | null = null, turnId: string | null = null, summaryStart: number | null = null, files: readonly string[] = []) {
+    toolCallId: string | null = null, turnId: string | null = null, summaryStart: number | null = null, files: readonly string[] = [],
+    contextEnd: number | null = null) {
     this.role = role;
     this.text = text;
     this.parts = [...parts];
@@ -33,6 +35,7 @@ export class LocalChatMessage {
     this.turnId = turnId;
     this.summaryStart = summaryStart;
     this.files = [...files];
+    this.contextEnd = contextEnd;
   }
 
   public static system(text: string, summaryStart: number | null = null, files: readonly string[] = []): LocalChatMessage {
@@ -63,7 +66,8 @@ export class LocalChatMessage {
       reader.hasField(LocalResources.toolCallIdField) ? reader.readString(LocalResources.toolCallIdField) : null,
       reader.hasField(LocalResources.turnIdField) ? reader.readString(LocalResources.turnIdField) : null,
       reader.hasField(LocalResources.summaryStartField) ? reader.readInteger(LocalResources.summaryStartField) : null,
-      reader.hasField(LocalResources.filesField) ? reader.readStringArray(LocalResources.filesField) : []);
+      reader.hasField(LocalResources.filesField) ? reader.readStringArray(LocalResources.filesField) : [],
+      reader.hasField(LocalResources.contextEndField) ? reader.readInteger(LocalResources.contextEndField) : null);
   }
 
   public get plainText(): string {
@@ -74,6 +78,18 @@ export class LocalChatMessage {
     const images = this.parts.filter(t => !Object.isNull(t.imageUrl));
     const seen = images.length === 0 ? this : new LocalChatMessage(this.role, this.plainText, [], this.toolCalls, this.toolCallId);
     return Math.ceil(JSON.stringify(seen.toJson()).length / LocalResources.charactersPerToken) + images.length * LocalResources.imageTokens;
+  }
+
+  public withContext(context: string): LocalChatMessage {
+    const lead = context.length === 0 ? String.empty : LocalResources.formatChatContext(context, String.empty);
+    const text = `${lead}${this.plainText.slice(this.contextEnd ?? 0)}`;
+    const parts = this.parts.length === 0 ? [] : [LocalContentPart.ofText(text), ...this.parts.slice(1)];
+    return this.withContextEnd(parts.length === 0 ? text : null, parts, lead.length);
+  }
+
+  public withKnownContext(): LocalChatMessage {
+    const end = LocalResources.contextEndOf(this.plainText);
+    return Object.isNull(end) ? this : this.withContextEnd(this.text, this.parts, end);
   }
 
   public toJson(): JsonObject {
@@ -90,7 +106,12 @@ export class LocalChatMessage {
       ...this.toJson(),
       ...Object.isNull(this.turnId) ? {} : { [LocalResources.turnIdField]: this.turnId },
       ...Object.isNull(this.summaryStart) ? {} : { [LocalResources.summaryStartField]: this.summaryStart },
-      ...this.files.length === 0 ? {} : { [LocalResources.filesField]: [...this.files] }
+      ...this.files.length === 0 ? {} : { [LocalResources.filesField]: [...this.files] },
+      ...Object.isNull(this.contextEnd) ? {} : { [LocalResources.contextEndField]: this.contextEnd }
     };
+  }
+
+  private withContextEnd(text: string | null, parts: readonly LocalContentPart[], contextEnd: number | null): LocalChatMessage {
+    return new LocalChatMessage(this.role, text, parts, this.toolCalls, this.toolCallId, this.turnId, this.summaryStart, this.files, contextEnd);
   }
 }

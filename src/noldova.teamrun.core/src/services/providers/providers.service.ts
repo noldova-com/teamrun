@@ -434,6 +434,7 @@ export class ProvidersService implements IProvidersService {
       await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [provider.id]));
       await this.context.recordDeletionAsync(ChangeEntity.Provider, provider.id, transaction);
       await this.forgetFallbacksOnAsync(provider.id, transaction);
+      await this.chats.forgetKeptSessionsAsync(provider.id, transaction);
       return provider;
     });
     this.signIns.get(params.providerId)?.abort();

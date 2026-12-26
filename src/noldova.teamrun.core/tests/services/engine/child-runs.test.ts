@@ -53,6 +53,7 @@ import {
   ChatMemberModeParams,
   ChatMemberParams,
   ChatPlanFirstParams,
+  ChatRewindParams,
   type ChatStoppedReply,
   DetailKind,
   ErrorCode,
@@ -1078,6 +1079,41 @@ export class ChildRunsTests {
     Assert.areEqual("null Ended up", await statusOfAsync("npm start"));
     await host.until("the undeliverable wake", async () => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes"))).map(t => t.readString("state")).join() === "Undeliverable", host.runs());
     Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async stopsTheHelpersOfTheRepliesARewindRemovesOnly(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["default", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.explorerMode = "plan";
+    const helpers: AbortSignal[] = [];
+    host.adapter.holdTurn = async (request, signal) => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token)) {
+        helpers.push(signal);
+        return ChildRunsTests.abortOf(signal);
+      }
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "explorer", "Find it", "Look."));
+      return undefined;
+    };
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.adapter.requested(4);
+    await host.engine.waitForIdle();
+    const before = helpers.map(t => t.aborted).join(",");
+    const [, target] = (await ChildRunsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.User);
+    Assert.isDefined(target);
+
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, target.id, false));
+    const after = helpers.map(t => t.aborted).join(",");
+
+    Assert.areEqual("false,false", before);
+    Assert.areEqual("false,true", after);
+    await host.engine.shutdown();
   }
 
   @TestMethod

@@ -51,6 +51,7 @@ export enum InstructionKey {
   ClaudeTaskEnded = "ClaudeTaskEnded",
   RolePrompt = "RolePrompt",
   RoleNone = "RoleNone",
+  RoleChanged = "RoleChanged",
   LocalSummary = "LocalSummary",
   WakeChat = "WakeChat",
   WakeReply = "WakeReply",

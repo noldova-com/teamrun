@@ -96,10 +96,11 @@ export class ChatHeirs {
       await this.chats.setMemberModeAsync(new ChatMemberModeParams(chatId, heir.id, mode), transaction);
       const fork = left.forkedSession;
       if (!Object.isNull(fork) && !left.sessionReset && fork.matches(provider.kind, provider.id))
-        await this.chats.setMemberForkAsync(params, fork.withOrigin((await this.messages.findLastProvenanceAsync(chatId, null, transaction))?.nativeSessionId ?? null), transaction);
+        await this.chats.takeMemberBackAsync(params,
+          fork.withOrigin((await this.messages.findLastProvenanceAsync(chatId, null, transaction))?.nativeSessionId ?? null), new Set(), transaction);
       else {
         const session = left.sessionReset ? null : await this.messages.findResumableSessionAsync(chatId, provider.kind, provider.id, transaction);
-        await this.chats.setMemberSessionAsync(params, session, !Object.isNull(session), Object.isNull(session) ? null : provider.id, transaction);
+        await this.chats.setMemberSessionAsync(params, session, !Object.isNull(session), provider.id, transaction);
       }
     }
     await transaction.executeAsync(new SqlQuery(Resources.giveChatFlagsToHeir, [heir.id, chatId]));

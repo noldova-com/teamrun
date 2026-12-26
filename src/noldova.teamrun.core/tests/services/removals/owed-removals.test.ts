@@ -48,7 +48,7 @@ export class OwedRemovalsTests {
     Assert.areEqual("", kept.filter(t => !existsSync(t)).join());
     Assert.areEqual(OwedRemovalKind.Pages, await OwedRemovalsTests.owedAsync(host));
     Assert.areEqual(chat.id, host.checkpoints.deletes.map(t => t.folder.identity).join());
-    Assert.areEqual(0, host.log.lines.length);
+    Assert.areEqual(0, host.log.besidesSessions.length);
   }
 
   @TestMethod
@@ -79,7 +79,7 @@ export class OwedRemovalsTests {
     await OwedRemovalsTests.startAsync(host);
 
     Assert.areEqual("", files.filter(t => !existsSync(t)).join());
-    Assert.areEqual(0, host.checkpoints.deletes.length + host.log.lines.length);
+    Assert.areEqual(0, host.checkpoints.deletes.length + host.log.besidesSessions.length);
   }
 
   @TestMethod
@@ -113,7 +113,7 @@ export class OwedRemovalsTests {
     Assert.areEqual(6, names.length);
     Assert.areEqual("", files.filter(t => !existsSync(t)).join());
     Assert.areEqual("", await OwedRemovalsTests.owedAsync(host));
-    Assert.areEqual(0, host.checkpoints.deletes.length + host.log.lines.length);
+    Assert.areEqual(0, host.checkpoints.deletes.length + host.log.besidesSessions.length);
   }
 
   @TestMethod
@@ -175,7 +175,7 @@ export class OwedRemovalsTests {
     Assert.isTrue(linked);
     Assert.areEqual("", files.filter(t => existsSync(t)).join());
     Assert.areEqual("", kept.filter(t => !existsSync(t)).join());
-    Assert.areEqual(0, host.log.lines.length, host.log.lines.join("\n"));
+    Assert.areEqual(0, host.log.besidesSessions.length, host.log.besidesSessions.join("\n"));
   }
 
   @TestMethod
@@ -227,12 +227,12 @@ export class OwedRemovalsTests {
 
     await OwedRemovalsTests.sweepAsync(host);
     const left = files.filter(t => existsSync(t));
-    const lines = host.log.lines.length;
+    const lines = host.log.besidesSessions.length;
     stores.forEach((store, index) => store.remove = removes[index] ?? store.remove);
     await OwedRemovalsTests.sweepAsync(host);
 
     Assert.areEqual(files.slice(0, 5).join(), left.join());
-    Assert.areEqual(3, lines, host.log.lines.join("\n"));
+    Assert.areEqual(3, lines, host.log.besidesSessions.join("\n"));
     Assert.areEqual("", files.filter(t => existsSync(t)).join());
     Assert.areEqual(OwedRemovalKind.Pages, await OwedRemovalsTests.owedAsync(host));
   }
@@ -248,7 +248,7 @@ export class OwedRemovalsTests {
     await host.drafts.sweepAsync();
 
     Assert.isTrue(existsSync(sent ?? String.empty));
-    Assert.areEqual(Resources.formatOwedFilesNotRemoved("TypeError"), host.log.lines.join("\n"));
+    Assert.areEqual(Resources.formatOwedFilesNotRemoved("TypeError"), host.log.besidesSessions.join("\n"));
     Assert.areEqual(OwedRemovalKind.Attachment, await OwedRemovalsTests.owedAsync(host));
   }
 

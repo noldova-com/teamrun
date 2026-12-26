@@ -59,7 +59,7 @@ export class FakeChatsService implements IChatsService {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 
-  public setMemberForkAsync(): Promise<never> {
+  public takeMemberBackAsync(): Promise<never> {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 
@@ -68,6 +68,14 @@ export class FakeChatsService implements IChatsService {
   }
 
   public restoreMemberSessionAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
+  public forgetMemberSessionsAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
+  public forgetKeptSessionsAsync(): Promise<never> {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 
@@ -92,6 +100,10 @@ export class FakeChatsService implements IChatsService {
   }
 
   public listMembersOnProviderAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
+  public listMembersOfTeammateAsync(): Promise<never> {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 

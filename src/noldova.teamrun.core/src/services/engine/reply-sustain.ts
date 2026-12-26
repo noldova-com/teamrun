@@ -43,6 +43,7 @@ import type { SustainAttempts } from "../sustain/sustain-attempts.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import { EarlyNotes } from "./early-notes.js";
 import type { EngineServices } from "./engine-services.js";
+import type { KeptSessions } from "./kept-sessions.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
@@ -65,6 +66,7 @@ export class ReplySustain {
   private readonly attempts: SustainAttempts;
   private readonly summaries: HandoverSummaries;
   private readonly sustain: SustainRouter;
+  private readonly keptSessions: KeptSessions;
   private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
@@ -73,7 +75,7 @@ export class ReplySustain {
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
 
   public constructor(services: EngineServices, state: TurnState, timer: ITimer, planUsage: IPlanUsageService | null, limits: AccountLimits,
-    attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, callbacks: IEngineCallbacks) {
+    attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, keptSessions: KeptSessions, callbacks: IEngineCallbacks) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -90,6 +92,7 @@ export class ReplySustain {
     this.attempts = attempts;
     this.summaries = summaries;
     this.sustain = sustain;
+    this.keptSessions = keptSessions;
     this.startedRequestedAsync = callbacks.startedRequestedAsync;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
@@ -128,10 +131,11 @@ export class ReplySustain {
     const { own, entry } = await this.choiceOfAsync(teammate, prepared, chatId, false, []);
     const provider = entry === own ? null : await this.providers.findAsync(entry.providerId);
     return Object.isNull(provider) ? null
-      : new NextSettings(provider.id, await this.fallbackSettingsAsync(teammate, entry, provider.kind, chatId, false));
+      : new NextSettings(provider.id, await this.fallbackSettingsAsync(teammate, entry, provider.kind, chatId, false), true);
   }
 
-  private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {
+  private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null,
+    isKept: boolean = false): Promise<SustainedSettings | null> {
     if (Object.isNull(choice))
       return null;
     const { teammate, own, entry } = choice;
@@ -152,7 +156,7 @@ export class ReplySustain {
     const requested = await this.fallbackSettingsAsync(teammate, entry, provider.kind, reply.chatId, await this.answersOutsideAsync(reply));
     const left = await this.providers.findAsync(from ?? own.providerId);
     const note = from === entry.providerId || Object.isNull(left) ? null
-      : ReplySustain.movedNoteOf(carry, this.kindNameOf(provider), provider.label, entry.model, left.label, this.leftWhyOf(left));
+      : ReplySustain.movedNoteOf(carry, isKept, this.kindNameOf(provider), provider.label, entry.model, left.label, this.leftWhyOf(left));
     return new SustainedSettings(requested, note);
   }
 
@@ -171,15 +175,23 @@ export class ReplySustain {
       const requested = first?.requested ?? await this.startedRequestedAsync(reply);
       const provider = item.provider;
       const teammateId = reply.teammateId;
-      if (Object.isNull(teammateId) || Object.isNull(provider) || (Object.isNull(first) && Object.isNull(item.continued))
+      const isUnmoved = Object.isNull(first) && Object.isNull(item.continued);
+      if (Object.isNull(teammateId) || Object.isNull(provider)
         || (Object.isNull(item.continued) && !Object.isNull(await this.sessionOnAsync(member, provider))))
         return new MovedSettings(first, requested, null, await notes.settledAsync(), noted, null);
-      const carried = await this.carryOfAsync(member, provider);
-      const sustained = Object.isNull(carried) ? first : await this.sustainedAsync(item, choice, carried.carry);
-      const note = sustained?.note ?? null;
+      const carried = isUnmoved ? null : await this.carryOfAsync(member, provider);
+      const moved = Object.isNull(carried) ? first : await this.sustainedAsync(item, choice, carried.carry);
       if (carried?.carry === SessionCarry.Carried)
-        return new MovedSettings(sustained, requested, null, await notes.settledAsync(), noted, carried.sessionId);
-      if (Object.isNull(summary)) {
+        return new MovedSettings(moved, requested, null, await notes.settledAsync(), noted, carried.sessionId);
+      const kept = member?.keptSessionOn(provider.id) ?? null;
+      if (isUnmoved && Object.isNull(kept))
+        return new MovedSettings(first, requested, null, await notes.settledAsync(), noted, null);
+      const keptPrompt = Object.isNull(kept) || !await this.keptSessions.hasSessionAsync(this.registry.get(provider.kind), provider, kept, provider.kind) ? null
+        : await context.createKeptAsync(reply, item.trigger, kept, provider.kind, item.handOffs, item.continued);
+      const goesOn = !Object.isNull(keptPrompt);
+      const sustained = goesOn ? await this.sustainedAsync(item, choice, null, true) : moved;
+      const note = sustained?.note ?? null;
+      if (Object.isNull(summary) && !goesOn) {
         const compacted = await context.compactedAsync(reply, item.continued);
         if (compacted && !await approveAsync(requested))
           return new MovedSettings(sustained, requested, null, await notes.settledAsync(), noted, null);
@@ -190,7 +202,9 @@ export class ReplySustain {
       }
       const handover = await context.createHandoverAsync(reply, item.trigger, item.continued, item.handOffs,
         await this.messages.findWindowTokensAsync(provider.id, requested.model), item.instructions, await summary);
-      if (!Object.isNull(handover) || await this.triedElseRecordNoRoomAsync(item, teammateId, new TeammateFallback(provider.id, requested.model)))
+      if (goesOn)
+        return new MovedSettings(sustained, requested, handover, await notes.settledAsync(), noted, kept, keptPrompt);
+      if (!Object.isNull(handover) || isUnmoved || await this.triedElseRecordNoRoomAsync(item, teammateId, new TeammateFallback(provider.id, requested.model)))
         return new MovedSettings(sustained, requested, handover, await notes.settledAsync(), noted, null);
     }
   }
@@ -298,7 +312,10 @@ export class ReplySustain {
     return await this.accountOfSessionAsync(member) === provider?.id ? session : null;
   }
 
-  private static movedNoteOf(carry: SessionCarry | null, kind: string, label: string, model: string | null, from: string, why: string): string {
+  private static movedNoteOf(carry: SessionCarry | null, isKept: boolean, kind: string, label: string, model: string | null, from: string,
+    why: string): string {
+    if (isKept)
+      return Resources.formatSustainResumed(kind, label, model, from, why);
     if (carry === SessionCarry.Carried)
       return Resources.formatSustainKept(kind, label, model, from, why);
     if (carry === SessionCarry.Held)

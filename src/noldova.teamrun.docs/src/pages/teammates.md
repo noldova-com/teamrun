@@ -58,6 +58,10 @@ Each teammate gets an avatar colour of its own, given in turn in the order you m
 A chat can keep its own permission mode, model, effort or speed for a teammate, chosen under its message box.
 A change here doesn't reach that chat, so Edit teammate names it under the setting, with what it uses there.
 
+A new provider is different, since each provider has models and permission modes of its own.
+A chat on the teammate's own provider then forgets its model, effort and speed, and a permission mode chosen there becomes the new provider's closest one that allows no more.
+If the new provider has no mode that strict, TeamRun names the chat and changes nothing: choose a mode there that allows more first.
+
 ![Permission mode in Edit teammate for Reviewer, with a note that the chat Trail notes keeps its own choice: Read Only](/screenshots/teammates-chat-choice.png)
 
 You rename a teammate here only, not in the Organization view.

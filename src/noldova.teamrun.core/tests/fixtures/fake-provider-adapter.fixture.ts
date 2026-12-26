@@ -104,6 +104,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public returnsToPlan: boolean = false;
   public listModelsFailure: unknown = null;
   public observesRequested: boolean = false;
+  public readonly commandsAlone: string[] = [];
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
   public listModelsHold: Promise<void> | null = null;
@@ -155,6 +156,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public openSessionAsync?: (request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal) => Promise<void>;
   public sessionOpenedAt?: (nativeSessionId: string) => number | null;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;
+  public leaveSessionsAsync?: (nativeSessionIds: readonly string[]) => Promise<void>;
+  public hasSessionAsync?: (provider: Provider | null, nativeSessionId: string) => Promise<boolean>;
   public refusedPlans: readonly string[] = [];
   public planFailure: Error | null = null;
   public plansFirst?: (nativeSessionIds: readonly string[]) => Promise<readonly string[]> = nativeSessionIds => {
@@ -288,6 +291,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
     const observed = this.observesRequested
       ? new ObservedSettings(this.descriptor.id, request.requested.model, request.requested.effort, "1.0.0", false, request.requested.speed)
       : new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
+    if (this.commandsAlone.some(t => t === request.command))
+      listener.onCommandAlone?.();
     await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(resume),
       Object.isNull(request.instructions) ? null : RoleApplication.Instructions));
     await listener.onObservedAsync(observed);

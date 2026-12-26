@@ -39,6 +39,10 @@ export class ModeLevels {
     return Object.isUndefined(mode) ? Resources.handOffReadOnlyLevel : ModeLevels.of(mode, Resources.handOffAsksLevel);
   }
 
+  public static mostOf(adapter: IProviderAdapter, id: string | null): number {
+    return ModeLevels.of(adapter.modes.find(t => t.id === id) ?? null, Resources.handOffUnrestrictedLevel);
+  }
+
   public static translate(adapter: IProviderAdapter, ceiling: number): string | null {
     const fits = adapter.modes.filter(t => t.id !== adapter.planMode && ModeLevels.of(t, Resources.handOffUnrestrictedLevel) <= ceiling);
     const top = Math.max(...fits.map(t => ModeLevels.of(t, Resources.handOffUnrestrictedLevel)));

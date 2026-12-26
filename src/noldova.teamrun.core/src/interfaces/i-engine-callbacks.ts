@@ -7,11 +7,12 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { BackgroundTask, Chat, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provenance, Provider,
-  ProviderMode, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
+import type { BackgroundTask, Chat, ChatMember, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provenance,
+  Provider, ProviderMode, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
 import type { ModeGatePath } from "../enums/mode-gate-path.js";
 import type { GroupPlace } from "../models/group-place.js";
+import type { NextSettings } from "../models/next-settings.js";
 import type { ReplyMode } from "../models/reply-mode.js";
 import type { ReplyWork } from "../models/reply-work.js";
 import type { SavingSend } from "../models/saving-send.js";
@@ -34,6 +35,7 @@ export interface IEngineCallbacks {
   toolModeOfAsync(open: ReplyMode): Promise<ProviderMode | null>;
   modeIn(requested: RequestedSettings): ProviderMode | null;
   nameOf(reply: Message): string;
+  isSessionLeft(source: Message): boolean;
   cancelAsync(params: MessageIdParams): Promise<Message>;
   startedRequestedAsync(reply: Message, transaction?: SqlTransaction): Promise<RequestedSettings>;
   currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
@@ -56,6 +58,7 @@ export interface IEngineCallbacks {
   sendWakesAsync(chatId: string): Promise<void>;
   changeWork(): void;
   requireTurn(token: string): ReplyWork;
+  nextSettingsAsync(member: ChatMember): Promise<NextSettings | null>;
   chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
   unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<ReadonlySet<string>>;
   modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath): Promise<string | null>;

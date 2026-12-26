@@ -185,6 +185,7 @@ export class PiAdapter implements IProviderAdapter {
     let observed = new ObservedSettings(Resources.piKindId, null, null, null);
     const refused = CommandRefusal.of(this.descriptor.displayName, request, t => Resources.piBuiltInCommandNames.includes(t) ? Resources.piBuiltInCommandsAbility : null);
     if (!Object.isNull(refused)) {
+      listener.onCommandAlone?.();
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, refused, null, null));
       return new TurnResult(TurnOutcome.Completed, resume, observed, null);
     }
@@ -246,6 +247,8 @@ export class PiAdapter implements IProviderAdapter {
       const alone = Object.isNull(command) ? null : (await client.request(Resources.piGetCommandsCommand, {}, this.timings.requestTimeout))
         .readObjectArray(Resources.piCommandsField).some(t => t.readNonBlankString(Resources.nameField) === AcpCommands.nameOf(command)) ? command : null;
       this.running.add(sessionFile);
+      if (!Object.isNull(alone))
+        listener.onCommandAlone?.();
       await listener.onStartedAsync(new TurnStart(sessionFile, !Object.isNull(resume)));
       await listener.onObservedAsync(observed);
       if (signal.aborted)

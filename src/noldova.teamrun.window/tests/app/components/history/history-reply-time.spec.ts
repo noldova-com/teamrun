@@ -12,6 +12,7 @@ import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
@@ -56,6 +57,39 @@ describe("HistoryComponent with a later reply's time", () => {
   };
 
   afterEach(() => feed.release());
+
+  it("shows when each reply started even when the last message arrived before the other two", async () => {
+    feed = new OtherChatsFeed("1200px").set(Resources.timeFormatSetting, "HH:mm")
+      .own("Check the list.", 28).reply("First.", 29 + 58 / 60).reply("Second.", 30 + 6 / 60).reply("Third.", 30 + 9 / 60)
+      .change(3, { createdAt: OtherChatsFeed.at(28 + 20 / 60) });
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".nol-message-continuation")).toHaveLength(2), MarkdownWait.coldImport);
+    const time = (id: string): string => PartReads.one(rowOf(id), ".nol-message-time").textContent.trim();
+    expect(["m0", "m1", "m2", "m3"].map(time)).toEqual(["12:28", "12:29", "12:30", "12:30"]);
+    await feed.reopenAsync();
+    await Wait.until(() => expect(time("m3")).toBe("12:30"));
+  });
+
+  it("shows the arrival time while waiting and the stop time below a reply that started after that arrival", async () => {
+    feed = new OtherChatsFeed().set(Resources.timeFormatSetting, "HH:mm")
+      .own("Check the list.", 29).reply("First.", 35).put(2, "m0", [], MessageStatus.Pending, 30);
+    expect(TimeFormatService.messageTime(feed.messageAt(2))).toBe(OtherChatsFeed.at(30));
+    feed.change(2, { status: MessageStatus.Cancelled, endedAt: OtherChatsFeed.at(36) });
+    await feed.openAsync();
+    const times = (): readonly string[] => ["m1", "m2"].map(id => PartReads.one(rowOf(id), ".nol-message-time").textContent.trim());
+    await Wait.until(() => expect(times()).toEqual(["12:35", "12:36"]));
+    await feed.reopenAsync();
+    await Wait.until(() => expect(times()).toEqual(["12:35", "12:36"]));
+  });
+
+  it("groups replies by how far apart they started even when both waited", async () => {
+    feed = new OtherChatsFeed("1200px").set(Resources.groupMinutesSetting, 10)
+      .own("Check the list.", 19).reply("First.", 20).reply("Second.", 50).reply("Third.", 51)
+      .change(2, { createdAt: OtherChatsFeed.at(21) }).change(3, { createdAt: OtherChatsFeed.at(45) });
+    await feed.openAsync();
+    await Wait.until(() => expect(rowOf("m3").textContent).toContain("Third."), MarkdownWait.coldImport);
+    expect(["m1", "m2", "m3"].map(id => !Object.isNull(rowOf(id).querySelector(".nol-message-continuation")))).toEqual([false, false, true]);
+  });
 
   it.each([["1200px", "HH:mm", true], ["1200px", "h:mm a", false], ["26rem", "HH:mm", false], ["26rem", "h:mm a", true]] as const)(
     "shows on the left while a reply is pointed at, only for that one, in %s as %s, over no text and moving nothing, with only the last text shown %s",

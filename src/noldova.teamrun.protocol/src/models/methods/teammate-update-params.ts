@@ -108,7 +108,9 @@ export class TeammateUpdateParams {
 
   public static changing(teammate: Teammate, wanted: ITeammateChanges, readProviderId: string = teammate.providerId): TeammateUpdateParams | null {
     const { usageHandOffs, fallbacks, ...fields } = wanted;
-    const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== teammate[key as keyof ITeammateChanges])) as ITeammateChanges;
+    const isMoved = !Object.isUndefined(fields.providerId) && fields.providerId !== teammate.providerId;
+    const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== teammate[key as keyof ITeammateChanges]
+      || (isMoved && key === Resources.modeField))) as ITeammateChanges;
     const handOffs = Object.isUndefined(usageHandOffs) || UsageHandOffs.same(usageHandOffs, teammate.usageHandOffs) ? {} : { usageHandOffs };
     const entries = Object.isUndefined(fallbacks) || TeammateUpdateParams.sameFallbacks(fallbacks, teammate.fallbacks) ? {} : { fallbacks };
     const changes: ITeammateChanges = { ...changed, ...handOffs, ...entries };

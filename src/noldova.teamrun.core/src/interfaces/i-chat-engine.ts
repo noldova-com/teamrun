@@ -11,6 +11,8 @@ import type { JsonObject } from "@noldova/context.json";
 import type {
   ChatPlaceParams,
   ChatRemindersPayload,
+  OwnReminderCancelParams,
+  OwnReminderListParams,
   ReminderCancelParams,
   ChatSessionResetParams,
   ChatMemberSettingsParams,
@@ -66,6 +68,8 @@ import type {
   WaitingMessageEditParams,
   WaitingMessageIdParams,
   WaitingMessagesPayload,
+  Teammate,
+  TeammateUpdateParams,
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 
@@ -98,6 +102,8 @@ export interface IChatEngine {
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
   listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+  listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
+  cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
   sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
@@ -129,6 +135,7 @@ export interface IChatEngine {
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
+  updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
   owesWake(chatId: string): boolean;

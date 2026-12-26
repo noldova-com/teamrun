@@ -85,7 +85,7 @@ export class SentFilesTests {
     await host.drafts.sweepAsync();
 
     Assert.isTrue(existsSync(sent));
-    Assert.areEqual(0, host.log.lines.length);
+    Assert.areEqual(0, host.log.besidesSessions.length);
   }
 
   @TestMethod
@@ -128,7 +128,7 @@ export class SentFilesTests {
       `The sent files of the chat ending in "${deleted.id.slice(-12)}" were not removed: EBUSY.`,
       `The sent files of the chat ending in "${rewound.id.slice(-12)}" were not removed: EBUSY.`,
       "Files that go with an earlier delete were not all removed, and the next start tries again: EBUSY."
-    ].join("\n"), host.log.lines.join("\n"));
+    ].join("\n"), host.log.besidesSessions.join("\n"));
     Assert.areEqual(JSON.stringify([true, true]), JSON.stringify([existsSync(sent), existsSync(later)]));
     await host.drafts.sweepAsync();
     Assert.areEqual(JSON.stringify([false, false]), JSON.stringify([existsSync(sent), existsSync(later)]));

@@ -188,9 +188,15 @@ Click the folder's name to see it on your computer; the names of the files show 
 If the folder stops responding for 60 seconds, the checkpoint or rewind fails.
 Check that the drive is available before trying again.
 
-Each teammate keeps its provider session through a rewind when the provider can fork it: Claude Code, Codex, Grok and Pi.
-The others can't: then the next reply starts a fresh session that is told what was said before; in a long chat, only the latest part.
-The rewind dialog says which of the two it is.
+Each teammate whose reply you remove remembers the chat up to its last reply that stays, when its provider can go back in a session: Claude Code, Codex, Grok and Pi can.
+The teammates whose replies all stay go on as before.
+With another provider, or when the session can't be found any more, the teammate forgets the chat: it starts again and is told what was said before; in a long chat, only the latest part.
+The rewind dialog then says who will forget the chat, and why, before you choose **Rewind**.
+
+![The Rewind the chat dialog, with a warning that Ana will forget the chat and why](/screenshots/projects-rewind-forgets.png)
+
+Commands and sub-agents that the removed replies started are stopped.
+Those of earlier replies run on, and reminders stay set.
 
 ## Git and GitHub in a chat
 

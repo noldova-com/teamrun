@@ -104,6 +104,10 @@ export class ResourcesTests {
     Assert.areEqual("Moved to Codex, Spare, gpt-5 because Work reached its usage limit; new session with a handover", Resources.formatSustainMoved("Codex", "Spare", "gpt-5", "Work"));
     Assert.areEqual("Moved to Codex, Spare because Work reached its usage limit; new session with a handover", Resources.formatSustainMoved("Codex", "Spare", null, "Work"));
     Assert.areEqual("Moved to Codex, Work, gpt-5 because its usage reset", Resources.formatSustainReturned("Codex", "Work", "gpt-5"));
+    Assert.areEqual(["Moved to Codex, Spare, gpt-5 because Work reached its usage limit; its earlier session there, with what was said since",
+      "Moved to Codex, Spare because Work is turned off; its earlier session there, with what was said since"].join("|"),
+    [Resources.formatSustainResumed("Codex", "Spare", "gpt-5", "Work"),
+      Resources.formatSustainResumed("Codex", "Spare", null, "Work", Resources.sustainTurnedOff)].join("|"));
     Assert.areEqual("Moved to Claude, Spare, opus because Work reached its usage limit; same session", Resources.formatSustainKept("Claude", "Spare", "opus", "Work"));
     Assert.areEqual("Moved to Claude, Spare because Work reached its usage limit; new session with a handover, since the session was still running a task",
       Resources.formatSustainHeld("Claude", "Spare", null, "Work"));

@@ -21,11 +21,11 @@ export class LocalSession {
     if (!existsSync(file))
       return [];
     const parsed = JsonReader.parseValue(readFileSync(file, "utf8"));
-    return Array.isArray(parsed) ? LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t))) : [];
+    return Array.isArray(parsed) ? LocalSession.markContext(LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t))), t => t.withKnownContext()) : [];
   }
 
   public static save(file: string, history: readonly LocalChatMessage[]): void {
-    writeFileSync(file, JSON.stringify(history.map(t => t.toStoredJson())));
+    writeFileSync(file, JSON.stringify(LocalSession.markContext(history, t => t.withContext(String.empty)).map(t => t.toStoredJson())));
   }
 
   public static fork(from: string, to: string, lastTurnId: string): void {
@@ -57,6 +57,24 @@ export class LocalSession {
     LocalSession.save(file, [LocalSession.withSummary(system, summary, heading, turns.slice(0, start)), ...turns.slice(start)]);
   }
 
+  public static withInstructions(history: readonly LocalChatMessage[], instructions: string): readonly LocalChatMessage[] {
+    const [first] = history;
+    if (Object.isUndefined(first) || first.role !== LocalResources.systemRole)
+      return instructions.length === 0 ? history : [LocalChatMessage.system(instructions), ...history];
+    const summary = LocalSession.summaryOf(first);
+    if (first.plainText.slice(0, first.plainText.length - summary.length).trimEnd() === instructions)
+      return history;
+    const text = [instructions, summary].filter(t => t.length > 0).join("\n\n");
+    const start = summary.length === 0 ? null : text.length - summary.length;
+    return [...text.length === 0 ? [] : [LocalChatMessage.system(text, start, first.files)], ...history.slice(1)];
+  }
+
+  public static withContext(history: readonly LocalChatMessage[], context: string, turnId: string): readonly LocalChatMessage[] {
+    const held = history.findIndex(t => !Object.isNull(t.contextEnd));
+    const index = held < 0 ? history.findIndex(t => t.turnId === turnId) : held;
+    return history.map((message, at) => at === index ? message.withContext(context) : message);
+  }
+
   public static withSummary(system: LocalChatMessage | null, summary: string, heading: string, dropped: readonly LocalChatMessage[]): LocalChatMessage {
     const base = Object.isNull(system) ? String.empty : system.plainText.slice(0, LocalSession.summaryStartOf(system)).trimEnd();
     const kept = base.length === 0 ? base : `${base}\n\n`;
@@ -66,6 +84,13 @@ export class LocalSession {
 
   public static summaryOf(system: LocalChatMessage | null): string {
     return Object.isNull(system) ? String.empty : system.plainText.slice(LocalSession.summaryStartOf(system));
+  }
+
+  private static markContext(history: readonly LocalChatMessage[], mark: (message: LocalChatMessage) => LocalChatMessage): LocalChatMessage[] {
+    if (history.some(t => !Object.isNull(t.contextEnd)))
+      return [...history];
+    const first = history.findIndex(t => t.role === LocalResources.userRole);
+    return history.map((message, at) => at === first ? mark(message) : message);
   }
 
   private static finishCalls(history: readonly LocalChatMessage[]): LocalChatMessage[] {

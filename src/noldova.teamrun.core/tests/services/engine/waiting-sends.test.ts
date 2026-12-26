@@ -327,7 +327,7 @@ export class WaitingSendsTests {
     Assert.areEqual(`${added.id}|${MessageDelivery.Steer}|${Resources.steerUncertain}`, waiting);
     Assert.areEqual(1, host.adapter.requests.length);
     Assert.areEqual("First", await WaitingSendsTests.sentAsync(host, chat.id));
-    Assert.areEqual(Resources.formatWaitingMessageNotSent(chat.id, "Error"), host.log.lines.at(-1));
+    Assert.areEqual(Resources.formatWaitingMessageNotSent(chat.id, "Error"), host.log.besidesSessions.at(-1));
   }
 
   @TestMethod
@@ -627,7 +627,7 @@ export class WaitingSendsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("Steered", steers.join());
-    Assert.areEqual(JSON.stringify([notKept]), JSON.stringify(host.log.lines));
+    Assert.areEqual(JSON.stringify([notKept]), JSON.stringify(host.log.besidesSessions));
     Assert.areEqual(1, host.adapter.requests.length);
   }
 
@@ -733,7 +733,7 @@ export class WaitingSendsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(Resources.formatSteeredMessageNotKept(chat.id, WaitingSendsTests.refusal), thrown.join("|"));
-    Assert.areEqual(JSON.stringify([stopped]), JSON.stringify(host.log.lines));
+    Assert.areEqual(JSON.stringify([stopped]), JSON.stringify(host.log.besidesSessions));
     Assert.areEqual("", steers.join());
     Assert.areEqual("First,Steered", await WaitingSendsTests.sentAsync(host, chat.id));
   }
@@ -1427,7 +1427,7 @@ export class WaitingSendsTests {
     Assert.areEqual("Other,Queued", await WaitingSendsTests.sentAsync(host, chat.id));
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.isTrue(shown.length > 0 && shown.every(t => t.id === queued.id && Object.isNull(t.failure)), JSON.stringify(shown.map(t => t.failure)));
-    Assert.areEqual(0, host.log.lines.filter(t => t.includes(chat.id)).length, host.log.lines.join("\n"));
+    Assert.areEqual(0, host.log.besidesSessions.filter(t => t.includes(chat.id)).length, host.log.besidesSessions.join("\n"));
   }
 
   @TestMethod
@@ -1488,7 +1488,7 @@ export class WaitingSendsTests {
 
       Assert.areEqual(["Ask me", "Other", ...labels.map(t => `> Which platform?\n\n${t}`)].join(), await WaitingSendsTests.sentAsync(host, chat.id));
       Assert.areEqual(given.length + 2, host.adapter.requests.length);
-      Assert.areEqual(0, host.log.lines.filter(t => t.includes(chat.id)).length, host.log.lines.join("\n"));
+      Assert.areEqual(0, host.log.besidesSessions.filter(t => t.includes(chat.id)).length, host.log.besidesSessions.join("\n"));
     }
   }
 
@@ -1879,7 +1879,7 @@ export class WaitingSendsTests {
     await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Later"));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([stopped]), JSON.stringify(host.log.lines), host.log.lines.join("\n"));
+    Assert.areEqual(JSON.stringify([stopped]), JSON.stringify(host.log.besidesSessions), host.log.besidesSessions.join("\n"));
     Assert.areEqual("First,Steered,Later", await WaitingSendsTests.sentAsync(host, chat.id));
     Assert.areEqual(2, host.adapter.requests.length);
   }

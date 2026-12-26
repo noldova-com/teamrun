@@ -206,9 +206,9 @@ describe("UsageFormatterService", () => {
 
   it("dates each reply's line when the replies are from more than one day, and says which had no text", () => {
     const usage = formatter();
-    const sentAt = (id: string, createdAt: string): Message => new Message(id, "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [],
-      SampleData.provenance, createdAt, at(22, 8, 0), at(22, 8, 1));
-    const stats = usage.groupStatsOf([sentAt("m2", at(21, 23, 50)), sentAt("m3", at(22, 23, 50))], [null, null], new Set(["m3"]));
+    const startedOn = (id: string, day: number): Message => new Message(id, "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [],
+      SampleData.provenance, at(21, 23, 49), at(day, 23, 50), at(day, 23, 51));
+    const stats = usage.groupStatsOf([startedOn("m2", 21), startedOn("m3", 22)], [null, null], new Set(["m3"]));
 
     expect(stats?.replies.map(t => `${t.label}: ${t.value}`)).toEqual(["Oct 21, 11:50 PM: 1m 0s", "Oct 22, 11:50 PM: No text · 1m 0s"]);
   });

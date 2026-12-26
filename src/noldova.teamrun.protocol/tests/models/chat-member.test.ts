@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatMember, ChatMemberSettings, ForkedSession } from "@noldova/teamrun.protocol";
+import { ChatMember, ChatMemberSettings, ForkedSession, KeptSession } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ChatMemberTests {
@@ -75,6 +75,65 @@ export class ChatMemberTests {
   }
 
   @TestMethod
+  public holdsASessionOnlyAsTheCurrentOneOrAsTheOneKeptForItsProvider(): void {
+    const value = new ChatMember("chat-1", "teammate-1", "2026-12-26T00:00:00Z", "native-1", false, "plan", null, "work");
+    const spare = value.withSession("native-2", false, "spare");
+    const back = spare.withSession("native-1", true, "work");
+    const text = (t: ChatMember): string =>
+      `${t.sessionProviderId} ${t.nativeSessionId}; ${t.keptSessions.map(k => `${k.providerId} ${k.nativeSessionId}`).join(",")}`;
+
+    Assert.areEqual("work native-1; ", text(value));
+    Assert.areEqual("spare native-2; work native-1", text(spare));
+    Assert.areEqual("work native-1; spare native-2", text(back));
+    Assert.areEqual("work native-3; spare native-2", text(back.withSession("native-3", false, "work")));
+    Assert.areEqual("null null; spare native-2,work native-1", text(back.withSessionPutAside()));
+    Assert.areEqual("null null; spare native-2,work native-1", text(back.withSession(null, false, "third")));
+    Assert.areEqual("null null; spare native-2", text(back.withSession(null, false, "work")));
+    Assert.areEqual("null null; spare native-2", text(back.withSession(null, false)));
+    Assert.areEqual("null null; ", text(value.withSession("native-1", false).withSessionPutAside()));
+    Assert.areEqual("null null; ", text(back.withoutSessions()));
+    Assert.areEqual("work native-1; ", text(back.withoutKeptSession("spare")));
+    Assert.areEqual("work native-1; spare native-2", text(value.withSessionsOf(back)));
+    Assert.areEqual("spare native-1; ", text(value.withSession("native-1", true, "spare")));
+    Assert.areEqual("native-2,null", [back.keptSessionOn("spare"), back.keptSessionOn("work")].map(t => String(t)).join(","));
+  }
+
+  @TestMethod
+  public keepsTheKeptSessionsThroughAModeOrSettingsChangeAndReadsOneStoredWithoutAsNone(): void {
+    const kept = [new KeptSession("work", "native-1"), new KeptSession("spare", "native-2"), new KeptSession("spare", "native-3"),
+      new KeptSession("third", "native-4")];
+    const value = new ChatMember("chat-1", "teammate-1", "2026-12-26T00:00:00Z", "native-9", true, null, null, "work", null, kept);
+    const json = value.toJson();
+    const { keptSessions: _kept, ...stored } = json;
+
+    Assert.areEqual(JSON.stringify([{ providerId: "spare", nativeSessionId: "native-3" }, { providerId: "third", nativeSessionId: "native-4" }]),
+      JSON.stringify(json["keptSessions"]));
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(ChatMember.fromJson(json).toJson()));
+    Assert.areEqual(2, value.withMode("plan").withSettings(new ChatMemberSettings(null, "high")).keptSessions.length);
+    Assert.areEqual(0, ChatMember.fromJson(stored).keptSessions.length);
+    Assert.isFalse("keptSessions" in value.withoutSessions().toJson());
+    Assert.areEqual("$.keptSessions.0.providerId", Assert.throws(() =>
+      ChatMember.fromJson({ ...stored, keptSessions: [{ providerId: 3, nativeSessionId: "n" }] }), JsonException).path);
+  }
+
+  @TestMethod
+  public keepsTheOtherProvidersSessionsBesideAForkAndPutsAForkNoReplyUsedAsideAsNone(): void {
+    const kept = [new KeptSession("spare", "native-2"), new KeptSession("third", "native-3")];
+    const value = new ChatMember("chat-1", "teammate-1", "2026-12-26T00:00:00Z", "native-1", true, null, null, "work", null, kept);
+    const forked = value.withForkedSession(new ForkedSession("claude", "work", "fork-1", "turn-1"));
+    const idsOf = (t: ChatMember): string => `${t.nativeSessionId} ${t.forkedSession?.nativeSessionId} ${t.keptSessions.map(k => k.nativeSessionId).join(",")}`;
+
+    Assert.areEqual("fork-1 fork-1 native-2,native-3", idsOf(forked));
+    Assert.areEqual("fork-1 fork-1 native-3", idsOf(forked.withoutKeptSession("spare")));
+    Assert.areEqual("fork-1 fork-1 native-2", idsOf(forked.withoutSessionsIn(new Set(["native-1", "native-3"]))));
+    Assert.areEqual("fork-1 fork-1 native-2,native-3", idsOf(value.withoutSessions().withSessionsOf(forked)));
+    Assert.areEqual("fork-1 fork-1 native-2,native-3", idsOf(ChatMember.fromJson(forked.toJson())));
+    Assert.areEqual("null undefined native-2,native-3", idsOf(forked.withSessionPutAside()));
+    Assert.areEqual("fork-1 undefined native-2,native-3", idsOf(forked.withSession("fork-1", true, "work")));
+    Assert.areEqual("null undefined native-2,native-3,native-1", idsOf(value.withSessionPutAside()));
+  }
+
+  @TestMethod
   public validatesConstructorArguments(): void {
     Assert.throws(() => new ChatMember(" ", "teammateId-1", "2026-09-15T00:00:00Z", "native-1", true), ArgumentException);
     Assert.throws(() => new ChatMember("conversationId-1", " ", "2026-09-15T00:00:00Z", "native-1", true), ArgumentException);
@@ -83,14 +142,17 @@ export class ChatMemberTests {
   }
 
   @TestMethod
-  public keepsARewindsForkThroughTheWireAndAModeOrSettingsChange(): void {
+  public goesOnInARewindsForkThroughTheWireAndAModeOrSettingsChangeUntilItsNextSession(): void {
     const fork = new ForkedSession("claude", "work", "fork-1", null, "session-1");
-    const value = new ChatMember("chat-1", "teammate-1", "2026-12-25T00:00:00Z", null, false, null, null, null, fork);
+    const value = new ChatMember("chat-1", "teammate-1", "2026-12-25T00:00:00Z", "session-1", true, "plan").withForkedSession(fork);
     const { forkedSession: _fork, ...stored } = value.toJson();
 
     Assert.areEqual(JSON.stringify(fork.toJson()), JSON.stringify(ChatMember.fromJson(value.toJson()).forkedSession?.toJson()));
-    Assert.areEqual("fork-1", value.withMode("plan").withSettings(new ChatMemberSettings(null, "high")).forkedSession?.nativeSessionId);
+    Assert.areEqual("fork-1 true work plan", `${value.nativeSessionId} ${value.resumedNativeSession} ${value.sessionProviderId} ${value.mode}`);
+    Assert.areEqual("fork-1", value.withMode("ask").withSettings(new ChatMemberSettings(null, "high")).forkedSession?.nativeSessionId);
+    Assert.isNull(value.withSession("fork-1", true).forkedSession);
     Assert.isNull(ChatMember.fromJson(stored).forkedSession);
-    Assert.areEqual("$.forkedSession.kind", Assert.throws(() => ChatMember.fromJson({ ...stored, forkedSession: { ...fork.toJson(), kind: 1 } }), JsonException).path);
+    Assert.areEqual("$.forkedSession.kind", Assert.throws(() => ChatMember.fromJson({ ...stored, forkedSession: { ...fork.toJson(), kind: 1 } }),
+      JsonException).path);
   }
 }

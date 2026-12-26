@@ -27,6 +27,7 @@ export class RecordingWebView implements IWebViewHandle {
   public isClosed: boolean = false;
   public zoom: number = 1;
   public readonly isFullScreen: boolean = false;
+  public readonly hasDeveloperTools: boolean = false;
   public failNavigation: boolean = false;
   public commits: boolean = true;
   public readonly goBackAsync: IWebViewHandle["goBackAsync"] = RecordingWebView.unused;
@@ -40,6 +41,9 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly leaveFullScreenAsync: IWebViewHandle["leaveFullScreenAsync"] = RecordingWebView.unused;
   public readonly setDownloadsAsync: IWebViewHandle["setDownloadsAsync"] = RecordingWebView.unused;
   public readonly watchDismissal: IWebViewHandle["watchDismissal"] = RecordingWebView.unused;
+  public readonly watchLink: () => never = RecordingWebView.unused;
+  public readonly openDeveloperToolsAsync: () => never = RecordingWebView.unused;
+  public readonly closeDeveloperToolsAsync: () => never = RecordingWebView.unused;
   public readonly answerPermissionAsync: IWebViewHandle["answerPermissionAsync"] = RecordingWebView.unused;
 
   public constructor(id: string, pane: WebViewPane, profileKey: string) {

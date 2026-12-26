@@ -102,9 +102,9 @@ export class KeptSessionsTests {
     await KeptSessionsTests.replyAsync(host, chat.id, "fake");
 
     await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
-    await host.until("the failed close is logged", () => host.log.lines.length > 0);
+    await host.until("the failed close is logged", () => host.log.besidesSessions.length > 0);
 
-    Assert.areEqual(Resources.formatKeptSessionsNotClosed("fake", "TypeError"), host.log.lines.join("\n"));
+    Assert.areEqual(Resources.formatKeptSessionsNotClosed("fake", "TypeError"), host.log.besidesSessions.join("\n"));
   }
 
   @TestMethod
@@ -122,7 +122,7 @@ export class KeptSessionsTests {
     await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
 
     Assert.areEqual("", closed.join(";"));
-    Assert.areEqual("", host.log.lines.join("\n"));
+    Assert.areEqual("", host.log.besidesSessions.join("\n"));
   }
 
   @TestMethod
@@ -151,10 +151,10 @@ export class KeptSessionsTests {
     await KeptSessionsTests.replyAsync(host, chat.id, "fake");
 
     await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
-    await host.until("the thrown close is logged", () => host.log.lines.length > 0);
+    await host.until("the thrown close is logged", () => host.log.besidesSessions.length > 0);
 
     Assert.areEqual(JSON.stringify([[chat.id], Resources.formatKeptSessionsNotClosed("fake", "TypeError")]),
-      JSON.stringify([KeptSessionsTests.deletedChats(host), host.log.lines.join("\n")]));
+      JSON.stringify([KeptSessionsTests.deletedChats(host), host.log.besidesSessions.join("\n")]));
   }
 
   @TestMethod

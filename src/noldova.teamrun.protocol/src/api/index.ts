@@ -53,6 +53,8 @@ export { ChatReminder } from "../models/chat-reminder.js";
 export { ChatRemindersPayload } from "../models/events/chat-reminders-payload.js";
 export { UsedTeammatesPayload } from "../models/events/used-teammates-payload.js";
 export { ReminderCancelParams } from "../models/methods/reminder-cancel-params.js";
+export { OwnReminderListParams } from "../models/methods/own-reminder-list-params.js";
+export { OwnReminderCancelParams } from "../models/methods/own-reminder-cancel-params.js";
 export { PlansClearedPayload } from "../models/events/plans-cleared-payload.js";
 export { MessageSendAbandonedPayload } from "../models/events/message-send-abandoned-payload.js";
 export { MessageSendingPayload } from "../models/events/message-sending-payload.js";
@@ -342,6 +344,7 @@ export { ChatMemberSettingsParams } from "../models/methods/chat-member-settings
 export { ChatMemberSettings } from "../models/chat-member-settings.js";
 export { ChatPlanFirstParams } from "../models/methods/chat-plan-first-params.js";
 export { ChatMember } from "../models/chat-member.js";
+export { KeptSession } from "../models/kept-session.js";
 export { TeammateMention } from "../models/teammate-mention.js";
 export { MessageSender } from "../models/message-sender.js";
 export { Harness } from "../enums/harness.js";

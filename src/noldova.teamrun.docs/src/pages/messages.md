@@ -85,11 +85,13 @@ If the teammate has its own model, choose that model again to follow the teammat
 You can also let the teammate use another provider in this chat, for example one with usage left.
 Its other chats stay on its own provider.
 The teammate starts a new session there and first gets a handover of the chat.
+Back on a provider it used in this chat before, it goes on in its session there and is told what was said since.
+If that is too much, it starts a new session with a handover.
 **Use @Reviewer's own settings**, with the teammate's name, goes back to its own provider, model and effort; it's there only while this chat differs from them.
 You can't change the provider while the teammate's reply runs.
 The teammate's permissions come along at the same level, never with more freedom.
 If the other provider has no mode that strict, TeamRun tells you, and you can choose permissions that allow more first.
-The same counts when you remove a provider that a chat still uses.
+The same counts when you remove a provider that a chat still uses, and when you make the other provider the teammate's default.
 
 ![The three models available to Reviewer, with GPT-5.5-Mini checked](/screenshots/messages-teammate-model.png)
 
@@ -164,7 +166,8 @@ A message waits for the teammate's running reply to end.
 To stop or correct work that runs now, a teammate can mark its message as urgent; see [Urgent messages](#urgent-messages).
 When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
 Click **›** or press Enter on it to open a list with a row for each message, such as **From Bob** and the reply's first words, and again to fold it.
-A row says its own time only when it differs from the line's.
+The first row of an open line shows its time.
+Each row after it shows the time only when the minute changes.
 A short reply shows whole in its row; choose a longer one's **›** to read all of it, and again to fold it.
 A reply that failed or was stopped says so in its row, with the reason, such as **Bob · Failed: Out of disk**, also when the reply wrote nothing.
 Several replies that one stop ended share one row, such as **Bob · 3 replies stopped by you**, or the name of the teammate that stopped them.
@@ -448,6 +451,7 @@ When it's due, the teammate starts a new reply, also after a long pause.
 A reminder that came due while TeamRun was closed or the computer slept starts its reply afterwards, once, and tells the teammate the time it was due.
 
 **Background tasks** lists the reminders that wait, and you can [cancel one](approving.md#reminders-that-wait) there.
+You can also ask the teammate to cancel one: it finds all its reminders in the chat, also those it set before its session was renewed.
 
 When you stopped the teammate's last reply or turned its provider off, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
 A repeating reminder ends by itself, 7 or 30 days after it was set, depending on the version of Claude Code that set it.
@@ -619,6 +623,10 @@ What you opened in the card stays open when another reply joins.
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats beside the time on the name row](/screenshots/messages-footer-joined.png)
 
 The time on the name row is the first reply's.
+A message shows when it arrived.
+A reply shows when it started, even if the message waited in the queue.
+While a reply waits, it shows when the message arrived.
+If it stops before it starts, it shows when it stopped.
 Point at a later reply, or move the focus into it, to see its own time, level with its first line.
 The time is to the left of the reply, and in a narrow window its **AM** or **PM** goes under it.
 Nothing moves as it comes and goes, and it stays away while the chat scrolls.

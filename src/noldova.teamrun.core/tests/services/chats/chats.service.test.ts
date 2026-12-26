@@ -103,7 +103,7 @@ export class ChatsServiceTests {
     Assert.areEqual(0, await ChatsServiceTests.countIndexRowsAsync(host));
     Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
     Assert.isTrue(statSync(file).size + ChatsServiceTests.LARGE_TEXT.length < before, `${statSync(file).size} of ${before} bytes`);
-    Assert.areEqual(0, host.log.lines.length, host.log.lines.join("\n"));
+    Assert.areEqual("", host.log.besidesSessions.join("\n"));
   }
 
   @TestMethod
@@ -190,7 +190,7 @@ export class ChatsServiceTests {
 
     Assert.isNull(await host.chats.findAsync(chat.id));
     Assert.isFalse(existsSync(attachment.path));
-    Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), host.log.lines.join("|"));
+    Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), host.log.besidesSessions.join("|"));
     Assert.isTrue(statSync(`${file}-wal`).size > 0);
     reclaim.mock.restore();
 
@@ -198,7 +198,7 @@ export class ChatsServiceTests {
     await host.context.whenReclaimedAsync();
 
     Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
-    Assert.areEqual(1, host.log.lines.length);
+    Assert.areEqual(1, host.log.besidesSessions.length);
   }
 
   @TestMethod
@@ -918,6 +918,27 @@ export class ChatsServiceTests {
     Assert.isNotNull(afterProviderReset);
     Assert.isNull(afterProviderReset.nativeSessionId);
     Assert.isNull(await host.chats.findMemberAsync(params));
+  }
+
+  @TestMethod
+  public async putsBackTheKeptSessionsWithTheEarlierOneAndForgetsThemTogether(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const teammate = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, work.id, Harness.Provider, null, null));
+    const params = new ChatMemberParams((await host.createChatAsync()).id, teammate.id);
+    await host.chats.addMemberAsync(params);
+    await host.chats.setMemberSessionAsync(params, "first-session", false, work.id);
+    const before = await host.chats.setMemberSessionAsync(params, "second-session", false, spare.id);
+    await host.chats.setMemberSessionAsync(params, "first-session", true, work.id);
+
+    const isRestored = await host.chats.restoreMemberSessionAsync("first-session", before);
+    const restored = await host.chats.findMemberAsync(params);
+    const forgotten = await host.chats.forgetMemberSessionsAsync(params);
+
+    Assert.isTrue(isRestored);
+    Assert.areEqual(JSON.stringify(before.toJson()), JSON.stringify(restored?.toJson()));
+    Assert.areEqual("first-session", before.keptSessionOn(work.id));
+    Assert.areEqual("null 0", `${forgotten.nativeSessionId} ${forgotten.keptSessions.length}`);
   }
 
   @TestMethod

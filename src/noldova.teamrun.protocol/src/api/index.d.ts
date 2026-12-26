@@ -1431,6 +1431,17 @@ export declare enum MethodName {
    */
   ReminderCancel = "ReminderCancel",
   /**
+   * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session, the one that is due
+   * first on top. Parameters: `OwnReminderListParams`. Result: `ChatRemindersPayload`; an ended turn is `Unauthorized`.
+   */
+  OwnReminderList = "OwnReminderList",
+  /**
+   * Cancels a reminder the running turn's teammate has waiting in the turn's chat, so that it never starts a reply, and publishes
+   * `RemindersChanged`. Parameters: `OwnReminderCancelParams`. Result: `ChatRemindersPayload`, with those of the teammate that still wait; an
+   * ended turn is `Unauthorized`, and a reminder that doesn't wait there or is another teammate's is `NotFound`.
+   */
+  OwnReminderCancel = "OwnReminderCancel",
+  /**
    * Hides a chat's finished plans from its Plan panel: every reply whose plan is approved or whose
    * reply has ended, keeping a plan still running or waiting for approval, and the replies themselves.
    * A hidden reply's plan shows again once the reply has a newer plan. Publishes `PlansCleared`.
@@ -2026,6 +2037,8 @@ export declare class Resources {
    * Participant send protocol literal.
    */
   public static readonly roleAppliedField: string;
+  /** Name of a reply's provenance field that says its command went without the chat: `commandAlone`. */
+  public static readonly commandAloneField: string;
   /**
    * The field of a failed reply's error detail payload that names the action that fixes the failure, a `ReplyAction`.
    */
@@ -2210,6 +2223,8 @@ export declare class Resources {
   public static readonly settingsField: string;
   /** Name of the field naming the account a chat member's session runs on: `sessionProviderId`. */
   public static readonly sessionProviderIdField: string;
+  /** The wire field of a member's kept sessions. */
+  public static readonly keptSessionsField: string;
   /** Name of the field saying a chat or a turn plans first: `planFirst`. */
   public static readonly planFirstField: string;
   /** Name of a chat's field for the teammates whose plan was approved since Plan first turned on: `approvedPlanTeammates`. */
@@ -4090,6 +4105,14 @@ export declare class Resources {
    */
   public static readonly keepsSessionField: string;
   /**
+   * Name of a rewind scope's field that says which teammates will forget the chat: `lostSessionTitle`.
+   */
+  public static readonly lostSessionTitleField: string;
+  /**
+   * Name of a rewind scope's field that says why teammates will forget the chat: `lostSessionReason`.
+   */
+  public static readonly lostSessionReasonField: string;
+  /**
    * Name of a rewind result's field holding the chat: `chat`.
    */
   public static readonly chatField: string;
@@ -5730,7 +5753,7 @@ export declare class ChatReminder {
 }
 
 /**
- * The result of `ReminderList` and `ReminderCancel` and the payload of `RemindersChanged`: the reminders that wait in a chat.
+ * The result of `ReminderList`, `ReminderCancel`, `OwnReminderList` and `OwnReminderCancel` and the payload of `RemindersChanged`: the reminders that wait in a chat.
  * @remarks
  * Instances are immutable.
  */
@@ -5792,6 +5815,49 @@ export declare class ReminderCancelParams {
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ReminderCancelParams;
   /** Returns the wire representation, with `chatId` and `reminderId`. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `OwnReminderList`: the running turn whose teammate's reminders to list.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class OwnReminderListParams {
+  /** The running turn's sender token. */
+  public readonly senderToken: string;
+  /**
+   * Initializes the parameters.
+   * @param senderToken The running turn's sender token.
+   * @throws ArgumentException when the token is blank.
+   */
+  public constructor(senderToken: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): OwnReminderListParams;
+  /** Returns the wire representation, with `senderToken`. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `OwnReminderCancel`: a running turn and a waiting reminder of its teammate.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class OwnReminderCancelParams {
+  /** The running turn's sender token. */
+  public readonly senderToken: string;
+  /** The `ChatReminder` id. */
+  public readonly reminderId: string;
+  /**
+   * Initializes the parameters.
+   * @param senderToken The running turn's sender token.
+   * @param reminderId The `ChatReminder` id.
+   * @throws ArgumentException when one of them is blank.
+   */
+  public constructor(senderToken: string, reminderId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): OwnReminderCancelParams;
+  /** Returns the wire representation, with `senderToken` and `reminderId`. */
   public toJson(): JsonObject;
 }
 
@@ -8026,6 +8092,16 @@ export declare class Provenance {
    * @returns The copy.
    */
   public withUsage(usage: ReplyUsage): Provenance;
+  /**
+   * `true` when the reply answers a command that went to the provider alone or was answered in its place, so its session read nothing of the
+   * chat's other messages with it. Omitted from JSON when `false`, as in replies an earlier TeamRun wrote.
+   */
+  public readonly commandAlone: boolean;
+  /**
+   * Returns a copy that says the reply's command went alone.
+   * @returns The copy.
+   */
+  public withCommandAlone(): Provenance;
 
   /**
    * Initializes the provenance.
@@ -8048,7 +8124,8 @@ export declare class Provenance {
     resumedNativeSession: boolean,
     nativeTurnId?: string | null,
     roleApplied?: RoleApplication | null,
-    usage?: ReplyUsage | null);
+    usage?: ReplyUsage | null,
+    commandAlone?: boolean);
 
   /**
    * Reads the provenance from untrusted JSON.
@@ -8811,6 +8888,8 @@ export declare enum InstructionKey {
   RolePrompt = "RolePrompt",
   /** The role wrapper's line for a teammate with no role. */
   RoleNone = "RoleNone",
+  /** The wrapper of the instructions for a Codex session that goes on, which keeps the ones it began with. */
+  RoleChanged = "RoleChanged",
   /** The marker before a local model's summary of its session. */
   LocalSummary = "LocalSummary",
   /** The first line of a wake after work sent to another chat ended. */
@@ -13395,10 +13474,19 @@ export declare class ChatRewindScope {
    */
   public readonly noRestoreReason: string | null;
   /**
-   * Whether the next reply still knows what was said before, since the provider's session goes on: `false` when it starts fresh and is told it, `null`
+   * Whether every teammate whose reply goes still knows what was said before, since its session goes on: `false` when one starts fresh, `null`
    * when nothing was said before or a reset leaves nothing to tell, and from a runtime part that doesn't say.
    */
   public readonly keepsSession: boolean | null;
+  /**
+   * Which teammates will forget the chat with the rewind, as the dialog's warning starts; `null` when none does, and from a runtime part that
+   * doesn't say.
+   */
+  public readonly lostSessionTitle: string | null;
+  /**
+   * Why they will, and what they are told of the chat; `null` with the title.
+   */
+  public readonly lostSessionReason: string | null;
 
   /**
    * Initializes the scope.
@@ -13406,12 +13494,16 @@ export declare class ChatRewindScope {
    * @param replies How many replies the rewind removes; `null`, the default, when it isn't known.
    * @param noRestoreReason Why the restore would put back no files; `null`, the default, when it would.
    * @param keepsSession Whether the next reply still knows what was said before; `null`, the default, when there is nothing to say about it.
+   * @param lostSessionTitle Which teammates will forget the chat; `null` by default.
+   * @param lostSessionReason Why they will; `null` by default.
    */
-  public constructor(wholeFolderReason: string | null, replies?: number | null, noRestoreReason?: string | null, keepsSession?: boolean | null);
+  public constructor(wholeFolderReason: string | null, replies?: number | null, noRestoreReason?: string | null, keepsSession?: boolean | null,
+    lostSessionTitle?: string | null, lostSessionReason?: string | null);
 
   /**
    * Reads the scope from untrusted JSON.
-   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`, `noRestoreReason` and `keepsSession`.
+   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`, `noRestoreReason`, `keepsSession`,
+   * `lostSessionTitle` and `lostSessionReason`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -18001,7 +18093,7 @@ export declare class TeammateUpdateParams {
   /**
    * An update that changes only the fields of `wanted` whose value differs from `teammate`'s own, `fallbacks` compared entry by entry, read on `readProviderId` when it sets the
    * model, effort, speed, mode or context window, or `null` when nothing differs, so a sender skips it; `readProviderId` is the provider whose values the
-   * sender showed, `teammate`'s own by default.
+   * sender showed, `teammate`'s own by default. With another provider, a mode in `wanted` is always named, also when it equals the teammate's own.
    */
   public static changing(teammate: Teammate, wanted: ITeammateChanges, readProviderId?: string): TeammateUpdateParams | null;
   /** Reads a wire value, a field it lacks left out, refuses a field it doesn't have, and reports malformed fields at their JSON path. */
@@ -18967,6 +19059,25 @@ export declare class ChatPlanFirstParams {
   public toJson(): JsonObject;
 }
 
+/** A session a teammate left on a provider in one chat, to go on with when it answers there again. */
+export declare class KeptSession {
+  /** The provider the session belongs to. */
+  public readonly providerId: string;
+  /** The provider's own id of the session. */
+  public readonly nativeSessionId: string;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when an id is blank.
+   */
+  public constructor(providerId: string, nativeSessionId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): KeptSession;
+  /** Reads the value a reader stands on and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): KeptSession;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 /** A teammate membership, its native session, and its own permission mode, model, effort and speed in one chat. */
 export declare class ChatMember {
   /** chat Id. */
@@ -18997,7 +19108,12 @@ export declare class ChatMember {
    */
   public readonly forkedSession: ForkedSession | null;
   /**
-   * Creates a validated immutable value; the mode, the settings, the session's account and the fork are `null` by default.
+   * The sessions the teammate left on other providers in this chat, at most one for each provider and never the current one; empty by default.
+   */
+  public readonly keptSessions: readonly KeptSession[];
+  /**
+   * Creates a validated immutable value; the mode, the settings, the session's account and the fork are `null` by default. Of several kept sessions on one
+   * provider the last is taken, and one on the current session's provider, or with its id, is left out.
    * @throws ArgumentException when an id or the join time is blank, the native session, mode or session's account is blank rather than null, a
    * resumed session has none, or a session's account is given without a session.
    */
@@ -19010,15 +19126,38 @@ export declare class ChatMember {
     mode?: string | null,
     settings?: ChatMemberSettings | null,
     sessionProviderId?: string | null,
-    forkedSession?: ForkedSession | null);
-  /** Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId` or `forkedSession` as `null`, and reports malformed fields at their JSON path. */
+    forkedSession?: ForkedSession | null,
+    keptSessions?: readonly KeptSession[]);
+  /**
+   * Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId` or `forkedSession` as `null` and one without `keptSessions` as none,
+   * and reports malformed fields at their JSON path.
+   */
   public static fromJson(value: unknown, path?: string): ChatMember;
-  /** Returns the wire representation. */
+  /** Returns the wire representation, with `keptSessions` only when there are any. */
   public toJson(): JsonObject;
-  /** Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by default, and leaves a fork behind. */
+  /**
+   * Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by default, and
+   * leaves a fork behind. With an account, the current session of another account is put into the kept ones, and the one kept for this account leaves them,
+   * also when the session is `null`; without one, the kept ones stay as they are.
+   */
   public withSession(nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null): ChatMember;
-  /** Keeps the membership identity, join time, mode and settings while the teammate goes on in a fork of its session. */
+  /** Keeps everything else while the teammate goes on in a fork of its session. */
   public withForkedSession(fork: ForkedSession): ChatMember;
+  /**
+   * Keeps everything else while putting the current session into the kept ones, so that there is no current one; a session without an account and a fork
+   * no reply has used yet are dropped.
+   */
+  public withSessionPutAside(): ChatMember;
+  /** Keeps everything else while taking the current session, its fork and the kept ones of another value of the same membership. */
+  public withSessionsOf(other: ChatMember): ChatMember;
+  /** Keeps everything else while dropping the current session and every kept one. */
+  public withoutSessions(): ChatMember;
+  /** Keeps everything else, the current session too, while dropping the one kept for a provider. */
+  public withoutKeptSession(providerId: string): ChatMember;
+  /** Keeps everything else, the current session too, while dropping the kept ones with these ids. */
+  public withoutSessionsIn(nativeSessionIds: ReadonlySet<string>): ChatMember;
+  /** The session kept for a provider, or `null`. */
+  public keptSessionOn(providerId: string): string | null;
   /** Keeps everything else while replacing the chat's mode for the teammate. */
   public withMode(mode: string | null): ChatMember;
   /** Keeps everything else while replacing the chat's model, effort and speed for the teammate. */
