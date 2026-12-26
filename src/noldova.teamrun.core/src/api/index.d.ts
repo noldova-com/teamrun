@@ -2110,6 +2110,14 @@ export interface IChatsService extends IGitHubAccountAnswers {
   listMembersOnProviderAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
+   * A teammate's memberships, one for each chat it is in.
+   * @param teammateId The teammate.
+   * @param transaction The transaction to read in.
+   * @returns The memberships.
+   */
+  listMembersOfTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
+
+  /**
    * Puts a teammate back on its own settings in one chat, as when the chat's provider is deleted, and forgets its session there. Unlike
    * `moveMemberAsync`, it doesn't wait for a reply that hasn't ended.
    * @param params The chat and the teammate.
@@ -2151,8 +2159,9 @@ export interface IChatsService extends IGitHubAccountAnswers {
   /**
    * Resets memberships for a provider rebind: each chat forgets the teammate's session, and the permission mode, model, effort and speed it chose for the earlier provider.
    * Rejects when an affected conversation has an open reply.
+   * `modes` gives the permission mode a chat has afterwards, by the chat's id, also for a chat with a provider of its own, which keeps the rest.
    */
-  resetTeammateSessionsAsync(teammateId: string, transaction?: SqlTransaction): Promise<void>;
+  resetTeammateSessionsAsync(teammateId: string, modes?: ReadonlyMap<string, string>, transaction?: SqlTransaction): Promise<void>;
 
   /**
    * Forgets the provider sessions a provider's profile directory holds before it moves: the native
@@ -4035,6 +4044,18 @@ export interface IChatEngine {
    * teammate's own provider has no mode that allows as little as the one in a chat.
    */
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
+
+  /**
+   * Updates a teammate as `ITeammatesService.updateAsync` does. When its provider changes, no chat gets a permission mode that allows more than before
+   * unless the update names one: without a mode in `params`, the teammate's own comes along at the same level or a stricter one, and a mode chosen in a
+   * chat stays there the same way.
+   * @param params The changes.
+   * @param checked The teammate as its settings were checked.
+   * @returns The saved teammate.
+   * @throws ServiceException as `ITeammatesService.updateAsync` does, and `InvalidParams`, with nothing changed, when the new provider has no mode that
+   * allows as little as the teammate's own or the one in a chat.
+   */
+  updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
 
   /**
    * Reads a teammate's place in each organization it is placed in, as `MethodName.OrganizationPlaceRead` describes it.
@@ -9458,6 +9479,12 @@ export declare class Resources {
   /** Formats the refusal to delete a provider a chat uses for a teammate whose own provider has no mode that stays within the one in the chat. */
   public static formatRemovalModeNotKept(provider: Provider, name: string, chat: string, kind: string): string;
 
+  /** Formats the refusal to move a teammate to a provider without a mode that stays within its own. */
+  public static formatTeammateModeNotKept(name: string, kind: string): string;
+
+  /** Formats the refusal to move a teammate to a provider without a mode that stays within the one a chat has for it. */
+  public static formatChatModeNotKept(name: string, kind: string, chat: string, present: Provider | null): string;
+
   /** Formats the refusal of a teammate's turn setting a teammate's model and effort in another chat. */
   public static formatMemberSettingsOutsideChat(chatId: string): string;
 
@@ -14675,6 +14702,9 @@ export declare class ChatsService implements IChatsService {
    */
   public listMembersOnProviderAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
 
+  /** A teammate's memberships, one for each chat it is in, read in `transaction`. */
+  public listMembersOfTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
+
   /**
    * Puts a teammate back on its own settings in one chat, as when the chat's provider is deleted, and forgets its session there. Unlike
    * `moveMemberAsync`, it doesn't wait for a reply that hasn't ended.
@@ -14717,8 +14747,9 @@ export declare class ChatsService implements IChatsService {
   /**
    * Resets memberships for a provider rebind: each chat forgets the teammate's session, and the permission mode, model, effort and speed it chose for the earlier provider.
    * Rejects when an affected conversation has an open reply.
+   * `modes` gives the permission mode a chat has afterwards, by the chat's id, also for a chat with a provider of its own, which keeps the rest.
    */
-  public resetTeammateSessionsAsync(teammateId: string, transaction?: SqlTransaction): Promise<void>;
+  public resetTeammateSessionsAsync(teammateId: string, modes?: ReadonlyMap<string, string>, transaction?: SqlTransaction): Promise<void>;
 
   /**
    * Forgets the provider sessions a provider's profile directory holds before it moves: the native
@@ -18991,6 +19022,9 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    */
   public deleteProviderAsync(params: ProviderIdParams): Promise<void>;
 
+  /** Updates a teammate; when its provider changes, its mode and each chat's come along at the same level or a stricter one. */
+  public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
+
   /**
    * See {@link IConversationEngine.readOrganizationPlaceAsync}.
    */
@@ -19654,8 +19688,10 @@ export interface ITeammatesService {
    * A provider change requires idle memberships and resets their sessions.
    * A rename retitles the teammate's Organization chats to `Organization · <name>`, in the same transaction, except one whose title the
    * person chose.
+   * `movingAsync` runs in the transaction when the provider changes, before the memberships are reset, and gives the teammate to save and the chats' modes.
    */
-  updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
+  updateAsync(params: TeammateUpdateParams, checked?: Teammate | null,
+    movingAsync?: (current: Teammate, next: Teammate, transaction: SqlTransaction) => Promise<MovedTeammate>): Promise<Teammate>;
 
   /**
    * Saves each choice of a provider's model made under a name that can move, one of a listed model's `movingIds`, as that model's exact
@@ -19743,9 +19779,10 @@ export declare class TeammatesService implements ITeammatesService {
 
   /**
    * Updates settings; a provider change requires idle memberships and resets their sessions, and a rename retitles the teammate's
-   * Organization chats whose title the person didn't choose.
+   * Organization chats whose title the person didn't choose. `movingAsync` gives the teammate to save and its chats' modes when the provider changes.
    */
-  public updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
+  public updateAsync(params: TeammateUpdateParams, checked?: Teammate | null,
+    movingAsync?: (current: Teammate, next: Teammate, transaction: SqlTransaction) => Promise<MovedTeammate>): Promise<Teammate>;
 
   /**
    * @inheritdoc
@@ -23703,6 +23740,21 @@ export declare class ModeGateCeiling {
    * @param ownMode The mode the teammate runs in on its own kind now.
    */
   public constructor(teammate: string, level: number, plansFirst: boolean, ownKind: string | null, ownMode: string | null);
+}
+
+/** A teammate as it is saved after its provider changed, with the permission modes its chats get. */
+export declare class MovedTeammate {
+  /** The teammate to save. */
+  public readonly teammate: Teammate;
+  /** The mode of each chat that needs one of its own, by the chat's id. */
+  public readonly chatModes: ReadonlyMap<string, string>;
+
+  /**
+   * Creates it.
+   * @param teammate The teammate to save.
+   * @param chatModes The mode of each chat that needs one of its own, by the chat's id.
+   */
+  public constructor(teammate: Teammate, chatModes: ReadonlyMap<string, string>);
 }
 
 /**

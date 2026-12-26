@@ -16,6 +16,7 @@ import {
   ChatMemberParams,
   RequestedSettings,
   Teammate,
+  TeammateUpdateParams,
   AttachmentContent,
   AttachmentInput,
   type AttachmentReadParams,
@@ -146,6 +147,7 @@ import { ManagerChat } from "../../models/manager-chat.js";
 import { MemberSettingsChange } from "../../models/member-settings-change.js";
 import { MemberSettingsLine } from "../../models/member-settings-line.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
+import { MovedTeammate } from "../../models/moved-teammate.js";
 import { OfferedChoice } from "../../models/offered-choice.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
@@ -837,6 +839,66 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     });
     for (const line of lines)
       this.places.tellInserted(line);
+  }
+
+  public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate> {
+    return this.teammates.updateAsync(params, checked, (current, next, transaction) =>
+      this.movedTeammateAsync(current, next, !Object.isUndefined(params.mode), transaction));
+  }
+
+  private async movedTeammateAsync(current: Teammate, next: Teammate, isModeChosen: boolean, transaction: SqlTransaction): Promise<MovedTeammate> {
+    const kind = await this.ownKindOfAsync(next, transaction);
+    const modes = new Map<string, string>();
+    if (Object.isNull(kind))
+      return new MovedTeammate(next, modes);
+    const moved = isModeChosen ? next
+      : TeammateUpdateParams.of(next.id, { mode: await this.carriedModeAsync(current, kind, transaction) }, next.providerId)
+        .applyTo(next, next.updatedAt);
+    for (const member of await this.chats.listMembersOfTeammateAsync(current.id, transaction)) {
+      const mode = await this.heldModeAsync(current, moved, member, transaction);
+      if (!Object.isNull(mode))
+        modes.set(member.chatId, mode);
+    }
+    return new MovedTeammate(moved, modes);
+  }
+
+  private async carriedModeAsync(current: Teammate, kind: string, transaction: SqlTransaction): Promise<string | null> {
+    const source = await this.ownKindOfAsync(current, transaction);
+    if (source === kind)
+      return current.mode;
+    const adapter = Object.isNull(source) ? null : this.registry.get(source);
+    const level = Object.isNull(adapter) ? Resources.handOffReadOnlyLevel : ModeLevels.levelOf(adapter, current.mode);
+    const mode = ModeLevels.translate(this.registry.get(kind), level);
+    const isKnown = !Object.isNull(current.mode) || adapter?.modes.some(t => t.id === adapter.defaultMode) === true;
+    if (Object.isNull(mode) && isKnown && level < Resources.handOffUnrestrictedLevel)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatTeammateModeNotKept(current.name, this.registry.get(kind).descriptor.displayName),
+        [current.id]);
+    return mode;
+  }
+
+  private async heldModeAsync(current: Teammate, moved: Teammate, member: ChatMember, transaction: SqlTransaction): Promise<string | null> {
+    const isReset = Object.isNullOrUndefined(member.settings?.providerId);
+    const [before, after] = [current.inChat(member.settings), isReset ? moved : moved.inChat(member.settings)];
+    const [source, kind] = [await this.ownKindOfAsync(before, transaction), await this.ownKindOfAsync(after, transaction)];
+    if (Object.isNull(source) || Object.isNull(kind))
+      return null;
+    const [here, target] = [this.registry.get(source), this.registry.get(kind)];
+    const isChosen = here.modes.some(t => t.id === member.mode);
+    if (!isChosen && before === current && after === moved)
+      return null;
+    const mode = (isChosen ? member.mode : await this.followedModeAsync(before, here, member.chatId, transaction)) ?? here.defaultMode;
+    const level = ModeLevels.levelOf(here, mode);
+    const follows = isReset || !isChosen;
+    const next = follows ? await this.followedModeAsync(after, target, member.chatId, transaction) : member.mode;
+    if (!here.modes.some(t => t.id === mode) || ModeLevels.levelOf(target, next) <= level)
+      return null;
+    const kept = source === kind ? mode : ModeLevels.translate(target, level);
+    if (Object.isNull(kept)) {
+      const chat = await this.requireChatAsync(member.chatId, transaction);
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatChatModeNotKept(current.name, target.descriptor.displayName, chat.title,
+        await this.findProviderAsync(before.providerId, transaction)), [current.id, chat.id]);
+    }
+    return kept;
   }
 
   private insertSettingsLineAsync(chatId: string, line: MemberSettingsLine, transaction: SqlTransaction): Promise<PlacedMessage> {

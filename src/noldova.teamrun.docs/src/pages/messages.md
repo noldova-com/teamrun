@@ -86,7 +86,7 @@ The teammate starts a new session there and first gets a handover of the chat.
 You can't change the provider while the teammate's reply runs.
 The teammate's permissions come along at the same level, never with more freedom.
 If the other provider has no mode that strict, TeamRun tells you, and you can choose permissions that allow more first.
-The same counts when you remove a provider that a chat still uses.
+The same counts when you remove a provider that a chat still uses, and when you make the other provider the teammate's default.
 
 ![The three models available to Reviewer, with GPT-5.5-Mini checked](/screenshots/messages-teammate-model.png)
 
