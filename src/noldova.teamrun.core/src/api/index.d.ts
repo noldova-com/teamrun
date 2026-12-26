@@ -10610,6 +10610,13 @@ export declare class Resources {
   public static formatSessionGone(name: string | null): string;
 
   /**
+   * Why a teammate will forget the chat with a rewind: its next reply runs on another provider than its last reply that stays.
+   * @param name The teammate's name, or `null` for the default teammate.
+   * @returns The first part of a sentence.
+   */
+  public static formatSessionElsewhere(name: string | null): string;
+
+  /**
    * What the Rewind dialog warns of: who will forget the chat.
    * @param names The teammates' names, `null` for the default teammate.
    * @returns The sentence.

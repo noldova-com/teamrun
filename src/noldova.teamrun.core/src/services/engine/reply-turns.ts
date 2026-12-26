@@ -143,7 +143,7 @@ export class ReplyTurns {
     });
     let requested = settled;
     const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : member?.forkedSession ?? null;
-    const matches = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
+    const matches = !Object.isNull(fork) && (fork.nativeSessionId === kept || fork.matches(requested.kind, item.provider?.id ?? null));
     const resume = Object.isNull(reply.teammateId)
       ? (chat.sessionReset ? null : matches ? fork.nativeSessionId
         : await this.messages.findResumableSessionAsync(reply.chatId, requested.kind, item.provider?.id ?? null))

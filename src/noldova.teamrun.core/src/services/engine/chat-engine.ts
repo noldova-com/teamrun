@@ -420,6 +420,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       sendWakesAsync: chatId => this.sendWakesAsync(chatId),
       changeWork: () => this.changeWork(),
       requireTurn: token => this.requireTurn(token),
+      nextSettingsAsync: (chat, member) => this.replySettings.nextAsync(chat, member),
       chatModeOfAsync: (teammate, kind, chatId, outside, transaction) => this.chatModeOfAsync(teammate, kind, chatId, outside, transaction),
       unkeptFallbacksAsync: (teammate, chatId, outside) => this.unkeptFallbacksAsync(teammate, chatId, outside),
       modeCeilingRefusalAsync: (reply, requested, path) => this.modeGate.passAsync(new ModeGateItem(path, reply, requested.kind, requested.mode,

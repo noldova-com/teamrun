@@ -3582,6 +3582,10 @@ export class Resources {
     return `What ${name ?? "the default teammate"} knew can't be found any more`;
   }
 
+  public static formatSessionElsewhere(name: string | null): string {
+    return `${name ?? "The default teammate"} now uses another provider`;
+  }
+
   public static formatSessionsLost(names: readonly (string | null)[]): string {
     return `${Resources.formatNames(names.map(t => t ?? "The default teammate"))} will forget this chat.`;
   }
