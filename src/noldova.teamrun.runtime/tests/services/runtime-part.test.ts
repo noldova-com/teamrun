@@ -100,6 +100,9 @@ import {
   BackgroundTaskStatus,
   ComputerUseGrant,
   Chat,
+  ChatMemberParams,
+  ChatResponder,
+  ChatResponderParams,
   ChatRewindParams,
   ChatRewindResult,
   DataFolder,
@@ -2097,7 +2100,7 @@ export class RuntimePartTests {
     await part.activateAsync(context);
     const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
-    const send = new MessageSendParams(chat.id, "To nobody", null, null, [], ["teammate-gone"]);
+    const send = new MessageSendParams(chat.id, "To nobody", null, null, [], [], "teammate-gone");
 
     let failed = RuntimePartTests.waitingFailed(context);
     const added = WaitingMessage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.waitingMessageAdd",
@@ -2129,7 +2132,7 @@ export class RuntimePartTests {
     const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
     const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
     const long = "z".repeat(ProtocolResources.contentClipLength * 2);
-    const send = new MessageSendParams(chat.id, `To nobody ${long}`, null, null, [], ["teammate-gone"]);
+    const send = new MessageSendParams(chat.id, `To nobody ${long}`, null, null, [], [], "teammate-gone");
 
     let failed = RuntimePartTests.waitingFailed(context);
     const added = await RuntimePartTests.callAsync(context, "teamrun.waitingMessageAdd", new WaitingMessageAddParams(send, MessageDelivery.Queue).toJson(),
@@ -3762,7 +3765,10 @@ export class RuntimePartTests {
     const listed = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.teammateList", null));
     const { id } = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
       new TeammateCreateParams(`Worker ${listed.length + 1}`, null, providerId, Harness.Provider, null, null, null, mode).toJson(), ShellClients.mainProcess));
-    return new MessageSendParams(chatId, text, null, null, [], [id]);
+    await RuntimePartTests.callAsync(context, "teamrun.chatAddMember", new ChatMemberParams(chatId, id).toJson(), ShellClients.mainProcess);
+    await RuntimePartTests.callAsync(context, "teamrun.chatResponderSet", new ChatResponderParams(chatId, new ChatResponder(id), true).toJson(),
+      ShellClients.mainProcess);
+    return new MessageSendParams(chatId, text, null, null);
   }
 
   private static failureCodeAsync(context: RecordingPartContext, method: string, payload: JsonObject, client: string): Promise<unknown> {

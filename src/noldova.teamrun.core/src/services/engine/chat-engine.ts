@@ -2712,15 +2712,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return new WakeStart(null, Resources.wakeTeammateGone, false);
     if (stopped)
       return new WakeStart(null, null, true);
-    let work: ReplyWork | null;
-    try {
-      work = await this.teammateReplies.prepareTeammateReplyAsync(teammate, trigger, sequence, createdAt, hop, turns, null, null, transaction);
-    }
-    catch (error) {
-      if (!(error instanceof ServiceException))
-        throw error;
-      return new WakeStart(null, Resources.formatWakeProviderRefused(error.message), false);
-    }
+    const work = await this.teammateReplies.prepareTeammateReplyAsync(teammate, trigger, sequence, createdAt, hop, turns, null, null, transaction);
     if (Object.isNull(work))
       return new WakeStart(null, Resources.wakeProviderUnavailable, false);
     if (isOutside)

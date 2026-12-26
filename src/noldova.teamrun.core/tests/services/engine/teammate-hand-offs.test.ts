@@ -471,7 +471,7 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
-  public async startsNoOneForARemovedOrUnavailableTeammateOrForTheDefaultProvidersReply(): Promise<void> {
+  public async startsNoOneForARemovedOrUnavailableTeammate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
@@ -499,18 +499,6 @@ export class TeammateHandOffsTests {
     Assert.areEqual("Bob", aliceStored.mentions.map(t => t.name).join(","));
     Assert.isNotNull(await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)));
     Assert.areEqual(0, host.engine.activeRunCount);
-
-    host.adapter.detailTexts = ["Ask @Alice"];
-    const asked = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Who knows?", null, null),
-      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
-    await host.engine.waitForIdle();
-    Assert.areEqual(3, host.adapter.requests.length);
-    const defaultReply = asked.replies[0];
-    Assert.isDefined(defaultReply);
-    const defaultStored = await host.messages.findAsync(defaultReply.id);
-    Assert.isNotNull(defaultStored);
-    Assert.areEqual(0, defaultStored.mentions.length);
-    Assert.areEqual(6, (await TeammateHandOffsTests.chatAsync(host, chat.id)).length);
   }
 
   @TestMethod

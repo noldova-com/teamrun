@@ -4102,10 +4102,6 @@ export class Resources {
       new Map([[Resources.chatIdVariable, chatId], [Resources.countVariable, `${count}`]]));
   }
 
-  public static formatWakeProviderRefused(reason: string): string {
-    return `the provider that asked for it can't start a turn: ${reason}`;
-  }
-
   public static formatChatWakeSkipped(wakeId: string, reason: string): string {
     return `The chat wake ${wakeId} couldn't be read, so it was skipped: ${reason}`;
   }

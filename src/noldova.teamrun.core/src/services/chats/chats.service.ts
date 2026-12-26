@@ -652,7 +652,9 @@ export class ChatsService implements IChatsService {
     const params = new ChatMemberParams(before.chatId, before.teammateId);
     if ((await this.findMemberAsync(params, transaction))?.nativeSessionId !== expected)
       return false;
-    await this.setMemberSessionAsync(params, before.nativeSessionId, before.resumedNativeSession, before.sessionProviderId, transaction);
+    await (Object.isNull(before.forkedSession)
+      ? this.setMemberSessionAsync(params, before.nativeSessionId, before.resumedNativeSession, before.sessionProviderId, transaction)
+      : this.setMemberForkAsync(params, before.forkedSession, transaction));
     return true;
   }
 

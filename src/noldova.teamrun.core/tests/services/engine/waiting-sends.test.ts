@@ -2099,7 +2099,7 @@ export class WaitingSendsTests {
 
     const kept = prepare();
     await addAsync(new MessageSendParams(other.id, "To nobody", null, null, [new AttachmentInput(kept.name, kept.mediaType, null, kept.path)],
-      ["teammate-gone"]));
+      [], "teammate-gone"));
     await host.until("the failed message kept", async () => (await host.engine.listWaitingAsync(new ChatIdParams(other.id))).messages.some(t => !Object.isNull(t.failure)));
     const before = existsSync(folder(other.id));
     await host.chats.deleteAsync(new ChatIdParams(other.id));
@@ -2368,7 +2368,7 @@ export class WaitingSendsTests {
     const release = WaitingSendsTests.holdFirst(host);
     await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
     await host.adapter.requested(1);
-    const unknown = new MessageSendParams(chat.id, "To nobody", null, null, [], ["teammate-gone"]);
+    const unknown = new MessageSendParams(chat.id, "To nobody", null, null, [], [], "teammate-gone");
     const failing = await host.engine.addWaitingAsync(new WaitingMessageAddParams(unknown, MessageDelivery.Queue));
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
 

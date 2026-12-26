@@ -10096,7 +10096,7 @@ describe("ComposerComponent", () => {
         await resize(Required.of(points[ComposerBar.unfolded]) + 1 / 16, signal);
 
         expect([unfolded, folded, levelOf()])
-          .toEqual([[ComposerBar.unfolded, "Personal account for the long weekend project"], [true, true, true, true],
+          .toEqual([[ComposerBar.unfolded, "Personal account for the long weekend project · Codex"], [true, true, true, true],
           ComposerBar.unfolded]);
       });
 
