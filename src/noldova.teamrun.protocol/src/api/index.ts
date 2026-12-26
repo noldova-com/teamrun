@@ -345,6 +345,7 @@ export { ChatMemberSettingsParams } from "../models/methods/chat-member-settings
 export { ChatMemberSettings } from "../models/chat-member-settings.js";
 export { ChatPlanFirstParams } from "../models/methods/chat-plan-first-params.js";
 export { ChatMember } from "../models/chat-member.js";
+export { KeptSession } from "../models/kept-session.js";
 export { TeammateMention } from "../models/teammate-mention.js";
 export { MessageSender } from "../models/message-sender.js";
 export { Harness } from "../enums/harness.js";

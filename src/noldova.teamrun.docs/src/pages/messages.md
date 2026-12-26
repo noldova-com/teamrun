@@ -82,6 +82,8 @@ If the teammate has its own model, choose that model again to follow the teammat
 You can also let the teammate use another provider in this chat, for example one with usage left.
 Its other chats stay on its own provider.
 The teammate starts a new session there and first gets a handover of the chat.
+Back on a provider it used in this chat before, it goes on in its session there and is told what was said since.
+If that is too much, it starts a new session with a handover.
 **Use @Reviewer's own settings**, with the teammate's name, goes back to its own provider, model and effort; it's there only while this chat differs from them.
 You can't change the provider while the teammate's reply runs.
 The teammate's permissions come along at the same level, never with more freedom.

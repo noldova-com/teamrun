@@ -58,6 +58,21 @@ export class ProvenanceTests {
   }
 
   @TestMethod
+  public keepsThatTheCommandWentAloneAndWritesItOnlyThen(): void {
+    const provenance = new Provenance(null, ProvenanceTests.requested, ProvenanceTests.observed, null, false);
+    const alone = provenance.withCommandAlone().withNativeSession("thread-1", false).withObserved(ProvenanceTests.observed)
+      .withRoleApplied(RoleApplication.Prompt).withUsage(new ReplyUsage(1200, null, null, null));
+
+    Assert.isFalse(provenance.commandAlone);
+    Assert.isFalse(Object.hasOwn(provenance.toJson(), "commandAlone"));
+    Assert.isFalse(Provenance.fromJson(provenance.toJson()).commandAlone);
+    Assert.isTrue(alone.commandAlone);
+    Assert.areEqual(JSON.stringify(alone.toJson()), JSON.stringify(Provenance.fromJson(alone.toJson()).toJson()));
+    Assert.isTrue(Provenance.fromJson(alone.toJson()).commandAlone);
+    Assert.throws(() => Provenance.fromJson({ ...alone.toJson(), commandAlone: "yes" }), JsonException);
+  }
+
+  @TestMethod
   public aResumedReplyNamesItsNativeSession(): void {
     const exception = Assert.throws(() => new Provenance(null, ProvenanceTests.requested, ProvenanceTests.observed, null, true), ArgumentException);
 

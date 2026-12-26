@@ -436,6 +436,7 @@ export class ProvidersService implements IProvidersService {
       await this.context.recordDeletionAsync(ChangeEntity.Provider, provider.id, transaction);
       await this.forgetDefaultTeammateOfAsync(provider.id, transaction);
       await this.forgetFallbacksOnAsync(provider.id, transaction);
+      await this.chats.forgetKeptSessionsAsync(provider.id, transaction);
       return provider;
     });
     this.signIns.get(params.providerId)?.abort();

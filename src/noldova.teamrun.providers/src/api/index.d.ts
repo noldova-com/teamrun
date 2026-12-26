@@ -10499,6 +10499,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   /** Asks whether the person cancelled the reminder, with the keys in its prompts hidden; `false` when the listener under it doesn't know. */
   public refusesReminderAsync(prompts: readonly string[]): Promise<boolean>;
   public onWorkingMode(mode: string): void;
+  public onCommandAlone(): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }

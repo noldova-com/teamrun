@@ -229,6 +229,9 @@ export class Resources {
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
     + "WHERE COALESCE(json_extract(m.json, '$.sessionProviderId'), json_extract(t.json, '$.providerId')) = ? "
     + "AND json_extract(m.json, '$.nativeSessionId') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+  public static readonly selectMembersWithKeptSessionsByProvider: string =
+    "SELECT json FROM chatTeammates WHERE EXISTS (SELECT 1 FROM json_each(chatTeammates.json, '$.keptSessions') k "
+    + "WHERE json_extract(k.value, '$.providerId') = ?) ORDER BY joinedAt, rowid";
   public static readonly selectMembersWithModelByProvider: string =
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
     + "WHERE COALESCE(json_extract(m.json, '$.settings.providerId'), json_extract(t.json, '$.providerId')) = ? "
@@ -2711,6 +2714,10 @@ export class Resources {
 
   public static formatSustainKept(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
     return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; same session`;
+  }
+
+  public static formatSustainResumed(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
+    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; its earlier session there, with what was said since`;
   }
 
   public static formatSustainHeld(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {

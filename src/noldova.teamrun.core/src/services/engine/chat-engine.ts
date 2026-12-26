@@ -497,7 +497,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
-    this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
+    this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain,
+      this.keptSessions, callbacks);
     this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, this.wakes, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = {
@@ -769,7 +770,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, teammate.id]);
         left = joined.nativeSessionId;
         await this.refuseStaleResetAsync(chat, teammate.id, params.nativeSessionId, transaction);
-        await this.chats.setMemberSessionAsync(member, null, false, null, transaction);
+        await this.chats.forgetMemberSessionsAsync(member, transaction);
       }
       await this.reminders.forgetAsync(chat.id, params.teammateId, transaction);
       const now = new Date().toISOString();

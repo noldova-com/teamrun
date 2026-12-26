@@ -399,6 +399,8 @@ export class CodexAdapter implements IProviderAdapter {
     const command = CodexCommand.of(asked);
     const refused = Object.isNull(command) ? CommandRefusal.of(this.descriptor.displayName, asked, t => Resources.codexCommandNames.includes(t)
       || t.startsWith(Resources.codexPromptCommandPrefix) ? Resources.codexListedCommandsAbility : null) : null;
+    if (!Object.isNull(command) || !Object.isNull(refused))
+      listener.onCommandAlone?.();
     if (!Object.isNull(refused))
       return CodexAdapter.noteOnlyAsync(listener, refused, asked.resumeNativeSessionId);
     if (!Object.isNull(command) && !command.isReview)

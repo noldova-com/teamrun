@@ -722,6 +722,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
       const refusal = this.commandRefusalOf(request, asked, alone, listed);
+      if (!Object.isNull(alone) || !Object.isNull(refusal))
+        listener.onCommandAlone?.();
       if (signal.aborted)
         await turn.endUnsentAsync(null);
       else if (!Object.isNull(refusal))
