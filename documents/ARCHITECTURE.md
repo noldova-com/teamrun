@@ -607,6 +607,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An ACP agent's failed tool call is a failed image when the agent's image reader knows it, as Grok's does by its raw input's `variant`, `ImageGen` or `ImageEdit`, and its raw output's `error` and `message` strings, each cut to 500 characters with an ellipsis, become the stored `failure`.
   Another failed tool call stays a failed step under the reply's steps.
 - A reply's edited files show under one summary line with the counts of added, edited and deleted files and of added and removed lines (`EditedFilesComponent`); in the chat the line is a button whose chevron folds the file list, closed by default, and the reply's `ReplyExpansion` keeps it open once opened, while the Edited files panel shows the list open with no chevron.
+  Its rows have the kit's row height and gap and no lines between them, and the row under the pointer, `--nol-code-header-raised`, and an opened file with its diff, `--nol-panel`, stand out by their background, since `--nol-hover` can't be told from the raised card in the dark theme.
+  Where a diff joins the changes of several replies, a gap of the card's own spacing parts them.
   A file with no added and no removed lines, such as a picture, shows only its word, and the summary line shows its sums only when a file has lines.
   The list is one grid whose columns every row takes as a subgrid: the path, which is cut first, the added lines, the removed lines, the word and the arrow, so each part keeps its column where a row lacks another, and a column no row fills takes no room.
   The columns stand wider apart in a card of 30rem or more, and the top line's two numbers never break: its words wrap before them.
