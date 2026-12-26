@@ -470,6 +470,29 @@ describe("PushedPullRequests", () => {
     await Wait.until(() => expect([pushed.readsOf(app).textFailure, timer.waits.at(-1)]).toEqual([null, 1_740_000]));
   });
 
+  it("tries a text that failed again before those read since then, also when more are due than it reads at once", async () => {
+    const read: number[] = [];
+    let isBusy = true;
+    answer = fullList();
+    unread = Array.from({ length: 21 }, (_, index) => index + 1);
+    context.answer(MethodName.PullRequestTextSave, () => null).answerModule(text, t => {
+      const { number } = HostReference.fromJson(t);
+      read.push(number);
+      if (number === 1 && isBusy)
+        throw new RuntimeRequestException(FailureCode.Unavailable, "busy");
+      return textOf(number);
+    });
+    await pushed.startAsync();
+    await Wait.until(() => expect([read.length, timer.waits.length]).toEqual([20, 1]));
+
+    isBusy = false;
+    timer.time += 1_800_000;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toHaveLength(2));
+    expect(read.slice(20)).toEqual([21, 1, ...Array.from({ length: 18 }, (_, index) => index + 2)]);
+    expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 1 pull request of noldova-com/app names.");
+  });
+
   it("reads no further text once the host's limit is used up, and goes on when it ends", async () => {
     unread = [1, 2];
     const until = timer.time + 600_000;

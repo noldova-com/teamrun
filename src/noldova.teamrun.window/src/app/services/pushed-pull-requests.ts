@@ -447,7 +447,7 @@ export class PushedPullRequests {
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PullRequestTextSave), new PullRequestTextParams(host, path, pullRequest.url,
       pullRequest.headCommit, `${item.title}${Resources.lineSeparator}${description}`).toJson());
     entry.unreadTexts.delete(pullRequest.url);
-    entry.textTries.delete(pullRequest.url);
+    entry.textTries.set(pullRequest.url, new TextTry(pullRequest.headCommit, ++this.tries));
   }
 
   private async sendCommitsAsync(entry: PushedRepositoryReads, pushed: PushedRepositoryReads,
