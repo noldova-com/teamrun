@@ -511,6 +511,7 @@ export class Resources {
   public static readonly notPutBackMigrationId: string = "20261225040000_NotPutBack";
   public static readonly organizationChatRespondersMigrationId: string = "20261225190000_OrganizationChatResponders";
   public static readonly chatInheritancesMigrationId: string = "20261226090000_ChatInheritances";
+  public static readonly spaceMovesMigrationId: string = "20261226200000_SpaceMoves";
   public static readonly notPutBackTable: string = "notPutBack";
   public static readonly saveNotPutBack: string =
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
@@ -915,6 +916,26 @@ export class Resources {
   public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
     + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly messageContentsMigrationId: string = "20261221220000_MessageContents";
+  public static readonly createSpaceMoves: string = "CREATE TABLE spaceMoves (name TEXT NOT NULL PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID";
+  public static readonly valueColumn: string = "value";
+  public static readonly changeMove: string = "changes";
+  public static readonly moveSince: string = "since";
+  public static readonly moveStarted: string = "started";
+  public static readonly oweChangeMove: string = `INSERT INTO spaceMoves (name, value) VALUES ('${Resources.changeMove}', 0)`;
+  public static readonly selectSpaceMoveValue: string = "SELECT value FROM spaceMoves WHERE name = ?";
+  public static readonly setSpaceMoveValue: string = "INSERT INTO spaceMoves (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value";
+  public static readonly forgetSpaceMoveValue: string = "DELETE FROM spaceMoves WHERE name = ?";
+  public static readonly changeColumns: readonly string[] = ["sequence", "entity", "entityId", "operation", "payload", "createdAt"];
+  public static readonly selectChangeMoveRows: string = "SELECT sequence AS id, octet_length(payload) AS bytes FROM __changes WHERE sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly selectMovedChanges: string = `SELECT ${Resources.changeColumns.join(", ")} FROM __changes WHERE sequence > ? AND sequence <= ? ORDER BY sequence`;
+  public static readonly deleteMovedChanges: string = "DELETE FROM __changes WHERE sequence > ? AND sequence <= ?";
+  public static readonly insertMovedChange: string = `INSERT INTO __changes (${Resources.changeColumns.join(", ")}) VALUES (?, ?, ?, ?, ?, ?)`;
+  public static readonly spaceMoveBytes: number = 262_144;
+  public static readonly spaceReturnPages: number = 64;
+  public static readonly busyMoveRest: number = 3_000;
+  public static readonly quietMilliseconds: number = 1_000;
+  public static readonly backupWait: number = 60_000;
+  public static readonly selectAnyOpenReply: string = `SELECT 1 FROM messages WHERE ${Resources.isOpenReply} LIMIT 1`;
   public static readonly providerUpdatesMigrationId: string = "20261222220000_ProviderUpdates";
   public static readonly providerUpdatesTable: string = "providerUpdates";
   public static readonly selectProviderUpdates: string = "SELECT json FROM providerUpdates ORDER BY kind";
@@ -1928,6 +1949,8 @@ export class Resources {
   public static readonly selectFreePages: string = "SELECT freelist_count AS count FROM pragma_freelist_count()";
   public static readonly selectAutoVacuum: string = "SELECT auto_vacuum AS count FROM pragma_auto_vacuum()";
   public static readonly incrementalAutoVacuum: number = 2;
+  public static readonly selectReturnablePages: string = "SELECT freelist_count AS count FROM pragma_freelist_count(), pragma_auto_vacuum() "
+    + `WHERE auto_vacuum = ${Resources.incrementalAutoVacuum}`;
   public static readonly passiveCheckpoint: string = "PRAGMA wal_checkpoint(PASSIVE)";
   public static readonly checkpointBusyColumn: string = "busy";
   public static readonly checkpointLogColumn: string = "log";
@@ -3201,6 +3224,14 @@ export class Resources {
 
   public static formatSpaceNotReclaimed(reason: string): string {
     return `The space a delete freed wasn't given back to the disk: ${reason}; the next delete or start tries again.`;
+  }
+
+  public static formatBackupNotFound(reason: string): string {
+    return `The backups couldn't be looked at before older data moves into its smaller form: ${reason}; TeamRun looks again every minute.`;
+  }
+
+  public static formatSpaceNotMoved(reason: string): string {
+    return `Older data wasn't moved into its smaller form: ${reason}; the next start goes on from there.`;
   }
 
   public static formatDeleteCleanupFailed(reason: string): string {

@@ -22,6 +22,30 @@ export class PagesResources {
     "CREATE INDEX IX_pages_madeBy ON pages (json_extract(json, '$.madeBy.teammateId'))",
     "CREATE INDEX IX_pages_editedBy ON pages (json_extract(json, '$.editedBy.teammateId'))"
   ];
+  public static readonly packedPagesMigrationId: string = "20261226200000-packedpages";
+  public static readonly addPackedColumns: readonly string[] = [
+    "ALTER TABLE pageVersions ADD COLUMN base INTEGER",
+    "ALTER TABLE pageVersions ADD COLUMN packed BLOB"
+  ];
+  public static readonly versionsPerBase: number = 10;
+  public static readonly packLevel: number = 9;
+  public static readonly packWindow: number = 23;
+  public static readonly textEncoding: "utf8" = "utf8";
+  public static readonly packedEncoding: "hex" = "hex";
+  public static readonly baseColumn: string = "base";
+  public static readonly packedColumn: string = "packed";
+  public static readonly baseHtmlColumn: string = "baseHtml";
+  public static readonly basePackedColumn: string = "basePacked";
+  public static readonly pageIdColumn: string = "pageId";
+  public static readonly placeColumn: string = "place";
+  public static readonly packedColumns: string = "v.html AS html, hex(v.packed) AS packed, b.html AS baseHtml, hex(b.packed) AS basePacked";
+  public static readonly newestVersion: string = "(SELECT max(version) FROM pageVersions WHERE pageId = v.pageId)";
+  public static readonly selectNextUnpacked: string = `SELECT v.rowid AS place, v.pageId AS pageId, v.version AS version, b.version AS base, ${PagesResources.packedColumns} `
+    + `FROM pageVersions v LEFT JOIN pageVersions b ON b.pageId = v.pageId AND v.version % ${PagesResources.versionsPerBase} <> 0 `
+    + `AND b.version = v.version - v.version % ${PagesResources.versionsPerBase} + ${PagesResources.versionsPerBase} AND b.version < ${PagesResources.newestVersion} `
+    + `WHERE v.rowid > ? AND v.version < ${PagesResources.newestVersion} AND (v.packed IS NULL OR (v.base IS NULL AND b.version IS NOT NULL)) `
+    + "ORDER BY v.rowid LIMIT 1";
+  public static readonly packPageVersion: string = "UPDATE pageVersions SET html = '', packed = unhex(?), base = ? WHERE pageId = ? AND version = ?";
   public static readonly insertPage: string = "INSERT INTO pages (id, chatId, json, updatedAt) VALUES (?, ?, ?, ?)";
   public static readonly updatePage: string = "UPDATE pages SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectPage: string = "SELECT json FROM pages WHERE id = ? AND chatId = ?";
@@ -35,7 +59,8 @@ export class PagesResources {
   public static readonly selectPageSizes: string = "SELECT id, json_extract(json, '$.bytes') AS bytes FROM pages WHERE chatId = ?";
   public static readonly insertPageVersion: string =
     "INSERT INTO pageVersions (pageId, version, chatId, json, html, createdAt) VALUES (?, ?, ?, ?, ?, ?)";
-  public static readonly selectPageVersion: string = "SELECT json, html FROM pageVersions WHERE pageId = ? AND version = ?";
+  public static readonly selectPageVersion: string = `SELECT v.json AS json, ${PagesResources.packedColumns} FROM pageVersions v `
+    + "LEFT JOIN pageVersions b ON b.pageId = v.pageId AND b.version = v.base WHERE v.pageId = ? AND v.version = ?";
   public static readonly trimPageVersions: string = "DELETE FROM pageVersions WHERE pageId = ? AND version <= ?";
   public static readonly deletePageVersionsByChat: string = "DELETE FROM pageVersions WHERE chatId = ?";
   public static readonly deletePagesByChat: string = "DELETE FROM pages WHERE chatId = ?";

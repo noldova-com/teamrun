@@ -72,6 +72,7 @@ import { PersonFlagsMigration } from "../../models/migrations/person-flags-migra
 import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-index-migration.js";
 import { ProviderUpdatesMigration } from "../../models/migrations/provider-updates-migration.js";
 import { SessionRemindersMigration } from "../../models/migrations/session-reminders-migration.js";
+import { SpaceMovesMigration } from "../../models/migrations/space-moves-migration.js";
 import { WrittenFoldersMigration } from "../../models/migrations/written-folders-migration.js";
 import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
 
@@ -96,5 +97,5 @@ export class MigrationCatalog {
     new OwedRemovalsMigration(), new SessionRemindersMigration(), new ProviderUpdatesMigration(),
     new KeptRepliesMigration(), new WrittenFoldersMigration(), new NotPutBackMigration(),
     new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(),
-    new OwedComparisonsMigration()];
+    new OwedComparisonsMigration(), new SpaceMovesMigration()];
 }

@@ -31,11 +31,15 @@ import {
   ApprovalsService,
   BackgroundTasksService,
   AttachmentStore,
+  ChangeRecordMove,
   ChatEngine,
   ChatScratchService,
   ScratchRulesService,
   UnusedFilesService,
   ChatsService,
+  DiskRoom,
+  QuietTime,
+  SpaceMover,
   ApiKeyStore,
   ApiKeysService,
   InstructionsService,
@@ -164,7 +168,9 @@ import { TeammateCommandFolder } from "./teammate-command-folder.js";
 import { WindowClients } from "./window-clients.js";
 import { TeamRunChanges } from "./teamrun-changes.js";
 import { TeamRunPagesHost } from "./teamrun-pages-host.js";
+import { PageVersionMove } from "./page-version-move.js";
 import { Pages } from "./pages/pages.js";
+import { PersonMethod } from "./person-method.js";
 import { PersonFlagTool } from "./person-flag-tool.js";
 import { TeamRunTools } from "./teamrun-tools.js";
 import { WorkingMethod } from "./working-method.js";
@@ -195,6 +201,9 @@ export class RuntimePart implements IRuntimePart {
     MethodName.InstructionEdit, MethodName.InstructionReset, MethodName.InstructionKeep,
     MethodName.ChatScratchClean, MethodName.ScratchRulesSave, MethodName.ScratchRulesRun, MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete,
     MethodName.UnusedCheckpointsFinish]);
+  private static readonly PERSON: ReadonlySet<string> = new Set([MethodName.DraftSave, MethodName.DraftRead, MethodName.DraftDiscard, MethodName.MessageSearch,
+    MethodName.MessageList, MethodName.MessageListOpen, MethodName.MessagePage, MethodName.MessageSummary, MethodName.MessageDetails, MethodName.MessageSend,
+    MethodName.WaitingMessageAdd]);
   private static readonly MODE_SETTING: ReadonlySet<string> = new Set([MethodName.TeammateCreate, MethodName.TeammateUpdate]);
 
   private readonly registries: IProviderKindRegistryFactory;
@@ -212,6 +221,8 @@ export class RuntimePart implements IRuntimePart {
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
+  private readonly quiet: QuietTime;
+  private mover: SpaceMover | null = null;
   private checkpointsRelease: (() => void) | null = null;
   private registry: ProviderKindRegistry | null = null;
   private providers: ProvidersService | null = null;
@@ -245,6 +256,7 @@ export class RuntimePart implements IRuntimePart {
     this.commands = commands;
     this.endpoints = endpoints;
     this.databaseTimer = databaseTimer;
+    this.quiet = new QuietTime(databaseTimer);
     this.drives = drives;
   }
 
@@ -300,6 +312,8 @@ export class RuntimePart implements IRuntimePart {
     this.updates?.[Symbol.dispose]();
     this.updates = null;
     try {
+      await this.mover?.[Symbol.asyncDispose]();
+      this.mover = null;
       await this.pages?.closeAsync();
       this.pages = null;
       await this.outside?.closeAsync();
@@ -452,6 +466,10 @@ export class RuntimePart implements IRuntimePart {
     const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(chats, database.owedRemovals), context.log);
     await pages.sweepAsync();
     this.pages = pages;
+    const connection = database.database.connection;
+    this.mover = new SpaceMover(connection, [new ChangeRecordMove(connection), new PageVersionMove(connection, pages)],
+      async () => await context.database.findCheckedBackupAsync?.() ?? null, new Date(performance.timeOrigin), this.quiet, new DiskRoom(context.moduleFolder),
+      context.log, this.databaseTimer);
     await pages.serveAsync(context, new NodeTimer());
     const sweepStop = new AbortController();
     this.sweepStop = sweepStop;
@@ -641,10 +659,15 @@ export class RuntimePart implements IRuntimePart {
     return DispatchedMethod.replyOf(MethodName.WaitingMessageSendNow, request.payload, sent.toJson());
   }
 
+  private tidy(database: DatabaseContext): void {
+    database.reclaimOwedSpace();
+    this.mover?.start(database.whenReclaimedAsync());
+  }
+
   private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
-      : method === MethodName.ProviderKindInstallationList ? new AfterFirstAnswerMethod(dispatched, () => database.reclaimOwedSpace())
+      : method === MethodName.ProviderKindInstallationList ? new AfterFirstAnswerMethod(dispatched, () => this.tidy(database))
       : method === MethodName.ProviderCreate ? new ProviderCreateMethod(new MainProcessMethod(dispatched, Resources.serverAddressField))
       : method === MethodName.ProviderUpdate ? new ProviderUpdateMethod(new MainProcessMethod(new MainProcessMethod(dispatched, Resources.binaryPathField),
         Resources.serverAddressField), providers)
@@ -655,6 +678,8 @@ export class RuntimePart implements IRuntimePart {
       : method === MethodName.WaitingMessageSendNow ? new OutsideSendMethod(dispatched, t => RuntimePart.sendWaitingNowOutsideAsync(engine, t))
       : method === MethodName.AttachmentShare || method === MethodName.WrittenImageShare ? new FileShareMethod(dispatched, context)
         : method === MethodName.AttachmentPrepare ? new GrantedAttachmentMethod(dispatched, context, engine) : dispatched;
+    if (RuntimePart.PERSON.has(method))
+      return new PersonMethod(handler, this.quiet);
     const description = RuntimePart.WORK.get(method);
     if (Object.isUndefined(description))
       return handler;
