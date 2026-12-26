@@ -153,10 +153,9 @@ export class ReplyTurns {
     const edits = await this.context.instructionEdits.readTextsAsync();
     const continued = Object.isNull(item.continued) ? null : await context.createContinuedAsync(item.continued);
     const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, null, item.handOffs);
-    const freshPrompt = Object.isNull(continued) ? fresh : fresh + Resources.transcriptSeparator + continued;
-    const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
-      : !Object.isNull(keptPrompt) ? [keptPrompt, continued].filter(t => Object.isString(t)).join(Resources.transcriptSeparator)
-      : continued ?? await context.createAsync(reply, item.trigger, resume, useFork ? fork : null, item.handOffs, requested.kind);
+    const freshPrompt = handover?.text ?? (Object.isNull(continued) ? fresh : fresh + Resources.transcriptSeparator + continued);
+    const prompt = Object.isNull(resume) ? freshPrompt
+      : keptPrompt ?? continued ?? await context.createAsync(reply, item.trigger, resume, useFork ? fork : null, item.handOffs, requested.kind);
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const environment = { ...command?.environment, ...SenderEnvironment.of(token) };

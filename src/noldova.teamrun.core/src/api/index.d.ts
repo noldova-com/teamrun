@@ -24148,15 +24148,18 @@ export declare class ParticipantContext {
    * @param nativeSessionId The session.
    * @param kind The provider kind the session belongs to.
    * @param handOffs The other teammates' replies that handed work to this reply's teammate before it started.
-   * @returns The prompt, or `null` when it can't hold everything said since.
+   * @param continued The reply that stopped at a usage limit and that this one goes on from, told with its commands, file changes and results.
+   * @returns The prompt, or `null` when it can't hold everything said since, or that reply.
    */
-  public createKeptAsync(reply: Message, sent: Message, nativeSessionId: string, kind: string, handOffs: readonly Message[]): Promise<string | null>;
+  public createKeptAsync(reply: Message, sent: Message, nativeSessionId: string, kind: string, handOffs: readonly Message[],
+    continued: Message | null): Promise<string | null>;
 
   /**
    * Returns what a reply that stopped at a usage limit wrote, in paragraphs and with each message sent into it where it came in, as the
    * note that asks a continuation to go on from there.
+   * @param withTools Whether to add its commands, file changes and results, for a session that didn't run it; `false` by default.
    */
-  public createContinuedAsync(stopped: Message): Promise<string>;
+  public createContinuedAsync(stopped: Message, withTools?: boolean): Promise<string>;
 
   /**
    * Returns the first prompt of a new session that a Sustain move starts: the chat before the reply, or before the reply a continuation goes

@@ -447,7 +447,7 @@ export class KeptSessions {
       return false;
     const { kind } = next.requested;
     const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
-    return !Object.isNull(await context.createKeptAsync(last.withSequence(first.sequence), first, kept, kind, []))
+    return !Object.isNull(await context.createKeptAsync(last.withSequence(first.sequence), first, kept, kind, [], null))
       && await this.hasSessionAsync(this.registry.get(kind), await this.providers.findAsync(next.providerId), kept, kind);
   }
 
@@ -499,7 +499,7 @@ export class KeptSessions {
     return await this.hasSessionAsync(adapter, provider, nativeSessionId, kind) ? request : Resources.formatSessionGone(name);
   }
 
-  private async hasSessionAsync(adapter: IProviderAdapter, provider: Provider | null, nativeSessionId: string, kind: string): Promise<boolean> {
+  public async hasSessionAsync(adapter: IProviderAdapter, provider: Provider | null, nativeSessionId: string, kind: string): Promise<boolean> {
     try {
       return await adapter.hasSessionAsync?.(provider, nativeSessionId) !== false;
     }

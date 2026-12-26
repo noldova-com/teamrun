@@ -12,11 +12,11 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { FolderState, Resources, UsageLimit } from "@noldova/teamrun.core";
+import { FolderState, Resources, TurnDetail, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatCreateParams, ChatFolderAttachParams, ChatMember, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams,
-  ChatRewindParams, ChatSessionResetParams, Harness, KeptSession, type Message, MessageListParams, MessageSendParams, type Provider, ProviderIdParams,
-  ProviderUpdateParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
+  ChatRewindParams, ChatSessionResetParams, DetailKind, Harness, KeptSession, type Message, MessageListParams, MessageSendParams, type Provider,
+  ProviderIdParams, ProviderUpdateParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -41,6 +41,8 @@ class MovedChat {
 
 @TestClass
 export class MemberSessionsTests {
+  private static readonly command: TurnDetail = new TurnDetail(DetailKind.Command, "npm test\nall 12 passed", null, "t1");
+
   @TestMethod
   public async goesOnInTheSessionOfEachProviderAndTellsItOnlyWhatWasSaidSince(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -76,6 +78,7 @@ export class MemberSessionsTests {
     await MemberSessionsTests.askAsync(host, moved, "ask three");
 
     Assert.areEqual("work null,spare null,work null", MemberSessionsTests.ranOn(host, moved));
+    Assert.areEqual("true,true", MemberSessionsTests.saidIn(host, 2, "ask one", "ask three"));
     Assert.areEqual("work session-3; spare session-2", await MemberSessionsTests.sessionsAsync(host, moved));
   }
 
@@ -105,19 +108,48 @@ export class MemberSessionsTests {
   }
 
   @TestMethod
-  public async startsWithTheWholeChatWhenTheKeptSessionIsGone(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async startsWithAHandoverWhenTheKeptSessionIsGone(isLookedUp: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const moved = await MemberSessionsTests.arrangeAsync(host);
+    await MemberSessionsTests.askAsync(host, moved, "ask one");
+    await MemberSessionsTests.askAsync(host, moved, "long ".repeat(Resources.joinPreambleMaximumCharacters / 4));
+    await MemberSessionsTests.chooseAsync(host, moved, moved.spare);
+    host.adapter.extraDetails = [MemberSessionsTests.command];
+    await MemberSessionsTests.askAsync(host, moved, "ask two");
+    host.adapter.extraDetails = [];
+    await MemberSessionsTests.chooseAsync(host, moved, null);
+    host.adapter.unresumable = ["session-1"];
+    if (isLookedUp)
+      host.adapter.hasSessionAsync = (_provider, id) => Promise.resolve(id !== "session-1");
+    await MemberSessionsTests.askAsync(host, moved, "ask three");
+
+    const last = host.adapter.requests.at(-1);
+    const sent = (isLookedUp ? last?.prompt : last?.freshPrompt) ?? String.empty;
+    Assert.areEqual(isLookedUp ? "null" : "session-1", String(last?.resumeNativeSessionId));
+    Assert.areEqual("true,true,true,true", ["ask one", "ask two", "all 12 passed", "ask three"].map(t => sent.includes(t)).join(","));
+    Assert.areEqual("work session-4; spare session-3", await MemberSessionsTests.sessionsAsync(host, moved));
+  }
+
+  @TestMethod
+  @TestData("/compact")
+  @TestData("/review")
+  public async tellsWhatWasSaidSinceAfterACommandThatCameFirst(command: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const moved = await MemberSessionsTests.arrangeAsync(host);
     await MemberSessionsTests.askAsync(host, moved, "ask one");
     await MemberSessionsTests.chooseAsync(host, moved, moved.spare);
     await MemberSessionsTests.askAsync(host, moved, "ask two");
     await MemberSessionsTests.chooseAsync(host, moved, null);
-    host.adapter.unresumable = ["session-1"];
+    await MemberSessionsTests.askAsync(host, moved, command);
     await MemberSessionsTests.askAsync(host, moved, "ask three");
+    await MemberSessionsTests.askAsync(host, moved, "ask four");
 
-    const fresh = host.adapter.requests[2]?.freshPrompt ?? String.empty;
-    Assert.areEqual("true,true,true", ["ask one", "ask two", "ask three"].map(t => fresh.includes(t)).join(","));
-    Assert.areEqual("work session-3; spare session-2", await MemberSessionsTests.sessionsAsync(host, moved));
+    Assert.areEqual("work null,spare null,work session-1,work session-1,work session-1", MemberSessionsTests.ranOn(host, moved));
+    Assert.areEqual(command, host.adapter.requests[2]?.command);
+    Assert.areEqual("false,true,false,true", MemberSessionsTests.saidIn(host, 3, "ask one", "ask two", command, "ask three"));
+    Assert.areEqual("false,false,true", MemberSessionsTests.saidIn(host, 4, "ask two", "ask three", "ask four"));
   }
 
   @TestMethod
@@ -261,6 +293,31 @@ export class MemberSessionsTests {
     Assert.areEqual([Resources.formatSustainMoved("Fake provider", "Spare", "fake-small", "Work"),
       Resources.formatSustainReturned("Fake provider", "Work", "fake-small"), Resources.formatSustainResumed("Fake provider", "Spare", "fake-small", "Work"),
       Resources.formatSustainReturned("Fake provider", "Work", "fake-small")].join("|"), notes.join("|"));
+  }
+
+  @TestMethod
+  @TestData(1, "session-2")
+  @TestData(Resources.joinPreambleMaximumCharacters, "null")
+  public async tellsAKeptSessionWhatTheStoppedReplyRan(length: number, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const moved = await MemberSessionsTests.arrangeAsync(host);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(moved.alice.id,
+      { sustain: true, fallbacks: [new TeammateFallback(moved.spare.id, "fake-small")] }));
+    const hour = 3_600_000;
+    for (const text of ["ask one", "ask two"]) {
+      host.adapter.turnTexts = [[], ["answer one"], [], ["answer two"]];
+      host.adapter.limits.set(moved.work.id, new UsageLimit(new Date(host.timer.now() + hour).toISOString()));
+      host.adapter.steps = [async () => {
+        if (host.adapter.requests.length % 2 === 1)
+          await host.adapter.lastListener?.onDetailAsync(new TurnDetail(DetailKind.Command, `npm test\n${"x".repeat(length)} all 12 passed`, null, "t1"));
+      }];
+      await MemberSessionsTests.askAsync(host, moved, text);
+      host.adapter.limits.clear();
+      host.timer.jump(hour + 1);
+    }
+
+    Assert.areEqual(`work null,spare null,work session-1,spare ${expected}`, MemberSessionsTests.ranOn(host, moved));
+    Assert.areEqual("true,true,true,false", MemberSessionsTests.saidIn(host, 3, "ask two", "npm test", "all 12 passed", Resources.sustainStoppedBeforeWriting));
   }
 
   @TestMethod

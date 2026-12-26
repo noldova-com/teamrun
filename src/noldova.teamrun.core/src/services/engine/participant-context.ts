@@ -56,9 +56,12 @@ export class ParticipantContext {
     return (await this.writeAsync(reply, sent, nativeSessionId, fork, handOffs, kind)).text;
   }
 
-  public async createKeptAsync(reply: Message, sent: Message, nativeSessionId: string, kind: string, handOffs: readonly Message[]): Promise<string | null> {
-    const prompt = await this.writeAsync(reply, sent, nativeSessionId, null, handOffs, kind);
-    return prompt.isWhole ? prompt.text : null;
+  public async createKeptAsync(reply: Message, sent: Message, nativeSessionId: string, kind: string, handOffs: readonly Message[],
+    continued: Message | null): Promise<string | null> {
+    const prompt = await this.writeAsync(continued ?? reply, sent, nativeSessionId, null, handOffs, kind);
+    const stopped = Object.isNull(continued) ? [] : [await this.createContinuedAsync(continued, true)];
+    return prompt.isWhole && stopped.every(t => t.length <= Resources.joinPreambleMaximumCharacters)
+      ? [prompt.text, ...stopped].join(Resources.transcriptSeparator) : null;
   }
 
   public async fitsWholeAsync(last: Message, sent: Message): Promise<boolean> {
@@ -124,6 +127,10 @@ export class ParticipantContext {
         }
         if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, fork, sessionKind)
           && !Object.isNull(message.startedAt)) {
+          if (!Object.isNull(message.inReplyTo) && await this.answersCommandAsync(message, message.inReplyTo)) {
+            waits.add(message.inReplyTo);
+            continue;
+          }
           lateRead = true;
           const isUnread = (t: Message): boolean => !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, fork, sessionKind);
           const ended = (await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt)).filter(isUnread);
@@ -204,11 +211,12 @@ export class ParticipantContext {
     return this.prefixOf(message, await this.titlesAsync([message]), [], false, true) + this.textOf(message, await this.teammatesAsync());
   }
 
-  public async createContinuedAsync(stopped: Message): Promise<string> {
+  public async createContinuedAsync(stopped: Message, withTools: boolean = false): Promise<string> {
     const steers = await this.steersIntoAsync(stopped);
     const teammates = await this.teammatesAsync();
     const lines = this.steerLinesOf(steers, await this.titlesAsync(steers), teammates);
-    return Resources.formatSustainContinued(this.dividedOf(stopped, steers, lines, t => this.textOf(t, teammates)), await this.editsAsync());
+    return Resources.formatSustainContinued(this.dividedOf(stopped, steers, lines,
+      t => withTools ? this.handoverTextOf(t, null, teammates) : this.textOf(t, teammates)), await this.editsAsync());
   }
 
   public async createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
@@ -465,6 +473,13 @@ export class ParticipantContext {
   private async hasTakenAsync(replyId: string, reply: Message, sessionId: string, fork: ForkedSession | null, kind: string | undefined): Promise<boolean> {
     const into = await this.messages.findAsync(replyId);
     return !Object.isNull(into) && ParticipantContext.isPreviousReply(into, reply, sessionId, fork, kind);
+  }
+
+  private async answersCommandAsync(reply: Message, askedId: string): Promise<boolean> {
+    if (ParticipantContext.notesOwnCompactionOf(reply, reply.teammateId))
+      return false;
+    const asked = await this.messages.findAsync(askedId);
+    return !Object.isNull(asked) && !Object.isNull(ParticipantContext.commandOf(asked));
   }
 
   private static waitsFor(message: Message, teammateId: string | null): boolean {
