@@ -652,8 +652,8 @@ export class UnusedFilesServiceTests {
   }
 
   private static async sendAsync(host: CoreHost, chatId: string, name: string): Promise<string> {
-    const { sent } = await host.engine.sendAsync(new MessageSendParams(chatId, "Look", new RequestedSettings("fake", null, null),
-      (await host.providerOfAsync()).id, [UnusedFilesServiceTests.upload(name)]));
+    const { sent } = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Look", null, null, [UnusedFilesServiceTests.upload(name)]),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const [attachment] = sent.attachments;
     Assert.isDefined(attachment);

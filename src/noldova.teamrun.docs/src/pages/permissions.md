@@ -86,4 +86,4 @@ How each provider shows its plan and asks for approval is on [Following and appr
 ## Who can change these
 
 Only you, in TeamRun's window.
-A teammate's mode, Plan first, a plan's approval, who answers in a chat and the default teammate change only from the window: a message from a teammate, another chat or an outside agent can't change them.
+A teammate's mode, Plan first, a plan's approval and who answers in a chat change only from the window: a message from a teammate, another chat or an outside agent can't change them.

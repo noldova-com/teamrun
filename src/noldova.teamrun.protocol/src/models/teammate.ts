@@ -34,6 +34,7 @@ export class Teammate {
   public readonly fallbacks: readonly TeammateFallback[];
   public readonly resetsSoonestFirst: boolean;
   public readonly ownEntry: TeammateFallback | null;
+  public readonly temporary: boolean;
   public readonly createdAt: string;
   public readonly updatedAt: string;
 
@@ -54,7 +55,8 @@ export class Teammate {
     sustain: boolean = false,
     fallbacks: readonly TeammateFallback[] = [],
     resetsSoonestFirst: boolean = true,
-    ownEntry: TeammateFallback | null = null) {
+    ownEntry: TeammateFallback | null = null,
+    temporary: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     TeammateName.validate(name);
     if (!Object.isNull(role))
@@ -92,6 +94,7 @@ export class Teammate {
     this.fallbacks = [...fallbacks];
     this.resetsSoonestFirst = resetsSoonestFirst;
     this.ownEntry = ownEntry;
+    this.temporary = temporary;
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
   }
@@ -118,7 +121,9 @@ export class Teammate {
       reader.hasField(Resources.usageHandOffsField) ? reader.readStringArray(Resources.usageHandOffsField) : [],
       reader.hasField(Resources.sustainField) && reader.readBoolean(Resources.sustainField),
       reader.hasField(Resources.fallbacksField) ? TeammateFallback.readList(reader) : [],
-      !reader.hasField(Resources.resetsSoonestFirstField) || reader.readBoolean(Resources.resetsSoonestFirstField));
+      !reader.hasField(Resources.resetsSoonestFirstField) || reader.readBoolean(Resources.resetsSoonestFirstField),
+      null,
+      reader.hasField(Resources.temporaryField) && reader.readBoolean(Resources.temporaryField));
   }
 
   public static sustainJson(sustain: boolean, fallbacks: readonly TeammateFallback[], resetsSoonestFirst: boolean): JsonObject {
@@ -135,7 +140,7 @@ export class Teammate {
       return this;
     return new Teammate(this.id, this.name, this.role, providerId, this.harness, chosen.model, chosen.effort, this.createdAt, this.updatedAt,
       chosen.speed, null, null, this.usageHandOffs, this.sustain, this.fallbacks, this.resetsSoonestFirst,
-      new TeammateFallback(this.providerId, this.model, this.effort));
+      new TeammateFallback(this.providerId, this.model, this.effort), this.temporary);
   }
 
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean {
@@ -164,7 +169,8 @@ export class Teammate {
       [Resources.updatedAtField]: this.updatedAt,
       ...Object.isNull(this.contextWindow) ? {} : { [Resources.contextWindowField]: this.contextWindow },
       ...this.usageHandOffs.length === 0 ? {} : { [Resources.usageHandOffsField]: [...this.usageHandOffs] },
-      ...Teammate.sustainJson(this.sustain, this.fallbacks, this.resetsSoonestFirst)
+      ...Teammate.sustainJson(this.sustain, this.fallbacks, this.resetsSoonestFirst),
+      ...this.temporary ? { [Resources.temporaryField]: true } : {}
     };
   }
 }

@@ -42,8 +42,6 @@ export class SampleContents {
       chats: SampleContents.sort(await Promise.all(chats.map(t => this.readChatAsync(t)))),
       readingPositions: SampleContents.sort((await this.methods.listAsync("readingPositionList"))
         .map(t => this.pick(t, ["chatId", "messageId", "sequence", "distance"]))),
-      composerDefault: this.nameIn(await this.methods.callAsync("composerDefaultRead")),
-      defaultTeammate: this.nameIn(await this.methods.callAsync("defaultTeammateRead")),
       mcpServers: SampleContents.sort((await this.methods.listAsync("sharedMcpServerList"))
         .map(t => this.pick(t.readObject("server"), ["definition", "providerIds", "teammates"]))),
       ...(this.methods.has("organizationList") ? { organizations: await this.readOrganizationsAsync() } : {})

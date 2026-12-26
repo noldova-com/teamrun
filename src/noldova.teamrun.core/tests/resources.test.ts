@@ -89,7 +89,6 @@ export class ResourcesTests {
     const statements = /^(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|PRAGMA|WITH)\b/;
     const texts = [
       ...values.filter(Object.isString).filter(t => t.includes(" ") && !statements.test(t)),
-      Resources.formatTranscriptPreamble("User: Hi", "Go on", true),
       Resources.formatParticipantContext("Carol", true, "User: Hi"),
       Resources.formatDraftFilesNotRemoved("c1", "busy"),
       Resources.formatDraftNotRead("c1", "busy"),
@@ -445,7 +444,6 @@ export class ResourcesTests {
     Assert.areEqual("From @Alice in chat c2: ", Resources.formatSenderPrefix("Alice", null, "c2"));
     Assert.areEqual("From the default teammate (Codex) in chat \"Release plan\" (c2): ", Resources.formatDefaultSenderPrefix("Codex", "Release plan", "c2"));
     Assert.areEqual("From the default teammate (Codex) in chat c2: ", Resources.formatDefaultSenderPrefix("Codex", null, "c2"));
-    Assert.areEqual("Codex · Work|Codex", [Resources.formatProviderSender("Codex", "Work"), Resources.formatProviderSender("Codex", "Codex")].join("|"));
     Assert.areEqual("From @Alice in chat \"Say \\\"hi\\\"\\nthen go\" (c2): ", Resources.formatSenderPrefix("Alice", "Say \"hi\"\nthen go", "c2"));
     Assert.isTrue(note.includes("A message whose start names teammates after the chat, such as `From @<name> in chat \"<title>\" (<chatId>) to @<other>:`, "
       + "was sent to them, and to you only when it names you, as in `From @<name> in chat \"<title>\" (<chatId>) to you and @<other>:`."));
@@ -513,10 +511,6 @@ export class ResourcesTests {
     Assert.areEqual("> Which?\n> Why?\n\nThe first", Resources.formatQuestionReply("Which?\nWhy?", "The first"));
     Assert.areEqual("You are @Ann, a teammate in this TeamRun chat. What was said before:\n\nUser: Hi", Resources.formatParticipantContext("Ann", true, "User: Hi"));
     Assert.areEqual("New messages for the default teammate since your last reply:\n\nUser: Hi", Resources.formatParticipantContext(null, false, "User: Hi"));
-    Assert.areEqual("This chat continues from an earlier session that is no longer available. What was said before:\n\nUser: Hi\n\nNow the user says:\n\nGo",
-      Resources.formatTranscriptPreamble("User: Hi", "Go", true));
-    Assert.areEqual("This chat continues from an earlier session that is no longer available. What was said before:\n\nUser: Hi\n\n"
-      + "Now a message comes from another chat:\n\nGo", Resources.formatTranscriptPreamble("User: Hi", "Go", false));
     Assert.areEqual("From TeamRun: since your last turn here, the person stopped this background command of yours, so it no longer runs and won't wake "
       + "this chat:\n- a", Resources.formatStoppedCommands(["- a"]));
     Assert.areEqual("From TeamRun: since your last turn here, the person stopped these background commands of yours, so they no longer run and won't "
@@ -563,7 +557,6 @@ export class ResourcesTests {
     Assert.areEqual("{tool} can change things, and this chat runs in {mode}, which changes nothing, so TeamRun refused it. Choose another mode to use it.",
       Resources.instructionDefaultOf(InstructionKey.ReadOnlyRefused));
     Assert.areEqual("No sub-agent named \"{name}\" can run here; start \"explorer\" or \"helper\".", Resources.instructionDefaultOf(InstructionKey.SubAgentUnavailable));
-    Assert.areEqual(Resources.unrestrictedModeRefused, Resources.instructionDefaultOf(InstructionKey.UnrestrictedRefused));
     Assert.areEqual(Resources.outsideAnswerNote, Resources.instructionDefaultOf(InstructionKey.OutsideAnswer));
     Assert.isTrue(Resources.formatOutsideSenderPrefix("{label}").startsWith(Resources.instructionDefaultOf(InstructionKey.OutsideSender)));
   }
@@ -582,9 +575,6 @@ export class ResourcesTests {
       [InstructionKey.OrganizationRole, "The person sent you this message from TeamRun's Organization view. {place}; {manager}; {reports}"],
       [InstructionKey.QuestionReply, "Q: {question}\nA: {answer}"],
       [InstructionKey.Joining, "Hello {teammate}:"],
-      [InstructionKey.Resumed, "Before:"],
-      [InstructionKey.ResumedPerson, "Now:"],
-      [InstructionKey.ResumedChat, "Ignored, as it is locked:"],
       [InstructionKey.Stopped, "From TeamRun: stopped {commands}"],
       [InstructionKey.ImagesLeftOut, "No images: {images}."]]);
     Assert.areEqual("Done in \"Docs\" (chat-1).", Resources.formatWakeHeader("Docs", "chat-1", edits));
@@ -599,8 +589,6 @@ export class ResourcesTests {
       Resources.formatOrganizationRole("here", "Ann", [], edits));
     Assert.areEqual("Q: > Which?\nA: This", Resources.formatQuestionReply("Which?", "This", edits));
     Assert.areEqual("Hello @Ann:\n\nUser: Hi", Resources.formatParticipantContext("Ann", true, "User: Hi", edits));
-    Assert.areEqual("Before:\n\nUser: Hi\n\nNow a message comes from another chat:\n\nGo", Resources.formatTranscriptPreamble("User: Hi", "Go", false, edits));
-    Assert.areEqual("Before:\n\nUser: Hi\n\nNow:\n\nGo", Resources.formatTranscriptPreamble("User: Hi", "Go", true, edits));
     Assert.areEqual("From TeamRun: stopped - a", Resources.formatStoppedCommands(["- a"], edits));
     Assert.areEqual("Look\n\nNo images: a.png.", Resources.formatImagesLeftOut("Look", ["a.png"], edits));
   }

@@ -109,10 +109,6 @@
   white-space: normal;
 }
 
-.nol-teamrun-action-slot {
-  visibility: hidden;
-}
-
 .nol-teamrun-grant-app-label {
   display: flex;
   align-items: baseline;

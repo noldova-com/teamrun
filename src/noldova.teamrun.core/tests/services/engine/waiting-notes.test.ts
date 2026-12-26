@@ -162,6 +162,7 @@ export class WaitingNotesTests {
     await chat.startOutsiderAsync();
     await chat.startAsync("a");
     await chat.writeAsync("p");
+    await chat.goOnAsync();
     host.timer.jump(Date.now() + 5 * WaitingNotesTests.minute);
     const flags = host.context.personFlags;
     const read = flags.answeredAsync.bind(flags);
@@ -239,13 +240,13 @@ export class WaitingNotesTests {
   public async leavesAMessageOfASenderThatMayDoLessThanTheReplyAndAsksThePersonForItLater(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await WaitingNotesTests.chatAsync(host);
-    host.adapter.modeIds = ["bypass", "plan"];
-    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.modeIds = ["bypass", "ask"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
     const steers = WaitingNotesTests.collect(chat);
     const release = chat.hold("a");
-    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "plan"));
+    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "ask"));
     await chat.startAsync("a");
-    await chat.sendFromOtherAsync("b");
+    await chat.sendAllowedAsync("b");
 
     const taken = WaitingMessagesTaken.fromJson(await WaitingNotesTests.takeAsync(host, chat));
     await chat.goOnAsync();

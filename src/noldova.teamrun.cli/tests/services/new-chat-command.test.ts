@@ -7,6 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { CliCommandException } from "@noldova/desktop.cli";
 import { ChatCreateParams } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -38,5 +39,18 @@ export class NewChatCommandTests {
 
     const [created] = context.payloadsOf("teamrun.chatCreate").map(t => ChatCreateParams.fromJson(t));
     Assert.areEqual("null Scratch", `${String(created!.projectId)} ${created!.title}`);
+  }
+
+  @TestMethod
+  public async startsAChatWhereTheNamedTeammateAnswersAndNoneForANameNoOneHas(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    context.answer("teamrun.chatCreate", () => SampleData.release.toJson())
+      .answer("teamrun.teammateList", () => [SampleData.alice.toJson(), SampleData.chat.toJson()]);
+
+    await context.runAsync("teamrun.newChat", { projectId: "p1", teammate: "chat gpt" });
+    const error = await Assert.throwsAsync(() => context.runAsync("teamrun.newChat", { projectId: "p1", teammate: "Bob" }), CliCommandException);
+
+    Assert.areEqual("t2", context.payloadsOf("teamrun.chatCreate").map(t => ChatCreateParams.fromJson(t).teammateId).join(","));
+    Assert.areEqual("NotFound No teammate is named Bob.", `${error.code} ${error.message}`);
   }
 }

@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
 import { setTimeout as delayAsync } from "node:timers/promises";
 
 import type { JsonObject } from "@noldova/context.json";
 import { CliCommandException, CliCommandResult } from "@noldova/desktop.cli";
 import {
-  Chat, ChatCreateParams, ChatIdParams, DetailKind, Message, MessageListParams, MessageSendParams, MessageSendResult, MessageStatus,
-  MethodName, type Provider, RequestedSettings
+  Chat, ChatCreateParams, ChatIdParams, DetailKind, Harness, Message, MessageListParams, MessageSendParams, MessageSendResult, MessageStatus,
+  MethodName, type Provider, Teammate, TeammateCreateParams, TeammateIdParams
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
@@ -31,25 +32,40 @@ export class LiveCheckCommand extends TeamRunCommand {
     const provider = await this.client.findProviderAsync(values.readText(Resources.providerValue), signal);
     const prompt = values.readText(Resources.promptValue);
     const startedAt = Date.now();
-    const created = new ChatCreateParams(null, Resources.liveCheckTitle);
-    const chat = Chat.fromJson(await this.client.requestAsync(MethodName.ChatCreate, created.toJson(), signal));
+    const teammate = await this.teammateAsync(provider, signal);
+    let chatId: string | null = null;
     let result: CliCommandResult;
     try {
-      result = await this.checkAsync(provider, prompt, chat.id, startedAt, signal);
+      const created = new ChatCreateParams(null, Resources.liveCheckTitle, teammate.id);
+      chatId = Chat.fromJson(await this.client.requestAsync(MethodName.ChatCreate, created.toJson(), signal)).id;
+      result = await this.checkAsync(provider, prompt, chatId, startedAt, signal);
     }
     catch (error) {
-      if (await this.deletedAsync(chat.id, signal) || signal.aborted)
+      const text = await this.cleanedAsync(Resources.formatReason(error), chatId, teammate, signal);
+      if (Object.isNull(text) || signal.aborted)
         throw error;
-      throw error instanceof CliCommandException
-        ? new CliCommandException(error.code, Resources.formatLiveCheckChatLeft(error.message, chat.id), error.details)
-        : new CliCommandException(Resources.liveCheckFailedCode, Resources.formatLiveCheckChatLeft(Resources.formatReason(error), chat.id));
+      throw error instanceof CliCommandException ? new CliCommandException(error.code, text, error.details)
+        : new CliCommandException(Resources.liveCheckFailedCode, text);
     }
-    const deleted = await this.deletedAsync(chat.id, signal);
-    return deleted ? result : new CliCommandResult(result.value, Resources.formatLiveCheckChatLeft(result.text, chat.id));
+    const text = await this.cleanedAsync(result.text, chatId, teammate, signal);
+    return Object.isNull(text) ? result : new CliCommandResult(result.value, text);
+  }
+
+  private async teammateAsync(provider: Provider, signal: AbortSignal): Promise<Teammate> {
+    const params = new TeammateCreateParams(Resources.formatLiveCheckTeammate(randomUUID()), null, provider.id, Harness.Provider, null, null, null, null, null, [],
+      false, [], true, true);
+    return Teammate.fromJson(await this.client.requestAsync(MethodName.TeammateCreate, params.toJson(), signal));
+  }
+
+  private async cleanedAsync(text: string, chatId: string | null, teammate: Teammate, signal: AbortSignal): Promise<string | null> {
+    if (!Object.isNull(chatId) && !await this.deletedAsync(MethodName.ChatDelete, new ChatIdParams(chatId).toJson(), signal))
+      return Resources.formatLiveCheckLeft(text, chatId, teammate.name);
+    return await this.deletedAsync(MethodName.TeammateDelete, new TeammateIdParams(teammate.id).toJson(), signal) ? null
+      : Resources.formatLiveCheckLeft(text, null, teammate.name);
   }
 
   private async checkAsync(provider: Provider, prompt: string, chatId: string, startedAt: number, signal: AbortSignal): Promise<CliCommandResult> {
-    const params = new MessageSendParams(chatId, prompt, new RequestedSettings(provider.kind, null, null), provider.id);
+    const params = new MessageSendParams(chatId, prompt, null, null);
     const sent = MessageSendResult.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
     const started = sent.replies[0];
     if (Object.isUndefined(started))
@@ -60,9 +76,9 @@ export class LiveCheckCommand extends TeamRunCommand {
     return LiveCheckCommand.resultOf(provider, prompt, reply, Date.now() - startedAt);
   }
 
-  private async deletedAsync(chatId: string, signal: AbortSignal): Promise<boolean> {
+  private async deletedAsync(method: MethodName, params: JsonObject, signal: AbortSignal): Promise<boolean> {
     try {
-      await this.client.requestAsync(MethodName.ChatDelete, new ChatIdParams(chatId).toJson(), signal);
+      await this.client.requestAsync(method, params, signal);
       return true;
     }
     catch {

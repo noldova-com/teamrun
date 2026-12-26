@@ -33,13 +33,11 @@ import {
   ProviderEnabledParams,
   ProviderKindInstallation,
   ProviderKindInstallState,
-  RequestedSettings,
   Teammate
 } from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../../src/app/enums/chat-action";
 import { ChatFileActions } from "../../src/app/models/chat-file-actions";
-import { ComposerSettings } from "../../src/app/models/composer-settings";
 import { BrowserAvailability } from "../../src/app/services/browser-availability";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ConversationActions } from "../../src/app/services/conversation-actions";
@@ -56,7 +54,7 @@ import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 
 describe("TeamRun's commands", () => {
-  const older = new Chat("c2", "p1", "Second", "2026-09-09T08:00:00.000Z", "2026-09-09T08:00:00.000Z");
+  const older = new Chat("c2", "p1", "Second", "2026-09-09T08:00:00.000Z", "2026-09-09T08:00:00.000Z", false, null, new ChatResponder("alice"));
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
 
@@ -301,27 +299,23 @@ describe("TeamRun's commands", () => {
         .map(t => ChatResponderParams.fromJson(t.parameters));
     };
 
-    it("keeps the teammate's provider type as the chat's responder, over the one the empty chat kept", async () => {
-      const kept = await keptOf(new ChatResponder(null, new RequestedSettings("claude", null, null), null),
+    it("chooses the teammate for the empty chat it brings forward, over the one that chat kept", async () => {
+      const kept = await keptOf(new ChatResponder("gone"),
         [providerOf("claude-1", "claude", true), providerOf("copilot-1", "copilot", true)]);
 
-      expect(kept).toEqual([new ChatResponderParams("c9", new ComposerSettings("copilot", null, null, "copilot-1").toResponder())]);
-    });
-
-    it("keeps no responder for a chat that kept none while no provider is enabled", async () => {
-      expect(await keptOf(null, [providerOf("copilot-1", "copilot", false)])).toEqual([]);
+      expect(kept).toEqual([new ChatResponderParams("c9", new ChatResponder("pilot"), true)]);
     });
   });
 
   it("starts a conversation in the selected project, opens it and keeps it open", async () => {
-    const created = new Chat("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
+    const created = new Chat("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice"));
     await load(t => t.answer(MethodName.ChatCreate, () => created.toJson()));
     const newConversation = command(Resources.newConversationCommand);
     expect(newConversation.isEnabled(null)).toBe(true);
 
     await expect(newConversation.runAsync(null)).resolves.toBeNull();
 
-    expect(context.parametersOf(MethodName.ChatCreate)).toEqual({ projectId: "p1", title: null, teammateId: null });
+    expect(context.parametersOf(MethodName.ChatCreate)).toEqual({ projectId: "p1", title: null, teammateId: "alice" });
     expect(context.openedDocuments)
       .toEqual([{ name: "teamrun.conversation", instance: "c9", title: created.title, options: { preview: true, breadcrumb: ["repo"] } }]);
     expect(context.keptDocuments).toEqual([{ name: "teamrun.conversation", instance: "c9" }]);
@@ -382,7 +376,7 @@ describe("TeamRun's commands", () => {
     context.answer(MethodName.ChatListEmpty, () => chosen.has(first.id) ? [] : [first.toJson()]);
     context.answer(MethodName.ChatResponderSet, async t => {
       const params = ChatResponderParams.fromJson(t);
-      if (!params.chosen)
+      if (params.responder?.teammateId === "alice")
         await held.promise;
       else
         chosen.add(params.chatId);
@@ -390,7 +384,7 @@ describe("TeamRun's commands", () => {
     });
 
     const kept = store.setResponder(first.id, new ChatResponder("alice"));
-    const picked = store.setResponder(first.id, new ChatResponder("bob"), true);
+    const picked = store.setResponder(first.id, new ChatResponder("bob"));
     const started = newConversation.runAsync(null);
     await Wait.until(() => expect(context.count(MethodName.ChatResponderSet)).toBe(1));
     held.resolve(null);
@@ -401,7 +395,7 @@ describe("TeamRun's commands", () => {
   });
 
   it("brings forward an empty chat the runtime lists although its tab hasn't shown a composer, preferring one whose composer shows, and starts one when it lists none", async () => {
-    const created = new Chat("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
+    const created = new Chat("c9", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice"));
     let empty = [SampleData.conversation, older];
     await load(t => {
       withConversations(t);
@@ -448,7 +442,8 @@ describe("TeamRun's commands", () => {
   });
 
   it("starts a chat without a project while there is no project, asking for no folder", async () => {
-    const created = new Chat("c9", null, Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c9");
+    const created = new Chat("c9", null, Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice"), false,
+      "/data/chats/c9");
     await load(t => t.answer(MethodName.ProjectList, () => []).answer(MethodName.ChatCreate, () => created.toJson()));
     const newConversation = command(Resources.newConversationCommand);
     expect(newConversation.isEnabled(null)).toBe(true);
@@ -456,7 +451,7 @@ describe("TeamRun's commands", () => {
     await newConversation.runAsync(null);
 
     expect(context.folderChoices).toBe(0);
-    expect(context.parametersOf(MethodName.ChatCreate)).toEqual({ projectId: null, title: null, teammateId: null });
+    expect(context.parametersOf(MethodName.ChatCreate)).toEqual({ projectId: null, title: null, teammateId: "alice" });
     expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c9", title: created.title,
       options: { preview: true, breadcrumb: [Resources.chatsTitle] } }]);
   });
@@ -667,7 +662,7 @@ describe("TeamRun's commands", () => {
       }));
     const stop = command(Resources.stopReplyCommand);
     await store.selectConversation("c1");
-    const sending = store.send("ship it", new ComposerSettings("codex", "gpt-5.4", "high", "provider-1"));
+    const sending = store.send("ship it");
     const early = stop.isEnabled(null);
     store.markSlowSend("c1");
     const offered = stop.isEnabled(null);
@@ -799,17 +794,6 @@ describe("TeamRun's commands", () => {
 
     expect(store.selectedConversationId()).toBe("c2");
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c2"]);
-  });
-
-  it("opens Teammates as one tab and asks it for the default teammate's dialog", async () => {
-    await load();
-    const choose = command(Resources.chooseDefaultTeammateCommand);
-    expect([choose.title, choose.icon, choose.defaultKey, choose.isEnabled(null)]).toEqual(["Choose default teammate", "group", null, true]);
-
-    await expect(choose.runAsync(null)).resolves.toBeNull();
-
-    expect(store.defaultTeammateAsked()).toBe(true);
-    expect(context.openedDocuments).toEqual([{ name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined }]);
   });
 
   it("shows TeamRun's database file, selected, in the system's file manager, at the path TeamRun's runtime gives", async () => {

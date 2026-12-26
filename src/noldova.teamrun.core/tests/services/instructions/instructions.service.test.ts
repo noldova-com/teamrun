@@ -228,7 +228,7 @@ export class InstructionsServiceTests {
     const listed = await InstructionsServiceTests.service(host).listAsync();
     const locked = (key: InstructionKey): boolean => Listed.at(listed.filter(t => t.key === key), 0).locked;
 
-    Assert.isTrue([InstructionKey.Attachments, InstructionKey.ResumedChat, InstructionKey.DefaultSender, InstructionKey.OutsideSender,
+    Assert.isTrue([InstructionKey.Attachments, InstructionKey.DefaultSender, InstructionKey.OutsideSender,
       InstructionKey.TeamRunSender, InstructionKey.ReadOnlyRefused, InstructionKey.ClaudeMcpRefused, InstructionKey.SubAgentLimit].every(locked));
     Assert.isFalse([InstructionKey.WakeChat, InstructionKey.CodexWake, InstructionKey.RolePrompt, InstructionKey.Stopped, InstructionKey.OrganizationRole,
       InstructionKey.PlanApproved, InstructionKey.QuestionReply, InstructionKey.ImagesLeftOut].some(locked));

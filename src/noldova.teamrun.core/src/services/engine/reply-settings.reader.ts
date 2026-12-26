@@ -8,7 +8,6 @@
 
 import "@noldova/context.core";
 import {
-  type Chat,
   type ChatListParams,
   type ChatMember,
   ChatIdParams,
@@ -68,9 +67,7 @@ export class ReplySettingsReader {
     const listed: ChatReplySettings[] = [];
     const teammates = await this.teammates.listAsync();
     const providers = await this.providers.listAsync();
-    for (const { id, responder } of await this.chats.listAsync(params)) {
-      if (!Object.isNull(responder) && !Object.isNull(responder.requested))
-        listed.push(await this.defaultOfAsync(id, new NextSettings(responder.providerId, responder.requested), models));
+    for (const { id } of await this.chats.listAsync(params)) {
       for (const member of await this.chats.listMembersAsync(new ChatIdParams(id))) {
         const teammate = teammates.find(t => t.id === member.teammateId);
         const providerId = teammate?.inChat(member.settings).providerId;
@@ -82,11 +79,7 @@ export class ReplySettingsReader {
     return listed;
   }
 
-  public async nextAsync(chat: Chat, member: ChatMember | null): Promise<NextSettings | null> {
-    if (Object.isNull(member)) {
-      const chosen = Object.isNullOrUndefined(chat.responder?.requested) ? chat.defaultResponder : chat.responder;
-      return Object.isNullOrUndefined(chosen?.requested) ? null : new NextSettings(chosen.providerId, chosen.requested);
-    }
+  public async nextAsync(member: ChatMember): Promise<NextSettings | null> {
     const teammate = await this.teammates.findAsync(member.teammateId);
     const provider = Object.isNull(teammate) ? null : await this.providers.findAsync(teammate.inChat(member.settings).providerId);
     if (Object.isNull(teammate) || Object.isNull(provider) || !this.registry.has(provider.kind))
@@ -99,16 +92,16 @@ export class ReplySettingsReader {
   public async readRunningAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings> {
     const turn = this.state.turns.get(params.senderToken);
     const run = Object.isUndefined(turn) ? undefined : this.state.replyRuns.get(turn);
-    if (Object.isUndefined(turn) || Object.isUndefined(run))
+    const provider = turn?.provider;
+    if (Object.isUndefined(run) || Object.isNullOrUndefined(provider))
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-    const provider = turn.provider;
-    const names = new ModelNames(await ReplySettingsReader.modelsOfAsync(run.requested.kind, provider?.id ?? null, models));
+    const names = new ModelNames(await ReplySettingsReader.modelsOfAsync(run.requested.kind, provider.id, models));
     const running = run.running;
     const { requested, observed } = running;
     const model = ReplySettingsReader.modelOf(running);
     const speed = Object.isNull(observed.speedUnavailable) ? observed.speed ?? requested.speed : observed.speed;
     const mode = run.ceiling.runningName;
-    return new RunningSettings(provider?.label ?? this.registry.get(requested.kind).descriptor.displayName, names.modelName(model),
+    return new RunningSettings(provider.label, names.modelName(model),
       names.effortName(model, observed.effort ?? requested.effort), Object.isNull(speed) ? null : names.speedName(model, speed),
       mode === Resources.handOffModeUnknown ? null : mode);
   }
@@ -119,15 +112,6 @@ export class ReplySettingsReader {
       return known;
     const read = await models.modelCatalogAsync(new ProviderListModelsParams(kind, providerId)).catch(() => null);
     return Object.isNull(read) ? [] : read.models;
-  }
-
-  private async defaultOfAsync(chatId: string, chosenThere: NextSettings, models: IKnownModels): Promise<ChatReplySettings> {
-    const { providerId, requested } = chosenThere;
-    const planFirst = this.registry.has(requested.kind) && await this.plansFirstAsync(chatId, requested.kind, null);
-    const next = new NextSettings(providerId, requested.withPlanFirst(planFirst));
-    const chosen = [ProtocolResources.providerField, ProtocolResources.modelField, ProtocolResources.effortField, ProtocolResources.speedField,
-      ProtocolResources.contextWindowField, ProtocolResources.modeField];
-    return this.settingsOfAsync(chatId, null, next, chosen, models);
   }
 
   private async memberOfAsync(member: ChatMember, teammate: Teammate, provider: Provider, models: IKnownModels): Promise<ChatReplySettings> {
@@ -158,7 +142,7 @@ export class ReplySettingsReader {
     return chosen;
   }
 
-  private async settingsOfAsync(chatId: string, teammateId: string | null, next: NextSettings, chosen: readonly string[],
+  private async settingsOfAsync(chatId: string, teammateId: string, next: NextSettings, chosen: readonly string[],
     models: IKnownModels): Promise<ChatReplySettings> {
     const known = models.knownModelsOf(next.providerId);
     const model = next.requested.model;

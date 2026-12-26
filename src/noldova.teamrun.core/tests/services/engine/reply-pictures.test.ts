@@ -230,7 +230,8 @@ export class ReplyPicturesTests {
 
   private static async sendUntilAsync(host: CoreHost, chat: Chat, path: string): Promise<Message> {
     const provider = await host.providerOfAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Draw", new RequestedSettings("fake", null, null, null, null), provider.id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Draw", null, null),
+      new RequestedSettings("fake", null, null, null, null), provider.id));
     while (!host.pictureReads.paths.includes(path))
       await ChangeSignal.next();
     const [reply] = sent.replies;
@@ -241,7 +242,8 @@ export class ReplyPicturesTests {
 
   private static async sendAsync(host: CoreHost, chat: Chat, mode: string | null = null): Promise<Message> {
     const provider = await host.providerOfAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Draw", new RequestedSettings("fake", null, null, null, mode), provider.id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Draw", null, null),
+      new RequestedSettings("fake", null, null, null, mode), provider.id));
     await host.engine.waitForIdle();
     const [reply] = sent.replies;
     const read = Object.isUndefined(reply) ? null : await host.messages.findAsync(reply.id);

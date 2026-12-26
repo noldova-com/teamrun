@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Injector, type Signal, signal, untracked, viewChild, type WritableSignal }
+import { Component, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, type WritableSignal }
   from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type DefaultTeammate, type Provider, type Teammate, TeammateName } from "@noldova/teamrun.protocol";
+import { type Provider, type Teammate, TeammateName } from "@noldova/teamrun.protocol";
 import {
   AvatarComponent,
   AvatarSize,
@@ -34,8 +34,6 @@ import { ConfirmRequest } from "../../models/confirm-request";
 import { FocusAfterDelete } from "../../models/focus-after-delete";
 import { ModelCatalog } from "../../models/model-catalog";
 import { ChatStoreService } from "../../services/chat-store.service";
-import { ComposerChoicesService } from "../../services/composer-choices.service";
-import { ComposerDefaultService } from "../../services/composer-default.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { EngineResync } from "../../services/engine-resync";
 import { FormatterService } from "../../services/formatter.service";
@@ -47,7 +45,7 @@ import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.comp
   selector: "nol-teamrun-teammates-view",
   imports: [AvatarComponent, ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, ConfigurationTableDirective,
     ConfigurationTableFillDirective, ConfigurationTableRowActionsComponent, ConfigurationTableShareDirective, IconButtonComponent, TooltipDirective],
-  providers: [ChatStoreService.provider, ComposerDefaultService.provider],
+  providers: [ChatStoreService.provider],
   templateUrl: "./teammates-view.component.html",
   styleUrls: ["../settings-view.css", "../failure-row.css"]
 })
@@ -59,11 +57,8 @@ export class TeammatesViewComponent {
   protected readonly error: WritableSignal<string | null> = signal(null);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
-  private readonly choices: ComposerChoicesService = inject(ComposerChoicesService);
   private readonly injector: Injector = inject(Injector);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly changeDefaultButton: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("changeDefaultButton", { read: ElementRef });
-  private readonly clearDefaultButton: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("clearDefaultButton", { read: ElementRef });
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map());
@@ -71,13 +66,6 @@ export class TeammatesViewComponent {
   private readonly report: (message: string) => void = t => this.error.set(t);
 
   public constructor() {
-    effect(() => {
-      if (this.store.defaultTeammateAsked())
-        untracked(() => {
-          this.store.askForDefaultTeammate(false);
-          this.chooseDefault();
-        });
-    });
     const resynced: WritableSignal<number> = signal(0);
     const unwatchResync = EngineResync.on(this.context, () => resynced.update(u => u + 1));
     inject(DestroyRef).onDestroy(() => {
@@ -87,10 +75,7 @@ export class TeammatesViewComponent {
     effect(() => {
       resynced();
       const providers = this.store.providers();
-      const defaultTeammate = this.store.defaultTeammate();
       const chosen = new Set(this.store.teammates().filter(t => !Object.isNull(t.model) || !Object.isNull(t.effort)).map(t => t.providerId));
-      if (!Object.isNull(defaultTeammate) && !Object.isNull(defaultTeammate.providerId))
-        chosen.add(defaultTeammate.providerId);
       untracked(() => {
         for (const provider of providers.filter(t => chosen.has(t.id)))
           this.catalogReads.follow(provider.id, this.store.modelCatalogs.load(provider.kind, provider.id), t => this.catalogs.update(u => new Map(u).set(provider.id, t)));
@@ -136,42 +121,6 @@ export class TeammatesViewComponent {
     return this.unlisted(teammate) ? Resources.formatUnlisted(this.modelName(teammate)) : this.modelName(teammate);
   }
 
-  protected defaultConnection(chosen: DefaultTeammate): string {
-    if (Object.isNull(chosen.providerId))
-      return [this.formatter.providerName(chosen.requested.kind, this.store.kinds()), Resources.noProviderLabel].join(Resources.titleSeparator);
-    const provider = this.store.providers().find(t => t.id === chosen.providerId);
-    return Object.isUndefined(provider) ? Resources.unavailableTeammateLabel : this.connectionName(chosen.requested.kind, provider);
-  }
-
-  protected defaultModel(chosen: DefaultTeammate): string {
-    return this.formatter.modelName(chosen.requested.model, chosen.requested.kind, this.store.kinds(),
-      Object.isNull(chosen.providerId) ? undefined : this.catalogs().get(chosen.providerId));
-  }
-
-  protected defaultEffort(chosen: DefaultTeammate): string {
-    const catalog = Object.isNull(chosen.providerId) ? undefined : this.catalogs().get(chosen.providerId);
-    return ModelCatalog.effortNameIn(catalog, chosen.requested.model, chosen.requested.effort);
-  }
-
-  protected chooseDefault(): void {
-    const dialog = this.dialogs.open(TeammateDialogComponent, ".nol-teamrun-provider button");
-    dialog.componentRef?.setInput("store", this.store);
-    dialog.componentRef?.setInput("choosesDefault", true);
-    dialog.componentInstance?.closed.subscribe(() => dialog.close());
-  }
-
-  protected async clearDefault(): Promise<void> {
-    const button = this.clearDefaultButton()?.nativeElement;
-    const hadFocus = !Object.isUndefined(button) && button.ownerDocument.activeElement === button;
-    await this.store.setDefaultTeammate(null, this.report);
-    if (hadFocus)
-      afterNextRender(() => {
-        const active = button.ownerDocument.activeElement;
-        if (Object.isNull(active) || active === button.ownerDocument.body)
-          this.changeDefaultButton()?.nativeElement.focus();
-      }, { injector: this.injector });
-  }
-
   protected edit(teammate: Teammate | null): void {
     const dialog = this.dialogs.open(TeammateDialogComponent, ".nol-teamrun-teammate-name");
     dialog.componentRef?.setInput("store", this.store);
@@ -180,7 +129,7 @@ export class TeammatesViewComponent {
   }
 
   protected async startChat(teammate: Teammate): Promise<void> {
-    await ConversationActions.startWith(this.context, this.store, this.choices, this.store.selectedProjectId(), teammate, this.report);
+    await ConversationActions.start(this.context, this.store, this.store.selectedProjectId(), teammate.id, this.report);
   }
 
   protected remove(teammate: Teammate): void {

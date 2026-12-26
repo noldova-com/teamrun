@@ -104,18 +104,17 @@ export class OwnCompactions {
     notice: SecretWaitNotice | null = null): Promise<boolean> {
     const askedAt = new Date().toISOString();
     const compacted = await this.compactSessionAsync(reply, triggerId, provider, requested, folder, session, windowTokens, context, signal, notice);
-    if (signal.aborted)
+    const teammateId = reply.teammateId;
+    if (signal.aborted || Object.isNull(teammateId))
       return false;
     if (Object.isString(compacted)) {
       await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null, false, null, null), () => Promise.resolve());
       return true;
     }
-    const teammateId = reply.teammateId;
     const replaces = !this.editsInPlace(requested.kind);
     await answerAsync(replaces ? Resources.formatOwnCompactionReplaced(reply.teammateName) : Resources.formatOwnCompaction(reply.teammateName),
       OwnCompactions.payloadOf(reply, compacted.through, compacted.text, replaces, askedAt, replaces ? null : session), async transaction => {
-        if (!Object.isNull(teammateId))
-          await this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction);
+        await this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction);
         if (replaces)
           await this.replaceSessionAsync(reply.chatId, teammateId, transaction);
       });
@@ -213,11 +212,7 @@ export class OwnCompactions {
     return !Object.isUndefined(this.registry.get(kind).compactSessionAsync);
   }
 
-  private async replaceSessionAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<void> {
-    if (Object.isNull(teammateId)) {
-      await this.chats.setSessionResetAsync(chatId, true, transaction);
-      return;
-    }
+  private async replaceSessionAsync(chatId: string, teammateId: string, transaction?: SqlTransaction): Promise<void> {
     const member = new ChatMemberParams(chatId, teammateId);
     if (!Object.isNull(await this.chats.findMemberAsync(member, transaction)))
       await this.chats.setMemberSessionAsync(member, null, false, null, transaction);
@@ -240,6 +235,6 @@ export class OwnCompactions {
   }
 
   private static keyOf(chatId: string, teammateId: string | null): string {
-    return `${chatId}${Resources.lineSeparator}${teammateId ?? String.empty}`;
+    return `${chatId}${Resources.lineSeparator}${String(teammateId)}`;
   }
 }

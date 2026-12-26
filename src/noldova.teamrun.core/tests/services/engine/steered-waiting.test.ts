@@ -202,15 +202,13 @@ export class SteeredWaitingTests {
   public async refusesAMessageWhoseSenderMayDoLessThanTheRunningReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await SteeredChat.createAsync(host);
-    host.adapter.modeIds = ["bypass", "plan"];
-    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.modeIds = ["bypass", "ask"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
     const release = chat.hold("a");
-    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "plan"));
+    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "ask"));
     await chat.startAsync("a");
     host.adapter.lastListener?.onSteerable?.(null, SteerHold.Tool);
-    const params = new MessageSendParams(chat.home.id, "@Ada #s", null, null, [], [chat.ada.id], null,
-      SenderEnvironment.read(chat.requestOf("outsider").environment));
-    await host.engine.sendAllowedAsync(params, (await host.engine.describeSendAsync(params))?.binding ?? null);
+    await chat.sendAllowedAsync("s");
 
     const refused = await SteeredChat.steerAsync(host, chat, "s");
     const offered = await SteeredChat.offeredAsync(host, chat);
@@ -255,16 +253,17 @@ export class SteeredWaitingTests {
   public async saysWhichMessagesCanGoInEachTimeTheReplyLeavesItsPlanOrReturnsToIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await SteeredChat.createAsync(host);
-    host.adapter.modeIds = ["bypass", "read", "plan"];
+    host.adapter.modeIds = ["bypass", "read", "ask", "plan"];
     host.adapter.readOnlyModes = ["read", "plan"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
     host.adapter.planMode = "plan";
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.home.id, true));
     const release = chat.hold("a");
-    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "read"));
+    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "ask"));
     await chat.startAsync("a");
     const listener = host.adapter.lastListener;
     listener?.onSteerable?.(null, SteerHold.Tool);
-    await chat.sendFromOtherAsync("s");
+    await chat.sendAllowedAsync("s");
     const steerable = (await chat.replyToAsync("s")).id;
     const toldAsync = (what: string, expected: string): Promise<void> => host.until(what, () => SteeredChat.told(host, chat) === expected);
 

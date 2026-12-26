@@ -16,8 +16,6 @@ import {
   AbilityCell,
   AuthStatus,
   ChatMemberSettings,
-  DefaultTeammate,
-  DefaultTeammateSetParams,
   ErrorCode,
   EventName,
   Harness,
@@ -57,7 +55,6 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { DialogActionsFixture } from "../../../fixtures/dialog-actions.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
-import { ModeMoveCase } from "../../../fixtures/mode-move-case.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -592,14 +589,6 @@ describe("TeammateDialogComponent", () => {
       expect(cells(Listed.at(rows(), 0)).slice(0, 2)).toEqual(["1", Resources.unavailableTeammateLabel]);
       expect(field("nol-switch.nol-teamrun-sustain-switch [role=switch]").getAttribute("aria-disabled")).not.toBe("true");
     });
-
-    it("shows no usage group for the default teammate", async () => {
-      await create(null, withSustain);
-      fixture.componentRef.setInput("choosesDefault", true);
-      await settle();
-
-      expect(element().querySelector(".nol-teamrun-sustain")).toBeNull();
-    });
   });
 
   it("offers Claude's fast mode in the same speed select, at Standard until Fast is chosen, and saves it", async () => {
@@ -826,22 +815,6 @@ describe("TeammateDialogComponent", () => {
     expect([stored().effort, stored().speed, stored().contextWindow, closes]).toEqual([null, null, null, 1]);
   });
 
-  it("offers no context window for the default teammate, even while the provider's cell says it can't", async () => {
-    await create(null, withRefusing);
-    fixture.componentRef.setInput("choosesDefault", true);
-    await settle();
-
-    expect(element().querySelector("nol-select.nol-teamrun-context-window")).toBeNull();
-  });
-
-  it("offers no context window for the default teammate", async () => {
-    await create(null, withWindows({ "gpt-5": 1_000_000 }));
-    fixture.componentRef.setInput("choosesDefault", true);
-    await settle();
-
-    expect(element().querySelector("nol-select.nol-teamrun-context-window")).toBeNull();
-  });
-
   it("sends a new teammate's chosen size, naming the summary and the bounds without the next-message note", async () => {
     await create(null, withWindows({ "gpt-5": 1_000_000 }));
     await type(".nol-teamrun-teammate-name", "Carol");
@@ -865,16 +838,6 @@ describe("TeammateDialogComponent", () => {
     expect(stored().speed).toBeNull();
   });
 
-  it("keeps the default teammate's chosen speed when it saves it", async () => {
-    await create(null, t => t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", null, "priority"), "a1").toJson()));
-    fixture.componentRef.setInput("choosesDefault", true);
-    await settle();
-
-    await submit();
-
-    expect(DefaultTeammateSetParams.fromJson(context.parametersOf(MethodName.DefaultTeammateSet)).defaultTeammate?.requested.speed).toBe("priority");
-  });
-
   it("keeps a teammate's chosen mode when it saves the teammate on the same provider", async () => {
     await create(new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, "plan"));
 
@@ -892,26 +855,6 @@ describe("TeammateDialogComponent", () => {
     const params = stored();
     expect([params.providerId, params.mode]).toEqual([home.id, null]);
   });
-
-  for (const { name, moves, mode } of [
-    new ModeMoveCase("keeps the default teammate's chosen mode when it saves it on the same provider", false, "plan"),
-    new ModeMoveCase("saves no mode for the default teammate moved to another provider", true, null)
-  ])
-    it(name, async () => {
-      const chosen = new DefaultTeammate(new RequestedSettings("codex", "gpt-5", null, null, "plan"), "a1");
-      await create(null, withHome(t => {
-        otherCatalog(t);
-        t.answer(MethodName.DefaultTeammateRead, () => chosen.toJson());
-      }));
-      fixture.componentRef.setInput("choosesDefault", true);
-      await settle();
-
-      if (moves)
-        await choose("provider", home.id);
-      await submit();
-
-      expect(DefaultTeammateSetParams.fromJson(context.parametersOf(MethodName.DefaultTeammateSet)).defaultTeammate?.requested.mode).toBe(mode);
-    });
 
   it("offers the provider's permission modes by name after Effort, tags its default, and describes the chosen one under the select", async () => {
     await create(new TeammateFixture(SampleData.createContext()).alice, withModes);
@@ -2030,14 +1973,6 @@ describe("TeammateDialogComponent", () => {
       await submit();
 
       expect(TeammateCreateParams.fromJson(context.parametersOf(MethodName.TeammateCreate)).usageHandOffs).toEqual(["alice", "bob", "offline"]);
-    });
-
-    it("draws no hand-off list for the default teammate", async () => {
-      await create(null, withLimits);
-      fixture.componentRef.setInput("choosesDefault", true);
-      await settle();
-
-      expect(element().querySelector("nol-teamrun-usage-hand-offs")).toBeNull();
     });
 
     it("dims Hand off to with Add off and no list on a teammate whose provider's limits TeamRun can't read, above Sustain's reason, and saves no hand-off", async () => {

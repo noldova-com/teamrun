@@ -195,7 +195,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly refuseReminder: ((source: Message, prompts: readonly string[]) => Promise<boolean>) | null;
   private readonly chain: string | null;
   private readonly owedWakes: OwedWakes | null;
-  private readonly releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null;
+  private readonly releaseSession: ((reply: Message, session: string) => Promise<void>) | null;
   private unconfirmedNote: string = String.empty;
   private unconfirmed: string | null = null;
   private allOut: TimedText | null = null;
@@ -257,7 +257,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     chain: string | null = null,
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly(),
-    releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null,
+    releaseSession: ((reply: Message, session: string) => Promise<void>) | null = null,
     pool: string | null = null,
     keepReminders: ((source: Message, report: ReminderReport) => Promise<void>) | null = null,
     refuseReminder: ((source: Message, prompts: readonly string[]) => Promise<boolean>) | null = null) {
@@ -717,7 +717,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async stopUnconfirmedAsync(session: string): Promise<void> {
     this.unconfirmed = session;
     try {
-      await this.releaseSession?.(this.message, this.provenance, session);
+      await this.releaseSession?.(this.message, session);
     }
     catch (error) {
       this.logStopFailure(error);

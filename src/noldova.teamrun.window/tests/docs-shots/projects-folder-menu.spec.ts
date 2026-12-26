@@ -24,7 +24,6 @@ import { Wait } from "../fixtures/wait.fixture";
 import { ConversationMembersComponent } from "../../src/app/components/conversation-members/conversation-members.component";
 import { FolderShowLabel } from "../../src/app/models/folder-show-label";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
-import { ComposerDefaultService } from "../../src/app/services/composer-default.service";
 import { Resources } from "../../src/resources";
 
 describe("the projects page's docs shot of a chat's folder menu", () => {
@@ -65,7 +64,6 @@ describe("the projects page's docs shot of a chat's folder menu", () => {
 
   afterEach(async () => {
     ChatStoreService.release(context);
-    ComposerDefaultService.release(context);
     AppearanceFixture.reset();
     frame.remove();
     await page.viewport(width, height);

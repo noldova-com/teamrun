@@ -52,7 +52,6 @@ describe("ConversationComponent's height", () => {
   };
 
   beforeEach(() => {
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     context = SampleData.createContext();
     new TeammateFixture(context);
@@ -68,7 +67,6 @@ describe("ConversationComponent's height", () => {
   afterEach(() => {
     ChatDetails.release(context);
     ChatStoreService.release(context);
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
     AppearanceFixture.reset();
   });
 

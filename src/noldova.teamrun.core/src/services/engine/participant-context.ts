@@ -197,13 +197,8 @@ export class ParticipantContext {
         before = earliest.sequence;
     }
     const text = this.askedTextOf(sent, reply, teammates) + await this.flagsPromptAsync(sent, reply, edits);
-    const asked = Object.isNull(sent.sender) ? text : this.prefixOf(sent, titles, [], false, true) + text;
-    if (Object.isNull(reply.teammateId) && lines.size === 0)
-      return new ContextPrompt(asked, !omitted);
     const ordered = (): string => [...lines].sort((a, b) => a[0] - b[0]).map(t => t[1]).join(Resources.transcriptSeparator);
     const omission = omitted ? Resources.formatInstruction(InstructionKey.Omitted, edits) + Resources.transcriptSeparator : String.empty;
-    if (Object.isNull(reply.teammateId) && Object.isNull(nativeSessionId))
-      return new ContextPrompt(Resources.formatTranscriptPreamble(omission + ordered(), asked, Object.isNull(sent.sender), edits), !omitted);
     lines.set(sent.sequence, this.prefixOf(sent, titles, [], false, true) + text);
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
     const transcript = omission + ordered();
@@ -619,11 +614,11 @@ export class ParticipantContext {
   }
 
   private static isPreviousReply(message: Message, reply: Message, sessionId: string, fork: ForkedSession | null, kind: string | undefined): boolean {
-    return message.author === MessageAuthor.Provider && message.teammateId === reply.teammateId
+    return message.author === MessageAuthor.Provider && (Object.isNull(message.teammateId) || message.teammateId === reply.teammateId)
       && message.provenance?.requested.kind === kind
       && !Object.isNullOrUndefined(message.provenance?.nativeSessionId)
       && (Object.isNull(fork) ? message.provenance.nativeSessionId === sessionId
         : message.provenance.providerId === reply.provenance?.providerId && !Object.isNull(message.provenance.nativeTurnId)
-          && (Object.isNull(fork.origin) || message.provenance.nativeSessionId === fork.origin));
+          && (Object.isNull(fork.origin) ? message.teammateId === reply.teammateId : message.provenance.nativeSessionId === fork.origin));
   }
 }

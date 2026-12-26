@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { TurnDetail, TurnOutcome, type TurnRequest } from "@noldova/teamrun.core";
-import { type Chat, ChatResponder, ChatResponderParams, DetailKind, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams, MessageStatus, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { type Chat, DetailKind, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams, MessageStatus, SenderEnvironment, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
 import type { CoreHost } from "./core-host.fixture.js";
@@ -27,7 +27,6 @@ export class AskedAcross {
   public steersCarol: boolean = false;
   public steersCarolLater: boolean = false;
   public watchesFromThird: boolean = false;
-  public asksDefault: boolean = false;
   public outcome: TurnOutcome = TurnOutcome.Completed;
   public laterText: string = "Nothing needs to arrive.";
   private readonly text: string;
@@ -63,23 +62,19 @@ export class AskedAcross {
     const { host } = this;
     if (this.steersCarol || this.steersCarolLater || this.watchesFromThird)
       await this.startCarolAsync();
-    if (this.asksDefault)
-      await host.chats.setResponderAsync(new ChatResponderParams(this.answering.id,
-        new ChatResponder(null, new RequestedSettings("fake", null, null, null, "bypass"), this.bob.providerId)));
-    const responderId = this.asksDefault ? null : this.bob.id;
     const first = host.adapter.requests.length;
     host.adapter.turnTexts = [...Array.from({ length: first }, () => ["Ready."]), ["Asked."], [first === 0 || this.steersCarolLater ? this.text : "Looking."], [this.laterText], [this.laterText]];
     host.adapter.holdTurn = async request => {
       const turn = host.adapter.requests.indexOf(request) - first;
       if (turn === 0)
-        await this.sendAsync(request, this.answering, this.asksDefault ? null : this.bob, this.wakes);
+        await this.sendAsync(request, this.answering, this.bob, this.wakes);
       if (turn === 1)
         await this.answerAsync(request);
       if (turn === (this.steersCarolLater ? 2 : 1) && !Object.isNull(this.carolsTurn))
         await this.takeInAsync(this.carolsTurn);
     };
     await host.engine.sendAsync(new MessageSendParams(this.asking.id, "@Alice ask Bob", null, null, [], [this.alice.id]));
-    await host.until("Bob's reply", async () => (await this.answersAsync()).some(t => t.author === MessageAuthor.Provider && t.teammateId === responderId && !Object.isNull(t.endedAt)));
+    await host.until("Bob's reply", async () => (await this.answersAsync()).some(t => t.author === MessageAuthor.Provider && t.teammateId === this.bob.id && !Object.isNull(t.endedAt)));
     await host.engine.waitForIdle();
     await host.until("the wakes' turns", async () => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM chatWakes WHERE state = 'Ready'"))).length === 0);
     await host.engine.waitForIdle();
@@ -129,8 +124,8 @@ export class AskedAcross {
     this.carolsEnd.resolve();
   }
 
-  private async sendAsync(from: TurnRequest, to: Chat, teammate: Teammate | null, wakes: boolean, isUrgent: boolean = false): Promise<void> {
-    await this.host.engine.sendAsync(new MessageSendParams(to.id, Object.isNull(teammate) ? "Is the login fix in?" : `@${teammate.name} is the login fix in?`, null, null, [], Object.isNull(teammate) ? [] : [teammate.id], null,
+  private async sendAsync(from: TurnRequest, to: Chat, teammate: Teammate, wakes: boolean, isUrgent: boolean = false): Promise<void> {
+    await this.host.engine.sendAsync(new MessageSendParams(to.id, `@${teammate.name} is the login fix in?`, null, null, [], [teammate.id], null,
       SenderEnvironment.read(from.environment), wakes, [], isUrgent));
   }
 

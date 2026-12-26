@@ -42,8 +42,6 @@ export class MessageSendParams {
       ArgumentException.throwIfNullOrWhitespace(responderTeammateId, Resources.responderTeammateIdField);
     if (!Object.isNull(senderToken))
       ArgumentException.throwIfNullOrWhitespace(senderToken, Resources.senderTokenField);
-    if (Object.isNull(requested) && mentionedTeammateIds.length === 0 && Object.isNull(responderTeammateId) && Object.isNull(senderToken))
-      throw new ArgumentException(Resources.defaultResponderSettingsRequired, Resources.requestedField);
     if (wakeWhenDone && Object.isNull(senderToken))
       throw new ArgumentException(Resources.wakeFromTokenOnly, Resources.wakeWhenDoneField);
     for (const id of answeredFlagIds)

@@ -36,14 +36,12 @@ export class Resources {
   public static readonly mentionAddressLeadPattern: RegExp = /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?[*_]{0,3}$/u;
   public static readonly mentionAddressJoinPattern: RegExp = /^[*_]{0,3}[ \t]*(?:,[ \t]*)?(?:and[ \t]+)?[*_]{0,3}$/iu;
   public static readonly invalidMentionToken: string = "A mention token's label is text without ] or a line break, and its teammate id is text without spaces or parentheses.";
-  public static readonly defaultResponderSettingsRequired: string = "Provider settings are required when sending to the default teammate.";
   public static readonly mentionedTeammateIdsField: string = "mentionedTeammateIds";
   public static readonly addressedTeammateIdsField: string = "addressedTeammateIds";
   public static readonly responderTeammateIdField: string = "responderTeammateId";
   public static readonly responderField: string = "responder";
-  public static readonly defaultTeammateField: string = "defaultTeammate";
   public static readonly layoutField: string = "layout";
-  public static readonly choiceField: string = "choice";
+  public static readonly teammateIdsField: string = "teammateIds";
   public static readonly onlyIfNoneField: string = "onlyIfNone";
   public static readonly invalidChatResponder: string = "A chat's responder is either a teammate or the default teammate's settings, with a provider only for the default teammate.";
   public static readonly roleAppliedField: string = "roleApplied";
@@ -136,6 +134,7 @@ export class Resources {
   public static readonly sustainField: string = "sustain";
   public static readonly fallbacksField: string = "fallbacks";
   public static readonly resetsSoonestFirstField: string = "resetsSoonestFirst";
+  public static readonly temporaryField: string = "temporary";
   public static readonly contextWindowsField: string = "contextWindows";
   public static readonly unavailableReasonField: string = "unavailableReason";
   public static readonly configuredEffortField: string = "configuredEffort";
@@ -700,6 +699,9 @@ export class Resources {
   public static readonly chosenField: string = "chosen";
   public static readonly startField: string = "start";
   public static readonly forkedSessionField: string = "forkedSession";
+  public static readonly inheritanceField: string = "inheritance";
+  public static readonly heirIdField: string = "heirId";
+  public static readonly planApprovedField: string = "planApproved";
   public static readonly sessionKeptField: string = "sessionKept";
   public static readonly restoreRefusalField: string = "restoreRefusal";
   public static readonly wholeFolderReasonField: string = "wholeFolderReason";

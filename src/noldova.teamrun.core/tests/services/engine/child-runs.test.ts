@@ -50,8 +50,6 @@ import {
   CommandStartParams,
   type Chat,
   ChatIdParams,
-  ChatResponder,
-  ChatResponderParams,
   ChatMemberModeParams,
   ChatMemberParams,
   ChatPlanFirstParams,
@@ -111,6 +109,7 @@ import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixtur
 
 @TestClass
 export class ChildRunsTests {
+  private static readonly HEADED_CHECK: string = "You are @Helper, a teammate in this TeamRun chat. What was said before:\n\nUser: Check";
 
 
   @TestMethod
@@ -474,7 +473,8 @@ export class ChildRunsTests {
           await host.engine.startCommandAsync(new CommandStartParams(token, "sleep 900", "Wait longer")));
     };
     const send = async (text: string, teammate: string | null): Promise<void> => {
-      await host.engine.sendAsync(Object.isNull(teammate) ? new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
+      await host.engine.sendAsync(Object.isNull(teammate) ? await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
         : new MessageSendParams(chat.id, text, null, null, [], [teammate]));
       await host.engine.waitForIdle();
     };
@@ -937,7 +937,7 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([[failed, null]]),
       JSON.stringify(stored.details.filter(t => t.text.includes("shared MCP server docs")).map(t => [t.text, t.parentSequence])));
     Assert.areEqual(JSON.stringify(["Run the tests.", Resources.formatSubAgentInstructions(null, scratch), {}, null, null, "fake-small", project.rootPath, scratch,
-      join(host.context.dataDirectory, "memory", "default"), true]),
+      join(host.context.dataDirectory, "memory", await host.answererAsync(chat.id)), true]),
       JSON.stringify([child.prompt, child.instructions, child.environment, child.tools, child.resumeNativeSessionId, child.requested.model,
         child.workingDirectory, child.scratchDirectory, child.memory?.ownFolder, child.memory?.followsTeammate]));
     Assert.areEqual("true,false", host.adapter.requests.slice(0, 2).map(t => String(t.delegates)).join(","));
@@ -1677,7 +1677,8 @@ export class ChildRunsTests {
     };
 
     for (const mode of ["default", "plan"]) {
-      await host.engine.sendAsync(new MessageSendParams(chat.id, mode, new RequestedSettings("fake", null, null, null, mode), provider.id));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, mode, null, null),
+        new RequestedSettings("fake", null, null, null, mode), provider.id));
       await host.engine.waitForIdle();
     }
 
@@ -1708,7 +1709,8 @@ export class ChildRunsTests {
         left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
     };
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "ask", new RequestedSettings("stuck", null, null, null, "ask"), provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "ask", null, null),
+      new RequestedSettings("stuck", null, null, null, "ask"), provider.id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([["Look.", "plan", 0]]),
@@ -2130,8 +2132,8 @@ export class ChildRunsTests {
         [ChildRunsTests.allow, ChildRunsTests.deny]));
     };
 
-    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Fix", new RequestedSettings("fake", null, null, null, "gone"),
-      (await host.providerOfAsync()).id))).replies;
+    const [reply] = (await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Fix", null, null),
+      new RequestedSettings("fake", null, null, null, "gone"), (await host.providerOfAsync()).id))).replies;
     await host.engine.waitForIdle();
 
     Assert.isDefined(reply);
@@ -2301,7 +2303,7 @@ export class ChildRunsTests {
     const reply = await ChildRunsTests.helperRestrictedAsync(host, chat, ended);
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Stopped]), JSON.stringify(ended.map(t => t.status)));
-    Assert.areEqual(JSON.stringify(["Check"]), JSON.stringify(host.adapter.requests.map(t => t.prompt)));
+    Assert.areEqual(JSON.stringify([ChildRunsTests.HEADED_CHECK]), JSON.stringify(host.adapter.requests.map(t => t.prompt)));
     Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("Fix it")));
   }
 
@@ -2316,7 +2318,7 @@ export class ChildRunsTests {
     const reply = await ChildRunsTests.helperRestrictedAsync(host, chat, ended);
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Stopped]), JSON.stringify(ended.map(t => t.status)));
-    Assert.areEqual(JSON.stringify(["Check"]), JSON.stringify(host.adapter.requests.map(t => t.prompt)));
+    Assert.areEqual(JSON.stringify([ChildRunsTests.HEADED_CHECK]), JSON.stringify(host.adapter.requests.map(t => t.prompt)));
     Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("Fix it")));
   }
 
@@ -2342,7 +2344,7 @@ export class ChildRunsTests {
     const reply = await ChildRunsTests.helperRestrictedAsync(host, chat, ended);
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Stopped]), JSON.stringify(ended.map(t => t.status)));
-    Assert.areEqual(JSON.stringify(["Check"]), JSON.stringify(host.adapter.requests.map(t => t.prompt)));
+    Assert.areEqual(JSON.stringify([ChildRunsTests.HEADED_CHECK]), JSON.stringify(host.adapter.requests.map(t => t.prompt)));
     Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("Fix it")));
   }
 
@@ -2379,7 +2381,8 @@ export class ChildRunsTests {
     await ChildRunsTests.helperRestrictedAsync(host, chat, ended);
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Completed]), JSON.stringify(ended.map(t => t.status)));
-    Assert.areEqual(JSON.stringify(["Check", "Fix it."]), JSON.stringify(host.adapter.requests.map(t => t.prompt).sort()));
+    Assert.areEqual(JSON.stringify(["Fix it.", ChildRunsTests.HEADED_CHECK]),
+      JSON.stringify(host.adapter.requests.map(t => t.prompt).sort()));
   }
 
   @TestMethod
@@ -2416,7 +2419,7 @@ export class ChildRunsTests {
 
     Assert.areEqual(JSON.stringify([["Find it", SubAgentStatus.Completed], ["First", SubAgentStatus.Stopped], ["Second", SubAgentStatus.Stopped]]),
       JSON.stringify([...ended].sort((a, b) => a.description.localeCompare(b.description)).map(t => [t.description, t.status])));
-    Assert.areEqual(JSON.stringify(["Check", "First.", "Look."]), JSON.stringify(host.adapter.requests.map(t => t.prompt).sort()));
+    Assert.areEqual(JSON.stringify(["First.", "Look.", ChildRunsTests.HEADED_CHECK]), JSON.stringify(host.adapter.requests.map(t => t.prompt).sort()));
     Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("First")));
     Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("Second")));
     Assert.isFalse(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("Find it")));
@@ -2482,6 +2485,45 @@ export class ChildRunsTests {
       JSON.stringify([...ended].sort((a, b) => a.description.localeCompare(b.description)).map(t => [t.description, t.status])));
     Assert.areEqual(JSON.stringify([["Look.", "auto"]]), JSON.stringify(other.requests.map(t => [t.prompt, t.requested.mode])));
     Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("Look")));
+  }
+
+  @TestMethod
+  public async runsAQueuedReadOnlyTeammateUnderTheLowerCeilingOnceItsTurnPlansFirst(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    host.adapter.planMode = "plan";
+    other.explorerMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "plan");
+    const queued = Promise.withResolvers<void>();
+    const dropped = Promise.withResolvers<void>();
+    const ended: SubAgent[] = [];
+    host.adapter.holdTurn = async (request, signal) => {
+      if (request.prompt === "Busy.")
+        return ChildRunsTests.abortOf(signal);
+      const token = ChildRunsTests.tokenOf(request);
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Busy", "Busy."));
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Look", "Look.", "Dana"));
+      await host.adapter.requested(2);
+      queued.resolve();
+      await dropped.promise;
+      while (ended.length < 2)
+        ended.splice(0, ended.length, ...(await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).ended);
+      return undefined;
+    };
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await queued.promise;
+    const before = other.requests.length;
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.planFirstAsync(chat.id);
+    dropped.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(JSON.stringify([["Busy", SubAgentStatus.Stopped], ["Look", SubAgentStatus.Completed]]),
+      JSON.stringify([...ended].sort((a, b) => a.description.localeCompare(b.description)).map(t => [t.description, t.status])));
+    Assert.areEqual(JSON.stringify([["Look.", "plan"]]), JSON.stringify(other.requests.map(t => [t.prompt, t.requested.mode])));
   }
 
   @TestMethod
@@ -2907,31 +2949,36 @@ export class ChildRunsTests {
         throw failure;
       await update(message, transaction);
     };
-    const queued: string[] = [];
+    const queued = Promise.withResolvers<string>();
     const dropped = Promise.withResolvers<void>();
     host.adapter.holdTurn = async (request, signal) => {
       const token = SenderEnvironment.read(request.environment);
       if (Object.isNull(token))
         return ChildRunsTests.abortOf(signal);
+      const parent = host.adapter.lastListener;
+      host.adapter.plansFirst = () => {
+        parent?.onPlanReturned?.();
+        return Promise.resolve([]);
+      };
       await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "First", "First."));
       const id = (await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Second", "Second."))).toolUseId;
       Assert.isNotNull(id);
-      queued.push(id);
+      queued.resolve(id);
       await dropped.promise;
       return undefined;
     };
-    const lineOf = (): string => Resources.formatSubAgentNotStopped(queued[0] ?? String.empty, Resources.formatFailureKind(failure));
 
     await ChildRunsTests.sendAsync(host, chat);
-    await host.until("the running helper", () => host.adapter.requests.length === 2 && queued.length === 1, host.runs());
+    await host.until("the running helper", () => host.adapter.requests.length === 2, host.runs());
+    const line = Resources.formatSubAgentNotStopped(await queued.promise, Resources.formatFailureKind(failure));
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     await host.engine.planFirstAsync(chat.id);
-    await host.until("the logged stop", () => host.log.lines.includes(lineOf()), host.runs());
+    await host.until("the logged stop", () => host.log.lines.includes(line), host.runs());
     host.messages.updateAsync = update;
     dropped.resolve();
     await host.engine.waitForIdle();
 
-    Assert.isTrue(host.log.lines.includes(lineOf()));
+    Assert.isTrue(host.log.lines.includes(line));
   }
 
   @TestMethod
@@ -2991,11 +3038,11 @@ export class ChildRunsTests {
         left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
     };
 
-    const [planning] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan", new RequestedSettings("fake", null, null, null, "plan"),
-      provider.id))).replies;
+    const [planning] = (await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Plan", null, null),
+      new RequestedSettings("fake", null, null, null, "plan"), provider.id))).replies;
     await host.engine.waitForIdle();
-    const [asking] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Ask", new RequestedSettings("fake", null, null, null, "ask"),
-      provider.id))).replies;
+    const [asking] = (await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Ask", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), provider.id))).replies;
     Assert.isDefined(planning);
     Assert.isDefined(asking);
     await host.until("an approval", async () => (await host.approvals.listPendingAsync(asking.id)).length === 1, host.runs());
@@ -3128,7 +3175,7 @@ export class ChildRunsTests {
 
     const stored = await host.chats.findAsync(chat.id);
     Assert.isNotNull(stored);
-    Assert.isFalse(stored.plansFirst(null));
+    Assert.isFalse(stored.plansFirst(stored.responder?.teammateId ?? null));
     Assert.areEqual(JSON.stringify([["Dana", "plan", "auto", SubAgentStatus.Running]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
     Assert.areEqual(JSON.stringify(["plan"]), JSON.stringify(other.requests.map(t => t.requested.mode)));
   }
@@ -3154,6 +3201,7 @@ export class ChildRunsTests {
       Assert.isNotNull(listener);
       if (!startsPlanning) {
         await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+        listener.onPlanReturned?.();
         await host.engine.planFirstAsync(chat.id);
         Assert.isTrue(await listener.onPlanLeavingAsync?.() === true);
       }
@@ -3655,7 +3703,7 @@ export class ChildRunsTests {
     await host.engine.waitForIdle();
 
     const row = await ChildRunsTests.rowOfAsync(host, reply);
-    Assert.areEqual(JSON.stringify([[failure.message], MessageStatus.Completed, SubAgentStatus.Failed, failure.message, 0, ["Check"]]),
+    Assert.areEqual(JSON.stringify([[failure.message], MessageStatus.Completed, SubAgentStatus.Failed, failure.message, 0, [ChildRunsTests.HEADED_CHECK]]),
       JSON.stringify([errors, await ChildRunsTests.statusAsync(host, reply.id), row.status, row.summary,
         (await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM chatWakes"))).length,
         host.adapter.requests.map(t => t.prompt)]));
@@ -3738,8 +3786,8 @@ export class ChildRunsTests {
   }
 
   private static async sendAsync(host: CoreHost, chat: Chat, model: string | null = null): Promise<Message> {
-    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Check", new RequestedSettings("fake", model, null),
-      (await host.providerOfAsync()).id))).replies;
+    const [reply] = (await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Check", null, null),
+      new RequestedSettings("fake", model, null), (await host.providerOfAsync()).id))).replies;
     Assert.isDefined(reply);
     return reply;
   }
@@ -3777,7 +3825,8 @@ export class ChildRunsTests {
     };
 
     const provider = await host.providerOfAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", new RequestedSettings("fake", null, null, null, "ask"), provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), provider.id));
     await host.engine.waitForIdle();
     const payloads = host.commandCards.map(t => PermissionPayload.fromJson(t.payload));
 
@@ -3812,7 +3861,7 @@ export class ChildRunsTests {
     };
 
     const requested = new RequestedSettings("fake", null, null, null, "bypass");
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go", null, null), requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify(["npm test", "npm run dev", "npm run lint"]), JSON.stringify(host.commands.started.map(t => t.command)));
@@ -3823,43 +3872,37 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  public async startsNothingWhoseModeStopsAskingForNothingBeforeItStartsAndAsksTheNextTime(): Promise<void> {
+  public async startsNothingWhoseModeStopsAskingForNothingBeforeItStarts(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
-    let lowers = true;
     const startAsync = host.tasks.startAsync.bind(host.tasks);
     host.tasks.startAsync = async (chatId, messageId, kind, start, teammateId) => {
       const started = await startAsync(chatId, messageId, kind, start, teammateId);
-      if (lowers) {
-        lowers = false;
-        await ChildRunsTests.respondInAsync(host, chat.id, "ask");
-      }
+      await ChildRunsTests.saveModeAsync(host, chat.id, "ask");
       return started;
     };
     const refusals: string[] = [];
-    const before: number[] = [];
     host.adapter.holdTurn = async request => {
       const params = new CommandStartParams(ChildRunsTests.tokenOf(request), "npm test", "Test");
       const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(params), ServiceException);
       refusals.push(`${refused.info.name} ${refused.info.message}`);
-      before.push(host.commandCards.length, host.commands.started.length);
-      await host.engine.startCommandAsync(params);
     };
 
     const requested = new RequestedSettings("fake", null, null, null, "bypass");
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go", null, null), requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([`${ErrorCode.Conflict} ${Resources.commandModeChanged}`]), JSON.stringify(refusals));
-    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify(before));
-    Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([host.commandCards.length, host.commands.started.length]));
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([host.commandCards.length, host.commands.started.length]));
     Assert.isTrue((await host.tasks.listAsync(new ChatIdParams(chat.id))).some(t => t.status === BackgroundTaskStatus.Stopped));
   }
 
   @TestMethod
-  public async startsNothingItWasntAllowedOrWhoseFolderModeOrTurnChangedWhileItsCardWaited(): Promise<void> {
+  @TestData("the mode")
+  @TestData("the turn")
+  public async startsNothingItWasntAllowedOrWhoseFolderModeOrTurnChangedWhileItsCardWaited(changed: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan"];
     host.adapter.readOnlyModes = ["plan"];
@@ -3890,10 +3933,8 @@ export class ChildRunsTests {
         renameSync(link, join(host.directory.path, "unlinked"));
         symlinkSync(second, link, "junction");
       }));
-      await tryAsync(token, host.until("the command's card", () => host.commandCards.length > refusals.length)
-        .then(() => ChildRunsTests.respondInAsync(host, chat.id, "plan")));
-      await ChildRunsTests.respondInAsync(host, chat.id, "ask");
-      await tryAsync(token, ChildRunsTests.cancelAtCardAsync(host, chat.id, refusals.length, stops));
+      await tryAsync(token, changed === "the turn" ? ChildRunsTests.cancelAtCardAsync(host, chat.id, refusals.length, stops)
+        : host.until("the command's card", () => host.commandCards.length > refusals.length).then(() => ChildRunsTests.respondInAsync(host, chat.id, "plan")));
     };
 
     await ChildRunsTests.sendToAsync(host, chat.id);
@@ -3904,7 +3945,6 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([
       `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`,
       `${ErrorCode.Conflict} ${Resources.commandFolderChanged}`,
-      `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`,
       `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`
     ]), JSON.stringify(refusals));
     Assert.areEqual(0, (await host.tasks.listAsync(new ChatIdParams(chat.id))).length);
@@ -3941,8 +3981,8 @@ export class ChildRunsTests {
     host.adapter.holdTurn = async request => {
       const token = ChildRunsTests.tokenOf(request);
       await tryAsync(token, () => Promise.resolve(caller.abort()), caller.signal);
-      await tryAsync(token, () => ChildRunsTests.respondInAsync(host, chat.id, "plan"));
-      await ChildRunsTests.respondInAsync(host, chat.id, "ask");
+      await tryAsync(token, () => ChildRunsTests.saveModeAsync(host, chat.id, "plan"));
+      await ChildRunsTests.saveModeAsync(host, chat.id, null);
       await tryAsync(token, () => {
         renameSync(link, join(host.directory.path, "unlinked"));
         symlinkSync(second, link, "junction");
@@ -3981,7 +4021,7 @@ export class ChildRunsTests {
       const found = await findAsync(id, transaction);
       if (isArmed) {
         isArmed = false;
-        await ChildRunsTests.respondInAsync(host, chat.id, "plan");
+        await ChildRunsTests.saveModeAsync(host, chat.id, "plan");
       }
       return found;
     };
@@ -4067,8 +4107,8 @@ export class ChildRunsTests {
         tasks.push(await host.engine.startCommandAsync(new CommandStartParams(token, command, command)));
       seen.push(ChildRunsTests.launchesOf(host));
       await host.dispatcher.dispatch(new Request("members", MethodName.ChatListMembers, new ChatIdParams(chat.id).toJson()));
-      const planning = new ChatResponder(null, new RequestedSettings("fake", null, null, null, "plan"), (await host.providerOfAsync()).id);
-      await ChildRunsTests.succeedAsync(host, MethodName.ChatResponderSet, new ChatResponderParams(other.id, planning).toJson());
+      const planning = new RequestedSettings("fake", null, null, null, "plan");
+      await host.answeredByAsync(other.id, planning, null);
       const failed = await host.dispatcher.dispatch(new Request("failed", MethodName.ChatSetMemberMode,
         new ChatMemberModeParams(chat.id, "missing-teammate", "plan").toJson()));
       seen.push(`${failed.hasErrors} ${ChildRunsTests.launchesOf(host)}`);
@@ -4076,9 +4116,7 @@ export class ChildRunsTests {
       Assert.isDefined(tested);
       await host.tasks.stop(new BackgroundTaskIdParams(tested.id));
       seen.push(ChildRunsTests.launchesOf(host));
-      const responder = new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, "plan"),
-        (await host.providerOfAsync()).id));
-      await host.dispatcher.dispatch(new Request("mode", MethodName.ChatResponderSet, responder.toJson()));
+      await host.answeredByAsync(chat.id, planning, null);
       seen.push(ChildRunsTests.launchesOf(host));
     };
 
@@ -4217,8 +4255,11 @@ export class ChildRunsTests {
   }
 
   private static async respondInAsync(host: CoreHost, chatId: string, mode: string): Promise<void> {
-    await host.engine.setResponderAsync(new ChatResponderParams(chatId, new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode),
-      (await host.providerOfAsync()).id)));
+    await host.answeredByAsync(chatId, new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id);
+  }
+
+  private static async saveModeAsync(host: CoreHost, chatId: string, mode: string | null): Promise<void> {
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chatId, await host.answererAsync(chatId), mode));
   }
 
   private static lastOf(cards: readonly Approval[]): Approval {
@@ -4248,7 +4289,8 @@ export class ChildRunsTests {
   }
 
   private static async sendToAsync(host: CoreHost, chatId: string): Promise<MessageSendResult> {
-    return host.engine.sendAsync(new MessageSendParams(chatId, "Go", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    return host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Go", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
   }
 
   private static async statesAsync(host: CoreHost): Promise<string> {
@@ -4265,7 +4307,8 @@ export class ChildRunsTests {
   }
 
   private static async replyAsync(host: CoreHost, chatId: string, kind: string): Promise<void> {
-    await host.engine.sendAsync(new MessageSendParams(chatId, "Hi", new RequestedSettings(kind, null, null), (await host.providerOfAsync(kind)).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Hi", null, null),
+      new RequestedSettings(kind, null, null), (await host.providerOfAsync(kind)).id));
     await host.engine.waitForIdle();
   }
 

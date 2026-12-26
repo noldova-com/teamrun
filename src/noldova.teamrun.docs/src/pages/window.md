@@ -113,7 +113,6 @@ The base app's command search finds every command, including some with no menu i
 
 - **Open the chat's Browser page**, also the Browser button in the top bar;
 - **Move row up** and **Move row down** in the Explorer, Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS);
-- **Choose default teammate**;
 - **Show data folder**;
 - **Connect outside agents**;
 - **Show organization chat** and **Hide organization chat**, in an open organization;

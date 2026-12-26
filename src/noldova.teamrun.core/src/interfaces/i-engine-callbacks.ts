@@ -24,12 +24,15 @@ import type { ReplyRun } from "../services/engine/reply-run.js";
 
 export interface IEngineCallbacks {
   requireChatAsync(id: string, transaction?: SqlTransaction): Promise<Chat>;
-  requireTeammateAsync(id: string, transaction?: SqlTransaction): Promise<Teammate>;
+  goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat>;
+  requireAnswererAsync(chatId: string): Promise<Chat>;
+  isHeldAsync(chatId: string): Promise<boolean>;
+  answeredAsync(reply: Message, transaction?: SqlTransaction): Promise<Message>;
+  requireTeammateAsync(id: string | null, transaction?: SqlTransaction): Promise<Teammate>;
   capEndsTasksAsync(teammate: Teammate, chatId: string): Promise<boolean>;
   sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null, signal: AbortSignal | undefined,
     outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null, queued?: SavingSend | null,
     place?: GroupPlace | null): Promise<MessageSendResult>;
-  refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
   toolModeOfAsync(open: ReplyMode): Promise<ProviderMode | null>;
   modeIn(requested: RequestedSettings): ProviderMode | null;
   nameOf(reply: Message): string;
@@ -56,7 +59,7 @@ export interface IEngineCallbacks {
   sendWakesAsync(chatId: string): Promise<void>;
   changeWork(): void;
   requireTurn(token: string): ReplyWork;
-  nextSettingsAsync(chat: Chat, member: ChatMember | null): Promise<NextSettings | null>;
+  nextSettingsAsync(member: ChatMember): Promise<NextSettings | null>;
   chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
   unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<ReadonlySet<string>>;
   modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath): Promise<string | null>;
@@ -79,6 +82,5 @@ export interface IEngineCallbacks {
   releaseWake(item: ReplyWork): void;
   runningTasksAsync(chatId: string): Promise<readonly BackgroundTask[]>;
   taskOwnersOf(chatId: string, taskIds: readonly string[]): readonly string[];
-  resolveProviderAsync(requested: RequestedSettings, providerId: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
   restrictionEpochOf(chatId: string): number;
 }

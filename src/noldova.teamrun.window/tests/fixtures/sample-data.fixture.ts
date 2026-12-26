@@ -22,18 +22,21 @@ import {
   AttachedFolderState,
   AttachmentInput,
   AuthStatus,
+  ChatCreateParams,
   ChatIdParams,
   ChatRemindersPayload,
   ChatResponderParams,
-  ComposerDefaultSaveParams,
   Chat,
   ChatListParams,
+  ChatMember,
+  ChatResponder,
   ChatScratch,
   type Department,
   DetailKind,
   Draft,
   DraftSaveParams,
   DraftState,
+  Harness,
   Message,
   MessageAttachment,
   MessageAuthor,
@@ -65,11 +68,13 @@ import {
   ProviderModelList,
   RequestedSettings,
   Resources as ProtocolResources,
+  Teammate,
   type TeammatePlacement,
   UnusedCheckpointsDeleteResult,
   UnusedCheckpointsOutcome,
   UnusedFiles,
   UnusedFilesParams,
+  UsedTeammatesPayload,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 
@@ -87,7 +92,9 @@ export class SampleData {
     new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
   public static readonly project: Project = new Project("p1", "repo", "D:\\repo", SampleData.timestamp);
   public static readonly otherProject: Project = new Project("p2", "other", "D:\\other", SampleData.timestamp);
-  public static readonly conversation: Chat = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp);
+  public static readonly teammate: Teammate = new Teammate("alice", "Alice", null, "a1", Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp);
+  public static readonly conversation: Chat =
+    new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder(SampleData.teammate.id));
   public static readonly userMessage: Message =
     new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "hello")], null, SampleData.timestamp, null,
       SampleData.timestamp);
@@ -167,7 +174,9 @@ export class SampleData {
     const created: Chat[] = [];
     return context
       .answer(MethodName.ChatCreate, t => {
-        const chat = create(t);
+        const { teammateId } = ChatCreateParams.fromJson(t);
+        const started = create(t);
+        const chat = Object.isNull(teammateId) || !Object.isNull(started.responder) ? started : started.withResponder(new ChatResponder(teammateId));
         created.push(chat);
         return chat.toJson();
       })
@@ -177,6 +186,10 @@ export class SampleData {
 
   public static touched(conversation: Chat): Chat {
     return conversation.withTitle(conversation.title, SampleData.touchedAt);
+  }
+
+  public static membersOf(chatId: string): JsonObject[] {
+    return [new ChatMember(chatId, SampleData.teammate.id, SampleData.timestamp, null, false).toJson()];
   }
 
   public static createContext(): FakeWindowPartContext {
@@ -203,11 +216,11 @@ export class SampleData {
       .answer(MethodName.ProviderSignInList, () => new ProviderSignIns([]).toJson())
       .answer(MethodName.ModelListWaitList, () => [])
       .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([]).toJson())
-      .answer(MethodName.TeammateList, () => [])
-      .answer(MethodName.DefaultTeammateRead, () => null)
+      .answer(MethodName.TeammateList, () => [SampleData.teammate.toJson()])
+      .answer(MethodName.UsedTeammateList, () => new UsedTeammatesPayload([]).toJson())
       .answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]))
       .answer(MethodName.ReminderList, t => new ChatRemindersPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
-      .answer(MethodName.ChatListMembers, () => [])
+      .answer(MethodName.ChatListMembers, t => SampleData.membersOf(ChatIdParams.fromJson(t).chatId))
       .answer(MethodName.WaitingMessageList, t => new WaitingMessagesPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
       .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
       .answer(MethodName.ChatListEmpty, () => [])
@@ -221,8 +234,6 @@ export class SampleData {
       .answer(MethodName.ProjectsLayoutSave, t => ProjectsLayoutSaveParams.fromJson(t).layout)
       .answer(MethodName.OrganizationLayoutRead, () => null)
       .answer(MethodName.OrganizationLayoutSave, t => OrganizationLayoutSaveParams.fromJson(t).layout)
-      .answer(MethodName.ComposerDefaultRead, () => null)
-      .answer(MethodName.ComposerDefaultSave, t => ComposerDefaultSaveParams.fromJson(t).choice)
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
       .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson())
       .answer(MethodName.MessageListOpen, () => [])
@@ -252,7 +263,7 @@ export class SampleData {
     const endedAt = active ? null : SampleData.timestamp;
     const startedAt = message.author !== MessageAuthor.Provider || status === MessageStatus.Pending ? null : message.startedAt ?? message.createdAt;
     return new Message(message.id, message.chatId, message.sequence, message.author, message.inReplyTo, status, details, message.provenance,
-      message.createdAt, startedAt, endedAt);
+      message.createdAt, startedAt, endedAt, [], message.teammateId, message.teammateName);
   }
 
   public static replyWithSpeed(requested: string | null, served: string | null, unavailable: string | null): Message {

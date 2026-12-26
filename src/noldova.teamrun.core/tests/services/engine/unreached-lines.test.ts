@@ -8,7 +8,6 @@
 
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { InstructionsService, Resources, TurnOutcome } from "@noldova/teamrun.core";
 import { DetailKind, Harness, InstructionEditParams, InstructionKey, type Message, MessageAuthor, MessageStatus, ProviderEnabledParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
@@ -45,23 +44,6 @@ export class UnreachedLinesTests {
     Assert.isTrue(Listed.at(host.adapter.requests, 2).prompt.includes(`From TeamRun: ${text}`), Listed.at(host.adapter.requests, 2).prompt);
     Assert.areEqual("Unreached Delivered", await UnreachedLinesTests.wakesAsync(host));
     Assert.areEqual(2, (await asked.askersAsync()).length);
-  }
-
-  @TestMethod
-  public async tellsAChatsDefaultTeammateTooUnderItsProvidersName(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const asked = await AskedAcross.createAsync(host, "@Alice the login fix is in.");
-    asked.asksDefault = true;
-    asked.laterText = "@Alice once more: the login fix is in.";
-
-    await asked.runAsync();
-
-    const [reply, wake, told, ...rest] = (await asked.answersAsync()).slice(1);
-    Assert.areEqual(JSON.stringify([null, "@Alice the login fix is in.", 1]), JSON.stringify([reply?.teammateId, reply?.details[0]?.text, reply?.details.length]));
-    Assert.isTrue(wake?.details[0]?.text.includes("had a line for Alice, and") === true, wake?.details[0]?.text);
-    Assert.areEqual(JSON.stringify([null, MessageStatus.Completed, Resources.unreachedNote]), JSON.stringify([told?.teammateId, told?.status, told?.details[0]?.text]));
-    Assert.areEqual(host.adapter.descriptor.displayName, JsonReader.fromValue(told?.details[0]?.payload).readObject("wakeTask").readString("teammateName"));
-    Assert.areEqual("0 Unreached Delivered", `${rest.length} ${await UnreachedLinesTests.wakesAsync(host)}`);
   }
 
   @TestMethod

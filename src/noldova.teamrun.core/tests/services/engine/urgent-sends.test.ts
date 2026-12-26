@@ -10,8 +10,8 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
-import { ApprovalDecideParams, ChatPlanFirstParams, ChatSearchParams, EventName, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
-  PersonAnswerParams, RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SteerHold, UrgentDelivery, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
+import { ApprovalDecideParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ChatSearchParams, EventName, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams,
+  type MessageSendResult, MessageStatus, PersonAnswerParams, RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SteerHold, UrgentDelivery, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -277,25 +277,20 @@ export class UrgentSendsTests {
   public async asksThePersonInsteadOfHandingAnUrgentMessageToAReplyThatMayDoMore(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
-    host.adapter.modeIds = ["bypass", "plan"];
-    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.modeIds = ["bypass", "ask"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
     const steers: string[] = [];
     chat.steer = t => {
       steers.push(t.text);
       return Promise.resolve(true);
     };
     const release = chat.hold("a");
-    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "plan"));
+    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "ask"));
     await chat.startAsync("a");
-    const params = new MessageSendParams(chat.home.id, "@Ada #u", null, null, [], [chat.ada.id], null,
-      SenderEnvironment.read(chat.requestOf("outsider").environment), false, [], true);
 
-    const sent = await host.engine.sendAllowedAsync(params, (await host.engine.describeSendAsync(params))?.binding ?? null);
+    const sent = await chat.sendAllowedAsync("u", true);
     release();
-    await host.until("the card", async () => (await host.approvals.listPendingAsync((await chat.replyToAsync("u")).id)).length === 1);
-    const [card] = await host.approvals.listPendingAsync((await chat.replyToAsync("u")).id);
-    Assert.isDefined(card);
-    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await chat.allowAsync("u");
 
     Assert.areEqual("a,u", await chat.endsAsync(2));
     Assert.areEqual(UrgentDelivery.NeedsPermission, sent.urgentDelivery);
@@ -398,12 +393,15 @@ export class UrgentSendsTests {
   public async comparesTheSenderWithTheModeTheReplyWorksInNow(plan: string, delivery: UrgentDelivery, count: number, order: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
-    host.adapter.modeIds = ["bypass", "read", "plan"];
+    host.adapter.modeIds = ["bypass", "read", "ask", "plan"];
     host.adapter.readOnlyModes = ["read", "plan"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
     host.adapter.planMode = "plan";
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.home.id, true));
     const release = chat.hold("a");
-    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "read"));
+    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "ask"));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.home.id, chat.ada.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.home.id, chat.ada.id, "bypass"));
     await chat.startAsync("a");
     const listener = host.adapter.lastListener;
     const steers: string[] = [];
@@ -423,10 +421,10 @@ export class UrgentSendsTests {
       await leaveAsync(null);
     listener?.onSteerable?.(plan.startsWith("leaves") ? null : steer, plan.startsWith("leaves") ? SteerHold.Tool : null);
     if (plan.startsWith("works"))
-      host.adapter.modeIds = [];
+      host.adapter.modeIds = ["ask"];
 
-    const sent = await chat.sendUrgentAsync("u");
-    host.adapter.modeIds = ["bypass", "read", "plan"];
+    const sent = await chat.sendAllowedAsync("u", true);
+    host.adapter.modeIds = ["bypass", "read", "ask", "plan"];
     if (plan.startsWith("leaves")) {
       await leaveAsync("bypass");
       listener?.onSteerable?.(steer);
@@ -468,23 +466,21 @@ export class UrgentSendsTests {
   public async keepsAnUrgentMessageBehindAnEarlierOneThatNeedsPermission(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
-    host.adapter.modeIds = ["bypass", "plan"];
-    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.modeIds = ["bypass", "ask"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
     const steers: string[] = [];
     chat.steer = t => {
       steers.push(t.text);
       return Promise.resolve(true);
     };
     const [release, releaseBob] = [chat.hold("a"), chat.hold("s")];
-    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "plan"));
+    await chat.startOutsiderAsync(new RequestedSettings("fake", null, null, null, "ask"));
     const third = await host.createChatAsync(await host.openProjectAsync(), "Third");
     await host.engine.sendAsync(new MessageSendParams(third.id, "@Bob #s", null, null, [], [chat.bob.id]));
     await chat.startedAsync("s");
     await chat.startAsync("a");
-    const params = new MessageSendParams(chat.home.id, "@Ada #u", null, null, [], [chat.ada.id], null,
-      SenderEnvironment.read(chat.requestOf("outsider").environment), false, [], true);
 
-    const raised = await host.engine.sendAllowedAsync(params, (await host.engine.describeSendAsync(params))?.binding ?? null);
+    const raised = await chat.sendAllowedAsync("u", true);
     const next = await chat.sendUrgentAsync("v", [chat.ada], false, "s");
     await chat.goOnAsync();
     const during = steers.length;

@@ -52,7 +52,7 @@ export class ModeGate {
   }
 
   public generationOf(item: ModeGateItem): string {
-    return `${String(this.teammates.get(item.reply.teammateId ?? "") ?? 0)}:${String(this.chats.get(item.reply.chatId) ?? 0)}`;
+    return `${String(this.teammates.get(item.reply.teammateId ?? String.empty) ?? 0)}:${String(this.chats.get(item.reply.chatId) ?? 0)}`;
   }
 
   public decisionPathOf(kind: string, nativeKind: string): ModeGatePath {

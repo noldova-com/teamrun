@@ -135,8 +135,8 @@ export class SentFilesTests {
   }
 
   private static async sendAsync(host: CoreHost, chatId: string, name: string): Promise<MessageSendResult> {
-    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id,
-      [SentFilesTests.upload(name)]));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Look", null, null, [SentFilesTests.upload(name)]),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     return sent;
   }

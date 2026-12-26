@@ -36,7 +36,7 @@ export class OrganizationTeammateSearchComponent {
       .filter(t => !parent.equals(OrganizationParent.teammate(t.id)))
       .map(t => new QuickInputItem(t.id, t.name, null, null, null, QueryMatcher.find(query, t.name)))
       .filter(t => t.matches.length > 0),
-    new QuickInputItem(Resources.organizationNewTeammateValue, Resources.organizationNewTeammateOption, Resources.organizationAddMemberIcon, query, null)];
+    new QuickInputItem(Resources.organizationNewTeammateValue, Resources.newTeammateLabel, Resources.organizationAddMemberIcon, query, null)];
   });
   protected readonly error: Signal<string | null> = computed(() => this.organization.actionError());
 

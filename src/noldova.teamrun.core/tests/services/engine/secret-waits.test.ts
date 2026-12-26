@@ -116,7 +116,8 @@ export class SecretWaitsTests {
 
   private static async sendAsync(host: CoreHost, providerId: string): Promise<string> {
     const chat = await host.createChatAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null, null, null), providerId));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Hi", null, null),
+      new RequestedSettings("fake", null, null, null, null), providerId));
     return Listed.at(sent.replies, 0).id;
   }
 

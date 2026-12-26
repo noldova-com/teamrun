@@ -101,17 +101,23 @@ export class ChangeSubjects {
   public async placedAsync(payload: Readonly<Record<string, JsonValue>>, teammateId: string | null): Promise<Record<string, JsonValue>> {
     const { [Resources.organizationIdField]: organizationId, [Resources.departmentIdField]: departmentId,
       [Resources.placeTeammateIdField]: placeTeammateId, ...rest } = payload;
-    if ([organizationId, departmentId, placeTeammateId].every(t => Object.isUndefined(t)))
-      return rest;
-    if (!Object.isString(organizationId) || Object.isUndefined(departmentId) === Object.isUndefined(placeTeammateId))
+    const answering = Object.isUndefined(placeTeammateId) ? {} : { [Resources.teammateIdField]: placeTeammateId };
+    if (Object.isUndefined(organizationId) && Object.isUndefined(departmentId)) {
+      if (Object.isUndefined(placeTeammateId))
+        throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.chatTeammateRequired));
+      return { ...rest, ...answering };
+    }
+    if (!Object.isString(organizationId) || Object.isUndefined(departmentId) && Object.isUndefined(placeTeammateId))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.placeIncomplete));
-    const placed = Object.isNull(teammateId) ? null
-      : (await this.organization.findAsync(organizationId))?.parentOf(OrganizationParent.teammate(teammateId)) ?? null;
-    if (Object.isNull(placed))
+    const organization = Object.isNull(teammateId) ? null : await this.organization.findAsync(organizationId);
+    if (Object.isNull(organization) || Object.isNull(organization.parentOf(OrganizationParent.teammate(String(teammateId)))))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.placeOutsideRefused));
+    const unit = organization.departments.find(t => t.id === departmentId);
+    if (Object.isUndefined(placeTeammateId) && Object.isNull(unit?.leaderId))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.chatTeammateRequired));
     const parent = Object.isUndefined(departmentId) ? OrganizationParent.teammate(String(placeTeammateId))
       : OrganizationParent.department(String(departmentId));
-    return { ...rest, [Resources.placeField]: new ChatPlace(organizationId, parent).toJson() };
+    return { ...rest, ...answering, [Resources.placeField]: new ChatPlace(organizationId, parent).toJson() };
   }
 
   public async organizedAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>, teammateId: string | null): Promise<Record<string, JsonValue>> {

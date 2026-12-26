@@ -46,24 +46,4 @@ export class FakeTeammatesService implements ITeammatesService {
   public deleteAsync(): Promise<never> {
     return Promise.reject(new Error(FakeTeammatesService.UNUSED));
   }
-
-  public readDefaultAsync(): Promise<never> {
-    return Promise.reject(new Error(FakeTeammatesService.UNUSED));
-  }
-
-  public setDefaultAsync(): Promise<never> {
-    return Promise.reject(new Error(FakeTeammatesService.UNUSED));
-  }
-
-  public moveProviderlessDefaultAsync(): Promise<never> {
-    return Promise.reject(new Error(FakeTeammatesService.UNUSED));
-  }
-
-  public readComposerDefaultAsync(): Promise<never> {
-    return Promise.reject(new Error(FakeTeammatesService.UNUSED));
-  }
-
-  public saveComposerDefaultAsync(): Promise<never> {
-    return Promise.reject(new Error(FakeTeammatesService.UNUSED));
-  }
 }

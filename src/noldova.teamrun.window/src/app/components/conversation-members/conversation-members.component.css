@@ -15,32 +15,8 @@
   padding-inline: var(--nol-space-4);
 }
 
-.nol-teamrun-default,
 .nol-teamrun-add-member {
   margin-block: var(--nol-space-2);
-}
-
-.nol-teamrun-default {
-  display: inline-flex;
-  flex: none;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-}
-
-.nol-teamrun-default:hover {
-  background-color: var(--nol-hover);
-}
-
-.nol-teamrun-default:focus-visible {
-  outline: calc(var(--nol-border-width) * 2) solid var(--nol-accent);
-  outline-offset: calc(var(--nol-border-width) * -2);
-
-  @media (forced-colors: active) {
-    outline-color: Highlight;
-  }
 }
 
 .nol-teamrun-members {
@@ -119,7 +95,6 @@
     min-height: calc(var(--nol-icon-button-target) + 2 * var(--nol-space-1));
   }
 
-  .nol-teamrun-default,
   .nol-teamrun-add-member {
     margin-block: var(--nol-space-1);
   }
