@@ -242,7 +242,8 @@ export class WakeTurns {
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
         now, null, null, [], teammate.id, teammate.name, [], null, false, null, false, source.isChatStarted);
-      const stored = await this.followLeadsAsync(this.continuedIdsOf(source, wake), created, wake.compaction, now, transaction) ? created.withAwaited() : created;
+      const isAwaited = await this.followLeadsAsync(this.continuedIdsOf(source, wake), created, wake.compaction, now, transaction);
+      const stored = isAwaited ? created.withAwaited() : created;
       const moved = await this.places.makeRoomAsync(place, 1, transaction);
       await this.messages.insertAsync(stored, transaction);
       if (!Object.isNull(reminder))
@@ -398,7 +399,8 @@ export class WakeTurns {
     return endsUnowed && !wake.precedesReply ? [...new Set([...owners, source.id])] : owners;
   }
 
-  private async followLeadsAsync(sourceIds: readonly string[], reply: Message, compaction: boolean, now: string, transaction: SqlTransaction): Promise<boolean> {
+  private async followLeadsAsync(sourceIds: readonly string[], reply: Message, compaction: boolean, now: string,
+    transaction: SqlTransaction): Promise<boolean> {
     let isAwaited = false;
     const watching: ChatWake[] = [];
     for (const state of [ChatWakeState.Waiting, ChatWakeState.Ready, ChatWakeState.Delivered, ChatWakeState.Undeliverable])

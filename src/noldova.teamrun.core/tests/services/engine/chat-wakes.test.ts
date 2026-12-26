@@ -426,7 +426,8 @@ export class ChatWakesTests {
   @TestMethod
   public async wakesATeammateThatSentTwiceWithTheReplyToItsSecondMessageAndThenWithWhatTheFirstOneLedTo(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const owing = await ChatWakesTests.owingAsync(host, false, [["Asked."], ["I started an agent."], ["Asked more."], ["Status is fine."], ["Good."], ["Thanks."]]);
+    const owing = await ChatWakesTests.owingAsync(host, false,
+      [["Asked."], ["I started an agent."], ["Asked more."], ["Status is fine."], ["Good."], ["Thanks."]]);
 
     const between = await ChatWakesTests.statesAsync(host);
     await ChatWakesTests.answerAsync(owing.earlier, new TurnWake("agent-1", "Explore"), "The parser is fixed.");
@@ -3303,7 +3304,8 @@ export class ChatWakesTests {
   private static async wokenAsync(host: CoreHost, chatId: string): Promise<string> {
     const messages = await ChatWakesTests.chatAsync(host, chatId);
     return messages.filter(t => ChatWakesTests.isWake(t)).map(t => `${messages.find(u => u.inReplyTo === t.id)?.teammateName}:`
-      + ["I started an agent.", "Status is fine.", "The tests pass.", "The parser is fixed.", "Both are done."].filter(u => t.details[0]?.text.includes(u)).join()).join("|");
+      + ["I started an agent.", "Status is fine.", "The tests pass.", "The parser is fixed.", "Both are done."]
+        .filter(u => t.details[0]?.text.includes(u)).join()).join("|");
   }
 
   private static async wakeAsync(listener: ITurnListener | null, wake: TurnWake): Promise<WakeTurn> {
