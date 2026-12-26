@@ -975,7 +975,10 @@ describe("BackgroundTasksViewComponent", () => {
       await startAsync("live", "live", 0);
       await endAsync("live", 1);
       AppearanceFixture.expectPixels(topOf(pointed), before);
-      expect(host.scrollTop).toBeGreaterThan(0);
+      expect(host.scrollTop).toBeGreaterThan(10);
+      host.scrollTop -= 10;
+      await settle();
+      AppearanceFixture.expectPixels(topOf(pointed), before + 10);
       host.scrollTop = 0;
       await settle();
       host.scrollTop = host.scrollHeight;
