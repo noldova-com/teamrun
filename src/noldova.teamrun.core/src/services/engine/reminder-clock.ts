@@ -124,10 +124,8 @@ export class ReminderClock {
     const now = this.timer.now();
     if (this.stopped.signal.aborted || this.state.agentStops.isStopped || now < reminder.dueAt - Resources.reminderLead)
       return false;
-    if (Object.isNull(reminder.teammateId)) {
-      await this.callbacks.goOnAsync(reminder.chatId);
+    if (await this.callbacks.isHeldAsync(reminder.chatId) || Object.isNull(reminder.teammateId))
       return false;
-    }
     const source = await this.sourceOfAsync(reminder);
     const openedAt = this.openedAtOf(reminder);
     if (Object.isNull(source)) {

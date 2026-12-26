@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources, SessionReminder, TurnReminder } from "@noldova/teamrun.core";
+import { ReminderReport, Resources, SessionReminder, TurnReminder } from "@noldova/teamrun.core";
 import {
   Approval, ApprovalDecideParams, ApprovalKind, ApprovalQuestion, ApprovalStatus, type Chat, ChatIdParams, ChatInheritance, ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, ChatRewindParams, ChatSessionResetParams, DetailKind, Harness, Message,
   MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, PersonFlag, type Provider, Provenance,
@@ -291,6 +291,46 @@ export class HeldChatsTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAMembersOwnReminderAsItIsInAChatThatWaitsForThePersonAndStartsItOnceAfterTheChoice(repeats: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, chat, alice } = await HeldChatsTests.askedAsync(host);
+    const bob = await HeldChatsTests.teammateAsync(host, "Bob", work, "all");
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob set a reminder", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    const session = (await host.messages.findAsync(Listed.at(sent.replies, 0).id))?.provenance?.nativeSessionId;
+    const now = host.timer.now();
+    const due = now + 2 * Resources.reminderLead;
+    let opened = 0;
+    host.adapter.openSessionAsync = () => {
+      opened++;
+      return Promise.resolve();
+    };
+    await host.adapter.lastListener?.onRemindersAsync?.(new ReminderReport(String(session), 0, now,
+      [new TurnReminder("c0ffee01", "0 9 * * *", repeats, "Look again", true, due),
+      new TurnReminder("later", "0 7 * * *", false, "Much later", true, now + 100 * Resources.reminderLead)]));
+    const kept = await HeldChatsTests.remindersAsync(host);
+
+    await HeldChatsTests.passAsync(host, Resources.reminderLead + Resources.reminderCheckInterval);
+    const early = [await HeldChatsTests.remindersAsync(host) === kept, opened, host.adapter.requests.length].join();
+    await HeldChatsTests.passAsync(host, 2 * Resources.reminderLead);
+    const late = [await HeldChatsTests.remindersAsync(host) === kept, opened, host.adapter.requests.length].join();
+    await host.engine.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "free"));
+    await HeldChatsTests.passAsync(host, Resources.reminderCheckInterval);
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    await HeldChatsTests.passAsync(host, Resources.reminderCheckInterval);
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(kept.includes(bob.id), kept);
+    Assert.areEqual("true,0,1|true,0,1", `${early}|${late}`);
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Look again"), Listed.at(host.adapter.requests, 1).prompt);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async holdsAnOldChatWhoseProviderIsNotThereUntilItIsBackOrThePersonChoosesSomebody(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const cloud = new FakeProviderAdapter("cloud");
@@ -392,6 +432,10 @@ export class HeldChatsTests {
     const rows = await host.context.database.connection.queryAsync(new SqlQuery("SELECT coalesce(json ->> '$.teammateId', 'none') AS id FROM personFlags "
       + "UNION ALL SELECT coalesce(json ->> '$.teammateId', 'none') AS id FROM sessionReminders"));
     return rows.map(t => t.readString("id")).join(" ");
+  }
+
+  private static async remindersAsync(host: CoreHost): Promise<string> {
+    return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM sessionReminders"))).map(t => t.readString("json")).join();
   }
 
   private static async passAsync(host: CoreHost, time: number): Promise<void> {
