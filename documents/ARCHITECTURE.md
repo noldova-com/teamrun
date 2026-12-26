@@ -845,6 +845,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A chat that opens at a kept place asks for one such page too, around its message: the core fills the view from the message on, and brings its line from the start and at least `fewestLightAbove` messages up to it, 10, for what the first rows in view say of those before them.
   Only where the rows below end too soon, near the chat's end, it brings more above, until the view is full.
   One request is enough for either opening, and the chat's approvals are asked for at the same time, so a busy runtime is waited for once.
+  The window asks as soon as the person clicks the chat, while its tab is drawn (`ChatStoreService.conversationOpening`), and the tab waits for that same read; when it fails first, the tab asks again.
+  The core parses each stored message of such a page once (`ExpandedRecord.value`), and writes it as JSON again only for the reply that brings it.
   A read of the rows just before or after the ones held is such a page too.
   The window reads no earlier steps of a reply that stays in a closed line (`SentMessage.staysInLine`), only once the person opens the line or the reply shows as a row of its own (`ChatStoreService.completeShown`), and after a failed read again when the person opens the line again or the chat is read again.
   The window reads the other replies' earlier steps one reply at a time, the one nearest the newest place the list asked for first and none whose row is no longer held, with `MessageDetailsPage` and `shortensSteps`, so their long strings too load only when a step is opened.
