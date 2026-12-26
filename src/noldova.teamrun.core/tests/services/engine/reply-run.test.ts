@@ -2916,12 +2916,17 @@ export class ReplyRunTests {
 
     await run.onTaskEndedAsync(new TaskEnd("server", BackgroundTaskStatus.Ended, null, "The model changed."));
     await run.endStoppedAsync();
+    const counts: string[] = [];
+    using trap = new StatementTrap(host.context.database.connection);
     await Promise.all([run.onTaskEndedAsync(new TaskEnd("watch", BackgroundTaskStatus.Ended, null, "The effort changed.")),
       run.onTaskEndedAsync(new TaskEnd("tests", BackgroundTaskStatus.Ended, null, "The effort changed.")),
       run.onTaskEndedAsync(new TaskEnd("build", BackgroundTaskStatus.Ended)),
       run.onTaskEndedAsync(new TaskEnd("unknown", BackgroundTaskStatus.Ended, null, "The effort changed."))]);
+    for (const text of [Resources.selectMessageById, Resources.updateMessage, Resources.joinOpenReplySteps, Resources.upsertOpenReplyStep])
+      counts.push(String(trap.count(text)));
     const stored = await host.messages.findAsync(reply.id);
 
+    Assert.areEqual("0,0,0,2", counts.join());
     Assert.areEqual(JSON.stringify([Resources.formatTaskEndedNote(null, "npm server", "The model changed."),
       Resources.formatTaskEndedNote("Watch the files", "npm watch", "The effort changed."), Resources.formatTaskEndedNote(null, "npm tests", "The effort changed.")]
       .map(t => [DetailKind.Note, t, { source: Resources.taskEndedSource }])), JSON.stringify(stored?.details.map(t => [t.kind, t.text, t.payload])));

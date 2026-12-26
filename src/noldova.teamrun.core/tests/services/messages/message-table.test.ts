@@ -515,6 +515,75 @@ export class MessageTableTests {
     Assert.isFalse(await host.messages.isSavedAsync(OpenReply.withStep(reply, "other")));
   }
 
+  @TestMethod
+  public async addsANoteToAnEndedReplyWithoutReadingOrWritingItWhole(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ended = MessageTableTests.withSubAgentDone(await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateAsync(ended);
+    const whole = await OpenReply.readStoredAsync(host.context);
+    const counts: string[] = [];
+    let one: Message | null;
+    let two: Message | null = null;
+    {
+      using trap = new StatementTrap(host.context.database.connection);
+      one = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(ended.details.length, "one"));
+      if (!Object.isNull(one))
+        two = await host.messages.appendEndedAsync(one, MessageTableTests.noteAt(one.details.length, "two"));
+      for (const text of [Resources.selectMessageById, Resources.updateMessage, Resources.joinOpenReplySteps, Resources.upsertOpenReplyStep])
+        counts.push(String(trap.count(text)));
+    }
+    const rows = await OpenReply.readRowsAsync(host.context);
+
+    Assert.areEqual("0,0,0,2", counts.join());
+    Assert.areEqual([ended.details.length, ended.details.length + 1].join(), rows);
+    Assert.areEqual(whole, await OpenReply.readStoredAsync(host.context));
+    Assert.areEqual("one,two", two?.details.slice(-2).map(t => t.text).join());
+    Assert.areEqual(JSON.stringify(two?.toJson()), await MessageTableTests.findAsync(host.messages));
+    Assert.areEqual("", await OpenReply.readRowsAsync(host.context));
+  }
+
+  @TestMethod
+  public async addsToTheStoredReplyWhenItHasOtherStepsOrTheStepBelongsInItsSearch(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ended = MessageTableTests.withSubAgentDone(await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateAsync(ended);
+    const count = ended.details.length;
+
+    const one = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(count, "one"));
+    const late = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(count, "late"));
+    const text = Object.isNull(late) ? null
+      : await host.messages.appendEndedAsync(late, new MessageDetail(late.details.length, DetailKind.Text, "Another needle", null, "t3"));
+    const helper = new SubAgent("t9", null, "Explore", null, SubAgentStatus.Completed, true);
+    const added = Object.isNull(text) ? null
+      : await host.messages.appendEndedAsync(text, new MessageDetail(text.details.length, DetailKind.SubAgent, "Explore", helper.toJson(), "t3"));
+    const rows = await OpenReply.readRowsAsync(host.context);
+    const stored = await OpenReply.readStoredAsync(host.context);
+    await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id = ?", [ended.id]));
+    const gone = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(count, "gone"));
+
+    Assert.areEqual(count + 1, one?.details.length);
+    Assert.areEqual(`${count}:one,${count + 1}:late,${count + 2}:Another needle,${count + 3}:Explore`, added?.details.slice(count).map(t => `${t.sequence}:${t.text}`).join());
+    Assert.areEqual("", rows);
+    Assert.areEqual(JSON.stringify(added?.toJson()), stored);
+    Assert.isNull(gone);
+  }
+
+  @TestMethod
+  public async stillKnowsAnEndedReplyAsSavedAfterANoteWhileItsSubAgentRuns(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ended = (await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateAsync(ended);
+
+    const noted = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(ended.details.length, "one"));
+
+    Assert.isTrue(!Object.isNull(noted) && await host.messages.isSavedAsync(noted));
+    Assert.isFalse(await host.messages.isSavedAsync(ended));
+  }
+
+  private static noteAt(sequence: number, text: string): MessageDetail {
+    return new MessageDetail(sequence, DetailKind.Note, text, { source: Resources.taskEndedSource }, "t3");
+  }
+
   private static async changeAsync(host: CoreHost, reply: Message, change: string): Promise<void> {
     const table = host.context.messageTable;
     const connection = host.context.database.connection;

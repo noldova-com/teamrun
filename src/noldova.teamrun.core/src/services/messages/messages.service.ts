@@ -13,7 +13,7 @@ import { Change, ChangeOperation, type DataRecord } from "@noldova/context.data"
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
-  MessageAuthor, type MessageContentReadParams, type MessageDetailsPageParams,
+  MessageAuthor, type MessageContentReadParams, MessageDetail, type MessageDetailsPageParams,
   type MessageListParams, MessagePage, type MessagePageParams, type MessageShapeListParams, type MessageShapes, MessageStatus, type PictureSize, PlansClearedPayload, Provenance, Resources as ProtocolResources, ReplyPanel,
   ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
   TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
@@ -608,6 +608,12 @@ export class MessagesService implements IMessagesService {
     return !Object.isNull(stored) && this.updateFoundAsync(message.withPictureSizes(stored.pictureSizes), transaction);
   }
 
+  public async appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null> {
+    const appended = await this.table.appendStepAsync(message, detail);
+    this.forgetHeld();
+    return appended ?? this.table.runInTransactionAsync(t => this.appendReadAsync(message.id, detail, t));
+  }
+
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean> {
     return Object.isUndefined(transaction) ? this.table.runInTransactionAsync(t => this.table.addPictureSizesAsync(messageId, sizes, t))
       : this.table.addPictureSizesAsync(messageId, sizes, transaction);
@@ -624,6 +630,15 @@ export class MessagesService implements IMessagesService {
   private async updateOpenAsync(message: Message, isStreamed: boolean): Promise<void> {
     await this.table.updateOpenAsync(message, isStreamed);
     this.forgetHeld();
+  }
+
+  private async appendReadAsync(messageId: string, detail: MessageDetail, transaction: SqlTransaction): Promise<Message | null> {
+    const stored = await this.findAsync(messageId, transaction);
+    if (Object.isNull(stored))
+      return null;
+    const appended = stored.withDetail(new MessageDetail(stored.details.length, detail.kind, detail.text, detail.payload, detail.createdAt,
+      detail.parentSequence));
+    return await this.updateFoundAsync(appended, transaction) ? appended : null;
   }
 
   private static isGrowing(message: Message): boolean {

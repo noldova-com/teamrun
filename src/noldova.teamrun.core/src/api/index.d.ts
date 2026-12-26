@@ -2974,6 +2974,14 @@ export interface IMessagesService {
    */
   updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   /**
+   * Adds a step at the end of an ended reply. A step that no read of ended replies looks for in the reply's own JSON, such as a note, is saved alone;
+   * any other step, or a stored reply with another number of steps, has the reply read and saved whole.
+   * @param message The reply as the caller has it.
+   * @param detail The step, whose sequence is the number of steps before it.
+   * @returns The reply with the step, or null for a message that is gone.
+   */
+  appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
+  /**
    * Adds the sizes a reply's pictures show at to its stored form, leaving every step as it is stored, also one that can't be read.
    * @param messageId The reply's id.
    * @param sizes The sizes.
@@ -15687,6 +15695,7 @@ export declare class MessagesService implements IMessagesService {
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
@@ -22118,6 +22127,15 @@ export declare class MessageTable {
    * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`.
    */
   public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
+  /**
+   * Adds a step at the end of an ended reply as one row of `openReplySteps`, in a transaction of its own that also adds the reply's `Update` to the
+   * change feed, so it costs no whole write however long the reply is.
+   * @param message The reply as the caller has it.
+   * @param detail The step, whose sequence is the number of steps before it.
+   * @returns The reply with the step; null when nothing was written, since the step has to be saved with the whole reply, the stored reply has another
+   *   number of steps or can't be read, or it is gone.
+   */
+  public appendStepAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   /**
    * Saves what the lists and the search ask of a message, its row of `messageFacts` and its text in `messageText`, from the message itself, never
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.

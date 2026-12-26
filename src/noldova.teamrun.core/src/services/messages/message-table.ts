@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonValue } from "@noldova/context.json";
-import { type Message, type PictureSize, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type Message, type MessageDetail, type PictureSize, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { ValueReturn } from "../../enums/value-return.js";
@@ -165,6 +165,30 @@ export class MessageTable {
       reply.markStored();
     else
       this.saved.delete(message.id);
+  }
+
+  public async appendStepAsync(message: Message, detail: MessageDetail): Promise<Message | null> {
+    if (!MessageFacts.isPlain(detail) || !MessageFacts.tellsSame(undefined, detail))
+      return null;
+    const reply = new SavedReply(message.withDetail(detail));
+    this.stepped.set(message.id, new SteppedReply(message.id, message.chatId));
+    const isAdded = await this.runInTransactionAsync(async t => {
+      const isSaved = this.isSaved(message);
+      this.saved.delete(message.id);
+      const [record] = await t.queryAsync(new SqlQuery(Resources.countMessageSteps, [message.id]));
+      if (record?.readInteger(Resources.stepsColumn) !== message.details.length)
+        return false;
+      await t.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep,
+        [message.details.length, JSON.stringify(detail.toJson()), new Date().toISOString(), message.id]));
+      await this.recordAsync(message.id, ChangeOperation.Update, t);
+      if (isSaved)
+        this.saved.set(message.id, reply);
+      return true;
+    });
+    if (!isAdded)
+      return null;
+    reply.markStored();
+    return reply.message;
   }
 
   public async saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void> {

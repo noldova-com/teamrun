@@ -1866,6 +1866,9 @@ export class Resources {
   public static readonly messageSearchCountCap: number = 1000;
   public static readonly chatColumn: string = "chat";
   public static readonly quote: string = "\"";
+  public static readonly countMessageSteps: string = "SELECT max(json_array_length(json, '$.details'), "
+    + `coalesce((SELECT max(s.position) + 1 ${Resources.stepsOfMessage}), 0)) AS steps FROM messages WHERE id = ? AND json_valid(json)`;
+  public static readonly stepsColumn: string = "steps";
   public static readonly selectMessageExists: string = "SELECT 1 AS found FROM messages WHERE id = ?";
   public static readonly selectMessageInChat: string = "SELECT 1 AS found FROM messages WHERE id = ? AND chatId = ?";
   public static readonly upsertRunOutput: string =
