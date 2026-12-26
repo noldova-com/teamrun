@@ -14,7 +14,7 @@ import { ExpandedRecord, Resources } from "@noldova/teamrun.core";
 export class ExpandedRecordTests {
   private static readonly record: ExpandedRecord = new ExpandedRecord(
     new DataRecord(new Map<string, DataValue>([[Resources.jsonColumn, "{\"kept\":true}"], ["count", 7], ["none", null], ["name", "row"]])),
-    "{\"whole\":true}");
+    { whole: true });
 
   @TestMethod
   public readsTheWholeJsonInPlaceOfTheKeptOne(): void {

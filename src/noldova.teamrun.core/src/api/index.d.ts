@@ -12107,13 +12107,18 @@ export declare class MessageCompaction extends SteppedWork {
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 }
 
-/** A row read with its `json` column put back whole: every other column reads as the row it wraps. */
+/**
+ * A row read with its `json` column put back whole, or with the steps a reader needs: every other column reads as the row it wraps.
+ * A message's reader takes `value` as it is, so the JSON is only written as text for one that asks for the column.
+ */
 export declare class ExpandedRecord extends DataRecord {
+  /** The JSON of the `json` column as a value. */
+  public readonly value: JsonObject;
   /**
    * @param record The row read.
-   * @param json Its JSON with every stored value in place.
+   * @param value Its JSON as a value, with every stored value in place; the record keeps it as it is, so nothing changes it afterwards.
    */
-  public constructor(record: DataRecord, json: string);
+  public constructor(record: DataRecord, value: JsonObject);
   public override hasField(name: string): boolean;
   public override readString(name: string): string;
   public override readNullableString(name: string): string | null;

@@ -65,7 +65,7 @@ export class LightRow {
     const kept = this.keptSteps();
     const details = this.details.filter(t => kept.has(t) || this.countsFiles(t));
     return details.length === this.details.length ? this.record
-      : new ExpandedRecord(this.record, JSON.stringify({ ...this.message, [ProtocolResources.detailsField]: details }));
+      : new ExpandedRecord(this.record, { ...this.message, [ProtocolResources.detailsField]: details });
   }
 
   public lightOf(message: Message): Message {

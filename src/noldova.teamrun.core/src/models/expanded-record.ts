@@ -8,17 +8,24 @@
 
 import "@noldova/context.core";
 import { DataRecord, type DataValue } from "@noldova/context.data";
+import type { JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
 
 export class ExpandedRecord extends DataRecord {
+  public readonly value: JsonObject;
   private readonly record: DataRecord;
-  private readonly json: string;
+  private text: string | null = null;
 
-  public constructor(record: DataRecord, json: string) {
+  public constructor(record: DataRecord, value: JsonObject) {
     super(new Map());
+    this.value = value;
     this.record = record;
-    this.json = json;
+  }
+
+  private get json(): string {
+    this.text ??= JSON.stringify(this.value);
+    return this.text;
   }
 
   public override hasField(name: string): boolean {

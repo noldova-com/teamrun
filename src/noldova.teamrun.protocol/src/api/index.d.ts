@@ -6845,6 +6845,14 @@ export declare class Message {
   public static fromJson(value: unknown, path?: string): Message;
 
   /**
+   * Reads a message from a reader that already holds its object, so the object isn't checked again.
+   * @param reader The reader, at the message's object.
+   * @returns The message.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): Message;
+
+  /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `chatId`, the integer `sequence`, `author`, the nullable
    * `inReplyTo`, `status`, the `details` array of objects, the nullable `provenance` object,
