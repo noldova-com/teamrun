@@ -240,7 +240,7 @@ export class MemberProviderTests {
   }
 
   @TestMethod
-  public async keepsAStricterModeWhenTheChatsProviderIsDeletedAndFollowsTheTeammateWhereNoneFits(): Promise<void> {
+  public async keepsAStricterModeWhenTheChatsProviderIsDeletedOrTheStrictestOneWhereNoneFits(): Promise<void> {
     await using host = await CoreHost.createAsync();
     MemberProviderTests.giveModes(host.adapter, "look", "ask", "all");
     MemberProviderTests.giveModes(MemberProviderTests.cloudOf(host), "read", "check", "free");
@@ -249,20 +249,40 @@ export class MemberProviderTests {
     const chat = await MemberProviderTests.chatWithAsync(host, alice);
     const params = new ChatMemberParams(chat.id, alice.id);
     const modes: string[] = [];
-    for (const listed of [["ask", "look", "all"], ["all"]]) {
+    for (const listed of [["ask", "look", "all"], ["all", "ask"], ["all"]]) {
       host.adapter.modeIds = ["ask", "look", "all"];
       const far = await host.createProviderAsync("cloud", "Far");
       await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, null));
       await MemberProviderTests.chooseAsync(host, chat, alice, new ChatMemberSettings(null, null, null, far.id));
       await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "read"));
       host.adapter.modeIds = listed;
-      if (listed.length === 1)
+      if (!listed.includes("look"))
         modes.push((await MemberProviderTests.refusalAsync(host, chat, alice, null)).info.message);
       await host.engine.deleteProviderAsync(new ProviderIdParams(far.id));
       modes.push(String((await host.chats.findMemberAsync(params))?.mode));
     }
 
-    Assert.areEqual(["look", Resources.formatModeNotKept("Alice", host.adapter.descriptor.displayName), "null"].join("|"), modes.join("|"));
+    const refusal = Resources.formatModeNotKept("Alice", host.adapter.descriptor.displayName);
+    Assert.areEqual(["look", refusal, "ask", refusal, "null"].join("|"), modes.join("|"));
+  }
+
+  @TestMethod
+  public async followsTheTeammatesOwnModeAfterADeletionWhenItsProviderHasNoStricterOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    MemberProviderTests.giveModes(host.adapter, "look", "ask", "all");
+    host.adapter.modeIds = ["all", "ask"];
+    MemberProviderTests.giveModes(MemberProviderTests.cloudOf(host), "read", "check", "free");
+    const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
+    const alice = await MemberProviderTests.withModeAsync(host, await MemberProviderTests.teammateAsync(host, "Alice", work), "ask");
+    const chat = await MemberProviderTests.chatWithAsync(host, alice);
+    await MemberProviderTests.chooseAsync(host, chat, alice, new ChatMemberSettings(null, null, null, far.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "read"));
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(far.id));
+
+    const left = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    Assert.isNull(left?.settings ?? null);
+    Assert.isNull(left?.mode ?? null);
   }
 
   @TestMethod

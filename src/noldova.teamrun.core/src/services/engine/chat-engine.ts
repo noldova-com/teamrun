@@ -824,7 +824,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       for (const member of await this.chats.listMembersOnProviderAsync(provider.id, transaction)) {
         const teammate = await this.requireTeammateAsync(member.teammateId, transaction);
         const kind = await this.stricterKindAsync(teammate, member, transaction);
-        const mode = Object.isNull(kind) ? null : await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
+        const mode = Object.isNull(kind) ? null : await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction)
+          ?? await this.strictestModeAsync(teammate, kind, member.chatId, transaction);
         await this.chats.returnMemberAsync(new ChatMemberParams(member.chatId, teammate.id), mode, transaction);
         lines.push(await this.insertSettingsLineAsync(member.chatId, new MemberSettingsLine(teammate, null, null, null, null, true), transaction));
       }
@@ -857,6 +858,13 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const adapter = Object.isNull(source) ? null : this.registry.get(source);
     const isKnown = !Object.isNull(member.mode ?? teammate.mode) || adapter?.modes.some(t => t.id === adapter.defaultMode) === true;
     return isKnown && await this.modeCeilingOfAsync(teammate, source, member.chatId, false, transaction) < Resources.handOffUnrestrictedLevel;
+  }
+
+  private async strictestModeAsync(teammate: Teammate, kind: string, chatId: string, transaction: SqlTransaction): Promise<string | null> {
+    const adapter = this.registry.get(kind);
+    const strictest = ModeLevels.strictest(adapter);
+    const followed = ModeLevels.levelOf(adapter, await this.followedModeAsync(teammate, adapter, chatId, transaction));
+    return !Object.isNull(strictest) && ModeLevels.levelOf(adapter, strictest) < followed ? strictest : null;
   }
 
   private async stricterKindAsync(teammate: Teammate, member: ChatMember, transaction: SqlTransaction): Promise<string | null> {

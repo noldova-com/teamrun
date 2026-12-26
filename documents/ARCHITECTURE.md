@@ -317,7 +317,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The note in the chat then also has the provider's name as `provider`, `null` once the teammate is back on its own.
   When the chat stays on its provider and goes back to that provider's default model, the note has that provider's name as `defaultOf` instead.
   Moving the teammate itself leaves such a chat as it is, and `ChatEngine.deleteProviderAsync` puts each chat on the deleted provider back on the teammate's own in the same transaction, with the same note.
-  A deletion isn't refused for a mode: where the teammate's own provider has none that allows as little as the chat's, the chat follows the teammate's own.
+  A deletion isn't refused for a mode: where the teammate's own provider has none that allows as little as the chat's, the chat keeps that provider's strictest one, and follows the teammate's own mode only when that is as strict already.
   In the window, `ChatStoreService.teammateIn` gives the same teammate, and `moveMember` and `chooseInChat` save one after the other for each chat and teammate, so a model picked while a move saves is kept on the new provider.
   Only the message box offers providers; an agent's `teamrun_set_chat_settings` keeps the chat's provider and can't choose one.
 - The model, effort and speed of one chat follow these rules:
@@ -646,7 +646,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The composer first loads the new provider's models, then saves the chat's choice once, whatever the person does meanwhile; until then the row and its menu show the picked provider in every composer of that chat, a newer pick replaces it, picking the provider in use again cancels it, and a pick made while a move saves waits for that save.
   A model the provider doesn't list is saved as none, and with it the effort and speed, so the teammate starts at that provider's default there, while a load that fails keeps them.
   `ChatStoreService` keeps the pending move and one save chain for each chat and teammate, so composers open side by side share them, and one more chain per teammate for its own settings: a named teammate's own model, effort, speed and provider save one change at a time, each waiting for the save before it, failed or not, and then re-reading the teammate from Core and sending only the fields its own setting changes, so no save carries another's stale values; when Core's list can't be read, the save is skipped and the teammate is named in a notice, or in the teammate dialog itself when the dialog saves.
-  The teammate dialog's save joins the same chain with only the fields the person changed from the teammate it opened with, and drops a pending move, so the dialog's provider stays.
+  The teammate dialog's save joins the same chain with only the fields the person changed from the teammate it opened with; a pending move belongs to its chat and stays.
   `TeammateUpdate` is a patch: Core changes only the fields its params name and keeps the others, reading and saving the teammate in one transaction.
   So two writers that change different fields of one teammate, such as a window and a teammate's `teamrun_update_teammate`, keep both changes, and of two that change the same field, the later save wins.
   An older window's save names every field, so it still replaces them all.

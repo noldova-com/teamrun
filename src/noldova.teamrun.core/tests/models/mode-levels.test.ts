@@ -43,6 +43,19 @@ export class ModeLevelsTests {
   }
 
   @TestMethod
+  public takesTheModeThatAllowsTheLeastTheDefaultFirstAndNeverThePlanMode(): void {
+    const adapter = ModeLevelsTests.adapter();
+    const strictest: string[] = [];
+
+    for (const listed of [["edit", "read", "ask"], ["all", "ask", "plan"], ["edit2", "edit", "all"], ["all", "plain"], ["plan"], []]) {
+      adapter.modeIds = listed;
+      strictest.push(String(ModeLevels.strictest(adapter)));
+    }
+
+    Assert.areEqual("read,ask,edit2,all,null,null", strictest.join(","));
+  }
+
+  @TestMethod
   public allowsALaunchOnlyInAListedModeOtherThanThePlanModeWithinTheCeiling(): void {
     const adapter = ModeLevelsTests.adapter();
     const empty = new FakeProviderAdapter();

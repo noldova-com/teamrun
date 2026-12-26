@@ -4025,7 +4025,8 @@ export interface IChatEngine {
 
   /**
    * Deletes a provider as `IProvidersService.deleteAsync` does, and in the same transaction puts each chat that chose it back on its teammate's own
-   * settings, with the line a move back leaves. A mode chosen there that allows less than the teammate's own stays when its own provider has one.
+   * settings, with the line a move back leaves. A mode chosen there that allows less than the teammate's own stays, as the
+   * closest mode of its own provider, or that provider's strictest one when all of them allow more.
    * @param params The provider id.
    * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist.
    */
@@ -23730,6 +23731,14 @@ export declare class ModeLevels {
    * @returns The mode's id, or `null` when none stays within the ceiling.
    */
   public static translate(adapter: IProviderAdapter, ceiling: number): string | null;
+
+  /**
+   * The adapter's mode that allows the least, its default first among equals, counting a mode with none of the marks as unrestricted.
+   * The adapter's plan mode is never chosen.
+   * @param adapter The adapter.
+   * @returns The mode's id, or `null` when the adapter lists no other mode than its plan mode.
+   */
+  public static strictest(adapter: IProviderAdapter): string | null;
 
   /**
    * Whether a mode is one the adapter lists, isn't its plan mode, and stays within a ceiling.
