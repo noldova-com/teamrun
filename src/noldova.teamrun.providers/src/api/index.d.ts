@@ -4369,6 +4369,10 @@ export declare class Resources {
    */
   public static readonly claudeSteeringVersion: string;
   /**
+   * The first Claude Code version that knows `--system-prompt-snapshot`; an older one refuses to start with it.
+   */
+  public static readonly claudePromptSnapshotVersion: string;
+  /**
    * How long a tool that reports no task runs before a message may move it, in milliseconds, so that a permission it asks for shows first.
    */
   public static readonly claudeSteerSettleTime: number;
@@ -5249,6 +5253,14 @@ export declare class Resources {
    */
   public static readonly claudeSummarizedThinkingDisplay: string;
   /**
+   * The Claude Code argument that says whether a conversation keeps its first system prompt: `system-prompt-snapshot`.
+   */
+  public static readonly claudePromptSnapshotArgument: string;
+  /**
+   * The value of that argument with which Claude Code reads the system prompt it is given anew: `off`.
+   */
+  public static readonly claudePromptSnapshotOff: string;
+  /**
    * Claude Code's instruction file, in the config folder and in each project folder.
    */
   public static readonly projectInstructionsFileName: string;
@@ -6000,6 +6012,18 @@ export declare class Resources {
   public static readonly codexPlanModeDescription: string;
   /** The `turn/start` and `thread/resume` field that holds a turn's or thread's collaboration mode: `collaborationMode`. */
   public static readonly codexCollaborationModeField: string;
+  /**
+   * The field of `turn/start` that carries texts Codex adds to the thread when they change: `additionalContext`.
+   */
+  public static readonly codexAdditionalContextField: string;
+  /**
+   * The name of the teammate's instructions among those texts: `teamrun_instructions`.
+   */
+  public static readonly codexInstructionsContextKey: string;
+  /**
+   * The kind of a text that comes from the app and not from outside, which Codex adds as a developer message: `application`.
+   */
+  public static readonly codexApplicationContextKind: string;
   /** The collaboration mode field that names the mode: `mode`. */
   public static readonly codexModeField: string;
   /** The collaboration mode a turn after a plan turn goes back to: `default`. */

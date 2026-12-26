@@ -642,6 +642,7 @@ export class Resources {
     [InstructionKey.ClaudeTaskEnded]: "A Claude background task ended",
     [InstructionKey.RolePrompt]: "Role inside the message",
     [InstructionKey.RoleNone]: "No role",
+    [InstructionKey.RoleChanged]: "Role in a Codex session that goes on",
     [InstructionKey.LocalSummary]: "Local model's summary",
     [InstructionKey.WakeChat]: "Work sent to another chat ended",
     [InstructionKey.WakeReply]: "A reply to work sent to another chat",
@@ -754,6 +755,7 @@ export class Resources {
     [InstructionKey.ClaudeTaskEnded]: "When a Claude background task ends after its turn",
     [InstructionKey.RolePrompt]: "Every turn of providers that take the role inside the message",
     [InstructionKey.RoleNone]: "Inside the message of a title or summary turn, which has no role, for a provider that takes the role there",
+    [InstructionKey.RoleChanged]: "When a Codex session goes on with a changed role, or goes on for the first time since TeamRun started",
     [InstructionKey.LocalSummary]: "After a local model's session is compacted",
     [InstructionKey.WakeChat]: "When work sent with wake_when_done ends",
     [InstructionKey.WakeReply]: "When work sent with wake_when_done ends",
@@ -5057,6 +5059,9 @@ export class Resources {
           + `Task:\n\n${token(Resources.messageVariable)}`;
       case InstructionKey.RoleNone:
         return "No additional teammate role instructions.";
+      case InstructionKey.RoleChanged:
+        return "These are TeamRun's instructions for you as they are now. "
+          + `They replace all earlier ones from TeamRun, so a role or a rule that isn't here no longer holds:\n\n${token(Resources.roleVariable)}`;
       case InstructionKey.LocalSummary:
         return Resources.localSummaryHeading;
       case InstructionKey.WakeChat:

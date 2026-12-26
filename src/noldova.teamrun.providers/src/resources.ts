@@ -1013,6 +1013,7 @@ export class Resources {
   public static readonly claudeStampingVersion: string = "2.1.246";
   public static readonly claudeMessageStatesVersion: string = "2.1.206";
   public static readonly claudeSteeringVersion: string = "2.1.286";
+  public static readonly claudePromptSnapshotVersion: string = "2.1.267";
   public static readonly claudeSteerSettleTime: number = 500;
   public static readonly claudeSteerReadLimit: number = 5_000;
   public static readonly claudeSteerUnanswered: string = "Claude Code ended before it said whether it read the message.";
@@ -1676,6 +1677,8 @@ export class Resources {
   public static readonly claudeStepLimitSubtype: string = "error_max_turns";
   public static readonly claudeThinkingDisplayArgument: string = "thinking-display";
   public static readonly claudeSummarizedThinkingDisplay: string = "summarized";
+  public static readonly claudePromptSnapshotArgument: string = "system-prompt-snapshot";
+  public static readonly claudePromptSnapshotOff: string = "off";
   public static readonly projectInstructionsFileName: string = "CLAUDE.md";
   public static readonly claudeProjectInstructionFiles: readonly string[] = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"];
   public static readonly claudeRulesFolder: string = "rules";
@@ -2269,6 +2272,9 @@ export class Resources {
   public static readonly codexPlanModeName: string = "Plan";
   public static readonly codexPlanModeDescription: string = "Reads and plans in Codex's plan mode, and changes nothing; commands and the web still ask first.";
   public static readonly codexCollaborationModeField: string = "collaborationMode";
+  public static readonly codexAdditionalContextField: string = "additionalContext";
+  public static readonly codexInstructionsContextKey: string = "teamrun_instructions";
+  public static readonly codexApplicationContextKind: string = "application";
   public static readonly codexModeField: string = "mode";
   public static readonly codexDefaultCollaboration: string = "default";
   public static readonly codexCollaborationSettingsField: string = "settings";

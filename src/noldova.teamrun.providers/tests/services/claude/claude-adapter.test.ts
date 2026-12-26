@@ -5148,6 +5148,39 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async letsASessionThatGoesOnReadTheRoleAnewFromTheFirstClaudeCodeThatCanAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const versions = new StampedVersionReader();
+    versions.versions = ["2.1.266", "2.1.267", "2.1.267", null, "2.1.300", "2.1.300"];
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, versions, host.timings);
+    const seen: string[] = [];
+    const runAsync = async (stamp: string | null, session: string | null): Promise<void> => {
+      versions.stamp = stamp;
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init(session ?? "new", "none", null, []), SdkMessages.success(session ?? "new", "done")]);
+      await adapter.runTurn(host.createRequest("Hello", null, session), new RecordingTurnListener(), new AbortController().signal);
+      seen.push(`${host.factory.lastOptions?.extraArgs?.["system-prompt-snapshot"] ?? "none"} ${versions.given}`);
+    };
+    try {
+      await runAsync("old", null);
+      await runAsync("old", "s-1");
+      await runAsync("old", "s-2");
+      await runAsync("new", "s-3");
+      await runAsync("new", "s-4");
+      versions.onRead = () => versions.stamp = "replaced";
+      await runAsync("changing", "s-5");
+      versions.onRead = null;
+      await runAsync("changing", "s-6");
+      await runAsync(null, "s-7");
+      await runAsync(null, "s-8");
+    }
+    finally {
+      await adapter.shutdown();
+    }
+
+    Assert.areEqual("none 0,none 1,none 1,off 2,off 2,off 3,none 4,off 5,off 6", seen.join());
+  }
+
+  @TestMethod
   public async runsATurnWithIsolatedOptions(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter({ ...host.environment, ANTHROPIC_API_KEY: "secret" });

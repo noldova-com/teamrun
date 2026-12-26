@@ -933,7 +933,7 @@ export class FakeCodexAppServer {
       this.respond(id, { turn: { id: turnId } });
       this.notify("item/completed", { threadId, turnId, item: { id: "input", type: "agentMessage",
         text: JSON.stringify(scenario === "attachments" ? input : { input, thread: this.lastThreadParams, archives: this.archives, names: this.names, nameTries: this.nameTries, unarchives: this.unarchives, unsubscribes: this.unsubscribes,
-          terminates: this.terminates }) } });
+          terminates: this.terminates, context: params["additionalContext"] ?? null }) } });
       this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
       return;
     }

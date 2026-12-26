@@ -422,6 +422,59 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async tellsAThreadThatGoesOnItsInstructionsOnceWhenItMayNotKnowThemAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const edits = new Map([[InstructionKey.RoleChanged, "Now: {role}"]]);
+    let session: string | null = null;
+    const runAsync = async (resume: string | null, role: string | null, prompt: string = "role-payload"): Promise<string> => {
+      const listener = new RecordingTurnListener();
+      const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("codex", null, null), resume, [], role, null, {},
+        false, null, [], null, () => false, SharedMcpValues.none, null, false, null, false, null, [], null, true, edits), listener, new AbortController().signal);
+      if (result.outcome !== TurnOutcome.Completed)
+        return result.outcome;
+      session = result.nativeSessionId;
+      return JSON.stringify(JSON.parse(String(listener.details.find(t => t.kind === DetailKind.Text)?.text)).context);
+    };
+    const told = (role: string): string => JSON.stringify({ teamrun_instructions: { kind: "application", value: `Now: ${role}` } });
+    try {
+      const seen = [await runAsync(null, "First"), await runAsync(session, "First"), await runAsync(session, "Second", "reject"), await runAsync(session, "Second"),
+        await runAsync(session, "Second"), await runAsync(session, null), await runAsync(session, "First"), await runAsync("resumable", "Old"), await runAsync("resumable", "Old")];
+
+      Assert.areEqual(["null", "null", TurnOutcome.Failed, told("Second"), "null", "null", told("First"), told("Old"), "null"].join("\n"), seen.join("\n"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async givesARealCodexSessionThatGoesOnItsChangedRoleOnceAsync(): Promise<void> {
+    await using codex = await RealCodex.start();
+    const { host } = codex;
+    await using model = await ScriptedResponsesServer.start();
+    const provider = host.createProvider().withServerAddress(model.address);
+    const adapter = codex.createAdapter();
+    const settings = new RequestedSettings("codex", "fake-model", null);
+    let session: string | null = null;
+    let hasPassed = false;
+    try {
+      for (const role of ["You test.", "You test.", "You write.", "You write."]) {
+        const result = await codex.stepAsync(`the turn with ${role}`, adapter.runTurn(new TurnRequest(provider, host.directory.path, "Hello", settings, session, [], role),
+          new RecordingTurnListener(), new AbortController().signal));
+        Assert.areEqual(TurnOutcome.Completed, result.outcome, `${String(result.error)} ${codex.seen}`);
+        session = result.nativeSessionId;
+      }
+      hasPassed = true;
+    }
+    finally {
+      await codex.closeAsync(hasPassed);
+    }
+
+    const count = (text: string, part: string): number => text.split(part).length - 1;
+    Assert.areEqual("1 0,1 0,1 1,1 1", model.conversations.map(t => `${count(t, "You test.")} ${count(t, "You write.")}`).join(), codex.seen);
+    Assert.isTrue(model.conversations[3]?.includes("so a role or a rule that isn't here no longer holds:") ?? false);
+  }
+
+  @TestMethod
   public async setsTheTeammatesChatAndTeammateInTheThreadsShellOnStartAndResume(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter();

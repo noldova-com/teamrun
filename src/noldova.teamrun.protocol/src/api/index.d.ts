@@ -8712,6 +8712,8 @@ export declare enum InstructionKey {
   RolePrompt = "RolePrompt",
   /** The role wrapper's line for a teammate with no role. */
   RoleNone = "RoleNone",
+  /** The wrapper of the instructions for a Codex session that goes on, which keeps the ones it began with. */
+  RoleChanged = "RoleChanged",
   /** The marker before a local model's summary of its session. */
   LocalSummary = "LocalSummary",
   /** The first line of a wake after work sent to another chat ended. */
