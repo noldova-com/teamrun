@@ -449,7 +449,8 @@ export class OwedComparisonsTests {
   }
 
   private static async askAsync(host: CoreHost, chat: Chat, engine: ChatEngine): Promise<string> {
-    const params = new MessageSendParams(chat.id, "Go on", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const params = await host.askAsync(new MessageSendParams(chat.id, "Go on", null, null), new RequestedSettings("fake", null, null),
+      (await host.providerOfAsync()).id);
     return Listed.at((await engine.sendAsync(params)).replies, 0).id;
   }
 
