@@ -1300,19 +1300,20 @@ export class Resources {
     + "AND json_type(stored, '$.provenance.usage.context.windowTokens') = 'integer', json_extract(stored, '$.provenance.usage.context.windowTokens'), NULL) AS windowTokens, "
     + "iif(json_type(stored, '$.endedAt') = 'text', json_extract(stored, '$.endedAt'), NULL) AS endedAt "
     + `FROM (SELECT rowid AS place, ${Resources.formatStoredJson(null)} AS stored FROM messages WHERE rowid < ? ORDER BY rowid DESC LIMIT ${Resources.windowStepMessages}) ORDER BY place DESC`;
-  public static readonly selectResumableSession: string =
-    `SELECT json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') AS nativeSessionId FROM messages WHERE chatId = ? `
-    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.kind') = ? AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.providerId') IS ? `
-    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS NULL `
-    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') IS NOT NULL `
-    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') NOT IN (SELECT value FROM json_each(COALESCE(`
+  public static readonly selectResumableSession: string = `WITH reset AS MATERIALIZED (${Resources.formatLastDefaultReset()}) `
+    + `SELECT json_extract(${Resources.formatStoredJson("m")}, '$.provenance.nativeSessionId') AS nativeSessionId `
+    + "FROM messages m CROSS JOIN messageFacts f ON f.messageId = m.id WHERE m.chatId = ? AND f.teammateId IS NULL "
+    + "AND m.sequence > COALESCE((SELECT place FROM reset), -1) "
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.requested.kind') = ? AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.providerId') IS ? `
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.teammateId') IS NULL `
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.nativeSessionId') IS NOT NULL `
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.nativeSessionId') NOT IN (SELECT value FROM json_each(COALESCE(`
     + "(SELECT forgottenSessions FROM providers WHERE id = ?), '[]'))) "
-    + `AND sequence > COALESCE(${Resources.formatLastDefaultReset()}, -1) `
-    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') NOT IN (`
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.nativeSessionId') NOT IN (`
     + `SELECT json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') FROM messages e WHERE e.chatId = ? `
     + `AND json_extract(${Resources.formatStoredJson("e")}, '$.teammateId') IS NULL `
     + `AND json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') IS NOT NULL `
-    + `AND e.sequence < ${Resources.formatLastDefaultReset()}) ORDER BY sequence DESC LIMIT 1`;
+    + "AND e.sequence < (SELECT place FROM reset)) ORDER BY m.sequence DESC LIMIT 1";
   public static readonly selectMessageDigest: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", "(SELECT json_group_array(json(d.stored)) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') IN (SELECT value FROM json_each(?)))`)} AS json FROM messages m `
@@ -4873,11 +4874,11 @@ export class Resources {
   }
 
   private static formatLastDefaultReset(): string {
-    return "(SELECT MAX(r.sequence) FROM messages r WHERE r.chatId = ? "
+    return "SELECT MAX(r.sequence) AS place FROM messages r CROSS JOIN messageFacts f ON f.messageId = r.id WHERE r.chatId = ? AND f.isFinished = 0 AND f.hasUsage = 0 "
       + `AND json_extract(${Resources.formatStoredJson("r")}, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("r")} d `
       + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
       + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
-      + `AND json_extract(d.value, '$.payload.${ProtocolResources.teammateIdField}') IS NULL))`;
+      + `AND json_extract(d.value, '$.payload.${ProtocolResources.teammateIdField}') IS NULL)`;
   }
 
   private static formatStoredSteps(row: string): string {
