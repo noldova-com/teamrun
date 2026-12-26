@@ -34,6 +34,39 @@ describe("ListPlace", () => {
 
   afterEach(() => host.remove());
 
+  const holdShortList = (): HTMLElement => {
+    host.style.height = "384px";
+    const pointed = partOf(30);
+    content.replaceChildren(...Array.from({ length: 8 }, (_, i) => i === 3 ? pointed : partOf(30)));
+    place.point(pointed);
+    content.prepend(...Array.from({ length: 6 }, () => partOf(30)));
+    place.hold();
+    expect([topOf(pointed), host.scrollTop]).toEqual([90, 180]);
+    return pointed;
+  };
+
+  it("releases only the room a small scroll no longer needs, then lets the list end at its last row", () => {
+    const pointed = holdShortList();
+    place.see();
+    expect(topOf(pointed)).toBe(90);
+    host.scrollTop -= 10;
+    place.see();
+    expect([topOf(pointed), host.scrollTop]).toEqual([100, 170]);
+    expect(host.scrollHeight).toBeLessThanOrEqual(555);
+    host.scrollTop = 36;
+    place.see();
+    expect([host.scrollHeight, host.style.getPropertyValue(room)]).toEqual([420, "0px"]);
+  });
+
+  it("keeps the first visible row on an update after the pointer moves into the space below the rows", () => {
+    const pointed = holdShortList();
+    place.point(content);
+    content.append(partOf(30));
+    place.hold();
+    expect([topOf(pointed), host.scrollTop]).toEqual([90, 180]);
+    expect(host.scrollHeight).toBeLessThanOrEqual(565);
+  });
+
   it("keeps the part under the pointer in place, with no room below a list long enough to scroll that far", () => {
     const pointed = content.children[2] as HTMLElement;
     host.scrollTop = 80;

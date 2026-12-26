@@ -1943,7 +1943,7 @@ export class Resources {
   public static readonly taskCommandLines: number = 8;
   public static readonly taskOutputLines: number = 16;
   public static readonly taskRoomProperty: string = "--nol-teamrun-tasks-room";
-  public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header, .tasks-more";
+  public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header";
   public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] :is(.nol-tool-call-quiet-toggle, .reminder-toggle), .tasks-toggle[aria-expanded=false], .tasks-empty";
   public static readonly clearFinishedPlansIcon: IconName = "clear_all";
   public static readonly clearFinishedPlansLabel: string = "Clear finished plans";
