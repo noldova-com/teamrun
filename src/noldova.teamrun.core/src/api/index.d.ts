@@ -4966,6 +4966,8 @@ export declare class Resources {
    * The name of the composer's default choice preference.
    */
   public static readonly composerDefaultPreference: string;
+  /** The name of the preference with the teammates' ids, the one the person used last first: `usedTeammates`. */
+  public static readonly usedTeammatesPreference: string;
   /**
    * The name of the first launch preference, which records when the first launch was finished or skipped.
    */
@@ -5344,6 +5346,8 @@ export declare class Resources {
   public static readonly notPutBackMigrationId: string;
   /** The id of {@link OrganizationChatRespondersMigration}. */
   public static readonly organizationChatRespondersMigrationId: string;
+  /** The id of {@link ChatInheritancesMigration}. */
+  public static readonly chatInheritancesMigrationId: string;
   /** The table of the folders with files a restore couldn't put back. */
   public static readonly notPutBackTable: string;
   /** Keeps such a folder, or what is in it now. */
@@ -5816,6 +5820,18 @@ export declare class Resources {
    * keeps one, the entity's latest state, at a sequence after every change a reader has already read.
    */
   public static readonly createChangeUpdatesCoalesce: string;
+  /** The JSON paths of what a chat kept for the default teammate, as SQL arguments. */
+  public static readonly defaultsOfChats: string;
+  /** Leaves what the default teammate had in each chat it answered as the chat's inheritance, in the chats and their change feed payloads. */
+  public static readonly leaveChatsTheirInheritance: readonly string[];
+  /** Drops what was kept for the default teammate in each chat a teammate answers, in the chats and their change feed payloads. */
+  public static readonly dropDefaultsOfTeammateChats: readonly string[];
+  /** Gives the default teammate's flags for the person to the teammate who answers in their chat. */
+  public static readonly giveDefaultsFlagsToTeammates: string;
+  /** Gives the default teammate's reminders to the teammate who answers in their chat. */
+  public static readonly giveDefaultsRemindersToTeammates: string;
+  /** Keeps the teammates in the order of their last use: by the chats they answer in, then by their last reply, then the newest first. */
+  public static readonly keepUsedTeammates: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -21605,6 +21621,22 @@ export declare class PersonFlagsMigration extends SqlMigration {
 
   /**
    * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Leaves what the default teammate had in each chat as the chat's inheritance, for the teammate who goes on there, gives its flags and reminders to
+ * the teammate who answers in their chat, and keeps the teammates in the order of their last use.
+ */
+export declare class ChatInheritancesMigration extends SqlMigration {
+  /**
+   * Uses the fixed migration id.
+   */
+  public constructor();
+
+  /**
+   * Changes the chats, their change feed payloads, the flags and the reminders, and writes the preference.
    */
   public override apply(builder: MigrationBuilder): void;
 }

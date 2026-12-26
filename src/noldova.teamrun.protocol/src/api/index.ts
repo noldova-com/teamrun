@@ -70,6 +70,7 @@ export { PlanWindow } from "../models/plan-window.js";
 export { ReplyUsage } from "../models/reply-usage.js";
 export { ChatResponder } from "../models/chat-responder.js";
 export { DefaultTeammate } from "../models/default-teammate.js";
+export { ChatInheritance } from "../models/chat-inheritance.js";
 export { ForkedSession } from "../models/forked-session.js";
 export { ChatCreateParams } from "../models/methods/chat-create-params.js";
 export { ChatDeleteParams } from "../models/methods/chat-delete-params.js";

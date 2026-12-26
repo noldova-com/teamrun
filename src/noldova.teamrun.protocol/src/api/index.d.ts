@@ -4078,6 +4078,14 @@ export declare class Resources {
    */
   public static readonly forkedSessionField: string;
   /**
+   * The field with what the default teammate left in a chat: `inheritance`.
+   */
+  public static readonly inheritanceField: string;
+  /**
+   * The field with whether the default teammate's plan was approved: `planApproved`.
+   */
+  public static readonly planApprovedField: string;
+  /**
    * Name of a rewind result's kept-session flag: `sessionKept`.
    */
   public static readonly sessionKeptField: string;
@@ -6386,6 +6394,11 @@ export declare class Chat {
    * It never holds `pageWorkspace`. Written only when there are any.
    */
   public readonly pageWorkspaces: readonly string[];
+  /**
+   * What the default teammate left in a chat from before every reply came from a teammate, for the one who goes on there; `null` in any other chat,
+   * and once a teammate went on. Written only when set.
+   */
+  public readonly inheritance: ChatInheritance | null;
 
   /**
    * Initializes the chat.
@@ -6439,7 +6452,8 @@ export declare class Chat {
     refusedGitHubAccounts?: readonly string[],
     defaultResponder?: ChatResponder | null,
     ownFolder?: string | null,
-    pageWorkspaces?: readonly string[]);
+    pageWorkspaces?: readonly string[],
+    inheritance?: ChatInheritance | null);
 
   /**
    * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
@@ -6617,6 +6631,63 @@ export declare class Chat {
    * @returns The copy.
    */
   public withForkedSession(forkedSession: ForkedSession | null, updatedAt: string): Chat;
+
+  /**
+   * Returns a copy in which a teammate goes on from what the default teammate left: it answers there, has the default's approved plan, and nothing is left to go on from.
+   * @param teammateId The teammate.
+   * @returns The copy.
+   */
+  public withHeir(teammateId: string): Chat;
+}
+
+/**
+ * What the default teammate left in a chat from before every reply came from a teammate.
+ */
+export declare class ChatInheritance {
+  /** The kind, model, effort, speed and mode the default teammate had there, or `null` when none was chosen. */
+  public readonly requested: RequestedSettings | null;
+  /** Its `Provider` id, or `null` for the provider's default profile or when none was chosen. */
+  public readonly providerId: string | null;
+  /** Whether the next reply must start a new session. */
+  public readonly sessionReset: boolean;
+  /** The session a rewind left for the next reply, or `null`. */
+  public readonly forkedSession: ForkedSession | null;
+  /** Whether the person approved its plan while the chat plans first. */
+  public readonly planApproved: boolean;
+
+  /**
+   * Initializes the inheritance.
+   * @param requested The settings, or `null`.
+   * @param providerId The provider id, or `null`; must not be blank.
+   * @param sessionReset Whether the next reply starts a new session; `false` by default.
+   * @param forkedSession The session a rewind left; `null` by default.
+   * @param planApproved Whether its plan is approved; `false` by default.
+   * @throws ArgumentException when the provider id is blank.
+   */
+  public constructor(requested: RequestedSettings | null, providerId: string | null, sessionReset?: boolean, forkedSession?: ForkedSession | null,
+    planApproved?: boolean);
+
+  /**
+   * Reads the inheritance from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The inheritance.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatInheritance;
+
+  /**
+   * Reads the inheritance from a reader positioned on its object.
+   * @param reader The reader.
+   * @returns The inheritance.
+   */
+  public static fromReader(reader: JsonReader): ChatInheritance;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
 }
 
 /**

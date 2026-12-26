@@ -273,6 +273,7 @@ export class Resources {
   public static readonly defaultTeammatePreference: string = "defaultTeammate";
   public static readonly projectsLayoutPreference: string = "projectsLayout";
   public static readonly composerDefaultPreference: string = "composerDefault";
+  public static readonly usedTeammatesPreference: string = "usedTeammates";
   public static readonly firstLaunchPreference: string = "firstLaunch";
   public static readonly stoppedBackupPreference: string = "stoppedBackup";
   public static readonly outsideChatsPreference: string = "outsideChats";
@@ -509,6 +510,7 @@ export class Resources {
   public static readonly deleteChatPersonFlags: string = "DELETE FROM personFlags WHERE chatId = ?";
   public static readonly notPutBackMigrationId: string = "20261225040000_NotPutBack";
   public static readonly organizationChatRespondersMigrationId: string = "20261225190000_OrganizationChatResponders";
+  public static readonly chatInheritancesMigrationId: string = "20261226090000_ChatInheritances";
   public static readonly notPutBackTable: string = "notPutBack";
   public static readonly saveNotPutBack: string =
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
@@ -1070,6 +1072,7 @@ export class Resources {
     + "WHERE teammates.id = json_extract(__changes.payload, '$.organizationChat.teammateId'))) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IN (SELECT id FROM teammates) "
     + "AND json_extract(payload, '$.titleChosen') IS NOT 1";
+  public static readonly defaultsOfChats: string = "'$.defaultResponder', '$.sessionReset', '$.forkedSession', '$.approvedResponderPlan'";
   public static readonly giveOrganizationChatsTheirTeammate: string = "UPDATE chats SET json = json_set("
     + "CASE WHEN json_type(json, '$.responder') = 'object' "
     + "AND json_extract(json, '$.responder.teammateId') IS NULL "
@@ -1084,6 +1087,24 @@ export class Resources {
     + "json_object('teammateId', json_extract(payload, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IS NOT NULL "
     + "AND json_extract(payload, '$.responder.teammateId') IS NOT json_extract(payload, '$.organizationChat.teammateId')";
+  public static readonly leaveChatsTheirInheritance: readonly string[] = [Resources.formatInheritance("chats", "json", String.empty),
+    Resources.formatInheritance("__changes", "payload", "entity = 'Chat' AND json_valid(payload) AND ")];
+  public static readonly dropDefaultsOfTeammateChats: readonly string[] = [Resources.formatDefaultsDrop("chats", "json", String.empty),
+    Resources.formatDefaultsDrop("__changes", "payload", "entity = 'Chat' AND json_valid(payload) AND ")];
+  public static readonly giveDefaultsFlagsToTeammates: string = "UPDATE personFlags SET json = json_set(json, '$.teammateId', "
+    + "(SELECT json_extract(c.json, '$.responder.teammateId') FROM chats c WHERE c.id = personFlags.chatId)) "
+    + "WHERE json_extract(json, '$.teammateId') IS NULL "
+    + "AND (SELECT json_extract(c.json, '$.responder.teammateId') FROM chats c WHERE c.id = personFlags.chatId) IS NOT NULL";
+  public static readonly giveDefaultsRemindersToTeammates: string = "UPDATE sessionReminders SET "
+    + "json = json_set(json, '$.teammateId', (SELECT json_extract(c.json, '$.responder.teammateId') FROM chats c WHERE c.id = sessionReminders.chatId)), "
+    + "teammateId = (SELECT json_extract(c.json, '$.responder.teammateId') FROM chats c WHERE c.id = sessionReminders.chatId) "
+    + "WHERE teammateId IS NULL "
+    + "AND (SELECT json_extract(c.json, '$.responder.teammateId') FROM chats c WHERE c.id = sessionReminders.chatId) IS NOT NULL";
+  public static readonly keepUsedTeammates: string = "INSERT INTO preferences (name, json, updatedAt) "
+    + "SELECT 'usedTeammates', json_group_array(id), strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM (SELECT t.id AS id FROM teammates t "
+    + "LEFT JOIN (SELECT json_extract(json, '$.responder.teammateId') AS teammateId, max(updatedAt) AS usedAt FROM chats GROUP BY 1) c ON c.teammateId = t.id "
+    + "ORDER BY c.usedAt DESC NULLS LAST, (SELECT max(f.endedAt) FROM messageFacts f WHERE f.isFinished = 1 AND f.teammateId = t.id) DESC NULLS LAST, "
+    + "t.createdAt DESC, t.id)";
   public static readonly selectTeammateOrganizationChatIds: string = "SELECT id FROM chats WHERE json_extract(json, '$.organizationChat.teammateId') = ? "
     + "ORDER BY createdAt, rowid";
   public static readonly apiKeysTable: string = "apiKeys";
@@ -3616,6 +3637,21 @@ export class Resources {
 
   public static formatOrganizationUnledReport(department: string, members: readonly string[]): string {
     return `the ${department} department, which has no leader, with ${members.join(", ")}`;
+  }
+
+  private static formatInheritance(table: string, column: string, condition: string): string {
+    const kept = `CASE WHEN json_type(${column}, '$.responder') = 'object' THEN '$.responder' ELSE '$.defaultResponder' END`;
+    const flag = (path: string): string => `json(CASE WHEN json_extract(${column}, '${path}') = 1 THEN 'true' ELSE 'false' END)`;
+    return `UPDATE ${table} SET ${column} = json_remove(json_set(${column}, '$.inheritance', json_object(`
+      + `'requested', json(coalesce(json_extract(${column}, ${kept} || '.requested'), 'null')), 'providerId', json_extract(${column}, ${kept} || '.providerId'), `
+      + `'sessionReset', ${flag("$.sessionReset")}, 'forkedSession', json(coalesce(json_extract(${column}, '$.forkedSession'), 'null')), `
+      + `'planApproved', ${flag("$.approvedResponderPlan")}), '$.responder', json('null')), ${Resources.defaultsOfChats}) `
+      + `WHERE ${condition}json_extract(${column}, '$.responder.teammateId') IS NULL AND json_extract(${column}, '$.organizationChat.teammateId') IS NULL`;
+  }
+
+  private static formatDefaultsDrop(table: string, column: string, condition: string): string {
+    return `UPDATE ${table} SET ${column} = json_remove(${column}, ${Resources.defaultsOfChats}) `
+      + `WHERE ${condition}json_extract(${column}, '$.responder.teammateId') IS NOT NULL`;
   }
 
   public static formatOrganizationRolePrompt(role: string, text: string): string {
