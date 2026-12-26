@@ -2532,8 +2532,10 @@ describe("HistoryComponent", () => {
     const trace = feed.trace();
     const found = clock.now();
     await feed.store().showMessage(new ChatSearchHit("c1", "p1", "First", "m4000", "Message 4000", SampleData.timestamp, 4_000));
-    await Wait.until(() => expect(Math.abs((feed.offsetOf(4_000) ?? Number.NaN) - Resources.jumpMarkRoom)).toBeLessThan(1),
-      { timeout: HistoryView.revealLimit }).catch((error: unknown) => {
+    await Wait.until(() => {
+      expect(Math.abs((feed.offsetOf(4_000) ?? Number.NaN) - Resources.jumpMarkRoom)).toBeLessThan(1);
+      expect(feed.flashing()).toHaveLength(1);
+    }, { timeout: HistoryView.revealLimit }).catch((error: unknown) => {
       throw new Error(`${String(error)}\n${trace.text()}\nEnded with the hit at ${feed.offsetOf(4_000)} px, the viewport at ${feed.viewport()?.scrollTop} of ${feed.viewport()?.scrollHeight} px.`);
     });
     expect(feed.store().focus()).toBeNull();
