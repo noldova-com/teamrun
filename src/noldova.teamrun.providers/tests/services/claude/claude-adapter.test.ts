@@ -3878,6 +3878,17 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async knowsWhetherASessionsFileIsStillInTheAccountsFolder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const provider = host.createProvider("acc-1", "work");
+    mkdirSync(join(provider.profileDir, "projects", "D--work"), { recursive: true });
+    writeFileSync(join(provider.profileDir, "projects", "D--work", "s-1.jsonl"), "{}\n");
+    const adapter = host.createAdapter();
+
+    Assert.areEqual("true,false", [await adapter.hasSessionAsync(provider, "s-1"), await adapter.hasSessionAsync(provider, "s-2")].join(","));
+  }
+
+  @TestMethod
   public async carriesNoCompactedSessionUntilClaudesCheckOfOnePasses(): Promise<void> {
     using host = new ClaudeTestHost();
     const from = host.createProvider("acc-1", "work");
@@ -5149,6 +5160,81 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async letsASessionThatGoesOnReadTheRoleAnewFromTheFirstClaudeCodeThatCanAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const versions = new StampedVersionReader();
+    versions.versions = ["2.1.266", "2.1.267", null, null, "2.1.300", "2.1.300"];
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, versions, host.timings);
+    const seen: string[] = [];
+    const runAsync = async (stamp: string | null, session: string | null): Promise<void> => {
+      versions.stamp = stamp;
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init(session ?? "new", "none", null, []), SdkMessages.success(session ?? "new", "done")]);
+      await adapter.runTurn(host.createRequest("Hello", null, session), new RecordingTurnListener(), new AbortController().signal);
+      seen.push(`${host.factory.lastOptions?.extraArgs?.["system-prompt-snapshot"] ?? "none"} ${versions.given}`);
+    };
+    try {
+      await runAsync("old", null);
+      await runAsync("old", "s-1");
+      await runAsync("old", "s-2");
+      await runAsync("new", "s-3");
+      await runAsync("new", "s-4");
+      await runAsync("unread", "s-5");
+      await runAsync(null, "s-6");
+    }
+    finally {
+      await adapter.shutdown();
+    }
+
+    Assert.areEqual("none 0,none 1,none 1,off 2,off 2,none 4,off 6", seen.join());
+  }
+
+  @TestMethod
+  @TestData("2.1.266", "2.1.267", 1, "off 2")
+  @TestData("2.1.267", "2.1.266", 1, "none 2")
+  @TestData("2.1.267", "2.1.267", 2, "none 2")
+  public async goesByTheVersionOfTheClaudeCodeThatStartsWhenItIsReplacedWhileItsVersionIsReadAsync(before: string, after: string, replacements: number,
+    expected: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const versions = new StampedVersionReader();
+    versions.versions = [before, after];
+    versions.onRead = () => versions.stamp = versions.given <= replacements ? `program ${String(versions.given)}` : versions.stamp;
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, versions, host.timings);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    try {
+      await adapter.runTurn(host.createRequest("Hello", null, "s-1"), new RecordingTurnListener(), new AbortController().signal);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+
+    Assert.areEqual(expected, `${host.factory.lastOptions?.extraArgs?.["system-prompt-snapshot"] ?? "none"} ${versions.given}`);
+  }
+
+  @TestMethod
+  public async givesASessionWhoseTeammateLostItsRoleTheOtherInstructionsAloneAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const versions = new StampedVersionReader();
+    versions.versions = ["2.1.267"];
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, versions, host.timings);
+    const seen: string[] = [];
+    try {
+      for (const role of ["You test.", null]) {
+        host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+        await adapter.runTurn(new TurnRequest(null, host.directory.path, "Hello", new RequestedSettings("claude", null, null), "s-1", [],
+          CoreResources.formatTeammateInstructions(role, null)), new RecordingTurnListener(), new AbortController().signal);
+        const options = host.factory.lastOptions;
+        seen.push(JSON.stringify([options?.resume, options?.systemPrompt, options?.extraArgs?.["system-prompt-snapshot"]]));
+      }
+    }
+    finally {
+      await adapter.shutdown();
+    }
+
+    const prompt = (append: string): string => JSON.stringify(["s-1", { type: "preset", preset: "claude_code", append }, "off"]);
+    Assert.areEqual([prompt(`You test.\n\n${CoreResources.planToolInstructions}`), prompt(CoreResources.planToolInstructions)].join("\n"), seen.join("\n"));
+  }
+
+  @TestMethod
   public async runsATurnWithIsolatedOptions(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter({ ...host.environment, ANTHROPIC_API_KEY: "secret" });
@@ -5186,7 +5272,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual("s-1", options?.resume);
     Assert.areEqual(JSON.stringify({ type: "preset", preset: "claude_code" }), JSON.stringify(options?.systemPrompt));
     Assert.areEqual(400, options?.maxTurns);
-    Assert.areEqual(JSON.stringify({ "thinking-display": "summarized" }), JSON.stringify(options?.extraArgs));
+    Assert.areEqual(JSON.stringify({ "thinking-display": "summarized", "system-prompt-snapshot": "off" }), JSON.stringify(options?.extraArgs));
     Assert.isTrue(existsSync(host.directory.resolve("turn-profile")));
     Assert.areEqual("allow", (query.steps[1] as ToolAskStep).result?.behavior);
     Assert.areEqual("deny", (query.steps[2] as ToolAskStep).result?.behavior);

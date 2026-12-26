@@ -11,7 +11,7 @@ import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, output, type OutputEmitterRef, type Signal, signal, untracked, viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
-import { AbilityAnswer, DetailKind, type Message, MessageDelivery, type MessageDetail, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AbilityAnswer, DetailKind, type Message, MessageDelivery, type MessageDetail, MessageStatus, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallOutputState, ToolCallStatus,
   ToolCallViews, TooltipDirective
@@ -229,9 +229,10 @@ export class WorkLineComponent implements ICopiedLine {
   private readonly ended: Signal<readonly string[]> = computed(() => this.lines().endedIn(this.run(), this.workers()));
   protected readonly time: Signal<string> = computed(() => {
     const entries = this.run().entries.filter(t => t.kind !== WorkEntryKind.Empty);
-    const start = entries.reduce(earliest => earliest).time;
-    const reply = this.part()?.last.createdAt;
-    const said = [start, ...entries.filter(t => !t.isRunningTask).map(t => t.time), ...Object.isUndefined(reply) ? [] : [reply]].map(t => Date.parse(t));
+    const replies = [...this.run().replies, ...this.workers()].filter(t => t.status !== MessageStatus.Pending)
+      .map(t => Date.parse(TimeFormatService.messageTime(t)));
+    const start = Math.min(Date.parse(entries.reduce(earliest => earliest).time), ...replies);
+    const said = [start, ...entries.filter(t => !t.isRunningTask).map(t => Date.parse(t.time)), ...replies];
     const end = Math.max(...said, ...Object.isNull(this.started()) ? this.ended().map(t => Date.parse(t)) : [this.minute()]);
     return Resources.formatGroupedTimes(this.times.timeRange(start, end));
   });
@@ -255,7 +256,7 @@ export class WorkLineComponent implements ICopiedLine {
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() =>
-    [...this.run().entries.length > 0 ? this.copiedHead() : [], ...this.showsWork() ? this.copiedWork() : [], ...this.shown().flatMap(t => this.copiedEntry(t))]);
+    [...this.run().entries.length > 0 ? this.copiedHead() : [], ...this.showsWork() ? this.copiedWork() : [], ...this.shown().flatMap((t, index) => this.copiedEntry(t, index))]);
 
   public constructor() {
     effect(onCleanup => {
@@ -350,7 +351,7 @@ export class WorkLineComponent implements ICopiedLine {
     return this.copiedLines.of(LineWorkComponent, new Map<string, unknown>([["replies", this.working()], ["counted", this.counted()], ["isListed", this.isListed()]]));
   }
 
-  private copiedEntry(entry: WorkEntry): readonly CopiedPart[] {
+  private copiedEntry(entry: WorkEntry, index: number): readonly CopiedPart[] {
     const request = this.requestOf(entry);
     const loaded = Object.isNull(request) ? this.loadedOf(entry) : null;
     const isOpened = !Object.isNull(loaded);
@@ -359,7 +360,7 @@ export class WorkLineComponent implements ICopiedLine {
     const words = Object.isNull(request) ? [lead, ...isReplaced ? [] : [entry.rest]].filter(t => t.length > 0).join(Resources.workSeparator) : request.said;
     const said = isOpened && this.isNote(entry) ? []
       : [CopiedPart.words(words), ...Object.isNull(request) && entry.isRunning ? [CopiedPart.words(Resources.workRunning)] : []];
-    return [...this.saysTime(entry) ? [CopiedPart.words(this.timeOf(entry))] : [], ...said, ...!Object.isNull(loaded) ? this.copiedBody(entry, loaded) : []];
+    return [...this.saysTime(entry, index) ? [CopiedPart.words(this.timeOf(entry))] : [], ...said, ...!Object.isNull(loaded) ? this.copiedBody(entry, loaded) : []];
   }
 
   private copiedBody(entry: WorkEntry, loaded: WorkEntry): readonly CopiedPart[] {
@@ -610,8 +611,9 @@ export class WorkLineComponent implements ICopiedLine {
     return this.times.time(entry.time);
   }
 
-  protected saysTime(entry: WorkEntry): boolean {
-    return this.waits(entry) || !Object.isNull(this.queuedOf(entry)) || Resources.formatGroupedTimes(this.timeOf(entry)) !== this.time();
+  protected saysTime(entry: WorkEntry, index: number): boolean {
+    const previous = this.shown()[index - 1];
+    return Object.isUndefined(previous) || Math.floor(Date.parse(previous.time) / Resources.minuteMilliseconds) !== Math.floor(Date.parse(entry.time) / Resources.minuteMilliseconds);
   }
 
   protected fullTimeOf(entry: WorkEntry): string {

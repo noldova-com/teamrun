@@ -59,6 +59,10 @@ export class FakeChatsService implements IChatsService {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 
+  public setMemberForkAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
   public restoreMemberSessionAsync(): Promise<never> {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }

@@ -1027,7 +1027,7 @@ export class TeamRunApp {
     { pattern: TeamRunApp.PAGE_ADDRESS, script });
   }
 
-  private static async withinAsync<T>(promise: Promise<T>, limit: number, fallback: T): Promise<T> {
+  public static async withinAsync<T>(promise: Promise<T>, limit: number, fallback: T): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
     try {
       return await Promise.race([promise, new Promise<T>(resolve => {

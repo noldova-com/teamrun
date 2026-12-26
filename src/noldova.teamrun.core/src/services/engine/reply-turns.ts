@@ -9,7 +9,7 @@
 import { randomBytes } from "node:crypto";
 
 import type { JsonValue } from "@noldova/context.json";
-import { ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
+import { type ChatMember, ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, ProviderIdParams, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
@@ -52,6 +52,7 @@ import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { ReplySustain } from "./reply-sustain.js";
+import type { SessionReminders } from "./session-reminders.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import type { TeammateHandOffs } from "./teammate-hand-offs.js";
 import type { TurnMemories } from "./turn-memories.js";
@@ -78,6 +79,7 @@ export class ReplyTurns {
   private readonly readCommand: () => Promise<TeammateCommand | null>;
   private readonly readIdleCompaction: () => boolean;
   private readonly ownCompactions: OwnCompactions;
+  private readonly reminders: SessionReminders;
   private readonly adoptSender: IEngineCallbacks["adoptSender"];
   private readonly createRun: IEngineCallbacks["createRun"];
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
@@ -93,7 +95,8 @@ export class ReplyTurns {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
     keptSessions: KeptSessions, childRuns: ChildRuns, toolCalls: McpToolCalls, stoppedCommands: StoppedCommands, teammateHandOffs: TeammateHandOffs,
-    wakes: ChatWakes, readCommand: () => Promise<TeammateCommand | null>, readIdleCompaction: () => boolean, ownCompactions: OwnCompactions) {
+    wakes: ChatWakes, readCommand: () => Promise<TeammateCommand | null>, readIdleCompaction: () => boolean, ownCompactions: OwnCompactions,
+    reminders: SessionReminders) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -114,6 +117,7 @@ export class ReplyTurns {
     this.readCommand = readCommand;
     this.readIdleCompaction = readIdleCompaction;
     this.ownCompactions = ownCompactions;
+    this.reminders = reminders;
     this.adoptSender = callbacks.adoptSender;
     this.createRun = callbacks.createRun;
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
@@ -142,18 +146,19 @@ export class ReplyTurns {
       return Object.isNull(refusal);
     });
     let requested = settled;
-    const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : null;
-    const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
+    const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : member?.forkedSession ?? null;
+    const matches = !Object.isNull(fork) && (fork.nativeSessionId === kept || fork.matches(requested.kind, item.provider?.id ?? null));
     const resume = Object.isNull(reply.teammateId)
-      ? (chat.sessionReset ? null : useFork ? fork.nativeSessionId
+      ? (chat.sessionReset ? null : matches ? fork.nativeSessionId
         : await this.messages.findResumableSessionAsync(reply.chatId, requested.kind, item.provider?.id ?? null))
       : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
+    const useFork = matches && resume === fork.nativeSessionId;
     const edits = await this.context.instructionEdits.readTextsAsync();
     const continued = Object.isNull(item.continued) ? null : await context.createContinuedAsync(item.continued);
-    const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, false, item.handOffs);
+    const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, null, item.handOffs);
     const freshPrompt = Object.isNull(continued) ? fresh : fresh + Resources.transcriptSeparator + continued;
     const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
-      : continued ?? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs);
+      : continued ?? await context.createAsync(reply, item.trigger, resume, useFork ? fork : null, item.handOffs);
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
@@ -216,8 +221,10 @@ export class ReplyTurns {
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, memories, true, edits, signal => this.plannedServersAsync(item, folder, run, signal)), shared.notes, moved,
           Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, noted);
-        if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
+        if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed) {
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
+          await this.reminders.releaseAsync(reply.chatId, reply.teammateId);
+        }
       }
     }
     finally {
@@ -231,7 +238,10 @@ export class ReplyTurns {
           await this.replySustain.noteLimitAsync(item.provider, run);
           if (run.isSignInRefused && !Object.isNull(item.provider))
             this.track(reply.chatId, this.noteSignInRefusedAsync(item.provider.id));
-          this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
+          const session = (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId;
+          this.keptSessions.noteSession(reply.chatId, requested.kind, session);
+          if (!Object.isNullOrUndefined(session) && session !== resume)
+            this.log?.write(Resources.formatSessionBegan(reply.chatId, reply.teammateId, session, ReplyTurns.beganBecause(item, member, resume, useFork)));
           if (!compacts && !run.hasYielded)
             this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
         }
@@ -262,6 +272,14 @@ export class ReplyTurns {
       await this.republishFailedAsync(reply.id);
     await this.teammateHandOffs.handOffAsync(item, work);
     item.end();
+  }
+
+  private static beganBecause(item: ReplyWork, member: ChatMember | null, resume: string | null, isFork: boolean): string {
+    if (!Object.isNull(resume))
+      return isFork ? Resources.formatSessionForkBegan(resume) : Resources.formatSessionNotFound(resume);
+    if (!Object.isNull(item.continued))
+      return Resources.sessionUsageLimitReason;
+    return Object.isNullOrUndefined(member?.nativeSessionId) ? Resources.sessionFirstReason : Resources.sessionProviderChangedReason;
   }
 
   private async noteSignInRefusedAsync(providerId: string): Promise<void> {

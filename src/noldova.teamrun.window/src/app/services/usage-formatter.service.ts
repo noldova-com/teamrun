@@ -79,8 +79,8 @@ export class UsageFormatterService {
     const isInputTotal = messages.every(t => Object.isNull(t.provenance?.usage?.inputTokens ?? null) || UsageFormatterService.isInputTotalOf(t.provenance));
     const isOneModel = new Set(models).size === 1;
     const rows = this.rowsOf(usage, isInputTotal, messages.map(t => UsageFormatterService.workedOf(t)), backgroundWork, isOneModel ? models.at(0) ?? null : null, usages);
-    const isOneDay = new Set(messages.map(t => new Date(t.createdAt).toDateString())).size === 1;
-    const replies = messages.map((t, index) => new ReplyStatRow(isOneDay ? this.times.time(t.createdAt) : this.times.shortDateTime(t.createdAt),
+    const isOneDay = new Set(messages.map(t => new Date(TimeFormatService.messageTime(t)).toDateString())).size === 1;
+    const replies = messages.map((t, index) => new ReplyStatRow(isOneDay ? this.times.time(TimeFormatService.messageTime(t)) : this.times.shortDateTime(TimeFormatService.messageTime(t)),
       [quietIds.has(t.id) ? Resources.quietReplyLabel : null, isOneModel ? null : models.at(index) ?? null, this.replyStats(t) ?? Resources.noTokensReportedLabel].filter(u => !Object.isNull(u)).join(Resources.titleSeparator)));
     return new ReplyStats(this.statsLabel(usage), UsageFormatterService.hasTokens(usage) ? null : Resources.noTokensReportedByAnyText, rows, replies, unreadNote);
   }

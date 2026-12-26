@@ -21,7 +21,7 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with a reply's rows in the order they happened", () => {
   const { worked } = OrderedSteps;
-  const before = ["12:03 PM | From Bob · Are the links right?", "12:03 PM | Check the list", "12:03 PM | The list is right.", "12:04 PM | Ran 2 commands",
+  const before = ["12:03 PM | From Bob · Are the links right?", "no time | Check the list", "no time | The list is right.", "12:04 PM | Ran 2 commands",
     "12:10 PM | One link is old."];
   let feed: OtherChatsFeed;
   const entries = (): readonly string[] => feed.lines().slice(1);
@@ -49,7 +49,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
     await openAsync();
 
     expect(entries().slice(0, -1)).toEqual(before);
-    expect([entries().at(-1)?.startsWith("12:10 PM | Mend the link"), marked()]).toEqual([true, ["Mend the link"]]);
+    expect([entries().at(-1)?.startsWith("no time | Mend the link"), marked()]).toEqual([true, ["Mend the link"]]);
   });
 
   it("puts a step that starts right after a text in the last row, and keeps it there as the next steps join it", async () => {
@@ -72,7 +72,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       OrderedSteps.said(9, ".", 8)], MessageStatus.Completed, 3, "Lead", 8);
     await openAsync();
 
-    expect(entries().map(t => t.split(" | ")[0])).toEqual(["12:03 PM", "12:03 PM", "12:04 PM", "12:05 PM", "12:06 PM", "12:07 PM"]);
+    expect(entries().map(t => t.split(" | ")[0])).toEqual(["12:03 PM", "no time", "12:04 PM", "12:05 PM", "12:06 PM", "12:07 PM"]);
     expect([1, 3, 5].map(t => entries()[t]?.split(" | ")[1])).toEqual(["Check the list", "Open the page", "Try the links"]);
   });
 
@@ -81,7 +81,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       OrderedSteps.said(6, ".", 10)], MessageStatus.Completed, 3, "Lead", 10);
     await openAsync();
 
-    expect(entries()).toEqual(["12:03 PM | From Bob · Are the links right?", "12:03 PM | Ran 3 commands"]);
+    expect(entries()).toEqual(["12:03 PM | From Bob · Are the links right?", "no time | Ran 3 commands"]);
   });
 
   it("puts what runs now last among each reply's rows, for two replies that work in one line", async () => {
@@ -101,7 +101,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
     await openAsync();
     await Wait.until(() => expect(marked()).toEqual(["npm run build", "Mend the link"]));
 
-    expect(entries().map(t => t.split(" | ")[0])).toEqual(["12:03 PM", "12:03 PM", "12:03 PM", "12:04 PM", "12:04 PM", "12:10 PM", "12:10 PM"]);
+    expect(entries().map(t => t.split(" | ")[0])).toEqual(["12:03 PM", "no time", "no time", "12:04 PM", "no time", "12:10 PM", "no time"]);
   });
 
   it("keeps an opened row open, and its words in place, as a step joins it and as a text closes it", async () => {
@@ -147,13 +147,13 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       const rows = (): readonly string[] => feed.all("[data-message-id=m3] :is(.run-text, .nol-markdown-paragraph)").map(t => t.textContent.trim());
 
       await Wait.until(() => expect(rows()).toEqual(["Check the list", "The list is right.", "Ran 2 commands", "One link is old."]), MarkdownWait.coldImport);
-      expect(entries().at(-1)).toBe("no time | From Alice · Are the links right?");
+      expect(entries().at(-1)).toBe("12:03 PM | From Alice · Are the links right?");
     });
 
   describe.each([true, false])("with a listed empty text in the middle of a reply and only the last text shown %s", isLastTextOnly => {
     const asked = "12:03 PM | From Bob · Are the links right?";
     const stepped = [...OrderedSteps.ran(0, "Check the list", 3), OrderedSteps.said(2, "Done.", 3), ...OrderedSteps.ran(3, "Open the page", 4)];
-    const rows = ["12:03 PM | Check the list", "12:03 PM | Done.", "12:04 PM | Open the page"];
+    const rows = ["no time | Check the list", "no time | Done.", "12:04 PM | Open the page"];
 
     beforeEach(() => void feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).set(Resources.emptyRepliesSetting, ["Done.", "."]));
 
@@ -173,8 +173,8 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       const before = entries();
       await feed.putAsync(1, "m0", [...written, ...OrderedSteps.ran(3, "Open the page", 4)], MessageStatus.Running, 3);
 
-      expect([before, entries()]).toEqual([["no time | From Bob · Are the links right?", "no time | Check the list"],
-        [asked, "12:03 PM | Check the list", "12:03 PM | Do", "12:04 PM | Open the page"]]);
+      expect([before, entries()]).toEqual([[asked, "no time | Check the list"],
+        [asked, "no time | Check the list", "no time | Do", "12:04 PM | Open the page"]]);
     });
 
     it.each([[MessageStatus.Running], [MessageStatus.Completed]])("keeps it in a reply that stands under the line, with the reply %s", async status => {
@@ -202,7 +202,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
         shown.push(entries().filter(t => t.endsWith("| Done.")));
       }
 
-      expect(shown).toEqual([["12:03 PM | Done.", "12:05 PM | Done."], ["12:03 PM | Done."], ["12:03 PM | Done.", "12:05 PM | Done."]]);
+      expect(shown).toEqual([["no time | Done.", "12:05 PM | Done."], ["no time | Done."], ["no time | Done.", "12:05 PM | Done."]]);
     });
   });
 

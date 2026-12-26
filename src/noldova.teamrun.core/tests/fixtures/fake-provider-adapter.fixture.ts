@@ -156,6 +156,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public openSessionAsync?: (request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal) => Promise<void>;
   public sessionOpenedAt?: (nativeSessionId: string) => number | null;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;
+  public leaveSessionsAsync?: (nativeSessionIds: readonly string[]) => Promise<void>;
+  public hasSessionAsync?: (provider: Provider | null, nativeSessionId: string) => Promise<boolean>;
   public refusedPlans: readonly string[] = [];
   public planFailure: Error | null = null;
   public plansFirst?: (nativeSessionIds: readonly string[]) => Promise<readonly string[]> = nativeSessionIds => {

@@ -102,7 +102,7 @@ export class ChatsServiceTests {
     Assert.areEqual(0, await ChatsServiceTests.countIndexRowsAsync(host));
     Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
     Assert.isTrue(statSync(file).size + ChatsServiceTests.LARGE_TEXT.length < before, `${statSync(file).size} of ${before} bytes`);
-    Assert.areEqual(0, host.log.lines.length, host.log.lines.join("\n"));
+    Assert.areEqual("", host.log.besidesSessions.join("\n"));
   }
 
   @TestMethod
@@ -187,7 +187,7 @@ export class ChatsServiceTests {
 
     Assert.isNull(await host.chats.findAsync(chat.id));
     Assert.isFalse(existsSync(attachment.path));
-    Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), host.log.lines.join("|"));
+    Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), host.log.besidesSessions.join("|"));
     Assert.isTrue(statSync(`${file}-wal`).size > 0);
     reclaim.mock.restore();
 
@@ -195,7 +195,7 @@ export class ChatsServiceTests {
     await host.context.whenReclaimedAsync();
 
     Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
-    Assert.areEqual(1, host.log.lines.length);
+    Assert.areEqual(1, host.log.besidesSessions.length);
   }
 
   @TestMethod

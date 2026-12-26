@@ -39,7 +39,10 @@ export class CodexCommand {
     return this.name === Resources.codexReviewCommand;
   }
 
-  public get reviewTarget(): JsonObject {
+  public reviewTargetWith(context: string | null): JsonObject {
+    if (!Object.isNull(context))
+      return { [Resources.typeField]: Resources.reviewCustomTarget, [Resources.reviewInstructionsField]:
+        Resources.formatCodexReviewContext(this.argument.length === 0 ? Resources.reviewUncommittedPrompt : this.argument, context) };
     return this.argument.length === 0 ? { [Resources.typeField]: Resources.reviewUncommittedTarget }
       : { [Resources.typeField]: Resources.reviewCustomTarget, [Resources.reviewInstructionsField]: this.argument };
   }

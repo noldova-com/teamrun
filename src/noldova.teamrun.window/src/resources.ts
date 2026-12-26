@@ -1137,6 +1137,7 @@ export class Resources {
     ["teamrun_check_provider", new ToolStepWords("Checking a provider's sign-in", "Checked a provider's sign-in", "check a provider's sign-in")],
     ["teamrun_list_teammates", new ToolStepWords("Listing the teammates", "Listed the teammates", "list the teammates")],
     ["teamrun_own_settings", new ToolStepWords("Reading its own settings", "Read its own settings", "read its own settings")],
+    ["teamrun_list_reminders", new ToolStepWords("Listing its reminders", "Listed its reminders", "list its reminders")],
     ["teamrun_open_panel", new ToolStepWords("Opening a panel", "Opened a panel", "open a panel")],
     ["teamrun_close_panel", new ToolStepWords("Closing a panel", "Closed a panel", "close a panel")],
     ["teamrun_open_project", new ToolStepWords("Opening a project", "Opened a project", "open a project")],
@@ -1160,6 +1161,7 @@ export class Resources {
     ["teamrun_take_waiting_messages", new ToolStepWords("Taking in waiting messages", "Took in waiting messages", "take in waiting messages")],
     ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
     ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
+    ["teamrun_cancel_reminder", new ToolStepWords("Cancelling a reminder", "Cancelled a reminder", "cancel a reminder")],
     ["teamrun_set_chat_settings", new ToolStepWords("Changing a teammate's settings in a chat", "Changed a teammate's settings in a chat",
       "change a teammate's settings in a chat")],
     ["teamrun_organization_place", new ToolStepWords("Reading its place in the organization", "Read its place in the organization",
@@ -1944,7 +1946,7 @@ export class Resources {
   public static readonly taskCommandLines: number = 8;
   public static readonly taskOutputLines: number = 16;
   public static readonly taskRoomProperty: string = "--nol-teamrun-tasks-room";
-  public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header, .tasks-more";
+  public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header";
   public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] :is(.nol-tool-call-quiet-toggle, .reminder-toggle), .tasks-toggle[aria-expanded=false], .tasks-empty";
   public static readonly clearFinishedPlansIcon: IconName = "clear_all";
   public static readonly clearFinishedPlansLabel: string = "Clear finished plans";

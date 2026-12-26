@@ -11,9 +11,11 @@ import type { RequestedSettings } from "@noldova/teamrun.protocol";
 export class NextSettings {
   public readonly providerId: string | null;
   public readonly requested: RequestedSettings;
+  public readonly carriesSession: boolean;
 
-  public constructor(providerId: string | null, requested: RequestedSettings) {
+  public constructor(providerId: string | null, requested: RequestedSettings, carriesSession: boolean = false) {
     this.providerId = providerId;
     this.requested = requested;
+    this.carriesSession = carriesSession;
   }
 }

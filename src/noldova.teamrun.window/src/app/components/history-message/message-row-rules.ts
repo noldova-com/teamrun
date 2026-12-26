@@ -453,7 +453,8 @@ export abstract class MessageRowRules {
     const end = this.section()?.end;
     return Object.isNullOrUndefined(end) ? this.message().id : Resources.formatSteerSlot(end.id);
   });
-  protected readonly time: Signal<Date> = computed(() => new Date(this.message().createdAt));
+  protected readonly messageTime: Signal<string> = computed(() => TimeFormatService.messageTime(this.message()));
+  protected readonly time: Signal<Date> = computed(() => new Date(this.messageTime()));
   protected readonly timeTooltipSide: Signal<OverlaySide> = computed(() =>
     this.rows()?.work.isAfterRun(this.message()) === true ? OverlaySide.below : OverlaySide.above);
   protected readonly catalog: Signal<ModelCatalog | undefined> = computed(() => this.store.loadedCatalogOf(this.message()));
@@ -816,8 +817,8 @@ export abstract class MessageRowRules {
       Object.isNull(outcome)].join(Resources.shapeSeparator);
     const options = new MarkdownLightTextOptions(this.mentions(), true, MessageRowRules.linkSchemes, !this.isPerson(), !this.isPerson(), this.bodyReferences(),
       this.runsShell(), this.bodyRunOutputs(), Resources.lightCodeHeight);
-    return new LightRowLook(shape, author, this.rowClasses(), message.id, text?.text ?? null, options, this.time(), this.written.time(message.createdAt),
-      this.written.dateTime(message.createdAt), name, minimum, Object.isNull(name) ? String.empty : this.nameWorked(), stats, files,
+    return new LightRowLook(shape, author, this.rowClasses(), message.id, text?.text ?? null, options, this.time(), this.written.time(this.messageTime()),
+      this.written.dateTime(this.messageTime()), name, minimum, Object.isNull(name) ? String.empty : this.nameWorked(), stats, files,
       Object.isNull(error) ? null : this.errorTextOf(error.requiredDetail), outcome);
   });
   protected readonly groupBeforeSteer: Signal<ReplyPart | null> = computed(() => this.headerGroups()?.partBeforeSteer(this.sourceMessage()) ?? null);

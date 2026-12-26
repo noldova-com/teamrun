@@ -102,6 +102,8 @@ import type {
   ChatRewindResult,
   ChatReminder,
   ChatRemindersPayload,
+  OwnReminderCancelParams,
+  OwnReminderListParams,
   ReminderCancelParams,
   ChatRewindScope,
   ChatStoppedReply,
@@ -1099,6 +1101,21 @@ export interface IProviderAdapter {
   closeSessions?(nativeSessionIds: readonly string[]): Promise<void>;
 
   /**
+   * Leaves the sessions a rewind took the chat out of: like {@link closeSessions}, but their background commands run to their end. An adapter
+   * whose `closeSessions` lets them end as well leaves this out.
+   * @param nativeSessionIds The native session ids the chat left.
+   */
+  leaveSessionsAsync?(nativeSessionIds: readonly string[]): Promise<void>;
+
+  /**
+   * Tells whether the provider still has a session, so that a rewind can say beforehand that a teammate can't go on in it. An adapter that
+   * can't tell leaves this out.
+   * @param provider The account the session belongs to, or `null` for the provider's own sign-in.
+   * @param nativeSessionId The native session id.
+   */
+  hasSessionAsync?(provider: Provider | null, nativeSessionId: string): Promise<boolean>;
+
+  /**
    * Closes the programs the adapter keeps between turns, those at work once their turn and background work end, so the next turn starts the
    * version installed now. Absent when the adapter keeps none.
    * @param replacesFiles Whether the update replaces the program's files where they are, as npm does.
@@ -2082,7 +2099,18 @@ export interface IChatsService extends IGitHubAccountAnswers {
     transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
-   * Puts back a membership's earlier session in one transaction, only while the membership still holds the session `expected`; says whether it did.
+   * Lets a member go on in a fork a rewind made of its session, and records the change.
+   * @param params The chat and the teammate.
+   * @param fork The fork.
+   * @param transaction The transaction to write in, or left out to write in an own one.
+   * @returns The changed membership.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  setMemberForkAsync(params: ChatMemberParams, fork: ForkedSession, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Puts back a membership's earlier session, with the fork a rewind made of it, in one transaction, only while the membership still holds the
+   * session `expected`; says whether it did.
    */
   restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean>;
 
@@ -3020,6 +3048,12 @@ export interface IBackgroundTasksService {
    * @param chatId The conversation it left; `null` for every conversation, when the teammate is deleted.
    */
   stopTeammate(teammateId: string, chatId: string | null): void;
+
+  /**
+   * Stops the running tasks of replies a rewind removed, without waiting for them; one that can't be stopped is logged.
+   * @param messageIds The removed messages' ids.
+   */
+  stopReplies(messageIds: ReadonlySet<string>): void;
 }
 
 /**
@@ -3813,6 +3847,22 @@ export interface IChatEngine {
    * @returns The reminders that still wait in the chat.
    */
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+
+  /**
+   * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session.
+   * @param params The turn's sender token.
+   * @throws ServiceException named `ErrorCode.Unauthorized` once the turn has ended.
+   */
+  listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
+
+  /**
+   * Cancels a reminder the running turn's teammate has waiting in the turn's chat, so that it never starts a reply.
+   * @param params The turn's sender token and the reminder.
+   * @returns The teammate's reminders that still wait there.
+   * @throws ServiceException named `ErrorCode.Unauthorized` once the turn has ended, and `ErrorCode.NotFound` for a reminder that doesn't wait
+   * there or is another teammate's.
+   */
+  cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
 
   /**
    * Replaces a waiting message's send, keeping its place and clearing its failure, publishes `WaitingMessagesChanged`, and sends the
@@ -5971,6 +6021,7 @@ export declare class Resources {
   public static readonly missedField: string;
   public static readonly heldField: string;
   public static readonly cancelledField: string;
+  public static readonly leftField: string;
   public static readonly reminderCutLength: number;
   public static readonly reminderCheckInterval: number;
   public static readonly reminderLead: number;
@@ -7991,6 +8042,28 @@ export declare class Resources {
    * Why a rewind restored no files when the reply's checkpoint was taken of a folder the chat no longer works in.
    */
   public static readonly checkpointFolderChangedRefusal: string;
+  /** Why a session ended, in the log: the person or a teammate reset it. */
+  public static readonly sessionResetReason: string;
+  /** Why a session ended, in the log: a rewind, whose provider can't go back in it. */
+  public static readonly sessionRewoundReason: string;
+  /** Why a session ended, in the log: a rewind, whose provider failed to go back in it. */
+  public static readonly sessionNotForkedReason: string;
+  /** Why a session ended, in the log: TeamRun's own compaction, after which a new one takes over. */
+  public static readonly sessionCompactedReason: string;
+  /** Why a session ended, in the log: its provider was deleted or its folder changed. */
+  public static readonly sessionProviderResetReason: string;
+  /** Why a session ended, in the log: the teammate's own provider changed. */
+  public static readonly sessionTeammateChangedReason: string;
+  /** Why a session began, in the log: the teammate's last one runs on another provider. */
+  public static readonly sessionProviderChangedReason: string;
+  /** Why a session ended, in the log: the teammate left the chat. */
+  public static readonly sessionMemberLeftReason: string;
+  /** Why a session began, in the log: another provider took over after a usage limit. */
+  public static readonly sessionUsageLimitReason: string;
+  /** Why a session began, in the log: the teammate had none in the chat. */
+  public static readonly sessionFirstReason: string;
+  /** How a background task ended whose session the chat left in a rewind, as its message says. */
+  public static readonly leftTaskEnding: string;
   /**
    * Why a rewind with Restore files puts back the whole folder: a later removed reply took no checkpoint, or a removed reply's changed files aren't all known.
    */
@@ -10566,7 +10639,117 @@ export declare class Resources {
   public static formatLateRestoreEnded(chatId: string, outcome: string): string;
 
   /**
-   * The log line when a provider could not close the sessions a deleted chat kept open between turns.
+   * The log line when a provider could not say whether a session still exists; the rewind then takes it as there.
+   * @param kind The provider kind.
+   * @param reason Why, by the failure's name.
+   * @returns The line.
+   */
+  public static formatSessionNotLookedUp(kind: string, reason: string): string;
+
+  /**
+   * Why a teammate will forget the chat with a rewind: its provider can't go back in a session.
+   * @param displayName The provider's name.
+   * @returns The first part of a sentence.
+   */
+  public static formatNoSessionFork(displayName: string): string;
+
+  /**
+   * Why a teammate will forget the chat with a rewind, when nothing more is known.
+   * @param name The teammate's name, or `null` for the default teammate.
+   * @returns The first part of a sentence.
+   */
+  public static formatSessionCannotGoBack(name: string | null): string;
+
+  /**
+   * Why a teammate will forget the chat with a rewind: the provider no longer has its session.
+   * @param name The teammate's name, or `null` for the default teammate.
+   * @returns The first part of a sentence.
+   */
+  public static formatSessionGone(name: string | null): string;
+
+  /**
+   * Why a teammate will forget the chat with a rewind: its next reply runs on another provider than its last reply that stays.
+   * @param name The teammate's name, or `null` for the default teammate.
+   * @returns The first part of a sentence.
+   */
+  public static formatSessionElsewhere(name: string | null): string;
+
+  /**
+   * What the Rewind dialog warns of: who will forget the chat.
+   * @param names The teammates' names, `null` for the default teammate.
+   * @returns The sentence.
+   */
+  public static formatSessionsLost(names: readonly (string | null)[]): string;
+
+  /**
+   * Why one teammate will forget the chat, and what it is told of it.
+   * @param name The teammate's name, or `null` for the default teammate.
+   * @param obstacle Why, as the first part of a sentence.
+   * @param isWhole Whether TeamRun tells it the whole chat again, not only the latest part.
+   * @returns The sentence.
+   */
+  public static formatSessionLostReason(name: string | null, obstacle: string, isWhole: boolean): string;
+
+  /**
+   * Why several teammates will forget the chat, and what they are told of it.
+   * @param isWhole Whether TeamRun tells each of them the whole chat again, not only the latest part.
+   * @returns The sentence.
+   */
+  public static formatSessionsLostReason(isWhole: boolean): string;
+
+  /**
+   * The log line when a teammate's session in a chat ends.
+   * @param chatId The chat.
+   * @param teammateId The teammate, or `null` for the default one.
+   * @param sessionId The provider's id of the session, or `null` when it isn't known.
+   * @param reason Why it ended.
+   * @returns The line, which holds nothing of the chat's messages.
+   */
+  public static formatSessionEnded(chatId: string, teammateId: string | null, sessionId: string | null, reason: string): string;
+
+  /**
+   * The log line when a teammate's new session in a chat begins.
+   * @param chatId The chat.
+   * @param teammateId The teammate, or `null` for the default one.
+   * @param sessionId The provider's id of the session.
+   * @param reason Why a new one began.
+   * @returns The line, which holds nothing of the chat's messages.
+   */
+  public static formatSessionBegan(chatId: string, teammateId: string | null, sessionId: string, reason: string): string;
+
+  /**
+   * The log line when a rewind takes a teammate back to an earlier reply of its session.
+   * @param chatId The chat.
+   * @param teammateId The teammate, or `null` for the default one.
+   * @param sessionId The provider's id of that session.
+   * @returns The line.
+   */
+  public static formatSessionForked(chatId: string, teammateId: string | null, sessionId: string): string;
+
+  /**
+   * Why a session began, in the log: the provider didn't go on in the last one.
+   * @param sessionId The provider's id of the last one.
+   * @returns The reason.
+   */
+  public static formatSessionNotFound(sessionId: string): string;
+
+  /**
+   * Why a session began, in the log: it goes on from an earlier reply of another one, after a rewind.
+   * @param sessionId The provider's id of that one.
+   * @returns The reason.
+   */
+  public static formatSessionForkBegan(sessionId: string): string;
+
+  /**
+   * The log line when a background task of a reply a rewind removed can't be stopped.
+   * @param taskId The task.
+   * @param failureKind Why, by the failure's name.
+   * @returns The line.
+   */
+  public static formatRewoundTaskStopFailed(taskId: string, failureKind: string): string;
+
+  /**
+   * The log line when a provider could not close the sessions a deleted or rewound chat kept open between turns.
    * @param kind The provider kind.
    * @param reason Why, by the failure's name.
    * @returns The line.
@@ -14746,7 +14929,18 @@ export declare class ChatsService implements IChatsService {
     sessionProviderId?: string | null, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
-   * Puts back a membership's earlier session in one transaction, only while the membership still holds the session `expected`; says whether it did.
+   * Lets a member go on in a fork a rewind made of its session, and records the change.
+   * @param params The chat and the teammate.
+   * @param fork The fork.
+   * @param transaction The transaction to write in, or left out to write in an own one.
+   * @returns The changed membership.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  public setMemberForkAsync(params: ChatMemberParams, fork: ForkedSession, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Puts back a membership's earlier session, with the fork a rewind made of it, in one transaction, only while the membership still holds the
+   * session `expected`; says whether it did.
    */
   public restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean>;
 
@@ -15463,6 +15657,11 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
    * @inheritdoc
    */
   public stopTeammate(teammateId: string, chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public stopReplies(messageIds: ReadonlySet<string>): void;
 }
 
 /**
@@ -17697,9 +17896,11 @@ export declare class SessionReminder {
    * @param isMissed Whether its turn was turned down when the provider started it, so TeamRun handles it.
    * @param isHeld Whether the person stopped the teammate's reply, and the teammate hasn't run since.
    * @param isCancelled Whether the person cancelled it while its session keeps it; `false` by default.
+   * @param isLeft Whether a rewind took the chat out of its session, so TeamRun starts its turn; `false` by default.
    */
   public constructor(id: string, chatId: string, teammateId: string | null, kind: string, sessionId: string, sourceMessageId: string, setByMessageId: string,
-    hop: number, turns: number, createdAt: number, reportedAt: number, reminder: TurnReminder, isMissed?: boolean, isHeld?: boolean, isCancelled?: boolean);
+    hop: number, turns: number, createdAt: number, reportedAt: number, reminder: TurnReminder, isMissed?: boolean, isHeld?: boolean, isCancelled?: boolean,
+    isLeft?: boolean);
 
   /** Reads a stored reminder. */
   public static fromJson(value: unknown): SessionReminder;
@@ -17719,6 +17920,7 @@ export declare class SessionReminder {
   public readonly isMissed: boolean;
   public readonly isHeld: boolean;
   public readonly isCancelled: boolean;
+  public readonly isLeft: boolean;
 
   public get dueAt(): number;
 
@@ -17761,6 +17963,12 @@ export declare class SessionReminder {
 
   /** The reminder once the person stopped the teammate's reply. */
   public held(): SessionReminder;
+
+  /** The reminder once a later reply of the teammate ended: it starts replies again. */
+  public released(): SessionReminder;
+
+  /** The reminder once a rewind took the chat out of its session: TeamRun starts its turn, until the chat's new session reports it. */
+  public left(): SessionReminder;
 
   /** The reminder once the person cancelled it: it stays stored, so that its session's turn is refused, until the session no longer lists it. */
   public cancelled(): SessionReminder;
@@ -17811,6 +18019,9 @@ export declare class SessionReminders {
   /** Lists a chat's waiting reminders for the window, the one that is due first on top. */
   public readAsync(chatId: string): Promise<ChatRemindersPayload>;
 
+  /** Lists a teammate's waiting reminders in a chat, whichever session it set them in, the one that is due first on top. */
+  public readOfAsync(chatId: string, teammateId: string | null): Promise<ChatRemindersPayload>;
+
   /** Publishes a chat's waiting reminders and returns them. */
   public tellAsync(chatId: string): Promise<ChatRemindersPayload>;
 
@@ -17821,14 +18032,20 @@ export declare class SessionReminders {
   public cancelAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
 
   /**
+   * Cancels a teammate's waiting reminder in a chat, as `cancelAsync` does, and returns those of the teammate that still wait there.
+   * @throws ServiceException named `ErrorCode.NotFound` when the teammate has no such reminder waiting there.
+   */
+  public cancelOfAsync(chatId: string, teammateId: string | null, reminderId: string): Promise<ChatRemindersPayload>;
+
+  /**
    * Tells whether the turn that a session is about to start with a text is a cancelled reminder's. Of reminders with one of these texts, the one that is
    * due first decides, without the runs whose time passed before the session was opened. A repeating one moves to its next run, where it's refused
    * again.
    */
   public refusesAsync(source: Message, prompts: readonly string[], now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean>;
 
-  /** Tells whether a reminder is still stored and not cancelled. */
-  public isWaitingAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
+  /** Tells whether a reminder is still stored as it was read: due at the same time, not cancelled, and held or not as before. */
+  public isUnchangedAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
 
   /** Finds the reminder whose turn a provider starts now in the session of a reply: the one that is due first, up to two minutes early. */
@@ -17840,12 +18057,26 @@ export declare class SessionReminders {
    */
   public keepAsync(source: Message, kind: string, hop: number, turns: number, report: ReminderReport): Promise<void>;
 
-  /** Marks a teammate's reminders in a chat as held, until the teammate runs again. */
+  /** Marks a teammate's reminders in a chat as held, until a later reply of it ends. */
   public holdAsync(chatId: string, teammateId: string | null): Promise<void>;
+
+  /** Lets a teammate's held reminders in a chat start replies again, once a later reply of it ended, also in another session. */
+  public releaseAsync(chatId: string, teammateId: string | null): Promise<void>;
+
+  /**
+   * Marks a chat's reminders in the sessions a rewind took it out of as left, so TeamRun starts their turns in the chat's new session.
+   * @param chatId The chat.
+   * @param sessions The native session ids it left.
+   * @param transaction The rewind's transaction.
+   */
+  public leaveAsync(chatId: string, sessions: ReadonlySet<string>, transaction: SqlTransaction): Promise<void>;
   public updateAsync(reminder: SessionReminder, transaction?: SqlTransaction): Promise<void>;
 
-  /** Moves a repeating reminder to its next run, and removes a one-time one. */
-  public moveOnAsync(reminder: SessionReminder, now: number, transaction?: SqlTransaction): Promise<void>;
+  /** Moves a repeating reminder to its next run, and removes a one-time one, as it's stored now. One that is due at another time by now stays. */
+  public moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction): Promise<void>;
+
+  /** Moves a reminder on without starting a reply, unless it was cancelled, held, released or moved since it was read. */
+  public passOverAsync(reminder: SessionReminder, now: number): Promise<void>;
 
   /** Stores a reminder as missed, also when it was removed already. */
   public keepMissedAsync(reminder: SessionReminder): Promise<void>;
@@ -18990,6 +19221,10 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
   /** @inheritdoc */
   public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+  /** @inheritdoc */
+  public listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
+  /** @inheritdoc */
+  public cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
 
   /**
    * @inheritdoc
@@ -24012,10 +24247,12 @@ export declare class ParticipantContext {
    * anyone, or the whole reply when no line addresses it. A close that quotes the whole reply leaves it out of the transcript above, and a
    * prompt with no other new message is the close alone. A message steered into a reply of the session it resumes is left out, whatever
    * waited or ran since, as the provider has it.
+   * @param fork The fork of a rewind the session is, whose origin's replies it knows, except those the provider never finished reading.
    * @param handOffs The other teammates' replies that handed work to this reply's teammate before it started, each closing the
    * prompt in the same way.
    */
-  public createAsync(reply: Message, sent: Message, nativeSessionId: string | null, forked?: boolean, handOffs?: readonly Message[]): Promise<string>;
+  public createAsync(reply: Message, sent: Message, nativeSessionId: string | null, fork?: ForkedSession | null,
+    handOffs?: readonly Message[]): Promise<string>;
 
   /**
    * Returns what a reply that stopped at a usage limit wrote, in paragraphs and with each message sent into it where it came in, as the
