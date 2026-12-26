@@ -6,7 +6,7 @@
   "parts": ["runtime", "window", "cli"],
   "dependencies": { "checkpoints": "0.0.27", "terminal": "0.0.29" },
   "optionalDependencies": { "browser": "0.0.27", "computer-use": "0.0.11", "git": "0.0.76", "git-github": "0.0.76" },
-  "noldovaDesktop": ">=0.0.87 <0.1.0",
+  "noldovaDesktop": ">=0.0.88 <0.1.0",
   "contributes": {
     "methods": [
       "teamrun.teammateList", "teamrun.teammateCreate", "teamrun.teammateUpdate", "teamrun.teammateDelete", "teamrun.organizationList", "teamrun.organizationCreate", "teamrun.organizationUpdate", "teamrun.organizationDelete", "teamrun.organizationMove", "teamrun.organizationChatOpen", "teamrun.organizationPlaceRead", "teamrun.organizationReportChatOpen", "teamrun.reportCommandMove", "teamrun.departmentCreate", "teamrun.departmentUpdate",
