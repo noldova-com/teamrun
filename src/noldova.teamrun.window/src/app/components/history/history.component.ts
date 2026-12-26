@@ -617,6 +617,10 @@ export class HistoryComponent implements IRowReveal {
   }
 
   private paintTabFirst(): void {
+    if (this.drawnChatId() !== this.chatId()) {
+      this.rows.set(null);
+      this.source.set(null);
+    }
     this.stopPaint?.();
     this.isTabPainted.set(this.host.ownerDocument.hidden);
     this.stopPaint = this.isTabPainted() ? null : this.pacer.afterPaint(() => this.isTabPainted.set(true));

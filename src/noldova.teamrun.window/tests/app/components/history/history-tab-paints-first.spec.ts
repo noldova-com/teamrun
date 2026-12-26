@@ -7,11 +7,15 @@
  */
 
 import { TestBed } from "@angular/core/testing";
+import { DetailKind, Message, MessageAuthor, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { HeldPaints } from "../../../fixtures/held-paints.fixture";
+import { ListedPages } from "../../../fixtures/listed-pages.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PaintPacerService } from "../../../../src/app/services/paint-pacer.service";
 
@@ -62,6 +66,26 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
 
     expect(before).toEqual([1, 0]);
     expect(rows()).toBe(3);
+  });
+
+  it("shows nothing of the chat before it until the tab is painted, and takes a jump to a message then", async () => {
+    const store = TestBed.inject(ChatStoreService);
+    const pages = new ListedPages(() => [0, 1].map(t => new Message(`n${t}`, "c2", t, MessageAuthor.User, null, MessageStatus.Completed,
+      [SampleData.detail(0, DetailKind.Text, `Other ${t}.`)], null, SampleData.timestamp, null, SampleData.timestamp)));
+    await feed.view.showAsync("c1");
+    Required.of(paints.held.at(-1))();
+    await feed.view.settleAsync();
+    const drawn = rows();
+    feed.context.answer(MethodName.MessagePage, t => pages.pageOf(t));
+    store.focusMessage(new MessageFocus("c2", "n1", 1));
+    await feed.view.showAsync("c2");
+    const before = [drawn, store.isHistoryLoaded("c2"), rows(), store.focus()?.messageId];
+    Required.of(paints.held.at(-1))();
+    await feed.view.settleAsync();
+
+    expect(before).toEqual([3, true, 0, "n1"]);
+    expect(feed.all("[data-nol-row] .nol-markdown-view").map(t => t.textContent.trim())).toEqual(["Other 0.", "Other 1."]);
+    expect(store.focus()).toBeNull();
   });
 
   it("draws a chat that was already read when the person opened it with its tab", async () => {
