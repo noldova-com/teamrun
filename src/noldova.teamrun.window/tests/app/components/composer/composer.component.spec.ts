@@ -3182,6 +3182,35 @@ describe("ComposerComponent", () => {
         expect([buttonLabel()?.startsWith("@Alice"), context.count(MethodName.ChatGoOn), context.count(MethodName.ChatResponderSet)]).toEqual([true, 1, 0]);
       });
 
+      it("holds Send until the person has chosen a mode in the usual menu where none is within the chat's and the teammate's", async () => {
+        context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5-mini", "GPT-5 mini", "", ["medium", "high"], true, null, true)], true, false, null,
+          false, [...modes, new ProviderMode("plan", "Plan", "Reads files and plans, and changes nothing.", false, true)], "auto", false, "plan"));
+        const waits = old.withPlanFirst(true).withModeAsked(inheritance.withHeir("alice"));
+        context.answer(MethodName.ChatGoOn, () => {
+          people.members = [new ChatMember("c1", "alice", "t", null, false)];
+          return waits.toJson();
+        });
+        await start(waits);
+        await ready();
+        await type("hello");
+        const note = (): string | undefined => root().querySelector(".nol-teamrun-composer-asks-mode")?.textContent?.trim();
+        await Wait.until(() => expect(holds()).toBe(SendHold.AsksMode));
+        const held = [sendButton()?.disabled, access().disabled, access().textContent?.includes(Resources.choosePermissionsLabel), note(), buttonLabel()?.startsWith("@Alice")];
+        await click(picker());
+        const locked = items().filter(t => ["medium", "high"].includes(labelOf(t).toLowerCase())).map(t => t.getAttribute("aria-disabled"));
+        await close();
+        await click(access());
+        const marked = [checked(), planFirstRow()?.getAttribute("aria-disabled"), modeRows()[0]?.slice(0, 3)];
+        context.answer(MethodName.ChatSetMemberMode, () => new ChatMember("c1", "alice", "t", null, false).toJson())
+          .answer(MethodName.ChatGoOn, () => waits.withHeir("alice").toJson());
+
+        await click(item("Default"));
+
+        expect([held, locked, marked]).toEqual([[true, false, true, Resources.formatChooseMode("Alice"), true], ["true", "true"], [[Resources.planFirstLabel], "true", ["Default", Required.of(modes[0]).description, ""]]]);
+        await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
+        expect([context.allParametersOf(MethodName.ChatSetMemberMode).map(t => ChatMemberModeParams.fromJson(t).mode), note()]).toEqual([["auto"], undefined]);
+      });
+
       it("asks the person to choose when nobody can go on, and starts a new teammate with the chat's own model", async () => {
         context.answer(MethodName.ChatGoOn, () => old.toJson());
         await start(old);
@@ -4574,7 +4603,7 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([empty, free, during, holds()]).toEqual([SendHold.Empty, ["", false], [SendHold.Acting, true], ""]);
-      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "GoesOn", "NoTeammate", "ReadsModels", "ImagesUnsupported", "SignedOut", "TeammateStopped", "Empty"]);
+      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "GoesOn", "NoTeammate", "AsksMode", "ReadsModels", "ImagesUnsupported", "SignedOut", "TeammateStopped", "Empty"]);
     });
   });
 

@@ -2532,6 +2532,7 @@ export class Resources {
   public static readonly firstTeammateTitleIdPrefix: string = "nol-teamrun-first-teammate-title-";
   public static readonly firstTeammateMessageIdPrefix: string = "nol-teamrun-first-teammate-message-";
   public static readonly chooseResponderLabel: string = "Choose who answers";
+  public static readonly choosePermissionsLabel: string = "Choose permissions";
   public static readonly openFolderLabel: string = "Open a folder";
   public static readonly firstTeammateNames: ReadonlyMap<string, string> =
     new Map([["claude", "Claude"], ["codex", "Codex"], ["copilot", "Copilot"], ["grok", "Grok"], ["opencode", "OpenCode"], ["cursor", "Cursor"], ["fx", "fx"], ["antigravity", "Antigravity"], ["pi", "Pi"], ["muse", "Muse Code"]]);
@@ -5266,6 +5267,10 @@ export class Resources {
 
   public static formatNestedExitCode(code: number): string {
     return `exit code ${code}`;
+  }
+
+  public static formatChooseMode(name: string): string {
+    return `Choose once which permissions ${name} has in this chat. You can send after that.`;
   }
 
   public static formatGoesOnThen(messages: number, reminders: number): string | null {

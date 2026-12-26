@@ -279,6 +279,9 @@ export class ComposerComponent {
   protected readonly addressed: Signal<readonly Teammate[]>;
   protected readonly several: Signal<boolean>;
   protected readonly locked: Signal<boolean>;
+  protected readonly asksMode: Signal<boolean>;
+  protected readonly settingsLocked: Signal<boolean>;
+  protected readonly modeNote: Signal<string | null>;
   protected readonly recipientModes: Signal<ReadonlyMap<string, RecipientMode>>;
   protected readonly warns: Signal<boolean>;
   private readonly unreadRecipients: Signal<readonly Teammate[]>;
@@ -322,7 +325,7 @@ export class ComposerComponent {
   protected readonly selectedMode: Signal<ProviderMode | undefined>;
   protected readonly modeName: Signal<string>;
   protected readonly defaultModeId: Signal<string | null>;
-  protected readonly defaultModeTag: Signal<string>;
+  protected readonly defaultModeTag: Signal<string | null>;
   protected readonly unrestricted: Signal<boolean>;
   protected readonly planFirstOffered: Signal<boolean>;
   protected readonly planFirstRefusal: Signal<string | null>;
@@ -426,6 +429,9 @@ export class ComposerComponent {
       const responder = this.responder();
       return !Object.isNull(responder) && !store.membersOf(this.conversationId()).some(t => t.teammateId === responder.id);
     });
+    this.asksMode = computed(() => store.conversation(this.conversationId())?.asksModeOf(this.responder()?.id ?? null) === true);
+    this.settingsLocked = computed(() => this.locked() || this.asksMode());
+    this.modeNote = computed(() => this.asksMode() ? Resources.formatChooseMode(String(this.responder()?.name)) : null);
     this.memberSettings = computed(() => {
       const id = this.settingsId();
       return store.membersOf(this.conversationId()).find(t => t.teammateId === id)?.settings ?? null;
@@ -526,6 +532,7 @@ export class ComposerComponent {
         .set(SendHold.NoKind, store.kinds().length === 0)
         .set(SendHold.GoesOn, store.isGoingOn(this.conversationId()))
         .set(SendHold.NoTeammate, isNew && this.isUnanswered() && recipients().length === 0 && !store.isGoingOn(this.conversationId()))
+        .set(SendHold.AsksMode, isNew && recipients().some(t => store.conversation(this.conversationId())?.asksModeOf(t.id) === true))
         .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.unreadRecipients().length > 0
           || recipients().some(t => store.memberMoves().has(Resources.formatNoticeKey(this.conversationId(), t.id)))))
         .set(SendHold.ImagesUnsupported, isNew && this.imagesUnsupported())
@@ -595,18 +602,20 @@ export class ComposerComponent {
     });
     this.chosenMode = computed(() => {
       const responder = this.responder();
-      if (Object.isNull(responder))
+      if (Object.isNull(responder) || this.asksMode())
         return null;
       const member = store.membersOf(this.conversationId()).find(t => t.teammateId === responder.id)?.mode ?? null;
       return this.catalog().resolveMode(member) ?? responder.mode;
     });
-    this.selectedMode = computed(() => this.catalog().modeOf(this.chosenMode()));
+    this.selectedMode = computed(() => this.asksMode() ? undefined : this.catalog().modeOf(this.chosenMode()));
     this.modeName = computed(() => {
       const chosen = this.chosenMode();
+      if (this.asksMode())
+        return Resources.choosePermissionsLabel;
       return this.selectedMode()?.name ?? (Object.isNull(chosen) ? Resources.permissionsLabel : Resources.formatUnlisted(chosen));
     });
     this.defaultModeId = computed(() => this.responder()?.mode ?? this.catalog().defaultMode);
-    this.defaultModeTag = computed(() => Resources.formatOwnDefaultMode(String(this.responder()?.name)));
+    this.defaultModeTag = computed(() => this.asksMode() ? null : Resources.formatOwnDefaultMode(String(this.responder()?.name)));
     this.unrestricted = computed(() => this.selectedMode()?.unrestricted === true);
     this.planFirstOffered = computed(() => !this.several() && !Object.isNull(this.catalog().planMode) && this.selectedMode()?.readOnly !== true);
     this.refusedModes = computed(() => RefusedMode.of(this.chosenDescriptor(), this.catalog().modes));
@@ -626,7 +635,7 @@ export class ComposerComponent {
     this.warns = computed(() => this.several() ? [...this.recipientModes().values()].some(t => t.unrestricted) : this.unrestricted() && !this.planFirst());
     this.accessName = computed(() => {
       if (!this.several())
-        return this.planFirst() ? Resources.planFirstLabel : this.modeName();
+        return this.planFirst() && !this.asksMode() ? Resources.planFirstLabel : this.modeName();
       const names = new Set([...this.recipientModes().values()].map(t => t.name));
       return names.size === 1 ? [...names].join(String.empty) : Resources.mixedPermissionsLabel;
     });
@@ -1216,7 +1225,7 @@ export class ComposerComponent {
 
   protected selectMode(teammate: Teammate, id: string, providerName: string): void {
     const catalog = this.catalog();
-    const mode = id === this.defaultModeId() ? null : id;
+    const mode = id === this.defaultModeId() && !this.asksMode() ? null : id;
     if (id === this.selectedMode()?.id)
       return;
     const conversationId = this.conversationId();

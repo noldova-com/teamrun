@@ -42,6 +42,7 @@ import {
   ChatMemberSettings,
   ChatMemberSettingsParams,
   ChatMissingFolders,
+  type ChatInheritance,
   type ChatPlace,
   ChatPlanFirstParams,
   ChatSessionResetParams,
@@ -289,6 +290,14 @@ export class ChatStoreService {
   private readonly memberEdits: Map<string, Promise<boolean>> = new Map();
   private readonly movedTeammates: WeakMap<ChatMemberSettings, MovedTeammate> = new WeakMap();
   private readonly usedTeammatesSignal: WritableSignal<readonly string[]> = signal([]);
+  private readonly inheritedSettings: WeakMap<ChatInheritance, ChatMemberSettings> = new WeakMap();
+  private readonly askedHeirs: Signal<ReadonlyMap<string, ChatInheritance>> = computed(() => {
+    const asked = new Map<string, ChatInheritance>();
+    for (const { id, inheritance } of [...this.conversationsByProjectSignal().values()].flat())
+      if (!Object.isNull(inheritance) && !Object.isNull(inheritance.heirId))
+        asked.set(id, inheritance);
+    return asked;
+  }, { equal: (a, b) => a.size === b.size && [...a].every(([id, t]) => b.get(id) === t) });
   private readonly unansweredSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly goingOnSignal: WritableSignal<ReadonlyMap<string, Promise<void>>> = signal(new Map());
   private readonly planUsagesSignal: WritableSignal<readonly PlanUsage[]> = signal([]);
@@ -1257,7 +1266,7 @@ export class ChatStoreService {
   private async findHeir(conversationId: string): Promise<void> {
     await this.attempt(async () => {
       const chat = Chat.fromJson(await this.request(MethodName.ChatGoOn, new ChatIdParams(conversationId).toJson()));
-      if (!Object.isNull(chat.inheritance))
+      if (!Object.isNull(chat.inheritance) && Object.isNull(chat.inheritance.heirId))
         return;
       await this.loadMembers(conversationId);
       this.storeConversation(chat);
@@ -1380,7 +1389,20 @@ export class ChatStoreService {
   }
 
   public membersOf(conversationId: string | null): readonly ChatMember[] {
-    return this.membersSignal().filter(t => t.chatId === conversationId);
+    const members = this.membersSignal().filter(t => t.chatId === conversationId);
+    const asked = Object.isNull(conversationId) ? undefined : this.askedHeirs().get(conversationId);
+    return Object.isUndefined(asked) ? members : members.map(t => t.teammateId === asked.heirId ? t.withSettings(this.inheritedSettingsOf(t, asked)) : t);
+  }
+
+  private inheritedSettingsOf(member: ChatMember, asked: ChatInheritance): ChatMemberSettings {
+    const known = this.inheritedSettings.get(asked);
+    if (!Object.isUndefined(known))
+      return known;
+    const own = this.teammate(member.teammateId)?.providerId;
+    const settings = new ChatMemberSettings(asked.requested?.model ?? null, asked.requested?.effort ?? null, asked.requested?.speed ?? null,
+      asked.providerId === own ? null : asked.providerId);
+    this.inheritedSettings.set(asked, settings);
+    return settings;
   }
 
   public areMembersLoaded(conversationId: string | null): boolean {
@@ -1608,6 +1630,8 @@ export class ChatStoreService {
     return this.perform(async () => {
       await this.request(MethodName.ChatSetMemberMode, new ChatMemberModeParams(conversationId, teammateId, mode).toJson());
       await this.loadMembers(conversationId);
+      if (this.conversation(conversationId)?.asksModeOf(teammateId) === true)
+        await this.goOn(conversationId);
     }, this.actionFailed(ChatAction.SetMemberMode, Resources.formatNoticeKey(conversationId, teammateId), conversationId));
   }
 
@@ -1842,6 +1866,10 @@ export class ChatStoreService {
     if (current?.responder !== responder)
       return;
     const answerer = held.responder?.teammateId ?? null;
+    if (held.asksModeOf(answerer) && !Object.isNull(held.inheritance)) {
+      this.storeConversation(current.withModeAsked(held.inheritance));
+      return;
+    }
     this.storeConversation(Object.isNull(held.inheritance) && !Object.isNull(answerer) ? current.withHeir(answerer) : current.withResponder(held.responder));
   }
 
@@ -3322,7 +3350,11 @@ export class ChatStoreService {
       this.kindsApplied = refresh ? this.kindRequests : request;
       if (refresh)
         this.freshKindsApplied = request;
+      const hasNew = kinds.some(t => !this.kindsSignal().some(u => u.id === t.id));
       this.kindsSignal.set(kinds);
+      for (const id of hasNew ? this.unansweredSignal() : [])
+        if (this.canGoOn(id))
+          void this.goOn(id);
       for (const watcher of [...this.kindWatchers])
         watcher();
       this.kindsFailedSignal.set(false);

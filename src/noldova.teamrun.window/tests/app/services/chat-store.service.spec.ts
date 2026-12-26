@@ -1496,6 +1496,62 @@ describe("ChatStoreService", () => {
       expect(failed[1]).toContain("The runtime stopped.");
     });
 
+    describe("whose provider has no mode within the chat's and the teammate's", () => {
+      const asked = old.withModeAsked(Required.of(old.inheritance).withHeir("alice", new RequestedSettings("codex", "gpt-5-mini", "high"), "a2"));
+      const settings = (): readonly unknown[] => store.membersOf("c1").map(t => [t.teammateId, t.settings?.model ?? null, t.settings?.providerId ?? null]);
+
+      beforeEach(() => {
+        context.answer(MethodName.ChatGoOn, () => asked.toJson())
+          .answer(MethodName.ChatListMembers, () => ["alice", "bob"].map(t => new ChatMember("c1", t, "t", null, false).toJson()));
+      });
+
+      it("shows the teammate with the chat's settings, and gives it the chat once the person has chosen its mode", async () => {
+        await store.initialize();
+        await store.selectConversation("c1");
+        await store.goOn("c1");
+        const waiting = [state(), settings(), store.membersOf("c1").at(0)?.settings === store.membersOf("c1").at(0)?.settings];
+        context.answer(MethodName.ChatSetMemberMode, () => new ChatMember("c1", "alice", "t", null, false).toJson());
+        await store.setMemberMode("c1", "bob", "auto");
+        const others = context.count(MethodName.ChatGoOn);
+        context.answer(MethodName.ChatGoOn, () => asked.withHeir("alice").toJson());
+
+        await store.setMemberMode("c1", "alice", "auto");
+
+        expect(waiting).toEqual([[true, false, "alice"], [["alice", "gpt-5-mini", "a2"], ["bob", null, null]], true]);
+        expect([others, context.count(MethodName.ChatGoOn), state(), settings()])
+          .toEqual([1, 2, [false, false, "alice"], [["alice", null, null], ["bob", null, null]]]);
+      });
+
+      it("keeps the wait for a teammate the person chooses who needs a mode too", async () => {
+        context.answer(MethodName.ChatResponderSet, () => asked.withModeAsked(Required.of(asked.inheritance).withHeir("bob")).toJson());
+        await store.initialize();
+        await store.selectConversation("c1");
+        await store.goOn("c1");
+
+        await store.chooseResponder("c1", "bob");
+
+        expect([store.canGoOn("c1"), store.conversation("c1")?.responder?.teammateId, store.conversation("c1")?.asksModeOf("bob"), settings()]).toEqual([true, "bob", true, [["alice", null, null], ["bob", "gpt-5-mini", "a2"]]]);
+      });
+    });
+
+    it("looks again for who goes on once a kind of provider is there that wasn't before", async () => {
+      const kinds = [SampleData.codex, SampleData.claude];
+      context.answer(MethodName.ProviderKindList, () => kinds.slice(1).map(t => t.toJson())).answer(MethodName.ChatGoOn, () => old.toJson());
+      await store.initialize();
+      await store.goOn("c1");
+      context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(2));
+      await Wait.until(() => expect(store.kinds()).toHaveLength(kinds.length - 1));
+      const before = context.count(MethodName.ChatGoOn);
+      context.answer(MethodName.ProviderKindList, () => kinds.map(t => t.toJson())).answer(MethodName.ChatGoOn, () => old.withHeir("alice").toJson())
+        .answer(MethodName.ChatListMembers, () => [new ChatMember("c1", "alice", "t", null, false).toJson()]);
+
+      context.emit(EventName.ProviderKindsChanged, null);
+
+      await Wait.until(() => expect(state()).toEqual([false, false, "alice"]));
+      expect([before, context.count(MethodName.ChatGoOn)]).toEqual([1, 2]);
+    });
+
     it("can't go on while the person has no teammate, whom it then waits for", async () => {
       context.answer(MethodName.TeammateList, () => []);
       await store.initialize();

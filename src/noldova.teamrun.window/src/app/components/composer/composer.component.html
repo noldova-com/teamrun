@@ -87,6 +87,9 @@ LICENSE file in the root directory of this source tree.
         <nol-field-message class="nol-teamrun-composer-files-refused">{{ resources.editingFilesRefused }}</nol-field-message>
       }
     }
+    @if (modeNote(); as note) {
+      <p class="nol-teamrun-composer-note nol-teamrun-composer-asks-mode" role="status">{{ note }}</p>
+    }
     @if (secretWaiting(); as waiting) {
       <p class="nol-teamrun-composer-note nol-teamrun-composer-secret-waiting" role="status">{{ waiting }}</p>
     }
@@ -198,7 +201,7 @@ LICENSE file in the root directory of this source tree.
           @let defaultChoice = providerDefaultChoice();
           @if (defaultChoice !== undefined && chosenDescriptor(); as descriptor) {
             <button type="button" nol-menu-item [label]="resources.formatProviderDefault(descriptor.displayName, defaultModelName())"
-              [checked]="chosenModel() === null || catalog().isAlias(selectedModel())" [disabled]="modelsLoading() || locked()"
+              [checked]="chosenModel() === null || catalog().isAlias(selectedModel())" [disabled]="modelsLoading() || settingsLocked()"
               (triggered)="selectModel(teammate, defaultChoice)"></button>
           }
           @for (choice of catalog().choices; track choice.id) {
@@ -206,7 +209,7 @@ LICENSE file in the root directory of this source tree.
               <button type="button" nol-menu-item class="nol-teamrun-unavailable-model" [label]="resources.formatModelUnavailable(choice.displayName, reason)" [checked]="false" [disabled]="true"></button>
             } @else {
               <button type="button" nol-menu-item [label]="choice.displayName" [checked]="chosenModel() !== null && catalog().isChosen(choice, chosenModel())"
-                [disabled]="modelsLoading() || locked()"
+                [disabled]="modelsLoading() || settingsLocked()"
                 [nolTooltip]="choice.id" [nolTooltipDisabled]="!choice.isFile" (triggered)="selectModel(teammate, choice.id)"></button>
             }
           }
@@ -227,7 +230,7 @@ LICENSE file in the root directory of this source tree.
                 <button type="button" nol-menu-item [label]="catalog().effortName(chosenModel(), level)"
                   [description]="catalog().effortNote(chosenModel(), level)"
                   [tag]="level === recommendedEffort() ? resources.recommendedEffortTag : null" [checked]="level === selectedEffort()"
-                  [disabled]="modelsLoading() || locked()" (triggered)="selectEffort(teammate, level)"></button>
+                  [disabled]="modelsLoading() || settingsLocked()" (triggered)="selectEffort(teammate, level)"></button>
               }
             </nol-menu-group>
           }
@@ -244,12 +247,12 @@ LICENSE file in the root directory of this source tree.
               }
               @if (defaultSpeed() === null) {
                 <button type="button" nol-menu-item [label]="resources.modelDefaultSpeed" [checked]="chosenSpeed() === null"
-                  [disabled]="modelsLoading() || locked()"
+                  [disabled]="modelsLoading() || settingsLocked()"
                   (triggered)="selectSpeed(teammate, null)"></button>
               }
               @for (choice of speeds(); track choice.id) {
                 <button type="button" nol-menu-item [label]="choice.name ?? resources.formatEffort(choice.id)" [description]="choice.description"
-                  [checked]="choice.id === (chosenSpeed() ?? defaultSpeed())" [disabled]="modelsLoading() || locked()"
+                  [checked]="choice.id === (chosenSpeed() ?? defaultSpeed())" [disabled]="modelsLoading() || settingsLocked()"
                   (triggered)="selectSpeed(teammate, choice.id)"></button>
               }
               @if (speedNote(); as note) {
@@ -261,9 +264,9 @@ LICENSE file in the root directory of this source tree.
       </div>
       <nol-menu-separator />
       <p class="nol-teamrun-composer-scope">{{ resources.formatAppliesInChat(teammate.name) }}</p>
-      <button type="button" nol-menu-item class="nol-teamrun-make-default" [label]="resources.formatMakeDefault(teammate.name)" [disabled]="memberSettings() === null"
+      <button type="button" nol-menu-item class="nol-teamrun-make-default" [label]="resources.formatMakeDefault(teammate.name)" [disabled]="memberSettings() === null || asksMode()"
         (triggered)="makeDefault(teammate)"></button>
-      @if (memberSettings() !== null) {
+      @if (memberSettings() !== null && !asksMode()) {
         <button type="button" nol-menu-item class="nol-teamrun-use-own-settings" [label]="resources.formatUseOwnSettings(resources.formatMention(teammate.name))"
           (triggered)="useOwnSettings(teammate)"></button>
       }
@@ -272,7 +275,7 @@ LICENSE file in the root directory of this source tree.
         <button type="button" nol-menu-item class="nol-teamrun-provider-row" [label]="providerNameOf(provider)" [nolMenuTriggerFor]="providerMenu"></button>
       }
       @for (choice of otherProviders(); track choice.key) {
-        <button type="button" nol-menu-item class="nol-teamrun-other-provider" [label]="choice.menuLabel" [tag]="usedUpOf(choice.providerId)" [disabled]="locked()"
+        <button type="button" nol-menu-item class="nol-teamrun-other-provider" [label]="choice.menuLabel" [tag]="usedUpOf(choice.providerId)" [disabled]="settingsLocked()"
           (triggered)="selectOtherProvider(teammate, choice)"></button>
       }
       <button type="button" nol-menu-item class="nol-teamrun-edit-teammate" [label]="resources.formatEditTeammate(resources.formatMention(teammate.name))"
@@ -288,7 +291,7 @@ LICENSE file in the root directory of this source tree.
     @if (responder(); as teammate) {
       @if (chosenDescriptor(); as descriptor) {
         <nol-menu-group [label]="resources.formatChatPermissionsOf(descriptor.displayName)">
-          @if (!selectedMode()) {
+          @if (!selectedMode() && !asksMode()) {
             <button type="button" nol-menu-item [label]="modeName()" [checked]="true" [disabled]="true"></button>
           }
           @for (choice of catalog().modes; track choice.id) {
@@ -310,7 +313,7 @@ LICENSE file in the root directory of this source tree.
       } @else if (planFirstOffered()) {
         <nol-menu-separator />
         <button type="button" nol-menu-item class="nol-teamrun-plan-first" [label]="resources.planFirstLabel" [description]="resources.planFirstDescription"
-          [checkbox]="true" [checked]="planFirst()" [disabled]="modelsLoading() || locked()" (triggered)="togglePlanFirst()"></button>
+          [checkbox]="true" [checked]="planFirst()" [disabled]="modelsLoading() || settingsLocked()" (triggered)="togglePlanFirst()"></button>
       }
       <nol-menu-separator />
       <button type="button" nol-menu-item class="nol-teamrun-change-default" [label]="resources.formatChangeDefaultMode(teammate.name)" [description]="resources.toolsFollowMode"
@@ -368,7 +371,7 @@ LICENSE file in the root directory of this source tree.
       }
       @for (choice of providers(); track choice.key) {
         <button type="button" nol-menu-item [label]="choice.label" [tag]="usedUpOf(choice.providerId)" [checked]="choice.key === pickedProvider()?.key"
-          [disabled]="locked()" (triggered)="selectProvider(teammate, choice)"></button>
+          [disabled]="settingsLocked()" (triggered)="selectProvider(teammate, choice)"></button>
       } @empty {
         <button type="button" nol-menu-item class="nol-teamrun-add-provider" [label]="resources.addProviderLabel" (triggered)="addProvider()"></button>
       }

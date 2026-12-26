@@ -119,6 +119,7 @@
   margin: 0;
 }
 
+.nol-teamrun-composer-asks-mode,
 .nol-teamrun-composer-editing,
 .nol-teamrun-composer-secret-waiting {
   margin-block-end: calc(var(--nol-space-3) - var(--nol-space-2));
