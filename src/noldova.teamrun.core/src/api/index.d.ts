@@ -9641,10 +9641,10 @@ export declare class Resources {
 
   /**
    * The text of a session reset's divider.
-   * @param name The name of the teammate whose session was reset, or `null` for the chat's default teammate.
+   * @param name The name of the teammate whose session was reset.
    * @param by The name of the teammate that reset it, or `null` for the person.
    */
-  public static formatSessionReset(name: string | null, by: string | null): string;
+  public static formatSessionReset(name: string, by: string | null): string;
 
   /**
    * Formats the chat's line for a teammate's provider, model, effort and speed set or cleared in a chat, each by the name the person sees.
@@ -10769,31 +10769,31 @@ export declare class Resources {
   /**
    * The log line when a teammate's session in a chat ends.
    * @param chatId The chat.
-   * @param teammateId The teammate, or `null` for the default one.
+   * @param teammateId The teammate.
    * @param sessionId The provider's id of the session, or `null` when it isn't known.
    * @param reason Why it ended.
    * @returns The line, which holds nothing of the chat's messages.
    */
-  public static formatSessionEnded(chatId: string, teammateId: string | null, sessionId: string | null, reason: string): string;
+  public static formatSessionEnded(chatId: string, teammateId: string, sessionId: string | null, reason: string): string;
 
   /**
    * The log line when a teammate's new session in a chat begins.
    * @param chatId The chat.
-   * @param teammateId The teammate, or `null` for the default one.
+   * @param teammateId The teammate.
    * @param sessionId The provider's id of the session.
    * @param reason Why a new one began.
    * @returns The line, which holds nothing of the chat's messages.
    */
-  public static formatSessionBegan(chatId: string, teammateId: string | null, sessionId: string, reason: string): string;
+  public static formatSessionBegan(chatId: string, teammateId: string, sessionId: string, reason: string): string;
 
   /**
    * The log line when a rewind takes a teammate back to an earlier reply of its session.
    * @param chatId The chat.
-   * @param teammateId The teammate, or `null` for the default one.
+   * @param teammateId The teammate.
    * @param sessionId The provider's id of that session.
    * @returns The line.
    */
-  public static formatSessionForked(chatId: string, teammateId: string | null, sessionId: string): string;
+  public static formatSessionForked(chatId: string, teammateId: string, sessionId: string): string;
 
   /**
    * Why a session began, in the log: the provider didn't go on in the last one.

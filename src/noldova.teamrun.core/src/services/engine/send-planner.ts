@@ -528,7 +528,7 @@ export class SendPlanner {
         const mode = await this.chatModeOfAsync(participant, provider.kind, plan.chat.id, false, transaction);
         const planFirst = await this.plansFirstAsync(plan.chat.id, provider.kind, participant.id, transaction);
         starts.push(participant.name);
-        responders.push(this.responderOf(participant.name, provider.kind, provider, mode, planFirst));
+        responders.push(this.responderOf(participant.name, provider, mode, planFirst));
         bound.push([participant.id, provider.kind, ...SendPlanner.accountOf(provider), mode, planFirst]);
       }
     }
@@ -549,16 +549,16 @@ export class SendPlanner {
     return this.providers.findAsync(entry.providerId, transaction);
   }
 
-  private responderOf(name: string, kind: string, provider: Provider | null, mode: string | null, planFirst: boolean): string {
-    const adapter = this.registry.get(kind);
+  private responderOf(name: string, provider: Provider, mode: string | null, planFirst: boolean): string {
+    const adapter = this.registry.get(provider.kind);
     const kindName = adapter.descriptor.displayName;
     const chosen = mode ?? adapter.defaultMode;
     const modeName = adapter.modes.find(t => t.id === chosen)?.name ?? chosen ?? Resources.sendDefaultMode;
-    return Resources.formatSendResponder(name, Object.isNull(provider) ? kindName : Resources.formatSendProvider(provider.label, kindName), modeName, planFirst);
+    return Resources.formatSendResponder(name, Resources.formatSendProvider(provider.label, kindName), modeName, planFirst);
   }
 
-  private static accountOf(provider: Provider | null): JsonValue[] {
-    return Object.isNull(provider) ? [null] : [provider.id, provider.profileDir, provider.apiKeyId, provider.serverAddress, provider.identity?.email ?? null];
+  private static accountOf(provider: Provider): JsonValue[] {
+    return [provider.id, provider.profileDir, provider.apiKeyId, provider.serverAddress, provider.identity?.email ?? null];
   }
 
   private static digestOf(text: string): string {

@@ -3653,15 +3653,15 @@ export class Resources {
     return isWhole ? "the chat again" : "only the latest part of the chat";
   }
 
-  public static formatSessionEnded(chatId: string, teammateId: string | null, sessionId: string | null, reason: string): string {
+  public static formatSessionEnded(chatId: string, teammateId: string, sessionId: string | null, reason: string): string {
     return `${Resources.formatSessionOf(chatId, teammateId)} ended${Object.isNull(sessionId) ? String.empty : ` (${sessionId})`}: ${reason}.`;
   }
 
-  public static formatSessionBegan(chatId: string, teammateId: string | null, sessionId: string, reason: string): string {
+  public static formatSessionBegan(chatId: string, teammateId: string, sessionId: string, reason: string): string {
     return `${Resources.formatSessionOf(chatId, teammateId)} began (${sessionId}): ${reason}.`;
   }
 
-  public static formatSessionForked(chatId: string, teammateId: string | null, sessionId: string): string {
+  public static formatSessionForked(chatId: string, teammateId: string, sessionId: string): string {
     return `${Resources.formatSessionOf(chatId, teammateId)} goes back to an earlier reply (${sessionId}): ${Resources.sessionRewoundReason}.`;
   }
 
@@ -3673,8 +3673,8 @@ export class Resources {
     return `goes on from an earlier reply of ${sessionId}`;
   }
 
-  private static formatSessionOf(chatId: string, teammateId: string | null): string {
-    return `The session of ${Object.isNull(teammateId) ? "the default teammate" : `the teammate ${teammateId}`} in the chat ${chatId}`;
+  private static formatSessionOf(chatId: string, teammateId: string): string {
+    return `The session of the teammate ${teammateId} in the chat ${chatId}`;
   }
 
   public static formatKeptSessionsNotClosed(kind: string, reason: string): string {
@@ -4915,9 +4915,8 @@ export class Resources {
     return `A context window of ${tokens} tokens is outside what this model takes, from ${minimum} to ${maximum}.`;
   }
 
-  public static formatSessionReset(name: string | null, by: string | null): string {
-    const whose = Object.isNull(name) ? "the default teammate" : name;
-    return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
+  public static formatSessionReset(name: string, by: string | null): string {
+    return Object.isNull(by) ? `Context reset for ${name}.` : `Context reset for ${name} by ${by}.`;
   }
 
   public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,

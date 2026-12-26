@@ -30,9 +30,9 @@ export class TurnMemories {
     this.log = log;
   }
 
-  public async ofAsync(teammateId: string | null, kind: string): Promise<TurnMemory> {
+  public async ofAsync(teammateId: string, kind: string): Promise<TurnMemory> {
     const profiles = (await this.providers.listAsync()).filter(t => t.kind === kind).map(t => t.profileDir);
-    return new TurnMemory(join(this.root, teammateId ?? Resources.defaultTeammateMemoryName), this.readFollowsTeammate(), profiles);
+    return new TurnMemory(join(this.root, teammateId), this.readFollowsTeammate(), profiles);
   }
 
   public async passOnAsync(teammateId: string): Promise<void> {

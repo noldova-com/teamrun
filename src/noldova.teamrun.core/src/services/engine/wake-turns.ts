@@ -182,10 +182,11 @@ export class WakeTurns {
       return null;
     const folder = await this.findWorkFolderAsync(chat, true);
     const teammate = await this.teammates.findAsync(source.teammateId);
-    const member = Object.isNull(teammate) ? null : await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id));
     const provenance = source.provenance;
-    if (this.state.closing || Object.isNull(folder) || Object.isNull(provenance) || (!Object.isNull(source.teammateId) && Object.isNull(teammate))
-      || (!Object.isNull(teammate) && Object.isNull(member)) || (wake.compaction && Object.isNull(member?.nativeSessionId ?? null)))
+    if (this.state.closing || Object.isNull(folder) || Object.isNull(provenance) || Object.isNull(teammate))
+      return null;
+    const member = await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id));
+    if (Object.isNull(member) || (wake.compaction && Object.isNull(member.nativeSessionId)))
       return null;
     const provider = await this.findProviderAsync(provenance.providerId);
     if (provider?.enabled === false) {
@@ -240,7 +241,7 @@ export class WakeTurns {
       const created = new Message(Guid.createVersion7().toString(), source.chatId, place.sequence,
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
-        now, null, null, [], teammate?.id ?? null, teammate?.name ?? null, [], null, false, null, false, source.isChatStarted);
+        now, null, null, [], teammate.id, teammate.name, [], null, false, null, false, source.isChatStarted);
       let isAwaited = false;
       if (!wake.precedesReply)
         isAwaited = await this.followLeadsAsync(source, created, wake.compaction, now, transaction);
@@ -267,7 +268,7 @@ export class WakeTurns {
     this.places.tell(placed.moved, [placed.message]);
     if (!Object.isNull(reminder))
       await this.reminders.tellAsync(source.chatId);
-    const item = new ReplyWork(placed.message, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
+    const item = new ReplyWork(placed.message, provider, teammate.role, source, step.hop, turn, null, null, step.turns);
     this.state.opening.add(item);
     const refused = await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake).catch(async (error: unknown) => {
       this.state.opening.delete(item);

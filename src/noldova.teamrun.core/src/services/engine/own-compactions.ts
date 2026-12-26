@@ -233,6 +233,6 @@ export class OwnCompactions {
   }
 
   private static keyOf(chatId: string, teammateId: string | null): string {
-    return `${chatId}${Resources.lineSeparator}${teammateId ?? String.empty}`;
+    return `${chatId}${Resources.lineSeparator}${String(teammateId)}`;
   }
 }

@@ -137,8 +137,7 @@ export class ReplyTurns {
     let epoch = this.restrictionEpochOf(reply.chatId);
     await this.ownCompactions.settledAsync(reply.chatId, reply.teammateId, item.run.signal);
     const chat = await this.requireChatAsync(reply.chatId);
-    const member = Object.isNull(reply.teammateId) ? null
-      : await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId));
+    const member = await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, String(reply.teammateId)));
     const asked = new Map<RequestedSettings, string | null>();
     const movedTo = await this.replySustain.movedOfAsync(item, member, context, async settings => {
       const refusal = await this.handOffRefusalAsync(item, this.createRun(item, folder, settings), settings);
@@ -172,7 +171,7 @@ export class ReplyTurns {
       let [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, asked.get(requested));
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const awaited = !compacts && await this.isAwaitedAsync(reply);
-      const memories = await this.memories.ofAsync(reply.teammateId, requested.kind);
+      const memories = await this.memories.ofAsync(String(reply.teammateId), requested.kind);
       for (let seen = this.restrictionEpochOf(reply.chatId); seen !== epoch; seen = this.restrictionEpochOf(reply.chatId)) {
         epoch = seen;
         if (requested.planFirst || !await this.plansFirstAsync(reply.chatId, requested.kind, reply.teammateId))
@@ -241,7 +240,7 @@ export class ReplyTurns {
           const session = (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId;
           this.keptSessions.noteSession(reply.chatId, requested.kind, session);
           if (!Object.isNullOrUndefined(session) && session !== resume)
-            this.log?.write(Resources.formatSessionBegan(reply.chatId, reply.teammateId, session, ReplyTurns.beganBecause(item, member, resume, useFork)));
+            this.log?.write(Resources.formatSessionBegan(reply.chatId, String(reply.teammateId), session, ReplyTurns.beganBecause(item, member, resume, useFork)));
           if (!compacts && !run.hasYielded)
             this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
         }
@@ -299,7 +298,7 @@ export class ReplyTurns {
       const scratch = this.context.chatScratch.prepare(reply.chatId);
       const extras = await this.extraFoldersOfAsync(await this.requireChatAsync(reply.chatId), folder.path);
       const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
-      const memories = await this.memories.ofAsync(reply.teammateId, requested.kind);
+      const memories = await this.memories.ofAsync(String(reply.teammateId), requested.kind);
       if (!await this.isIdleAsync(reply.chatId) || this.registry.uses.isHeld(requested.kind))
         return SessionOpening.Busy;
       use = this.registry.uses.use(requested.kind);
