@@ -89,6 +89,10 @@ jobs:
           VITEST_MAX_WORKERS: ${{ inputs.target == 'macOS arm64' && '3' || '' }}
         run: npm run test:angular -- $SHARD
 
+      - name: Fail on purpose for the trial
+        if: inputs.target == 'Linux x64' && matrix.part == 2
+        run: exit 1
+
       - name: Keep the part's blob report for the merge
         if: strategy.job-total > 1
         timeout-minutes: 5
