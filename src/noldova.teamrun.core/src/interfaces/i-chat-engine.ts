@@ -16,6 +16,7 @@ import type {
   ReminderCancelParams,
   ChatSessionResetParams,
   ChatMemberSettingsParams,
+  ChatMemberModeParams,
   ChatMember,
   ChatCreateParams,
   OrganizationReportParams,
@@ -113,7 +114,8 @@ export interface IChatEngine {
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
   goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat>;
   listUsedTeammatesAsync(): Promise<readonly string[]>;
-  passOnNotesAsync(teammateId: string): Promise<void>;
+  setMemberModeAsync(params: ChatMemberModeParams): Promise<ChatMember>;
+  passOnNotesAsync(): Promise<void>;
   releaseHeldAsync(): Promise<void>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;

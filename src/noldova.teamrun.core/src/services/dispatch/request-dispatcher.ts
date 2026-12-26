@@ -345,10 +345,8 @@ export class RequestDispatcher {
         await this.requireOffered(params.providerId, null, new ChatMemberSettings(params.model, params.effort, params.speed));
         await this.requireContextWindow(params.providerId, params.model, params.contextWindow);
         await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs, []);
-        const isFirst = !params.temporary && (await this.teammates.listAsync()).every(t => t.temporary);
         const created = await this.teammates.createAsync(params);
-        if (isFirst)
-          await this.engine.passOnNotesAsync(created.id);
+        await this.engine.passOnNotesAsync();
         await this.engine.releaseHeldAsync();
         return created.toJson();
       }
@@ -429,9 +427,9 @@ export class RequestDispatcher {
       case MethodName.AcpAgentIcon:
         return await RequestDispatcher.require(this.acpAgents, method).readIconAsync(AcpAgentIdParams.fromJson(payload));
       case MethodName.AcpAgentAdd:
-        return (await RequestDispatcher.require(this.acpAgents, method).addAsync(AcpAgentIdParams.fromJson(payload))).toJson();
+        return await this.releasedAsync(RequestDispatcher.require(this.acpAgents, method).addAsync(AcpAgentIdParams.fromJson(payload)));
       case MethodName.AcpLocalCommandAdd:
-        return (await RequestDispatcher.require(this.acpAgents, method).addLocalAsync(AcpLocalCommandAddParams.fromJson(payload))).toJson();
+        return await this.releasedAsync(RequestDispatcher.require(this.acpAgents, method).addLocalAsync(AcpLocalCommandAddParams.fromJson(payload)));
       case MethodName.AcpAgentRemove:
         await RequestDispatcher.require(this.acpAgents, method).removeAsync(AcpAgentIdParams.fromJson(payload));
         return null;
@@ -477,7 +475,7 @@ export class RequestDispatcher {
       }
       case MethodName.ChatSetMemberMode: {
         const params = ChatMemberModeParams.fromJson(payload);
-        const member = await this.regatedAsync(params.teammateId, params.chatId, () => this.chats.setMemberModeAsync(params));
+        const member = await this.regatedAsync(params.teammateId, params.chatId, () => this.engine.setMemberModeAsync(params));
         this.engine.cancelCommandLaunches(params.chatId);
         return member.toJson();
       }
@@ -993,6 +991,12 @@ export class RequestDispatcher {
 
   private kindOf(kind: string): ProviderKind | null {
     return this.kinds.list().find(t => t.id === kind) ?? null;
+  }
+
+  private async releasedAsync(adding: Promise<ProviderKind>): Promise<JsonValue> {
+    const added = await adding;
+    await this.engine.releaseHeldAsync();
+    return added.toJson();
   }
 
   private async regatedAsync<T>(teammateId: string, chatId: string | null, change: () => Promise<T>): Promise<T> {

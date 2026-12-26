@@ -132,6 +132,7 @@ export { InstructionEditsMigration } from "../models/migrations/instruction-edit
 export { ReplyPanelIndexesMigration } from "../models/migrations/reply-panel-indexes-migration.js";
 export { ChatHeirs } from "../services/engine/chat-heirs.js";
 export { UsedTeammates } from "../services/teammates/used-teammates.js";
+export { DefaultNotes } from "../services/teammates/default-notes.js";
 export { ChatInheritancesMigration } from "../models/migrations/chat-inheritances-migration.js";
 export { OrganizationChatRespondersMigration } from "../models/migrations/organization-chat-responders-migration.js";
 export { OrganizationChatTitlesMigration } from "../models/migrations/organization-chat-titles-migration.js";

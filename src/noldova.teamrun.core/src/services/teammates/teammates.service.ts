@@ -26,6 +26,7 @@ import { MovedTeammate } from "../../models/moved-teammate.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
+import { DefaultNotes } from "./default-notes.js";
 import { MovingModels } from "./moving-models.js";
 
 export class TeammatesService implements ITeammatesService {
@@ -34,6 +35,7 @@ export class TeammatesService implements ITeammatesService {
   private readonly chats: IChatsService;
   private readonly organization: IOrganizationService;
   private readonly movingModels: MovingModels;
+  private readonly defaultNotes: DefaultNotes;
 
   public constructor(context: DatabaseContext, providers: IProvidersService, chats: IChatsService, organization: IOrganizationService) {
     this.context = context;
@@ -41,6 +43,7 @@ export class TeammatesService implements ITeammatesService {
     this.chats = chats;
     this.organization = organization;
     this.movingModels = new MovingModels(context);
+    this.defaultNotes = new DefaultNotes(context);
   }
 
   public async listAsync(transaction?: SqlTransaction): Promise<readonly Teammate[]> {
@@ -64,6 +67,9 @@ export class TeammatesService implements ITeammatesService {
       const teammate = new Teammate(Guid.createVersion7().toString(), params.name, params.role, params.providerId,
         params.harness, params.model, params.effort, now, now, params.speed, params.mode, params.contextWindow, params.usageHandOffs, params.sustain,
         params.fallbacks, params.resetsSoonestFirst, null, params.temporary);
+      const others = await transaction.queryAsync(new SqlQuery(Resources.selectTeammates));
+      if (!teammate.temporary && others.every(t => TeammatesService.read(t).temporary))
+        await this.defaultNotes.claimAsync(teammate.id, transaction);
       const json = JSON.stringify(teammate.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.insertTeammate,
         [teammate.id, TeammateName.key(teammate.name), json, now, now]));

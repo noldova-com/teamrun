@@ -239,7 +239,18 @@ export class Chat {
     return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, responder, this.edited,
       this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat,
       this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts,
-      Object.isNull(responder) || !Object.isNull(responder.teammateId) ? this.defaultSettings : null, this.ownFolder, this.pageWorkspaces, this.inheritance);
+      Object.isNull(responder) || !Object.isNull(responder.teammateId) ? this.defaultSettings : null, this.ownFolder, this.pageWorkspaces,
+      this.asksModeOf(responder?.teammateId ?? null) ? this.inheritance : this.inheritance?.withHeir(null) ?? null);
+  }
+
+  public asksModeOf(teammateId: string | null): boolean {
+    return !Object.isNull(teammateId) && this.inheritance?.heirId === teammateId;
+  }
+
+  public withModeAsked(inheritance: ChatInheritance): Chat {
+    return new Chat(this.id, this.projectId, this.title, this.createdAt, this.updatedAt, this.sessionReset, this.forkedSession, new ChatResponder(inheritance.heirId),
+      this.edited, this.folder, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, this.attachedFolder, this.organizationChat,
+      this.place, this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, this.ownFolder, this.pageWorkspaces, inheritance);
   }
 
   public withHeir(teammateId: string): Chat {

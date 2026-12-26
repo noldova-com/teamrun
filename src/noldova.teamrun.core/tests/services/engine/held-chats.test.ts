@@ -8,18 +8,33 @@
 
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SessionReminder, TurnReminder } from "@noldova/teamrun.core";
 import {
-  Approval, ApprovalDecideParams, ApprovalKind, ApprovalQuestion, ApprovalStatus, type Chat, ChatIdParams, ChatInheritance, ChatPlanFirstParams, ChatSessionResetParams, DetailKind, Harness, Message,
+  Approval, ApprovalDecideParams, ApprovalKind, ApprovalQuestion, ApprovalStatus, type Chat, ChatIdParams, ChatInheritance, ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, ChatRewindParams, ChatSessionResetParams, DetailKind, Harness, Message,
   MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, PersonFlag, type Provider, Provenance,
-  QuestionAnswer, ReplyPlan, RequestedSettings, type Teammate, TeammateCreateParams, WaitingMessageAddParams
+  QuestionAnswer, ReplyPlan, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { OldChat } from "../../fixtures/old-chat.fixture.js";
+
+class AskedChat {
+  public readonly chat: Chat;
+  public readonly alice: Teammate;
+  public readonly work: Provider;
+  public readonly cloud: FakeProviderAdapter;
+
+  public constructor(chat: Chat, alice: Teammate, work: Provider, cloud: FakeProviderAdapter) {
+    this.chat = chat;
+    this.alice = alice;
+    this.work = work;
+    this.cloud = cloud;
+  }
+}
 
 @TestClass
 export class HeldChatsTests {
@@ -137,15 +152,214 @@ export class HeldChatsTests {
 
     const approved = await Assert.throwsAsync(() => host.engine.approvePlanAsync(new MessageIdParams(`${chat.id}-1`)), ServiceException);
     const reset = await Assert.throwsAsync(() => host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null)), ServiceException);
+    const fresh = await host.createChatAsync();
+    const unanswered = await Assert.throwsAsync(() => host.engine.resetSessionAsync(new ChatSessionResetParams(fresh.id, null)), ServiceException);
 
     Assert.areEqual(Resources.formatPlanNotAwaitingApproval(`${chat.id}-1`), approved.info.message);
     Assert.areEqual(Resources.teammateRequired, reset.info.message);
+    Assert.areEqual(Resources.teammateRequired, unanswered.info.message);
     Assert.areEqual(0, host.adapter.requests.length);
   }
 
-  private static async oldAsync(host: CoreHost, provider: Provider): Promise<Chat> {
+  @TestMethod
+  @TestData(null, "all", "ask")
+  @TestData("look", "all", "look")
+  @TestData("all", "gone", "look")
+  public async startsTheTurnOfAnOldChatInTheHighestModeWithinTheChatsAndTheTeammates(own: string | null, inherited: string, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    HeldChatsTests.giveModes(host.adapter);
+    const work = await host.createProviderAsync();
+    const chat = await HeldChatsTests.oldAsync(host, work, new RequestedSettings("fake", null, null, null, inherited));
+    await HeldChatsTests.teammateAsync(host, "Alice", work, own);
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go on", null, null));
+    await host.engine.waitForIdle();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "And again", null, null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${expected},${expected}`, host.adapter.requests.map(t => t.requested.mode).join());
+  }
+
+  @TestMethod
+  public async startsNoTurnOfATeammateBeforeThePersonHasChosenItsModeAndThenSendsWhatWaited(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    HeldChatsTests.giveModes(host.adapter);
+    const cloud = new FakeProviderAdapter("cloud");
+    cloud.modeIds = ["free"];
+    cloud.unrestrictedModes = ["free"];
+    host.registry.register(cloud);
+    const [work, far] = [await host.createProviderAsync(), await host.createProviderAsync("cloud", "Far")];
+    const chat = await HeldChatsTests.oldAsync(host, far, new RequestedSettings("cloud", null, null, null, "free"));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "Go on", null, null), MessageDelivery.Queue));
+    const alice = await HeldChatsTests.teammateAsync(host, "Alice", work, "look");
+    await host.engine.releaseHeldAsync();
+    await host.engine.waitForIdle();
+
+    const settings = new ChatMemberSettings(null, "high", null);
+    const refused = [() => host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", null, null)), () => host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice Hi", null, null, [], [alice.id])),
+      () => host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null)), () => host.engine.rewindAsync(new ChatRewindParams(chat.id, `${chat.id}-0`, false)),
+      () => host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, settings)), () => host.engine.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, null))];
+    const said: string[] = [];
+    for (const send of refused)
+      said.push((await Assert.throwsAsync(send, ServiceException)).info.message);
+    const before = [host.adapter.requests.length, cloud.requests.length, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length].join();
+    const member = await host.engine.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "free"));
+    await cloud.requested(1);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(refused.map(() => Resources.formatModeRequired("Alice")).join("|"), said.join("|"));
+    Assert.areEqual("0,0,1", before);
+    Assert.areEqual("free free", `${member.mode} ${cloud.requests.map(t => t.requested.mode).join()}`);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.inheritance ?? null);
+  }
+
+  @TestMethod
+  public async refusesEverySendToAChatThatWaitsForThePersonWithALineThatSaysWhy(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const asked = await HeldChatsTests.askedAsync(host);
+    const bob = await HeldChatsTests.teammateAsync(host, "Bob", asked.work, "all");
+    const own = await host.createChatAsync();
+    const nobodys = await HeldChatsTests.oldAsync(host, asked.work, new RequestedSettings("gone", null, null));
+    const said: string[] = [];
+    const refuseAsync = async (params: MessageSendParams, commandLine: boolean): Promise<void> => {
+      said.push((await Assert.throwsAsync(() => host.engine.sendOrQueueAsync(params, undefined, commandLine), ServiceException)).info.message);
+    };
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      await refuseAsync(new MessageSendParams(asked.chat.id, "Look", null, null, [], [], null, token), false);
+      await refuseAsync(new MessageSendParams(asked.chat.id, "@Alice look", null, null, [], [asked.alice.id], null, token), false);
+      await refuseAsync(new MessageSendParams(nobodys.id, "Look", null, null, [], [], null, token), false);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(own.id, "@Bob start", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    await refuseAsync(new MessageSendParams(asked.chat.id, "Look", null, null), true);
+    await refuseAsync(new MessageSendParams(nobodys.id, "Look", null, null), true);
+
+    const mode = Resources.formatModeRequired("Alice");
+    Assert.areEqual([mode, mode, Resources.teammateRequired, mode, Resources.teammateRequired].join("|"), said.join("|"));
+    Assert.areEqual("2,2", [(await HeldChatsTests.listAsync(host, asked.chat)).length, (await HeldChatsTests.listAsync(host, nobodys)).length].join());
+    Assert.areEqual("1,0", [host.adapter.requests.length, asked.cloud.requests.length].join());
+  }
+
+  @TestMethod
+  public async startsNobodyByAHandOffWhileTheModeIsNotChosenAndLetsWhatIsQueuedWaitForIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { work, cloud, chat, alice } = await HeldChatsTests.askedAsync(host);
+    const bob = await HeldChatsTests.teammateAsync(host, "Bob", work, "all");
+    await HeldChatsTests.teammateAsync(host, "Carl", work, "all");
+    host.adapter.turnTexts = [["@Alice: go on\n\n@Carl: go on"], ["Done."]];
+    host.adapter.holdTurn = async () => {
+      if (host.adapter.requests.length === 1)
+        await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "And then this", null, null), MessageDelivery.Queue));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob start", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    const reply = Listed.at(await HeldChatsTests.listAsync(host, chat), 3);
+    const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => String(t.failure)).join();
+    const before = [host.adapter.requests.length, cloud.requests.length].join();
+    await host.engine.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "free"));
+    await cloud.requested(1);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${bob.id} Alice didn't start: its provider ${Resources.modeNotChosen}.`, `${reply.teammateId} ${reply.details.at(-1)?.text}`);
+    Assert.areEqual("null 2,0", `${waiting} ${before}`);
+    Assert.isTrue(Listed.at(cloud.requests, 0).prompt.endsWith("And then this"), Listed.at(cloud.requests, 0).prompt);
+    Assert.areEqual("free", Listed.at(cloud.requests, 0).requested.mode);
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+  }
+
+  @TestMethod
+  public async keepsAReminderOfAChatThatWaitsForThePersonAndGivesItToTheTeammateWithTheChosenMode(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { cloud, chat, alice } = await HeldChatsTests.askedAsync(host);
+    const now = host.timer.now();
+    const due = now + 2 * Resources.reminderCheckInterval;
+    const reminder = new SessionReminder("r1", chat.id, null, "cloud", "session-1", `${chat.id}-1`, `${chat.id}-1`, 0, 1, now, now,
+      new TurnReminder("c0ffee01", "0 9 * * *", false, "Look again", true, due));
+    await host.context.database.connection.executeAsync(new SqlQuery(Resources.insertSessionReminder,
+      [reminder.id, chat.id, null, JSON.stringify(reminder.toJson()), HeldChatsTests.at(1)]));
+
+    await host.engine.reconcileAsync();
+    await HeldChatsTests.passAsync(host, due - now);
+    const held = [host.adapter.requests.length, cloud.requests.length, await HeldChatsTests.ownersAsync(host)].join();
+    await host.engine.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "free"));
+
+    Assert.areEqual("0,0,none", held);
+    Assert.areEqual(alice.id, await HeldChatsTests.ownersAsync(host));
+  }
+
+  @TestMethod
+  public async holdsAnOldChatWhoseProviderIsNotThereUntilItIsBackOrThePersonChoosesSomebody(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = new FakeProviderAdapter("cloud");
+    HeldChatsTests.giveModes(host.adapter);
+    HeldChatsTests.giveModes(cloud);
+    host.registry.register(cloud);
+    const [work, far] = [await host.createProviderAsync(), await host.createProviderAsync("cloud", "Far")];
+    const [back, chosen] = [await HeldChatsTests.oldAsync(host, far, new RequestedSettings("cloud", null, null)), await HeldChatsTests.oldAsync(host, far, new RequestedSettings("cloud", null, null))];
+    host.registry.unregister("cloud");
+    for (const chat of [back, chosen])
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "Go on", null, null), MessageDelivery.Queue));
+    const alice = await HeldChatsTests.teammateAsync(host, "Alice", work);
+    await host.engine.releaseHeldAsync();
+    await host.engine.waitForIdle();
+
+    const opened = await host.engine.goOnAsync(back.id);
+    const read = (await HeldChatsTests.listAsync(host, back)).length;
+    const refused = await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(back.id, "Hi", null, null)), ServiceException);
+    const before = [host.adapter.requests.length, cloud.requests.length].join();
+    await host.engine.setResponderAsync(new ChatResponderParams(chosen.id, new ChatResponder(alice.id), true));
+    await host.adapter.requested(1);
+    await host.engine.waitForIdle();
+    host.registry.register(cloud);
+    await host.engine.releaseHeldAsync();
+    await cloud.requested(1);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`null 2 0,0 ${Resources.teammateRequired}`, `${opened.responder} ${read} ${before} ${refused.info.message}`);
+    Assert.areEqual("null,session-1", [Listed.at(host.adapter.requests, 0).resumeNativeSessionId, Listed.at(cloud.requests, 0).resumeNativeSessionId].map(String).join());
+    Assert.areEqual("1,1", [host.adapter.requests.length, cloud.requests.length].join());
+  }
+
+  @TestMethod
+  public async addsATeammateNamedInTheMessageToAChatWithoutMembersWhereNoneCanBeChosen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await HeldChatsTests.teammateAsync(host, "Alice", await host.createProviderAsync());
     const chat = await host.createChatAsync();
-    const requested = new RequestedSettings("fake", null, null);
+
+    const chosen = await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", null, null, [], [], alice.id)), ServiceException);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice Hi", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(Resources.formatMemberNotFound(chat.title), chosen.info.message);
+    Assert.areEqual(alice.id, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).map(t => t.teammateId).join());
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  private static async askedAsync(host: CoreHost): Promise<AskedChat> {
+    HeldChatsTests.giveModes(host.adapter);
+    const cloud = new FakeProviderAdapter("cloud");
+    cloud.modeIds = ["free"];
+    cloud.unrestrictedModes = ["free"];
+    host.registry.register(cloud);
+    const [work, far] = [await host.createProviderAsync(), await host.createProviderAsync("cloud", "Far")];
+    const chat = await HeldChatsTests.oldAsync(host, far, new RequestedSettings("cloud", null, null, null, "free"));
+    const alice = await HeldChatsTests.teammateAsync(host, "Alice", work, "look");
+    await host.engine.goOnAsync(chat.id);
+    return new AskedChat(chat, alice, work, cloud);
+  }
+
+  private static giveModes(adapter: FakeProviderAdapter): void {
+    adapter.modeIds = ["ask", "look", "all"];
+    adapter.asksBeforeEditsModes = ["ask"];
+    adapter.readOnlyModes = ["look"];
+    adapter.unrestrictedModes = ["all"];
+  }
+
+  private static async oldAsync(host: CoreHost, provider: Provider, requested: RequestedSettings = new RequestedSettings("fake", null, null)): Promise<Chat> {
+    const chat = await host.createChatAsync();
     await HeldChatsTests.fillAsync(host, chat, provider, requested, null);
     await OldChat.leaveAsync(host, chat, new ChatInheritance(requested, provider.id));
     return chat;
@@ -161,8 +375,8 @@ export class HeldChatsTests {
       second, second, second));
   }
 
-  private static teammateAsync(host: CoreHost, name: string, provider: Provider): Promise<Teammate> {
-    return host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null));
+  private static teammateAsync(host: CoreHost, name: string, provider: Provider, mode: string | null = null): Promise<Teammate> {
+    return host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null, null, mode));
   }
 
   private static listAsync(host: CoreHost, chat: Chat): Promise<readonly Message[]> {

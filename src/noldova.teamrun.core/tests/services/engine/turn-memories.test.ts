@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Harness, MethodName, Request, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { DefaultNotes } from "@noldova/teamrun.core";
+import { Harness, MethodName, Request, Teammate, TeammateCreateParams, TeammateIdParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -48,13 +49,67 @@ export class TurnMemoriesTests {
   }
 
   @TestMethod
-  public async logsACopyThatFailsAndGoesOn(): Promise<void> {
+  public async givesTheNotesOnlyOnceAmongTeammatesMadeAtTheSameTimeAndAfterADeletion(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    const provider = (await host.createProviderAsync()).id;
     TurnMemoriesTests.keep(host);
 
-    await host.engine.passOnNotesAsync("\0");
+    const made = await Promise.all(["Alice", "Bob"].map(t => TurnMemoriesTests.createAsync(host, t, provider, false)));
+    const copies = made.filter(t => existsSync(join(host.context.dataDirectory, "memory", t.id)));
+    for (const teammate of made)
+      await host.teammates.deleteAsync(new TeammateIdParams(teammate.id));
+    const cleo = await TurnMemoriesTests.createAsync(host, "Cleo", provider, false);
 
-    Assert.areEqual(1, TurnMemoriesTests.told(host).length);
+    Assert.areEqual(1, copies.length);
+    Assert.isFalse(existsSync(join(host.context.dataDirectory, "memory", cleo.id)));
+  }
+
+  @TestMethod
+  public async keepsTheNotesWaitingWhenTheyCannotBeCopied(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    TurnMemoriesTests.keep(host);
+    const notes = new DefaultNotes(host.context);
+    const unusable = "a\0b";
+    await host.context.database.connection.runInTransactionAsync(t => notes.claimAsync(unusable, t));
+
+    await host.engine.passOnNotesAsync();
+
+    Assert.areEqual(unusable, await notes.findWaitingAsync());
+    Assert.areEqual("default", readdirSync(join(host.context.dataDirectory, "memory")).join());
+  }
+
+  @TestMethod
+  public async makesACopyThatARestartCutOffAtTheNextStart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = (await host.createProviderAsync()).id;
+    TurnMemoriesTests.keep(host);
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider, Harness.Provider, null, null));
+    const root = join(host.context.dataDirectory, "memory");
+    writeFileSync(join(root, `${alice.id}.partial`), "Half a copy");
+
+    await host.engine.reconcileAsync();
+    const copy = join(root, alice.id, TurnMemoriesTests.note);
+    const first = readFileSync(copy, "utf8");
+    writeFileSync(copy, "- Its own\n");
+    await host.engine.reconcileAsync();
+
+    Assert.areEqual("- Uses tabs\n,- Its own\n", [first, readFileSync(copy, "utf8")].join());
+    Assert.areEqual([alice.id, "default"].toSorted().join(), readdirSync(root).toSorted().join());
+  }
+
+  @TestMethod
+  public async leavesTheNotesATeammateHasWrittenItself(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = (await host.createProviderAsync()).id;
+    TurnMemoriesTests.keep(host);
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider, Harness.Provider, null, null));
+    const own = join(host.context.dataDirectory, "memory", alice.id);
+    mkdirSync(own);
+
+    await host.engine.passOnNotesAsync();
+
+    Assert.areEqual(0, readdirSync(own).length);
+    Assert.isNull(await new DefaultNotes(host.context).findWaitingAsync());
   }
 
   private static keep(host: CoreHost): string {

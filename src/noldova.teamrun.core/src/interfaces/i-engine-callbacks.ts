@@ -25,6 +25,7 @@ import type { ReplyRun } from "../services/engine/reply-run.js";
 export interface IEngineCallbacks {
   requireChatAsync(id: string, transaction?: SqlTransaction): Promise<Chat>;
   goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat>;
+  requireAnswererAsync(chatId: string): Promise<Chat>;
   isHeldAsync(chatId: string): Promise<boolean>;
   answeredAsync(reply: Message, transaction?: SqlTransaction): Promise<Message>;
   requireTeammateAsync(id: string | null, transaction?: SqlTransaction): Promise<Teammate>;

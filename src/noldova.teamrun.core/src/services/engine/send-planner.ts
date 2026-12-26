@@ -495,12 +495,16 @@ export class SendPlanner {
     if (!Object.isNull(responder) && !Object.isNull(namedId) && !answersItself && Object.isNull(ownerId)
       && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, responder.id), transaction)))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, responder.id]);
-    if (called.length === 0 && Object.isNull(responder) && Object.isNull(sender))
+    const isHeldForOthers = !Object.isNull(chat.inheritance) && origin?.message.chatId !== chat.id;
+    if (called.length === 0 && Object.isNull(responder) && (Object.isNull(sender) || isHeldForOthers))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.teammateRequired, [chat.id]);
     const replier = answersItself ? null : responder;
     const participants: Teammate[] = [];
     for (const participant of called.length > 0 ? called : Object.isNull(replier) ? [] : [replier])
       participants.push(await this.chats.teammateInAsync(participant, chat.id, transaction));
+    const asked = participants.find(t => chat.asksModeOf(t.id));
+    if (!Object.isUndefined(asked))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModeRequired(asked.name), [chat.id, asked.id]);
     let signedOut: ReadonlySet<string> = new Set();
     if (Object.isNull(sender)) {
       await this.refuseDisabledAsync(participants, transaction);

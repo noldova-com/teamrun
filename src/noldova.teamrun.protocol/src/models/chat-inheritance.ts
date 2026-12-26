@@ -20,9 +20,10 @@ export class ChatInheritance {
   public readonly sessionReset: boolean;
   public readonly forkedSession: ForkedSession | null;
   public readonly planApproved: boolean;
+  public readonly heirId: string | null;
 
   public constructor(requested: RequestedSettings | null, providerId: string | null, sessionReset: boolean = false, forkedSession: ForkedSession | null = null,
-    planApproved: boolean = false) {
+    planApproved: boolean = false, heirId: string | null = null) {
     if (!Object.isNull(providerId))
       ArgumentException.throwIfNullOrWhitespace(providerId, Resources.providerIdField);
 
@@ -31,6 +32,7 @@ export class ChatInheritance {
     this.sessionReset = sessionReset;
     this.forkedSession = forkedSession;
     this.planApproved = planApproved;
+    this.heirId = heirId;
   }
 
   public static fromJson(value: unknown, path?: string): ChatInheritance {
@@ -42,7 +44,11 @@ export class ChatInheritance {
     const forkedSession = reader.readNullableObject(Resources.forkedSessionField);
     return new ChatInheritance(Object.isNull(requested) ? null : RequestedSettings.fromReader(requested), reader.readNullableString(Resources.providerIdField),
       reader.readBoolean(Resources.sessionResetField), Object.isNull(forkedSession) ? null : ForkedSession.fromReader(forkedSession),
-      reader.readBoolean(Resources.planApprovedField));
+      reader.readBoolean(Resources.planApprovedField), reader.hasField(Resources.heirIdField) ? reader.readNullableString(Resources.heirIdField) : null);
+  }
+
+  public withHeir(heirId: string | null, requested: RequestedSettings | null = this.requested, providerId: string | null = this.providerId): ChatInheritance {
+    return new ChatInheritance(requested, providerId, this.sessionReset, this.forkedSession, this.planApproved, heirId);
   }
 
   public toJson(): JsonObject {
@@ -51,7 +57,8 @@ export class ChatInheritance {
       [Resources.providerIdField]: this.providerId,
       [Resources.sessionResetField]: this.sessionReset,
       [Resources.forkedSessionField]: this.forkedSession?.toJson() ?? null,
-      [Resources.planApprovedField]: this.planApproved
+      [Resources.planApprovedField]: this.planApproved,
+      ...Object.isNull(this.heirId) ? {} : { [Resources.heirIdField]: this.heirId }
     };
   }
 }

@@ -8,7 +8,7 @@
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Resources } from "@noldova/teamrun.core";
-import type { Chat, ChatInheritance } from "@noldova/teamrun.protocol";
+import { Chat, type ChatInheritance } from "@noldova/teamrun.protocol";
 
 import type { CoreHost } from "./core-host.fixture.js";
 
@@ -16,7 +16,7 @@ export class OldChat {
   public static async createAsync(host: CoreHost, left: ChatInheritance): Promise<Chat> {
     const chat = await host.createChatAsync();
     await OldChat.leaveAsync(host, chat, left);
-    return chat;
+    return Chat.fromJson({ ...chat.toJson(), inheritance: left.toJson() });
   }
 
   public static async leaveAsync(host: CoreHost, chat: Chat, left: ChatInheritance): Promise<void> {

@@ -59,7 +59,7 @@ export class KeptSessions {
   private readonly nativeSessions: Map<string, Map<string, Set<string>>> = new Map();
   private readonly leftSessions: Map<string, ReadonlySet<string>> = new Map();
   private readonly forgotten: Set<string> = new Set();
-  private readonly goOnAsync: IEngineCallbacks["goOnAsync"];
+  private readonly requireAnswererAsync: IEngineCallbacks["requireAnswererAsync"];
   private readonly findOpenReplyAsync: IEngineCallbacks["findOpenReplyAsync"];
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
   private readonly requireWorkFolderAsync: IEngineCallbacks["requireWorkFolderAsync"];
@@ -78,7 +78,7 @@ export class KeptSessions {
     this.removals = new AttachmentRemovals(services.context, services.attachments, services.log);
     this.summaries = summaries;
     this.reminders = reminders;
-    this.goOnAsync = callbacks.goOnAsync;
+    this.requireAnswererAsync = callbacks.requireAnswererAsync;
     this.findOpenReplyAsync = callbacks.findOpenReplyAsync;
     this.requireMessageAsync = callbacks.requireMessageAsync;
     this.requireWorkFolderAsync = callbacks.requireWorkFolderAsync;
@@ -86,7 +86,7 @@ export class KeptSessions {
   }
 
   public async rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
-    const chat = await this.goOnAsync(params.chatId);
+    const chat = await this.requireAnswererAsync(params.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
     if (!Object.isNull(await this.findOpenReplyAsync(chat.id)))
       throw new ReplyInProgressException(chat);
@@ -126,7 +126,7 @@ export class KeptSessions {
   }
 
   public async rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope> {
-    const chat = await this.goOnAsync(params.chatId);
+    const chat = await this.requireAnswererAsync(params.chatId);
     const folder = await this.requireWorkFolderAsync(chat, false);
     const target = await this.requireTargetAsync(chat, params.messageId);
     const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);

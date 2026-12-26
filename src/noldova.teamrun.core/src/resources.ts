@@ -273,6 +273,7 @@ export class Resources {
   public static readonly defaultTeammatePreference: string = "defaultTeammate";
   public static readonly projectsLayoutPreference: string = "projectsLayout";
   public static readonly usedTeammatesPreference: string = "usedTeammates";
+  public static readonly defaultNotesPreference: string = "defaultNotes";
   public static readonly firstLaunchPreference: string = "firstLaunch";
   public static readonly stoppedBackupPreference: string = "stoppedBackup";
   public static readonly outsideChatsPreference: string = "outsideChats";
@@ -1150,6 +1151,7 @@ export class Resources {
   public static readonly sustainTurnedOff: string = "is turned off";
   public static readonly sustainSignedOut: string = "is signed out";
   public static readonly sustainKindMissing: string = "is of a kind TeamRun doesn't have";
+  public static readonly modeNotChosen: string = "has no permissions within both the chat's and the teammate's own, so choose them once in this chat's message box";
   public static readonly providerWasDeleted: string = "was deleted";
   public static readonly sustainStoppedField: string = "stopped";
   public static readonly sustainHandoverField: string = "handover";
@@ -1332,6 +1334,7 @@ export class Resources {
   public static readonly scratchDirectoryName: string = ProtocolResources.scratchDirectoryName;
   public static readonly memoryDirectoryName: string = "memory";
   public static readonly defaultTeammateMemoryName: string = "default";
+  public static readonly partialNotesSuffix: string = ".partial";
   public static readonly gitHeadFileName: string = "HEAD";
   public static readonly gitConfigFileName: string = "config";
   public static readonly gitObjectsDirectoryName: string = "objects";
@@ -1516,6 +1519,7 @@ export class Resources {
   public static readonly deleteMemberReminders: string = "DELETE FROM sessionReminders WHERE chatId = ? AND teammateId IS ?";
   public static readonly deleteSessionReminders: string = "DELETE FROM sessionReminders WHERE chatId = ?";
   public static readonly teammateIdField: string = "teammateId";
+  public static readonly passedOnField: string = "passedOn";
   public static readonly sessionIdField: string = "sessionId";
   public static readonly reportedAtField: string = "reportedAt";
   public static readonly reminderIdField: string = "reminderId";
@@ -1542,7 +1546,8 @@ export class Resources {
   public static readonly unreachedIdsField: string = "unreachedIds";
   public static readonly startedByIdsField: string = "startedByIds";
   public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
-  public static readonly teammateRequired: string = "Name the teammate who answers in this chat, with @name or, on the command line, --teammate.";
+  public static readonly teammateRequired: string = "Name the teammate who answers in this chat: write @name in the message, which also adds the teammate, "
+    + "or, on the command line, choose one who is already in the chat with --teammate.";
   public static readonly organizationChatHoldsOneTeammate: string = "Only its own teammate answers in an Organization chat, so no other teammate can be added to it.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
@@ -3187,8 +3192,8 @@ export class Resources {
     return `${method} couldn't read ${path} (${code}): ${reason}`;
   }
 
-  public static formatNotesNotPassedOn(teammateId: string, reason: string): string {
-    return `The first teammate ${teammateId} didn't get the notes kept without a teammate: ${reason}`;
+  public static formatNotesNotPassedOn(reason: string): string {
+    return `The first teammate didn't get the notes kept without a teammate: ${reason}`;
   }
 
   public static formatFailureKind(error: unknown): string {
@@ -4990,6 +4995,10 @@ export class Resources {
 
   public static formatSessionResetOutsideChat(chatId: string): string {
     return `A teammate can reset sessions only in the chat its turn runs in, not in chat ${chatId}.`;
+  }
+
+  public static formatModeRequired(name: string): string {
+    return `Choose the permissions ${name} has in this chat first: none of its provider's stay within both the chat's and ${name}'s own.`;
   }
 
   public static formatMemberNotFound(title: string): string {

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import {
   type Chat, ChatIdParams, type ChatInheritance, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, type ChatMember, type Provider,
-  type RequestedSettings, type Teammate
+  RequestedSettings, type Teammate
 } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -57,16 +57,39 @@ export class ChatHeirs {
     return search;
   }
 
+  public async chooseAsync(chatId: string, teammateId: string): Promise<Chat | null> {
+    return await this.settleAsync(chatId, async (chat, left, transaction) => {
+      const heir = await this.teammates.findAsync(teammateId, transaction);
+      return Object.isNull(heir) ? chat : await this.takeOverAsync(chat, left, heir, true, null, transaction);
+    });
+  }
+
+  public async chooseModeAsync(params: ChatMemberModeParams): Promise<Chat | null> {
+    return await this.settleAsync(params.chatId, async (chat, left, transaction) => {
+      const heir = chat.asksModeOf(params.teammateId) ? await this.teammates.findAsync(params.teammateId, transaction) : null;
+      return Object.isNull(heir) ? chat : await this.takeOverAsync(chat, left, heir, false, params.mode, transaction);
+    });
+  }
+
   private async giveAsync(chat: Chat, chosenId: string | null): Promise<Chat | null> {
     const mentioned = await this.lastMentionedAsync(chat.id);
-    return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const current = await this.chats.findAsync(chat.id, transaction);
-      if (Object.isNull(current) || Object.isNull(current.inheritance))
-        return current;
-      const heir = await this.heirOfAsync(chat.id, mentioned, transaction)
-        ?? (Object.isNull(chosenId) ? null : await this.teammates.findAsync(chosenId, transaction));
-      return Object.isNull(heir) ? current : await this.takeOverAsync(chat.id, current.inheritance, heir, transaction);
+    return await this.settleAsync(chat.id, async (current, left, transaction) => {
+      const heir = await this.askedAsync(chat.id, left.heirId, transaction) ?? await this.heirOfAsync(chat.id, mentioned, transaction)
+        ?? await this.teammates.findAsync(chosenId, transaction);
+      return Object.isNull(heir) ? current : await this.takeOverAsync(current, left, heir, false, null, transaction);
     });
+  }
+
+  private async settleAsync(chatId: string, giveAsync: (chat: Chat, left: ChatInheritance, transaction: SqlTransaction) => Promise<Chat>): Promise<Chat | null> {
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const chat = await this.chats.findAsync(chatId, transaction);
+      return Object.isNull(chat) || Object.isNull(chat.inheritance) ? chat : await giveAsync(chat, chat.inheritance, transaction);
+    });
+  }
+
+  private async askedAsync(chatId: string, heirId: string | null, transaction: SqlTransaction): Promise<Teammate | null> {
+    return Object.isNull(heirId) || Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chatId, heirId), transaction)) ? null
+      : this.teammates.findAsync(heirId, transaction);
   }
 
   private async lastMentionedAsync(chatId: string): Promise<string | null> {
@@ -84,16 +107,30 @@ export class ChatHeirs {
     return Object.isUndefined(last) ? null : this.teammates.findAsync(last, transaction);
   }
 
-  private async takeOverAsync(chatId: string, left: ChatInheritance, heir: Teammate, transaction: SqlTransaction): Promise<Chat> {
+  private async takeOverAsync(chat: Chat, left: ChatInheritance, heir: Teammate, replaces: boolean, picked: string | null, transaction: SqlTransaction): Promise<Chat> {
+    const chatId = chat.id;
     const params = new ChatMemberParams(chatId, heir.id);
-    const member = await this.chats.addMemberAsync(params, transaction);
     const provenance = await this.messages.findLastDefaultProvenanceAsync(chatId, transaction);
     const requested = left.requested ?? provenance?.requested ?? null;
     const provider = await this.providerOfAsync(Object.isNull(left.requested) ? provenance?.providerId ?? null : left.providerId, transaction);
-    if (!Object.isNull(requested) && !Object.isNull(provider) && provider.kind === requested.kind && this.registry.has(provider.kind)) {
-      const mode = await this.narrowerModeAsync(heir, member, requested, this.registry.get(provider.kind), transaction);
-      await this.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chatId, heir.id, ChatHeirs.settingsOf(heir, requested, provider)), transaction);
-      await this.chats.setMemberModeAsync(new ChatMemberModeParams(chatId, heir.id, mode), transaction);
+    const isThere = !Object.isNull(provider) && provider.kind === requested?.kind && this.registry.has(provider.kind);
+    if (!Object.isNull(requested) && !isThere && !replaces)
+      return chat;
+    let kept: RequestedSettings | null = null;
+    if (!Object.isNull(requested) && isThere) {
+      const adapter = this.registry.get(provider.kind);
+      kept = await this.withinBothAsync(heir, await this.chats.findMemberAsync(params, transaction), requested, adapter, picked, transaction);
+      if (Object.isNull(kept) && adapter.modes.length > 0) {
+        await this.chats.addMemberAsync(params, transaction);
+        return left.heirId === heir.id ? chat : await this.chats.askModeAsync(chatId, left.withHeir(heir.id, requested, provider.id), transaction);
+      }
+      if (Object.isNull(kept) && !replaces)
+        return chat;
+    }
+    await this.chats.addMemberAsync(params, transaction);
+    if (!Object.isNull(kept) && !Object.isNull(provider)) {
+      await this.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chatId, heir.id, ChatHeirs.settingsOf(heir, kept, provider)), transaction);
+      await this.chats.setMemberModeAsync(new ChatMemberModeParams(chatId, heir.id, kept.mode), transaction);
       const fork = left.forkedSession;
       if (!Object.isNull(fork) && !left.sessionReset && fork.matches(provider.kind, provider.id))
         await this.chats.takeMemberBackAsync(params,
@@ -116,21 +153,28 @@ export class ChatHeirs {
     return new ChatMemberSettings(requested.model, requested.effort, requested.speed, provider.id === heir.providerId ? null : provider.id);
   }
 
-  private async narrowerModeAsync(heir: Teammate, member: ChatMember, requested: RequestedSettings, adapter: IProviderAdapter,
-    transaction: SqlTransaction): Promise<string | null> {
-    const mode = requested.mode ?? adapter.defaultMode;
-    const ceiling = await this.ceilingOfAsync(heir, member, transaction);
-    return Object.isNull(ceiling) || ModeLevels.levelOf(adapter, mode) <= ceiling ? mode
-      : ModeLevels.translate(adapter, ceiling) ?? ModeLevels.lowestOf(adapter);
+  private async withinBothAsync(heir: Teammate, member: ChatMember | null, requested: RequestedSettings, adapter: IProviderAdapter, picked: string | null,
+    transaction: SqlTransaction): Promise<RequestedSettings | null> {
+    const mode = Object.isNull(picked) ? requested.mode ?? adapter.defaultMode : picked;
+    const isListed = adapter.modes.some(t => t.id === mode);
+    if (!Object.isNull(picked))
+      return isListed ? ChatHeirs.inMode(requested, mode) : null;
+    const own = await this.ownAdapterAsync(heir, member, transaction);
+    const chosen = member?.mode ?? heir.mode;
+    const limit = Object.isNull(own) ? Resources.handOffReadOnlyLevel : ModeLevels.levelOf(own, chosen);
+    const isSame = own === adapter && (chosen ?? adapter.defaultMode) === mode;
+    if ((isListed || adapter.modes.length === 0) && (isSame || ModeLevels.mostOf(adapter, mode) <= limit))
+      return ChatHeirs.inMode(requested, mode);
+    const highest = ModeLevels.translate(adapter, Math.min(ModeLevels.levelOf(adapter, mode), limit));
+    return Object.isNull(highest) ? null : ChatHeirs.inMode(requested, highest);
   }
 
-  private async ceilingOfAsync(heir: Teammate, member: ChatMember, transaction: SqlTransaction): Promise<number | null> {
-    const chosen = member.mode ?? heir.mode;
-    if (Object.isNull(chosen))
-      return null;
-    const providerId = Object.isNull(member.mode) ? heir.providerId : heir.inChat(member.settings).providerId;
-    const provider = await this.providers.findAsync(providerId, transaction);
-    return Object.isNull(provider) || !this.registry.has(provider.kind) ? Resources.handOffReadOnlyLevel
-      : ModeLevels.levelOf(this.registry.get(provider.kind), chosen);
+  private async ownAdapterAsync(heir: Teammate, member: ChatMember | null, transaction: SqlTransaction): Promise<IProviderAdapter | null> {
+    const provider = await this.providers.findAsync(Object.isNull(member) || Object.isNull(member.mode) ? heir.providerId : heir.inChat(member.settings).providerId, transaction);
+    return Object.isNull(provider) || !this.registry.has(provider.kind) ? null : this.registry.get(provider.kind);
+  }
+
+  private static inMode(requested: RequestedSettings, mode: string | null): RequestedSettings {
+    return new RequestedSettings(requested.kind, requested.model, requested.effort, requested.speed, mode, requested.planFirst, requested.contextWindow);
   }
 }

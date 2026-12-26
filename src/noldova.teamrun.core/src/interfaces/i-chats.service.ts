@@ -11,6 +11,7 @@ import type {
   ChatFindParams,
   ChatFindResult,
   ChatFolderAttachParams,
+  ChatInheritance,
   ChatMemberModeParams,
   ChatMemberSettingsParams,
   ChatMissingFolders,
@@ -54,6 +55,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   takeMemberBackAsync(params: ChatMemberParams, fork: ForkedSession | null, left: ReadonlySet<string> | null,
     transaction?: SqlTransaction): Promise<ChatMember>;
   setHeirAsync(chatId: string, teammateId: string, transaction: SqlTransaction): Promise<Chat>;
+  askModeAsync(chatId: string, inheritance: ChatInheritance, transaction: SqlTransaction): Promise<Chat>;
   restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean>;
   forgetMemberSessionsAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember>;
   setMemberModeAsync(params: ChatMemberModeParams, transaction?: SqlTransaction): Promise<ChatMember>;

@@ -9,12 +9,14 @@
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 
+import { SampleAdapter } from "./updates/sample-adapter.fixture.js";
+
 export class ResumedContents {
   private static readonly WAITING_CHAT: string = "Release notes";
   private static readonly REMOVED: readonly string[] = ["root", "settings", "composerDefault", "defaultTeammate"];
   private static readonly PROVIDER: string = "Spare";
   private static readonly HEIR: string = "Alice";
-  private static readonly OWN_SETTINGS: JsonObject = { kind: "codex", model: "sample-large", effort: "high", speed: null, mode: null };
+  private static readonly OWN_SETTINGS: JsonObject = { kind: "codex", model: "sample-large", effort: "high", speed: null, mode: SampleAdapter.mode };
 
   public static of(saved: JsonObject): JsonObject {
     const chats = JsonReader.fromValue(saved).readObjectArray("chats");
@@ -31,7 +33,7 @@ export class ResumedContents {
     const teammate = chat.readObjectArray("members")[0]?.readString("teammateId") ?? ResumedContents.HEIR;
     for (const [index, waiting] of chat.readObjectArray("waiting").entries())
       messages.push(...ResumedContents.deliver(waiting, messages.length, index + 1, teammate));
-    return { ...chat.toJson(), members: members.length > 0 ? members : [{ teammateId: teammate, mode: null }], messages, waiting: [] };
+    return { ...chat.toJson(), members: members.length > 0 ? members : [{ teammateId: teammate, mode: SampleAdapter.mode }], messages, waiting: [] };
   }
 
   private static deliver(waiting: JsonReader, sequence: number, turn: number, teammate: string): readonly JsonObject[] {
@@ -41,7 +43,8 @@ export class ResumedContents {
     return [
       ResumedContents.message(sequence, "User", null, waiting.readString("text"), null, null),
       ResumedContents.message(sequence + 1, "Provider", trigger, "Done.", teammate, {
-        providerId: waiting.readNullableString("providerId") ?? ResumedContents.PROVIDER, nativeSessionId: `${kind}-session-${turn}`, resumedNativeSession: false, requested: requested.toJson(),
+        providerId: waiting.readNullableString("providerId") ?? ResumedContents.PROVIDER, nativeSessionId: `${kind}-session-${turn}`, resumedNativeSession: false,
+        requested: { ...requested.toJson(), mode: requested.readNullableString("mode") ?? SampleAdapter.mode },
         observed: { kind, model: requested.readString("model"), effort: requested.readString("effort") }
       })
     ];

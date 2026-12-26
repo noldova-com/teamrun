@@ -4098,6 +4098,11 @@ export declare class Resources {
    * The field with what the default teammate left in a chat: `inheritance`.
    */
   public static readonly inheritanceField: string;
+
+  /**
+   * The field with the teammate who waits for its mode in a chat the default teammate left: `heirId`.
+   */
+  public static readonly heirIdField: string;
   /**
    * The field with whether the default teammate's plan was approved: `planApproved`.
    */
@@ -6726,6 +6731,20 @@ export declare class Chat {
    * @returns The copy.
    */
   public withHeir(teammateId: string): Chat;
+
+  /**
+   * Whether a teammate goes on in this chat only once the person has chosen its mode there.
+   * @param teammateId The teammate, or `null`.
+   * @returns Whether its mode is asked for.
+   */
+  public asksModeOf(teammateId: string | null): boolean;
+
+  /**
+   * Returns a copy in which the inheritance's `heirId` answers, and waits for its mode.
+   * @param inheritance What the default teammate left, with the teammate.
+   * @returns The copy.
+   */
+  public withModeAsked(inheritance: ChatInheritance): Chat;
 }
 
 /**
@@ -6742,6 +6761,11 @@ export declare class ChatInheritance {
   public readonly forkedSession: ForkedSession | null;
   /** Whether the person approved its plan while the chat plans first. */
   public readonly planApproved: boolean;
+  /**
+   * The teammate who goes on in the chat once the person has chosen its mode there, since no mode of the chat's provider is within both the chat's
+   * and the teammate's own; `null` while no choice is needed. Written only when set.
+   */
+  public readonly heirId: string | null;
 
   /**
    * Initializes the inheritance.
@@ -6750,10 +6774,20 @@ export declare class ChatInheritance {
    * @param sessionReset Whether the next reply starts a new session; `false` by default.
    * @param forkedSession The session a rewind left; `null` by default.
    * @param planApproved Whether its plan is approved; `false` by default.
+   * @param heirId The teammate who waits for a mode; `null` by default.
    * @throws ArgumentException when the provider id is blank.
    */
   public constructor(requested: RequestedSettings | null, providerId: string | null, sessionReset?: boolean, forkedSession?: ForkedSession | null,
-    planApproved?: boolean);
+    planApproved?: boolean, heirId?: string | null);
+
+  /**
+   * Returns a copy in which a teammate waits for its mode, or none does.
+   * @param heirId The teammate, or `null`.
+   * @param requested The settings the chat had; the ones it holds by default.
+   * @param providerId Their provider; the one it holds by default.
+   * @returns The copy.
+   */
+  public withHeir(heirId: string | null, requested?: RequestedSettings | null, providerId?: string | null): ChatInheritance;
 
   /**
    * Reads the inheritance from untrusted JSON.

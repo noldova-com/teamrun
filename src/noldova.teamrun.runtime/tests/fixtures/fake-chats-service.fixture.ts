@@ -63,6 +63,10 @@ export class FakeChatsService implements IChatsService {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 
+  public askModeAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
   public setHeirAsync(): Promise<never> {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }

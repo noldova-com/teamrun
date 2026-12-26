@@ -46,13 +46,20 @@ export class TeammateReplies {
     continued: Message | null, transaction?: SqlTransaction, mayAnswer: boolean = false): Promise<ReplyWork | null> {
     const teammate = await this.chats.teammateInAsync(called, trigger.chatId, transaction);
     const provider = await this.providers.findAsync(teammate.providerId, transaction);
-    if (Object.isNull(provider) || !(this.canReply(provider) || (mayAnswer && provider.enabled && this.registry.has(provider.kind))))
+    if (Object.isNull(provider) || !(this.canReply(provider) || (mayAnswer && provider.enabled && this.registry.has(provider.kind)))
+      || await this.waitsForModeAsync(called, trigger.chatId, transaction))
       return null;
     const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, await this.answersOutsideAsync(trigger, transaction), transaction);
     return this.replyOfAsync(teammate, provider, chosen, trigger, sequence, createdAt, hop, turns, chain, continued, transaction);
   }
 
+  private async waitsForModeAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<boolean> {
+    return (await this.chats.findAsync(chatId, transaction))?.asksModeOf(teammate.id) === true;
+  }
+
   public async refusalOfAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<string> {
+    if (await this.waitsForModeAsync(teammate, chatId, transaction))
+      return Resources.modeNotChosen;
     const { providerId } = await this.chats.teammateInAsync(teammate, chatId, transaction);
     const provider = await this.providers.findAsync(providerId, transaction);
     if (Object.isNull(provider))

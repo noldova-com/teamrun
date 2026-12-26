@@ -17,6 +17,7 @@ import {
   type ChatFindParams,
   ChatFindResult,
   type ChatFolderAttachParams,
+  type ChatInheritance,
   type ChatMemberModeParams,
   type ChatMemberSettings,
   type ChatMemberSettingsParams,
@@ -665,6 +666,10 @@ export class ChatsService implements IChatsService {
 
   public async setHeirAsync(chatId: string, teammateId: string, transaction: SqlTransaction): Promise<Chat> {
     return this.changeChatAsync(chatId, t => t.withHeir(teammateId), transaction);
+  }
+
+  public async askModeAsync(chatId: string, inheritance: ChatInheritance, transaction: SqlTransaction): Promise<Chat> {
+    return this.changeChatAsync(chatId, t => t.withModeAsked(inheritance), transaction);
   }
 
   public forgetMemberSessionsAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember> {

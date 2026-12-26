@@ -470,7 +470,7 @@ export class OrganizationServiceTests {
     Assert.areEqual('{"collapsed":[]}', JSON.stringify(await host.organization.readLayoutAsync(new OrganizationIdParams(OrganizationServiceTests.mine))));
     Assert.areEqual("Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Department));
     Assert.areEqual("Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.TeammatePlacement));
-    Assert.areEqual("Insert,Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Preference));
+    Assert.areEqual("Insert,Insert,Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Preference));
     Assert.areEqual("Insert,Insert,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Chat));
     Assert.isNull((await host.chats.findAsync(chat.id))?.organizationChat);
     Assert.areEqual("Organization · Ada", (await host.chats.findAsync(chat.id))?.title);
@@ -502,7 +502,7 @@ export class OrganizationServiceTests {
     Assert.isNull((await host.chats.findAsync(chat.id))?.organizationChat);
     Assert.areEqual("Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Department));
     Assert.areEqual("Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.TeammatePlacement));
-    Assert.areEqual("Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Preference));
+    Assert.areEqual("Insert,Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Preference));
     Assert.areEqual("Delete,Insert", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Organization));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.readLayoutAsync(new OrganizationIdParams(OrganizationServiceTests.mine)));
   }
