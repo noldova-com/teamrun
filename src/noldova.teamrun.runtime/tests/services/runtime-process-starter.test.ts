@@ -41,6 +41,18 @@ export class RuntimeProcessStarterTests {
   }
 
   @TestMethod
+  public saysThatItRefusesEveryProgramWhileAnUpdateIsBeingPrepared(): void {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database, "/work");
+    const starter = new RuntimeProcessStarter(context, "/work", "linux");
+    const before = starter.isPaused;
+
+    context.updates.answer("isPreparing", true);
+
+    Assert.areEqual("false,true", [before, starter.isPaused].join());
+  }
+
+  @TestMethod
   public async startsTheProgramThroughDesktopCoreInTheWorkFolderAndStopsItThere(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database, "/work");

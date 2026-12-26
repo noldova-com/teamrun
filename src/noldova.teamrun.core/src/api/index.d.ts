@@ -5850,6 +5850,38 @@ export declare class Resources {
   public static readonly selectKeptReplies: string;
   /** Lets go of a kept reply by its id, as it starts. */
   public static readonly deleteKeptReply: string;
+  /** The id of {@link OwedComparisonsMigration}. */
+  public static readonly owedComparisonsMigrationId: string;
+  /** The table of the stopped replies whose changed files the next start compares. */
+  public static readonly owedComparisonsTable: string;
+  /** That table's column with the comparison, as JSON. */
+  public static readonly comparisonColumn: string;
+  /** An owed comparison's field with the reply's checkpoint. */
+  public static readonly owedCheckpointField: string;
+  /** An owed comparison's field with the id the checkpoints module names the folder by. */
+  public static readonly owedFolderIdField: string;
+  /** An owed comparison's field with the folder's path. */
+  public static readonly owedFolderPathField: string;
+  /** An owed comparison's field with the reply's extra folders. */
+  public static readonly owedExtraFoldersField: string;
+  /** An owed comparison's field with when the reply's turn started, in milliseconds since the epoch. */
+  public static readonly turnStartedField: string;
+  /** An owed comparison's field with when the update had stopped the reply, in milliseconds since the epoch. */
+  public static readonly turnStoppedField: string;
+  /** An owed comparison's field with the start of each time a tool ran. */
+  public static readonly spanStartsField: string;
+  /** An owed comparison's field with the end of each time a tool ran, in the order of the starts. */
+  public static readonly spanEndsField: string;
+  /** An owed comparison's field with the keys of the paths the reply's tools reported. */
+  public static readonly reportedKeysField: string;
+  /** Keeps a stopped reply's comparison for the next start: the reply's id and the comparison. */
+  public static readonly oweComparison: string;
+  /** Reads the comparisons the next start owes, by their replies' ids. */
+  public static readonly selectOwedComparisons: string;
+  /** Lets go of an owed comparison by its reply's id. */
+  public static readonly deleteOwedComparison: string;
+  /** Lets go of every owed comparison, as after a restored backup. */
+  public static readonly deleteOwedComparisons: string;
   /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
   /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and the hash of its text. */
@@ -8282,6 +8314,9 @@ export declare class Resources {
    * systems that keep coarse times.
    */
   public static readonly toolWindowSlackMilliseconds: number;
+
+  /** How far a file's written time may be ahead of the computer's clock, which on Windows is read in coarser steps. */
+  public static readonly fileClockSlackMilliseconds: number;
   /**
    * The statuses of a command or file-change step that has ended: Codex's and the ACP agents' `completed`, `failed` and `declined`.
    */
@@ -10553,6 +10588,21 @@ export declare class Resources {
    * Composes the log message for a reply whose changes the checkpoints module couldn't compare.
    */
   public static formatChangesNotCompared(replyId: string, failureKind: string): string;
+
+  /**
+   * Composes the log message for a reply that an update stopped, whose changed files the next start compares.
+   */
+  public static formatChangesComparedLater(replyId: string): string;
+
+  /**
+   * Composes the log message for a start that couldn't read which stopped replies it owes a comparison.
+   */
+  public static formatOwedComparisonsNotRead(failureKind: string): string;
+
+  /**
+   * Composes the log message for a stopped reply whose comparison couldn't be kept for the next start.
+   */
+  public static formatComparisonNotOwed(replyId: string, failureKind: string): string;
 
 
   /**
@@ -17825,6 +17875,37 @@ export declare class ToolPaths {
  */
 export declare class ToolWindows {
   /**
+   * Opens again what a stopped reply's windows had come to, for comparing its files after a restart.
+   * @param spans The times its tools ran.
+   * @param reportedKeys The keys of the paths its tools reported, as `keysIn` gave them.
+   * @returns The windows, all closed.
+   */
+  public static of(spans: readonly ToolSpan[], reportedKeys: readonly string[]): ToolWindows;
+
+  /**
+   * The times the tools ran whose windows have closed.
+   */
+  public get closed(): readonly ToolSpan[];
+
+  /**
+   * Gives the keys of the paths the tools reported, a command's write targets included, without those at or above the chat's folder.
+   * @param root The chat's folder.
+   * @param paths Tells which paths may be looked at.
+   */
+  public keysIn(root: string, paths: ToolPaths): readonly string[];
+
+  /**
+   * Returns whether a changed file was last written no later than a time, by the times `covers` reads and within
+   * `Resources.fileClockSlackMilliseconds`.
+   * @param path The file's absolute path.
+   * @param root The chat's folder.
+   * @param paths Tells which paths may be looked at.
+   * @param at The time, in milliseconds since the epoch.
+   * @returns Whether it was; false when no time can be read, as when the folder is gone.
+   */
+  public isWrittenBy(path: string, root: string, paths: ToolPaths, at: number): boolean;
+
+  /**
    * Whether a step is a tool step.
    * @param detail The step.
    * @param payload Its payload, when it's an object.
@@ -18408,12 +18489,87 @@ export declare class ChatTitles {
   public shutdown(): Promise<void>;
 }
 
+/** One time a tool of a reply ran, in milliseconds since the epoch. */
+export declare class ToolSpan {
+  /** When it started. */
+  public readonly start: number;
+  /** When it ended. */
+  public readonly end: number;
+
+  /**
+   * @param start When it started.
+   * @param end When it ended.
+   */
+  public constructor(start: number, end: number);
+}
+
+/** What the next start needs to compare the folder of a reply that an update stopped. */
+export declare class OwedComparison {
+  /** The reply. */
+  public readonly replyId: string;
+  /** The checkpoint taken before its turn. */
+  public readonly checkpoint: string;
+  /** The folder it worked in. */
+  public readonly folder: WorkFolder;
+  /** Its extra folders. */
+  public readonly extraFolders: readonly string[];
+  /** When its turn started, in milliseconds since the epoch. */
+  public readonly turnStarted: number;
+  /** When it had stopped, in milliseconds since the epoch: a file written later isn't its own. */
+  public readonly stopped: number;
+  /** The times its tools ran. */
+  public readonly spans: readonly ToolSpan[];
+  /** The keys of the paths its tools reported. */
+  public readonly reportedKeys: readonly string[];
+
+  /**
+   * @param replyId The reply.
+   * @param checkpoint The checkpoint taken before its turn.
+   * @param folder The folder it worked in.
+   * @param extraFolders Its extra folders.
+   * @param turnStarted When its turn started.
+   * @param stopped When it had stopped.
+   * @param spans The times its tools ran.
+   * @param reportedKeys The keys of the paths its tools reported.
+   */
+  public constructor(replyId: string, checkpoint: string, folder: WorkFolder, extraFolders: readonly string[], turnStarted: number, stopped: number,
+    spans: readonly ToolSpan[], reportedKeys: readonly string[]);
+
+  /**
+   * Reads a comparison that {@link toJson} wrote.
+   * @param replyId The reply.
+   * @param text The comparison's JSON.
+   */
+  public static read(replyId: string, text: string): OwedComparison;
+
+  /** Writes the comparison without its reply. */
+  public toJson(): JsonObject;
+}
+
+/** Keeps the folder comparisons that an update's stop left undone, for the next start. */
+export interface IOwedComparisons {
+  /**
+   * Keeps a stopped reply's comparison.
+   * @param owed The comparison.
+   * @returns Whether it was kept.
+   */
+  oweAsync(owed: OwedComparison): Promise<boolean>;
+  /**
+   * Waits until no comparison is open in the folders, around them or inside them, so that a new reply's files never get into it.
+   * @param folders The folders the new reply works in.
+   * @param signal Ends the wait.
+   */
+  untilComparedAsync(folders: readonly string[], signal: AbortSignal): Promise<void>;
+}
+
 /** Tells whether an update of the app is being prepared, and whether one was since a point a caller remembers. */
 export interface IPreparedUpdates {
   /** Whether one is being prepared now. */
   readonly isUpdating: boolean;
   /** The number of the last one that is over, for {@link hasRefusedSince}. */
   readonly lastUpdate: number;
+  /** Waits until the update being prepared is given up or stops the runtime; at once when none is. */
+  untilUpdateEndsAsync(): Promise<void>;
   /**
    * Whether one that began to be prepared after another, also one that was given up, refused a program that may be a provider's, so that a reply's
    * failure is the update's and not its own.
@@ -18617,8 +18773,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Any other failure than a refused program's keeps its own reason too.
    * @param updates The updates being prepared.
    * @param work The reply's work, which tells whether it can run again.
+   * @param owed Keeps the comparison of a reply the update stops for the next start, and holds a new reply back while one is open in its folder;
+   *   none by default.
    */
-  public followUpdates(updates: IPreparedUpdates, work: ReplyWork): void;
+  public followUpdates(updates: IPreparedUpdates, work: ReplyWork, owed?: IOwedComparisons | null): void;
 
   /**
    * Sets the gate the run's mode must pass right before its turn or wake reaches the provider.
@@ -21706,6 +21864,15 @@ export declare class WrittenFolders {
    * @param base The chat's working folder, which a relative folder is resolved against.
    */
   public addStored(json: string | null, base: string): void;
+}
+
+/** Adds the `owedComparisons` table, empty: one row for each reply that an update stopped, whose changed files the next start compares. */
+export declare class OwedComparisonsMigration extends SqlMigration {
+  /** Uses the fixed owed comparisons migration id. */
+  public constructor();
+
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** Adds the `keptReplies` table, empty: one row for each reply that waits for an update, which the next start answers. */

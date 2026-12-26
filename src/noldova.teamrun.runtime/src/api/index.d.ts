@@ -5287,6 +5287,11 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
   public constructor(context: IRuntimePartContext, workFolder: string, platform: string, onRefused?: ((origin: ProcessOrigin | null) => void) | null);
 
   /**
+   * Whether Noldova Desktop prepares an update, while which it refuses every program.
+   */
+  public get isPaused(): boolean;
+
+  /**
    * Starts the program with the environment's variables as the request's own.
    * @param command How to run the program.
    * @param environment The program's environment, as `SharedMcpLauncher.environmentToStart` gives it for the platform; unset variables, names Noldova Desktop refuses and `Resources.crashPipeVariable` are left out, so a provider's Electron tools don't open the app's crash handler pipe.

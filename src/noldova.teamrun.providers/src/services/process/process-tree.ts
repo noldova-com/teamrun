@@ -246,6 +246,8 @@ export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
   private async run(endScript: string | null = null, listArguments: readonly string[] = Resources.psProcessListArguments,
     stop: StopSession = new StopSession(null)): Promise<ReadonlyMap<number, ProcessListRow>> {
     const windows = this.platform === Resources.windowsPlatform;
+    if (!windows && this.runner.isPaused)
+      return this.listUnstartedAsync(listArguments === Resources.psProcessGroupArguments);
     const script = endScript ?? Resources.powershellProcessListScript;
     const fresh = async (timeout: number): Promise<string> => {
       const environment = { ...this.environment, ...Resources.processListEnvironment };
@@ -265,6 +267,11 @@ export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
       this.log?.write(Resources.formatTreeKillSkipped(Number(skipped[1]), String(skipped[2])));
     return new Map([...stdout.matchAll(Resources.processParentPattern)]
       .map(t => [Number(t[1]), new ProcessListRow(Number(t[2]), windows ? Number(t[3]) : Date.parse(String(t[3])))]));
+  }
+
+  private async listUnstartedAsync(byGroup: boolean): Promise<ReadonlyMap<number, ProcessListRow>> {
+    return new Map([...await this.contextTree.listAsync()]
+      .map(t => [t.processId, new ProcessListRow(byGroup ? Number(t.groupId) : t.parentId, Math.floor(t.startTime / 1000) * 1000)]));
   }
 
   private async timed(stop: StopSession, source: string, work: () => Promise<CommandResult>): Promise<string> {

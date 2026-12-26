@@ -19,6 +19,7 @@ export class ListingCommandRunner extends CommandRunner {
   public readonly timeouts: number[] = [];
   public readonly outputs: string[] = [];
   public calls: number = 0;
+  public paused: boolean = false;
 
   public constructor(listings: readonly (string | CommandResult | null)[], then: CommandRunner | null = null,
     refusal: unknown = new Error("The listing failed."), timedOut: boolean = false) {
@@ -27,6 +28,10 @@ export class ListingCommandRunner extends CommandRunner {
     this.then = then;
     this.refusal = refusal;
     this.timedOut = timedOut;
+  }
+
+  public override get isPaused(): boolean {
+    return this.paused;
   }
 
   public override run(command: ProcessCommand, environment: NodeJS.ProcessEnv, timeoutMilliseconds: number): Promise<CommandResult> {

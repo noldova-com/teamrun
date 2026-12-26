@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, ToolWindows, TurnDetail } from "@noldova/teamrun.core";
+import { Resources, ToolPaths, ToolWindows, TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind } from "@noldova/teamrun.protocol";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
@@ -221,6 +221,37 @@ export class ToolWindowsTests {
     Assert.isTrue(windows.covers(join(root, "src", `bad${String.fromCharCode(0)}name`, "deleted.txt"), root));
     Assert.isFalse(windows.covers(join(root, "deleted.txt"), root));
     Assert.isTrue(windows.covers(join(directory.path, "missing", "deleted.txt"), join(directory.path, "missing")));
+  }
+
+  @TestMethod
+  public opensAStoppedRepliesWindowsAgainFromTheirTimesAndTheKeysOfItsReportedPaths(): void {
+    using directory = new TemporaryDataDirectory();
+    const windows = new ToolWindows();
+    windows.note(ToolWindowsTests.command("c1", { status: "inProgress", files: ["written.txt"] }), ToolWindowsTests.at(1));
+    windows.note(ToolWindowsTests.command("c2", { status: "inProgress" }), ToolWindowsTests.at(3));
+    windows.close(ToolWindowsTests.at(4));
+    const paths = new ToolPaths([directory.path]);
+    const again = ToolWindows.of(windows.closed, windows.keysIn(directory.path, paths));
+    const unnamed = ToolWindows.of(windows.closed, []);
+
+    Assert.areEqual([1, 4, 3, 4].map(t => ToolWindowsTests.at(t)).join(), again.closed.flatMap(t => [t.start, t.end]).join());
+    Assert.isTrue(ToolWindowsTests.covers(again, directory.path, ToolWindowsTests.at(9)));
+    Assert.isFalse(ToolWindowsTests.covers(unnamed, directory.path, ToolWindowsTests.at(9)));
+    Assert.isTrue(ToolWindowsTests.covers(unnamed, directory.path, ToolWindowsTests.at(2)));
+  }
+
+  @TestMethod
+  public tellsWhetherAFileWasLastWrittenByATimeAndNeverWhenNoTimeCanBeRead(): void {
+    using directory = new TemporaryDataDirectory();
+    const windows = new ToolWindows();
+    ToolWindowsTests.covers(windows, directory.path, ToolWindowsTests.at(2));
+    const written = join(directory.path, "written.txt");
+    const gone = join(directory.path, "gone");
+    const paths = new ToolPaths([directory.path]);
+
+    Assert.isTrue(windows.isWrittenBy(written, directory.path, paths, ToolWindowsTests.at(2) - Resources.fileClockSlackMilliseconds));
+    Assert.isFalse(windows.isWrittenBy(written, directory.path, paths, ToolWindowsTests.at(2) - Resources.fileClockSlackMilliseconds - 1));
+    Assert.isFalse(windows.isWrittenBy(join(gone, "written.txt"), gone, paths, ToolWindowsTests.at(9)));
   }
 
   private static at(index: number): number {

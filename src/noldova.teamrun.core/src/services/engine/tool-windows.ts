@@ -13,6 +13,7 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { ToolSpan } from "../../models/tool-span.js";
 import type { TurnDetail } from "../../models/turn-detail.js";
 import { Resources } from "../../resources.js";
 import { CommandWrites } from "./command-writes.js";
@@ -22,10 +23,26 @@ export class ToolWindows {
   private readonly open: Map<string, number> = new Map();
   private readonly ended: Set<string> = new Set();
   private readonly lasting: Set<string> = new Set();
-  private readonly spans: { readonly start: number; readonly end: number }[] = [];
+  private readonly spans: ToolSpan[] = [];
   private readonly reports: JsonObject[] = [];
   private reportedKeys: readonly string[] | null = null;
   private unnamed: number = 0;
+
+  public static of(spans: readonly ToolSpan[], reportedKeys: readonly string[]): ToolWindows {
+    const windows = new ToolWindows();
+    windows.spans.push(...spans);
+    windows.reportedKeys = reportedKeys;
+    return windows;
+  }
+
+  public get closed(): readonly ToolSpan[] {
+    return [...this.spans];
+  }
+
+  public keysIn(root: string, paths: ToolPaths): readonly string[] {
+    this.reportedKeys ??= this.reported(root, paths);
+    return this.reportedKeys;
+  }
 
   public note(detail: TurnDetail, at: number): void {
     const payload = ToolWindows.isJsonObject(detail.payload) ? detail.payload : null;
@@ -65,9 +82,8 @@ export class ToolWindows {
   }
 
   public covers(path: string, root: string, paths: ToolPaths = new ToolPaths([root])): boolean {
-    this.reportedKeys ??= this.reported(root, paths);
     const key = ToolWindows.keyOf(path, paths);
-    if (this.reportedKeys.some(t => key === t || key.startsWith(`${t}${sep}`)))
+    if (this.keysIn(root, paths).some(t => key === t || key.startsWith(`${t}${sep}`)))
       return true;
     const written = ToolWindows.writtenAt(path, root, paths);
     if (Object.isNull(written))
@@ -75,6 +91,11 @@ export class ToolWindows {
     const slack = Resources.toolWindowSlackMilliseconds;
     return this.spans.some(t => written >= t.start - slack && written <= t.end + slack)
       || [...this.open.values()].some(t => written >= t - slack);
+  }
+
+  public isWrittenBy(path: string, root: string, paths: ToolPaths, at: number): boolean {
+    const written = ToolWindows.writtenAt(path, root, paths);
+    return !Object.isNull(written) && written <= at + Resources.fileClockSlackMilliseconds;
   }
 
   private reported(root: string, paths: ToolPaths): readonly string[] {
@@ -96,7 +117,7 @@ export class ToolWindows {
       return;
     this.open.delete(key);
     this.ended.add(key);
-    this.spans.push({ start, end: at });
+    this.spans.push(new ToolSpan(start, at));
   }
 
   public static isTool(detail: TurnDetail, payload: JsonObject | null): boolean {

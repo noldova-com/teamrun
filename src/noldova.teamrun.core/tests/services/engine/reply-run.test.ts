@@ -19,7 +19,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, KnownDrives, ModeGate, ModeGateCeiling, type ModeGateItem,
   ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
-  ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
+  ReplyCheckpoints, ReplyRun, ReplyWork, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatMemberParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
@@ -36,6 +36,7 @@ import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
 import { HeldFlush } from "../../fixtures/held-flush.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
 import { HeldRun } from "../../fixtures/held-run.fixture.js";
+import { FakePreparedUpdates } from "../../fixtures/fake-prepared-updates.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { FollowedReply } from "../../fixtures/followed-reply.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
@@ -73,6 +74,47 @@ export class ReplyRunTests {
     await host.messages.insertAsync(reply);
     await new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path).onTitleAsync("The agent's title");
     Assert.areEqual(chat.title, (await host.chats.findAsync(chat.id))?.title);
+  }
+
+  @TestMethod
+  @TestData("given up", "made.txt")
+  @TestData("over before the refusal came", "made.txt")
+  @TestData("cancelled", "")
+  public async comparesAgainAFolderAnUpdateRefusedOnceTheUpdateIsOverUnlessThePersonStopsTheReply(end: string, files: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const reply = new Message(
+      "updated-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []
+    );
+    await host.messages.insertAsync(reply);
+    host.adapter.writeFiles = { "made.txt": "one\n" };
+    const work = new ReplyWork(reply, null, null, reply, 0);
+    const updates = new FakePreparedUpdates();
+    const refused = Promise.withResolvers<void>();
+    updates.isUpdating = end !== "over before the refusal came";
+    host.checkpoints.compareGate = refused.promise;
+    const run = new ReplyRun(
+      reply, ReplyRunTests.provenance, work.run, host.messages, host.approvals, host.events, host.directory.path, null, null, null, null, null,
+      new ReplyCheckpoints(host.checkpoints), new WorkFolder(project.id, project.rootPath));
+    run.followUpdates(updates, work);
+
+    const ended = run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+    await host.until("the comparison", () => host.checkpoints.compares.length === 1);
+    if (!updates.isUpdating)
+      updates.giveUp();
+    refused.reject(new Error("No program can start."));
+    await updates.waited;
+    host.checkpoints.compareGate = null;
+    if (end === "cancelled")
+      work.run.cancel();
+    else
+      updates.giveUp();
+    await ended;
+
+    const changes = (await host.messages.findAsync(reply.id))?.details.filter(t => t.kind === DetailKind.FileChange) ?? [];
+    Assert.areEqual(files, changes.map(t => t.text.replace(Resources.formatWorkingTreeChanges(""), "")).join());
+    Assert.areEqual(files.length > 0 ? 2 : 1, host.checkpoints.compares.length);
   }
 
   @TestMethod

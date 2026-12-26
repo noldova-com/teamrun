@@ -38,7 +38,7 @@ export class LeftGit implements ILeftGit {
   }
 
   public async askToStopAsync(left: LeftProcess): Promise<void> {
-    if (this.platform === Resources.windowsPlatform)
+    if (this.platform === Resources.windowsPlatform || this.runner.isPaused)
       return;
     const rows = await this.listAllAsync() ?? await this.listAllAsync();
     if (Object.isNull(rows)) {

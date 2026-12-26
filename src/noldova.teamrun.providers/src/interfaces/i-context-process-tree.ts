@@ -7,9 +7,10 @@
  */
 
 import type { IReadOnlyList } from "@noldova/context.collections";
-import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
+import type { ProcessEntry, ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
 
 export interface IContextProcessTree {
+  listAsync(): Promise<IReadOnlyList<ProcessEntry>>;
   readAsync(processId: number): Promise<ProcessIdentity | undefined>;
   endAsync(root: ProcessIdentity, options: ProcessTreeEndOptions): Promise<IReadOnlyList<ProcessIdentity>>;
   endDescendantsAsync(root: ProcessIdentity, options: ProcessTreeEndOptions): Promise<IReadOnlyList<ProcessIdentity>>;

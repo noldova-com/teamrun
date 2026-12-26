@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+
+import { ProcessEntry } from "@noldova/context.processes";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type ITimer, NodeTimer, TimeoutException } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
@@ -20,6 +24,7 @@ import { RecordedDelayTimer } from "../../fixtures/recorded-delay-timer.fixture.
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { SessionCommandRunner } from "../../fixtures/session-command-runner.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchedTaskTree } from "../../fixtures/watched-task-tree.fixture.js";
 
@@ -797,6 +802,49 @@ export class ProcessTreeTests {
   }
 
   @TestMethod
+  public async listsThroughContextWhileAnUpdateRefusesEveryProgramSoWhatASubAgentLeftStillEnds(): Promise<void> {
+    const start = Math.floor(Date.now() / 1000) * 1000 - 60_000;
+    const [before, after] = ProcessTreeTests.orphanListings(start);
+    const context = new FailingContextProcessTree(0);
+    context.listings = [before!, after!, after!, ""].map(t => ProcessTreeTests.entries(t));
+    const runner = new ListingCommandRunner([null]);
+    runner.paused = true;
+    const signals = ProcessTreeTests.signals([3001, 3004, 3005, 3006]);
+    const tree = new ProcessTree("linux", runner, process.env, Resources.processListTimeout, new NodeTimer(), 100, signals.kill, null,
+      path => path.includes("/3002/") ? "CODEX_THREAD_ID=own" : "", null, context);
+
+    const ended = await tree.endOrphaned(3001, () => true, ["own"], () => Promise.resolve());
+
+    Assert.areEqual(JSON.stringify([3004, 3005]), JSON.stringify(ended));
+    Assert.areEqual(0, runner.calls);
+  }
+
+  @TestMethod
+  @Category("ProcessListing")
+  public async endsARealProgramThatAnExitedOneLeftInItsGroupWhileAnUpdateRefusesEveryProgram(): Promise<void> {
+    const runner = new ListingCommandRunner([null]);
+    runner.paused = true;
+    const launched = Date.now();
+    const left = "const child = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => undefined, 60000)'], { stdio: 'ignore' });"
+      + "require('node:fs').writeSync(1, String(child.pid)); process.exit(0);";
+    const leader = spawn(process.execPath, ["-e", left], { detached: true, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    const closed = once(leader, "close");
+    const [output] = await once(leader.stdout, "data");
+    const program = TestProgram.idOf(String(output));
+    await closed;
+    try {
+      await new ProcessTree("linux", runner, process.env, Resources.processListTimeout, new NodeTimer(), 1000)
+        .endAllLeftoversAsync([new LeftProcess(Number(leader.pid), launched, Date.now())]);
+
+      await Wait.until(() => process.platform === "win32" || !FakeTaskTree.runs(program), "The left program still runs.");
+      Assert.areEqual(0, runner.calls);
+    }
+    finally {
+      TestProgram.end(program, "SIGKILL");
+    }
+  }
+
+  @TestMethod
   public async keepsListingUnderTwoRootsAfterTheFirstChildIsGoneAndEndsWhatEachLeft(): Promise<void> {
     const start = Math.floor(Date.now() / 1000) * 1000 - 60_000;
     const [before] = ProcessTreeTests.orphanListings(start);
@@ -890,6 +938,11 @@ export class ProcessTreeTests {
     Assert.areEqual(1, stops);
     Assert.areEqual(calls, runner.calls);
     Assert.areEqual(0, signals.sent.length);
+  }
+
+  private static entries(listing: string): ProcessEntry[] {
+    return [...listing.matchAll(Resources.processParentPattern)]
+      .map(t => new ProcessEntry(Number(t[1]), Number(t[2]), Number(t[2]), false, Date.parse(String(t[3])) + 250));
   }
 
   private static tree(platform: string, runner: CommandRunner, kill?: (processId: number, signal: NodeJS.Signals | 0) => void,

@@ -18,6 +18,7 @@ export class AgentStops implements IPreparedUpdates {
   private readonly open: Set<OpenAsk> = new Set();
   private readonly started: Set<string> = new Set();
   private resumed: PromiseWithResolvers<void> | null = null;
+  private preparing: PromiseWithResolvers<void> | null = null;
   private stopped: boolean = false;
   private updating: boolean = false;
   private updates: number = 0;
@@ -55,6 +56,7 @@ export class AgentStops implements IPreparedUpdates {
     if (this.updating)
       return;
     this.updating = true;
+    this.preparing = Promise.withResolvers<void>();
     this.updates++;
     this.refused = [];
     this.hold();
@@ -62,7 +64,13 @@ export class AgentStops implements IPreparedUpdates {
 
   public endUpdate(): void {
     this.updating = false;
+    this.preparing?.resolve();
+    this.preparing = null;
     this.release();
+  }
+
+  public async untilUpdateEndsAsync(): Promise<void> {
+    await this.preparing?.promise;
   }
 
   public noteRefused(kind: string | null, providerId: string | null): void {
