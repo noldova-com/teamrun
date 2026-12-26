@@ -70,6 +70,7 @@ export class PiAdapterTests {
       adapter.descriptor.supportsFork, adapter.descriptor.supportsSignIn, adapter.descriptor.profile?.variable, adapter.descriptor.profile?.signInCommand,
       adapter.descriptor.profile?.usualFolder]));
     Assert.isTrue(adapter.descriptor.abilities === ProviderAbilityTable.pi);
+    Assert.isTrue(adapter.takesNotes);
     Assert.areEqual(JSON.stringify([[ApiKeyVendor.Anthropic, ApiKeyVendor.OpenAI], false, false, null, false, false, true, false, false]), JSON.stringify([
       adapter.descriptor.apiKeyVendors, adapter.descriptor.namesChats, adapter.descriptor.confirmsSignInAtPrompt, adapter.descriptor.ownMcpServersShortNote,
       adapter.descriptor.choosesServerPath, adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked,

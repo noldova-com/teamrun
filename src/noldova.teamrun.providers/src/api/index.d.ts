@@ -9839,6 +9839,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public readonly takesTeamRunTools: boolean;
   /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
   public readonly answersPersonByTool: boolean;
+  /** `true`: a running turn takes the note that messages wait. */
+  public readonly takesNotes: boolean;
   /**
    * The `claude` provider, its profile's usual folder, which is also its one person folder, decided from TeamRun's own environment
    * until `refreshDescriptorAsync` decides it from the environment Claude Code is given.
@@ -12037,6 +12039,8 @@ export declare class CodexAdapter implements IProviderAdapter {
    * `true`: its turns take TeamRun's tools.
    */
   public readonly takesTeamRunTools: boolean;
+  /** `true`: a running turn takes the note that messages wait. */
+  public readonly takesNotes: boolean;
   /**
    * The `codex` provider.
    */
@@ -15994,6 +15998,8 @@ export declare class PiAdapter implements IProviderAdapter {
   public readonly takesTeamRunTools: boolean;
   /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
   public readonly answersPersonByTool: boolean;
+  /** `true`: a running turn takes the note that messages wait. */
+  public readonly takesNotes: boolean;
   /** `null`: Pi has no sub-agents of its own. */
   public readonly backgroundSubAgentsNote: InstructionKey | null;
 
@@ -17434,6 +17440,11 @@ export interface IAcpSteering {
   readonly methods: readonly string[];
 
   /**
+   * Whether the agent reads a note at the turn's next step, and never answers it with a turn of its own.
+   */
+  readonly takesNotes: boolean;
+
+  /**
    * Builds the request.
    * @param sessionId The running turn's session.
    * @param steer The person's message.
@@ -18068,6 +18079,10 @@ export declare class AcpAdapter implements IProviderAdapter {
    * `true`: its turns take TeamRun's tools. A turn of an agent that `awaitsTeamRunTools` whose tools aren't listed within `Resources.teamRunToolsWait` gets the request's `instructionsWithoutTools`.
    */
   public readonly takesTeamRunTools: boolean;
+  /**
+   * Whether a running turn takes the note that messages wait: the agent's steering says so.
+   */
+  public get takesNotes(): boolean;
   /**
    * The agent's descriptor.
    */
@@ -20686,6 +20701,8 @@ export declare class GrokToolGate implements IAcpToolGate {
 export declare class GrokSteering implements IAcpSteering {
   /** `x.ai/interject`, as an extension method, then plain. */
   public readonly methods: readonly string[];
+  /** `true`: Grok reads it at the next safe point. */
+  public readonly takesNotes: boolean;
   /** @inheritdoc */
   public paramsOf(sessionId: string, steer: TurnSteer, blocks: readonly JsonValue[]): JsonObject;
   /** Any answer means Grok queued it. */
@@ -20699,6 +20716,8 @@ export declare class GrokSteering implements IAcpSteering {
 export declare class FxSteering implements IAcpSteering {
   /** `session/prompt`. */
   public readonly methods: readonly string[];
+  /** `false`: fx answers a message only when the turn ends, so a note would make it longer. */
+  public readonly takesNotes: boolean;
   /**
    * Builds the marked prompt from the message's text alone, where its other files are listed.
    * @returns The params, or `null` for a message with an image, which fx takes only as a prompt of its own.

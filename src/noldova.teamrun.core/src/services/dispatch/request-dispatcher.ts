@@ -64,6 +64,7 @@ import {
   WaitingMessageAddParams,
   WaitingMessageEditParams,
   WaitingMessageIdParams,
+  WaitingMessagesTakeParams,
   WaitingListParams,
   DefaultTeammate,
   DefaultTeammateSetParams,
@@ -850,6 +851,8 @@ export class RequestDispatcher {
       case MethodName.PersonAnswer:
         await this.engine.answerPersonAsync(PersonAnswerParams.fromJson(payload));
         return null;
+      case MethodName.WaitingMessagesTake:
+        return (await this.engine.takeWaitingAsync(WaitingMessagesTakeParams.fromJson(payload))).toJson();
       case MethodName.PersonFlagList:
         return new PersonFlagList(await RequestDispatcher.require(this.personFlags, method).listAsync()).toJson();
       case MethodName.PersonFlagAdd: {

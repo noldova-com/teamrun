@@ -84,6 +84,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     new ProviderSpeed(Resources.claudeFastSpeed, Resources.claudeFastSpeedName)];
   public readonly takesTeamRunTools: boolean = true;
   public readonly answersPersonByTool: boolean = true;
+  public readonly takesNotes: boolean = true;
   public readonly profileSearch: ProfileSearch;
   public readonly modes: readonly ProviderMode[] = ClaudeModes.all;
   public readonly defaultMode: string = Resources.acceptEditsPermissionMode;

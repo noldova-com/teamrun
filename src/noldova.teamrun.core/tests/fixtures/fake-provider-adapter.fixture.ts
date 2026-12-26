@@ -96,6 +96,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public explorerUnavailable?: string;
   public subAgentUnavailable?: string;
   public answersPersonByTool?: boolean;
+  public takesNotes?: boolean;
   public backgroundSubAgentsNote?: InstructionKey | null;
   public planMode: string | null = null;
   public planExitKind: string | null = null;

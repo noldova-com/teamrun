@@ -70,6 +70,7 @@ export class PiAdapter implements IProviderAdapter {
   public readonly planMode: string | null = null;
   public readonly takesTeamRunTools: boolean = true;
   public readonly answersPersonByTool: boolean = true;
+  public readonly takesNotes: boolean = true;
   public readonly backgroundSubAgentsNote: InstructionKey | null = null;
   private readonly commands: CommandSource;
   private readonly environment: NodeJS.ProcessEnv;

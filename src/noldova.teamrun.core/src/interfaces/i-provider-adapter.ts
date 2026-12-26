@@ -35,6 +35,7 @@ export interface IProviderAdapter {
   readonly backgroundSubAgentsNote?: InstructionKey | null;
   readonly takesTeamRunTools?: boolean;
   readonly answersPersonByTool?: boolean;
+  readonly takesNotes?: boolean;
   readonly planMode?: string | null;
   readonly planExitKind?: string | null;
 

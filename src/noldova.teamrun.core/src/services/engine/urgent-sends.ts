@@ -8,8 +8,8 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { DetailKind, ErrorCode, Event, EventName, type Message, MessageAuthor, MessageDetail, type MessageIdParams, MessageStatus, Resources as ProtocolResources, SteerHold,
-  UrgentDelivery } from "@noldova/teamrun.protocol";
+import { DetailKind, ErrorCode, Event, EventName, LeftMessage, type Message, MessageAuthor, MessageDetail, MessageIdParams, MessageStatus,
+  Resources as ProtocolResources, SteerHold, UrgentDelivery, WaitingMessagesTaken } from "@noldova/teamrun.protocol";
 
 import { SteerOutcome } from "../../enums/steer-outcome.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -23,6 +23,7 @@ import type { ReplyWork } from "../../models/reply-work.js";
 import { JsonObjects } from "../../models/json-objects.js";
 import { TurnSteer } from "../../models/turn-steer.js";
 import { UrgentTake } from "../../models/urgent-take.js";
+import { WaitingSender } from "../../models/waiting-sender.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
@@ -106,6 +107,29 @@ export class UrgentSends {
     const marked = this.steerOnceAsync(item).finally(() => this.marking.delete(item));
     this.marking.set(item, marked);
     return await marked;
+  }
+
+  public waitingFor(reader: ReplyWork): readonly ReplyWork[] {
+    return [...this.state.groups.values()].flat().filter(t => t !== reader && t.message.chatId === reader.message.chatId
+      && t.message.teammateId === reader.message.teammateId && !t.isStarted && !t.isEnded && !t.continuesWork
+      && t.trigger.author === MessageAuthor.User && !ReplyOrigins.isNotice(t.trigger));
+  }
+
+  public async takeAllAsync(reader: ReplyWork, personLeft: boolean): Promise<WaitingMessagesTaken> {
+    const waiting = this.waitingFor(reader);
+    const isBehind = personLeft || waiting.some(t => ReplyOrder.isFromPerson(t.trigger));
+    const left: LeftMessage[] = [];
+    let taken = 0;
+    for (const item of waiting) {
+      const reason = this.isOnItsWay(item) ? null : this.steerRefusalOf(item) ?? (isBehind ? Resources.personGoesFirst : null);
+      if (Object.isNull(reason)) {
+        await this.steerAsync(new MessageIdParams(item.message.id));
+        taken += 1;
+      }
+      else
+        left.push(new LeftMessage(WaitingSender.of(item.trigger).name, reason));
+    }
+    return new WaitingMessagesTaken(0, taken, left);
   }
 
   public isOnItsWay(item: ReplyWork): boolean {

@@ -1485,6 +1485,11 @@ export declare enum MethodName {
    */
   PersonAnswer = "PersonAnswer",
   /**
+   * Takes the messages that wait for the end of the running turn's reply into it, the person's first. Parameters: `WaitingMessagesTakeParams`.
+   * Result: `WaitingMessagesTaken`; an ended turn is `Unauthorized`, and `Conflict` when the reply can't take a message in.
+   */
+  WaitingMessagesTake = "WaitingMessagesTake",
+  /**
    * Raises a flag for the person from the running turn: something to decide or look at that can wait. It belongs to the turn's
    * chat, teammate and reply, and publishes `PersonFlagsChanged`. Parameters: `PersonFlagAddParams`. Result: the `PersonFlag`; an
    * ended turn is `Unauthorized`, and a sixth open flag of one teammate is `Conflict`.
@@ -20768,6 +20773,122 @@ export declare class PersonFlagList {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `WaitingMessagesTake`.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class WaitingMessagesTakeParams {
+  /**
+   * The sender token of the running turn.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * Initializes the value.
+   * @param senderToken The sender token of the running turn.
+   * @throws ArgumentException when the token is blank.
+   */
+  public constructor(senderToken: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): WaitingMessagesTakeParams;
+
+  /**
+   * Renders the value as JSON.
+   * @returns The canonical wire shape.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A waiting message that stays until the running reply ends, and why.
+ */
+export declare class LeftMessage {
+  /**
+   * The name of the teammate that sent it, or `null` for the person.
+   */
+  public readonly from: string | null;
+
+  /**
+   * Why it stays.
+   */
+  public readonly reason: string;
+
+  /**
+   * Initializes the value.
+   * @param from The name of the teammate that sent it, or `null` for the person.
+   * @param reason Why it stays.
+   * @throws ArgumentException when the reason is blank.
+   */
+  public constructor(from: string | null, reason: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param reader The object's reader.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromReader(reader: JsonReader): LeftMessage;
+
+  /**
+   * Renders the value as JSON.
+   * @returns The canonical wire shape.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of `WaitingMessagesTake`.
+ */
+export declare class WaitingMessagesTaken {
+  /**
+   * How many of the person's messages come into the reply.
+   */
+  public readonly fromPerson: number;
+
+  /**
+   * How many of teammates' messages come into the reply.
+   */
+  public readonly fromOthers: number;
+
+  /**
+   * The messages that stay, the person's first.
+   */
+  public readonly left: readonly LeftMessage[];
+
+  /**
+   * Initializes the value.
+   * @param fromPerson How many of the person's messages come into the reply.
+   * @param fromOthers How many of teammates' messages come into the reply.
+   * @param left The messages that stay, the person's first.
+   */
+  public constructor(fromPerson: number, fromOthers: number, left: readonly LeftMessage[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): WaitingMessagesTaken;
+
+  /**
+   * Renders the value as JSON.
+   * @returns The canonical wire shape.
    */
   public toJson(): JsonObject;
 }

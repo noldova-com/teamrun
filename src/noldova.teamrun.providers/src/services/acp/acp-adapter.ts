@@ -123,6 +123,10 @@ export class AcpAdapter implements IProviderAdapter {
     this.idleTimer = idleTimer;
   }
 
+  public get takesNotes(): boolean {
+    return this.agent.steering?.takesNotes === true;
+  }
+
   public get modes(): readonly ProviderMode[] {
     return this.agent.modes;
   }

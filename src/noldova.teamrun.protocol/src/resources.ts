@@ -792,6 +792,9 @@ export class Resources {
   public static readonly commandCutField: string = "commandCut";
   public static readonly endReasonField: string = "endReason";
   public static readonly leftField: string = "left";
+  public static readonly fromField: string = "from";
+  public static readonly fromPersonField: string = "fromPerson";
+  public static readonly fromOthersField: string = "fromOthers";
   public static readonly afterTaskIdField: string = "afterTaskId";
   public static readonly tasksField: string = "tasks";
 

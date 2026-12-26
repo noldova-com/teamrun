@@ -1101,6 +1101,16 @@ export declare class Resources {
   public static readonly answerPersonShown: string;
   /** The refusal of `teamrun_answer_person` when its turn has ended. */
   public static readonly answerPersonNoRunningTurn: string;
+  /** The title of `teamrun_take_waiting_messages`. */
+  public static readonly takeWaitingTitle: string;
+  /** The description of `teamrun_take_waiting_messages`, which says that a long reply should take in what waits. */
+  public static readonly takeWaitingDescription: string;
+  /** The refusal of `teamrun_take_waiting_messages` when its turn has ended. */
+  public static readonly takeWaitingNoRunningTurn: string;
+  /** What `teamrun_take_waiting_messages` answers when nothing waits. */
+  public static readonly takeWaitingNone: string;
+  /** How the taken messages come, and that their work keeps the order the person asked for. */
+  public static readonly takeWaitingOrder: string;
   /** The `_meta` of a tool that Claude Code puts into a session's first request instead of loading it on demand. */
   public static readonly alwaysLoadedMeta: JsonObject;
   /** The name of the tool that raises a flag for the person. */
@@ -1959,6 +1969,12 @@ export declare class Resources {
   public static formatPageNotOpened(failure: string, reason: string): string;
 
   /**
+   * What `teamrun_take_waiting_messages` answers: how many messages come in, and which stay, with why.
+   * @param taken The method's result.
+   */
+  public static formatWaitingTaken(taken: WaitingMessagesTaken): string;
+
+  /**
    * The origin of a tool's answer, which marks the answer untrusted: it holds what people and teammates wrote.
    * @param tool The tool's name.
    * @returns `teamrun:<tool>`.
@@ -2339,6 +2355,11 @@ export declare class TeamRunTools {
    * only into that reply, so it also works in a read-only mode, and listed only to a turn whose adapter `answersPersonByTool`.
    */
   public static readonly answerPerson: IToolDescriptor;
+  /**
+   * `teamrun_take_waiting_messages`: takes the messages that wait for the calling turn's reply into it; read-only, since it writes only into that reply,
+   * with no arguments, and listed only to a turn whose adapter `takesNotes`.
+   */
+  public static readonly takeWaitingMessages: IToolDescriptor;
 
   /**
    * `teamrun_read_organization`: reads the whole of each organization the calling teammate is placed in, or of the one `organization_id` names;
@@ -2944,6 +2965,29 @@ export declare class AnswerPersonTool implements IToolHandler {
    * @returns That the answer was shown, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank `text` and once the calling turn has ended; the method's failure as
    * `MethodFailures.ofRefusable` gives it when no message of the person's waits for an answer.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_take_waiting_messages`: takes the messages that wait for the calling turn's reply into it, through
+ * `MethodName.WaitingMessagesTake` with the calling turn's token.
+ */
+export declare class TakeWaitingMessagesTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.WaitingMessagesTake`.
+   * @param senders The source of the calling turn's token.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens);
+
+  /**
+   * Takes the waiting messages in.
+   * @param call The call.
+   * @returns How many come in and which stay, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` once the calling turn has ended; the method's failure as `MethodFailures.ofRefusable` gives it when the
+   * reply can't take a message in.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
