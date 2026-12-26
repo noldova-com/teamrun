@@ -118,8 +118,12 @@ export class OrganizationChatComponent {
       const chatId = this.listedChatId();
       if (Object.isNull(chatId))
         return;
+      const release = this.store.keepMembers(chatId);
       untracked(() => void this.store.conversationInView(chatId));
-      onCleanup(() => this.store.conversationOutOfView(chatId));
+      onCleanup(() => {
+        release();
+        this.store.conversationOutOfView(chatId);
+      });
     });
   }
 

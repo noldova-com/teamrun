@@ -524,7 +524,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It waits for one such read at most, so reads that keep starting don't hold it for good: `MembersReads` counts them, and the message goes or comes back when the first one ends, even when the next has already started.
   A read that a newer one overtook has no answer of its own, so the message waits for the newer one in its place.
   A message held in one of two chats side by side still goes when the person selects the other: `keepMembers` keeps the first chat's teammates, and their reads, until the wait ends.
-  Only when the other chat is selected before the first one's own load has read its teammates does the message come back, as left, since that load ends without them.
+  Each chat on screen keeps its teammates the same way, so a chat beside the selected one still shows its own model, effort and mode.
+  Its own load also goes on to its teammates and waiting messages when another chat was selected meanwhile, as at a start with two chats side by side.
   A held message that can't go never comes back without a word: `reportHeldBack` posts Message not sent with the reason, which is that the person left the chat, that a reply was stopped, that the teammates or the models couldn't be read, that nobody in the chat takes its images, or that what it goes to isn't what the box showed.
   A deleted chat gets no such notice, since its message box is gone too.
   The chat's next sent message dismisses it, and so does an edit of a waiting message that is saved, which leaves the notice of a message the runtime refused.
