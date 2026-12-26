@@ -493,17 +493,6 @@ export interface IProviderLookup {
 }
 
 /**
- * Refuses a message that asks for a permission mode above the chat's.
- */
-export interface IRaisedModeRefuser {
-  /**
-   * Refuses the message when its mode is raised.
-   * @param params The message.
-   */
-  refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
-}
-
-/**
  * The replies running now, which the module's work waits for.
  */
 export interface IReplyRuns {
@@ -4129,29 +4118,22 @@ export declare class GrantedAttachmentMethod implements IMethodHandler {
 }
 
 /**
- * A method that sends a message, whose requested mode a client other than the app's main process can't raise: before the method sees the request, Core
- * refuses a mode that is neither the chat's chosen responder's mode nor the default teammate's, as `Unauthorized`.
+ * A method that sends a message, or adds, edits or sends a waiting one, which answers a client other than the app's main process as from outside.
  */
-export declare class RequestedModeMethod implements IMethodHandler {
+export declare class OutsideSendMethod implements IMethodHandler {
   /**
    * Initializes the method.
-   * @param method The method that sends the message.
-   * @param engine The engine that checks the requested mode.
-   * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there, and a request
-   * that carries no message, such as Send now for a waiting message, reads as none and goes on unchecked.
-   * @param outside Answers a client other than the main process in the method's place, such as by marking a waiting message it adds as from
-   * outside, a send without a sender token as from the command line, or a Send now as one the person didn't ask for in the window; by
-   * default, the method answers every client.
+   * @param method The method that answers the main process.
+   * @param outside Answers every other client in the method's place, such as by marking a waiting message it adds as from outside, a send without a
+   * sender token as from the command line, or a Send now as one the person didn't ask for in the window.
    */
-  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams | null,
-    outside?: ((request: RequestContext) => Promise<JsonValue>) | null);
+  public constructor(method: IMethodHandler, outside: (request: RequestContext) => Promise<JsonValue>);
 
   /**
-   * Answers the request through the method at once for the main process, or once its requested mode passes through `outside` when given,
-   * else the method.
+   * Answers the request.
    * @param request The request.
    * @returns The answer.
-   * @throws MethodFailureException `Unauthorized` when Core refuses the mode, or the failure of `outside`.
+   * @throws MethodFailureException The failure of the method that answered.
    */
   public handleAsync(request: RequestContext): Promise<JsonValue>;
 }

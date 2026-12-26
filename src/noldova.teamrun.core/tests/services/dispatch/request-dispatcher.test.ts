@@ -1224,7 +1224,8 @@ export class RequestDispatcherTests {
     Assert.areEqual(project.id, moved.projectId);
     const chats = await RequestDispatcherTests.succeed(host, MethodName.ChatList, new ProjectIdParams(project.id).toJson());
     Assert.areEqual(0, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ChatListEmpty, new ProjectIdParams(project.id).toJson())).length);
-    const sendParams = new MessageSendParams(chat.id, "Hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const sendParams = await host.askAsync(new MessageSendParams(chat.id, "Hello", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const sent = MessageSendResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSend, sendParams.toJson()));
     const firstReply = sent.replies[0];
     Assert.isDefined(firstReply);
@@ -1563,7 +1564,8 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Wait", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     const [reply] = sent.replies;
     Assert.isDefined(reply);
 
@@ -1587,7 +1589,8 @@ export class RequestDispatcherTests {
     const chat = await host.createChatAsync();
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     host.adapter.extraDetails = [];
     const [reply] = sent.replies;
@@ -1630,7 +1633,8 @@ export class RequestDispatcherTests {
     const chat = await host.createChatAsync();
     host.adapter.afterDetails = () => RequestDispatcherTests.listenerOf(host).onTaskStartedAsync(new TaskStart("item-1", "npm run dev", () =>
       RequestDispatcherTests.listenerOf(host).onTaskEndedAsync(new TaskEnd("item-1", BackgroundTaskStatus.Stopped, 143))));
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Start the server", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Start the server", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const reply = sent.replies[0];
     Assert.isDefined(reply);
@@ -1706,7 +1710,8 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Wait", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
 
     const stopped = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatCancel, new ChatIdParams(chat.id).toJson()));
     const idle = await host.dispatcher.dispatch(new Request("r2", MethodName.ChatCancel, new ChatIdParams(chat.id).toJson()));
@@ -1722,7 +1727,8 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Wait", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     const [reply] = sent.replies;
     Assert.isDefined(reply);
     await host.adapter.requested(1);
@@ -1741,19 +1747,20 @@ export class RequestDispatcherTests {
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
     const providerId = (await host.providerOfAsync()).id;
-    const send = (text: string): MessageSendParams => new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), providerId);
-    const running = await host.engine.sendAsync(send("Wait"));
+    const send = (text: string): Promise<MessageSendParams> => host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      new RequestedSettings("fake", null, null), providerId);
+    const running = await host.engine.sendAsync(await send("Wait"));
     await host.adapter.requested(1);
 
     const added = WaitingMessage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageAdd,
-      new WaitingMessageAddParams(send("Later"), MessageDelivery.Queue).toJson()));
-    await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageAdd, new WaitingMessageAddParams(send("Never"), MessageDelivery.Queue).toJson());
+      new WaitingMessageAddParams(await send("Later"), MessageDelivery.Queue).toJson()));
+    await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageAdd, new WaitingMessageAddParams(await send("Never"), MessageDelivery.Queue).toJson());
     const listed = WaitingMessagesPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageList,
       new ChatIdParams(chat.id).toJson()));
     const after = WaitingMessagesPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageList,
       new WaitingListParams(chat.id, added.id).toJson()));
     const edited = WaitingMessage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageEdit,
-      new WaitingMessageEditParams(added.id, send("Sooner")).toJson()));
+      new WaitingMessageEditParams(added.id, await send("Sooner")).toJson()));
     const never = listed.messages[1];
     Assert.isDefined(never);
     const removed = await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageRemove, new WaitingMessageIdParams(never.id).toJson());
@@ -1822,7 +1829,8 @@ export class RequestDispatcherTests {
     const chat = await host.createChatAsync();
     const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const notes = new AttachmentInput("notes.txt", "text/plain", Buffer.from("hello").toString("base64"), null);
-    const sendParams = new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, [notes]);
+    const sendParams = await host.askAsync(new MessageSendParams(chat.id, "Hi", null, null, [notes]),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const sent = MessageSendResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSend, sendParams.toJson()));
     await host.engine.waitForIdle();
     const draftParams = new DraftSaveParams(chat.id, "Later", [new AttachmentInput("draft.png", "image/png", "AAEC", null)]);
@@ -1854,7 +1862,8 @@ export class RequestDispatcherTests {
     const chat = await host.createChatAsync();
     const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const notes = new AttachmentInput("notes.txt", "text/plain", Buffer.from("hello").toString("base64"), null);
-    const sendParams = new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, [notes]);
+    const sendParams = await host.askAsync(new MessageSendParams(chat.id, "Hi", null, null, [notes]),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const sent = MessageSendResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSend, sendParams.toJson()));
     await host.engine.waitForIdle();
     const draftParams = new DraftSaveParams(chat.id, "Later", [new AttachmentInput("draft.png", "image/png", "AAEC", null)]);
@@ -1886,7 +1895,8 @@ export class RequestDispatcherTests {
     const chat = await host.createChatAsync();
     const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const inputs = ["notes.txt", "todo.txt", "plan.txt"].map(t => new AttachmentInput(t, "text/plain", Buffer.from("hello").toString("base64"), null));
-    const sendParams = new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, inputs);
+    const sendParams = await host.askAsync(new MessageSendParams(chat.id, "Hi", null, null, inputs),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const sent = MessageSendResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSend, sendParams.toJson()));
     await host.engine.waitForIdle();
     const draftParams = new DraftSaveParams(chat.id, "Later", [new AttachmentInput("draft.txt", "text/plain", "YQ==", null)]);
@@ -2289,7 +2299,8 @@ export class RequestDispatcherTests {
   public async savesAndListsAChatsRunOutputsOutsideTheChangeFeedAndRefusesAMessageOfAnotherChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [chat, other] = [await host.createChatAsync(), await host.createChatAsync()];
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Hello", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const replyMessage = (await host.messages.listAsync(new MessageListParams(chat.id, null)))[1];
     Assert.isDefined(replyMessage);
@@ -3085,7 +3096,8 @@ export class RequestDispatcherTests {
       return undefined;
     };
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Check", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Check", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Running, SubAgentStatus.Stopped]), JSON.stringify(rows.map(t => t.status)));

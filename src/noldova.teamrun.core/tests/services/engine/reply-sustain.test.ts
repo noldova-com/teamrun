@@ -414,7 +414,8 @@ export class ReplySustainTests {
     };
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob one", null, null, [], [bob.id]));
     await host.adapter.requested(1);
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "two", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id),
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await host.askAsync(new MessageSendParams(chat.id, "two", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id),
       MessageDelivery.Queue));
     gate.resolve();
     await host.adapter.requested(3);
@@ -1575,7 +1576,8 @@ export class ReplySustainTests {
 
   private static async fillWindow(host: CoreHost, chat: Chat, provider: Provider, windowTokens: number = Resources.handoverProviderRoomTokens): Promise<void> {
     host.adapter.usage = new ReplyUsage(10, 10, null, new ContextUsage(100, windowTokens, null));
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "hi", new RequestedSettings("fake", "fake-small", null), provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hi", null, null),
+      new RequestedSettings("fake", "fake-small", null), provider.id));
     await host.engine.waitForIdle();
     host.adapter.usage = null;
   }

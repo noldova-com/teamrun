@@ -114,8 +114,9 @@ export class OwnCompactions {
     const replaces = !this.editsInPlace(requested.kind);
     await answerAsync(replaces ? Resources.formatOwnCompactionReplaced(reply.teammateName) : Resources.formatOwnCompaction(reply.teammateName),
       OwnCompactions.payloadOf(reply, compacted.through, compacted.text, replaces, askedAt), async transaction => {
-        if (!Object.isNull(teammateId))
-          await this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction);
+        if (Object.isNull(teammateId))
+          return;
+        await this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction);
         if (replaces)
           await this.replaceSessionAsync(reply.chatId, teammateId, transaction);
       });
@@ -211,11 +212,7 @@ export class OwnCompactions {
     return !Object.isUndefined(this.registry.get(kind).compactSessionAsync);
   }
 
-  private async replaceSessionAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<void> {
-    if (Object.isNull(teammateId)) {
-      await this.chats.setSessionResetAsync(chatId, true, transaction);
-      return;
-    }
+  private async replaceSessionAsync(chatId: string, teammateId: string, transaction?: SqlTransaction): Promise<void> {
     const member = new ChatMemberParams(chatId, teammateId);
     if (!Object.isNull(await this.chats.findMemberAsync(member, transaction)))
       await this.chats.setMemberSessionAsync(member, null, false, null, transaction);

@@ -88,19 +88,19 @@ export class SessionResetsTests {
     const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
     const provider = (await host.providerOfAsync()).id;
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Write the release notes", settings, provider));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Write the release notes", null, null), settings, provider));
     await host.engine.waitForIdle();
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
     const gate = Promise.withResolvers<void>();
     host.adapter.holdTurn = () => host.adapter.requests.length === 2 ? gate.promise : Promise.resolve();
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan the migration", settings, provider));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Plan the migration", null, null), settings, provider));
     await host.adapter.requested(2);
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
     gate.resolve();
     await host.engine.waitForIdle();
     const flagged = (await host.chats.findAsync(chat.id))?.sessionReset;
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go on", settings, provider));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go on", null, null), settings, provider));
     await host.engine.waitForIdle();
 
     Assert.isTrue(flagged ?? false);
@@ -114,12 +114,12 @@ export class SessionResetsTests {
     const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
     const provider = (await host.providerOfAsync()).id;
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Write the release notes", settings, provider));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Write the release notes", null, null), settings, provider));
     await host.engine.waitForIdle();
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
     host.adapter.holdUntilAbort = true;
     host.adapter.sendsBeforeAbort = false;
-    const stopped = await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan the migration", settings, provider));
+    const stopped = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Plan the migration", null, null), settings, provider));
     await host.adapter.requested(2);
     await host.engine.cancelAsync(new MessageIdParams(stopped.replies[0]?.id ?? ""));
     await host.engine.waitForIdle();
@@ -127,7 +127,7 @@ export class SessionResetsTests {
 
     const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
     const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan the release", settings, provider));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Plan the release", null, null), settings, provider));
     await host.engine.waitForIdle();
 
     Assert.isNull(scope.keepsSession);
@@ -145,9 +145,9 @@ export class SessionResetsTests {
     const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
     const provider = (await host.providerOfAsync()).id;
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Write the release notes", settings, provider));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Write the release notes", null, null), settings, provider));
     await host.engine.waitForIdle();
-    const second = await host.engine.sendAsync(new MessageSendParams(chat.id, "Shorten them", settings, provider));
+    const second = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Shorten them", null, null), settings, provider));
     await host.engine.waitForIdle();
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
 
@@ -163,7 +163,8 @@ export class SessionResetsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const send = async (text: string): Promise<void> => {
-      await host.engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
     };
     await send("Write the release notes");
@@ -377,7 +378,8 @@ export class SessionResetsTests {
     await SessionResetsTests.wakeAsync(host, listener);
     host.adapter.holdUntilAbort = true;
     host.adapter.sendsBeforeAbort = false;
-    const stopped = await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan the migration", new RequestedSettings("fake", null, null), provider));
+    const stopped = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Plan the migration", null, null),
+      new RequestedSettings("fake", null, null), provider));
     await host.adapter.requested(2);
     await host.engine.cancelAsync(new MessageIdParams(stopped.replies[0]?.id ?? ""));
     await host.engine.waitForIdle();
@@ -440,7 +442,7 @@ export class SessionResetsTests {
   }
 
   private static async sendAsync(host: CoreHost, chatId: string, text: string, kind: string, providerId: string): Promise<void> {
-    await host.engine.sendAsync(new MessageSendParams(chatId, text, new RequestedSettings(kind, null, null), providerId));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, text, null, null), new RequestedSettings(kind, null, null), providerId));
     await host.engine.waitForIdle();
   }
 

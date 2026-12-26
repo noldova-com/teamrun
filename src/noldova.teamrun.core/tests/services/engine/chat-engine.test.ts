@@ -81,7 +81,6 @@ import {
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
-import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { ImagePayload } from "../../fixtures/image-payload.fixture.js";
 import { TreeChanges } from "../../fixtures/tree-changes.fixture.js";
@@ -95,18 +94,19 @@ export class ChatEngineTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
-    const result = await host.engine.sendAsync(new MessageSendParams(chat.id, "", settings, (await host.providerOfAsync()).id,
-      [new AttachmentInput("notes.txt", "text/plain", Buffer.from("durable file contents").toString("base64"), null)]));
+    const result = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "", null, null, [new AttachmentInput("notes.txt", "text/plain", Buffer.from("durable file contents").toString("base64"), null)]),
+      settings, (await host.providerOfAsync()).id));
     await host.runsEndAsync();
     const saved = (await host.messages.findAsync(result.sent.id))?.attachments[0];
     Assert.isDefined(saved);
     Assert.areEqual("durable file contents", readFileSync(saved.path, "utf8"));
     Assert.areEqual(saved.path, host.adapter.requests[0]?.attachments[0]?.path);
     Assert.isTrue(host.adapter.requests[0]?.prompt.includes(JSON.stringify(saved.path)) ?? false);
-    const second = await host.engine.sendAsync(new MessageSendParams(chat.id, "Second", settings, (await host.providerOfAsync()).id));
+    const second = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Second", null, null),
+      settings, (await host.providerOfAsync()).id));
     await host.runsEndAsync();
     await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, false));
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "After rewind", settings, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "After rewind", null, null), settings, (await host.providerOfAsync()).id));
     await host.runsEndAsync();
     Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes(JSON.stringify(saved.path)) ?? false);
     Assert.areEqual("durable file contents", readFileSync(saved.path, "utf8"));
@@ -151,8 +151,8 @@ export class ChatEngineTests {
     const chat = await host.createChatAsync();
     await host.context.database.connection.executeAsync(new SqlQuery("CREATE TRIGGER reject_message BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'fixture failure'); END"));
     const provider = await host.providerOfAsync();
-    await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "test", new RequestedSettings("fake", null, null), provider.id,
-      [new AttachmentInput("a.txt", "text/plain", "YQ==", null)])), Error);
+    await Assert.throwsAsync(async () => host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "test", null, null, [new AttachmentInput("a.txt", "text/plain", "YQ==", null)]),
+      new RequestedSettings("fake", null, null), provider.id)), Error);
     Assert.areEqual(0, readdirSync(join(host.directory.path, "attachments")).length);
     Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(chat.id, null))).length);
     Assert.areEqual(0, host.adapter.requests.length);
@@ -556,12 +556,12 @@ export class ChatEngineTests {
     const prompt = "Summarize the plan in secret.md";
     host.adapter.outcome = TurnOutcome.Failed;
     host.adapter.error = prompt;
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "One", new RequestedSettings("fake", null, null), provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "One", null, null), new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
     host.adapter.outcome = TurnOutcome.Completed;
     host.adapter.error = null;
     host.adapter.failWith = Object.assign(new TypeError(prompt), { code: "ERR_PROVIDER" });
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Two", new RequestedSettings("fake", null, null), provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Two", null, null), new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
     host.adapter.failWith = prompt;
     await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Three"));
@@ -590,7 +590,7 @@ export class ChatEngineTests {
       }
     });
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "One", new RequestedSettings("fake", null, null), provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "One", null, null), new RequestedSettings("fake", null, null), provider.id));
     await Assert.throwsAsync(() => host.engine.waitForIdle(), RangeError);
 
     Assert.areEqual(`A reply from fake with the provider ending in "${provider.id.slice(-Resources.loggedIdLength)}" ended in an error: TypeError.`,
@@ -918,34 +918,16 @@ export class ChatEngineTests {
   }
 
   @TestMethod
-  public async rejectsUnknownChatsProvidersAndProviders(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const other = new FakeProviderAdapter("other");
-    host.registry.register(other);
-    const chat = await host.createChatAsync();
-    const otherProvider = await host.createProviderAsync("other", "Other");
-
-    const missingChat = await ChatEngineTests.rejection(host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, "nope", "Hi")));
-    const missingKind = await ChatEngineTests.rejection(host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", new RequestedSettings("nope", null, null), otherProvider.id)));
-    const missingProvider = await ChatEngineTests.rejection(host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), "acc-nope")));
-    const mismatch = await ChatEngineTests.rejection(host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), otherProvider.id)));
-
-    Assert.areEqual(ErrorCode.NotFound, missingChat.info.name);
-    Assert.areEqual(ErrorCode.InvalidParams, missingKind.info.name);
-    Assert.areEqual(ErrorCode.NotFound, missingProvider.info.name);
-    Assert.areEqual(ErrorCode.InvalidParams, mismatch.info.name);
-  }
-
-  @TestMethod
-  public async refusesAPersonsSendThatNamesAKindAndNoProviderStoringAndRunningNothing(): Promise<void> {
+  public async rejectsAnUnknownChatAndAChatWhereNoTeammateAnswersStoringAndRunningNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
 
-    const refused = await ChatEngineTests.rejection(host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", "m1", null), null)));
+    const missing = await ChatEngineTests.rejection(host.engine.sendAsync(new MessageSendParams("nope", "Hi", null, null)));
+    const nobody = await ChatEngineTests.rejection(host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", null, null)));
 
-    Assert.areEqual(ErrorCode.InvalidParams, refused.info.name);
-    Assert.areEqual("The send names the kind \"fake\" but no provider; name one of its providers.", refused.info.message);
-    Assert.areEqual("fake", refused.info.arguments.join());
+    Assert.areEqual(ErrorCode.NotFound, missing.info.name);
+    Assert.areEqual([ErrorCode.InvalidParams, "Name the teammate who answers in this chat.", chat.id].join("|"),
+      [nobody.info.name, nobody.info.message, ...nobody.info.arguments].join("|"));
     Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(chat.id, null))).length);
     Assert.areEqual(0, host.adapter.requests.length);
   }
@@ -956,9 +938,11 @@ export class ChatEngineTests {
     const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
 
-    const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), provider.id));
+    const first = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Hi", null, null),
+      new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Again", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Again", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(provider.id, (await host.messages.findAsync(ChatEngineTests.replyId(first)))?.provenance?.providerId);
@@ -3100,9 +3084,11 @@ export class ChatEngineTests {
     Assert.areEqual(2, host.adapter.forkRequests.length);
 
     const provider = await host.createProviderAsync();
-    const seventh = await host.engine.sendAsync(new MessageSendParams(chat.id, "Seventh", new RequestedSettings("fake", null, null), provider.id));
+    const seventh = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Seventh", null, null),
+      new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
-    const eighth = await host.engine.sendAsync(new MessageSendParams(chat.id, "Eighth", new RequestedSettings("fake", null, null), provider.id));
+    const eighth = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Eighth", null, null),
+      new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
     Assert.areEqual(provider.id, (await host.messages.findAsync(ChatEngineTests.replyId(seventh)))?.provenance?.providerId);
     Assert.areEqual("fork-2", (await host.chats.findAsync(chat.id))?.forkedSession?.nativeSessionId);
@@ -3127,7 +3113,8 @@ export class ChatEngineTests {
     const eleventh = await send("Eleventh");
     await host.engine.waitForIdle();
     const other = await host.createProviderAsync("fake", "Other");
-    const twelfth = await host.engine.sendAsync(new MessageSendParams(chat.id, "Twelfth", new RequestedSettings("fake", null, null), other.id));
+    const twelfth = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Twelfth", null, null),
+      new RequestedSettings("fake", null, null), other.id));
     await host.engine.waitForIdle();
     Assert.areNotEqual((await host.messages.findAsync(ChatEngineTests.replyId(eleventh)))?.provenance?.nativeSessionId,
       (await host.messages.findAsync(ChatEngineTests.replyId(twelfth)))?.provenance?.nativeSessionId);
@@ -3327,7 +3314,7 @@ export class ChatEngineTests {
   }
 
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    return await host.askAsync(new MessageSendParams(chatId, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static list(chatId: string): MessageListParams {

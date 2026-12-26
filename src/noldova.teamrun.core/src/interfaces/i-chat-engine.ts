@@ -75,7 +75,6 @@ import type { IOpenedFile } from "./i-opened-file.js";
 export interface IChatEngine {
   prepareAttachment(input: AttachmentInput): MessageAttachment;
   prepareOpenedAttachmentAsync(input: AttachmentInput, source: IOpenedFile): Promise<MessageAttachment>;
-  refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
   discardAttachment(attachment: MessageAttachment): void;
   readAttachmentAsync(params: AttachmentReadParams, draft: Draft | null): Promise<AttachmentContent>;
   locateAttachmentAsync(params: AttachmentReadParams, draft: Draft | null): Promise<MessageAttachment>;
@@ -103,6 +102,8 @@ export interface IChatEngine {
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
   sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
+  goOnAsync(chatId: string): Promise<Chat>;
+  releaseHeldAsync(): Promise<void>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;
   cancelCommandLaunches(chatId: string | null): void;

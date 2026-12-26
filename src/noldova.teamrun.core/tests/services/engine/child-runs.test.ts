@@ -50,8 +50,6 @@ import {
   CommandStartParams,
   type Chat,
   ChatIdParams,
-  ChatResponder,
-  ChatResponderParams,
   ChatMemberModeParams,
   ChatMemberParams,
   ChatPlanFirstParams,
@@ -473,7 +471,8 @@ export class ChildRunsTests {
           await host.engine.startCommandAsync(new CommandStartParams(token, "sleep 900", "Wait longer")));
     };
     const send = async (text: string, teammate: string | null): Promise<void> => {
-      await host.engine.sendAsync(Object.isNull(teammate) ? new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
+      await host.engine.sendAsync(Object.isNull(teammate) ? await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
         : new MessageSendParams(chat.id, text, null, null, [], [teammate]));
       await host.engine.waitForIdle();
     };
@@ -1641,7 +1640,8 @@ export class ChildRunsTests {
     };
 
     for (const mode of ["default", "plan"]) {
-      await host.engine.sendAsync(new MessageSendParams(chat.id, mode, new RequestedSettings("fake", null, null, null, mode), provider.id));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, mode, null, null),
+        new RequestedSettings("fake", null, null, null, mode), provider.id));
       await host.engine.waitForIdle();
     }
 
@@ -1672,7 +1672,8 @@ export class ChildRunsTests {
         left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
     };
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "ask", new RequestedSettings("stuck", null, null, null, "ask"), provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "ask", null, null),
+      new RequestedSettings("stuck", null, null, null, "ask"), provider.id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([["Look.", "plan", 0]]),
@@ -2094,8 +2095,8 @@ export class ChildRunsTests {
         [ChildRunsTests.allow, ChildRunsTests.deny]));
     };
 
-    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Fix", new RequestedSettings("fake", null, null, null, "gone"),
-      (await host.providerOfAsync()).id))).replies;
+    const [reply] = (await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Fix", null, null),
+      new RequestedSettings("fake", null, null, null, "gone"), (await host.providerOfAsync()).id))).replies;
     await host.engine.waitForIdle();
 
     Assert.isDefined(reply);
@@ -2955,11 +2956,11 @@ export class ChildRunsTests {
         left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
     };
 
-    const [planning] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan", new RequestedSettings("fake", null, null, null, "plan"),
-      provider.id))).replies;
+    const [planning] = (await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Plan", null, null),
+      new RequestedSettings("fake", null, null, null, "plan"), provider.id))).replies;
     await host.engine.waitForIdle();
-    const [asking] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Ask", new RequestedSettings("fake", null, null, null, "ask"),
-      provider.id))).replies;
+    const [asking] = (await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Ask", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), provider.id))).replies;
     Assert.isDefined(planning);
     Assert.isDefined(asking);
     await host.until("an approval", async () => (await host.approvals.listPendingAsync(asking.id)).length === 1, host.runs());
@@ -3702,8 +3703,8 @@ export class ChildRunsTests {
   }
 
   private static async sendAsync(host: CoreHost, chat: Chat, model: string | null = null): Promise<Message> {
-    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Check", new RequestedSettings("fake", model, null),
-      (await host.providerOfAsync()).id))).replies;
+    const [reply] = (await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Check", null, null),
+      new RequestedSettings("fake", model, null), (await host.providerOfAsync()).id))).replies;
     Assert.isDefined(reply);
     return reply;
   }
@@ -3741,7 +3742,8 @@ export class ChildRunsTests {
     };
 
     const provider = await host.providerOfAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", new RequestedSettings("fake", null, null, null, "ask"), provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), provider.id));
     await host.engine.waitForIdle();
     const payloads = host.commandCards.map(t => PermissionPayload.fromJson(t.payload));
 
@@ -3776,7 +3778,7 @@ export class ChildRunsTests {
     };
 
     const requested = new RequestedSettings("fake", null, null, null, "bypass");
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go", null, null), requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify(["npm test", "npm run dev", "npm run lint"]), JSON.stringify(host.commands.started.map(t => t.command)));
@@ -3813,7 +3815,7 @@ export class ChildRunsTests {
     };
 
     const requested = new RequestedSettings("fake", null, null, null, "bypass");
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go", null, null), requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([`${ErrorCode.Conflict} ${Resources.commandModeChanged}`]), JSON.stringify(refusals));
@@ -4031,8 +4033,8 @@ export class ChildRunsTests {
         tasks.push(await host.engine.startCommandAsync(new CommandStartParams(token, command, command)));
       seen.push(ChildRunsTests.launchesOf(host));
       await host.dispatcher.dispatch(new Request("members", MethodName.ChatListMembers, new ChatIdParams(chat.id).toJson()));
-      const planning = new ChatResponder(null, new RequestedSettings("fake", null, null, null, "plan"), (await host.providerOfAsync()).id);
-      await ChildRunsTests.succeedAsync(host, MethodName.ChatResponderSet, new ChatResponderParams(other.id, planning).toJson());
+      const planning = new RequestedSettings("fake", null, null, null, "plan");
+      await host.answeredByAsync(other.id, planning, null);
       const failed = await host.dispatcher.dispatch(new Request("failed", MethodName.ChatSetMemberMode,
         new ChatMemberModeParams(chat.id, "missing-teammate", "plan").toJson()));
       seen.push(`${failed.hasErrors} ${ChildRunsTests.launchesOf(host)}`);
@@ -4040,9 +4042,7 @@ export class ChildRunsTests {
       Assert.isDefined(tested);
       await host.tasks.stop(new BackgroundTaskIdParams(tested.id));
       seen.push(ChildRunsTests.launchesOf(host));
-      const responder = new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, "plan"),
-        (await host.providerOfAsync()).id));
-      await host.dispatcher.dispatch(new Request("mode", MethodName.ChatResponderSet, responder.toJson()));
+      await host.answeredByAsync(chat.id, planning, null);
       seen.push(ChildRunsTests.launchesOf(host));
     };
 
@@ -4181,8 +4181,7 @@ export class ChildRunsTests {
   }
 
   private static async respondInAsync(host: CoreHost, chatId: string, mode: string): Promise<void> {
-    await host.engine.setResponderAsync(new ChatResponderParams(chatId, new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode),
-      (await host.providerOfAsync()).id)));
+    await host.answeredByAsync(chatId, new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id);
   }
 
   private static lastOf(cards: readonly Approval[]): Approval {
@@ -4212,7 +4211,8 @@ export class ChildRunsTests {
   }
 
   private static async sendToAsync(host: CoreHost, chatId: string): Promise<MessageSendResult> {
-    return host.engine.sendAsync(new MessageSendParams(chatId, "Go", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    return host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Go", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
   }
 
   private static async statesAsync(host: CoreHost): Promise<string> {
@@ -4229,7 +4229,8 @@ export class ChildRunsTests {
   }
 
   private static async replyAsync(host: CoreHost, chatId: string, kind: string): Promise<void> {
-    await host.engine.sendAsync(new MessageSendParams(chatId, "Hi", new RequestedSettings(kind, null, null), (await host.providerOfAsync(kind)).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Hi", null, null),
+      new RequestedSettings(kind, null, null), (await host.providerOfAsync(kind)).id));
     await host.engine.waitForIdle();
   }
 

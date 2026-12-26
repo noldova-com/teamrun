@@ -640,7 +640,8 @@ export class ChatTitlesTests {
   }
 
   private static async sendAsync(host: CoreHost, chatId: string, text: string, attachments: readonly AttachmentInput[] = []): Promise<MessageSendParams> {
-    return new MessageSendParams(chatId, text, new RequestedSettings("fake", "fake-small", null), (await host.providerOfAsync()).id, attachments);
+    return await host.askAsync(new MessageSendParams(chatId, text, null, null, attachments),
+      new RequestedSettings("fake", "fake-small", null), (await host.providerOfAsync()).id);
   }
 
   private static async titleAsync(host: CoreHost, chatId: string): Promise<string | undefined> {

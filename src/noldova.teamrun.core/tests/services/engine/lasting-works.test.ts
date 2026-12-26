@@ -132,7 +132,8 @@ export class LastingWorksTests {
     host.adapter.holdTurn = request => request.prompt.includes("Slow.") ? release.promise : answered.promise;
     const slow = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada Slow.", null, null, [], [ada.id]));
     await host.adapter.requested(1);
-    await host.engine.sendAsync(new MessageSendParams(other.id, "Quick.", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(other.id, "Quick.", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(2);
     const left = Promise.withResolvers<readonly string[]>();
     const unsubscribe = host.engine.onLastingWorkChanged(() => left.resolve(host.engine.runningReplies.map(t => t.messageId)));
@@ -158,7 +159,8 @@ export class LastingWorksTests {
     const before = host.engine.runningReplies;
     const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada check it", null, null, [], [ada.id]));
     await host.adapter.requested(1);
-    const second = await host.engine.sendAsync(new MessageSendParams(other.id, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const second = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(other.id, "Ask", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(2);
     const during = host.engine.runningReplies;
     release.resolve();
@@ -344,7 +346,8 @@ export class LastingWorksTests {
   }
 
   private static async askDefaultAsync(host: CoreHost, chatId: string): Promise<Message> {
-    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Ask", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const [reply] = sent.replies;
     Assert.isDefined(reply);

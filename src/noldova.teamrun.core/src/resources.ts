@@ -163,7 +163,6 @@ export class Resources {
   public static readonly sendMessageLabel: string = "Message";
   public static readonly sendStartsSeparator: string = ", ";
   public static readonly sendRespondersLabel: string = "Runs on";
-  public static readonly sendDefaultTeammate: string = "The chat's default teammate";
   public static readonly sendDefaultMode: string = "its default mode";
   public static readonly sendPlanFirst: string = "Plan first";
   public static readonly sendAskRounds: number = 3;
@@ -178,7 +177,6 @@ export class Resources {
   public static readonly wakeNotNeeded: string = "The sender didn't ask to be woken, so this wakes no one.";
   public static readonly wakeSentByItself: string = "The reply sent its own message to this chat, so it wakes no one.";
   public static readonly unrestrictedModeRefused: string = "A teammate's message can't start a turn in an unrestricted mode; only the person can choose one.";
-  public static readonly unchosenModeRefused: string = "A message from outside TeamRun's window can only ask for the mode the person chose for the chat or for the default teammate.";
   public static readonly helperAgent: string = "helper";
   public static readonly helperType: string = "Helper";
   public static readonly explorerAgent: string = "explorer";
@@ -1543,6 +1541,7 @@ export class Resources {
   public static readonly unreachedIdsField: string = "unreachedIds";
   public static readonly startedByIdsField: string = "startedByIds";
   public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
+  public static readonly teammateRequired: string = "Name the teammate who answers in this chat.";
   public static readonly organizationChatHoldsOneTeammate: string = "Only its own teammate answers in an Organization chat, so no other teammate can be added to it.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
@@ -3600,12 +3599,6 @@ export class Resources {
     return `The project at "${root}" has an active turn or rewind. Wait for it to finish before changing its files or chats.`;
   }
 
-  public static formatTranscriptPreamble(transcript: string, text: string, fromPerson: boolean, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
-    const opening = Resources.formatInstruction(InstructionKey.Resumed, edits);
-    const now = Resources.formatInstruction(fromPerson ? InstructionKey.ResumedPerson : InstructionKey.ResumedChat, edits);
-    return `${opening}\n\n${transcript}\n\n${now}\n\n${text}`;
-  }
-
   public static formatParticipantLabel(name: string): string {
     return `@${name}: `;
   }
@@ -4358,10 +4351,6 @@ export class Resources {
 
   public static formatProviderMismatch(providerId: string, kind: string): string {
     return `The provider "${providerId}" is not of the kind "${kind}".`;
-  }
-
-  public static formatProviderRequired(kind: string): string {
-    return `The send names the kind "${kind}" but no provider; name one of its providers.`;
   }
 
   public static formatProviderNotFound(providerId: string): string {

@@ -670,7 +670,8 @@ export class PermissionAsksTests {
     const turn = Promise.withResolvers<void>();
     host.adapter.holdTurn = () => turn.promise;
     await choose("bypass");
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null, null, "bypass"), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Watch it", null, null),
+      new RequestedSettings("fake", null, null, null, "bypass"), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
 
     await choose("ask");
@@ -918,9 +919,7 @@ export class PermissionAsksTests {
     host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
     await host.providers.checkAsync(new ProviderIdParams(out.providerId));
     host.adapter.signInCheck = usual;
-    const chosen = new ChatResponder(null, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
-    await host.chats.setResponderAsync(new ChatResponderParams(third.id, chosen));
-    await host.chats.setResponderAsync(new ChatResponderParams(first.id, chosen));
+    const helper = await host.answeredByAsync(third.id, new RequestedSettings("fake", null, null), null);
     await host.chats.addMemberAsync(new ChatMemberParams(fourth.id, carol.id));
     await host.chats.setResponderAsync(new ChatResponderParams(fourth.id, new ChatResponder(carol.id, null, null)));
     const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
@@ -936,7 +935,7 @@ export class PermissionAsksTests {
     await PermissionAsksTests.endAsync(host, turn);
 
     const none = "No reply: the message only joins the chat";
-    Assert.areEqual(JSON.stringify(["Bob", "Bob, Carol", "Bob", none, none, "The chat's default teammate", none, "Carol", null]),
+    Assert.areEqual(JSON.stringify(["Bob", "Bob, Carol", "Bob", none, none, helper.name, none, "Carol", null]),
       JSON.stringify(described.map(t => t?.starts ?? null)));
     Assert.areEqual(JSON.stringify([second.id, "Bugs", "Send a message to the chat \"Bugs\""]),
       JSON.stringify([described[0]?.chatId, described[0]?.chatTitle, described[0]?.title]));
@@ -1044,8 +1043,7 @@ export class PermissionAsksTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project, "Bugs");
-    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, "auto"),
-      (await host.providerOfAsync()).id)));
+    await host.answeredByAsync(second.id, new RequestedSettings("fake", null, null, null, "auto"), (await host.providerOfAsync()).id);
     const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
     const params = PermissionAsksTests.from(host, second.id, "Look", []);
 
@@ -1171,7 +1169,7 @@ export class PermissionAsksTests {
     await PermissionAsksTests.startTurnAsync(host, first.id);
     const token = PermissionAsksTests.from(host, second.id, "Look", []).senderToken;
     const describe = async (providerId: string | null): Promise<SendAsk | null> => host.engine.describeSendAsync(
-      new MessageSendParams(second.id, "Look", new RequestedSettings("fake", null, null), providerId, [], [], null, token));
+      await host.askAsync(new MessageSendParams(second.id, "Look", null, null, [], [], null, token), new RequestedSettings("fake", null, null), providerId));
 
     const unnamed = await describe(null);
     const named = await host.createProviderAsync("fake", "Fake provider");
@@ -1279,7 +1277,8 @@ export class PermissionAsksTests {
     const gate = Promise.withResolvers<void>();
     host.adapter.questionPosts = [ask("msg-1"), ask("msg-2")];
     host.adapter.holdTurn = () => host.adapter.requests.length === 1 ? gate.promise : Promise.resolve();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Ask me", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Ask me", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.until("the posted questions", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 2);
     host.adapter.questionPosts = [];
     gate.resolve();
@@ -1303,7 +1302,7 @@ export class PermissionAsksTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const send = async (text: string): Promise<MessageSendParams> =>
-      new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+      await host.askAsync(new MessageSendParams(chat.id, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     host.adapter.questionPosts = [new QuestionAsk("msg-1", "request_user_input_async",
       [new ApprovalQuestion("0", "", "Which platform?", [new QuestionOption("Web", "")], false, true, false)])];
     await host.engine.sendAsync(await send("Ask me"));
@@ -1356,8 +1355,8 @@ export class PermissionAsksTests {
   private static async startTurnAsync(host: CoreHost, chatId: string, mode: string | null = null): Promise<string> {
     host.adapter.holdUntilAbort = true;
     const before = host.adapter.requests.length;
-    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Tidy the notes", new RequestedSettings("fake", null, null, null, mode),
-      (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Tidy the notes", null, null),
+      new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id));
     await host.adapter.requested(before + 1);
     const reply = sent.replies[0];
     Assert.isDefined(reply);
@@ -1365,6 +1364,10 @@ export class PermissionAsksTests {
   }
 
   private static async chooseAsync(host: CoreHost, chatId: string, responder: ChatResponder): Promise<void> {
+    if (!Object.isNull(responder.requested)) {
+      await host.answeredByAsync(chatId, responder.requested, responder.providerId);
+      return;
+    }
     const response = await host.dispatcher.dispatch(new Request("choose", MethodName.ChatResponderSet,
       new ChatResponderParams(chatId, responder, true).toJson()));
     Assert.isFalse(response.hasErrors);

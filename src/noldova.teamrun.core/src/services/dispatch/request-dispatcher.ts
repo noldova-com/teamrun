@@ -349,7 +349,9 @@ export class RequestDispatcher {
         await this.requireOffered(params.providerId, null, new ChatMemberSettings(params.model, params.effort, params.speed));
         await this.requireContextWindow(params.providerId, params.model, params.contextWindow);
         await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs, []);
-        return (await this.teammates.createAsync(params)).toJson();
+        const created = await this.teammates.createAsync(params);
+        await this.engine.releaseHeldAsync();
+        return created.toJson();
       }
       case MethodName.TeammateUpdate: {
         const given = TeammateUpdateParams.fromJson(payload);

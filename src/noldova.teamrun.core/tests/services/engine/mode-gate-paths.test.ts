@@ -13,7 +13,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, ModeGateVerdict, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources,
   TurnDetail, TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, type Chat,
-  ChatIdParams, ChatMemberModeParams, ChatMoveParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, CommandStartParams, DetailKind, ErrorCode, EventName,
+  ChatIdParams, ChatMemberModeParams, ChatMoveParams, ChatMemberParams, ChatPlanFirstParams, CommandStartParams, DetailKind, ErrorCode, EventName,
   Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings,
   PermissionPayload, PermissionRisk, type Provider,
   QuestionAnswer, QuestionOption, ReplyPlan, Request, RequestedSettings, SenderEnvironment, SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams,
@@ -958,8 +958,7 @@ export class ModeGatePathsTests {
     const changes: Promise<unknown>[] = [];
     const change = (): void => {
       if (changes.length === 0)
-        changes.push(host.engine.setResponderAsync(new ChatResponderParams(chat.id,
-          new ChatResponder(null, new RequestedSettings("fake", "fake-small", null, null, "edit"), work.id))));
+        changes.push(host.answeredByAsync(chat.id, new RequestedSettings("fake", "fake-small", null, null, "edit"), work.id));
     };
     const find = host.approvals.findAsync.bind(host.approvals);
     const update = host.approvals.updateAsync.bind(host.approvals);
@@ -1044,7 +1043,7 @@ export class ModeGatePathsTests {
     const sending = host.engine.sendAsync(ModeGatePathsTests.from(host, other.id));
     const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
 
-    await host.engine.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", "fake-small", null, null, "read"), work.id)));
+    await host.answeredByAsync(chat.id, new RequestedSettings("fake", "fake-small", null, null, "read"), work.id);
     const status = (await host.approvals.findAsync(card.id))?.status;
     await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
     const sent = await sending;
@@ -1494,7 +1493,8 @@ export class ModeGatePathsTests {
 
   private static async holdOwnReplyAsync(host: CoreHost, chat: Chat, work: Provider, mode: string = "edit"): Promise<string> {
     host.adapter.holdUntilAbort = true;
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "tidy the notes", new RequestedSettings("fake", null, null, null, mode), work.id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "tidy the notes", null, null),
+      new RequestedSettings("fake", null, null, null, mode), work.id));
     await host.until("the dispatched reply", () => host.adapter.requests.length === 1, host.runs());
     const reply = sent.replies[0];
     Assert.isDefined(reply);
@@ -1523,7 +1523,7 @@ export class ModeGatePathsTests {
   }
 
   private static async readOnlyAsync(host: CoreHost, chat: Chat, work: Provider): Promise<void> {
-    await host.engine.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, "read"), work.id)));
+    await host.answeredByAsync(chat.id, new RequestedSettings("fake", null, null, null, "read"), work.id);
   }
 
   private static toolsHostAsync(): Promise<CoreHost> {

@@ -84,7 +84,8 @@ export class ChatsServiceTests {
   public async deletingAChatLeavesNoneOfItsTextInTheSearchIndexOrTheChangeFeedAndShrinksTheFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, ChatsServiceTests.LARGE_TEXT, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, ChatsServiceTests.LARGE_TEXT, null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     await host.context.database.connection.runInTransactionAsync(t => host.context.oweReclaimAsync(t));
     host.context.reclaimSpace();
@@ -110,9 +111,10 @@ export class ChatsServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const provider = (await host.providerOfAsync()).id;
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Kept", new RequestedSettings("fake", null, null), provider));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Kept", null, null), new RequestedSettings("fake", null, null), provider));
     await host.engine.waitForIdle();
-    const rewound = await host.engine.sendAsync(new MessageSendParams(chat.id, ChatsServiceTests.LARGE_TEXT, new RequestedSettings("fake", null, null), provider));
+    const rewound = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, ChatsServiceTests.LARGE_TEXT, null, null),
+      new RequestedSettings("fake", null, null), provider));
     await host.engine.waitForIdle();
     const removed = (await host.messages.listAsync(new MessageListParams(chat.id, null))).slice(2);
     Assert.areEqual(rewound.sent.id, removed[0]?.id);
@@ -137,9 +139,10 @@ export class ChatsServiceTests {
     const chat = await host.createChatAsync();
     const other = await host.createChatAsync();
     const provider = (await host.providerOfAsync()).id;
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Kept", new RequestedSettings("fake", null, null), provider));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Kept", null, null), new RequestedSettings("fake", null, null), provider));
     await host.engine.waitForIdle();
-    const rewound = await host.engine.sendAsync(new MessageSendParams(chat.id, "Removed", new RequestedSettings("fake", null, null), provider));
+    const rewound = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Removed", null, null),
+      new RequestedSettings("fake", null, null), provider));
     await host.engine.waitForIdle();
     const connection = host.context.database.connection;
     await new HandoverSummaryRow(chat.id, "before", 1, "Kept summary").saveAsync(connection);
@@ -167,8 +170,8 @@ export class ChatsServiceTests {
   public async aReclaimThatFailsLeavesTheDeleteDoneWithTheChatsFilesRemovedLogsItAndTheNextReclaimFinishesIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, ChatsServiceTests.LARGE_TEXT, new RequestedSettings("fake", null, null),
-      (await host.providerOfAsync()).id, [new AttachmentInput("a.txt", "text/plain", Buffer.from("a").toString("base64"), null)]));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, ChatsServiceTests.LARGE_TEXT, null, null, [new AttachmentInput("a.txt", "text/plain", Buffer.from("a").toString("base64"), null)]),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const [attachment] = sent.sent.attachments;
     Assert.isDefined(attachment);
@@ -1306,9 +1309,11 @@ export class ChatsServiceTests {
   public async removesMessagesFromASequenceAndMarksTheSessionReset(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "First", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "First", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Second", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Second", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
     const options = [new ApprovalOption("ok", "Ok", ApprovalOutcome.Approved, ApprovalScope.Once)];
@@ -1362,7 +1367,8 @@ export class ChatsServiceTests {
     await using host = await CoreHost.createAsync();
     const [chat, kept] = [await host.createChatAsync(), await host.createChatAsync()];
     for (const [sent, text] of [[chat, "First"], [chat, "Second"], [kept, "Other"]] as const) {
-      await host.engine.sendAsync(new MessageSendParams(sent.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(sent.id, text, null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
     }
     const [, first, , second] = (await host.messages.listAsync(new MessageListParams(chat.id, null))).map(t => t.id);
@@ -1395,7 +1401,8 @@ export class ChatsServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     for (const text of ["First", "Second", "Third"]) {
-      await host.engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
     }
     const [, first, , second, , third] = (await host.messages.listAsync(new MessageListParams(chat.id, null))).map(t => t.id);
@@ -1426,7 +1433,8 @@ export class ChatsServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const kept = await host.createChatAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Hello", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null)))[1];
     await host.approvals.insertAsync(new Approval("apr-1", reply?.id ?? "", ApprovalKind.Tool, "Bash", "Run", null, [new ApprovalOption("ok", "Ok", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null));
@@ -2092,7 +2100,7 @@ export class ChatsServiceTests {
   }
 
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    return await host.askAsync(new MessageSendParams(chatId, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static folderOf(chat: Chat): string {

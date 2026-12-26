@@ -142,12 +142,9 @@ export class ReplyTurns {
       return Object.isNull(refusal);
     });
     let requested = settled;
-    const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : member?.forkedSession ?? null;
+    const fork = member?.forkedSession ?? null;
     const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
-    const resume = Object.isNull(reply.teammateId)
-      ? (chat.sessionReset ? null : useFork ? fork.nativeSessionId
-        : await this.messages.findResumableSessionAsync(reply.chatId, requested.kind, item.provider?.id ?? null))
-      : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
+    const resume = !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
     const edits = await this.context.instructionEdits.readTextsAsync();
     const continued = Object.isNull(item.continued) ? null : await context.createContinuedAsync(item.continued);
     const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, null, item.handOffs);
@@ -244,15 +241,6 @@ export class ReplyTurns {
       this.state.continuing.delete(reply.id);
       await this.waitAgainAsync(item, work);
       return;
-    }
-    if (Object.isNull(reply.teammateId) && !Object.isNullOrUndefined((await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId)) {
-      if (chat.sessionReset) {
-        await this.chats.setSessionResetAsync(chat.id, false);
-        if (await ParticipantContext.isResetSinceAsync(this.messages, reply))
-          await this.chats.setSessionResetAsync(chat.id, true);
-      }
-      if (useFork)
-        await this.chats.setForkedSessionAsync(chat.id, null);
     }
     const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
     this.state.continuing.delete(reply.id);

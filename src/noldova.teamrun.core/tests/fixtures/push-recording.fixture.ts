@@ -43,7 +43,7 @@ export class PushRecording {
 
   public static async askHeldAsync(host: CoreHost, chat: Chat, text: string, teammate: Teammate | null = null): Promise<Message> {
     await host.engine.sendAsync(Object.isNull(teammate)
-      ? new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
+      ? await host.askAsync(new MessageSendParams(chat.id, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
       : new MessageSendParams(chat.id, text, null, null, [], [teammate.id]));
     await host.engine.waitForIdle();
     return Listed.at((await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider), -1);

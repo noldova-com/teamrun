@@ -1117,7 +1117,7 @@ export class ReminderClockTests {
   }
 
   private static async paramsAsync(host: CoreHost, chat: Chat, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    return await host.askAsync(new MessageSendParams(chat.id, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static async passAsync(host: CoreHost, minutes: number): Promise<void> {

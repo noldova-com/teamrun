@@ -89,7 +89,6 @@ export class ResourcesTests {
     const statements = /^(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|PRAGMA|WITH)\b/;
     const texts = [
       ...values.filter(Object.isString).filter(t => t.includes(" ") && !statements.test(t)),
-      Resources.formatTranscriptPreamble("User: Hi", "Go on", true),
       Resources.formatParticipantContext("Carol", true, "User: Hi"),
       Resources.formatDraftFilesNotRemoved("c1", "busy"),
       Resources.formatDraftNotRead("c1", "busy"),
@@ -503,10 +502,6 @@ export class ResourcesTests {
     Assert.areEqual("> Which?\n> Why?\n\nThe first", Resources.formatQuestionReply("Which?\nWhy?", "The first"));
     Assert.areEqual("You are @Ann, a teammate in this TeamRun chat. What was said before:\n\nUser: Hi", Resources.formatParticipantContext("Ann", true, "User: Hi"));
     Assert.areEqual("New messages for the default teammate since your last reply:\n\nUser: Hi", Resources.formatParticipantContext(null, false, "User: Hi"));
-    Assert.areEqual("This chat continues from an earlier session that is no longer available. What was said before:\n\nUser: Hi\n\nNow the user says:\n\nGo",
-      Resources.formatTranscriptPreamble("User: Hi", "Go", true));
-    Assert.areEqual("This chat continues from an earlier session that is no longer available. What was said before:\n\nUser: Hi\n\n"
-      + "Now a message comes from another chat:\n\nGo", Resources.formatTranscriptPreamble("User: Hi", "Go", false));
     Assert.areEqual("From TeamRun: since your last turn here, the person stopped this background command of yours, so it no longer runs and won't wake "
       + "this chat:\n- a", Resources.formatStoppedCommands(["- a"]));
     Assert.areEqual("From TeamRun: since your last turn here, the person stopped these background commands of yours, so they no longer run and won't "
@@ -589,8 +584,6 @@ export class ResourcesTests {
       Resources.formatOrganizationRole("here", "Ann", [], edits));
     Assert.areEqual("Q: > Which?\nA: This", Resources.formatQuestionReply("Which?", "This", edits));
     Assert.areEqual("Hello @Ann:\n\nUser: Hi", Resources.formatParticipantContext("Ann", true, "User: Hi", edits));
-    Assert.areEqual("Before:\n\nUser: Hi\n\nNow a message comes from another chat:\n\nGo", Resources.formatTranscriptPreamble("User: Hi", "Go", false, edits));
-    Assert.areEqual("Before:\n\nUser: Hi\n\nNow:\n\nGo", Resources.formatTranscriptPreamble("User: Hi", "Go", true, edits));
     Assert.areEqual("From TeamRun: stopped - a", Resources.formatStoppedCommands(["- a"], edits));
     Assert.areEqual("Look\n\nNo images: a.png.", Resources.formatImagesLeftOut("Look", ["a.png"], edits));
   }

@@ -12,7 +12,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatListParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams,
-  ChatReplySettings, ChatResponder, ChatResponderParams, ErrorCode, Harness, MessageSendParams, MethodName, ObservedSettings, type Provider, ProviderIdParams,
+  ChatReplySettings, ErrorCode, Harness, MessageSendParams, MethodName, ObservedSettings, type Provider, ProviderIdParams,
   ProviderListModelsParams, Request, RequestedSettings, type Response, RunningSettingsParams, SenderEnvironment, type Teammate,
   TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
@@ -65,8 +65,8 @@ export class ReplySettingsReaderTests {
 
     const before = await ReplySettingsReaderTests.listAsync(host, chat);
     const requested = new RequestedSettings("fake", "fake-large", "high", null, "plan");
-    await host.engine.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, requested, provider.id)));
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", requested, provider.id));
+    await host.answeredByAsync(chat.id, requested, provider.id);
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Hello", null, null), requested, provider.id));
     await host.engine.waitForIdle();
     const [settings] = await ReplySettingsReaderTests.listAsync(host, chat);
 
@@ -212,7 +212,8 @@ export class ReplySettingsReaderTests {
     const read: Response[] = [];
     host.adapter.holdTurn = async request => {
       const token = SenderEnvironment.read(request.environment) ?? String.empty;
-      await host.engine.sendAsync(new MessageSendParams(target.id, "Hello", new RequestedSettings("other", null, null), null, [], [], null, token));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(target.id, "Hello", null, null, [], [], null, token),
+        new RequestedSettings("other", null, null), null));
     };
     other.holdTurn = async request => {
       read.push(await ReplySettingsReaderTests.readAsync(host, SenderEnvironment.read(request.environment) ?? String.empty));

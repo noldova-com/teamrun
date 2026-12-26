@@ -3514,15 +3514,6 @@ export interface IChatEngine {
   prepareOpenedAttachmentAsync(input: AttachmentInput, source: IOpenedFile): Promise<MessageAttachment>;
 
   /**
-   * Refuses a send's requested mode unless the same kind and mode are the chat's chosen responder's or the default teammate's, so a client
-   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes, unless it answers a flag of the
-   * default teammate and that teammate would answer in a mode neither has.
-   * @param params The send, as a client other than the window's process sent it.
-   * @throws ServiceException `Unauthorized` when the mode is refused, with `Resources.unchosenModeRefused` and the kind and mode.
-   */
-  refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
-
-  /**
    * Deletes only a transient preparation; never deletes a committed message attachment.
    */
   discardAttachment(attachment: MessageAttachment): void;
@@ -3775,8 +3766,8 @@ export interface IChatEngine {
    * While it is sent or handed over, it isn't listed and can't be edited, removed or sent now. Its row stays until the message is stored in the
    * chat; one whose answer from the reply couldn't be stored, or whose hand-over TeamRun's stop cut off, is listed with `Resources.steerUncertain`.
    * A Steer message from outside never goes into a running reply, which would read it as the person's: it waits like Queue.
-   * A message from outside goes only after `refuseRaisedModeAsync` passes its send again, so a mode the person changed since it was
-   * added refuses it, kept with that failure; it then goes as `sendAsync` sends one from the command line.
+   * A message from outside goes as `sendAsync` sends one from the command line.
+   * In a chat that keeps its settings from before teammates and that no teammate can take over, it waits until there is a teammate.
    * Once the message is kept, a delivery that throws is logged with `Resources.formatWaitingMessageNotDelivered` and the message waits,
    * so the request still answers with it.
    * @param params The send and how it goes.
@@ -3840,6 +3831,20 @@ export interface IChatEngine {
    * can't be stored.
    */
   sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
+
+  /**
+   * Returns the chat, given first to the teammate who goes on in it when it still keeps its settings from before teammates.
+   * With no teammate to give it to, the chat is returned as it is, and what waits in it stays held.
+   * @param chatId The chat's id.
+   * @returns The chat.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  goOnAsync(chatId: string): Promise<Chat>;
+
+  /**
+   * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.
+   */
+  releaseHeldAsync(): Promise<void>;
 
   /**
    * Sets or clears the chat's chosen responder, as `IChatsService.setResponderAsync` does, and keeps the last mode chosen
@@ -4715,10 +4720,6 @@ export declare class Resources {
    */
   public static readonly sendRespondersLabel: string;
   /**
-   * What a send's ask names when it starts the chat's default teammate.
-   */
-  public static readonly sendDefaultTeammate: string;
-  /**
    * What a send's ask names as a responder's mode when neither the responder nor its provider names one.
    */
   public static readonly sendDefaultMode: string;
@@ -4770,11 +4771,6 @@ export declare class Resources {
    * The refusal of a teammate's send that asks for one of its kind's unrestricted modes, which only the person chooses.
    */
   public static readonly unrestrictedModeRefused: string;
-  /**
-   * The refusal of a send, from a client other than TeamRun's window, that asks for a mode the person chose neither for the chat nor for the
-   * default teammate.
-   */
-  public static readonly unchosenModeRefused: string;
   /**
    * The agent a turn names to start a Helper sub-agent: `helper`.
    */
@@ -5981,6 +5977,10 @@ export declare class Resources {
    */
   public static readonly unreachedNote: string;
 
+  /**
+   * The refusal of a message in a chat where no teammate answers and none is named.
+   */
+  public static readonly teammateRequired: string;
   /**
    * Why another teammate can't be added to an Organization chat.
    */
@@ -10079,11 +10079,6 @@ export declare class Resources {
   public static formatProviderMismatch(providerId: string, kind: string): string;
 
   /**
-   * Composes the invalid-parameters message for a person's send that names a kind and no provider.
-   */
-  public static formatProviderRequired(kind: string): string;
-
-  /**
    * Composes the not-found message for a provider.
    */
   public static formatProviderNotFound(providerId: string): string;
@@ -10596,12 +10591,6 @@ export declare class Resources {
    * @returns The conflict message.
    */
   public static formatRestoreFinishing(root: string): string;
-
-  /**
-   * Composes the prompt of the first message after a rewind: the kept transcript, then the message, said by the user or sent from another chat.
-   * @param fromPerson Whether the person wrote the message, rather than a teammate of another chat.
-   */
-  public static formatTranscriptPreamble(transcript: string, text: string, fromPerson: boolean, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Composes the text of the file-change detail read from the working tree.
@@ -18694,11 +18683,6 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
-
-  /**
-   * @inheritdoc
-   */
   public discardAttachment(attachment: MessageAttachment): void;
 
   /**
@@ -18928,6 +18912,20 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
+
+  /**
+   * Returns the chat, given first to the teammate who goes on in it when it still keeps its settings from before teammates.
+   * With no teammate to give it to, the chat is returned as it is, and what waits in it stays held.
+   * @param chatId The chat's id.
+   * @returns The chat.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  public goOnAsync(chatId: string): Promise<Chat>;
+
+  /**
+   * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.
+   */
+  public releaseHeldAsync(): Promise<void>;
 
   /**
    * @inheritdoc

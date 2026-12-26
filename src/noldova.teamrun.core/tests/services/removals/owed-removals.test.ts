@@ -262,7 +262,8 @@ export class OwedRemovalsTests {
 
   private static async filesAsync(host: CoreHost, chatId: string): Promise<readonly string[]> {
     const upload = new AttachmentInput("a.txt", "text/plain", "YQ==", null);
-    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, [upload]));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Look", null, null, [upload]),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const draft = await host.drafts.saveAsync(new DraftSaveParams(chatId, "Later", [upload]));
     const work = join(host.context.chatFolders.prepare(chatId), "work.txt");

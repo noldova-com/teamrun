@@ -36,7 +36,6 @@ export class Resources {
   public static readonly mentionAddressLeadPattern: RegExp = /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?[*_]{0,3}$/u;
   public static readonly mentionAddressJoinPattern: RegExp = /^[*_]{0,3}[ \t]*(?:,[ \t]*)?(?:and[ \t]+)?[*_]{0,3}$/iu;
   public static readonly invalidMentionToken: string = "A mention token's label is text without ] or a line break, and its teammate id is text without spaces or parentheses.";
-  public static readonly defaultResponderSettingsRequired: string = "Provider settings are required when sending to the default teammate.";
   public static readonly mentionedTeammateIdsField: string = "mentionedTeammateIds";
   public static readonly addressedTeammateIdsField: string = "addressedTeammateIds";
   public static readonly responderTeammateIdField: string = "responderTeammateId";

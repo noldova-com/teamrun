@@ -56,15 +56,15 @@ export class BusyChat {
   }
 
   public async startAsync(label: string): Promise<MessageSendResult> {
-    const sent = await this.host.engine.sendAsync(this.paramsOf(label, [this.ada]));
+    const sent = await this.host.engine.sendAsync(await this.paramsOf(label, [this.ada]));
     await this.startedAsync(label);
     return sent;
   }
 
   public async startOutsiderAsync(requested: RequestedSettings = new RequestedSettings("fake", null, null)): Promise<void> {
     this.hold(BusyChat.outsider);
-    await this.host.engine.sendAsync(new MessageSendParams(this.other.id, `#${BusyChat.outsider}`, requested,
-      (await this.host.providerOfAsync()).id));
+    await this.host.engine.sendAsync(await this.host.askAsync(new MessageSendParams(this.other.id, `#${BusyChat.outsider}`, null, null),
+      requested, (await this.host.providerOfAsync()).id));
     await this.startedAsync(BusyChat.outsider);
   }
 
@@ -79,8 +79,8 @@ export class BusyChat {
       teammates.map(t => t.id), null, SenderEnvironment.read(this.requestOf(from).environment), isWaking, [], true));
   }
 
-  public writeAsync(label: string, delivery: MessageDelivery = MessageDelivery.Queue, teammates: readonly Teammate[] = [this.ada]): Promise<WaitingMessage> {
-    return this.host.engine.addWaitingAsync(new WaitingMessageAddParams(this.paramsOf(label, teammates), delivery));
+  public async writeAsync(label: string, delivery: MessageDelivery = MessageDelivery.Queue, teammates: readonly Teammate[] = [this.ada]): Promise<WaitingMessage> {
+    return this.host.engine.addWaitingAsync(new WaitingMessageAddParams(await this.paramsOf(label, teammates), delivery));
   }
 
   public async addWakeAsync(id: string, source: Message, place: number | null = null, text: string | null = `#${id}`, rank: number | null = null): Promise<void> {
@@ -162,9 +162,9 @@ export class BusyChat {
     await Promise.race([gate.promise, stopped.promise]);
   }
 
-  private paramsOf(label: string, teammates: readonly Teammate[]): MessageSendParams {
-    return new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`,
-      teammates.length === 0 ? new RequestedSettings("fake", null, null) : null, null, [], teammates.map(t => t.id));
+  private paramsOf(label: string, teammates: readonly Teammate[]): Promise<MessageSendParams> {
+    return this.host.askAsync(new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`, null, null, [],
+      teammates.map(t => t.id)), new RequestedSettings("fake", null, null), null);
   }
 
   private static labelOf(request: TurnRequest): string {

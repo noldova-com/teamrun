@@ -22,8 +22,6 @@ import {
   ChatIdParams,
   ChatMemberParams,
   ChatMoveParams,
-  ChatResponder,
-  ChatResponderParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -90,7 +88,8 @@ export class McpToolCallsTests {
     await using host = await McpToolCallsTests.hostAsync(tools);
     const chat = await host.createChatAsync();
     host.adapter.holdUntilAbort = true;
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Wait", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const turnTools = host.adapter.requests[0]?.tools;
     const session = tools.opened[0];
@@ -116,7 +115,8 @@ export class McpToolCallsTests {
     await using host = await McpToolCallsTests.hostAsync(tools);
     const chat = await host.createChatAsync();
     host.adapter.holdUntilAbort = true;
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Wait", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const turnTools = McpToolCallsTests.toolsOf(host, 0);
     const token = McpToolCallsTests.tokenOf(turnTools);
@@ -170,7 +170,8 @@ export class McpToolCallsTests {
     host.adapter.holdUntilAbort = true;
     const toAlice = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice look", null, null, [], [alice.id]));
     await host.adapter.requested(1);
-    const toOther = await host.engine.sendAsync(new MessageSendParams(other.id, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const toOther = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(other.id, "Look", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(2);
     const alicesEndpoint = McpToolCallsTests.endpointOf(host, 0);
     const alices = alicesEndpoint.issue();
@@ -205,12 +206,14 @@ export class McpToolCallsTests {
     await using host = await McpToolCallsTests.hostAsync(tools);
     const chat = await host.createChatAsync();
     host.adapter.holdUntilAbort = true;
-    const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const first = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Look", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const kept = McpToolCallsTests.endpointOf(host, 0).issue();
     await host.engine.cancelAsync(McpToolCallsTests.replyOf(first));
     await host.engine.waitForIdle();
-    const next = await host.engine.sendAsync(new MessageSendParams(chat.id, "Again", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const next = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Again", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(2);
     const own = McpToolCallsTests.endpointOf(host, 1).issue();
 
@@ -309,7 +312,8 @@ export class McpToolCallsTests {
     host.adapter.descriptor = new ProviderKind(id, displayName, true, false, null, null, false, null, false, null, false, null,
       new ProviderAbilities({ ...abilities.cells, [ProviderAbility.SteerTurn]: AbilityCell.works(AbilitySource.Outside) }));
     const chat = await host.createChatAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go", null, null),
+      new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     Listed.at(tools.opened, -1).listed = [{ name: "teamrun_delete_chat", annotations: { readOnlyHint: false } },
       { name: Resources.answerPersonTool, annotations: { readOnlyHint: true } }];
@@ -362,11 +366,11 @@ export class McpToolCallsTests {
     const chat = await host.createChatAsync();
     const provider = (await host.providerOfAsync()).id;
     const choose = async (mode: string): Promise<void> => {
-      await host.engine.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode),
-        provider), true));
+      await host.answeredByAsync(chat.id, new RequestedSettings("fake", null, null, null, mode), provider);
     };
     await choose("ask");
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), provider));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), provider));
     await host.adapter.requested(1);
     const session = tools.opened.at(-1);
     const reply = sent.replies[0];
@@ -399,7 +403,8 @@ export class McpToolCallsTests {
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const requested = Listed.at(host.adapter.requests, 0).requested;
     const token = McpToolCallsTests.tokenOf(McpToolCallsTests.toolsOf(host, 0));
@@ -435,7 +440,8 @@ export class McpToolCallsTests {
     const send = async (plan: JsonValue | null): Promise<string> => {
       host.adapter.extraDetails = Object.isNull(plan) ? [] : [new TurnDetail(DetailKind.Plan, "Tidy", plan, "plan-text")];
       const invalidated = host.listener.count(EventName.StateInvalidated);
-      await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+        new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
       return JSON.stringify([Listed.at(host.adapter.requests, -1).requested.planFirst, (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(null),
         host.listener.count(EventName.StateInvalidated) - invalidated]);
@@ -470,7 +476,8 @@ export class McpToolCallsTests {
     const chat = await host.createChatAsync();
     const provider = await host.providerOfAsync();
     const send = async (): Promise<void> => {
-      await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), provider.id));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+        new RequestedSettings("fake", null, null, null, "ask"), provider.id));
       await host.engine.waitForIdle();
     };
     host.adapter.holdTurn = async () => {
@@ -503,7 +510,8 @@ export class McpToolCallsTests {
       host.adapter.outcome = outcome;
       host.adapter.error = outcome === TurnOutcome.Failed ? "Stopped short" : null;
       host.adapter.extraDetails = Object.isNull(plan) ? [] : [new TurnDetail(DetailKind.Plan, "Given", new ReplyPlan([], null, plan).toJson(), "plan-text")];
-      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+      const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+        new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
       const [first] = sent.replies;
       Assert.isDefined(first);
@@ -570,8 +578,8 @@ export class McpToolCallsTests {
         request.requested.mode === planned.requested.mode]);
     };
 
-    const asked = async (): Promise<MessageSendParams> => new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"),
-      (await host.providerOfAsync()).id);
+    const asked = (): Promise<MessageSendParams> => host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id);
     const first = await planned(await asked());
     const own = await approve(first);
     const teammates = await approve(await planned(new MessageSendParams(chat.id, "Tidy", null, null, [], [], ada.id)));
@@ -597,7 +605,8 @@ export class McpToolCallsTests {
     host.adapter.readOnlyModes = ["plan"];
     host.adapter.planMode = "plan";
     const chat = await host.createChatAsync();
-    const asked = new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id);
+    const asked = await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id);
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
     const [reply] = (await host.engine.sendAsync(asked)).replies;
@@ -608,7 +617,7 @@ export class McpToolCallsTests {
     host.messages.findOpenReplyAsync = async (chatId, transaction) => {
       host.messages.findOpenReplyAsync = findOpenReplyAsync;
       const open = await findOpenReplyAsync(chatId, transaction);
-      await host.engine.sendAsync(new MessageSendParams(chat.id, "Other", asked.requested, asked.providerId));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Other", null, null), asked.requested, asked.providerId));
       return open;
     };
 
@@ -633,7 +642,8 @@ export class McpToolCallsTests {
     const chat = await host.createChatAsync();
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     host.adapter.extraDetails = [];
     const [reply] = sent.replies;
@@ -674,7 +684,8 @@ export class McpToolCallsTests {
     const chat = await host.createChatAsync();
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     host.adapter.extraDetails = [];
     const [reply] = sent.replies;
@@ -752,7 +763,8 @@ export class McpToolCallsTests {
     const run = async (switched: readonly boolean[], plan: TurnDetail | null): Promise<string> => {
       const count = host.adapter.requests.length;
       const invalidated = host.listener.count(EventName.StateInvalidated);
-      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+      const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+        new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
       await host.adapter.requested(count + 1);
       for (const planFirst of switched)
         await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, planFirst));
@@ -788,7 +800,8 @@ export class McpToolCallsTests {
     const chat = await host.createChatAsync();
     const call = async (mode: string, names: readonly string[]): Promise<string[]> => {
       const before = host.adapter.requests.length;
-      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id));
+      const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+        new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id));
       await host.adapter.requested(before + 1);
       const token = McpToolCallsTests.tokenOf(McpToolCallsTests.toolsOf(host, -1));
       Listed.at(tools.opened, -1).listed = [{ name: "teamrun_list_chats", annotations: { readOnlyHint: true } },
@@ -829,8 +842,8 @@ export class McpToolCallsTests {
 
     for (const mode of ["plan", "ask"]) {
       const before = host.adapter.requests.length;
-      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, mode),
-        (await host.providerOfAsync()).id));
+      const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+        new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id));
       await host.adapter.requested(before + 1);
       const turnTools = McpToolCallsTests.toolsOf(host, -1);
       const token = McpToolCallsTests.tokenOf(turnTools);
@@ -866,8 +879,8 @@ export class McpToolCallsTests {
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     const signal = new AbortController().signal;
 
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"),
-      (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const turnTools = McpToolCallsTests.toolsOf(host, -1);
     const token = McpToolCallsTests.tokenOf(turnTools);
@@ -899,7 +912,8 @@ export class McpToolCallsTests {
     const bob = await McpToolCallsTests.teammateAsync(host, "Bob");
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice look", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    await host.engine.sendAsync(new MessageSendParams(other.id, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(other.id, "Look", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob look", null, null, [], [bob.id]));
     await host.engine.waitForIdle();
@@ -935,7 +949,8 @@ export class McpToolCallsTests {
     const scratch = await host.chats.createAsync(new ChatCreateParams(null, "Scratch"));
 
     for (const chat of [inProject, scratch]) {
-      await host.engine.sendAsync(new MessageSendParams(chat.id, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Look", null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
     }
 
@@ -952,7 +967,8 @@ export class McpToolCallsTests {
     const chat = await host.createChatAsync(from);
     await host.chats.moveAsync(new ChatMoveParams(chat.id, to.id));
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Look", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([[to.id, [from.id]]]), JSON.stringify(tools.opened.map((t, i) => [tools.openings[i]?.projectId, t.formerPageWorkspaces])));
@@ -963,7 +979,8 @@ export class McpToolCallsTests {
     const tools = new FakeTurnToolSessions();
     await using host = await McpToolCallsTests.hostAsync(tools);
     const chat = await host.createChatAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Watch it", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const earlier = host.adapter.requests[0]?.tools ?? null;
     Assert.isNotNull(earlier);
@@ -987,7 +1004,8 @@ export class McpToolCallsTests {
     const tools = new FakeTurnToolSessions();
     await using host = await McpToolCallsTests.hostAsync(tools);
     const chat = await host.createChatAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Watch it", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const findAsync = host.chats.findAsync.bind(host.chats);
     const insertAsync = host.messages.insertAsync.bind(host.messages);
@@ -1023,7 +1041,8 @@ export class McpToolCallsTests {
       issued.push(request.tools?.endpoint?.issueKept() ?? String.empty);
       return Promise.resolve();
     };
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Watch it", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const listener = host.adapter.lastListener;
     const [kept] = issued;
@@ -1031,7 +1050,8 @@ export class McpToolCallsTests {
     Assert.isDefined(kept);
     host.adapter.holdTurn = null;
     host.adapter.holdUntilAbort = true;
-    const elsewhere = await host.engine.sendAsync(new MessageSendParams(other.id, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const elsewhere = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(other.id, "Look", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(2);
     const adoptedElsewhere = McpToolCallsTests.endpointOf(host, 1).adopt(kept);
     const between = await host.engine.acceptsSessionTokenAsync(kept);
@@ -1069,7 +1089,8 @@ export class McpToolCallsTests {
     await using host = await McpToolCallsTests.hostAsync(tools);
     const chat = await host.createChatAsync();
     host.adapter.holdUntilAbort = true;
-    const running = await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const running = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Watch it", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const kept = McpToolCallsTests.endpointOf(host, 0).issueKept();
     const listener = host.adapter.lastListener;
@@ -1108,7 +1129,8 @@ export class McpToolCallsTests {
     const scratch = await host.chats.createAsync(new ChatCreateParams(null, "Scratch"));
 
     for (const chat of [inProject, scratch]) {
-      await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Watch it", null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
       const opened = tools.opened.length;
       const wake = await McpToolCallsTests.listenerOf(host).onWakeAsync(new TurnWake("item-1", "npm run dev"));
@@ -1183,8 +1205,8 @@ export class McpToolCallsTests {
     const [from, to] = [await host.openProjectAsync("from"), await host.openProjectAsync("to")];
     const chat = await host.createChatAsync(from);
     await host.chats.moveAsync(new ChatMoveParams(chat.id, to.id));
-    const reply = McpToolCallsTests.replyOf(await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null),
-      (await host.providerOfAsync()).id)));
+    const reply = McpToolCallsTests.replyOf(await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Wait", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)));
     await host.adapter.requested(1);
 
     await host.engine.stopSessionAsync(`session-1 ${from.id}`, "Agent control stopped it.");
@@ -1199,7 +1221,8 @@ export class McpToolCallsTests {
     await using host = await McpToolCallsTests.hostAsync(tools);
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Wait", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const turn = McpToolCallsTests.toolsOf(host, 0);
     const token = McpToolCallsTests.tokenOf(turn);
@@ -1226,8 +1249,8 @@ export class McpToolCallsTests {
     host.adapter.readOnlyModes = ["plan"];
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null, null, "plan"),
-      (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Wait", null, null),
+      new RequestedSettings("fake", null, null, null, "plan"), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const [session] = tools.opened;
     Assert.isDefined(session);
@@ -1260,7 +1283,8 @@ export class McpToolCallsTests {
     await using host = await McpToolCallsTests.hostAsync(tools);
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Wait", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const [session] = tools.opened;
     Assert.isDefined(session);
@@ -1300,7 +1324,8 @@ export class McpToolCallsTests {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, new FakeTurnToolSessions());
     const chat = await host.createChatAsync();
     host.adapter.holdUntilAbort = true;
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy the notes", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy the notes", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
 
     const running = host.engine.senderTokenOf("session-1");

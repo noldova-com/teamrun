@@ -146,7 +146,8 @@ export class KeptRepliesTests {
     host.engine.prepareUpdate();
     Listed.at(host.commands.started, 0).end(0);
     await host.until("the ready wake", async () => await KeptRepliesTests.wakesAsync(host) === "Ready");
-    const params = new MessageSendParams(chat.id, "Queued", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const params = await host.askAsync(new MessageSendParams(chat.id, "Queued", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue));
     await host.engine.waitForIdle();
     const listed = await host.engine.listWaitingAsync(new ChatIdParams(chat.id));
@@ -774,7 +775,8 @@ export class KeptRepliesTests {
     const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
     await host.engine.stopAgentsAsync();
     host.engine.prepareUpdate();
-    const params = new MessageSendParams(first.id, "From the command line", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const params = await host.askAsync(new MessageSendParams(first.id, "From the command line", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const held = Listed.at((await host.engine.sendAsync(params, undefined, true)).replies, 0);
     await KeptRepliesTests.keptAsync(host, 1);
 
@@ -1056,7 +1058,8 @@ export class KeptRepliesTests {
   }
 
   private static async askAsync(host: CoreHost, chat: Chat, text: string): Promise<MessageSendResult> {
-    return host.engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    return host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
   }
 
   private static async keptAsync(host: CoreHost, count: number): Promise<void> {

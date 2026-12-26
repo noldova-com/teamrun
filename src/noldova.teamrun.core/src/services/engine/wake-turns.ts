@@ -309,7 +309,7 @@ export class WakeTurns {
   }
 
   private async compactsWhenIdleAsync(chat: Chat): Promise<boolean> {
-    if (!this.readIdleCompaction() || chat.sessionReset || !await this.isIdleAsync(chat.id))
+    if (!this.readIdleCompaction() || !await this.isIdleAsync(chat.id))
       return false;
     return (await this.runningTasksAsync(chat.id)).length === 0;
   }

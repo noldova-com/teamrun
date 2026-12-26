@@ -286,7 +286,8 @@ export class SavingSendsTests {
     await host.until("the first try", () => held.refusals === 0);
 
     const params = await SavingSendsTests.paramsAsync(host, chat);
-    const next = await BoundedWait.endAsync(host.engine.sendAsync(new MessageSendParams(chat.id, "Only this", params.requested, params.providerId)));
+    const next = await BoundedWait.endAsync(host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Only this", null, null),
+      params.requested, params.providerId)));
     await host.engine.waitForIdle();
     await SavingSendsTests.undoAsync(host);
 
@@ -373,8 +374,8 @@ export class SavingSendsTests {
     await host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat));
     await host.adapter.requested(1);
     const params = await SavingSendsTests.paramsAsync(host, chat);
-    const taken = await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "Taken back", params.requested, params.providerId,
-      params.attachments), MessageDelivery.Queue));
+    const taken = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await host.askAsync(new MessageSendParams(chat.id, "Taken back", null, null, params.attachments),
+      params.requested, params.providerId), MessageDelivery.Queue));
     using held = SavingSendsTests.holdSend(host);
     gate.resolve();
     await BoundedWait.endAsync(held.reached.promise);
@@ -391,7 +392,8 @@ export class SavingSendsTests {
     await host.engine.waitForIdle();
     const after = await host.engine.listWaitingAsync(new ChatIdParams(chat.id));
     const requestsAfterStop = host.adapter.requests.length;
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "The next one", params.requested, params.providerId),
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await host.askAsync(new MessageSendParams(chat.id, "The next one", null, null),
+      params.requested, params.providerId),
       MessageDelivery.Queue));
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
@@ -414,13 +416,14 @@ export class SavingSendsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const params = await SavingSendsTests.paramsAsync(host, chat);
-    const paramsOf = (text: string): MessageSendParams => new MessageSendParams(chat.id, text, params.requested, params.providerId);
+    const paramsOf = (text: string): Promise<MessageSendParams> => host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      params.requested, params.providerId);
     using held = SavingSendsTests.holdSend(host);
-    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(paramsOf("Queued"), MessageDelivery.Queue));
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await paramsOf("Queued"), MessageDelivery.Queue));
     await BoundedWait.endAsync(held.reached.promise);
 
     if (way === "edit")
-      await BoundedWait.endAsync(host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, paramsOf("Changed"))));
+      await BoundedWait.endAsync(host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, await paramsOf("Changed"))));
     if (way === "send")
       await BoundedWait.endAsync(host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(added.id)));
     if (way === "remove")
@@ -444,14 +447,15 @@ export class SavingSendsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const params = await SavingSendsTests.paramsAsync(host, chat);
-    const paramsOf = (text: string): MessageSendParams => new MessageSendParams(chat.id, text, params.requested, params.providerId);
+    const paramsOf = (text: string): Promise<MessageSendParams> => host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      params.requested, params.providerId);
     using held = SavingSendsTests.holdSend(host);
-    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(paramsOf("Queued"), MessageDelivery.Queue));
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await paramsOf("Queued"), MessageDelivery.Queue));
     await BoundedWait.endAsync(held.reached.promise);
     held.refusals = 1;
     const again = host.timer.delayed;
     const changing = way === "send" ? host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(added.id))
-      : host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, paramsOf("Changed")));
+      : host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, await paramsOf("Changed")));
     await BoundedWait.endAsync(again);
 
     if (stopped === "chat")
@@ -717,7 +721,7 @@ export class SavingSendsTests {
     held.release();
     await host.until("the read message's file to go", () => SavingSendsTests.sentFiles(host).length === 0);
     await host.engine.waitForIdle();
-    const next = await host.engine.sendAsync(new MessageSendParams(chat.id, "Next", params.requested, params.providerId));
+    const next = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Next", null, null), params.requested, params.providerId));
     await host.engine.waitForIdle();
 
     Assert.areEqual(Resources.messageTakenBack, refusal.message);
@@ -924,8 +928,8 @@ export class SavingSendsTests {
   }
 
   private static async paramsAsync(host: CoreHost, chat: Chat, flag: PersonFlag | null = null): Promise<MessageSendParams> {
-    return new MessageSendParams(chat.id, SavingSendsTests.TEXT, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id,
-      [new AttachmentInput("a.txt", "text/plain", "YQ==", null)], [], null, null, false, Object.isNull(flag) ? [] : [flag.id]);
+    return await host.askAsync(new MessageSendParams(chat.id, SavingSendsTests.TEXT, null, null, [new AttachmentInput("a.txt", "text/plain", "YQ==", null)], [], null, null, false, Object.isNull(flag) ? [] : [flag.id]),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static listAsync(host: CoreHost, chat: Chat): Promise<readonly Message[]> {

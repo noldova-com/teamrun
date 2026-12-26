@@ -904,7 +904,8 @@ export class ChatWakesTests {
       return undefined;
     };
 
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Check", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Check", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.until("the slow helper", () => ids.length === 1, host.runs());
     await host.adapter.requested(3);
     await host.engine.waitForIdle();
@@ -996,7 +997,8 @@ export class ChatWakesTests {
     host.adapter.turnTexts = [["Asked."], ["Partial."], ["Broke."], ["Stopped."], [], ["x".repeat(2001)], ["Again."], ["Thanks."]];
     const asked = await ChatWakesTests.askDefault(host, woken.id);
     host.adapter.holdUntilAbort = true;
-    const sent = await host.engine.sendAsync(new MessageSendParams(notes.id, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(notes.id, "Ask", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     const cancelled = Listed.at(sent.replies, 0);
     await host.adapter.requested(2);
     await host.until("the partial answer before cancellation", async () =>
@@ -1265,7 +1267,8 @@ export class ChatWakesTests {
 
     await host.engine.reconcileAsync();
     await host.engine.waitForIdle();
-    await host.engine.sendAsync(new MessageSendParams(lead.id, "Go on", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(lead.id, "Go on", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     const text = [
@@ -1433,7 +1436,8 @@ export class ChatWakesTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const provider = await host.providerOfAsync();
-    const paramsOf = (text: string): MessageSendParams => new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), provider.id);
+    const paramsOf = (text: string): Promise<MessageSendParams> => host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      new RequestedSettings("fake", null, null), provider.id);
     const statesAre = (states: string): Promise<void> => host.until(states, async () => (await ChatWakesTests.statesAsync(host)).split(",").toSorted().join(",") === states);
     host.adapter.holdTurn = async request => {
       const turn = host.adapter.requests.length;
@@ -1443,7 +1447,7 @@ export class ChatWakesTests {
       if (turn === 2) {
         Listed.at(host.commands.started, 0).end(0);
         await statesAre("Ready,Waiting,Waiting");
-        await host.engine.addWaitingAsync(new WaitingMessageAddParams(paramsOf("Between"), MessageDelivery.Queue));
+        await host.engine.addWaitingAsync(new WaitingMessageAddParams(await paramsOf("Between"), MessageDelivery.Queue));
         Listed.at(host.commands.started, 1).end(1);
         await statesAre("Ready,Ready,Waiting");
       }
@@ -1453,9 +1457,9 @@ export class ChatWakesTests {
       }
     };
 
-    await host.engine.sendAsync(paramsOf("Start them"));
+    await host.engine.sendAsync(await paramsOf("Start them"));
     await host.engine.waitForIdle();
-    await host.engine.sendAsync(paramsOf("Go on"));
+    await host.engine.sendAsync(await paramsOf("Go on"));
     await host.adapter.requested(5);
     await host.engine.waitForIdle();
 
@@ -1500,8 +1504,8 @@ export class ChatWakesTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const asked = await ChatWakesTests.askDefault(host, chat.id);
-    const other = Listed.at((await host.engine.sendAsync(new MessageSendParams(chat.id, "Ask", new RequestedSettings("fake", null, "high"),
-      (await host.providerOfAsync()).id))).replies, 0);
+    const other = Listed.at((await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Ask", null, null),
+      new RequestedSettings("fake", null, "high"), (await host.providerOfAsync()).id))).replies, 0);
     await host.engine.waitForIdle();
     const again = await ChatWakesTests.askDefault(host, chat.id);
     await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1);
@@ -1598,7 +1602,8 @@ export class ChatWakesTests {
     await engine.reconcileAsync();
     await engine.waitForIdle();
     for (const text of ["Go on", "And then"]) {
-      await engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       await engine.waitForIdle();
     }
 
@@ -1687,12 +1692,13 @@ export class ChatWakesTests {
     const done = await ChatWakesTests.askDefault(host, notes.id);
     const held = Promise.withResolvers<void>();
     host.adapter.holdTurn = request => request.prompt.includes("Busy") ? held.promise : Promise.resolve();
-    const running = Listed.at((await host.engine.sendAsync(new MessageSendParams(busy.id, "Busy", new RequestedSettings("fake", null, null),
-      (await host.providerOfAsync()).id))).replies, 0);
+    const running = Listed.at((await host.engine.sendAsync(await host.askAsync(new MessageSendParams(busy.id, "Busy", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id))).replies, 0);
     await ChatWakesTests.insertAsync(host, "w1", "Reply", first.id, asked.id, notes.id, [done.id, running.id], "Waiting", null, null);
     await ChatWakesTests.insertAsync(host, "w2", "Reply", first.id, asked.id, notes.id, [done.id], "Waiting", null, null);
 
-    await host.engine.sendAsync(new MessageSendParams(notes.id, "Again", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(notes.id, "Again", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.until("the second wake delivered", async () => (await ChatWakesTests.statesAsync(host)) === "Waiting,Delivered", host.runs());
     held.resolve();
     await host.engine.waitForIdle();
@@ -1721,7 +1727,8 @@ export class ChatWakesTests {
     host.chats.findAsync = async (id, transaction) => {
       if (!busied && id === woken.id && Object.isUndefined(transaction)) {
         busied = true;
-        await host.engine.sendAsync(new MessageSendParams(woken.id, "Busy", new RequestedSettings("fake", null, null), providerId));
+        await host.engine.sendAsync(await host.askAsync(new MessageSendParams(woken.id, "Busy", null, null),
+          new RequestedSettings("fake", null, null), providerId));
       }
       return findAsync(id, transaction);
     };
@@ -1759,7 +1766,8 @@ export class ChatWakesTests {
       await ChatWakesTests.askDefault(host, gone.id),
       await ChatWakesTests.ask(host, removed.id, alice),
       await ChatWakesTests.ask(host, deleted.id, carol),
-      Listed.at((await host.engine.sendAsync(new MessageSendParams(disabled.id, "Ask", new RequestedSettings("fake", null, null), off.id))).replies, 0),
+      Listed.at((await host.engine.sendAsync(await host.askAsync(new MessageSendParams(disabled.id, "Ask", null, null),
+        new RequestedSettings("fake", null, null), off.id))).replies, 0),
       await ChatWakesTests.ask(host, limited.id, alice),
       await ChatWakesTests.ask(host, unavailable.id, dave)
     ];
@@ -3135,7 +3143,8 @@ export class ChatWakesTests {
   }
 
   private static async askDefault(host: CoreHost, chatId: string): Promise<Message> {
-    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Ask", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     return Listed.at(sent.replies, 0);
   }

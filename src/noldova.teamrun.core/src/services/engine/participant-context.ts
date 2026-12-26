@@ -168,13 +168,8 @@ export class ParticipantContext {
         before = earliest.sequence;
     }
     const text = this.askedTextOf(sent, reply, teammates) + await this.flagsPromptAsync(sent, reply, edits);
-    const asked = Object.isNull(sent.sender) ? text : this.prefixOf(sent, titles, [], false, true) + text;
-    if (Object.isNull(reply.teammateId) && lines.size === 0)
-      return asked;
     const ordered = (): string => [...lines].sort((a, b) => a[0] - b[0]).map(t => t[1]).join(Resources.transcriptSeparator);
     const omission = omitted ? Resources.formatInstruction(InstructionKey.Omitted, edits) + Resources.transcriptSeparator : String.empty;
-    if (Object.isNull(reply.teammateId) && Object.isNull(nativeSessionId))
-      return Resources.formatTranscriptPreamble(omission + ordered(), asked, Object.isNull(sent.sender), edits);
     lines.set(sent.sequence, this.prefixOf(sent, titles, [], false, true) + text);
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
     const transcript = omission + ordered();

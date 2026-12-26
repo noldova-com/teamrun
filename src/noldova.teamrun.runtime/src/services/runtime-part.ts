@@ -96,6 +96,7 @@ import { ClaudeMemorySetting } from "./claude-memory-setting.js";
 import { ReplyStepLimitSetting } from "./reply-step-limit-setting.js";
 import { RestorableBackupMethod } from "./restorable-backup-method.js";
 import { CreatedPullRequests } from "./created-pull-requests.js";
+import { OutsideSendMethod } from "./outside-send-method.js";
 import { PushRemotes } from "./push-remotes.js";
 import { CommandMoveTool } from "./command-move-tool.js";
 import { CommandTool } from "./command-tool.js";
@@ -132,7 +133,6 @@ import { LastingWorkReport } from "./lasting-work-report.js";
 import { WaitingAnswers } from "./waiting-answers.js";
 import { ReplyAwake } from "./reply-awake.js";
 import { ReplyWork } from "./reply-work.js";
-import { RequestedModeMethod } from "./requested-mode-method.js";
 import { RuntimeAppDescriptions } from "./runtime-app-descriptions.js";
 import { RuntimeProcessStarter } from "./runtime-process-starter.js";
 import { RuntimeCommandStarter } from "./runtime-command-starter.js";
@@ -637,10 +637,6 @@ export class RuntimePart implements IRuntimePart {
     return DispatchedMethod.replyOf(MethodName.WaitingMessageEdit, request.payload, edited.toJson());
   }
 
-  private static noSend(): null {
-    return null;
-  }
-
   private static async sendWaitingNowOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
     const sent = await engine.sendWaitingNowAsync(WaitingMessageIdParams.fromJson(request.payload), true);
     return DispatchedMethod.replyOf(MethodName.WaitingMessageSendNow, request.payload, sent.toJson());
@@ -654,14 +650,10 @@ export class RuntimePart implements IRuntimePart {
       : method === MethodName.ProviderUpdate ? new ProviderUpdateMethod(new MainProcessMethod(new MainProcessMethod(dispatched, Resources.binaryPathField),
         Resources.serverAddressField), providers)
       : RuntimePart.MODE_SETTING.has(method) ? new MainProcessMethod(dispatched, Resources.modeField)
-      : method === MethodName.MessageSend ? new RequestedModeMethod(dispatched, engine, t => MessageSendParams.fromJson(t),
-        t => RuntimePart.sendOutsideAsync(engine, t))
-      : method === MethodName.WaitingMessageAdd ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageAddParams.fromJson(t).message,
-        t => RuntimePart.addWaitingOutsideAsync(engine, t))
-      : method === MethodName.WaitingMessageEdit ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageEditParams.fromJson(t).message,
-        t => RuntimePart.editWaitingOutsideAsync(engine, t))
-      : method === MethodName.WaitingMessageSendNow ? new RequestedModeMethod(dispatched, engine, RuntimePart.noSend,
-        t => RuntimePart.sendWaitingNowOutsideAsync(engine, t))
+      : method === MethodName.MessageSend ? new OutsideSendMethod(dispatched, t => RuntimePart.sendOutsideAsync(engine, t))
+      : method === MethodName.WaitingMessageAdd ? new OutsideSendMethod(dispatched, t => RuntimePart.addWaitingOutsideAsync(engine, t))
+      : method === MethodName.WaitingMessageEdit ? new OutsideSendMethod(dispatched, t => RuntimePart.editWaitingOutsideAsync(engine, t))
+      : method === MethodName.WaitingMessageSendNow ? new OutsideSendMethod(dispatched, t => RuntimePart.sendWaitingNowOutsideAsync(engine, t))
       : method === MethodName.AttachmentShare || method === MethodName.WrittenImageShare ? new FileShareMethod(dispatched, context)
         : method === MethodName.AttachmentPrepare ? new GrantedAttachmentMethod(dispatched, context, engine) : dispatched;
     const description = RuntimePart.WORK.get(method);

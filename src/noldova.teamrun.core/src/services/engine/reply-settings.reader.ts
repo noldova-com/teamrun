@@ -67,9 +67,7 @@ export class ReplySettingsReader {
     const listed: ChatReplySettings[] = [];
     const teammates = await this.teammates.listAsync();
     const providers = await this.providers.listAsync();
-    for (const { id, responder } of await this.chats.listAsync(params)) {
-      if (!Object.isNull(responder) && !Object.isNull(responder.requested))
-        listed.push(await this.defaultOfAsync(id, new NextSettings(responder.providerId, responder.requested), models));
+    for (const { id } of await this.chats.listAsync(params)) {
       for (const member of await this.chats.listMembersAsync(new ChatIdParams(id))) {
         const teammate = teammates.find(t => t.id === member.teammateId);
         const providerId = teammate?.inChat(member.settings).providerId;
@@ -106,15 +104,6 @@ export class ReplySettingsReader {
     return Object.isNull(read) ? [] : read.models;
   }
 
-  private async defaultOfAsync(chatId: string, chosenThere: NextSettings, models: IKnownModels): Promise<ChatReplySettings> {
-    const { providerId, requested } = chosenThere;
-    const planFirst = this.registry.has(requested.kind) && await this.plansFirstAsync(chatId, requested.kind, null);
-    const next = new NextSettings(providerId, requested.withPlanFirst(planFirst));
-    const chosen = [ProtocolResources.providerField, ProtocolResources.modelField, ProtocolResources.effortField, ProtocolResources.speedField,
-      ProtocolResources.contextWindowField, ProtocolResources.modeField];
-    return this.settingsOfAsync(chatId, null, next, chosen, models);
-  }
-
   private async memberOfAsync(member: ChatMember, teammate: Teammate, provider: Provider, models: IKnownModels): Promise<ChatReplySettings> {
     const prepared = (await this.teammateSettingsOfAsync(teammate, provider.kind, member.chatId, false))
       .withPlanFirst(await this.plansFirstAsync(member.chatId, provider.kind, teammate.id));
@@ -139,7 +128,7 @@ export class ReplySettingsReader {
     return chosen;
   }
 
-  private async settingsOfAsync(chatId: string, teammateId: string | null, next: NextSettings, chosen: readonly string[],
+  private async settingsOfAsync(chatId: string, teammateId: string, next: NextSettings, chosen: readonly string[],
     models: IKnownModels): Promise<ChatReplySettings> {
     const known = models.knownModelsOf(next.providerId);
     const model = next.requested.model;

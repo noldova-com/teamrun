@@ -33,7 +33,6 @@ export type { INotificationContext } from "../interfaces/i-notification-context.
 export type { IOpenedAttachmentPreparer } from "../interfaces/i-opened-attachment-preparer.js";
 export type { IProviderKindRegistryFactory } from "../interfaces/i-provider-kind-registry-factory.js";
 export type { IProviderLookup } from "../interfaces/i-provider-lookup.js";
-export type { IRaisedModeRefuser } from "../interfaces/i-raised-mode-refuser.js";
 export type { IReplyRuns } from "../interfaces/i-reply-runs.js";
 export type { IShownChats } from "../interfaces/i-shown-chats.js";
 export type { IWindowCloser } from "../interfaces/i-window-closer.js";
@@ -103,7 +102,7 @@ export { LastingWorkReport } from "../services/lasting-work-report.js";
 export { ReplyWork } from "../services/reply-work.js";
 export { WaitingAnswers } from "../services/waiting-answers.js";
 export { ReplyAwake } from "../services/reply-awake.js";
-export { RequestedModeMethod } from "../services/requested-mode-method.js";
+export { OutsideSendMethod } from "../services/outside-send-method.js";
 export { RuntimePart } from "../services/runtime-part.js";
 export { RuntimeProcessStarter } from "../services/runtime-process-starter.js";
 export { RuntimeCommandStarter } from "../services/runtime-command-starter.js";

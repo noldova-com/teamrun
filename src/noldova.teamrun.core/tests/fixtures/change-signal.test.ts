@@ -21,7 +21,8 @@ import { FakeTurnToolSessions } from "./fake-turn-tool-sessions.fixture.js";
 @TestClass
 export class ChangeSignalTests {
   private static async sendAsync(host: CoreHost, chatId: string): Promise<MessageSendParams> {
-    return new MessageSendParams(chatId, "Go", new RequestedSettings("fake", "fake-small", null), (await host.providerOfAsync()).id);
+    return await host.askAsync(new MessageSendParams(chatId, "Go", null, null),
+      new RequestedSettings("fake", "fake-small", null), (await host.providerOfAsync()).id);
   }
 
   @TestMethod

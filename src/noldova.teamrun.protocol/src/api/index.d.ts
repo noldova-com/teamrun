@@ -2008,10 +2008,6 @@ export declare class Resources {
   /**
    * Participant send protocol literal.
    */
-  public static readonly defaultResponderSettingsRequired: string;
-  /**
-   * Participant send protocol literal.
-   */
   public static readonly mentionedTeammateIdsField: string;
   /**
    * Name of a send result's addressed teammates field: `addressedTeammateIds`.
@@ -7008,6 +7004,14 @@ export declare class Message {
    * @returns The copy.
    */
   public withProvenance(provenance: Provenance): Message;
+
+  /**
+   * Returns a copy as a teammate's, such as for a reply without one that waits in a chat a teammate took over.
+   * @param teammateId The teammate's id.
+   * @param teammateName The teammate's name.
+   * @returns The copy.
+   */
+  public withTeammate(teammateId: string, teammateName: string): Message;
 
   /**
    * Returns a copy with other resolved mentions, such as those a teammate's reply names.

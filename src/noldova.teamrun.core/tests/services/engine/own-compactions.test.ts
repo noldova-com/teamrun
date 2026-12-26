@@ -298,8 +298,8 @@ export class OwnCompactionsTests {
     await OwnCompactionsTests.askAsync(host, chat.id, "@Alice run it in the background", alice);
     const listener = host.adapter.lastListener;
     Assert.isNotNull(listener);
-    await host.engine.sendAsync(new MessageSendParams(chat.id, `read ${"x".repeat(700_000)}`, new RequestedSettings(host.adapter.descriptor.id, null, null),
-      provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, `read ${"x".repeat(700_000)}`, null, null),
+      new RequestedSettings(host.adapter.descriptor.id, null, null), provider.id));
     await host.engine.waitForIdle();
     const before = compactions.length;
 
@@ -800,12 +800,12 @@ export class OwnCompactionsTests {
     const provider = await host.providerOfAsync();
     const requested = new RequestedSettings(host.adapter.descriptor.id, null, null);
     host.adapter.detailTexts = ["The notes are written."];
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "write the release notes", requested, provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "write the release notes", null, null), requested, provider.id));
     await host.engine.waitForIdle();
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "/compact", requested, provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "/compact", null, null), requested, provider.id));
     await host.engine.waitForIdle();
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "plan the migration", requested, provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "plan the migration", null, null), requested, provider.id));
     await host.engine.waitForIdle();
 
     const next = Listed.at(host.adapter.requests, -1);
@@ -932,11 +932,11 @@ export class OwnCompactionsTests {
     const provider = await host.providerOfAsync();
     const requested = new RequestedSettings(host.adapter.descriptor.id, null, null);
     host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "write the release notes", requested, provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "write the release notes", null, null), requested, provider.id));
     await host.engine.waitForIdle();
     host.adapter.usage = null;
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "/compact", requested, provider.id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "/compact", null, null), requested, provider.id));
     await host.engine.waitForIdle();
 
     const listed = await OwnCompactionsTests.chatAsync(host, chat.id);
@@ -1034,7 +1034,7 @@ export class OwnCompactionsTests {
 
   private static async askDefaultAsync(host: CoreHost, chatId: string, text: string): Promise<void> {
     const requested = new RequestedSettings(host.adapter.descriptor.id, null, null);
-    await host.engine.sendAsync(new MessageSendParams(chatId, text, requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, text, null, null), requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
   }
 

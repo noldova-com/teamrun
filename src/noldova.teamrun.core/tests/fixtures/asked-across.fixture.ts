@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { TurnDetail, TurnOutcome, type TurnRequest } from "@noldova/teamrun.core";
-import { type Chat, ChatResponder, ChatResponderParams, DetailKind, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams, MessageStatus, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { type Chat, DetailKind, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams, MessageStatus, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
 import type { CoreHost } from "./core-host.fixture.js";
@@ -64,8 +64,7 @@ export class AskedAcross {
     if (this.steersCarol || this.steersCarolLater || this.watchesFromThird)
       await this.startCarolAsync();
     if (this.asksDefault)
-      await host.chats.setResponderAsync(new ChatResponderParams(this.answering.id,
-        new ChatResponder(null, new RequestedSettings("fake", null, null, null, "bypass"), this.bob.providerId)));
+      await host.answeredByAsync(this.answering.id, new RequestedSettings("fake", null, null, null, "bypass"), this.bob.providerId);
     const responderId = this.asksDefault ? null : this.bob.id;
     const first = host.adapter.requests.length;
     host.adapter.turnTexts = [...Array.from({ length: first }, () => ["Ready."]), ["Asked."], [first === 0 || this.steersCarolLater ? this.text : "Looking."], [this.laterText], [this.laterText]];

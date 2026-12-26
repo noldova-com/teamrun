@@ -81,7 +81,7 @@ export class WaitingSends {
   private lastWaitingTime: number = 0;
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
-  private readonly refuseRaisedModeAsync: IEngineCallbacks["refuseRaisedModeAsync"];
+  private readonly isHeldAsync: IEngineCallbacks["isHeldAsync"];
   private readonly wakes: ChatWakes;
   private readonly savingSends: SavingSends;
   private readonly timer: ITimer;
@@ -113,7 +113,7 @@ export class WaitingSends {
     this.timer = timer;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.sendMessageAsync = callbacks.sendMessageAsync;
-    this.refuseRaisedModeAsync = callbacks.refuseRaisedModeAsync;
+    this.isHeldAsync = callbacks.isHeldAsync;
     this.findGroup = callbacks.findGroup;
     this.followUrgent = callbacks.followUrgent;
     this.steerableIn = callbacks.steerableIn;
@@ -279,7 +279,7 @@ export class WaitingSends {
     let taken: WaitingMessage | null = null;
     try {
       await this.settleAgainAsync(t => t.chatId === chatId);
-      idle = await this.isIdleAsync(chatId, true);
+      idle = await this.isIdleAsync(chatId, true) && !await this.isHeldAsync(chatId);
       if (idle)
         this.discardUncertainCopies(chatId);
       if (idle && !this.state.closing && !this.steering.has(chatId)) {
@@ -355,8 +355,6 @@ export class WaitingSends {
     void this.tellSlowAsync(next.chatId, ended.signal);
     try {
       await this.savingSends.followAsync(send, undefined, async () => {
-        if (next.fromOutside)
-          await this.refuseRaisedModeAsync(next.message);
         await this.sendMessageAsync(next.message, null, null, undefined, null, next.fromOutside, null, send, place);
       });
       this.refused.delete(next.id);

@@ -363,7 +363,8 @@ export class ReplyRunTests {
     host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore",
       new SubAgent("a1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
     using flush = new HeldFlush(host.messages, t => t.status === MessageStatus.Completed);
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await flush.reached.promise;
 
     await ReplyRunTests.listenerOf(host).onDetailAsync(new TurnDetail(DetailKind.Reasoning, "From the helper", null, "h1", "a1"));
@@ -383,7 +384,8 @@ export class ReplyRunTests {
     host.adapter.error = "The provider stopped.";
     const saves = mock.method(host.messages, "updateAsync");
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     saves.mock.restore();
     const withError = saves.mock.calls.map(t => t.arguments[0]).filter(t => t.details.some(u => u.kind === DetailKind.Error));
@@ -638,7 +640,8 @@ export class ReplyRunTests {
     host.adapter.thinkingBeforeDetails = 3;
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Reasoning, "Planning", null, null)];
     host.adapter.thinkingAfterDetails = 2;
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const replyId = Listed.at(sent.replies, 0).id;
     const names = host.listener.names().filter(t => t === EventName.ReplyThinking || t === EventName.DetailAppended);
@@ -656,7 +659,8 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     host.adapter.compacts = true;
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const replyId = sent.replies[0]?.id;
     const compactions = (): string => host.listener.events.filter(t => t.name === EventName.ReplyCompactionStarted || t.name === EventName.ReplyCompactionEnded)
@@ -674,7 +678,8 @@ export class ReplyRunTests {
     const chat = await host.createChatAsync();
     host.adapter.retries = true;
     const provider = await host.providerOfAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", new RequestedSettings("fake", null, null), provider.id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
     const replyId = String(sent.replies[0]?.id);
     const retries = (): string => JSON.stringify(host.listener.events.filter(t => t.name === EventName.ReplyRetrying || t.name === EventName.ReplyRetryEnded)
@@ -693,10 +698,12 @@ export class ReplyRunTests {
     const chat = await host.createChatAsync();
     host.adapter.outcome = TurnOutcome.Failed;
     host.adapter.error = "Grok doesn't offer the model grok-4.7.";
-    const plain = await host.engine.sendAsync(new MessageSendParams(chat.id, "plain", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const plain = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "plain", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     host.adapter.action = ReplyAction.ChooseModel;
-    const offered = await host.engine.sendAsync(new MessageSendParams(chat.id, "offered", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const offered = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "offered", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const errorAsync = async (id: string): Promise<string> => JSON.stringify((await host.messages.findAsync(id))?.details.find(t => t.kind === DetailKind.Error)?.payload);
 
@@ -715,7 +722,7 @@ export class ReplyRunTests {
     host.adapter.action = ReplyAction.RaiseStepLimit;
     const errors: string[] = [];
     for (const text of ["one", "two"]) {
-      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
+      const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null), ReplyRunTests.requested, provider));
       await host.engine.waitForIdle();
       const error = (await host.messages.findAsync(Listed.at(sent.replies, 0).id))?.details.find(t => t.kind === DetailKind.Error);
       errors.push(`${error?.text}|${JSON.stringify(error?.payload)}`);
@@ -735,7 +742,7 @@ export class ReplyRunTests {
     host.adapter.code = -32603;
     let session: string | null | undefined = null;
     const send = async (text: string): Promise<string> => {
-      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
+      const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null), ReplyRunTests.requested, provider));
       await host.engine.waitForIdle();
       const reply = await host.messages.findAsync(Listed.at(sent.replies, 0).id);
       session = reply?.provenance?.nativeSessionId;
@@ -778,7 +785,7 @@ export class ReplyRunTests {
     host.planUsage.record("fake", "other", [new PlanWindow(PlanWindowName.FiveHour, 100, reset)], at(0));
     host.planUsage.record("fake", provider, [new PlanWindow(PlanWindowName.FiveHour, 42, reset)], at(0));
     const send = async (text: string): Promise<string> => {
-      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
+      const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null), ReplyRunTests.requested, provider));
       await host.engine.waitForIdle();
       return JSON.stringify((await host.messages.findAsync(sent.replies[0]?.id ?? String.empty))?.details.find(t => t.kind === DetailKind.Error)?.payload);
     };
@@ -812,7 +819,8 @@ export class ReplyRunTests {
     const reset = at(3_600_000);
     host.adapter.outcome = TurnOutcome.Failed;
     host.adapter.error = "Quota exceeded.";
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]?.id ?? String.empty;
     const errorAsync = async (): Promise<string> => JSON.stringify((await host.messages.findAsync(id))?.details.find(t => t.kind === DetailKind.Error)?.payload);
@@ -843,7 +851,8 @@ export class ReplyRunTests {
     host.adapter.outcome = TurnOutcome.Failed;
     host.adapter.error = "Quota exceeded.";
     host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("t1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]?.id ?? String.empty;
     const listener = host.adapter.lastListener;
@@ -944,7 +953,8 @@ export class ReplyRunTests {
   public async ignoresCallbacksAfterCompletion(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const before = JSON.stringify((await host.messages.findAsync(Listed.at(sent.replies, 0).id))?.toJson());
     const listener = host.adapter.lastListener;
@@ -970,7 +980,8 @@ export class ReplyRunTests {
       await listener.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 42, "2026-10-22T05:00:00.000Z")], "2026-10-22T04:00:00.000Z");
     };
 
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const published = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload))
@@ -2747,7 +2758,8 @@ export class ReplyRunTests {
     host.adapter.extraDetails = [agent(SubAgentStatus.Running), new TurnDetail(DetailKind.Command, "> ls", null, "c1", "a1"),
       new TurnDetail(DetailKind.Note, "orphan", null, "n1", "unknown"), new TurnDetail(DetailKind.SubAgent, "Broken", { status: "Running" }, "a2"),
       agent(SubAgentStatus.Running, null)];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
@@ -2773,7 +2785,8 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("t1", null, "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const listener = ReplyRunTests.listenerOf(host);
     await host.chats.deleteAsync(new ChatIdParams(chat.id));
@@ -2792,7 +2805,8 @@ export class ReplyRunTests {
     const agent = (id: string, status: SubAgentStatus): TurnDetail =>
       new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent(id, "Explore", "Explore", null, status, true).toJson(), id);
     host.adapter.extraDetails = [agent("a1", SubAgentStatus.Running), agent("a2", SubAgentStatus.Running)];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
@@ -2838,7 +2852,8 @@ export class ReplyRunTests {
           await ReplyRunTests.listenerOf(host).onTaskStartedAsync(new TaskStart(task, `npm ${task}`, () => Promise.resolve()));
         await ReplyRunTests.listenerOf(host).onTaskEndedAsync(new TaskEnd("watch", BackgroundTaskStatus.Completed));
       };
-      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, `run ${index}`, ReplyRunTests.requested, (await host.providerOfAsync()).id));
+      const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, `run ${index}`, null, null),
+        ReplyRunTests.requested, (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
       ids.push(Listed.at(sent.replies, 0).id);
       const listener = ReplyRunTests.listenerOf(host);
@@ -2952,7 +2967,8 @@ export class ReplyRunTests {
       await ReplyRunTests.listenerOf(host).onTaskStartedAsync(new TaskStart("a1", "Explore", stop("a1"), "a1", false));
       await ReplyRunTests.listenerOf(host).onTaskStartedAsync(new TaskStart("server", "npm run dev", stop("server")));
     };
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
@@ -2992,7 +3008,8 @@ export class ReplyRunTests {
       await listener.onTaskStartedAsync(new TaskStart("watch", "npm run watch", () => Promise.resolve(), null, true, "Rebuild on change"));
     };
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const listed = await host.tasks.listAsync(new ChatIdParams(chat.id));
 
@@ -3006,7 +3023,8 @@ export class ReplyRunTests {
     const chat = await host.createChatAsync();
     host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore",
       new SubAgent("a1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const running = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
@@ -3032,7 +3050,8 @@ export class ReplyRunTests {
       stops.push("a1");
       return Promise.resolve();
     }, "a1"));
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listPending = host.approvals.listPendingAsync.bind(host.approvals);
@@ -3067,7 +3086,8 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
@@ -3143,7 +3163,8 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
@@ -3178,7 +3199,8 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
@@ -3198,7 +3220,8 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
@@ -3225,7 +3248,8 @@ export class ReplyRunTests {
     const child = new TurnDetail(DetailKind.SubAgent, "Read", new SubAgent("a2", "Explore", "Read", null, SubAgentStatus.Running, true).toJson(), "a2", "a1");
     const other = new TurnDetail(DetailKind.SubAgent, "Test", new SubAgent("a3", "Explore", "Test", null, SubAgentStatus.Running, true).toJson(), "a3");
     host.adapter.extraDetails = [other, ReplyRunTests.helper(SubAgentStatus.Running)];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
@@ -3294,7 +3318,8 @@ export class ReplyRunTests {
   public async keepsAReplyThatOpensAgainBeforeItsReleaseIsFollowedStoppable(turns: number): Promise<void> {
     await using host = await CoreHost.createAsync();
     const watching = await host.createChatAsync();
-    const asked = await host.engine.sendAsync(new MessageSendParams(watching.id, "ask", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const asked = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(watching.id, "ask", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const { chatId, id, listener, stops } = await ReplyRunTests.followedAsync(host, [ReplyRunTests.helper(SubAgentStatus.Running)]);
     host.adapter.extraDetails = [];
@@ -3477,7 +3502,8 @@ export class ReplyRunTests {
       for (const question of ["msg-1", "msg-2"])
         await ReplyRunTests.listenerOf(host).onQuestionsPostedAsync(new QuestionAsk(question, "request_user_input_async", ReplyRunTests.questions().questions));
     };
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const second = Listed.at(await host.approvals.listPendingAsync(id), 1);
@@ -3508,7 +3534,8 @@ export class ReplyRunTests {
       stops.push("a1");
       return stops.length === 1 ? Promise.reject(new Error("still busy")) : Promise.resolve();
     }, "a1"));
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
@@ -4373,7 +4400,8 @@ export class ReplyRunTests {
   private static async followedAsync(host: CoreHost, helpers: readonly TurnDetail[]): Promise<FollowedReply> {
     const chat = await host.createChatAsync();
     host.adapter.extraDetails = [...helpers];
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "run", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     return new FollowedReply(chat.id, Listed.at(sent.replies, 0).id, ReplyRunTests.listenerOf(host));
   }
@@ -4446,7 +4474,7 @@ export class ReplyRunTests {
   }
 
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    return await host.askAsync(new MessageSendParams(chatId, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static tool(shape: ProviderShape, id: string, reports: JsonObject = {}): ToolCall {
@@ -4552,7 +4580,8 @@ export class ReplyRunTests {
   }
 
   private static async send(host: CoreHost, chatId: string): Promise<Message> {
-    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Look", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const reply = await host.messages.findAsync(String(sent.replies[0]?.id));
     if (Object.isNullOrUndefined(reply))
