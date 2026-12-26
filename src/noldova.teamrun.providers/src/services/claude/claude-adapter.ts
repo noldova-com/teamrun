@@ -33,6 +33,7 @@ import type { IClaudeQueryFactory } from "../../interfaces/i-claude-query-factor
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { ClaudeRun } from "../../models/claude-run.js";
+import { ClaudeVersion } from "../../models/claude-version.js";
 import { CommandSource } from "../../models/command-source.js";
 import { ClaudeLaunch } from "../../models/claude-launch.js";
 import { LaunchReach } from "../../models/launch-reach.js";
