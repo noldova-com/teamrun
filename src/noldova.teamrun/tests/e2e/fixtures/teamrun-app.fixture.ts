@@ -81,7 +81,6 @@ export class TeamRunApp {
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
   private static readonly OUTPUT_TIMEOUT: number = 200;
-  private static readonly LONE_RUNTIME: number = 1;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
   private static readonly STORED_TIMEOUT: number = 30_000;
   private static readonly TRACE_FILE: string = "trace.zip";
@@ -972,10 +971,10 @@ export class TeamRunApp {
       if (!Object.isNull(this.ended))
         return;
     }
-    if (await expect.poll(() => this.runtimeProcesses().length, TeamRunApp.pollOf(this.runtimeLimit)).toBeLessThanOrEqual(TeamRunApp.LONE_RUNTIME).then(() => true, () => false))
+    if (await expect.poll(() => this.runtimeProcesses().length, TeamRunApp.pollOf(this.runtimeLimit)).toBe(0).then(() => true, () => false))
       return;
     const running = this.runtimeProcesses();
-    if (running.length <= TeamRunApp.LONE_RUNTIME)
+    if (running.length === 0)
       return;
     TeamRunApp.stopAlive(running);
     this.left = running.map(t => `${t.pid} ${t.name}`);
