@@ -57,6 +57,14 @@
   min-width: 0;
 }
 
+.task ::ng-deep .nol-tool-call-quiet-header .nol-tool-call-title {
+  color: var(--nol-text-muted);
+}
+
+.task ::ng-deep :is(.nol-tool-call-quiet-header:hover, .nol-tool-call-expanded > .nol-tool-call-quiet-header) .nol-tool-call-title {
+  color: var(--nol-text);
+}
+
 .task-marked {
   animation-name: task-mark;
   animation-timing-function: ease-out;
