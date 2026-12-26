@@ -1555,7 +1555,8 @@ export class RuntimePartTests {
       JSON.stringify(checking.readObject("annotations").toJson()));
     Assert.areEqual(JSON.stringify(["chat_id"]), JSON.stringify(described.readObject("inputSchema").readStringArray("required")));
     Assert.isTrue(RuntimePartTests.textOf(projects).startsWith(`${project.id}  `), RuntimePartTests.textOf(projects));
-    Assert.areEqual(`${chat.id}  Release  no teammates  replying  main folder: ${project.rootPath}`, RuntimePartTests.textOf(chats));
+    Assert.areEqual([`${chat.id}  Release  teammates: Worker 1  replying  main folder: ${project.rootPath}`,
+      "  Worker 1: provider Work; last ran model model, effort high", "Worker 1's own: provider Work"].join("\n"), RuntimePartTests.textOf(chats));
     Assert.isTrue(RuntimePartTests.textOf(messages).includes("List them"), RuntimePartTests.textOf(messages));
     Assert.isFalse(JsonReader.fromValue(messages).readBoolean("isError"));
     Assert.areEqual("(none)", RuntimePartTests.textOf(approvals));
@@ -1861,7 +1862,7 @@ export class RuntimePartTests {
     const [providers, teammates] = adapter.answers.slice(-2);
     const column = (answer: unknown, index: number): string => RuntimePartTests.textOf(answer).split("\n").filter(t => !t.startsWith(" ")).map(t => t.split("  ")[index]).join();
     Assert.areEqual(["Alice", "bob", "edgar", "Émile", "zeta"].join(), column(providers, 2));
-    Assert.areEqual(["Alice", "bob", "edgar", "Émile", "zoe"].join(), column(teammates, 1));
+    Assert.areEqual(["Alice", "bob", "edgar", "Émile", "Worker 6", "zoe"].join(), column(teammates, 1));
   }
 
   private static itemsOf(value: unknown): readonly JsonReader[] {

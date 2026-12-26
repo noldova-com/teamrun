@@ -177,9 +177,10 @@ export class WakeTurns {
       return null;
     const folder = await this.findWorkFolderAsync(chat, true);
     const teammate = await this.teammates.findAsync(source.teammateId);
+    const member = Object.isNull(teammate) ? null : await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id));
     const provenance = source.provenance;
     if (this.state.closing || Object.isNull(folder) || Object.isNull(provenance) || (!Object.isNull(source.teammateId) && Object.isNull(teammate))
-      || (!Object.isNull(teammate) && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id)))))
+      || (!Object.isNull(teammate) && Object.isNull(member)) || (wake.compaction && Object.isNull(member?.nativeSessionId ?? null)))
       return null;
     const provider = await this.findProviderAsync(provenance.providerId);
     const usual = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind) : null;

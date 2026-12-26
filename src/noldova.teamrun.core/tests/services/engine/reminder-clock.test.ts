@@ -931,10 +931,12 @@ export class ReminderClockTests {
     await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once());
     await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.once("early", "First", 5));
 
+    const helper = (await host.chats.findAsync(chat.id))?.responder?.teammateId ?? null;
     const listed = (await host.engine.listRemindersAsync(new ChatIdParams(chat.id))).reminders;
     const told = ChatRemindersPayload.fromJson(Listed.at(host.listener.events.filter(t => t.name === EventName.RemindersChanged), -1).payload);
 
-    Assert.areEqual(JSON.stringify([[alice.id, "First", new Date(5 * ReminderClockTests.minute).toISOString()], [null, "Check the runs",
+    Assert.isNotNull(helper);
+    Assert.areEqual(JSON.stringify([[alice.id, "First", new Date(5 * ReminderClockTests.minute).toISOString()], [helper, "Check the runs",
       new Date(ReminderClockTests.due).toISOString()]]), JSON.stringify(listed.slice(0, 2).map(t => [t.teammateId, t.text, t.dueAt])));
     Assert.areEqual(JSON.stringify(listed), JSON.stringify(told.reminders));
     await host.engine.shutdown();
