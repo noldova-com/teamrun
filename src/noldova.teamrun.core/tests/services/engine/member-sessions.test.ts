@@ -133,11 +133,15 @@ export class MemberSessionsTests {
   }
 
   @TestMethod
-  @TestData("/compact")
-  @TestData("/review")
-  public async tellsWhatWasSaidSinceAfterACommandThatCameFirst(command: string): Promise<void> {
+  @TestData("/compact", false, "false,true,false,true")
+  @TestData("/review", true, "false,true,false,true")
+  @TestData("/tmp is full", false, "false,false,false,true")
+  public async tellsWhatWasSaidSinceAfterACommandThatWentAloneAndNothingTwiceAfterOneInsideThePrompt(command: string, isAlone: boolean, expected: string):
+    Promise<void> {
     await using host = await CoreHost.createAsync();
     const moved = await MemberSessionsTests.arrangeAsync(host);
+    if (isAlone)
+      host.adapter.commandsAlone.push(command);
     await MemberSessionsTests.askAsync(host, moved, "ask one");
     await MemberSessionsTests.chooseAsync(host, moved, moved.spare);
     await MemberSessionsTests.askAsync(host, moved, "ask two");
@@ -148,7 +152,7 @@ export class MemberSessionsTests {
 
     Assert.areEqual("work null,spare null,work session-1,work session-1,work session-1", MemberSessionsTests.ranOn(host, moved));
     Assert.areEqual(command, host.adapter.requests[2]?.command);
-    Assert.areEqual("false,true,false,true", MemberSessionsTests.saidIn(host, 3, "ask one", "ask two", command, "ask three"));
+    Assert.areEqual(expected, MemberSessionsTests.saidIn(host, 3, "ask one", "ask two", command, "ask three"));
     Assert.areEqual("false,false,true", MemberSessionsTests.saidIn(host, 4, "ask two", "ask three", "ask four"));
   }
 

@@ -2046,6 +2046,8 @@ export declare class Resources {
    * Participant send protocol literal.
    */
   public static readonly roleAppliedField: string;
+  /** Name of a reply's provenance field that says its command went without the chat: `commandAlone`. */
+  public static readonly commandAloneField: string;
   /**
    * The field of a failed reply's error detail payload that names the action that fixes the failure, a `ReplyAction`.
    */
@@ -7953,6 +7955,16 @@ export declare class Provenance {
    * @returns The copy.
    */
   public withUsage(usage: ReplyUsage): Provenance;
+  /**
+   * `true` when the reply answers a command that went to the provider alone or was answered in its place, so its session read nothing of the
+   * chat's other messages with it. Omitted from JSON when `false`, as in replies an earlier TeamRun wrote.
+   */
+  public readonly commandAlone: boolean;
+  /**
+   * Returns a copy that says the reply's command went alone.
+   * @returns The copy.
+   */
+  public withCommandAlone(): Provenance;
 
   /**
    * Initializes the provenance.
@@ -7975,7 +7987,8 @@ export declare class Provenance {
     resumedNativeSession: boolean,
     nativeTurnId?: string | null,
     roleApplied?: RoleApplication | null,
-    usage?: ReplyUsage | null);
+    usage?: ReplyUsage | null,
+    commandAlone?: boolean);
 
   /**
    * Reads the provenance from untrusted JSON.

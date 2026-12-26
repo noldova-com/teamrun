@@ -104,6 +104,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public returnsToPlan: boolean = false;
   public listModelsFailure: unknown = null;
   public observesRequested: boolean = false;
+  public readonly commandsAlone: string[] = [];
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
   public listModelsHold: Promise<void> | null = null;
@@ -290,6 +291,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
     const observed = this.observesRequested
       ? new ObservedSettings(this.descriptor.id, request.requested.model, request.requested.effort, "1.0.0", false, request.requested.speed)
       : new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
+    if (this.commandsAlone.some(t => t === request.command))
+      listener.onCommandAlone?.();
     await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(resume),
       Object.isNull(request.instructions) ? null : RoleApplication.Instructions));
     await listener.onObservedAsync(observed);

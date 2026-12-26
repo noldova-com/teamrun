@@ -167,6 +167,10 @@ export class ClaudeHiddenListener implements ITurnListener {
     this.#listener.onWorkingMode?.(mode);
   }
 
+  public onCommandAlone(): void {
+    this.#listener.onCommandAlone?.();
+  }
+
   public onWakeOwed(taskId: string | null): void {
     this.#listener.onWakeOwed?.(taskId);
   }

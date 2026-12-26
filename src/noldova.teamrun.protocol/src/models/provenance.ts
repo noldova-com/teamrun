@@ -25,6 +25,7 @@ export class Provenance {
   public readonly nativeTurnId: string | null;
   public readonly roleApplied: RoleApplication | null;
   public readonly usage: ReplyUsage | null;
+  public readonly commandAlone: boolean;
 
   public constructor(
     providerId: string | null,
@@ -34,7 +35,8 @@ export class Provenance {
     resumedNativeSession: boolean,
     nativeTurnId: string | null = null,
     roleApplied: RoleApplication | null = null,
-    usage: ReplyUsage | null = null) {
+    usage: ReplyUsage | null = null,
+    commandAlone: boolean = false) {
     if (resumedNativeSession && Object.isNull(nativeSessionId))
       throw new ArgumentException(Resources.resumedWithoutSession, Resources.resumedNativeSessionField);
 
@@ -46,6 +48,7 @@ export class Provenance {
     this.nativeTurnId = nativeTurnId;
     this.roleApplied = roleApplied;
     this.usage = usage;
+    this.commandAlone = commandAlone;
   }
 
   public static fromJson(value: unknown, path?: string): Provenance {
@@ -65,7 +68,8 @@ export class Provenance {
       reader.hasField(Resources.nativeTurnIdField) ? reader.readNullableString(Resources.nativeTurnIdField) : null,
       reader.hasField(Resources.roleAppliedField) && !Object.isNull(reader.readNullableString(Resources.roleAppliedField))
         ? reader.readOneOf(Resources.roleAppliedField, Object.values(RoleApplication)) : null,
-      Object.isNull(usage) ? null : ReplyUsage.fromReader(usage));
+      Object.isNull(usage) ? null : ReplyUsage.fromReader(usage),
+      reader.hasField(Resources.commandAloneField) && reader.readBoolean(Resources.commandAloneField));
   }
 
   public toJson(): JsonObject {
@@ -77,26 +81,33 @@ export class Provenance {
       [Resources.resumedNativeSessionField]: this.resumedNativeSession,
       [Resources.nativeTurnIdField]: this.nativeTurnId,
       ...(Object.isNull(this.roleApplied) ? {} : { [Resources.roleAppliedField]: this.roleApplied }),
-      ...(Object.isNull(this.usage) ? {} : { [Resources.usageField]: this.usage.toJson() })
+      ...(Object.isNull(this.usage) ? {} : { [Resources.usageField]: this.usage.toJson() }),
+      ...(this.commandAlone ? { [Resources.commandAloneField]: true } : {})
     };
   }
 
   public withNativeSession(nativeSessionId: string | null, resumedNativeSession: boolean, nativeTurnId: string | null = this.nativeTurnId): Provenance {
-    return new Provenance(this.providerId, this.requested, this.observed, nativeSessionId, resumedNativeSession, nativeTurnId, this.roleApplied, this.usage);
+    return new Provenance(this.providerId, this.requested, this.observed, nativeSessionId, resumedNativeSession, nativeTurnId, this.roleApplied, this.usage,
+      this.commandAlone);
   }
 
   public withObserved(observed: ObservedSettings): Provenance {
     return new Provenance(this.providerId, this.requested, observed, this.nativeSessionId, this.resumedNativeSession,
-      this.nativeTurnId, this.roleApplied, this.usage);
+      this.nativeTurnId, this.roleApplied, this.usage, this.commandAlone);
   }
 
   public withRoleApplied(roleApplied: RoleApplication | null): Provenance {
     return new Provenance(this.providerId, this.requested, this.observed,
-      this.nativeSessionId, this.resumedNativeSession, this.nativeTurnId, roleApplied, this.usage);
+      this.nativeSessionId, this.resumedNativeSession, this.nativeTurnId, roleApplied, this.usage, this.commandAlone);
   }
 
   public withUsage(usage: ReplyUsage): Provenance {
     return new Provenance(this.providerId, this.requested, this.observed, this.nativeSessionId, this.resumedNativeSession, this.nativeTurnId,
-      this.roleApplied, Object.isNull(this.usage) ? usage : this.usage.merge(usage));
+      this.roleApplied, Object.isNull(this.usage) ? usage : this.usage.merge(usage), this.commandAlone);
+  }
+
+  public withCommandAlone(): Provenance {
+    return new Provenance(this.providerId, this.requested, this.observed, this.nativeSessionId, this.resumedNativeSession, this.nativeTurnId,
+      this.roleApplied, this.usage, true);
   }
 }

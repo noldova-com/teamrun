@@ -590,6 +590,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
+  public onCommandAlone(): void {
+    this.provenance = this.provenance.withCommandAlone();
+  }
+
   public onPlanReturned(): void {
     this.returnedToPlan = true;
     this.leftPlan = false;

@@ -1720,6 +1720,12 @@ export interface ITurnListener {
    * @param mode The id of the mode, as the adapter lists it.
    */
   onWorkingMode?(mode: string): void;
+
+  /**
+   * Notes, before the turn starts or ends, that the request's command goes to the provider alone or is answered in its place, so the session gets
+   * nothing of the chat with it; never called for a command that goes inside the prompt. Absent on a listener that doesn't track it.
+   */
+  onCommandAlone?(): void;
 }
 
 /**
@@ -18445,6 +18451,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param mode The id of the mode.
    */
   public onWorkingMode(mode: string): void;
+
+  /** Keeps with the reply that its command went alone (`Provenance.commandAlone`), so the next prompt tells what was said before it. */
+  public onCommandAlone(): void;
 
   /**
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
