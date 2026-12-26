@@ -119,21 +119,21 @@ export class LineDiff {
   private linesOfHunk(hunk: DiffHunk, withHead: boolean): readonly string[] {
     const head = hunk.head;
     const first = Math.max(0, head.oldAt - Resources.diffContextLines);
-    const lines: string[] = [];
+    const parts: (readonly string[])[] = [];
     let index = first;
     let removed = 0;
     let added = 0;
     for (const run of hunk.runs) {
-      lines.push(...this.old.slice(index, run.oldAt).map(t => `${Resources.diffContextPrefix}${t}`),
-        ...this.old.slice(run.oldAt, run.oldAt + run.removed).map(t => `${Resources.diffRemovedPrefix}${t}`),
-        ...this.next.slice(run.newAt, run.newAt + run.added).map(t => `${Resources.diffAddedPrefix}${t}`));
+      parts.push(this.old.slice(index, run.oldAt).map(t => `${Resources.diffContextPrefix}${t}`),
+        this.old.slice(run.oldAt, run.oldAt + run.removed).map(t => `${Resources.diffRemovedPrefix}${t}`),
+        this.next.slice(run.newAt, run.newAt + run.added).map(t => `${Resources.diffAddedPrefix}${t}`));
       index = run.oldAt + run.removed;
       removed += run.removed;
       added += run.added;
     }
     const tail = this.old.slice(index, index + Resources.diffContextLines);
     const kept = index + tail.length - first - removed;
-    return [...withHead ? [Resources.formatDiffHunk(first, kept + removed, head.newAt - head.oldAt + first, kept + added)] : [], ...lines,
+    return [...withHead ? [Resources.formatDiffHunk(first, kept + removed, head.newAt - head.oldAt + first, kept + added)] : [], ...parts.flat(),
       ...tail.map(t => `${Resources.diffContextPrefix}${t}`)];
   }
 }

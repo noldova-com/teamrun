@@ -483,7 +483,7 @@ export class AcpTurn implements IAcpClientListener {
       throw new AcpConnectionException(Resources.acpUnsupportedRequest);
     if (!this.canAsk || params.readNonBlankString(Resources.sessionIdField) !== this.sessionId || !Object.isNull(await this.modeSwitch))
       return { outcome: { outcome: Resources.acpCancelled } };
-    const request = AcpTurn.withoutNulls(params.readObject(Resources.acpToolCallField));
+    const request = params.readObject(Resources.acpToolCallField);
     const requesting = AcpSubAgents.requestingSessionOf(request.toJson());
     const asking = this.subAgents.ofChild(requesting) ?? this.subAgents.ofTool(request.toJson());
     const scope = asking?.childSessionId ?? (requesting === this.sessionId ? null : requesting) ?? AcpSubAgents.agentIdOf(request.toJson());
@@ -832,8 +832,7 @@ export class AcpTurn implements IAcpClientListener {
     }
   }
 
-  private async recordToolAsync(sent: JsonReader, parent: IAcpSubAgent | null = null, isReported: boolean = true): Promise<void> {
-    const update = AcpTurn.withoutNulls(sent);
+  private async recordToolAsync(update: JsonReader, parent: IAcpSubAgent | null = null, isReported: boolean = true): Promise<void> {
     const unnamed = Object.isNull(parent) ? AcpSubAgents.agentIdOf(update.toJson()) : null;
     const id = AcpTurn.keyOf(update.readNonBlankString(Resources.acpToolCallIdField), parent?.childSessionId ?? unnamed);
     const sentImage = AcpTurn.contentImageOf(update.toJson());
@@ -940,11 +939,6 @@ export class AcpTurn implements IAcpClientListener {
 
   private static requestKeyOf(tool: JsonReader, scope: string | null): string {
     return AcpTurn.keyOf(tool.readOptionalString(Resources.acpToolCallIdField) ?? String.empty, scope);
-  }
-
-  private static withoutNulls(call: JsonReader): JsonReader {
-    return JsonReader.fromValue(Object.fromEntries(Object.entries(call.toJson())
-      .filter(([field, value]) => !Object.isNull(value) || !Resources.acpNullableCallFields.includes(field))));
   }
 
   private static withoutDiffTexts(content: readonly JsonReader[]): readonly JsonObject[] {

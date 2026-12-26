@@ -25,4 +25,15 @@ export class LineDiffTests {
     Assert.areEqual(lines, diff.lines.join("|"));
     Assert.areEqual(changed, diff.changedLines.join("|"));
   }
+
+  @TestMethod
+  @TestData(0, 200_000, "+199999")
+  @TestData(200_000, 0, "-199999")
+  @TestData(200_000, 200_001, "+200000")
+  public givesEveryLineOfAVeryLargeChange(before: number, after: number, last: string): void {
+    const textOf = (count: number, first: string): string => [first, ...Array.from({ length: count }, (_, index) => String(index)).slice(1)].slice(0, count).join("\n");
+    const changed = LineDiff.of(textOf(before, "old"), textOf(after, "new")).changedLines;
+
+    Assert.areEqual(last, changed.at(-1));
+  }
 }

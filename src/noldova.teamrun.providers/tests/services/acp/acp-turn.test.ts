@@ -434,28 +434,6 @@ export class AcpTurnTests {
   }
 
   @TestMethod
-  public async keepsWhatItKnowsOfAStepWhoseUpdateSendsEmptyFieldsAndAsksForOneWithEmptyFields(): Promise<void> {
-    const listener = new RecordingTurnListener();
-    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
-    const update = (value: JsonObject): Promise<void> => turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: value }));
-    const empty = { title: null, kind: null, status: null, content: null, locations: null };
-    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
-    listener.decisions.push("yes");
-    await update({ sessionUpdate: "tool_call", toolCallId: "e", kind: "edit", title: "Edit a.ts", status: "in_progress", locations: [{ path: "/w/a.ts" }] });
-    await update({ sessionUpdate: "tool_call_update", toolCallId: "e", ...empty });
-    await update({ sessionUpdate: "tool_call", toolCallId: "n", ...empty });
-    const answer = await turn.onRequest("p", Resources.acpRequestPermission, JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "x", ...empty },
-      options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
-    await turn.finishAsync();
-
-    const [first, again, bare] = listener.details;
-    Assert.areEqual("Edit a.ts", first?.text);
-    Assert.areEqual(JSON.stringify([first?.kind, first?.text, first?.payload]), JSON.stringify([again?.kind, again?.text, again?.payload]).replace("tool_call_update", "tool_call"));
-    Assert.areEqual(JSON.stringify(["Agent tool", "pending"]), JSON.stringify([bare?.text, AcpTurnTests.payloadOf(bare).readString("status")]));
-    Assert.areEqual(JSON.stringify({ outcome: { outcome: "selected", optionId: "yes" } }), JSON.stringify(answer));
-  }
-
-  @TestMethod
   public async countsTheLinesOfAnEditWhetherItsTextsEndWithALineBreakOrNot(): Promise<void> {
     const cases: readonly (readonly [string, string, string, string])[] = [
       ["-- old", "++ new", "--- old\n+++ new", "1:1"],

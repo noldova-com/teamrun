@@ -10,10 +10,12 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ActiveRun, type TurnDetail, TurnOutcome, TurnResult, WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, ObservedSettings, SubAgent } from "@noldova/teamrun.protocol";
-import { AcpChannel, AcpCommands, AcpTurn } from "@noldova/teamrun.providers";
+import { AcpChannel, AcpCommands, AcpTerminals, AcpTurn } from "@noldova/teamrun.providers";
 
 import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
+import { HeldProcessStarter } from "../../fixtures/held-process-starter.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -59,6 +61,49 @@ export class AcpChannelTests {
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(0, cancelled.length);
     Assert.isTrue(channel.isIdle);
+  }
+
+  @TestMethod
+  @TestData("completed")
+  @TestData("failed")
+  public async takesAnEmptyFieldOfAStepAsOneThatWasntSent(ended: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("yes");
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const channel = AcpChannelTests.channel(turn, listener, [], undefined, undefined, new AcpTerminals(listener, "Agent", new HeldProcessStarter(), new HeldDelayTimer(1000),
+      process.cwd(), () => ({}), null, new SettledProcessTree(), "linux"));
+    const observed = new ObservedSettings("agent", null, null, null);
+    const empty = { title: null, kind: null, status: null, content: null, locations: null };
+    const sendAsync = (update: JsonObject): Promise<void> => AcpChannelTests.childAsync(channel, "s", update);
+    const text = [{ type: "content", content: { type: "text", text: "ready" } }];
+    await turn.beginAsync("s", false, observed);
+    channel.follow("s", observed);
+
+    await sendAsync({ sessionUpdate: "tool_call", toolCallId: "e", kind: "edit", title: "Edit a.ts", status: "in_progress", locations: [{ path: "/w/a.ts" }] });
+    await sendAsync({ sessionUpdate: "tool_call_update", toolCallId: "e", ...empty });
+    await sendAsync({ sessionUpdate: "tool_call_update", toolCallId: "e", ...empty, status: ended });
+    await sendAsync({ sessionUpdate: "tool_call", toolCallId: "n", ...empty });
+    await sendAsync({ sessionUpdate: "tool_call", toolCallId: "d", ...empty, status: ended });
+    await sendAsync({ sessionUpdate: "session_info_update", title: null });
+    const answer = await channel.onRequest("p", "session/request_permission", JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "x", ...empty },
+      options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
+    await AcpChannelTests.chunkAsync(channel, "after");
+    await channel.onNotificationAsync("_x.ai/task_backgrounded", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "task_backgrounded", task_id: "t",
+      tool_call_id: "b", command: "npm test" } }));
+    await sendAsync({ sessionUpdate: "tool_call_update", toolCallId: "b", status: null, content: text });
+    await sendAsync({ sessionUpdate: "tool_call_update", toolCallId: "b", content: null });
+    await sendAsync({ sessionUpdate: "tool_call_update", toolCallId: "b", status: ended, content: null });
+    await turn.finishAsync();
+    await channel.endAsync();
+
+    const shown = (id: string): string => JSON.stringify(listener.details.filter(t => t.providerItemId === id)
+      .map(t => [t.text, JsonReader.fromValue(t.payload).readString("status")]));
+    Assert.areEqual(JSON.stringify([["Edit a.ts", "in_progress"], ["Edit a.ts", "in_progress"], ["Edit a.ts", ended]]), shown("e"));
+    Assert.areEqual(JSON.stringify([["Agent tool", "pending"]]), shown("n"));
+    Assert.areEqual(JSON.stringify([["Agent tool", ended]]), shown("d"));
+    Assert.areEqual(JSON.stringify({ outcome: { outcome: "selected", optionId: "yes" } }), JSON.stringify(answer));
+    Assert.areEqual("after", listener.texts.join("|"));
+    Assert.areEqual(JSON.stringify([{ taskId: "t", text: "ready" }]), JSON.stringify(listener.taskOutputs));
   }
 
   @TestMethod
@@ -462,10 +507,11 @@ export class AcpChannelTests {
 
   private static channel(turn: AcpTurn, listener: RecordingTurnListener, cancelled: string[],
     cancelSubAgent: (subAgentId: string) => Promise<boolean> = () => Promise.resolve(true),
-    createTurn: (wake: WakeTurn, signal: AbortSignal) => Promise<AcpTurn> = t => Promise.resolve(new AcpTurn("agent", "Agent", "Agent tool", t, new AbortController().signal, 1))): AcpChannel {
+    createTurn: (wake: WakeTurn, signal: AbortSignal) => Promise<AcpTurn> = t => Promise.resolve(new AcpTurn("agent", "Agent", "Agent tool", t, new AbortController().signal, 1)),
+    terminals: AcpTerminals | null = null): AcpChannel {
     return new AcpChannel(turn, listener, new HeldDelayTimer(1000), 1000, createTurn,
       t => cancelled.push(t), (_, sessionId, observed) => new TurnResult(TurnOutcome.Completed, sessionId, observed, null), "Agent",
-      () => Promise.resolve(), cancelSubAgent, () => Promise.resolve(), 1000, new AcpCommands());
+      () => Promise.resolve(), cancelSubAgent, () => Promise.resolve(), 1000, new AcpCommands(), terminals);
   }
 
   private static async endSubAgentAsync(channel: AcpChannel): Promise<void> {

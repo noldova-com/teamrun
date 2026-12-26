@@ -3998,6 +3998,10 @@ export declare class Resources {
    */
   public static readonly acpTerminalExitWait: number;
   public static readonly acpEndedToolStatuses: readonly string[];
+  /**
+   * The fields of a tool call that an ACP agent may send as `null`, which counts as a field that wasn't sent.
+   */
+  public static readonly acpNullableCallFields: readonly string[];
   public static readonly acpTerminalOtherSession: string;
   public static readonly acpTerminalRunOption: string;
   public static readonly acpTerminalSkipOption: string;

@@ -17091,8 +17091,13 @@ export declare class FileSnapshot {
 /**
  * What changed between two texts, line by line, with `Resources.diffContextLines` unchanged lines around each change. A carriage return at a line's
  * end and the last line break don't count.
+ * @example
+ * const diff = LineDiff.of("a\nb\n", "a\nc\n");
+ * diff.changedLines; // [" a", "-b", "+c"]
  */
 export declare class LineDiff {
+  private constructor();
+
   /**
    * Compares two texts. Texts whose changed part is over `Resources.maximumDiffCells` are compared line by line in place when both have as many
    * lines, and otherwise that part counts as replaced.

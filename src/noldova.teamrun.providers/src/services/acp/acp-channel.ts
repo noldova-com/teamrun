@@ -121,7 +121,8 @@ export class AcpChannel implements IAcpClientListener {
     this.settle();
   }
 
-  public async onNotificationAsync(method: string, params: JsonReader): Promise<void> {
+  public async onNotificationAsync(method: string, sent: JsonReader): Promise<void> {
+    const params = AcpChannel.withoutNulls(sent, Resources.acpUpdateField);
     try {
       await this.reportAsync(method, params);
     }
@@ -159,7 +160,16 @@ export class AcpChannel implements IAcpClientListener {
   public onRequest(id: string, method: string, params: JsonReader): Promise<JsonValue> {
     if (!Object.isNull(this.terminals) && this.terminals.handles(method))
       return this.terminals.request(id, method, params);
-    return this.answeringTurn.onRequest(id, method, params);
+    return this.answeringTurn.onRequest(id, method, AcpChannel.withoutNulls(params, Resources.acpToolCallField));
+  }
+
+  private static withoutNulls(params: JsonReader, field: string): JsonReader {
+    const sent = params.toJson();
+    const call = sent[field];
+    if (!Object.isPlainObject(call) || Object.isUndefined(call[Resources.acpToolCallIdField]) || !Resources.acpNullableCallFields.some(t => Object.isNull(call[t])))
+      return params;
+    return JsonReader.fromValue({ ...sent,
+      [field]: Object.fromEntries(Object.entries(call).filter(([name, value]) => !Object.isNull(value) || !Resources.acpNullableCallFields.includes(name))) });
   }
 
   private get answeringTurn(): AcpTurn {
