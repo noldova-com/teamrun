@@ -434,6 +434,10 @@
   line-height: var(--nol-line-label);
 }
 
+.activity-step.held {
+  height: var(--nol-line-label);
+}
+
 .activity-step-glyph {
   flex: none;
   width: var(--nol-spinner);
@@ -1021,6 +1025,10 @@ span.sender-place {
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content[data-nol-ends="text"]:not(.nol-message-several-parts):has(> .nol-message-part > nol-message-run > :where(.nol-message-run-body) > :where(.nol-message-run-content) > nol-markdown-view > .nol-markdown-blocks[hidden]) > .nol-message-part-last-shown {
   min-height: 0;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered > :where(.nol-message-main) > .nol-message-several-parts[data-nol-ends="text"] > .nol-message-part-last-shown > nol-message-run {
+  min-height: 1cap;
 }
 
 :host(.nol-teamrun-column:not(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content[data-nol-ends="line"]:not(.nol-message-several-parts):has(> :where(.nol-message-part) > .run-toggle, > :where(.nol-message-part) > .activity-label, > :where(.nol-message-part) > :where(.activity-line) > .activity-label) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),

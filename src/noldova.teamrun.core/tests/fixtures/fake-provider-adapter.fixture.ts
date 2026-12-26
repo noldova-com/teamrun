@@ -15,6 +15,7 @@ import {
   type ForkRequest,
   type IProviderAdapter,
   type IProviderKindInstallation,
+  type ISecretWait,
   type ISignInListener,
   type ITurnListener,
   type PlanReading,
@@ -52,7 +53,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public readonly requests: TurnRequest[] = [];
   public askIsolated?: (request: TurnRequest, listener: ITurnListener, signal: AbortSignal) => Promise<TurnResult | null>;
   public refreshDescriptorAsync?: () => Promise<void>;
-  public readCompaction?: (provider: Provider | null, nativeSessionId: string) => Promise<string | null>;
+  public readCompaction?: (provider: Provider | null, nativeSessionId: string, wait?: ISecretWait | null) => Promise<string | null>;
   public carrySession?: (from: Provider | null, to: Provider, nativeSessionId: string) => Promise<SessionCarry>;
   public retireProgramsAsync?: (replacesFiles: boolean) => Promise<void>;
   public compactSessionAsync?: (compaction: SessionCompaction, signal: AbortSignal) => Promise<void>;

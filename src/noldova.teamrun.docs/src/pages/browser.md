@@ -52,6 +52,42 @@ If you quit while a file downloads, TeamRun asks first.
 Teammates never download files, and the chat's Browser page doesn't either.
 In a tab you share, downloads stop working once a teammate acts there, for you too, until you take over the tab.
 
+### Give a page a file
+
+When a page asks for a file, for example to send a photo, press its own button and choose the file, or drop the file on the page.
+The page gets only what you choose.
+
+A whole folder goes only through the page's button.
+TeamRun asks first, and names the folder and the site that gets it.
+
+Only you can give a page a file, and not while a teammate uses the tab.
+When a page didn't get a file or a folder, a line above the page says why.
+
+### Read a PDF
+
+A PDF opens in the tab.
+You can scroll, zoom, search, copy, print and save it, also a form you filled in.
+
+Teammates can't read a PDF in the browser.
+In a tab a teammate uses it stays empty, and a line above it says that you can see it once the agent stops using the tab.
+If it's still empty then, choose **Show it**.
+A PDF that a site made from a form the teammate sent can stay empty even so.
+Go back and send the form yourself, if sending it twice does no harm.
+
+### Right-click on a page
+
+A right click on a page opens a menu for what is under the pointer:
+
+- **a link:** copy its address;
+- **a picture:** copy it, or its address;
+- **text you selected:** copy it;
+- **a text field:** cut, copy, paste, paste as plain text or select all, and for a misspelled word the suggestions and **Add to dictionary**;
+- **a video or a sound:** play or pause it, turn its sound off or on, loop it, show or hide its controls, or copy its address;
+- **the page itself:** copy its address.
+
+The menu leaves out what can't be done at that place.
+Where a page has a menu of its own, that one opens instead.
+
 ### Keep a page as a bookmark
 
 Press the star at the end of the address field to keep the page.
@@ -123,6 +159,10 @@ To remove pages from it:
 - **Clear browsing data…**, in the **More** menu of a tab of your own, also signs you out of the sites you opened in your own tabs.
   Your bookmarks stay.
 
+To sign out of those sites and keep your history, use **Delete what sites saved…** in Settings, on the **Browser** page.
+It deletes their cookies, sign-ins and other data, and your answers about the camera, the microphone and what you copied.
+Your bookmarks and open tabs stay too, and an open page shows you signed out once it loads again.
+
 To keep no new pages, turn off **Save history** in Settings, on the **Browser** page.
 What is already kept stays until you remove it or it's 90 days old.
 
@@ -137,6 +177,27 @@ Until that page is closed, it keeps the sign-ins and the allowed sites it was op
 A site you allow there with **Allow this site for the workspace** counts for the earlier project, whose other chats may then open it too.
 If the chat had no project, the site counts for all chats without a project, since they share one workspace.
 The chat's next page uses the new project's.
+
+### When a site asks for your camera, microphone or what you copied
+
+In a tab of your own, a page can ask to use the camera or the microphone, or to read what you copied.
+A line above the page names the site and what it asks for:
+
+- **Block** says no, now and the next time;
+- **Allow once** says yes for this time;
+- **Allow** says yes, and the site isn't asked about again.
+
+![The line above a page: trails.localhost wants to use your camera, with Block, Allow once, Allow and a cross](/screenshots/browser-site-question.png)
+
+The cross at the end closes the question without an answer.
+Until you answer, the page gets nothing.
+To change an answer later, open **Site details** with the shield at the end of the address field.
+
+While a page may use the camera or the microphone, its tab shows a camera or a microphone.
+On a Mac, the system also asks you once whether TeamRun may use them.
+
+No teammate can answer the question or use any of the three, and none can act in a page that may use your camera or microphone until the page has loaded again.
+In a tab a teammate has used, an earlier **Allow** doesn't count, and you're asked again until you open a page from the address field yourself.
 
 ### Sign in to a site
 
@@ -167,7 +228,8 @@ Click it to open **Site details**:
 - the site, and whether its address is HTTPS or HTTP;
 - how many requests were blocked on this page, and the three hosts blocked most;
 - **Block ads and trackers**, the switch for this site;
-- **Stop cross-site tracking**, a switch of its own for this site.
+- **Stop cross-site tracking**, a switch of its own for this site;
+- what you answered when the site [asked for your camera, microphone or what you copied](#when-a-site-asks-for-your-camera-microphone-or-what-you-copied).
 
 Changing either switch reloads the page.
 
@@ -205,7 +267,8 @@ In Settings, on the **Browser** page, under **Ads and trackers**:
 A change to either of the last two applies to a page once it loads again.
 A page that is already open keeps what it was loaded with, and its shield asks you to reload it.
 The switch in **Site details** reloads the page for you.
-With both **Block ads and trackers** and **Stop cross-site tracking** off there is no shield, except on a page that still has to be reloaded.
+With both **Block ads and trackers** and **Stop cross-site tracking** off, a page that can ask for your camera, microphone or what you copied has a button for **Site details** in the shield's place.
+Other pages have none, except one that still has to be reloaded.
 
 ![The Browser settings under Ads and trackers: Block ads and trackers, Run scriptlets on pages, Don't block on these sites, Stop cross-site tracking and Don't stop tracking on these sites](/screenshots/browser-ads-settings.png)
 

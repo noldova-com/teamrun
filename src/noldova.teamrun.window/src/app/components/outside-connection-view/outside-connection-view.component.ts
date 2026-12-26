@@ -23,6 +23,7 @@ import {
 
 import { Resources } from "../../../resources";
 import { CopiedMoment } from "../../models/copied-moment";
+import { KeyringWait } from "../../models/keyring-wait";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 
@@ -34,12 +35,15 @@ import { ClockService } from "../../services/clock.service";
   styleUrls: ["../settings-view.css", "../failure-row.css", "./outside-connection-view.component.css"]
 })
 export class OutsideConnectionViewComponent {
+  private readonly clock: ClockService = inject(ClockService);
+
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly connection: WritableSignal<OutsideConnection | null> = signal(null);
+  protected readonly reading: WritableSignal<string> = signal(Resources.readingOutside);
   protected readonly shown: WritableSignal<boolean> = signal(false);
-  protected readonly copied: CopiedMoment<string> = new CopiedMoment<string>(inject(ClockService));
+  protected readonly copied: CopiedMoment<string> = new CopiedMoment<string>(this.clock);
   protected readonly resetting: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly clipboard: ClipboardWriter | null = inject(ClipboardWriter, { optional: true });
@@ -49,9 +53,14 @@ export class OutsideConnectionViewComponent {
       { title: Resources.outsideClaudeSetup, text: Resources.formatClaudeSetup(url) }];
   });
   private readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly stopWaiting: () => void = this.clock.after(Resources.keyringWaitDelay,
+    () => this.reading.set(KeyringWait.textOf(navigator.platform, Resources.readingOutside)));
 
   public constructor() {
-    inject(DestroyRef).onDestroy(() => this.copied.dispose());
+    inject(DestroyRef).onDestroy(() => {
+      this.stopWaiting();
+      this.copied.dispose();
+    });
     void this.read();
   }
 
@@ -92,6 +101,9 @@ export class OutsideConnectionViewComponent {
     }
     catch (error) {
       this.fail(error);
+    }
+    finally {
+      this.stopWaiting();
     }
   }
 }

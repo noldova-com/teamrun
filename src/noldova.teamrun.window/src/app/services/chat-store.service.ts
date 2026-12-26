@@ -1380,6 +1380,19 @@ export class ChatStoreService {
     return this.approvalsOf(messageId).filter(t => t.status === ApprovalStatus.Pending);
   }
 
+  public pendingApprovalsIn(conversationId: string): readonly Approval[] {
+    const chats = this.replyChatsSignal();
+    return this.pendingApprovals().filter(t => chats.get(t.messageId) === conversationId).toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  }
+
+  public waitingChatOf(teammateId: string): string | null {
+    const [chats, teammates] = [this.replyChatsSignal(), this.replyTeammatesSignal()];
+    const waiting = this.waitingReplies();
+    const own = [...waiting, ...this.pendingApprovals().map(t => t.messageId)].filter(t => teammates.get(t) === teammateId).map(t => chats.get(t)).find(t => Object.isString(t));
+    const ids = new Set(waiting.map(t => chats.get(t)));
+    return own ?? [...this.conversationsByProjectSignal().values()].flat().find(t => t.organizationChat?.teammateId === teammateId && ids.has(t.id))?.id ?? null;
+  }
+
   public answerOf(approvalId: string): ApprovalAnswer | null {
     return this.answersSignal().get(approvalId) ?? null;
   }

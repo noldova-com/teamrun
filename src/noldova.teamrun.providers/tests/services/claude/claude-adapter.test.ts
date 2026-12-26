@@ -44,6 +44,7 @@ import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { HeldCommand } from "../../fixtures/held-command.fixture.js";
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { IsolatedPath } from "../../fixtures/isolated-path.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
@@ -4877,6 +4878,25 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async readsNoCompactionSummaryForAReplyStoppedWhileTheKeyringHoldsTheStoredKeys(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const own = host.createProvider("acc-1", "own");
+    mkdirSync(join(own.profileDir, "projects", "D--work"), { recursive: true });
+    writeFileSync(join(own.profileDir, "projects", "D--work", "s-1.jsonl"), JSON.stringify({ type: "user", isCompactSummary: true, message: { role: "user", content: "The work so far" } }));
+    const keys = new NamedApiKeys();
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, keys);
+    const held = new HeldSecretWait();
+
+    const read = await adapter.readCompaction(own, "s-1", held.wait);
+    held.stop();
+    const stopped = await adapter.readCompaction(own, "s-1", held.wait);
+    await adapter.shutdown();
+
+    Assert.areEqual("The work so far|null", `${read}|${stopped}`);
+  }
+
+  @TestMethod
   public async hidesARemovedAnthropicKeyWholeInACompactionSummaryOnAFreshAdapterButNotAPieceOfItOrAnotherVendorsKey(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
@@ -4973,6 +4993,34 @@ export class ClaudeAdapterTests {
     Assert.isNull(unread);
     Assert.areEqual(JSON.stringify(["opus", "sonnet"]), JSON.stringify(models.map(t => t.id)));
     Assert.areEqual(JSON.stringify([`Opus ${secret}`, `Best for ${secret}`]), JSON.stringify([models[0]?.displayName, models[0]?.description]));
+  }
+
+  @TestMethod
+  public async endsAReplyStoppedWhileTheKeyringHoldsItsKeyAndStartsNothing(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = new FixedApiKeys();
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, keys, data.resolve("keys", "claude"), "linux");
+    const held = new HeldSecretWait();
+    const listener = new RecordingTurnListener();
+    listener.secretWait = held.wait;
+    let reads = 0;
+    keys.beforeRead = () => {
+      reads += 1;
+      return new Promise(() => undefined);
+    };
+
+    const running = adapter.runTurn(host.createRequest("Hi", host.createProvider("acc-1", "keyed").withApiKey("k1")), listener, held.signal);
+    await Wait.reachAsync(() => reads === 1, "The key wasn't read.");
+    await held.tellAsync();
+    held.stop();
+    const ended = await Wait.namedAsync("The stopped reply did not end.", () => running);
+    await adapter.shutdown();
+
+    Assert.areEqual(1, held.told.length);
+    Assert.areEqual(TurnOutcome.Interrupted, ended.outcome);
+    Assert.areEqual("0 0", `${host.factory.optionsList.length} ${adapter.activeRunCount}`);
   }
 
   @TestMethod

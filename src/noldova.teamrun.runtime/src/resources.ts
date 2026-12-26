@@ -88,7 +88,7 @@ export class Resources {
   public static readonly permissionTitleSpace: string = " ";
   public static readonly outsideTokenRefused: string = "The outside token is wrong or was reset, or outside sessions are off in TeamRun's Settings.";
   public static readonly outsideTokenUnkept: string =
-    "TeamRun can't keep the token safe on this computer, so it isn't listening. Set up the system's keyring, then turn outside sessions off and on.";
+    "TeamRun can't keep the token safe on this computer, so it isn't listening. Unlock the system's keyring or set one up, then restart TeamRun.";
   public static readonly outsideTokenRemade: string =
     "TeamRun couldn't read the token it kept on this computer, so it made a new one; give outside agents the new token.";
   public static readonly outsideTokenNoDevice: string =

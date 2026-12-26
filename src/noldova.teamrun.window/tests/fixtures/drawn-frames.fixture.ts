@@ -29,6 +29,27 @@ export class DrawnFrames {
     throw new Error(`${what}: expected ${wanted}, but ${seen.length} drawn frames showed ${DrawnFrames.format(seen)}.`);
   }
 
+  public static async duringAsync<T>(look: () => T, change: () => Promise<void>,
+    frameAsync: () => Promise<void> = () => HistoryView.renderedFrameAsync()): Promise<readonly T[]> {
+    const seen: T[] = [];
+    let isOver = false;
+    const watchAsync = async (): Promise<void> => {
+      while (!isOver) {
+        await frameAsync();
+        seen.push(look());
+      }
+    };
+    const watching = watchAsync();
+    try {
+      await change();
+    }
+    finally {
+      isOver = true;
+      await watching;
+    }
+    return seen;
+  }
+
   private static format(seen: readonly string[]): string {
     const starts = seen.flatMap((t, i) => t === seen[i - 1] ? [] : [i]);
     return starts.map((t, i) => {

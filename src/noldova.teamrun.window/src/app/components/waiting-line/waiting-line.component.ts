@@ -39,7 +39,7 @@ import { RequestCardComponent } from "../request-card/request-card.component";
   imports: [ButtonComponent, KeepsTabDirective, RequestCardComponent, TooltipDirective],
   templateUrl: "./waiting-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../answer-line.css", "./waiting-line.component.css"],
-  host: { class: "nol-teamrun-column", "[attr.data-nol-teamrun-note]": "noteId()", "(keydown)": "ignoreHeldKey($event)" }
+  host: { class: "nol-teamrun-column", "[attr.data-nol-teamrun-note]": "noteId()", "[class.nol-teamrun-answer-above]": "isAbove()", "(keydown)": "ignoreHeldKey($event)" }
 })
 export class WaitingLineComponent implements ICopiedLine {
   private static count: number = 0;
@@ -61,7 +61,13 @@ export class WaitingLineComponent implements ICopiedLine {
   public readonly historyChatId: InputSignal<string> = input.required<string>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
+  public readonly approvalId: InputSignal<string | null> = input<string | null>(null);
+  public readonly others: InputSignal<number> = input<number>(0);
+
   protected readonly resources: typeof Resources = Resources;
+  protected readonly isAbove: Signal<boolean> = computed(() => !Object.isNull(this.approvalId()));
+  protected readonly keptHeight: WritableSignal<number> = signal(0);
+  protected readonly keptWidth: WritableSignal<number> = signal(0);
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly id: string = `${Resources.answerLineIdPrefix}${WaitingLineComponent.count++}`;
   protected readonly below: OverlaySide = OverlaySide.below;
@@ -76,10 +82,11 @@ export class WaitingLineComponent implements ICopiedLine {
     return !Object.isNull(messageId) && this.store.pendingApprovalsOf(messageId).length > 0;
   });
   protected readonly glyph: Signal<string> = computed(() => this.isWaiting() ? Resources.waitingGlyph : Resources.usageStoppedGlyph);
-  protected readonly time: Signal<string> = computed(() => this.times.time(this.note().createdAt));
+  protected readonly time: Signal<string> = computed(() => this.isAbove() ? this.times.timeOn(this.note().createdAt, this.clock.now()) : this.times.time(this.note().createdAt));
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
     const { chatId, messageId } = this.note();
-    return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId),
+    const only = this.approvalId();
+    return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId).filter(t => Object.isNull(only) || t.id === only), this.store.folderOf(chatId),
       t => this.store.terminalNameOf(chatId, t));
   });
   protected readonly groups: Signal<readonly AnswerLineGroup[]> = computed(() => AnswerLineGroup.of(this.rows(), t => this.wasAnsweredFirst(t)));
@@ -184,6 +191,8 @@ export class WaitingLineComponent implements ICopiedLine {
   }
 
   protected toggle(row: AnswerLineRow): void {
+    if (this.isAbove() && !this.isOpen(row))
+      this.keepSize(row);
     const opened = this.openId();
     const left = this.groups().find(t => t.isFolded && t.holds(opened));
     if (!Object.isUndefined(left))
@@ -261,6 +270,13 @@ export class WaitingLineComponent implements ICopiedLine {
 
   protected keep(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat, false);
+  }
+
+  private keepSize(row: AnswerLineRow): void {
+    for (const { height, width } of [...this.host.querySelectorAll(`#${CSS.escape(this.toggleId(row))}`)].map(t => t.getBoundingClientRect())) {
+      this.keptHeight.set(height);
+      this.keptWidth.set(width);
+    }
   }
 
   private copiedGroup(group: AnswerLineGroup): readonly CopiedPart[] {

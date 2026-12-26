@@ -81,7 +81,6 @@ export class TeamRunApp {
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
   private static readonly OUTPUT_TIMEOUT: number = 200;
-  private static readonly LONE_RUNTIME: number = 1;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
   private static readonly STORED_TIMEOUT: number = 30_000;
   private static readonly TRACE_FILE: string = "trace.zip";
@@ -90,7 +89,7 @@ export class TeamRunApp {
   private static readonly REMOVE_RETRY_DELAY: number = 200;
   private static readonly LAUNCH_ARGUMENTS: readonly string[] = ["--disable-gpu", "--disable-software-rasterizer", "--host-resolver-rules=MAP *.test 127.0.0.1",
     "--disable-features=TcpPortRandomizationWin"];
-  private static readonly LINUX_PASSWORD_STORE: string = "--password-store=gnome-libsecret";
+  private static readonly LINUX_ARGUMENTS: readonly string[] = ["--password-store=gnome-libsecret", "--open-sites-without-sandbox"];
   private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
   private static readonly SHOW_ALL_TABS: string = "Show all tabs";
   private static readonly OVERFLOW_MENU: string = ".nol-tab-group-overflow-menu";
@@ -476,7 +475,7 @@ export class TeamRunApp {
     const application = await new HangingStart().watchAsync(_electron.launch({
       executablePath: TeamRunApp.electron,
       args: [...[TeamRunApp.CRASH_RECORDER, ...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN,
-        `--data-dir=${this.data}`, `--device-dir=${this.device}`, ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [],
+        `--data-dir=${this.data}`, `--device-dir=${this.device}`, ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? TeamRunApp.LINUX_ARGUMENTS : [],
         ...process.platform === "darwin" ? [TeamRunApp.MAC_MOCK_KEYCHAIN] : [], ...switches],
       cwd: TeamRunApp.APP_ROOT,
       env: environment
@@ -972,10 +971,10 @@ export class TeamRunApp {
       if (!Object.isNull(this.ended))
         return;
     }
-    if (await expect.poll(() => this.runtimeProcesses().length, TeamRunApp.pollOf(this.runtimeLimit)).toBeLessThanOrEqual(TeamRunApp.LONE_RUNTIME).then(() => true, () => false))
+    if (await expect.poll(() => this.runtimeProcesses().length, TeamRunApp.pollOf(this.runtimeLimit)).toBe(0).then(() => true, () => false))
       return;
     const running = this.runtimeProcesses();
-    if (running.length <= TeamRunApp.LONE_RUNTIME)
+    if (running.length === 0)
       return;
     TeamRunApp.stopAlive(running);
     this.left = running.map(t => `${t.pid} ${t.name}`);

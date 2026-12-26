@@ -22,8 +22,10 @@ import type { SteerOutcome } from "../enums/steer-outcome.js";
 import type { TurnSteer } from "../models/turn-steer.js";
 import type { TurnWake } from "../models/turn-wake.js";
 import type { WakeTurn } from "../models/wake-turn.js";
+import type { ISecretWait } from "./i-secret-wait.js";
 
 export interface ITurnListener {
+  readonly secretWait?: ISecretWait | null;
   onStartedAsync(start: TurnStart): Promise<void>;
   onDetailAsync(detail: TurnDetail): Promise<void>;
   onThinking(): void;

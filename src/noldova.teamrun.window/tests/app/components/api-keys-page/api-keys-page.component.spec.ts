@@ -13,6 +13,7 @@ import { ApiKey, ApiKeyCreateParams, ApiKeyIdParams, ApiKeyVendor, ErrorCode, Ev
 import { DefaultTheme, SelectOption, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
+import { KeyringWait } from "../../../../src/app/models/keyring-wait";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ApiKeysPage } from "../../../fixtures/api-keys-page.fixture";
 import { FirstLine } from "../../../fixtures/first-line.fixture";
@@ -163,6 +164,49 @@ describe("ApiKeysPageComponent", () => {
 
     await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual(["That key is gone."]));
     expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Work"]);
+  });
+
+  it("says after two seconds what the system waits for while a key is saved, and no longer once it's saved", async () => {
+    let answer: () => void = () => undefined;
+    page.context.secretStore.hold = new Promise(resolve => answer = resolve);
+    await page.openAsync();
+    await page.addAsync("Team", value);
+    await Wait.until(() => expect(page.clock.remaining).toEqual([2000]));
+
+    page.clock.advance(1999);
+    await page.settleAsync();
+    const before = page.texts(".nol-teamrun-keyring-waiting");
+    page.clock.advance(1);
+    await page.settleAsync();
+    const waiting = page.texts(".nol-teamrun-keyring-waiting[role=status]");
+    answer();
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Team", "Work"]));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-keyring-waiting")).toEqual([]));
+    expect([before, waiting, page.clock.remaining]).toEqual([[], [KeyringWait.textOf(navigator.platform, "Saving the API key…")], []]);
+  });
+
+  it("says after two seconds what the system waits for while a key is removed", async () => {
+    page.context.answer(MethodName.ApiKeyRemove, () => new Promise(() => undefined));
+    await page.openAsync();
+    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+    await Wait.until(() => expect(page.clock.remaining).toEqual([2000]));
+
+    page.clock.advance(2000);
+    await page.settleAsync();
+
+    expect(page.texts(".nol-teamrun-keyring-waiting")).toEqual([KeyringWait.textOf(navigator.platform, "Removing the API key…")]);
+  });
+
+  it("stops counting the wait when the page closes", async () => {
+    page.context.answer(MethodName.ApiKeyRemove, () => new Promise(() => undefined));
+    await page.openAsync();
+    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+    await Wait.until(() => expect(page.clock.remaining).toEqual([2000]));
+
+    page.close();
+
+    expect(page.clock.remaining).toEqual([]);
   });
 
   it("renames a key in place and removes one through the runtime part", async () => {

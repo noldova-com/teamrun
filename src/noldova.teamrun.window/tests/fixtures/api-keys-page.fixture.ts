@@ -28,6 +28,8 @@ import { SelectComponent } from "@noldova/ui.components.angular";
 
 import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { ClockService } from "../../src/app/services/clock.service";
+import { FakeClock } from "./fake-clock.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { Required } from "./required.fixture";
@@ -38,6 +40,7 @@ export class ApiKeysPage {
   public static readonly reading: string = "Reading the API keys…";
   public static readonly created: string = "2026-12-09T12:00:00.000Z";
   public readonly context: FakeWindowPartContext;
+  public readonly clock: FakeClock = new FakeClock(0);
   public keys: readonly ApiKey[];
   public unreadable: boolean = false;
   private host: ComponentFixture<ApiKeysPageComponent> | null = null;
@@ -61,7 +64,8 @@ export class ApiKeysPage {
 
   public async openAsync(): Promise<void> {
     await ChatStoreService.of(this.context).initialize();
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context },
+      { provide: ClockService, useValue: this.clock }] });
     const host = TestBed.createComponent(ApiKeysPageComponent);
     this.host = host;
     host.autoDetectChanges();
@@ -107,6 +111,10 @@ export class ApiKeysPage {
 
   public sent(): string {
     return JSON.stringify(this.context.requests.map(t => t.parameters));
+  }
+
+  public close(): void {
+    Required.of(this.host).destroy();
   }
 
   public async settleAsync(): Promise<void> {

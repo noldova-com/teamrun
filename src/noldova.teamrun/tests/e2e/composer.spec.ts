@@ -24,8 +24,29 @@ const QUESTION: string = "Release 1.2 today?";
 const ANSWER: string = "Yes, release it today.";
 const TEAMMATE: string = "Codex";
 const DRAFT: string = "Fix the link in the notes first.";
+const MISSPELLED: string = "wrold";
+const SPELLED: string = "world";
 
 test.describe("the composer", () => {
+  test("offers the right word for a misspelled one from TeamRun's own dictionary on Linux", async ({ app }) => {
+    test.skip(process.platform !== "linux", "Only Linux checks spelling with the dictionary TeamRun ships.");
+    const page = await app.openChatAsync();
+    const field = page.getByRole("combobox", { name: "Message", exact: true });
+    const suggestion = page.locator("[data-place=\"desktop.field\"] [data-command=\"desktop.replaceMisspelling\"]").first();
+
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await field.fill("");
+      await field.pressSequentially(`${MISSPELLED} `);
+      await field.click({ button: "right", position: { x: 20, y: 12 } });
+      await expect(suggestion).toHaveText(SPELLED, { timeout: 2_000 });
+    }).toPass({ timeout: 60_000 });
+    await suggestion.click();
+
+    await expect(field).toHaveValue(`${SPELLED} `);
+    expect(app.unexpectedFailures).toEqual([]);
+  });
+
   test("sends tall messages one after another, its field shrinking each time, with no ResizeObserver loop error in the window", async ({ app }) => {
     const page = await app.openChatAsync();
     await page.evaluate(() => {

@@ -29,6 +29,7 @@ import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deni
 import type { ICeilingWatcher } from "../../interfaces/i-ceiling-watcher.js";
 import type { ILaunchGate } from "../../interfaces/i-launch-gate.js";
 import type { ILog } from "../../interfaces/i-log.js";
+import type { ISecretWait } from "../../interfaces/i-secret-wait.js";
 import type { ITrackedSubAgent } from "../../interfaces/i-tracked-sub-agent.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
@@ -153,6 +154,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
 
   public get teammate(): HandedTeammate | null {
     return this.handed;
+  }
+
+  public get secretWait(): ISecretWait {
+    return this.parent.secretWaitOn(this.controller.signal);
   }
 
   public get planner(): HelperPlanner | null {

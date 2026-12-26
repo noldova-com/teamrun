@@ -24,10 +24,11 @@ import { FormatterService } from "../../services/formatter.service";
 import { AppRequestComponent } from "../app-request/app-request.component";
 import { PlanApprovalComponent } from "../plan-approval/plan-approval.component";
 import { QuestionCardComponent } from "../question-card/question-card.component";
+import { RequestSightDirective } from "../request-sight.directive";
 
 @Component({
   selector: "nol-teamrun-reply-approvals",
-  imports: [AppRequestComponent, PermissionCardComponent, PermissionDetailsDirective, PlanApprovalComponent, QuestionCardComponent],
+  imports: [AppRequestComponent, PermissionCardComponent, PermissionDetailsDirective, PlanApprovalComponent, QuestionCardComponent, RequestSightDirective],
   providers: [ApprovalContentService.provider, ChatStoreService.provider],
   templateUrl: "./reply-approvals.component.html",
   styleUrl: "./reply-approvals.component.css"
