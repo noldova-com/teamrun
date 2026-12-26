@@ -481,7 +481,8 @@ export class ChatWakesTests {
     const sent = await ChatWakesTests.askedAsync(host, new Map([["Bob", ["agent-1"]], ["Carol", ["agent-2"]]]),
       [["Asked."], ["I started an agent."], ["I started an agent."], ["Thanks."]]);
 
-    await ChatWakesTests.answerAsync(Listed.at(sent.listeners, 1), new TurnWake(null, null, false, null, false, false, ["agent-1", "agent-2"]), "Both are done.");
+    await ChatWakesTests.answerAsync(Listed.at(sent.listeners, 1), new TurnWake(null, null, false, null, false, false, ["agent-1", "agent-2"]),
+      "Both are done.");
     await host.adapter.requested(4);
     await host.engine.waitForIdle();
 
