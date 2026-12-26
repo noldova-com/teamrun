@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { DataRecord } from "@noldova/context.data";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { type Message, MessageAuthor, type MessagePageParams, ReplyDivision } from "@noldova/teamrun.protocol";
 
@@ -65,8 +66,8 @@ export class LightPagesReader {
       if (stored.length === 0)
         break;
       const asked = new Set(await this.listAskedAsync(stored.map(t => t.readString(Resources.idColumn)), transaction));
-      const chosen = view.choose(stored.map(t => new LightRow(t, asked.has(t.readString(Resources.idColumn)))));
-      const records = await this.table.stored.expandAsync(chosen.map(t => view.isLight(t) ? t.lightRecord() : t.record), transaction, signal);
+      const chosen = view.choose(LightPagesReader.rowsOf(stored, asked));
+      const records = await this.table.stored.expandAsync(chosen.map(t => view.isLight(t) ? t.lightRecord() : t.whole), transaction, signal);
       records.forEach((record, index) => {
         const message = this.table.reader.read(record);
         const row = chosen[index];
@@ -78,6 +79,11 @@ export class LightPagesReader {
       afterSequence = Object.isNull(after) ? null : Math.max(...places);
     }
     return view;
+  }
+
+  private static *rowsOf(stored: readonly DataRecord[], asked: ReadonlySet<string>): Generator<LightRow> {
+    for (const record of stored)
+      yield new LightRow(record, asked.has(record.readString(Resources.idColumn)));
   }
 
   private static isPersonsMessage(message: Message): boolean {

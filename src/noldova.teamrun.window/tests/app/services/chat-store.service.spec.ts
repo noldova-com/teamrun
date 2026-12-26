@@ -1834,6 +1834,47 @@ describe("ChatStoreService", () => {
     expect([loading, [store.selectedConversationId(), store.markedConversationId()]]).toEqual([["c2", "c2"], ["c2", "c2"]]);
   });
 
+  it("reads a chat's messages as soon as it's being opened, once for its tab too, and lets go of them when its tab closes first", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    await store.initialize();
+    await store.conversationInView("c1");
+    const readsOfSecond = (): number => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessagePage)
+      && MessagePageParams.fromJson(t.parameters).chatId === "c2").length;
+
+    store.conversationOpening("c2");
+    const atClick = readsOfSecond();
+    await store.conversationInView("c2");
+    const inView = readsOfSecond();
+    store.conversationOutOfView("c2");
+    await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
+    store.conversationClosed("c2");
+    store.conversationOpening("c2");
+    await Wait.until(() => expect(store.historyOf("c2")).not.toBeNull());
+    store.conversationClosed("c2");
+
+    expect([atClick, inView, readsOfSecond()]).toEqual([1, 1, 2]);
+    expect([store.historyOf("c2"), store.markedConversationId()]).toEqual([null, "c1"]);
+  });
+
+  it("reads a chat's messages again for its tab when the read as it was being opened failed, without a notice", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    await store.initialize();
+    await store.conversationInView("c1");
+    let failures = 0;
+    context.answer(MethodName.MessagePage, t => {
+      if (MessagePageParams.fromJson(t).chatId === "c2" && failures++ === 0)
+        throw new RuntimeRequestException(FailureCode.Unavailable, "The runtime is restarting.");
+      return SampleData.page([], false, false).toJson();
+    });
+
+    store.conversationOpening("c2");
+    await new Promise<number>(resolve => requestAnimationFrame(resolve));
+    await store.conversationInView("c2");
+
+    expect([failures, store.selectedConversationId(), Object.isNull(store.historyOf("c2"))]).toEqual([2, "c2", false]);
+    expect(store.noticesOf("c2")).toEqual([]);
+  });
+
   it("focuses a hit's message once its chat, selected and still loading, has loaded, and none in a chat whose load fails", async () => {
     const loose = new Chat("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), loose.toJson()]);

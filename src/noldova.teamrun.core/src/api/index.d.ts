@@ -4509,8 +4509,10 @@ export declare class Resources {
    * The bytes of stored messages one page with `shortensSteps` reads past `shortenedReadLength`, one message at a time, before it ends short.
    */
   public static readonly foldedReadLength: number;
+  /** The fewest messages a page with `foldsReplies` brings, unless they reach `messagePageLength` (protocol). */
+  public static readonly fewestLightRows: number;
   /**
-   * The messages a page with `foldsReplies` reads at a time at most, and the fewest it brings unless they reach `messagePageLength` (protocol).
+   * The messages such a page reads at a time at most: a few more than the fewest it brings, so the rest of its last line comes with the first read.
    */
   public static readonly lightBlockLength: number;
   /**
@@ -12565,13 +12567,18 @@ export declare class MessageCompaction extends SteppedWork {
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 }
 
-/** A row read with its `json` column put back whole: every other column reads as the row it wraps. */
+/**
+ * A row read with its `json` column put back whole, or with the steps a reader needs: every other column reads as the row it wraps.
+ * A message's reader takes `value` as it is, so the JSON is only written as text for one that asks for the column.
+ */
 export declare class ExpandedRecord extends DataRecord {
+  /** The JSON of the `json` column as a value. */
+  public readonly value: JsonObject;
   /**
    * @param record The row read.
-   * @param json Its JSON with every stored value in place.
+   * @param value Its JSON as a value, with every stored value in place; the record keeps it as it is, so nothing changes it afterwards.
    */
-  public constructor(record: DataRecord, json: string);
+  public constructor(record: DataRecord, value: JsonObject);
   public override hasField(name: string): boolean;
   public override readString(name: string): string;
   public override readNullableString(name: string): string | null;

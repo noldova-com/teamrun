@@ -2849,6 +2849,7 @@ describe("HistoryComponent", () => {
   it("asks for the first message in the messages' column, its first 18px line 2rem down, while its conversation has none, and shows the first that comes", async () => {
     fixture.componentRef.setInput("chatId", "c3");
     await feed.openAsync("c3");
+    await Wait.until(() => expect(feed.element().querySelector(".empty")).not.toBeNull());
     const text = feed.element().querySelector<HTMLElement>(".empty");
     const host = feed.element().getBoundingClientRect();
     const side = Math.max(AppearanceFixture.measureLook("space-3") * 2 + AppearanceFixture.measureLook("avatar"),
