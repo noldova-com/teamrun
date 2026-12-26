@@ -356,30 +356,31 @@ test("the browser page's shots of the person's own tab: the list under the addre
     await field.press("Escape");
     await expect(field).toHaveValue(`${Trails.ORIGIN}/maps`);
 
-    await app.electronApp.evaluate(({ webContents }, { shown, file }) =>
-      webContents.getAllWebContents().find(t => t.getURL() === shown)?.executeJavaScript(`location.href = ${JSON.stringify(file)}; true`),
-    { shown: `${Trails.ORIGIN}/maps`, file: `/${Trails.HOURS}` });
-    const downloads = page.locator("nol-browser-downloads");
-    const allow = downloads.getByRole("button", { name: `Download: ${Trails.HOURS}`, exact: true });
-    await expect(allow).toBeVisible({ timeout: 30_000 });
-    await downloads.getByRole("button", { name: "Close downloads", exact: true }).click();
-    await expect(downloads).toHaveCount(0);
-    await DownloadRecord.startAsync(app.electronApp, `${Trails.ORIGIN}/maps`);
-    await Trails.pressAsync(app, page, 0);
-    await expect.poll(() => existsSync(path.join(folder, Trails.MAP)), { message: "the map is downloaded", timeout: 30_000 }).toBe(true);
-    await Trails.pressAsync(app, page, 1);
-    await page.getByRole("button", { name: "Downloads", exact: true }).click();
-    await expect(allow).toBeVisible();
-    await expect(downloads.getByRole("button", { name: `Open: ${Trails.MAP}`, exact: true })).toBeVisible();
-    await expect(downloads.getByRole("button", { name: `Pause: ${Trails.PHOTOS}`, exact: true })).toBeVisible();
-    await expect(downloads).toContainText(Trails.RECEIVED, { timeout: 30_000 });
-    await DocsShot.takeDownToAsync(app, "browser-downloads", pane, downloads);
+    await DownloadRecord.runAsync(app.electronApp, page, `${Trails.ORIGIN}/maps`, async record => {
+      await app.electronApp.evaluate(({ webContents }, { shown, file }) =>
+        webContents.getAllWebContents().find(t => t.getURL() === shown)?.executeJavaScript(`location.href = ${JSON.stringify(file)}; true`),
+      { shown: `${Trails.ORIGIN}/maps`, file: `/${Trails.HOURS}` });
+      const downloads = page.locator("nol-browser-downloads");
+      const allow = downloads.getByRole("button", { name: `Download: ${Trails.HOURS}`, exact: true });
+      await expect(allow).toBeVisible({ timeout: 30_000 });
+      await downloads.getByRole("button", { name: "Close downloads", exact: true }).click();
+      await expect(downloads).toHaveCount(0);
+      await Trails.pressAsync(app, page, 0);
+      await expect.poll(() => existsSync(path.join(folder, Trails.MAP)), { message: "the map is downloaded", timeout: 30_000 }).toBe(true);
+      await Trails.pressAsync(app, page, 1);
+      await page.getByRole("button", { name: "Downloads", exact: true }).click();
+      await expect(allow).toBeVisible();
+      await expect(downloads.getByRole("button", { name: `Open: ${Trails.MAP}`, exact: true })).toBeVisible();
+      await expect(downloads.getByRole("button", { name: `Pause: ${Trails.PHOTOS}`, exact: true })).toBeVisible();
+      await expect(downloads).toContainText(Trails.RECEIVED, { timeout: 30_000 });
+      await DocsShot.takeDownToAsync(app, "browser-downloads", pane, downloads);
 
-    for (const file of [Trails.HOURS, Trails.PHOTOS]) {
-      const cancel = downloads.getByRole("button", { name: `Cancel: ${file}`, exact: true });
-      await cancel.click().catch((error: unknown) => DownloadRecord.explainAsync(app.electronApp, page, error));
-      await expect(cancel).toHaveCount(0);
-    }
+      for (const file of [Trails.HOURS, Trails.PHOTOS]) {
+        const cancel = downloads.getByRole("button", { name: `Cancel: ${file}`, exact: true });
+        await record.pressAsync(`Cancel: ${file}`);
+        await expect(cancel).toHaveCount(0);
+      }
+    });
     expect(app.unexpectedFailures).toEqual([]);
   }
   finally {

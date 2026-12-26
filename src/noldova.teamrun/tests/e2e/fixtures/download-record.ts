@@ -6,7 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { DownloadItem } from "electron";
 import type { ElectronApplication, Page } from "playwright/test";
+
+import { TeamRunApp } from "./teamrun-app.fixture.ts";
 
 declare global {
   var downloadLines: string[] | undefined;
@@ -15,9 +18,39 @@ declare global {
 export class DownloadRecord {
   private static readonly PAGE_EVENTS: readonly string[] = ["did-start-navigation", "did-navigate", "did-fail-provisional-load", "destroyed", "render-process-gone"];
   private static readonly CALLS: readonly string[] = ["cancel", "pause", "resume"];
+  private static readonly READ_MILLISECONDS: number = 5_000;
 
-  public static async startAsync(application: ElectronApplication, address: string): Promise<void> {
-    await application.evaluate(({ webContents }, { url, events, calls }) => {
+  private readonly application: ElectronApplication;
+  private readonly page: Page;
+  private readonly presses: string[] = [];
+
+  private constructor(application: ElectronApplication, page: Page) {
+    this.application = application;
+    this.page = page;
+  }
+
+  public static async runAsync(application: ElectronApplication, page: Page, address: string, stepsAsync: (record: DownloadRecord) => Promise<void>): Promise<void> {
+    const record = new DownloadRecord(application, page);
+    await record.startAsync(address);
+    try {
+      await stepsAsync(record);
+    }
+    catch (error) {
+      const rows = await DownloadRecord.readAsync(page.locator("nol-browser-downloads").allInnerTexts());
+      const lines = await DownloadRecord.readAsync(application.evaluate(() => globalThis.downloadLines ?? []));
+      throw new Error(`${error instanceof Error ? error.message : String(error)}\nThe downloads at ${new Date().toISOString()}: ${JSON.stringify(rows)}\n`
+        + [...lines, ...record.presses].sort().join("\n"), { cause: error });
+    }
+  }
+
+  public async pressAsync(name: string): Promise<void> {
+    this.presses.push(`${new Date().toISOString()} test: goes to press "${name}"`);
+    await this.page.locator("nol-browser-downloads").getByRole("button", { name, exact: true }).click();
+    this.presses.push(`${new Date().toISOString()} test: pressed "${name}"`);
+  }
+
+  private async startAsync(address: string): Promise<void> {
+    await this.application.evaluate(({ webContents }, { url, events, calls }) => {
       const lines: string[] = [];
       globalThis.downloadLines = lines;
       const note = (text: string): void => {
@@ -29,7 +62,8 @@ export class DownloadRecord {
       const emitter: NodeJS.EventEmitter = contents;
       for (const name of events)
         emitter.on(name, () => note(`page: ${name}`));
-      contents.session.on("will-download", (_event, item) => {
+      const session: NodeJS.EventEmitter = contents.session;
+      session.prependListener("will-download", (_event: unknown, item: DownloadItem) => {
         const file = item.getFilename();
         note(`${file}: starts`);
         for (const name of calls) {
@@ -49,9 +83,8 @@ export class DownloadRecord {
     }, { url: address, events: DownloadRecord.PAGE_EVENTS, calls: DownloadRecord.CALLS });
   }
 
-  public static async explainAsync(application: ElectronApplication, page: Page, error: unknown): Promise<never> {
-    const lines = await application.evaluate(() => globalThis.downloadLines ?? []);
-    const rows = await page.locator("nol-browser-downloads").allInnerTexts();
-    throw new Error(`${error instanceof Error ? error.message : String(error)}\nThe downloads at ${new Date().toISOString()}: ${JSON.stringify(rows)}\n${lines.join("\n")}`, { cause: error });
+  private static readAsync(read: Promise<readonly string[]>): Promise<readonly string[]> {
+    return TeamRunApp.withinAsync(read.catch((error: unknown) => [`not read: ${String(error)}`]), DownloadRecord.READ_MILLISECONDS,
+      [`not read in ${DownloadRecord.READ_MILLISECONDS} ms`]);
   }
 }
