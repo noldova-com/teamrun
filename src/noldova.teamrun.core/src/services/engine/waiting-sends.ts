@@ -634,8 +634,10 @@ export class WaitingSends {
 
   private async deliverWaitingAsync(message: WaitingMessage, fromOutside: boolean): Promise<void> {
     const group = this.findGroup(message.chatId);
-    if (message.delivery === MessageDelivery.StopAndSend && !Object.isNull(group) && this.state.agentStops.interrupts(message.id, fromOutside))
+    if (message.delivery === MessageDelivery.StopAndSend && !Object.isNull(group) && this.state.agentStops.interrupts(message.id, fromOutside)) {
+      this.state.letPass(group);
       await this.stopForSendAsync(message.chatId, group);
+    }
     else
       await this.sendWaitingAsync(message.chatId, true);
   }
