@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Readable, Writable } from "node:stream";
+import type { Readable } from "node:stream";
 import { text as readText } from "node:stream/consumers";
 import type { ReadStream } from "node:tty";
 
@@ -22,27 +22,19 @@ export class SendCommand extends TeamRunCommand {
   public readonly name: string = Resources.sendCommand;
   private readonly environment: Readonly<Record<string, string | undefined>>;
   private readonly input: Readable;
-  private readonly errorOutput: Writable;
 
-  public constructor(client: RuntimeClient, environment: Readonly<Record<string, string | undefined>>, input: Readable, errorOutput: Writable) {
+  public constructor(client: RuntimeClient, environment: Readonly<Record<string, string | undefined>>, input: Readable) {
     super(client);
     this.environment = environment;
     this.input = input;
-    this.errorOutput = errorOutput;
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
-    this.writeDeprecated(values);
     const words = values.readWords(Resources.textValue);
     const text = words === Resources.inputArgument ? await this.readInputAsync() : words;
     const params = await this.paramsAsync(values, text, signal);
     const outcome = MessageSendOutcome.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
     return new CliCommandResult(outcome.toJson(), Resources.formatOutcome(outcome));
-  }
-
-  public writeDeprecated(values: CommandValues): void {
-    for (const name of Resources.deprecatedValues.filter(t => !Object.isNull(values.readOptionalText(t))))
-      this.errorOutput.write(Resources.formatDeprecatedOption(name));
   }
 
   public async paramsAsync(values: CommandValues, text: string, signal: AbortSignal): Promise<MessageSendParams> {

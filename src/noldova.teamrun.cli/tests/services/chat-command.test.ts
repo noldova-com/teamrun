@@ -302,19 +302,6 @@ export class ChatCommandTests {
     Assert.areEqual("Wait", (result.value as JsonValue[]).map(t => MessageSendOutcome.fromJson(t).waiting?.message.text).join("|"));
   }
 
-  @TestMethod
-  public async namesADeprecatedOptionOnTheErrorOutputOnceForAllItsMessages(): Promise<void> {
-    const console = new ScriptedConsole(["Hi", "Again", ""]);
-    const replies = ["m2", "m3"].map((t): readonly (readonly [string, Message])[] => [[ChatCommandTests.UPDATED, ChatCommandTests.reply(t, MessageStatus.Completed, [])]]);
-    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, replies, [["m2"], ["m3"]]);
-
-    await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT", model: "m" }, undefined, console);
-
-    Assert.areEqual(2, context.payloadsOf("teamrun.messageSend").length);
-    Assert.areEqual("--model is deprecated", context.errors.map(t => t.split(",")[0]).join("|"));
-    Assert.isFalse(console.lines.some(t => t.includes("deprecated")));
-  }
-
   private static answering(context: RecordingCliContext, console: ScriptedConsole, events: readonly (readonly (readonly [string, Message])[])[],
     replies: readonly (readonly string[])[] = [["m2"]], each?: () => void): RecordingCliContext {
     let sends = 0;

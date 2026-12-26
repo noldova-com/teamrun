@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Readable, Writable } from "node:stream";
+import { Readable } from "node:stream";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
@@ -22,18 +22,11 @@ export class RecordingCliContext implements ICliPartContext {
   public readonly answers: Map<string, (payload: JsonValue) => JsonValue> = new Map();
   public readonly requests: (readonly [method: string, payload: JsonValue])[] = [];
   public readonly signals: AbortSignal[] = [];
-  public readonly errors: string[] = [];
 
   public static async activateAsync(environment: Readonly<Record<string, string | undefined>> = {}, input: string | Readable = String.empty,
     platform: NodeJS.Platform = "linux"): Promise<RecordingCliContext> {
     const context = new RecordingCliContext();
-    const errorOutput = new Writable({
-      write: (chunk, _, done) => {
-        context.errors.push(String(chunk));
-        done();
-      }
-    });
-    await new CliPart(environment, Object.isString(input) ? Readable.from([Buffer.from(input)]) : input, platform, errorOutput).activateAsync(context);
+    await new CliPart(environment, Object.isString(input) ? Readable.from([Buffer.from(input)]) : input, platform).activateAsync(context);
     return context;
   }
 

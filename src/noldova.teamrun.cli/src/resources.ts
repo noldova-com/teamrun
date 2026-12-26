@@ -87,7 +87,6 @@ export class Resources {
   public static readonly modelValue: string = "model";
   public static readonly effortValue: string = "effort";
   public static readonly providerValue: string = "provider";
-  public static readonly deprecatedValues: readonly string[] = [Resources.kindValue, Resources.providerValue, Resources.modelValue, Resources.effortValue];
   public static readonly pendingValue: string = "pending";
   public static readonly providerIdValue: string = "providerId";
   public static readonly callerValue: string = "caller";
@@ -214,10 +213,6 @@ export class Resources {
   public static readonly textField: string = "text";
   public static readonly errorField: string = "error";
   public static readonly durationField: string = "durationMilliseconds";
-
-  public static formatDeprecatedOption(name: string): string {
-    return `--${name} is deprecated, and a later version of TeamRun refuses it: a teammate answers with its own provider, model and effort. Name one with @name or --teammate.\n`;
-  }
 
   public static formatQualifiedName(name: string): string {
     return `${Resources.moduleId}${Resources.nameSeparator}${name.charAt(0).toLowerCase()}${name.slice(1)}`;

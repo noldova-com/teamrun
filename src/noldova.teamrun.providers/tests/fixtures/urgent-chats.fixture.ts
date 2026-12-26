@@ -13,8 +13,8 @@ import "@noldova/context.core";
 import { ApprovalsService, AttachmentStore, BackgroundTasksService, ChatEngine, ChatsService, type DatabaseContext, EventHub, FolderCheckTimings, FolderProbe,
   type IProviderAdapter, MessagesService, OrganizationService, ProjectsService, ProviderKindRegistry, ProvidersService, Resources, TeammatesService, type TurnRequest } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams,
-  type MessageSendResult, type Project, ProjectOpenParams, ProviderCreateParams, RequestedSettings, SenderEnvironment, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+import { type Chat, ChatCreateParams, DetailKind, Harness, type Message, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams,
+  type MessageSendResult, type Project, ProjectOpenParams, ProviderCreateParams, SenderEnvironment, TeammateCreateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
 import { CleanUp } from "./clean-up.fixture.js";
 import { CodexTestHost } from "./codex-test-host.fixture.js";
@@ -38,8 +38,8 @@ export class UrgentChats implements AsyncDisposable {
   private readonly log: RecordingLog;
   private readonly projects: ProjectsService;
   private readonly chats: ChatsService;
+  private readonly teammates: TeammatesService;
   private readonly opened: Map<string, Chat> = new Map();
-  private readonly settings: Map<string, RequestedSettings> = new Map();
 
   private constructor(codex: CodexTestHost, data: TemporaryDirectory, context: DatabaseContext, registry: ProviderKindRegistry, requests: TurnRequest[],
     readerText: string) {
@@ -55,9 +55,9 @@ export class UrgentChats implements AsyncDisposable {
     this.chats = new ChatsService(context);
     this.projects = new ProjectsService(context, this.chats, null, events, new FolderProbe(stat, new FolderCheckTimings(5_000, 5_000), new ManualTimer()), null);
     this.providers = new ProvidersService(context, registry, this.chats, events);
+    this.teammates = new TeammatesService(context, this.providers, this.chats, new OrganizationService(context));
     this.engine = new ChatEngine(context, this.projects, this.chats, this.messages, new ApprovalsService(context), this.providers,
-      new TeammatesService(context, this.providers, this.chats, new OrganizationService(context)), registry, events,
-      new AttachmentStore(context.dataDirectory), undefined, this.log, undefined, new BackgroundTasksService(events));
+      this.teammates, registry, events, new AttachmentStore(context.dataDirectory), undefined, this.log, undefined, new BackgroundTasksService(events));
   }
 
   public static async createAsync(reader: IProviderAdapter | null, readerBeginsFirst: boolean = false, readerText: string = "hold the build"): Promise<UrgentChats> {
@@ -103,7 +103,7 @@ export class UrgentChats implements AsyncDisposable {
 
   public async steerAsync(title: string, text: string): Promise<void> {
     await this.stepAsync(`steering ${title}`, async () => {
-      await this.engine.addWaitingAsync(new WaitingMessageAddParams(await this.paramsOfAsync(title, text), MessageDelivery.Steer));
+      await this.engine.addWaitingAsync(new WaitingMessageAddParams(this.paramsOf(title, text), MessageDelivery.Steer));
     });
   }
 
@@ -132,7 +132,7 @@ export class UrgentChats implements AsyncDisposable {
   }
 
   public attributed(sent: Message, text: string): string {
-    return JSON.stringify(Resources.formatDefaultSenderPrefix(String(sent.sender?.name), "Other", this.chatOf("Other").id) + text).slice(1, -1);
+    return JSON.stringify(Resources.formatSenderPrefix(String(sent.sender?.name), "Other", this.chatOf("Other").id) + text).slice(1, -1);
   }
 
   public async toldAsync(): Promise<readonly string[]> {
@@ -146,11 +146,10 @@ export class UrgentChats implements AsyncDisposable {
 
   private async sendFromOtherAsync(text: string, isUrgent: boolean): Promise<MessageSendResult> {
     const message = isUrgent ? "the urgent message" : "the waiting message";
-    const { chatId, requested, providerId } = await this.stepAsync(`reading the settings for ${message}`, () => this.paramsOfAsync("Home", text));
     const sender = this.requests.find(t => UrgentChats.isSender(t));
     if (Object.isUndefined(sender))
       throw new Error("The turn of Other hasn't begun.");
-    return await this.stepAsync(`sending ${message}`, () => this.engine.sendAsync(new MessageSendParams(chatId, text, requested, providerId, [], [], null,
+    return await this.stepAsync(`sending ${message}`, () => this.engine.sendAsync(new MessageSendParams(this.chatOf("Home").id, text, null, null, [], [], null,
       SenderEnvironment.read(sender.environment), true, [], isUrgent)));
   }
 
@@ -172,19 +171,18 @@ export class UrgentChats implements AsyncDisposable {
 
   private async openChatAsync(project: Project, title: string, adapter: IProviderAdapter, mode: string | null): Promise<void> {
     const kind = adapter.descriptor.id;
-    this.opened.set(title, await this.chats.createAsync(new ChatCreateParams(project.id, title)));
-    this.settings.set(title, new RequestedSettings(kind, null, null, null, mode));
-    if ((await this.providers.listAsync()).every(t => t.kind !== kind))
-      await this.providers.createAsync(new ProviderCreateParams(kind, kind, this.codex.directory.resolve(`profile-${kind}`)));
+    const provider = (await this.providers.listAsync()).find(t => t.kind === kind)
+      ?? await this.providers.createAsync(new ProviderCreateParams(kind, kind, this.codex.directory.resolve(`profile-${kind}`)));
+    const teammate = await this.teammates.createAsync(new TeammateCreateParams(`${title} teammate`, null, provider.id, Harness.Provider, null, null, null, mode));
+    this.opened.set(title, await this.chats.createAsync(new ChatCreateParams(project.id, title, teammate.id)));
   }
 
   private async writeAsync(title: string, text: string): Promise<void> {
-    await this.engine.sendAsync(await this.paramsOfAsync(title, text));
+    await this.engine.sendAsync(this.paramsOf(title, text));
   }
 
-  private async paramsOfAsync(title: string, text: string): Promise<MessageSendParams> {
-    const settings = this.settings.get(title) ?? null;
-    return new MessageSendParams(this.chatOf(title).id, text, settings, (await this.providers.listAsync()).find(t => t.kind === settings?.kind)?.id ?? null);
+  private paramsOf(title: string, text: string): MessageSendParams {
+    return new MessageSendParams(this.chatOf(title).id, text, null, null);
   }
 
   private chatOf(title: string): Chat {
