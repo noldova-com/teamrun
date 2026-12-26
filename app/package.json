@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app",
-  "version": "0.0.43",
+  "version": "0.0.44",
   "description": "Desktop app for working with AI agents as a team",
   "workspaces": [
     "src/noldova.teamrun.window.app"
@@ -209,7 +209,7 @@
     "@noldova/git": "0.0.76",
     "@noldova/git.azure-devops": "0.0.76",
     "@noldova/git.github": "0.0.76",
-    "@noldova/teamrun": "0.0.43",
+    "@noldova/teamrun": "0.0.44",
     "@noldova/terminal": "0.0.29"
   },
   "devDependencies": {
