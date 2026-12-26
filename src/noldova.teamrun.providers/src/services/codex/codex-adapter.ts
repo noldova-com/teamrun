@@ -1444,7 +1444,7 @@ export class CodexAdapter implements IProviderAdapter {
       target.end(await this.runTurnOnThread(client, turn, target,
         [CodexAdapter.textInputOf(Resources.formatCodexWakePrompt(CoreResources.formatInstruction(InstructionKey.CodexWake, edits), held.results))],
         this.totals.get(parent.threadId) ?? null, signal, new CodexToolGrant(), null, null, null, held, null, null,
-        target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.serviceTier, held.cwd, held.params, null, null, held.roots, edits)
+        target.planFirst ? Resources.codexPlanMode : target.mode, held.model, held.effort, held.serviceTier, held.cwd, held.params, null, null, held.roots, edits)
         .catch((error: unknown) => {
           this.logWakeFailure(parent.threadId, error);
           return new TurnResult(TurnOutcome.Failed, parent.threadId, parent.observed, FailureDescriber.describe(error));

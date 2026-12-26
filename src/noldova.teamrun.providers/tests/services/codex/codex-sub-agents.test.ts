@@ -1290,7 +1290,9 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  public async runsAWakeWithNoModeInTheDefaultModesSandboxRatherThanTheFullAccessItsThreadHeld(): Promise<void> {
+  @TestData(Resources.codexFullAccessMode, Resources.workspaceWritePolicy)
+  @TestData(null, null)
+  public async runsAWakeWithNoModeInTheDefaultModesSandboxAndLeavesAThreadThatHeldNoneAsItIs(held: string | null, sandbox: string | null): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "policy" });
     const listener = new RecordingTurnListener();
@@ -1299,17 +1301,17 @@ export class CodexSubAgentsTests {
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate",
-        new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
+        new RequestedSettings("codex", null, null, null, held), null), listener, new AbortController().signal);
       await Promise.race([listener.textAsync("Spawned."), running]);
       Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
-      const policy = JsonReader.parse(reply.texts.join()).toJson();
+      const policy = JsonReader.parse(reply.texts.join()).toJson()["sandboxPolicy"] ?? null;
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
-      Assert.areEqual(Resources.workspaceWritePolicy, JsonReader.fromValue(policy["sandboxPolicy"] ?? null).toJson()["type"]);
+      Assert.areEqual(sandbox, Object.isNull(policy) ? null : JsonReader.fromValue(policy).toJson()["type"]);
     }
     finally { await adapter.shutdown(); }
   }
