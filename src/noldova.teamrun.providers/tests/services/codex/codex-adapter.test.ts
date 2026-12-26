@@ -3262,6 +3262,30 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData(null, TurnOutcome.Completed, "{}")
+  @TestData("priority", TurnOutcome.Failed, null)
+  public async needsTheModelsForASpeedLeftOutOnlyAfterAChosenOne(chosen: string | null, outcome: TurnOutcome, sent: string | null): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: "model/list", TEAMRUN_FAKE_CODEX_FAIL_ONCE: "1", TEAMRUN_FAKE_CODEX_FAIL_TWICE: "1",
+      TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: [{ model: "gpt-x", hidden: false, displayName: "X", description: "Fixture", isDefault: true, defaultServiceTier: "priority",
+        serviceTiers: [{ id: "priority", name: "Fast", description: "" }] }], nextCursor: null }) });
+    const provider = host.createProvider();
+    const listener = new RecordingTurnListener();
+    const run = (speed: string | null, threadId: string | null, target: RecordingTurnListener): Promise<TurnResult> =>
+      adapter.runTurn(host.createRequest("collaboration", provider, threadId, "gpt-x", null, speed), target, new AbortController().signal);
+    try {
+      const first = await run(chosen, null, new RecordingTurnListener());
+      writeFileSync(host.directory.resolve("profile", "fail-next"), String.empty);
+      const next = await run(null, first.nativeSessionId, listener);
+      const echoed = listener.texts.length === 0 ? null : JSON.stringify(JsonReader.parse(listener.texts.join("")).toJson()["turnSettings"]);
+
+      Assert.isTrue(existsSync(host.directory.resolve("profile", "failed-once")));
+      Assert.areEqual(JSON.stringify([outcome, first.nativeSessionId, sent]), JSON.stringify([next.outcome, next.nativeSessionId, echoed]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async sendsTheSettingsAgainAfterAStartWithoutAnAnswer(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
@@ -5330,9 +5354,9 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  @TestData("crashing", 3, 1)
-  @TestData("gone", 1, 0)
-  public async failsWhenTheFreshStartStopsTheAppServerToo(threadId: string, started: number, notes: number): Promise<void> {
+  @TestData("crashing", 3)
+  @TestData("gone", 1)
+  public async failsWithoutANoteWhenTheFreshStartStopsTheAppServerToo(threadId: string, started: number): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_THREAD_START: "crash" });
     const listener = new RecordingTurnListener();
@@ -5342,7 +5366,7 @@ export class CodexAdapterTests {
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.isTrue(result.error?.includes("exited (code 4") ?? false, String(result.error));
-    Assert.areEqual(notes, listener.details.filter(t => t.text.startsWith(Resources.formatResumeFailed(String.empty))).length);
+    Assert.areEqual(0, listener.details.filter(t => t.text.startsWith(Resources.formatResumeFailed(String.empty))).length);
     Assert.areEqual(0, listener.starts.length);
     Assert.areEqual(started, host.programs.started.length);
   }

@@ -21,8 +21,10 @@ export interface ICodexHold {
   model: string | null;
   effort: string | null;
   serviceTier: string | null | undefined;
+  isSpeedChosen: boolean;
   cwd: string | null;
   isUnsure: boolean;
+  isPolicyUnsure: boolean;
   observed: ObservedSettings;
   params: string | null;
   instructions: string | null;

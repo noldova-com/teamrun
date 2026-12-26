@@ -693,7 +693,8 @@ export class FakeCodexAppServer {
 
   private static failsNow(): boolean {
     const home = String(process.env["CODEX_HOME"]);
-    return process.env["TEAMRUN_FAKE_CODEX_FAIL_ONCE"] !== "1" || existsSync(join(home, "fail-next")) && FakeCodexAppServer.claim(join(home, "failed-once"));
+    const names = process.env["TEAMRUN_FAKE_CODEX_FAIL_TWICE"] === "1" ? ["failed-once", "failed-twice"] : ["failed-once"];
+    return process.env["TEAMRUN_FAKE_CODEX_FAIL_ONCE"] !== "1" || existsSync(join(home, "fail-next")) && names.some(t => FakeCodexAppServer.claim(join(home, t)));
   }
 
   private static whereOf(params: Json, archives: number): string {

@@ -1225,34 +1225,39 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  @TestData("complete", "gpt-b/high", "null/null")
-  @TestData("unansweredStart", "gpt-a/low", "gpt-a/low")
-  public async namesTheSettingsAWakeRunsWithAfterALaterTurnAndSendsThemAgainAfterAStartWithoutAnAnswer(prompt: string, expected: string, sent: string): Promise<void> {
+  @TestData("complete", Resources.codexReadOnlyMode, Resources.codexReadOnlyMode, "gpt-b/high", "null/null", false)
+  @TestData("unansweredStart", Resources.codexReadOnlyMode, Resources.codexFullAccessMode, "gpt-a/low", "gpt-a/low", true)
+  @TestData("unansweredStart", null, Resources.codexFullAccessMode, "gpt-a/low", "gpt-a/low", true)
+  @TestData("unansweredStart", null, null, "gpt-a/low", "gpt-a/low", false)
+  public async namesTheSettingsAWakeRunsWithAfterALaterTurnAndSendsThemAgainAfterAStartWithoutAnAnswer(prompt: string, mode: string | null, later: string | null,
+    expected: string, sent: string, hasPolicy: boolean): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "policy" });
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
-    listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.codexReadOnlyMode);
+    listener.wakeTurn = new WakeTurn({}, false, undefined, mode);
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
-    const run = (text: string, model: string, effort: string, threadId: string | null, target: RecordingTurnListener): Promise<TurnResult> =>
-      adapter.runTurn(host.createRequest(text, host.createProvider(), threadId, model, effort, null, Resources.codexReadOnlyMode), target, new AbortController().signal);
+    const run = (text: string, model: string, effort: string, access: string | null, threadId: string | null, target: RecordingTurnListener): Promise<TurnResult> =>
+      adapter.runTurn(host.createRequest(text, host.createProvider(), threadId, model, effort, null, access), target, new AbortController().signal);
     try {
-      const first = await run("subAgentWakes", "gpt-a", "low", null, listener);
-      const later = run(prompt, "gpt-b", "high", first.nativeSessionId, new RecordingTurnListener());
-      await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "start-unanswered")), later);
+      const first = await run("subAgentWakes", "gpt-a", "low", mode, null, listener);
+      const going = run(prompt, "gpt-b", "high", later, first.nativeSessionId, new RecordingTurnListener());
+      await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "start-unanswered")), going);
       host.timer.release();
-      await later;
+      await going;
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const ended = await wake;
       const echoed = JsonReader.parse(reply.texts.join()).toJson();
       const next = new RecordingTurnListener();
-      await run("collaboration", "gpt-a", "low", first.nativeSessionId, next);
+      await run("collaboration", "gpt-a", "low", mode, first.nativeSessionId, next);
 
-      Assert.areEqual(prompt === "unansweredStart", JsonReader.parse(next.texts.join("")).readObject("turnSettings").hasField("serviceTier"));
+      const settled = JsonReader.parse(next.texts.join(""));
+      Assert.areEqual(prompt === "unansweredStart", settled.readObject("turnSettings").hasField("serviceTier"));
+      Assert.areEqual(JSON.stringify([null, null, null]), JSON.stringify(settled.toJson()["turnPolicy"]));
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
       Assert.areEqual(`${expected},${expected}`, [ended.observed, ...reply.observations].map(t => `${String(t.model)}/${String(t.effort)}`).join(","));
       Assert.areEqual(sent, `${String(echoed["model"])}/${String(echoed["effort"])}`);
-      Assert.areEqual(prompt === "unansweredStart", !Object.isNull(echoed["sandboxPolicy"]));
+      Assert.areEqual(hasPolicy, !Object.isNull(echoed["sandboxPolicy"]));
     }
     finally { await adapter.shutdown(); }
   }
