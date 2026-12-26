@@ -342,31 +342,51 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
-  public async tellsTheSessionAfterACompactOnlyWhatItsSummaryDoesNotHold(): Promise<void> {
+  public async tellsTheSessionAfterACompactNothingItsSummaryHolds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    const bob = await OwnCompactionsTests.teammateAsync(host, "Bob");
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Bob the deadline moved to Friday", bob);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice /compact", alice);
+
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice and now?", alice);
+
+    const next = Listed.at(host.adapter.requests, -1);
+    Assert.isTrue(String(next.resumeNativeSessionId).startsWith("session-"));
+    Assert.areEqual("false,true", ["deadline moved", "and now?"].map(t => String(next.prompt.includes(t))).join(), next.prompt);
+    Assert.isFalse(next.prompt.includes(Resources.formatParticipantLabel("Bob")), next.prompt);
+  }
+
+  @TestMethod
+  public async tellsTheSessionAfterACompactionOfItsOwnWhatWasSaidWhileItsSummaryWasWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
     OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
     const held = OwnCompactionsTests.holdSummaries(host);
     const chat = await host.createChatAsync();
     const alice = await OwnCompactionsTests.teammateAsync(host);
     const bob = await OwnCompactionsTests.teammateAsync(host, "Bob");
-    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
-    await OwnCompactionsTests.askAsync(host, chat.id, "@Bob the deadline moved to Friday", bob);
-    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice /compact", alice);
-    await held.reached.promise;
-    await OwnCompactionsTests.sendAsync(host, chat.id, "@Bob the office is closed on Monday", bob);
+    host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+    const closed = OwnCompactionsTests.turnClosed(host);
+    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+    await Promise.all([closed, held.reached.promise]);
+    host.adapter.usage = null;
+    const sent = await OwnCompactionsTests.sendAsync(host, chat.id, "@Bob the office is closed on Monday", bob);
+    const said = Listed.at(sent.replies, 0);
+    await host.until("Bob's reply ends", async () => (await host.messages.findAsync(said.id))?.status === MessageStatus.Completed);
     held.released.resolve();
     await host.engine.waitForIdle();
 
     await OwnCompactionsTests.askAsync(host, chat.id, "@Alice and now?", alice);
     await OwnCompactionsTests.askAsync(host, chat.id, "@Alice and then?", alice);
 
-    const [next, last] = [-2, -1].map(t => Listed.at(host.adapter.requests, t));
-    Assert.isDefined(next);
-    Assert.isDefined(last);
+    const [next, last] = [Listed.at(host.adapter.requests, -2), Listed.at(host.adapter.requests, -1)];
+    const [told, toldLast] = [next, last].map(t => ["release notes", "closed on Monday", "and now?", "and then?"].filter(u => t.prompt.includes(u)).join());
     Assert.isTrue(String(next.resumeNativeSessionId).startsWith("session-"));
-    Assert.areEqual("false,true,true", ["deadline moved", "closed on Monday", "and now?"].map(t => String(next.prompt.includes(t))).join(), next.prompt);
-    Assert.areEqual("false,false,false,true", ["deadline moved", "closed on Monday", "and now?", "and then?"].map(t => String(last.prompt.includes(t))).join(),
-      last.prompt);
+    Assert.areEqual("closed on Monday,and now?", told, next.prompt);
+    Assert.areEqual("and then?", toldLast, last.prompt);
   }
 
   @TestMethod
@@ -377,15 +397,24 @@ export class OwnCompactionsTests {
     const alice = await OwnCompactionsTests.teammateAsync(host);
     const bob = await OwnCompactionsTests.teammateAsync(host, "Bob");
     const [started, ended] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.turnTexts = [["Bob found a leak."], ["Alice checked it."]];
+    host.adapter.approvalAsk = new ApprovalAsk("req-1", ApprovalKind.Command, "commandExecution", "Run the build", { command: "npm run build" },
+      [new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
+    host.adapter.steps = [(): void => {
+      if (String(Listed.at(host.adapter.requests, -1).instructions).startsWith("Alice's role"))
+        host.adapter.approvalAsk = null;
+    }];
     host.adapter.holdTurn = async (request): Promise<void> => {
-      const isAlice = String(request.instructions).startsWith("Alice's role");
-      if (isAlice)
-        started.resolve();
-      await (isAlice ? ended.promise : started.promise);
-      host.adapter.detailTexts = [isAlice ? "Alice checked it." : "Bob found a leak."];
+      if (!String(request.instructions).startsWith("Alice's role"))
+        return;
+      started.resolve();
+      await ended.promise;
     };
     host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob @Alice check the build", null, null, [], [bob.id, alice.id]));
+    await started.promise;
+    const asked = Listed.at(await host.approvals.listAsync(new ChatIdParams(chat.id)), 0);
+    await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "accept"));
     const bobReply = Listed.at(sent.replies.filter(t => t.teammateId === bob.id), 0);
     await host.until("Bob's reply ends", async () => (await host.messages.findAsync(bobReply.id))?.status === MessageStatus.Completed);
     ended.resolve();
