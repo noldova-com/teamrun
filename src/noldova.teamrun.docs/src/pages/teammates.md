@@ -86,7 +86,7 @@ You rename a teammate here only, not in the Organization view.
   The chat's history marks the place with a line such as "Reviewer's context reset by you · 10:42".
   The chat and its history stay; only what the teammate keeps in mind starts over.
 
-![A chat's members bar: Builder and Reviewer, and the + to add one](/screenshots/teammates-members-bar.png)
+![A chat's members bar: Builder, Codex and Reviewer, and the + to add one](/screenshots/teammates-members-bar.png)
 
 How teammates answer, hand work to each other and message other chats is on [Write to your teammates](messages.md).
 

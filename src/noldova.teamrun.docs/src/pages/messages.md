@@ -509,7 +509,7 @@ The line shows above the message box:
   If what you wrote ends in code you haven't finished, such as an open code block, they go above it.
   Press Enter to send it, or type to replace it; nothing is sent by itself, and Undo takes it out again.
 
-  ![A message box with the person's own sentence, the quoted line and the teammate's name under it, and the suggested answer selected](/screenshots/messages-flags-answer.png)
+  ![A message box with the person's own sentence, the quoted line under it, and the suggested answer selected](/screenshots/messages-flags-answer.png)
 
 - **Done** ends the flag without a message.
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
