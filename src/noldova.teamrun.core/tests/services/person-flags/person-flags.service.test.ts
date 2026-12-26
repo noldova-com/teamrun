@@ -270,7 +270,7 @@ export class PersonFlagsServiceTests {
   }
 
   @TestMethod
-  public async givesAnAnswerToTheDefaultTeammatesFlagToThatTeammateWhoeverAnswersTheChatAndToTheNamedOnesToo(): Promise<void> {
+  public async givesAnAnswerToAFlagToTheTeammateThatRaisedItWhoeverAnswersTheChatAndToTheNamedOnesToo(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const alice = await PersonFlagsServiceTests.teammateAsync(host, "Alice");
@@ -357,7 +357,7 @@ export class PersonFlagsServiceTests {
   }
 
   @TestMethod
-  public async answersTheDefaultTeammatesFlagInTheModeTheChatHasNowAndNeverInTheOneThatRaisedItSentOrWaiting(): Promise<void> {
+  public async answersAFlagInTheModeTheChatHasNowAndNeverInTheOneItWasRaisedInSentOrWaiting(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const alice = await PersonFlagsServiceTests.teammateAsync(host, "Alice");
