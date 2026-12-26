@@ -68,6 +68,7 @@ import { GroupActivityService } from "../../services/group-activity.service";
 import { HistoryWarmUpService } from "../../services/history-warm-up.service";
 import { LightRowsService } from "../../services/light-rows.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
+import { PaintPacerService } from "../../services/paint-pacer.service";
 import { RequestSightService } from "../../services/request-sight.service";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { CopiedMessageRow } from "../history-message/copied-message-row";
@@ -108,9 +109,12 @@ export class HistoryComponent implements IRowReveal {
   private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
   private readonly lightRows: LightRowsService = inject(LightRowsService);
   private readonly copiedLines: CopiedLinesService = inject(CopiedLinesService);
+  private readonly pacer: PaintPacerService = inject(PaintPacerService);
+  private readonly isTabPainted: WritableSignal<boolean> = signal(true);
   private samples: readonly ComponentRef<unknown>[] = [];
   private stopFlash: (() => void) | null = null;
   private stopSave: (() => void) | null = null;
+  private stopPaint: (() => void) | null = null;
   private rowWait: AbortController = new AbortController();
   private flashChatId: string | null = null;
   private isAtReveal: boolean = false;
@@ -195,6 +199,7 @@ export class HistoryComponent implements IRowReveal {
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => {
       this.endFlash();
+      this.stopPaint?.();
       this.samples.forEach(t => t.destroy());
     });
     this.lightRows.watch(this.host);
@@ -211,7 +216,11 @@ export class HistoryComponent implements IRowReveal {
     });
     effect(onCleanup => {
       const history = this.store.historyOf(this.chatId());
-      if (Object.isNull(history))
+      if (Object.isNull(history)) {
+        untracked(() => this.paintTabFirst());
+        return;
+      }
+      if (!this.isTabPainted())
         return;
       onCleanup(history.keepAround(() => this.drawnRows(), () => this.hasSelection()));
       untracked(() => this.start(history));
@@ -607,6 +616,12 @@ export class HistoryComponent implements IRowReveal {
   private hasSelection(): boolean {
     const selection = this.host.ownerDocument.getSelection();
     return !Object.isNull(selection) && !selection.isCollapsed && selection.containsNode(this.host, true);
+  }
+
+  private paintTabFirst(): void {
+    this.stopPaint?.();
+    this.isTabPainted.set(this.host.ownerDocument.hidden);
+    this.stopPaint = this.isTabPainted() ? null : this.pacer.afterPaint(() => this.isTabPainted.set(true));
   }
 
   private start(source: ConversationHistorySource): void {
