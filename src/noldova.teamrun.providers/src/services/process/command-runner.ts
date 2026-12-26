@@ -26,6 +26,10 @@ export class CommandRunner {
     this.timer = timer;
   }
 
+  public get isPaused(): boolean {
+    return this.starter.isPaused === true;
+  }
+
   public readEnvironmentAsync(own: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
     return this.starter.readEnvironmentAsync(own);
   }

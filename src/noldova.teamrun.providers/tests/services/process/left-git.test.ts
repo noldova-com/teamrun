@@ -64,6 +64,18 @@ export class LeftGitTests {
   }
 
   @TestMethod
+  public async listsNothingAndLogsNothingWhileAnUpdateIsPreparedSinceTheHostEndsTheGroup(): Promise<void> {
+    const asked: number[] = [];
+    const log = new RecordingLog();
+    const runner = new ListingCommandRunner([LeftGitTests.GIT]);
+    runner.paused = true;
+
+    await new LeftGit("linux", runner, {}, 1000, log, processId => asked.push(processId)).askToStopAsync(LeftGitTests.LEFT);
+
+    Assert.areEqual("0,0,0", [asked.length, runner.calls, log.lines.length].join());
+  }
+
+  @TestMethod
   public async asksTheNextGitWhenOneHasGone(): Promise<void> {
     const asked: number[] = [];
     const runner = new ListingCommandRunner([LeftGitTests.GIT + LeftGitTests.NEXT_GIT, LeftGitTests.GIT, LeftGitTests.NEXT_GIT]);

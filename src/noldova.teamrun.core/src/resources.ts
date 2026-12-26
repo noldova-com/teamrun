@@ -1023,6 +1023,22 @@ export class Resources {
   public static readonly keepReply: string = "INSERT OR REPLACE INTO keptReplies (replyId, hop, turns, chain, senders) VALUES (?, ?, ?, ?, ?)";
   public static readonly selectKeptReplies: string = "SELECT replyId, hop, turns, chain, senders FROM keptReplies";
   public static readonly deleteKeptReply: string = "DELETE FROM keptReplies WHERE replyId = ?";
+  public static readonly owedComparisonsMigrationId: string = "20261226190000_OwedComparisons";
+  public static readonly owedComparisonsTable: string = "owedComparisons";
+  public static readonly comparisonColumn: string = "comparison";
+  public static readonly owedCheckpointField: string = "checkpoint";
+  public static readonly owedFolderIdField: string = "folderId";
+  public static readonly owedFolderPathField: string = "folderPath";
+  public static readonly owedExtraFoldersField: string = "extraFolders";
+  public static readonly turnStartedField: string = "turnStarted";
+  public static readonly turnStoppedField: string = "turnStopped";
+  public static readonly spanStartsField: string = "spanStarts";
+  public static readonly spanEndsField: string = "spanEnds";
+  public static readonly reportedKeysField: string = "reportedKeys";
+  public static readonly oweComparison: string = "INSERT OR REPLACE INTO owedComparisons (replyId, comparison) VALUES (?, ?)";
+  public static readonly selectOwedComparisons: string = "SELECT replyId, comparison FROM owedComparisons ORDER BY replyId";
+  public static readonly deleteOwedComparison: string = "DELETE FROM owedComparisons WHERE replyId = ?";
+  public static readonly deleteOwedComparisons: string = "DELETE FROM owedComparisons";
   public static readonly compactWork: string = "compact";
   public static readonly storedValuesField: string = "storedValues";
   public static readonly storedMarksField: string = "storedMarks";
@@ -2495,6 +2511,7 @@ export class Resources {
   public static readonly maximumEvidenceFiles: number = 1_000;
   public static readonly maximumEvidenceDiffBytes: number = 4 * 1024 * 1024;
   public static readonly toolWindowSlackMilliseconds: number = 2_000;
+  public static readonly fileClockSlackMilliseconds: number = 100;
   public static readonly endedToolStatuses: readonly string[] = ["completed", "failed", "declined"];
   public static readonly terminalIdField: string = "terminalId";
   public static readonly runInBackgroundField: string = "run_in_background";
@@ -3320,6 +3337,19 @@ export class Resources {
 
   public static formatChangesNotCompared(replyId: string, failureKind: string): string {
     return `The checkpoints module couldn't compare the files the reply ending in "${replyId.slice(-Resources.loggedIdLength)}" changed: ${failureKind}.`;
+  }
+
+  public static formatChangesComparedLater(replyId: string): string {
+    return `An update stopped the reply ending in "${replyId.slice(-Resources.loggedIdLength)}", so the files it changed are compared after the restart.`;
+  }
+
+  public static formatOwedComparisonsNotRead(failureKind: string): string {
+    return `TeamRun couldn't read which stopped replies still need their changed files compared: ${failureKind}.`;
+  }
+
+  public static formatComparisonNotOwed(replyId: string, failureKind: string): string {
+    const reply = replyId.slice(-Resources.loggedIdLength);
+    return `TeamRun couldn't note that the files the reply ending in "${reply}" changed are still to be compared: ${failureKind}.`;
   }
 
   public static formatReplyFailed(kind: string, providerId: string | null, failureKind: string): string {

@@ -9,5 +9,6 @@
 export interface IPreparedUpdates {
   readonly isUpdating: boolean;
   readonly lastUpdate: number;
+  untilUpdateEndsAsync(): Promise<void>;
   hasRefusedSince(update: number, kind: string, providerId: string | null): boolean;
 }

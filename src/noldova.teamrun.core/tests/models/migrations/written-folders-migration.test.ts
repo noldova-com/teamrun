@@ -34,7 +34,7 @@ export class WrittenFoldersMigrationTests {
     const { folders } = await host.messages.listWrittenFoldersAsync(chat.id, null);
 
     Assert.areEqual("20261224040000_WrittenFolders", new WrittenFoldersMigration().id);
-    Assert.isTrue(MigrationCatalog.all.at(-5) instanceof WrittenFoldersMigration);
+    Assert.isTrue(MigrationCatalog.all.some(t => t instanceof WrittenFoldersMigration));
     Assert.areEqual("r1 -", before);
     Assert.areEqual(project.rootPath, folders.join());
     Assert.areEqual("r1 [\".\"]", await StoredFacts.readFoldersAsync(connection));

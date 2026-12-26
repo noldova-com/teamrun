@@ -56,6 +56,7 @@ import { InstructionEditsMigration } from "../../models/migrations/instruction-e
 import { CreatedPullRequestsMigration } from "../../models/migrations/created-pull-requests-migration.js";
 import { LimitPoolsMigration } from "../../models/migrations/limit-pools-migration.js";
 import { KeptRepliesMigration } from "../../models/migrations/kept-replies-migration.js";
+import { OwedComparisonsMigration } from "../../models/migrations/owed-comparisons-migration.js";
 import { MessageContentsMigration } from "../../models/migrations/message-contents-migration.js";
 import { ListedApprovalsIndexMigration } from "../../models/migrations/listed-approvals-index-migration.js";
 import { OwedRemovalsMigration } from "../../models/migrations/owed-removals-migration.js";
@@ -95,5 +96,6 @@ export class MigrationCatalog {
     new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration(),
     new OwedRemovalsMigration(), new SessionRemindersMigration(), new ProviderUpdatesMigration(),
     new KeptRepliesMigration(), new WrittenFoldersMigration(), new NotPutBackMigration(),
-    new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(), new TeammateIssuesMigration()];
+    new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(),
+    new OwedComparisonsMigration(), new TeammateIssuesMigration()];
 }

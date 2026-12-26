@@ -182,6 +182,7 @@ import { ChildRuns } from "./child-runs.js";
 import { LastingWorks } from "./lasting-works.js";
 import { ModeGate } from "./mode-gate.js";
 import { OrganizationChats } from "./organization-chats.js";
+import { OwedComparisons } from "./owed-comparisons.js";
 import { OwnCompactions } from "./own-compactions.js";
 import { ReplyOrigins } from "./reply-origins.js";
 import { ReplyPlaces } from "./reply-places.js";
@@ -317,6 +318,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly ownCompactions: OwnCompactions;
   private readonly replyStops: ReplyStops;
   private readonly keptReplies: KeptReplies;
+  private readonly owedComparisons: OwedComparisons;
   private readonly savingSends: SavingSends;
   private readonly replySustain: ReplySustain;
   private readonly replySettings: ReplySettingsReader;
@@ -466,6 +468,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     };
     this.teammateReplies = new TeammateReplies(services, callbacks);
     this.keptReplies = new KeptReplies(services);
+    this.owedComparisons = new OwedComparisons(services, this.state.agentStops);
     this.savingSends = new SavingSends(services, timer, followReturnAsync);
     this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed, this.savingSends, this.keptReplies);
     this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, new UnreachedLines(services, this.wakes, t => this.nameOf(t)), readHopLimit,
@@ -1027,6 +1030,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const stopped = await this.stopLeftSubAgentsAsync(transaction);
       const cancelled = await this.cancelLeftApprovalsAsync(now, transaction);
       const settled = await this.restoreSettlement.settleAsync(restoredFrom, transaction);
+      await this.owedComparisons.forgetAllAsync(transaction);
       await endAsync(transaction);
       return new SettledWork(ended, stopped, cancelled, settled);
     });
@@ -1047,6 +1051,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.tellEnded(ended);
     this.tellStoppedSubAgents(await connection.runInTransactionAsync(async transaction => this.stopLeftSubAgentsAsync(transaction)));
     this.tellCancelled(await connection.runInTransactionAsync(async transaction => this.cancelLeftApprovalsAsync(now, transaction)));
+    this.compareOwed();
     const unsent = new Set<string>();
     const edits = await this.context.instructionEdits.readTextsAsync();
     for (const approval of await this.approvals.listUnsentAnswersAsync()) {
@@ -1083,6 +1088,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.reminderClock.start();
 
     return ended.map(t => t.message);
+  }
+
+  private compareOwed(): void {
+    const comparing = this.owedComparisons.settleAsync(this.stoppingReads.signal).finally(() => this.background.delete(comparing));
+    this.background.add(comparing);
   }
 
   public async rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
@@ -2193,7 +2203,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
     run.watchTools(() => this.waitingNotes.offer(item));
     run.countUses(this.registry.uses);
-    run.followUpdates(this.state.agentStops, item);
+    run.followUpdates(this.state.agentStops, item, this.owedComparisons);
     run.keepWith(new RunKeeper(() => this.keepAgain(item), repair => this.noteUnsaved(item, repair)));
     run.followReads(() => this.readsLeftAsync(run, item.message, requested));
     return run;
