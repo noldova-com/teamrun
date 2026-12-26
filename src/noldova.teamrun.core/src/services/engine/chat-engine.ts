@@ -893,12 +893,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (!here.modes.some(t => t.id === mode) || !isLooser && (!isReset || !isChosen))
       return null;
     const kept = source === kind ? mode : ModeLevels.translate(target, level);
-    if (Object.isNull(kept) && isLooser) {
+    if (!Object.isNull(kept))
+      return kept;
+    if (isLooser) {
       const chat = await this.requireChatAsync(member.chatId, transaction);
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatChatModeNotKept(current.name, target.descriptor.displayName, chat.title,
         await this.findProviderAsync(before.providerId, transaction)), [current.id, chat.id]);
     }
-    return kept;
+    return next;
   }
 
   private insertSettingsLineAsync(chatId: string, line: MemberSettingsLine, transaction: SqlTransaction): Promise<PlacedMessage> {

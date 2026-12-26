@@ -125,6 +125,23 @@ export class TeammateMoveTests {
   }
 
   @TestMethod
+  public async keepsTheTeammatesPlanModeAsTheChatsOwnWhenNoOtherModeOfTheNewProviderIsAsStrict(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = TeammateMoveTests.cloudOf(host);
+    cloud.planMode = "read";
+    const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
+    const alice = await TeammateMoveTests.teammateAsync(host, work, "ask");
+    const chats = [await TeammateMoveTests.chatAsync(host, alice, null, "look"), await TeammateMoveTests.chatAsync(host, alice, null, null)];
+
+    await TeammateMoveTests.moveAsync(host, alice, { providerId: far.id, mode: "read" });
+    const before = await TeammateMoveTests.modesAsync(host, chats, alice);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { mode: "check" }, far.id));
+
+    Assert.areEqual("read,null", before);
+    Assert.areEqual("read,null", await TeammateMoveTests.modesAsync(host, chats, alice));
+  }
+
+  @TestMethod
   public async keepsAModeChosenInTheChatAsItsOwnWhenTheTeammatesNewModeAllowsAsMuch(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const cloud = TeammateMoveTests.cloudOf(host);
