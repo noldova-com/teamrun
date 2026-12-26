@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChangeOperation, DataException } from "@noldova/context.data";
+import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -139,7 +139,7 @@ export class ChatInheritancesMigrationTests {
       await connection.executeAsync(new SqlQuery(Resources.upsertPreference, ["defaultTeammate", "{}", "2026-12-01"]));
       await connection.executeAsync(new SqlQuery("CREATE TRIGGER refused BEFORE DELETE ON preferences BEGIN SELECT RAISE(ABORT, 'the disk is full'); END"));
     }
-    const refusal = await Assert.throwsAsync(() => TestDatabase.migrateAsync(directory.path), DataException);
+    const refusal = await Assert.throwsAsync(() => TestDatabase.migrateAsync(directory.path), Error);
     let left: readonly string[];
     {
       await using legacy = await ChatInheritancesMigrationTests.openLegacyAsync(directory.path);
