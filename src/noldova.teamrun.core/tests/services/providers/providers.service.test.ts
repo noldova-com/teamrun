@@ -20,8 +20,6 @@ import { ChangeEntity, ProfileSearch, ProviderKindRegistry, ProvidersService, Re
 import {
   AuthStatus,
   ChatMemberParams,
-  DefaultTeammate,
-  DefaultTeammateSetParams,
   type DiscoveredProfile,
   ErrorCode,
   EventName,
@@ -1020,30 +1018,6 @@ export class ProvidersServiceTests {
     Assert.areEqual(`${adaId} ${ChangeOperation.Update} ${JSON.stringify(ada.toJson())}`,
       changes.map(t => `${t.entityId} ${t.operation} ${t.payload}`).join(","));
     Assert.isTrue(ada.sustain);
-  }
-
-  @TestMethod
-  public async clearsTheDefaultTeammateWithItsProviderAndKeepsADefaultOnAnotherProviderOrNone(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const work = await host.createProviderAsync("fake", "Work");
-    const home = await host.createProviderAsync("fake", "Home");
-    const chosen = new DefaultTeammate(new RequestedSettings("fake", "fake-b", "high"), work.id);
-    const anyProvider = new DefaultTeammate(new RequestedSettings("fake", null, null));
-    await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(chosen));
-
-    await host.providers.deleteAsync(new ProviderIdParams(home.id));
-    const kept = await host.teammates.readDefaultAsync();
-    await host.providers.deleteAsync(new ProviderIdParams(work.id));
-    const cleared = await host.teammates.readDefaultAsync();
-    const last = (await host.context.database.changeFeed.readAfterAsync(0)).at(-1);
-    await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(anyProvider));
-    await host.providers.deleteAsync(new ProviderIdParams((await host.createProviderAsync("fake", "Spare")).id));
-
-    Assert.areEqual(JSON.stringify(chosen.toJson()), JSON.stringify(kept?.toJson()));
-    Assert.isNull(cleared);
-    Assert.areEqual(`${ChangeEntity.Preference} ${Resources.defaultTeammatePreference} ${ChangeOperation.Delete} ${JSON.stringify({ id: Resources.defaultTeammatePreference })}`,
-      `${last?.entity} ${last?.entityId} ${last?.operation} ${last?.payload}`);
-    Assert.areEqual(JSON.stringify(anyProvider.toJson()), JSON.stringify((await host.teammates.readDefaultAsync())?.toJson()));
   }
 
   @TestMethod

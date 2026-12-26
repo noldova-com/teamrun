@@ -122,8 +122,6 @@ import type {
   MessageSearchResult,
   DataFolder,
   FirstLaunch,
-  DefaultTeammate,
-  DefaultTeammateSetParams,
   DetailKind,
   Draft,
   DraftDiscardParams,
@@ -160,7 +158,6 @@ import type {
   ProjectOpenParams,
   ProjectListing,
   ProjectsLayoutSaveParams,
-  ComposerDefaultSaveParams,
   Provenance,
   Provider,
   ProviderApiKeySetParams,
@@ -3836,10 +3833,16 @@ export interface IChatEngine {
    * Returns the chat, given first to the teammate who goes on in it when it still keeps its settings from before teammates.
    * With no teammate to give it to, the chat is returned as it is, and what waits in it stays held.
    * @param chatId The chat's id.
+   * @param chosenId The teammate the person chooses now, who goes on when nobody else does, or `null`, the default.
    * @returns The chat.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
    */
-  goOnAsync(chatId: string): Promise<Chat>;
+  goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat>;
+
+  /**
+   * Lists the teammates' ids in the order the person used them, as {@link UsedTeammates.listAsync} does.
+   */
+  listUsedTeammatesAsync(): Promise<readonly string[]>;
 
   /**
    * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.
@@ -4967,17 +4970,13 @@ export declare class Resources {
   public static readonly preferencesMigrationId: string;
   public static readonly preferencesTable: string;
   /**
-   * The name of the default teammate's preference.
+   * The name of the preference an older TeamRun kept the default teammate in, which a migration reads.
    */
   public static readonly defaultTeammatePreference: string;
   /**
    * The name of the Projects view's layout preference.
    */
   public static readonly projectsLayoutPreference: string;
-  /**
-   * The name of the composer's default choice preference.
-   */
-  public static readonly composerDefaultPreference: string;
   /** The name of the preference with the teammates' ids, the one the person used last first: `usedTeammates`. */
   public static readonly usedTeammatesPreference: string;
   /**
@@ -5844,6 +5843,8 @@ export declare class Resources {
   public static readonly giveDefaultsRemindersToTeammates: string;
   /** Keeps the teammates in the order of their last use: by the chats they answer in, then by their last reply, then the newest first. */
   public static readonly keepUsedTeammates: string;
+  /** Deletes the default teammate's preference and the composer's default choice. */
+  public static readonly dropDefaultPreferences: string;
   /** Selects the teammates' ids, the one the person used last first, then those not used yet, the newest first. */
   public static readonly selectUsedTeammateIds: string;
   /** Selects the ids of the teammates that were removed from a chat and aren't back in it. */
@@ -18913,10 +18914,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * Returns the chat, given first to the teammate who goes on in it when it still keeps its settings from before teammates.
    * With no teammate to give it to, the chat is returned as it is, and what waits in it stays held.
    * @param chatId The chat's id.
+   * @param chosenId The teammate the person chooses now, who goes on when nobody else does, or `null`, the default.
    * @returns The chat.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
    */
-  public goOnAsync(chatId: string): Promise<Chat>;
+  public goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat>;
+
+  /**
+   * @inheritdoc
+   */
+  public listUsedTeammatesAsync(): Promise<readonly string[]>;
 
   /**
    * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.
@@ -19744,37 +19751,6 @@ export interface ITeammatesService {
    * Deletes memberships while retaining historical messages and mentions, and answers whether the teammate left a department.
    */
   deleteAsync(params: TeammateIdParams): Promise<readonly string[]>;
-
-  /**
-   * Reads the default teammate set in Settings, or `null` when none is set.
-   */
-  readDefaultAsync(transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-
-  /**
-   * Sets or clears the default teammate a new chat starts from; a chosen provider must exist and belong to the chosen provider.
-   * @returns The default teammate set, or `null` when cleared.
-   */
-  setDefaultAsync(params: DefaultTeammateSetParams, transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-
-  /**
-   * Gives a default teammate whose settings name no provider the provider `providerOf` finds for its kind; with none it stays as it is.
-   * @param providerOf Finds a kind's provider id, or `null`, reading through the transaction it is given.
-   * @returns The default teammate it set, or `null` when it moved none.
-   */
-  moveProviderlessDefaultAsync(providerOf: (kind: string, transaction: SqlTransaction) => Promise<string | null>): Promise<DefaultTeammate | null>;
-
-  /**
-   * Reads the composer's default choice, the settings last sent that a new chat uses until a default teammate is set.
-   * @returns The choice's JSON object, or `null` when none is kept.
-   */
-  readComposerDefaultAsync(transaction?: SqlTransaction): Promise<JsonObject | null>;
-
-  /**
-   * Keeps the composer's default choice as it is, replacing the one kept, unless `onlyIfNone` finds one kept.
-   * @param params The choice.
-   * @returns The choice kept.
-   */
-  saveComposerDefaultAsync(params: ComposerDefaultSaveParams): Promise<JsonObject>;
 }
 
 /**
@@ -19824,36 +19800,6 @@ export declare class TeammatesService implements ITeammatesService {
    * it led has no leader, in the same transaction; it answers whether the teammate left a department.
    */
   public deleteAsync(params: TeammateIdParams): Promise<readonly string[]>;
-
-  /**
-   * Reads the default teammate from the `preferences` table, or `null` when none is set.
-   */
-  public readDefaultAsync(transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-
-  /**
-   * Stores or removes the default teammate in the `preferences` table and records the change.
-   * @throws ServiceException `NotFound` when the provider doesn't exist, or `InvalidParams` when it belongs to another kind.
-   */
-  public setDefaultAsync(params: DefaultTeammateSetParams, transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-
-  /**
-   * @inheritdoc
-   */
-  public moveProviderlessDefaultAsync(providerOf: (kind: string, transaction: SqlTransaction) => Promise<string | null>): Promise<DefaultTeammate | null>;
-
-  /**
-   * Reads the composer's default choice from the `preferences` table.
-   * @returns The choice's JSON object, or `null` when none is kept.
-   */
-  public readComposerDefaultAsync(transaction?: SqlTransaction): Promise<JsonObject | null>;
-
-  /**
-   * Keeps the composer's default choice as it is in the `preferences` table, replacing the one kept unless `onlyIfNone`
-   * finds one, and records it in the change feed.
-   * @param params The choice.
-   * @returns The choice kept.
-   */
-  public saveComposerDefaultAsync(params: ComposerDefaultSaveParams): Promise<JsonObject>;
 }
 
 /**
@@ -21688,14 +21634,14 @@ export declare class UsedTeammates {
 
   /**
    * Moves a teammate to the front, and records the change.
-   * @returns Whether the order changed.
+   * @returns The new order, or an empty list when it stays as it was.
    */
-  public noteAsync(teammateId: string, transaction: SqlTransaction): Promise<boolean>;
+  public noteAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly string[]>;
 }
 
 /**
  * Gives a chat the default teammate left to the teammate who goes on there: the member the person mentioned last, else the teammate used last that
- * wasn't removed from the chat. The heir gets the chat's provider, model, effort and speed, the mode when it allows no more than the person gave the heir,
+ * wasn't removed from the chat, else the one the person chooses. The heir gets the chat's provider, model, effort and speed, the mode when it allows no more than the person gave the heir,
  * the session or its fork, the default's flags and its reminders.
  */
 export declare class ChatHeirs {
@@ -21714,9 +21660,10 @@ export declare class ChatHeirs {
   /**
    * Finds a chat, and gives it to its heir first when the default teammate left it. Calls for the same chat share one search.
    * @param chatId The chat's id.
+   * @param chosenId The teammate the person chooses now, who goes on when nobody else does, or `null`, the default.
    * @returns The chat, still without a teammate when there is none to go on, or `null` when it doesn't exist.
    */
-  public goOnAsync(chatId: string): Promise<Chat | null>;
+  public goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat | null>;
 }
 
 /**

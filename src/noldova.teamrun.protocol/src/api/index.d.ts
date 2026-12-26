@@ -1097,25 +1097,15 @@ export declare enum MethodName {
    */
   ChatResponderSet = "ChatResponderSet",
   /**
-   * Reads the default teammate set in Settings, which a new chat starts from. Parameters: none.
-   * Result: `DefaultTeammate`, or `null` when none is set.
+   * Gives a chat from before teammates to the teammate who goes on in it, as the window does when the chat is opened: the member the person
+   * mentioned last there, or else the teammate the person used last. Every other chat, and one with no teammate to give it to, stays as it is.
+   * Parameters: `ChatIdParams`. Result: the `Chat`.
    */
-  DefaultTeammateRead = "DefaultTeammateRead",
+  ChatGoOn = "ChatGoOn",
   /**
-   * Sets or clears the default teammate a new chat starts from; existing chats keep their own choices.
-   * Parameters: `DefaultTeammateSetParams`. Result: the `DefaultTeammate` set, or `null` when cleared.
+   * Lists the teammates in the order the person used them. Parameters: none. Result: `UsedTeammatesPayload`.
    */
-  DefaultTeammateSet = "DefaultTeammateSet",
-  /**
-   * Reads the composer's default choice, the settings last sent that a new chat uses until a default teammate is set.
-   * Parameters: none. Result: the choice's JSON object, or `null` when none is kept.
-   */
-  ComposerDefaultRead = "ComposerDefaultRead",
-  /**
-   * Keeps the composer's default choice, replacing the one kept, and tells every window. Parameters:
-   * `ComposerDefaultSaveParams`. Result: the choice's JSON object.
-   */
-  ComposerDefaultSave = "ComposerDefaultSave",
+  UsedTeammateList = "UsedTeammateList",
   /**
    * Moves a chat into a project. A chat without a project first has its own folder's files copied into the project,
    * refused whole when the project already holds a file of one of their names, and its folder is then deleted. Refused while a reply
@@ -1853,9 +1843,9 @@ export declare enum EventName {
    */
   AttachedFolderChanged = "AttachedFolderChanged",
   /**
-   * The composer's default choice was kept; every window uses it. Payload: the choice's JSON object.
+   * A message of the person changed which teammate was used last. Payload: `UsedTeammatesPayload`.
    */
-  ComposerDefaultUpdated = "ComposerDefaultUpdated",
+  UsedTeammatesChanged = "UsedTeammatesChanged",
 
   /**
    * A chat's finished background tasks were forgotten. Payload: `BackgroundTasksClearedPayload`.
@@ -2022,18 +2012,14 @@ export declare class Resources {
    */
   public static readonly responderField: string;
   /**
-   * The default teammate field of `DefaultTeammateSetParams`.
+   * The teammates field of `UsedTeammatesPayload`.
    */
-  public static readonly defaultTeammateField: string;
+  public static readonly teammateIdsField: string;
 
   /**
    * The layout field of `ProjectsLayoutSaveParams` and `OrganizationLayoutSaveParams`.
    */
   public static readonly layoutField: string;
-  /**
-   * The choice field of `ComposerDefaultSaveParams`.
-   */
-  public static readonly choiceField: string;
   /**
    * Participant send protocol literal.
    */
@@ -5765,6 +5751,26 @@ export declare class ChatRemindersPayload {
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatRemindersPayload;
   /** Returns the wire representation, with `chatId` and `reminders`. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of `UsedTeammateList` and the payload of `UsedTeammatesChanged`: the teammates in the order the person used them.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class UsedTeammatesPayload {
+  /** The `Teammate` ids, the one used last first; those never used follow, the newest first. */
+  public readonly teammateIds: readonly string[];
+  /**
+   * Initializes the payload.
+   * @param teammateIds The `Teammate` ids, the one used last first.
+   * @throws ArgumentException when an id is blank.
+   */
+  public constructor(teammateIds: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): UsedTeammatesPayload;
+  /** Returns the wire representation, with `teammateIds`. */
   public toJson(): JsonObject;
 }
 
@@ -11368,73 +11374,6 @@ export declare class ChatResponder {
 }
 
 /**
- * The default teammate set in Settings: the provider, model, effort and provider a new chat starts from.
- *
- * @remarks
- * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
- * path; `toJson` renders the canonical wire and storage shape.
- */
-export declare class DefaultTeammate {
-  /**
-   * The provider, model and effort.
-   */
-  public readonly requested: RequestedSettings;
-  /**
-   * The provider, or `null` for the provider's default provider.
-   */
-  public readonly providerId: string | null;
-
-  /**
-   * Initializes the default teammate.
-   * @param requested The provider, model and effort.
-   * @param providerId The provider, or `null` (the default).
-   * @throws ArgumentException when the provider id is blank.
-   */
-  public constructor(requested: RequestedSettings, providerId?: string | null);
-
-  /**
-   * Reads a default teammate from untrusted JSON.
-   * @param value The untrusted value, expected to carry `requested` and `providerId`.
-   * @param path Path to report for the value; the root path `$` by default.
-   * @returns The default teammate.
-   * @throws JsonException when a field is missing or invalid.
-   */
-  public static fromJson(value: unknown, path?: string): DefaultTeammate;
-
-  /**
-   * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `requested` and `providerId`.
-   */
-  public toJson(): JsonObject;
-}
-
-/**
- * The parameters of `DefaultTeammateSet`: the default teammate to set, or `null` to clear it.
- */
-export declare class DefaultTeammateSetParams {
-  /**
-   * The default teammate, or `null` to clear it.
-   */
-  public readonly defaultTeammate: DefaultTeammate | null;
-
-  /**
-   * Initializes the parameters.
-   */
-  public constructor(defaultTeammate: DefaultTeammate | null);
-
-  /**
-   * Reads the parameters from untrusted JSON.
-   * @throws JsonException when `defaultTeammate` is missing or invalid.
-   */
-  public static fromJson(value: unknown, path?: string): DefaultTeammateSetParams;
-
-  /**
-   * Renders the JSON object `fromJson` accepts.
-   */
-  public toJson(): JsonObject;
-}
-
-/**
  * The parameters of `ProjectsLayoutSave`: the Projects view's layout, a JSON object the window defines and TeamRun
  * keeps as it is.
  */
@@ -11460,39 +11399,6 @@ export declare class ProjectsLayoutSaveParams {
    * @throws JsonException when `layout` is missing or not an object, or `onlyIfNone` is not a boolean.
    */
   public static fromJson(value: unknown, path?: string): ProjectsLayoutSaveParams;
-
-  /**
-   * Renders the JSON object `fromJson` accepts.
-   */
-  public toJson(): JsonObject;
-}
-
-/**
- * The parameters of `ComposerDefaultSave`: the composer's default choice, a JSON object the window defines and TeamRun
- * keeps as it is.
- */
-export declare class ComposerDefaultSaveParams {
-  /**
-   * The choice.
-   */
-  public readonly choice: JsonObject;
-
-  /**
-   * Whether the choice is saved only when none is kept yet, as when a window moves a choice an earlier version stored;
-   * the answer is then the choice that is kept.
-   */
-  public readonly onlyIfNone: boolean;
-
-  /**
-   * Initializes the parameters.
-   */
-  public constructor(choice: JsonObject, onlyIfNone?: boolean);
-
-  /**
-   * Reads the parameters from untrusted JSON; a missing `onlyIfNone` is `false`.
-   * @throws JsonException when `choice` is missing or not an object, or `onlyIfNone` is not a boolean.
-   */
-  public static fromJson(value: unknown, path?: string): ComposerDefaultSaveParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.

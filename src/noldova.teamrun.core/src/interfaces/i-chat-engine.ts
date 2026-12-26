@@ -102,7 +102,8 @@ export interface IChatEngine {
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
   sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
-  goOnAsync(chatId: string): Promise<Chat>;
+  goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat>;
+  listUsedTeammatesAsync(): Promise<readonly string[]>;
   releaseHeldAsync(): Promise<void>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;

@@ -12,7 +12,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, type IOrganizationService, Resources, TeammatesService, UnflushedTransaction } from "@noldova/teamrun.core";
-import { ComposerDefaultSaveParams, DepartmentCreateParams, OrganizationParent, DepartmentMemberSetParams, DepartmentUpdateParams, ContextUsage, ChatIdParams, ChatMemberParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, Harness, Message, MessageAuthor,
+import { DepartmentCreateParams, OrganizationParent, DepartmentMemberSetParams, DepartmentUpdateParams, ContextUsage, ChatIdParams, ChatMemberParams, ErrorCode, Harness, Message, MessageAuthor,
   MessageSendParams, MessageStatus, ObservedSettings, Provenance, ProviderIdParams, ReplyUsage, RequestedSettings, TeammateCreateParams, TeammateFallback, TeammateIdParams,
   TeammateMention, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
@@ -294,71 +294,6 @@ export class TeammatesServiceTests {
     Assert.isNull(left?.departmentOf(ada.id));
     Assert.areEqual(Resources.defaultOrganizationId, departed.join(","));
     Assert.isNull(await host.teammates.findAsync(ada.id));
-  }
-
-  @TestMethod
-  public async keepsOneDefaultTeammateWithAProviderOfItsProviderAndRecordsEachChange(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const provider = await host.createProviderAsync();
-    const chosen = new DefaultTeammate(new RequestedSettings("fake", "fake-b", "high"), provider.id);
-    const unchosen = new DefaultTeammate(new RequestedSettings("other", null, null));
-    const entries = async (): Promise<string> => (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Preference)
-      .map(t => `${t.entityId} ${t.operation}`).join(",");
-
-    Assert.isNull(await host.teammates.readDefaultAsync());
-    Assert.isNull(await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(null)));
-    Assert.areEqual(JSON.stringify(chosen.toJson()), JSON.stringify((await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(chosen)))?.toJson()));
-    Assert.areEqual(JSON.stringify(chosen.toJson()), JSON.stringify((await host.teammates.readDefaultAsync())?.toJson()));
-    await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(unchosen));
-    Assert.areEqual(JSON.stringify(unchosen.toJson()), JSON.stringify((await host.teammates.readDefaultAsync())?.toJson()));
-    Assert.isNull(await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(null)));
-    Assert.isNull(await host.teammates.readDefaultAsync());
-    Assert.areEqual("defaultTeammate Delete", await entries());
-    Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.teammates.setDefaultAsync(
-      new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("fake", null, null), "missing"))), ServiceException)).info.name);
-    Assert.areEqual(ErrorCode.InvalidParams, (await Assert.throwsAsync(() => host.teammates.setDefaultAsync(
-      new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("other", null, null), provider.id))), ServiceException)).info.name);
-    Assert.isNull(await host.teammates.readDefaultAsync());
-  }
-
-  @TestMethod
-  public async keepsTheComposerDefaultAsItIsAndSavesAMovedOneOnlyIfNoneIsKept(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const moved = { kind: "codex", model: "gpt-5", effort: null, providerId: "a1", responderTeammateId: null };
-    const sent = { kind: "claude", model: "opus", effort: "max", providerId: "a2", responderTeammateId: null };
-    const entries = async (): Promise<string> => (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Preference)
-      .map(t => `${t.entityId} ${t.operation} ${t.payload}`).join(",");
-
-    Assert.isNull(await host.teammates.readComposerDefaultAsync());
-    Assert.areEqual(JSON.stringify(moved), JSON.stringify(await host.teammates.saveComposerDefaultAsync(new ComposerDefaultSaveParams(moved, true))));
-    Assert.areEqual(JSON.stringify(sent), JSON.stringify(await host.teammates.saveComposerDefaultAsync(new ComposerDefaultSaveParams(sent))));
-    Assert.areEqual(JSON.stringify(sent), JSON.stringify(await host.teammates.saveComposerDefaultAsync(new ComposerDefaultSaveParams(moved, true))));
-
-    Assert.areEqual(JSON.stringify(sent), JSON.stringify(await host.teammates.readComposerDefaultAsync()));
-    Assert.areEqual([`composerDefault ${ChangeOperation.Insert} ${JSON.stringify(moved)}`, `composerDefault ${ChangeOperation.Update} ${JSON.stringify(sent)}`].join(","),
-      await entries());
-  }
-
-  @TestMethod
-  public async givesADefaultTeammateWhoseSettingsNameNoProviderTheProviderFoundForItsKind(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const provider = await host.createProviderAsync();
-    const found = (kind: string): Promise<string | null> => Promise.resolve(kind === "fake" ? provider.id : null);
-
-    Assert.isNull(await host.teammates.moveProviderlessDefaultAsync(found));
-
-    await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("other", null, null))));
-
-    Assert.isNull(await host.teammates.moveProviderlessDefaultAsync(found));
-    Assert.isNull((await host.teammates.readDefaultAsync())?.providerId);
-
-    await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("fake", "fake-b", "high"))));
-    const moved = await host.teammates.moveProviderlessDefaultAsync(found);
-
-    Assert.areEqual(`fake fake-b high ${provider.id}`, `${moved?.requested.kind} ${moved?.requested.model} ${moved?.requested.effort} ${moved?.providerId}`);
-    Assert.areEqual(provider.id, (await host.teammates.readDefaultAsync())?.providerId);
-    Assert.isNull(await host.teammates.moveProviderlessDefaultAsync(() => Promise.resolve("another")));
-    Assert.areEqual(provider.id, (await host.teammates.readDefaultAsync())?.providerId);
   }
 
   @TestMethod

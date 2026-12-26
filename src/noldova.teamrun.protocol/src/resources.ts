@@ -40,9 +40,8 @@ export class Resources {
   public static readonly addressedTeammateIdsField: string = "addressedTeammateIds";
   public static readonly responderTeammateIdField: string = "responderTeammateId";
   public static readonly responderField: string = "responder";
-  public static readonly defaultTeammateField: string = "defaultTeammate";
   public static readonly layoutField: string = "layout";
-  public static readonly choiceField: string = "choice";
+  public static readonly teammateIdsField: string = "teammateIds";
   public static readonly onlyIfNoneField: string = "onlyIfNone";
   public static readonly invalidChatResponder: string = "A chat's responder is either a teammate or the default teammate's settings, with a provider only for the default teammate.";
   public static readonly roleAppliedField: string = "roleApplied";

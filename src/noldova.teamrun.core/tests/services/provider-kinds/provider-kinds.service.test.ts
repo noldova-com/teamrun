@@ -12,9 +12,9 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ModelListWaits, PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatResponder, ChatResponderParams, ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
+import { ChatIdParams, ChatInheritance, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
   ModelListSource, ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState, ProviderListModelsParams, ProviderTool, RequestedSettings,
-  TeammateCreateParams, TeammateFallback, TeammateUpdateParams, UsageReset, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
+  ForkedSession, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, UsageReset, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -22,6 +22,7 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
 import { FakeToolUpdateChecks } from "../../fixtures/fake-tool-update-checks.fixture.js";
+import { OldChat } from "../../fixtures/old-chat.fixture.js";
 
 const params = new ProviderKindInstallParams("agy");
 
@@ -72,24 +73,16 @@ export class ProviderKindsServiceTests {
       await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, new ChatMemberSettings(teammate === bo ? "sonnet-5" : "opus", "high")));
     }
     const requested = new RequestedSettings("fake", "opus", "high", null, "plan", true);
-    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, requested, provider.id)));
-    const named = await host.createChatAsync();
-    await host.chats.setResponderAsync(new ChatResponderParams(named.id, new ChatResponder(null, requested, provider.id)));
-    await host.chats.setResponderAsync(new ChatResponderParams(named.id, new ChatResponder(bo.id)));
-    const cleared = await host.createChatAsync();
-    await host.chats.setResponderAsync(new ChatResponderParams(cleared.id, new ChatResponder(null, requested, provider.id)));
-    await host.chats.setResponderAsync(new ChatResponderParams(cleared.id, null));
-    const foreign = await host.createChatAsync();
-    await host.chats.setResponderAsync(new ChatResponderParams(foreign.id, new ChatResponder(null, requested, other.id)));
-    await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(requested, provider.id)));
-    await host.teammates.saveComposerDefaultAsync(new ComposerDefaultSaveParams({ kind: "fake", model: "opus", effort: "high", providerId: provider.id }));
+    const fork = new ForkedSession("fake", provider.id, "fork-1");
+    const old = [await OldChat.createAsync(host, new ChatInheritance(requested, provider.id, true, fork, true)), await OldChat.createAsync(host, new ChatInheritance(requested, other.id)),
+      await OldChat.createAsync(host, new ChatInheritance(new RequestedSettings("fake", "sonnet-5", null), provider.id)), await OldChat.createAsync(host, new ChatInheritance(null, null))];
     const saved = async (): Promise<string> => {
       const [first, second, third] = [await host.teammates.findAsync(ada.id), await host.teammates.findAsync(bo.id), await host.teammates.findAsync(cy.id)];
       const members = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
-      const responders = await Promise.all([chat, named, cleared, foreign].map(async t => (await host.chats.findAsync(t.id))?.defaultSettings?.requested));
+      const left = await Promise.all(old.map(async t => (await host.chats.findAsync(t.id))?.inheritance));
       return JSON.stringify([first?.model, first?.fallbacks.map(t => [t.model, t.effort]), second?.model, third?.model, third?.fallbacks.map(t => t.model),
-        members.map(t => [t.settings?.model, t.settings?.effort]), responders.map(t => [t?.model, t?.mode, t?.planFirst]),
-        (await host.teammates.readDefaultAsync())?.requested.model, (await host.teammates.readComposerDefaultAsync())?.["model"]]);
+        members.map(t => [t.settings?.model, t.settings?.effort]), left.map(t => t?.requested?.model ?? null),
+        [left[0]?.requested?.mode, left[0]?.requested?.planFirst, left[0]?.sessionReset, left[0]?.forkedSession?.nativeSessionId, left[0]?.planApproved]]);
     };
 
     host.adapter.models = ["opus-5", "sonnet-5"];
@@ -102,7 +95,7 @@ export class ProviderKindsServiceTests {
     await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
 
     Assert.areEqual(JSON.stringify(["opus-5", [["opus", null], ["sonnet-5", "high"]], null, "opus", ["opus-5"], [["opus-5", "high"], ["sonnet-5", "high"], ["opus", "high"]],
-      [["opus-5", "plan", true], ["opus-5", "plan", true], ["opus-5", "plan", true], ["opus", "plan", true]], "opus-5", "opus-5"]), first);
+      ["opus-5", "opus", "sonnet-5", null], ["plan", true, true, "fork-1", true]]), first);
     Assert.areEqual(first, await saved());
     Assert.areEqual("1,1", [told, host.listener.count(EventName.StateInvalidated)].join(","));
   }
@@ -274,46 +267,10 @@ export class ProviderKindsServiceTests {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     const id = (await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "fake-small", null, null, "plan"))).id;
-    await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("fake", "fake-small", null, null, "plan"), provider.id)));
 
     await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
 
-    Assert.areEqual("plan|plan", [(await host.teammates.findAsync(id))?.mode, (await host.teammates.readDefaultAsync())?.requested.mode].join("|"));
-  }
-
-  @TestMethod
-  public async clearsTheDefaultTeammatesModeOnTheProviderUnlessTheCatalogListsIt(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const provider = await host.createProviderAsync();
-    host.adapter.speeds = { "fake-small": ["priority"] };
-    host.adapter.modeIds = ["acceptEdits", "plan"];
-    const after = async (speed: string | null, mode: string | null): Promise<string> => {
-      await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("fake", "fake-small", "high", speed, mode), provider.id)));
-      await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
-      const chosen = await host.teammates.readDefaultAsync();
-      return [chosen?.requested.effort, chosen?.requested.speed, chosen?.requested.mode].join(",");
-    };
-
-    Assert.areEqual("high,priority,plan|high,priority,|high,,", [await after("priority", "plan"), await after("priority", "auto"), await after("flex", "auto")].join("|"));
-  }
-
-  @TestMethod
-  public async clearsTheDefaultTeammatesSpeedOnTheProviderUnlessTheCatalogListsTheModelWithIt(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const provider = await host.createProviderAsync();
-    const other = await host.createProviderAsync("fake", "Other");
-    host.adapter.speeds = { "fake-small": ["priority"] };
-    const speedAfter = async (model: string, speed: string | null, providerId: string): Promise<string> => {
-      await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("fake", model, "high", speed), providerId)));
-      await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
-      const chosen = await host.teammates.readDefaultAsync();
-      return [chosen?.requested.model, chosen?.requested.effort, chosen?.requested.speed, chosen?.providerId === providerId].join(",");
-    };
-
-    Assert.areEqual("fake-small,high,priority,true|fake-small,high,,true|fake-large,high,,true|unlisted,high,,true|unlisted,high,priority,true",
-      [await speedAfter("fake-small", "priority", provider.id), await speedAfter("fake-small", "flex", provider.id),
-        await speedAfter("fake-large", "priority", provider.id), await speedAfter("unlisted", "priority", provider.id),
-        await speedAfter("unlisted", "priority", other.id)].join("|"));
+    Assert.areEqual("plan", (await host.teammates.findAsync(id))?.mode);
   }
 
   @TestMethod

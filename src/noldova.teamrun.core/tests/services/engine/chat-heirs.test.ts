@@ -7,16 +7,16 @@
  */
 
 import "@noldova/context.core";
-import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatHeirs, ParticipantContext, Resources, UsedTeammates } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatCreateParams, ChatIdParams, ChatInheritance, type ChatMember, ChatMemberModeParams, ChatMemberParams, DetailKind, ForkedSession, Harness, Message, MessageAuthor, MessageDetail,
+  type Chat, ChatCreateParams, ChatIdParams, ChatInheritance, type ChatMember, ChatMemberModeParams, ChatMemberParams, ChatResponder, ChatResponderParams, DetailKind, ForkedSession, Harness, Message, MessageAuthor, MessageDetail,
   MessageListParams, MessageSender, MessageSendParams, MessageStatus, ObservedSettings, type Provider, Provenance, RequestedSettings, type Teammate, TeammateCreateParams, TeammateIdParams, TeammateMention
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import { OldChat } from "../../fixtures/old-chat.fixture.js";
 
 @TestClass
 export class ChatHeirsTests {
@@ -26,7 +26,7 @@ export class ChatHeirsTests {
     const work = await host.createProviderAsync();
     const [alice, ben, cleo] = [await ChatHeirsTests.teammateAsync(host, "Alice", work), await ChatHeirsTests.teammateAsync(host, "Ben", work),
       await ChatHeirsTests.teammateAsync(host, "Cleo", work)];
-    const chat = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null));
+    const chat = await OldChat.createAsync(host, new ChatInheritance(null, null));
     for (const teammate of [alice, ben, cleo])
       await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
     await host.messages.insertAsync(ChatHeirsTests.asked(chat, 0, [cleo]));
@@ -40,7 +40,7 @@ export class ChatHeirsTests {
     Assert.areEqual(`${alice.id} ${alice.id}`, `${first?.responder?.teammateId} ${second?.responder?.teammateId}`);
     Assert.isNull(first?.inheritance ?? null);
     Assert.areEqual(chat.updatedAt, first?.updatedAt);
-    await ChatHeirsTests.leaveAsync(host, chat, new ChatInheritance(null, null));
+    await OldChat.leaveAsync(host, chat, new ChatInheritance(null, null));
     Assert.areEqual(ben.id, (await ChatHeirsTests.heirs(host).goOnAsync(chat.id))?.responder?.teammateId);
   }
 
@@ -53,11 +53,12 @@ export class ChatHeirsTests {
     const used = new UsedTeammates(host.context);
     Assert.areEqual([cleo.id, ben.id, alice.id].join(), (await used.listAsync()).join());
     const noted = [alice, ben, cleo, cleo].map(t => host.context.database.connection.runInTransactionAsync(u => used.noteAsync(t.id, u)));
-    Assert.areEqual("true,true,true,false", (await Promise.all(noted)).join());
+    Assert.areEqual([[alice, cleo, ben], [ben, alice, cleo], [cleo, ben, alice], []].map(t => t.map(u => u.id).join()).join("|"),
+      (await Promise.all(noted)).map(t => t.join()).join("|"));
     await host.teammates.deleteAsync(new TeammateIdParams(cleo.id));
     Assert.areEqual([ben.id, alice.id].join(), (await used.listAsync()).join());
-    const chats = [await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null)), await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null)),
-      await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null))];
+    const chats = [await OldChat.createAsync(host, new ChatInheritance(null, null)), await OldChat.createAsync(host, new ChatInheritance(null, null)),
+      await OldChat.createAsync(host, new ChatInheritance(null, null))];
     for (const [index, chat] of chats.entries())
       for (const teammate of [ben, alice].slice(0, index)) {
         await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
@@ -74,12 +75,45 @@ export class ChatHeirsTests {
   }
 
   @TestMethod
+  public async givesAChatWithNoHeirToTheTeammateThePersonChoosesAndLeavesItToTheHeirItHas(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const left = new ChatInheritance(new RequestedSettings("fake", "fake-large", "high"), spare.id);
+    const [chosen, unknown, mentioned] = [await OldChat.createAsync(host, left), await OldChat.createAsync(host, left), await OldChat.createAsync(host, left)];
+    for (const chat of [chosen, unknown, mentioned]) {
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+      await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    }
+    const ben = await ChatHeirsTests.teammateAsync(host, "Ben", work);
+    const inherited = await OldChat.createAsync(host, left);
+    for (const chat of [chosen, unknown, mentioned]) {
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ben.id));
+      await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, ben.id));
+    }
+
+    const none = await ChatHeirsTests.heirs(host).goOnAsync(unknown.id, "missing");
+    await host.engine.setResponderAsync(new ChatResponderParams(inherited.id, new ChatResponder(alice.id), true));
+    await host.engine.setResponderAsync(new ChatResponderParams(chosen.id, new ChatResponder(alice.id), true));
+    await host.engine.sendAsync(new MessageSendParams(mentioned.id, "@Alice Hi", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+
+    Assert.isNotNull(none?.inheritance ?? null);
+    const members = await Promise.all([[chosen, alice], [mentioned, alice], [inherited, ben]].map(([chat, teammate]) =>
+      host.chats.findMemberAsync(new ChatMemberParams(chat?.id ?? String.empty, teammate?.id ?? String.empty))));
+    Assert.areEqual([1, 2, 3].map(() => `fake-large ${spare.id}`).join(), members.map(t => `${t?.settings?.model} ${t?.settings?.providerId}`).join());
+    const chats = await Promise.all([chosen, mentioned, inherited].map(t => host.chats.findAsync(t.id)));
+    Assert.areEqual(["true", "true", "true"].join(), chats.map(t => String(Object.isNull(t?.inheritance ?? null))).join());
+    Assert.areEqual([alice.id, alice.id, alice.id].join(), chats.map(t => t?.responder?.teammateId).join());
+  }
+
+  @TestMethod
   public async neverGivesAChatToATeammateMadeForOneCheck(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const work = await host.createProviderAsync();
     const check = await host.teammates.createAsync(new TeammateCreateParams("Live check", null, work.id, Harness.Provider, null, null, null, null, null, [], false, [],
       true, true));
-    const chat = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null));
+    const chat = await OldChat.createAsync(host, new ChatInheritance(null, null));
     const own = await host.engine.createChatAsync(new ChatCreateParams(null, "Live check", check.id));
 
     await host.engine.sendAsync(new MessageSendParams(own.id, "Hi", null, null));
@@ -110,10 +144,10 @@ export class ChatHeirsTests {
     const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
     const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
     const requested = new RequestedSettings("fake", "fake-large", "high");
-    const there = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, spare.id));
-    const own = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, work.id));
-    const unchosen = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null));
-    const gone = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, "missing"));
+    const there = await OldChat.createAsync(host, new ChatInheritance(requested, spare.id));
+    const own = await OldChat.createAsync(host, new ChatInheritance(requested, work.id));
+    const unchosen = await OldChat.createAsync(host, new ChatInheritance(null, null));
+    const gone = await OldChat.createAsync(host, new ChatInheritance(requested, "missing"));
     await host.messages.insertAsync(ChatHeirsTests.answered(there, 1, requested, spare.id, "session-1"));
     await host.messages.insertAsync(ChatHeirsTests.answered(unchosen, 1, requested, spare.id, "session-2"));
 
@@ -133,9 +167,9 @@ export class ChatHeirsTests {
     const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
     const requested = new RequestedSettings("fake", null, null);
     const fork = new ForkedSession("fake", work.id, "fork-1", "turn-1");
-    const reset = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, work.id, true));
-    const forked = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, work.id, false, fork));
-    const elsewhere = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, work.id, false, new ForkedSession("fake", "missing", "fork-2")));
+    const reset = await OldChat.createAsync(host, new ChatInheritance(requested, work.id, true));
+    const forked = await OldChat.createAsync(host, new ChatInheritance(requested, work.id, false, fork));
+    const elsewhere = await OldChat.createAsync(host, new ChatInheritance(requested, work.id, false, new ForkedSession("fake", "missing", "fork-2")));
     for (const chat of [reset, forked, elsewhere])
       await host.messages.insertAsync(ChatHeirsTests.answered(chat, 1, requested, work.id, "session-1"));
 
@@ -160,7 +194,7 @@ export class ChatHeirsTests {
     ChatHeirsTests.giveModes(host.adapter, "ask", "look", "all");
     const work = await host.createProviderAsync();
     const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work, own);
-    const chat = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(new RequestedSettings("fake", null, null, null, inherited), work.id));
+    const chat = await OldChat.createAsync(host, new ChatInheritance(new RequestedSettings("fake", null, null, null, inherited), work.id));
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, inChat));
 
@@ -178,7 +212,7 @@ export class ChatHeirsTests {
     host.registry.register(cloud);
     const [work, far] = [await host.createProviderAsync(), await host.createProviderAsync("cloud", "Far")];
     const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work, "look");
-    const chat = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(new RequestedSettings("cloud", null, null, null, "free"), far.id));
+    const chat = await OldChat.createAsync(host, new ChatInheritance(new RequestedSettings("cloud", null, null, null, "free"), far.id));
 
     Assert.areEqual("check", (await ChatHeirsTests.memberAfterAsync(host, chat, alice))?.mode);
   }
@@ -211,17 +245,6 @@ export class ChatHeirsTests {
 
   private static teammateAsync(host: CoreHost, name: string, provider: Provider, mode: string | null = null): Promise<Teammate> {
     return host.teammates.createAsync(new TeammateCreateParams(name, "Helps.", provider.id, Harness.Provider, null, null, null, mode));
-  }
-
-  private static async oldChatAsync(host: CoreHost, left: ChatInheritance): Promise<Chat> {
-    const chat = await host.createChatAsync();
-    await ChatHeirsTests.leaveAsync(host, chat, left);
-    return chat;
-  }
-
-  private static async leaveAsync(host: CoreHost, chat: Chat, left: ChatInheritance): Promise<void> {
-    await host.context.database.connection.executeAsync(new SqlQuery(Resources.updateChat,
-      [JSON.stringify({ ...chat.toJson(), inheritance: left.toJson() }), chat.updatedAt, chat.id]));
   }
 
   private static async memberAfterAsync(host: CoreHost, chat: Chat, teammate: Teammate): Promise<ChatMember | null> {

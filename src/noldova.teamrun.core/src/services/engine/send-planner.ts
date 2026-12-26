@@ -14,7 +14,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { AuthStatus, type Chat, type ChatMember, ChatMemberParams, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message,
   type MessageAttachment, MessageAuthor, MessageDetail, MessageListParams, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus,
   type Organization, OrganizationParent, type PersonFlag, type Provider, Resources as ProtocolResources, type Teammate, TeammateFallback, TeammateMention,
-  UrgentDelivery } from "@noldova/teamrun.protocol";
+  UrgentDelivery, UsedTeammatesPayload } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
@@ -239,6 +239,7 @@ export class SendPlanner {
       const now = new Date().toISOString();
       const attachments = this.attachments.save(params.attachments);
       let answered: readonly PersonFlag[] = [];
+      let usedOrder: readonly string[] = [];
       const storeAsync = async (transaction: SqlTransaction): Promise<StoredSend> => {
         await this.requireUnmovedAsync(chat, transaction);
         const busy = !Object.isNull(await this.savingSends.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(this.findGroup(chat.id));
@@ -289,7 +290,7 @@ export class SendPlanner {
         }
         const chosen = Object.isNull(sender ?? outside) && Object.isNull(prompt) ? participants.at(-1) : undefined;
         if (chosen?.temporary === false)
-          await this.used.noteAsync(chosen.id, transaction);
+          usedOrder = await this.used.noteAsync(chosen.id, transaction);
         const moved = await this.places.makeRoomAsync(room, pending.length + 1, transaction);
         await this.messages.insertAsync(message, transaction);
         for (const item of pending)
@@ -348,6 +349,8 @@ export class SendPlanner {
       send.queued?.endSend();
       if (!Object.isNull(flags))
         this.events.publish(new Event(EventName.PersonFlagsChanged, flags.toJson()));
+      if (usedOrder.length > 0)
+        this.events.publish(new Event(EventName.UsedTeammatesChanged, new UsedTeammatesPayload(usedOrder).toJson()));
       if (joined.length > 0 || !Object.isNull(opening))
         this.events.publish(new Event(EventName.StateInvalidated, null));
       if (!Object.isNull(opening))
@@ -458,7 +461,8 @@ export class SendPlanner {
 
   public async planSendAsync(params: MessageSendParams, prepare: boolean, allowedFor: ReplyWork | null = null,
     outside: MessageSender | null = null, transaction?: SqlTransaction, place: GroupPlace | null = null): Promise<SendPlan> {
-    const chat = Object.isUndefined(transaction) ? await this.goOnAsync(params.chatId) : await this.requireChatAsync(params.chatId, transaction);
+    const chosenId = Object.isNull(params.senderToken) ? params.mentionedTeammateIds.at(-1) ?? null : null;
+    const chat = Object.isUndefined(transaction) ? await this.goOnAsync(params.chatId, chosenId) : await this.requireChatAsync(params.chatId, transaction);
     const folder = await this.requireWorkFolderAsync(chat, prepare, transaction);
     const origin = Object.isNull(params.senderToken) ? null : allowedFor ?? this.requireTurn(params.senderToken);
     const sender = Object.isNull(origin) ? null : await this.senderOfAsync(origin, transaction);

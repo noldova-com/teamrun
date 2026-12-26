@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { AttachmentInput, ChatPosition, ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, DraftSaveParams, Harness, MessageDelivery,
-  MessageSendParams, ProjectsLayoutSaveParams, ReadingPositionSaveParams, RequestedSettings, SharedMcpServerDefinition, SharedMcpSetting, SharedMcpTransport,
+import { AttachmentInput, ChatPosition, DraftSaveParams, Harness, MessageDelivery,
+  MessageSendParams, ProjectsLayoutSaveParams, ReadingPositionSaveParams, SharedMcpServerDefinition, SharedMcpSetting, SharedMcpTransport,
   TeammateCreateParams, TeammateFallback, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
 import type { RecordingPartContext } from "../recording-part-context.fixture.js";
@@ -96,24 +96,23 @@ export class UpdateDataMaker {
     const alice = await this.createAsync("teammateCreate", new TeammateCreateParams("Alice", "Writes the website.", work, Harness.Provider,
       SampleAdapter.model, SampleAdapter.effort, null, null, null, [], true, [fallback]).toJson());
     const bob = await this.createAsync("teammateCreate",
-      new TeammateCreateParams("Bob", "Reviews every change.", spare, Harness.Provider, null, null).toJson());
+      new TeammateCreateParams("Bob", "Reviews every change.", spare, Harness.Provider, SampleAdapter.model, SampleAdapter.effort).toJson());
     const website = await this.openProjectAsync("website");
     const handbook = await this.openProjectAsync("handbook");
-    const launch = await this.createAsync("chatCreate", { projectId: website, title: "Launch page" });
-    const release = await this.createAsync("chatCreate", { projectId: handbook, title: "Release notes" });
-    const ideas = await this.createAsync("chatCreate", { projectId: null, title: "Ideas" });
-    for (const teammateId of [alice, bob])
-      await this.methods.callAsync("chatAddMember", { chatId: launch, teammateId });
+    const launch = await this.createAsync("chatCreate", { projectId: website, title: "Launch page", teammateId: alice });
+    const release = await this.createAsync("chatCreate", { projectId: handbook, title: "Release notes", teammateId: bob });
+    const ideas = await this.createAsync("chatCreate", { projectId: null, title: "Ideas", teammateId: bob });
+    await this.methods.callAsync("chatAddMember", { chatId: launch, teammateId: bob });
     await this.addServerAsync(work, bob);
-    await this.talkAsync(launch, alice, work);
-    await this.stopAsync(ideas, spare);
+    await this.talkAsync(launch, alice);
+    await this.stopAsync(ideas);
     await this.methods.callAsync("draftSave", new DraftSaveParams(ideas, "A page for the team",
       [new AttachmentInput("list.txt", "text/plain", Buffer.from("One\nTwo\n").toString("base64"), null)]).toJson());
-    await this.arrangeAsync([launch, ideas], website, handbook, work);
+    await this.arrangeAsync([launch, ideas], website, handbook);
     if (this.methods.has("organizationCreate"))
       await this.organizeAsync(alice, bob);
     await this.methods.callAsync("providerSetEnabled", { providerId: work, enabled: false });
-    await this.waitAsync(release, spare);
+    await this.waitAsync(release);
   }
 
   private async openProjectAsync(name: string): Promise<string> {
@@ -130,7 +129,7 @@ export class UpdateDataMaker {
     await this.methods.callAsync("sharedMcpTeammateSet", { serverId, teammateId, setting: SharedMcpSetting.On });
   }
 
-  private async talkAsync(chatId: string, teammateId: string, providerId: string): Promise<void> {
+  private async talkAsync(chatId: string, teammateId: string): Promise<void> {
     this.claude.turn = SampleTurn.Steps;
     this.claude.text = "The page is **ready**.\n\n- One heading\n- One picture";
     await this.sendAsync(new MessageSendParams(chatId, "@Alice Build the page from this picture", null, null,
@@ -143,31 +142,31 @@ export class UpdateDataMaker {
     await this.methods.settleAsync(chatId);
     this.claude.turn = SampleTurn.Failure;
     this.claude.text = "I started on the next page.";
-    await this.sendAsync(new MessageSendParams(chatId, "Now the second page", UpdateDataMaker.requestOf(this.claude), providerId));
+    await this.sendAsync(new MessageSendParams(chatId, "Now the second page", null, null));
   }
 
-  private async stopAsync(chatId: string, providerId: string): Promise<void> {
+  private async stopAsync(chatId: string): Promise<void> {
     this.codex.text = "Here is a first idea.";
-    await this.sendAsync(new MessageSendParams(chatId, "Any ideas?", UpdateDataMaker.requestOf(this.codex), providerId));
+    await this.sendAsync(new MessageSendParams(chatId, "Any ideas?", null, null));
     this.codex.turn = SampleTurn.Hold;
     this.codex.text = "I am thinking of more.";
-    await this.methods.callAsync("messageSend", new MessageSendParams(chatId, "More, please", UpdateDataMaker.requestOf(this.codex), providerId).toJson());
+    await this.methods.callAsync("messageSend", new MessageSendParams(chatId, "More, please", null, null).toJson());
     await this.codex.whenHeldAsync();
     const last = (await this.methods.messagesAsync(chatId)).at(-1);
     await this.methods.callAsync("messageCancel", { messageId: last?.readString("id") ?? null });
     await this.methods.settleAsync(chatId);
   }
 
-  private async waitAsync(chatId: string, providerId: string): Promise<void> {
+  private async waitAsync(chatId: string): Promise<void> {
     this.codex.turn = SampleTurn.Hold;
     this.codex.text = "I am reading the changes.";
-    await this.methods.callAsync("messageSend", new MessageSendParams(chatId, "Write the notes", UpdateDataMaker.requestOf(this.codex), providerId).toJson());
+    await this.methods.callAsync("messageSend", new MessageSendParams(chatId, "Write the notes", null, null).toJson());
     await this.codex.whenHeldAsync();
-    const waiting = new MessageSendParams(chatId, "Keep them short", UpdateDataMaker.requestOf(this.codex), providerId);
+    const waiting = new MessageSendParams(chatId, "Keep them short", null, null);
     await this.methods.callAsync("waitingMessageAdd", new WaitingMessageAddParams(waiting, MessageDelivery.Queue).toJson());
   }
 
-  private async arrangeAsync(chatIds: readonly string[], website: string, handbook: string, providerId: string): Promise<void> {
+  private async arrangeAsync(chatIds: readonly string[], website: string, handbook: string): Promise<void> {
     const positions = await Promise.all(chatIds.map(async chatId => {
       const first = (await this.methods.messagesAsync(chatId))[0];
       return new ChatPosition(chatId, first?.readString("id") ?? "", first?.readInteger("sequence") ?? 0, 12);
@@ -175,10 +174,6 @@ export class UpdateDataMaker {
     await this.methods.callAsync("readingPositionSave", new ReadingPositionSaveParams(positions).toJson());
     const layout = { projects: [handbook, website], collapsed: [handbook], pinned: chatIds.slice(0, 1) };
     await this.methods.callAsync("projectsLayoutSave", new ProjectsLayoutSaveParams(layout).toJson());
-    const composer = { kind: "claude", model: SampleAdapter.model, effort: SampleAdapter.effort, providerId };
-    await this.methods.callAsync("composerDefaultSave", new ComposerDefaultSaveParams(composer).toJson());
-    const teammate = new DefaultTeammate(UpdateDataMaker.requestOf(this.claude), providerId);
-    await this.methods.callAsync("defaultTeammateSet", new DefaultTeammateSetParams(teammate).toJson());
   }
 
   private async organizeAsync(leaderId: string, memberId: string): Promise<void> {
@@ -198,9 +193,5 @@ export class UpdateDataMaker {
 
   private async createAsync(method: string, payload: JsonValue): Promise<string> {
     return (await this.methods.readAsync(method, payload)).readString("id");
-  }
-
-  private static requestOf(adapter: SampleAdapter): RequestedSettings {
-    return new RequestedSettings(adapter.descriptor.id, SampleAdapter.model, SampleAdapter.effort);
   }
 }

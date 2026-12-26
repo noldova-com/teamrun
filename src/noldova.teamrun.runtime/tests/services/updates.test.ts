@@ -37,7 +37,7 @@ export class UpdatesTests {
     ["a reply's teammate", "UPDATE messages SET json = json_remove(json, '$.teammateId', '$.teammateName') WHERE json_type(json, '$.teammateId') = 'text'"],
     ["a reply's provider", "UPDATE messages SET json = json_set(json, '$.provenance.providerId', NULL) WHERE json_type(json, '$.provenance') = 'object'"],
     ["a reply's model", "UPDATE messages SET json = json_set(json, '$.provenance.requested.model', 'other') WHERE json_type(json, '$.provenance') = 'object'"],
-    ["a waiting message's model", "UPDATE waitingMessages SET json = json_set(json, '$.message.requested.model', 'other')"],
+    ["a waiting message's text", "UPDATE waitingMessages SET json = json_set(json, '$.message.text', 'other')"],
     ["a reading position's message", "UPDATE readingPositions SET json = json_set(json, '$.messageId', (SELECT id FROM messages WHERE status = 'Failed'))"]
   ]);
 

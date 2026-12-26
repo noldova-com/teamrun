@@ -111,6 +111,20 @@ export class ChatInheritancesMigrationTests {
     Assert.areEqual(JSON.stringify(["latest", "earlier", "replied", "first", "newer", "older"]), rows.map(t => t.readString("json")).join());
   }
 
+  @TestMethod
+  public async dropsTheDefaultTeammateAndTheMessageBoxsLastChoiceAndKeepsEveryOtherPreference(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    {
+      await using legacy = await ChatInheritancesMigrationTests.openLegacyAsync(directory.path);
+      for (const name of ["defaultTeammate", "composerDefault", Resources.projectsLayoutPreference])
+        await legacy.database.connection.executeAsync(new SqlQuery(Resources.upsertPreference, [name, "{}", "2026-12-01"]));
+    }
+    await using current = await TestDatabase.migrateAsync(directory.path);
+    const rows = await current.database.connection.queryAsync(new SqlQuery("SELECT name FROM preferences ORDER BY name"));
+
+    Assert.areEqual([Resources.projectsLayoutPreference, Resources.usedTeammatesPreference].join(), rows.map(t => t.readString("name")).join());
+  }
+
   private static openLegacyAsync(directory: string): Promise<LegacyDatabaseContext> {
     return LegacyDatabaseContext.openAsync(directory, MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof ChatInheritancesMigration)));
   }

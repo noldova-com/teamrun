@@ -16,7 +16,6 @@ import {
   AuthStatus,
   Chat,
   ChatResponder,
-  DefaultTeammate,
   DetailKind,
   ForkedSession,
   Harness,
@@ -80,7 +79,7 @@ export class ProviderNamesMigrationTests {
     const message = new Message("m1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Completed,
       [new MessageDetail(1, DetailKind.Text, "Done", ProviderNamesMigrationTests.toolPayload, "t")],
       new Provenance("p1", requested, new ObservedSettings("claude", "opus", null, "2.1"), "s1", false), "t", "t", "t");
-    const defaultTeammate = new DefaultTeammate(requested, "p1");
+    const defaultTeammate: JsonObject = { requested: requested.toJson(), providerId: "p1" };
     const old = {
       provider: ProviderNamesMigrationTests.renamed(provider.toJson(), "kind", "provider"),
       teammate: ProviderNamesMigrationTests.renamed(teammate.toJson(), "providerId", "providerAccountId"),
@@ -117,14 +116,14 @@ export class ProviderNamesMigrationTests {
     Assert.areEqual(JSON.stringify(teammate.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM teammates"), Teammate));
     Assert.areEqual(JSON.stringify(conversation.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM chats"), Chat));
     Assert.areEqual(JSON.stringify(message.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM messages"), Message));
-    Assert.areEqual(JSON.stringify(defaultTeammate.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM preferences"), DefaultTeammate));
     const details = JsonReader.parse(await json("SELECT json FROM messages")).readObjectArray("details");
     Assert.areEqual(JSON.stringify(ProviderNamesMigrationTests.toolPayload), JSON.stringify(details[0]?.readValue("payload")));
     const changes = await current.database.changeFeed.readAfterAsync(0);
     Assert.areEqual("Provider,Message,Preference,Approval", changes.map(t => t.entity).join(","));
     Assert.areEqual(JSON.stringify(provider.toJson()), ProviderNamesMigrationTests.read(changes[0]?.payload ?? "", Provider));
     Assert.areEqual(JSON.stringify(message.toJson()), ProviderNamesMigrationTests.read(changes[1]?.payload ?? "", Message));
-    Assert.areEqual(JSON.stringify(defaultTeammate.toJson()), ProviderNamesMigrationTests.read(changes[2]?.payload ?? "", DefaultTeammate));
+    Assert.areEqual(JSON.stringify(ProviderNamesMigrationTests.sorted(defaultTeammate)),
+      JSON.stringify(ProviderNamesMigrationTests.sorted(JsonReader.parse(changes[2]?.payload ?? "{}").toJson())));
     Assert.areEqual(JSON.stringify({ input: { provider: "theirs" }, provider: "theirs" }), changes[3]?.payload);
   }
 
@@ -157,8 +156,13 @@ export class ProviderNamesMigrationTests {
     };
   }
 
-  private static oldDefault(defaultTeammate: DefaultTeammate): JsonObject {
-    const json = JsonReader.fromValue(defaultTeammate.toJson());
+  private static sorted(defaultTeammate: JsonObject): JsonObject {
+    const json = JsonReader.fromValue(defaultTeammate);
+    return { providerId: json.readString("providerId"), requested: RequestedSettings.fromJson(json.readObject("requested").toJson()).toJson() };
+  }
+
+  private static oldDefault(defaultTeammate: JsonObject): JsonObject {
+    const json = JsonReader.fromValue(defaultTeammate);
     const requested = ProviderNamesMigrationTests.renamed(json.readObject("requested").toJson(), "kind", "provider");
     return ProviderNamesMigrationTests.renamed({ ...json.toJson(), requested }, "providerId", "providerAccountId");
   }

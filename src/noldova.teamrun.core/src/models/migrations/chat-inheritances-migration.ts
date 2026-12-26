@@ -17,7 +17,7 @@ export class ChatInheritancesMigration extends SqlMigration {
 
   public override apply(builder: MigrationBuilder): void {
     for (const statement of [...Resources.dropDefaultsOfTeammateChats, ...Resources.leaveChatsTheirInheritance, Resources.giveDefaultsFlagsToTeammates,
-      Resources.giveDefaultsRemindersToTeammates, Resources.keepUsedTeammates])
+      Resources.giveDefaultsRemindersToTeammates, Resources.keepUsedTeammates, Resources.dropDefaultPreferences])
       builder.executeSql(statement);
   }
 }

@@ -26,15 +26,16 @@ export class UsedTeammates {
       .map(t => t.readString(Resources.idColumn));
   }
 
-  public async noteAsync(teammateId: string, transaction: SqlTransaction): Promise<boolean> {
+  public async noteAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly string[]> {
     const known = await this.listAsync(transaction);
     const [stored] = await transaction.queryAsync(new SqlQuery(Resources.selectPreference, [Resources.usedTeammatesPreference]));
-    const json = JSON.stringify([teammateId, ...known.filter(t => t !== teammateId)]);
+    const used = [teammateId, ...known.filter(t => t !== teammateId)];
+    const json = JSON.stringify(used);
     if (stored?.readString(Resources.jsonColumn) === json)
-      return false;
+      return [];
     await transaction.executeAsync(new SqlQuery(Resources.upsertPreference, [Resources.usedTeammatesPreference, json, new Date().toISOString()]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Preference, Resources.usedTeammatesPreference,
       Object.isUndefined(stored) ? ChangeOperation.Insert : ChangeOperation.Update, json, transaction);
-    return true;
+    return used;
   }
 }

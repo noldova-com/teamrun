@@ -166,6 +166,7 @@ import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import { ParticipantContext } from "./participant-context.js";
 import { ChatWake } from "../../models/chat-wake.js";
 import { AttachmentStore } from "./attachment-store.js";
+import { UsedTeammates } from "../teammates/used-teammates.js";
 import { ChatHeirs } from "./chat-heirs.js";
 import { ChatWakes } from "./chat-wakes.js";
 import { ChildRuns } from "./child-runs.js";
@@ -389,7 +390,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       this.checkpoints, this.attachments, new TurnMemories(context.dataDirectory, providers, readMemoryFollowsTeammate), this.places);
     const callbacks: IEngineCallbacks = {
       requireChatAsync: (id, transaction) => this.requireChatAsync(id, transaction),
-      goOnAsync: chatId => this.goOnAsync(chatId),
+      goOnAsync: (chatId, chosenId) => this.goOnAsync(chatId, chosenId),
       isHeldAsync: chatId => this.isHeldAsync(chatId),
       answeredAsync: (reply, transaction) => this.answeredAsync(reply, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
@@ -1143,7 +1144,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public async setResponderAsync(params: ChatResponderParams): Promise<Chat> {
     this.modeGate.changed(null, params.chatId);
-    await this.goOnAsync(params.chatId);
+    await this.goOnAsync(params.chatId, params.responder?.teammateId ?? null);
     const chat = await this.chats.setResponderAsync(params);
     this.modeGate.changed(null, chat.id);
     await this.withdrawRefusedAsync(null, chat.id);
@@ -1691,9 +1692,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return chat;
   }
 
-  public async goOnAsync(chatId: string): Promise<Chat> {
+  public async goOnAsync(chatId: string, chosenId: string | null = null): Promise<Chat> {
     const chat = await this.requireChatAsync(chatId);
-    if (Object.isNull(chat.inheritance) || Object.isNull((await this.heirs.goOnAsync(chatId))?.responder ?? null))
+    if (Object.isNull(chat.inheritance) || Object.isNull((await this.heirs.goOnAsync(chatId, chosenId))?.responder ?? null))
       return chat;
     this.events.publish(new Event(EventName.StateInvalidated, null));
     this.events.publish(new Event(EventName.PersonFlagsChanged, (await this.context.personFlags.ofChatAsync(chatId)).toJson()));
@@ -1704,6 +1705,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private async isHeldAsync(chatId: string): Promise<boolean> {
     const chat = await this.chats.findAsync(chatId);
     return !Object.isNull(chat) && !Object.isNull(chat.inheritance) && !Object.isNull((await this.goOnAsync(chatId)).inheritance);
+  }
+
+  public listUsedTeammatesAsync(): Promise<readonly string[]> {
+    return new UsedTeammates(this.context).listAsync();
   }
 
   public async releaseHeldAsync(): Promise<void> {

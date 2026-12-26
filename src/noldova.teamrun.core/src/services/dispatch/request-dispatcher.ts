@@ -65,9 +65,7 @@ import {
   WaitingMessageEditParams,
   WaitingMessageIdParams,
   WaitingListParams,
-  DefaultTeammate,
-  DefaultTeammateSetParams,
-  ComposerDefaultSaveParams,
+  UsedTeammatesPayload,
   MessageAttachment,
   ApprovalDecideParams,
   ApprovalListParams,
@@ -191,7 +189,7 @@ import { MovingModels } from "../teammates/moving-models.js";
 
 export class RequestDispatcher {
   private static readonly catalogMutations: ReadonlySet<string> = new Set([
-    MethodName.TeammateCreate, MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ChatAddMember,
+    MethodName.TeammateCreate, MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.ChatAddMember,
     MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings,
     MethodName.ChatSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ChatCreate, MethodName.ChatRename, MethodName.ChatTouch,
@@ -202,11 +200,8 @@ export class RequestDispatcher {
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
   ]);
-  private static readonly defaultModeChanges: ReadonlySet<string> = new Set([
-    MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave
-  ]);
   private static readonly modeChanges: ReadonlySet<string> = new Set([
-    MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave, MethodName.ChatRemoveMember,
+    MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.ChatRemoveMember,
     MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings, MethodName.ChatSetPlanFirst, MethodName.ChatResponderSet
   ]);
   private readonly events: IEventSink | null;
@@ -300,8 +295,6 @@ export class RequestDispatcher {
   public async dispatch(request: Request, signal?: AbortSignal): Promise<Response> {
     try {
       const payload = await this.invoke(request.method, request.payload, signal);
-      if (RequestDispatcher.defaultModeChanges.has(request.method))
-        this.engine.cancelCommandLaunches(null);
       if (RequestDispatcher.catalogMutations.has(request.method))
         this.publish(new Event(EventName.StateInvalidated, null));
       return Response.success(request.id, payload);
@@ -461,17 +454,8 @@ export class RequestDispatcher {
       case MethodName.ComputerUseGrantRevoke:
         await RequestDispatcher.require(this.computerUseGrants, method).revokeAsync(ComputerUseGrantIdParams.fromJson(payload));
         return null;
-      case MethodName.DefaultTeammateRead:
-        return (await this.teammates.readDefaultAsync())?.toJson() ?? null;
-      case MethodName.DefaultTeammateSet:
-        return (await this.teammates.setDefaultAsync(await this.exactDefaultAsync(DefaultTeammateSetParams.fromJson(payload))))?.toJson() ?? null;
-      case MethodName.ComposerDefaultRead:
-        return await this.teammates.readComposerDefaultAsync();
-      case MethodName.ComposerDefaultSave: {
-        const choice = await this.teammates.saveComposerDefaultAsync(await this.exactChoiceAsync(ComposerDefaultSaveParams.fromJson(payload)));
-        this.publish(new Event(EventName.ComposerDefaultUpdated, choice));
-        return choice;
-      }
+      case MethodName.UsedTeammateList:
+        return new UsedTeammatesPayload(await this.engine.listUsedTeammatesAsync()).toJson();
       case MethodName.ChatListMembers:
         return (await this.chats.listMembersAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatAddMember:
@@ -635,6 +619,8 @@ export class RequestDispatcher {
         return (await this.chats.renameAsync(ChatRenameParams.fromJson(payload))).toJson();
       case MethodName.ChatTouch:
         return (await this.chats.touchAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.ChatGoOn:
+        return (await this.engine.goOnAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
       case MethodName.ChatResponderSet: {
         const params = await this.exactResponderAsync(ChatResponderParams.fromJson(payload));
         const chat = await this.engine.setResponderAsync(params);
@@ -917,22 +903,6 @@ export class RequestDispatcher {
     for (const fallback of fallbacks)
       exact.push(new TeammateFallback(fallback.providerId, await this.kinds.exactModelAsync(fallback.providerId, fallback.model), fallback.effort));
     return exact;
-  }
-
-  private async exactDefaultAsync(params: DefaultTeammateSetParams): Promise<DefaultTeammateSetParams> {
-    const chosen = params.defaultTeammate;
-    if (Object.isNull(chosen) || Object.isNull(chosen.providerId))
-      return params;
-    const model = await this.kinds.exactModelAsync(chosen.providerId, chosen.requested.model);
-    return new DefaultTeammateSetParams(new DefaultTeammate(MovingModels.withModel(chosen.requested, model), chosen.providerId));
-  }
-
-  private async exactChoiceAsync(params: ComposerDefaultSaveParams): Promise<ComposerDefaultSaveParams> {
-    const model = params.choice[ProtocolResources.modelField];
-    const providerId = params.choice[ProtocolResources.providerIdField];
-    if (!Object.isString(model) || !Object.isString(providerId))
-      return params;
-    return new ComposerDefaultSaveParams({ ...params.choice, [ProtocolResources.modelField]: await this.kinds.exactModelAsync(providerId, model) }, params.onlyIfNone);
   }
 
   private async exactResponderAsync(params: ChatResponderParams): Promise<ChatResponderParams> {

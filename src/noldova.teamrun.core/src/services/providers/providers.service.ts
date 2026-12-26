@@ -16,7 +16,6 @@ import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   AuthStatus,
-  DefaultTeammate,
   DiscoveredProfile,
   ErrorCode,
   Event,
@@ -434,7 +433,6 @@ export class ProvidersService implements IProvidersService {
       await transaction.executeAsync(new SqlQuery(Resources.deleteProvider, [provider.id]));
       await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [provider.id]));
       await this.context.recordDeletionAsync(ChangeEntity.Provider, provider.id, transaction);
-      await this.forgetDefaultTeammateOfAsync(provider.id, transaction);
       await this.forgetFallbacksOnAsync(provider.id, transaction);
       return provider;
     });
@@ -612,15 +610,6 @@ export class ProvidersService implements IProvidersService {
         throw new ServiceException(ErrorCode.Conflict, Resources.formatProfileFolderExists(label, profileDir), [profileDir]);
       throw error;
     }
-  }
-
-  private async forgetDefaultTeammateOfAsync(providerId: string, transaction: SqlTransaction): Promise<void> {
-    const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectPreference, [Resources.defaultTeammatePreference]));
-    const json = record?.readString(Resources.jsonColumn) ?? null;
-    if (Object.isNull(json) || DefaultTeammate.fromJson(JsonReader.parse(json).toJson()).providerId !== providerId)
-      return;
-    await transaction.executeAsync(new SqlQuery(Resources.deletePreference, [Resources.defaultTeammatePreference]));
-    await this.context.recordDeletionAsync(ChangeEntity.Preference, Resources.defaultTeammatePreference, transaction);
   }
 
   private async forgetFallbacksOnAsync(providerId: string, transaction: SqlTransaction): Promise<void> {

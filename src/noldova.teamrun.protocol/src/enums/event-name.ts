@@ -42,7 +42,7 @@ export enum EventName {
   ProjectsLayoutUpdated = "ProjectsLayoutUpdated",
   ProjectFolderChanged = "ProjectFolderChanged",
   AttachedFolderChanged = "AttachedFolderChanged",
-  ComposerDefaultUpdated = "ComposerDefaultUpdated",
+  UsedTeammatesChanged = "UsedTeammatesChanged",
   BackgroundTasksCleared = "BackgroundTasksCleared",
   RemindersChanged = "RemindersChanged",
   PlansCleared = "PlansCleared",

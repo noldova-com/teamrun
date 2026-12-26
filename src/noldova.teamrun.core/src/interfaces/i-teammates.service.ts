@@ -7,9 +7,8 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { JsonObject } from "@noldova/context.json";
 import type {
-  ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ProviderModelList, Teammate, TeammateCreateParams, TeammateUpdateParams, TeammateIdParams
+  ProviderModelList, Teammate, TeammateCreateParams, TeammateUpdateParams, TeammateIdParams
 } from "@noldova/teamrun.protocol";
 
 export interface ITeammatesService {
@@ -20,9 +19,4 @@ export interface ITeammatesService {
   keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
   clearUnlistedAsync(providerId: string, list: ProviderModelList): Promise<readonly Teammate[]>;
   deleteAsync(params: TeammateIdParams): Promise<readonly string[]>;
-  readDefaultAsync(transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-  setDefaultAsync(params: DefaultTeammateSetParams, transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-  moveProviderlessDefaultAsync(providerOf: (kind: string, transaction: SqlTransaction) => Promise<string | null>): Promise<DefaultTeammate | null>;
-  readComposerDefaultAsync(transaction?: SqlTransaction): Promise<JsonObject | null>;
-  saveComposerDefaultAsync(params: ComposerDefaultSaveParams): Promise<JsonObject>;
 }

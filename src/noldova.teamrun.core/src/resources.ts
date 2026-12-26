@@ -232,9 +232,8 @@ export class Resources {
     + "AND json_extract(m.json, '$.settings.model') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
   public static readonly selectMembersOnProvider: string =
     "SELECT json FROM chatTeammates WHERE json_extract(json, '$.settings.providerId') = ? ORDER BY joinedAt, rowid";
-  public static readonly selectChatsWithModelByProvider: string =
-    "SELECT json FROM chats WHERE (json_extract(json, '$.responder.providerId') = ? AND json_extract(json, '$.responder.requested.model') IS NOT NULL) "
-    + "OR (json_extract(json, '$.defaultResponder.providerId') = ? AND json_extract(json, '$.defaultResponder.requested.model') IS NOT NULL) ORDER BY createdAt, rowid";
+  public static readonly selectOldChatsWithModelByProvider: string = "SELECT json FROM chats WHERE json_extract(json, '$.inheritance.providerId') = ? "
+    + "AND json_extract(json, '$.inheritance.requested.model') IS NOT NULL ORDER BY createdAt, rowid";
   public static readonly selectChatsWithForkByProvider: string =
     "SELECT id AS chatId FROM chats WHERE json_extract(json, '$.forkedSession.providerId') = ?";
   public static readonly forgetProviderSessions: string =
@@ -269,7 +268,6 @@ export class Resources {
   public static readonly preferencesTable: string = "preferences";
   public static readonly defaultTeammatePreference: string = "defaultTeammate";
   public static readonly projectsLayoutPreference: string = "projectsLayout";
-  public static readonly composerDefaultPreference: string = "composerDefault";
   public static readonly usedTeammatesPreference: string = "usedTeammates";
   public static readonly firstLaunchPreference: string = "firstLaunch";
   public static readonly stoppedBackupPreference: string = "stoppedBackup";
@@ -1094,6 +1092,7 @@ export class Resources {
     + "LEFT JOIN (SELECT json_extract(json, '$.responder.teammateId') AS teammateId, max(updatedAt) AS usedAt FROM chats GROUP BY 1) c ON c.teammateId = t.id "
     + "ORDER BY c.usedAt DESC NULLS LAST, (SELECT max(f.endedAt) FROM messageFacts f WHERE f.isFinished = 1 AND f.teammateId = t.id) DESC NULLS LAST, "
     + "t.createdAt DESC, t.id)";
+  public static readonly dropDefaultPreferences: string = "DELETE FROM preferences WHERE name IN ('defaultTeammate', 'composerDefault')";
   public static readonly selectUsedTeammateIds: string = "SELECT t.id AS id FROM teammates t LEFT JOIN "
     + "json_each(COALESCE((SELECT json FROM preferences WHERE name = 'usedTeammates'), '[]')) u ON u.value = t.id WHERE COALESCE(json_extract(t.json, '$.temporary'), 0) = 0 "
     + "ORDER BY u.key IS NULL, u.key, t.createdAt DESC, t.rowid DESC";

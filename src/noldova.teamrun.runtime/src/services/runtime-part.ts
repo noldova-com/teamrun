@@ -187,7 +187,7 @@ export class RuntimePart implements IRuntimePart {
     MethodName.DailyBackupRead, MethodName.DailyBackupLetGo, MethodName.RestorableBackupRead]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
-    MethodName.MessageCommandMove, MethodName.MessageSteer, MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd,
+    MethodName.MessageCommandMove, MethodName.MessageSteer, MethodName.ChatResponderSet, MethodName.AcpLocalCommandAdd,
     MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.ApiKeyCreate, MethodName.ApiKeyRename, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
     MethodName.InstructionEdit, MethodName.InstructionReset, MethodName.InstructionKeep,
@@ -454,7 +454,6 @@ export class RuntimePart implements IRuntimePart {
           usual.set(provider.kind, (await providers.findUsualAsync(provider.kind, transaction))?.id ?? null);
       await chats.moveProviderlessAsync(kind => usual.get(kind) ?? null, transaction);
     });
-    await teammates.moveProviderlessDefaultAsync(async (kind, transaction) => (await providers.findUsualAsync(kind, transaction))?.id ?? null);
     const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(chats, database.owedRemovals), context.log);
     await pages.sweepAsync();
     this.pages = pages;

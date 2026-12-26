@@ -38,8 +38,8 @@ import {
 import { MessageDelivery, WaitingListParams, WaitingMessage, WaitingMessageAddParams, WaitingMessageEditParams, WaitingMessageIdParams, WaitingMessagesPayload }
   from "@noldova/teamrun.protocol";
 import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatMember, ChatMemberParams, EventName, Harness,
-  Teammate, TeammateCreateParams, TeammateUpdateParams, TeammateIdParams, DefaultTeammate, DefaultTeammateSetParams, ProjectsLayoutSaveParams,
-  ComposerDefaultSaveParams } from "@noldova/teamrun.protocol";
+  Teammate, TeammateCreateParams, TeammateUpdateParams, TeammateIdParams, ProjectsLayoutSaveParams,
+  ChatInheritance, UsedTeammatesPayload } from "@noldova/teamrun.protocol";
 import { Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, NodeType, NodeTypeCreateParams,
   NodeTypeIdParams, NodeTypeUpdateParams, Organization, OrganizationParent, TeammatePlaceParams, ChatPlace } from "@noldova/teamrun.protocol";
 import { OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationMoveParams, OrganizationUpdateParams } from "@noldova/teamrun.protocol";
@@ -145,6 +145,7 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
+import { OldChat } from "../../fixtures/old-chat.fixture.js";
 import { RecordingApiKeysService } from "../../fixtures/recording-api-keys-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
@@ -569,8 +570,6 @@ export class RequestDispatcherTests {
   public async savesAModelGivenByAMovingNameAsTheExactIdTheProviderListsNowAndAnswersWithIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
-    const chat = await host.createChatAsync();
-    const requested = new RequestedSettings("fake", "opus", "high", null, null);
     const saved: unknown[] = [];
     for (const version of ["opus-5", "opus-6"]) {
       host.adapter.models = [version];
@@ -581,19 +580,10 @@ export class RequestDispatcherTests {
       host.adapter.movingIds = { [`${version}-next`]: ["opus"] };
       const updated = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate,
         TeammateUpdateParams.of(created.id, { model: "opus" }, provider.id).toJson()));
-      const chosen = DefaultTeammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
-        new DefaultTeammateSetParams(new DefaultTeammate(requested, provider.id)).toJson()));
-      const choice = await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultSave,
-        new ComposerDefaultSaveParams({ kind: "fake", model: "opus", providerId: provider.id }).toJson());
-      const told = host.listener.events.findLast(t => t.name === EventName.ComposerDefaultUpdated)?.payload;
-      const answering = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet,
-        new ChatResponderParams(chat.id, new ChatResponder(null, requested, provider.id)).toJson()));
-      saved.push([created.model, updated.model, chosen.requested.model, (choice as JsonObject)["model"], (told as JsonObject)["model"], answering.responder?.requested?.model,
-        answering.responder?.requested?.effort]);
+      saved.push([created.model, updated.model]);
     }
 
-    Assert.areEqual(JSON.stringify([["opus-5", "opus-5-next", "opus-5-next", "opus-5-next", "opus-5-next", "opus-5-next", "high"],
-      ["opus-6", "opus-6-next", "opus-6-next", "opus-6-next", "opus-6-next", "opus-6-next", "high"]]), JSON.stringify(saved));
+    Assert.areEqual(JSON.stringify([["opus-5", "opus-5-next"], ["opus-6", "opus-6-next"]]), JSON.stringify(saved));
   }
 
   @TestMethod
@@ -601,7 +591,6 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     host.adapter.isMovingModel = (_provider, model) => model === "opus";
     const provider = await host.createProviderAsync();
-    const requested = new RequestedSettings("fake", "opus", null, null, null);
     host.adapter.models = ["opus", "opus-4"];
     await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
 
@@ -611,29 +600,10 @@ export class RequestDispatcherTests {
       new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "opus", null).toJson()));
     host.adapter.models = ["opus-6", "opus-5", "opus-4"];
     host.adapter.movingIds = { "opus-6": ["opus"] };
-    const chosen = DefaultTeammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
-      new DefaultTeammateSetParams(new DefaultTeammate(requested, provider.id)).toJson()));
+    const second = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateCreate,
+      new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, "opus", null).toJson()));
 
-    Assert.areEqual("opus-5 opus-6 opus-5", [created.model, chosen.requested.model, (await host.teammates.findAsync(created.id))?.model].join(" "));
-  }
-
-  @TestMethod
-  public async savesADefaultAndAResponderWithNoProviderAndAChoiceWithNoModelAsGiven(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const chat = await host.createChatAsync();
-    const teammate = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.createProviderAsync()).id, Harness.Provider, null, null));
-    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
-    host.adapter.movingIds = { "fake-large": ["large"] };
-    const requested = new RequestedSettings("fake", "large", null, null, null);
-
-    const chosen = DefaultTeammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
-      new DefaultTeammateSetParams(new DefaultTeammate(requested)).toJson()));
-    const choice = await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultSave, new ComposerDefaultSaveParams({ kind: "fake", model: null }).toJson());
-    const named = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(chat.id, new ChatResponder(teammate.id)).toJson()));
-    const open = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(chat.id, new ChatResponder(null, requested), true).toJson()));
-
-    Assert.areEqual(JSON.stringify(["large", { kind: "fake", model: null }, teammate.id, "large"]),
-      JSON.stringify([chosen.requested.model, choice, named.responder?.teammateId, open.responder?.requested?.model]));
+    Assert.areEqual("opus-5 opus-6 opus-5", [created.model, second.model, (await host.teammates.findAsync(created.id))?.model].join(" "));
   }
 
   @TestMethod
@@ -976,23 +946,6 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async readsSetsAndClearsTheDefaultTeammateAndInvalidatesOnEachSet(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const provider = await host.createProviderAsync();
-    const chosen = new DefaultTeammate(new RequestedSettings("fake", "fake-b", null), provider.id);
-
-    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateRead, null));
-    Assert.areEqual(JSON.stringify(chosen.toJson()), JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
-      new DefaultTeammateSetParams(chosen).toJson())));
-    Assert.areEqual(JSON.stringify(chosen.toJson()), JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateRead, null)));
-    Assert.areEqual(1, host.listener.count(EventName.StateInvalidated));
-    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet, new DefaultTeammateSetParams(null).toJson()));
-    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateRead, null));
-    Assert.areEqual(2, host.listener.count(EventName.StateInvalidated));
-    Assert.isTrue((await host.dispatcher.dispatch(new Request("bad", MethodName.DefaultTeammateSet, { defaultTeammate: { providerId: null } }))).hasErrors);
-  }
-
-  @TestMethod
   public async readsAndSavesTheOrganizationLayoutAndTellsEveryWindowWithoutAnOrganizationChange(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const layout = { collapsed: ["d1"], cardsShow: { usage: true } };
@@ -1030,20 +983,48 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async readsAndSavesTheComposerDefaultAndTellsEveryWindowWithoutInvalidatingTheCatalog(): Promise<void> {
+  public async listsTheTeammatesUsedLastFirstAndTellsEveryWindowWhenAnotherIsUsed(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const choice = { kind: "codex", model: "gpt-5", effort: "high", providerId: "a1", responderTeammateId: null };
+    const provider = await host.createProviderAsync();
+    const [ada, bo] = [await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null)),
+      await host.teammates.createAsync(new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, null, null))];
+    const chat = await host.createChatAsync();
+    const listAsync = async (): Promise<string> =>
+      UsedTeammatesPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.UsedTeammateList, null)).teammateIds.join();
+    const told = (): string => host.listener.events.filter(t => t.name === EventName.UsedTeammatesChanged)
+      .map(t => UsedTeammatesPayload.fromJson(t.payload).teammateIds.join()).join("|");
+    const before = await listAsync();
 
-    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultRead, null));
-    Assert.areEqual(JSON.stringify(choice), JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultSave,
-      new ComposerDefaultSaveParams(choice).toJson())));
-    Assert.areEqual(JSON.stringify(choice), JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultRead, null)));
-    Assert.areEqual(JSON.stringify([choice]), JSON.stringify(host.listener.events.filter(t => t.name === EventName.ComposerDefaultUpdated).map(t => t.payload)));
-    Assert.areEqual(0, host.listener.count(EventName.StateInvalidated));
+    for (const _ of [1, 2]) {
+      await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada Hi", null, null, [], [ada.id]));
+      await host.engine.waitForIdle();
+    }
 
-    Assert.isTrue((await host.dispatcher.dispatch(new Request("bad", MethodName.ComposerDefaultSave, { choice: "codex" }))).hasErrors);
-    Assert.areEqual(1, host.listener.count(EventName.ComposerDefaultUpdated));
-    Assert.areEqual(JSON.stringify(choice), JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultRead, null)));
+    Assert.areEqual([bo.id, ada.id].join(), before);
+    Assert.areEqual([ada.id, bo.id].join(), await listAsync());
+    Assert.areEqual([ada.id, bo.id].join(), told());
+  }
+
+  @TestMethod
+  public async givesAnOldChatToItsHeirWhenItIsOpenedAndReturnsAnyOtherAsItIs(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const old = await OldChat.createAsync(host, new ChatInheritance(new RequestedSettings("fake", "fake-large", null), provider.id));
+    const goOnAsync = async (chatId: string): Promise<Chat> =>
+      Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatGoOn, new ChatIdParams(chatId).toJson()));
+    const nobody = await goOnAsync(old.id);
+    const told = host.listener.count(EventName.StateInvalidated);
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));
+
+    const given = await goOnAsync(old.id);
+    const again = await goOnAsync(old.id);
+    const missing = await host.dispatcher.dispatch(new Request("missing", MethodName.ChatGoOn, new ChatIdParams("missing").toJson()));
+
+    Assert.areEqual("none true", `${nobody.responder?.teammateId ?? "none"} ${String(!Object.isNull(nobody.inheritance))}`);
+    Assert.areEqual(`${ada.id} false`, `${given.responder?.teammateId ?? "none"} ${String(!Object.isNull(given.inheritance))}`);
+    Assert.areEqual(JSON.stringify(given.toJson()), JSON.stringify(again.toJson()));
+    Assert.areEqual("0,1", [told, host.listener.count(EventName.StateInvalidated)].join());
+    Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
   }
 
   @TestMethod
@@ -2462,8 +2443,7 @@ export class RequestDispatcherTests {
     const engine = RecordingEngine.of(host);
     const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, engine, host.teammates, host.events);
-    const changes = [MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave,
-      MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings, MethodName.ChatSetPlanFirst, MethodName.ChatResponderSet];
+    const changes = [MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings, MethodName.ChatSetPlanFirst, MethodName.ChatResponderSet];
 
     for (const method of changes) {
       const before = engine.restricted.length;

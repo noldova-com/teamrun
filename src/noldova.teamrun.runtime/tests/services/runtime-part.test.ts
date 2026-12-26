@@ -105,8 +105,6 @@ import {
   ChatRewindParams,
   ChatRewindResult,
   DataFolder,
-  DefaultTeammate,
-  DefaultTeammateSetParams,
   DetailEventPayload,
   DetailKind,
   DraftReadParams,
@@ -736,7 +734,7 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async givesAChatAndTheDefaultTeammateSavedWithNoProviderTheProviderInTheirKindsUsualFolderAtStartUp(): Promise<void> {
+  public async givesAChatSavedWithNoProviderTheProviderInItsKindsUsualFolderAtStartUp(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -754,8 +752,6 @@ export class RuntimePartTests {
       new ChatResponderParams(chat.id, new ChatResponder(null, requested), true).toJson(), ShellClients.mainProcess);
     await RuntimePartTests.callAsync(first, "teamrun.chatResponderSet",
       new ChatResponderParams(other.id, new ChatResponder(null, new RequestedSettings("gone", null, null)), true).toJson(), ShellClients.mainProcess);
-    await RuntimePartTests.callAsync(first, "teamrun.defaultTeammateSet", new DefaultTeammateSetParams(new DefaultTeammate(requested)).toJson(),
-      ShellClients.mainProcess);
     const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.providerCreate",
       new ProviderCreateParams(MentioningAdapter.id, "Home", usual).toJson(), ShellClients.mainProcess));
     await part.deactivateAsync();
@@ -763,12 +759,10 @@ export class RuntimePartTests {
 
     await part.activateAsync(second);
     const chats = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(second, "teamrun.chatList", new ProjectIdParams(project.id).toJson()));
-    const kept = DefaultTeammate.fromJson(await RuntimePartTests.callAsync(second, "teamrun.defaultTeammateRead", null));
     await part.deactivateAsync();
 
     const chosen = (id: string): string | null | undefined => chats.map(t => Chat.fromJson(t.toJson())).find(t => t.id === id)?.responder?.providerId;
     Assert.areEqual(`${provider.id} null`, `${chosen(chat.id)} ${chosen(other.id)}`);
-    Assert.areEqual(provider.id, kept.providerId);
   }
 
   @TestMethod
@@ -800,30 +794,6 @@ export class RuntimePartTests {
     }
 
     Assert.areEqual("swept,resuming", steps.join(","));
-  }
-
-  @TestMethod
-  public async keepsTheDefaultTeammateSavedWithNoProviderWithoutOneWhenItsKindHasNoProviderAtStartUp(): Promise<void> {
-    using directory = new TemporaryDirectory();
-    using database = new MemoryModuleDatabase(HostedMigrations.all);
-    await using checkpoints = await CheckpointsModule.startAsync();
-    const registry = new ProviderKindRegistry();
-    registry.register(new MentioningAdapter(join(directory.path, "usual")));
-    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
-    const requested = new RequestedSettings("gone", null, null);
-    const first = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    await part.activateAsync(first);
-    await RuntimePartTests.callAsync(first, "teamrun.defaultTeammateSet", new DefaultTeammateSetParams(new DefaultTeammate(requested)).toJson(),
-      ShellClients.mainProcess);
-    await RuntimePartTests.callAsync(first, "teamrun.providerCreate", new ProviderCreateParams(MentioningAdapter.id, "Home", join(directory.path, "usual")).toJson(), ShellClients.mainProcess);
-    await part.deactivateAsync();
-    const second = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-
-    await part.activateAsync(second);
-    const kept = DefaultTeammate.fromJson(await RuntimePartTests.callAsync(second, "teamrun.defaultTeammateRead", null));
-    await part.deactivateAsync();
-
-    Assert.areEqual(JSON.stringify(["gone", null]), JSON.stringify([kept.requested.kind, kept.providerId]));
   }
 
   @TestMethod
@@ -2079,7 +2049,7 @@ export class RuntimePartTests {
   @TestData(ShellClients.commandLine)
   @TestData("module/teamrun")
   @TestData("teamrun.tools")
-  public async takesAChatsModesPlanFirstPlanApprovalsResponderDefaultTeammateAndComposerDefaultOnlyFromTheAppsMainProcess(client: string): Promise<void> {
+  public async takesAChatsModesPlanFirstPlanApprovalsAndResponderOnlyFromTheAppsMainProcess(client: string): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -2092,9 +2062,7 @@ export class RuntimePartTests {
       ["teamrun.chatSetPlanFirst", { conversationId: "c1", teammateId: "t1", planFirst: false }],
       ["teamrun.messageApprovePlan", { messageId: "m1" }],
       ["teamrun.messageCommandMove", { messageId: "m1", sequence: 0 }],
-      ["teamrun.chatResponderSet", { conversationId: "c1", responder: null, clearSession: false }],
-      ["teamrun.defaultTeammateSet", { teammate: null }],
-      ["teamrun.composerDefaultSave", { kind: "claude", mode: "bypassPermissions" }]
+      ["teamrun.chatResponderSet", { conversationId: "c1", responder: null, clearSession: false }]
     ];
     const codes = await Promise.all(calls.map(([method, payload]) => RuntimePartTests.failureCodeAsync(context, method, payload, client)));
     await part.deactivateAsync();

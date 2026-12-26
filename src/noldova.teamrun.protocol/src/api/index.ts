@@ -51,6 +51,7 @@ export { BackgroundTaskOutputPayload } from "../models/events/background-task-ou
 export { BackgroundTasksClearedPayload } from "../models/events/background-tasks-cleared-payload.js";
 export { ChatReminder } from "../models/chat-reminder.js";
 export { ChatRemindersPayload } from "../models/events/chat-reminders-payload.js";
+export { UsedTeammatesPayload } from "../models/events/used-teammates-payload.js";
 export { ReminderCancelParams } from "../models/methods/reminder-cancel-params.js";
 export { PlansClearedPayload } from "../models/events/plans-cleared-payload.js";
 export { MessageSendAbandonedPayload } from "../models/events/message-send-abandoned-payload.js";
@@ -69,7 +70,6 @@ export { LimitPool } from "../models/limit-pool.js";
 export { PlanWindow } from "../models/plan-window.js";
 export { ReplyUsage } from "../models/reply-usage.js";
 export { ChatResponder } from "../models/chat-responder.js";
-export { DefaultTeammate } from "../models/default-teammate.js";
 export { ChatInheritance } from "../models/chat-inheritance.js";
 export { ForkedSession } from "../models/forked-session.js";
 export { ChatCreateParams } from "../models/methods/chat-create-params.js";
@@ -85,9 +85,7 @@ export { ReportCommandMoveParams } from "../models/methods/report-command-move-p
 export { OrganizationReportParams } from "../models/methods/organization-report-params.js";
 export { ChatRenameParams } from "../models/methods/chat-rename-params.js";
 export { ChatResponderParams } from "../models/methods/chat-responder-params.js";
-export { DefaultTeammateSetParams } from "../models/methods/default-teammate-set-params.js";
 export { ProjectsLayoutSaveParams } from "../models/methods/projects-layout-save-params.js";
-export { ComposerDefaultSaveParams } from "../models/methods/composer-default-save-params.js";
 export { ChatRewindParams } from "../models/methods/chat-rewind-params.js";
 export { ChatRewindResult } from "../models/methods/chat-rewind-result.js";
 export { ChatRewindScope } from "../models/methods/chat-rewind-scope.js";

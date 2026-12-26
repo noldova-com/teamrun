@@ -45,25 +45,26 @@ export class ChatHeirs {
     this.used = new UsedTeammates(context);
   }
 
-  public async goOnAsync(chatId: string): Promise<Chat | null> {
+  public async goOnAsync(chatId: string, chosenId: string | null = null): Promise<Chat | null> {
     const chat = await this.chats.findAsync(chatId);
     if (Object.isNull(chat) || Object.isNull(chat.inheritance))
       return chat;
     const running = this.searches.get(chatId);
     if (!Object.isUndefined(running))
       return running;
-    const search = this.giveAsync(chat).finally(() => this.searches.delete(chatId));
+    const search = this.giveAsync(chat, chosenId).finally(() => this.searches.delete(chatId));
     this.searches.set(chatId, search);
     return search;
   }
 
-  private async giveAsync(chat: Chat): Promise<Chat | null> {
+  private async giveAsync(chat: Chat, chosenId: string | null): Promise<Chat | null> {
     const mentioned = await this.lastMentionedAsync(chat.id);
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.chats.findAsync(chat.id, transaction);
       if (Object.isNull(current) || Object.isNull(current.inheritance))
         return current;
-      const heir = await this.heirOfAsync(chat.id, mentioned, transaction);
+      const heir = await this.heirOfAsync(chat.id, mentioned, transaction)
+        ?? (Object.isNull(chosenId) ? null : await this.teammates.findAsync(chosenId, transaction));
       return Object.isNull(heir) ? current : await this.takeOverAsync(chat.id, current.inheritance, heir, transaction);
     });
   }
