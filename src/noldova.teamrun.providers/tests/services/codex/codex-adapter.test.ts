@@ -458,7 +458,7 @@ export class CodexAdapterTests {
     let hasPassed = false;
     try {
       for (const role of ["You test.", "You test.", "You write.", "You write."]) {
-        const result = await codex.stepAsync(`the turn with ${role}`, adapter.runTurn(new TurnRequest(provider, host.directory.path, "Hello", settings, session, [], role),
+        const result: TurnResult = await codex.stepAsync(`the turn with ${role}`, adapter.runTurn(new TurnRequest(provider, host.directory.path, "Hello", settings, session, [], role),
           new RecordingTurnListener(), new AbortController().signal));
         Assert.areEqual(TurnOutcome.Completed, result.outcome, `${String(result.error)} ${codex.seen}`);
         session = result.nativeSessionId;
