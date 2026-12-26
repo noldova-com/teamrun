@@ -87,7 +87,6 @@ import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
 import { PendingMoves } from "../../models/pending-moves";
 import { DrawnRow } from "../../models/drawn-row";
-import { PressedLine } from "../../models/pressed-line";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { StepPlace } from "../../models/step-place";
 import { KeyedImage } from "../../models/keyed-image";
@@ -183,6 +182,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private readonly stepFrame: WritableSignal<number> = signal(0);
   private readonly stepReveal: TitleReveal = new TitleReveal(() => this.stepFrame.update(t => t + 1));
   private readonly shownSteps: Set<string> = new Set();
+  protected readonly namedSteps: Set<string> = new Set();
   private readonly backup: RestorableBackup = new RestorableBackup(this.context);
   private readonly isDamaged: Signal<boolean> = computed(() => this.message().details.some(t => this.formatter.offersRestore(t)));
   protected readonly hasBackup: WritableSignal<boolean> = signal(false);
@@ -304,14 +304,9 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
 
   protected readonly liveOpens: Signal<boolean> = computed(() => {
     const call = this.liveCall();
-    return !Object.isUndefined(call) && (!Object.isNull(this.runStoodFor()) || !this.isLiveStepListed() && (this.isLiveWhole() ? this.isLiveTitleCut() || this.isLiveStepChosen()
+    return !Object.isUndefined(call) && !this.isLiveStepListed() && (this.isLiveWhole() ? this.isLiveTitleCut() || this.isLiveStepChosen()
       : FormatterService.hasBody(call) || this.liveCardEntries().some(t => t.detail.kind === DetailKind.Reasoning)
-        || this.formatter.sentOf(this.liveCardMessage(), this.liveCardEntries()).length > 0));
-  });
-  private readonly runStoodFor: Signal<number | null> = computed(() => {
-    const last = this.segments().at(-1);
-    return !this.isFolded() && this.runningMember() === this.message() && last?.kind === SegmentKind.Activity && last.entries.length > 1
-      && this.entriesAboveLiveLine(last).length === 0 ? last.key : null;
+        || this.formatter.sentOf(this.liveCardMessage(), this.liveCardEntries()).length > 0);
   });
   private readonly isLiveWhole: Signal<boolean> = computed(() => {
     const title = this.latestStep()?.title ?? String.empty;
@@ -587,7 +582,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       if (!Object.isNull(step))
         titles.set(String(step.sequence), step.title);
       this.stepReveal.follow(titles, this.shownSteps, this.isActive(), !this.motion.reduced());
-      titles.forEach((_, key) => this.shownSteps.add(key));
+      titles.forEach((_, key) => {
+        this.shownSteps.add(key);
+        this.namedSteps.add(key);
+      });
       this.stepFrame.update(t => t + 1);
     });
     effect(() => this.letGoOfEarlierReplies());
@@ -729,15 +727,8 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   protected toggleLiveStep(sequence: number): void {
-    this.state().expansion.noteOpening(sequence, !this.isLiveStepOpen());
-    const run = this.runStoodFor();
-    if (!Object.isNull(run)) {
-      this.keepPressedLine(`${Resources.formatListedStepSelector(sequence)} ${Resources.callRowSelector}`);
-      this.state().chooseRun(run, RunChoice.Opened);
-      this.state().chooseStep(sequence, true);
-      return;
-    }
     const isOpen = !this.isLiveStepOpen();
+    this.state().expansion.noteOpening(sequence, isOpen);
     const controls = this.liveControls();
     controls.liveStep.set(isOpen ? sequence : null);
     controls.chooseStep(sequence, isOpen);
@@ -964,14 +955,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       else
         this.store.reportFailure(ChatAction.ShowInFolder, path, Resources.formatShowInFolderFailed(name), conversationId);
     }
-  }
-
-  private keepPressedLine(next: string): void {
-    const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
-    const line = this.host.querySelector(Resources.liveToggleSelector);
-    const rows = this.rowReveal;
-    if (!Object.isNull(viewport) && !Object.isNull(line) && !Object.isNull(rows))
-      new PressedLine(this.host, viewport, rows, line).keep(this.message().sequence, () => this.host.querySelector(next), this.injector);
   }
 
   private keepListedStep(step: number): void {

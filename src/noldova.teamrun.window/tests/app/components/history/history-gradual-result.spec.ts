@@ -209,7 +209,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
   it.each([
     new EarlierStepsCase("as its first step", [], true),
     new EarlierStepsCase("after a step and a text", [earlier, SampleData.detail(1, DetailKind.Text, "Installed.")], true),
-    new EarlierStepsCase("after another step, in the opened list", [earlier], false)
+    new EarlierStepsCase("after another step", [earlier], true)
   ])("draws a result opened on the live line $place whole at once when the next step starts, and keeps the paragraph the person scrolled to in its place", async ({ steps, isRedrawn }) => {
     const started = [...steps, ...explored(steps.length)];
     await openLiveAsync(1, started);
@@ -238,7 +238,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     await openRunningAsync(1, [...steps, ...explored(steps.length)]);
     if (isOpenedBefore) {
       await feed.clickAsync(".activity-toggle");
-      await openWholeAsync();
+      await feed.clickAsync(".run-toggle");
       await feed.clickAsync(".activity-toggle");
     }
     await openWholeAsync();

@@ -6,15 +6,26 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+import type { Message, Teammate } from "@noldova/teamrun.protocol";
+
 import type { ActivityEntry } from "./activity-entry";
 
 export class KeptRunWords {
   public readonly entries: readonly ActivityEntry[];
-  public readonly text: string | null;
+  public readonly text: string;
+  private readonly message: Message | null;
+  private readonly teammates: readonly Teammate[];
 
-  public constructor(entries: readonly ActivityEntry[], text: string | null) {
+  public constructor(entries: readonly ActivityEntry[], text: string, message: Message | null = null, teammates: readonly Teammate[] = []) {
     this.entries = entries;
     this.text = text;
+    this.message = message;
+    this.teammates = teammates;
+  }
+
+  public names(message: Message, teammates: readonly Teammate[]): boolean {
+    return Object.isNull(this.message) || this.message === message && this.teammates === teammates;
   }
 
   public isOf(entries: readonly ActivityEntry[]): boolean {

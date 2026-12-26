@@ -18,7 +18,7 @@ export class WaitingGapCase {
     WaitingGapCase.opened(2),
     WaitingGapCase.onStep("the running step of a reply that shows every text", WaitingGapCase.steps()),
     WaitingGapCase.onStep("a running step after a text", [OrderedSteps.said(0, "The guide is right.", 1), ...OrderedSteps.ran(1, "Check the links", 2),
-      ...OrderedSteps.runs(3, "Check the build", 2)]),
+      ...OrderedSteps.ran(3, "Check the map", 2), ...OrderedSteps.runs(5, "Check the build", 2)]),
     new WaitingGapCase("a running reply's text", 1, false, false, [...OrderedSteps.ran(0, "Check the guide", 1), ...OrderedSteps.ran(2, "Check the links", 1),
       OrderedSteps.said(4, "The guide is right.", 2)],
       "nol-teamrun-history-message .nol-markdown-paragraph")
@@ -43,7 +43,7 @@ export class WaitingGapCase {
   }
 
   private static opened(count: number): WaitingGapCase {
-    return new WaitingGapCase("the last step of an opened reply", count, true, true, WaitingGapCase.steps(), ".call-title");
+    return new WaitingGapCase("the last step of an opened reply", count, true, true, WaitingGapCase.steps(), ".activity-step-title");
   }
 
   private static onStep(name: string, details: readonly MessageDetail[]): WaitingGapCase {
@@ -51,7 +51,7 @@ export class WaitingGapCase {
   }
 
   private static steps(): readonly MessageDetail[] {
-    return [...OrderedSteps.ran(0, "Check the guide", 1), ...OrderedSteps.runs(2, "Check the build", 2)];
+    return [...WaitingGapCase.twoSteps(), ...OrderedSteps.runs(4, "Check the build", 2)];
   }
 
   private static twoSteps(): readonly MessageDetail[] {
@@ -59,7 +59,7 @@ export class WaitingGapCase {
   }
 
   private static reading(name: string, opened: boolean, before: readonly MessageDetail[]): WaitingGapCase {
-    return new WaitingGapCase(name, 0, false, opened, [...before, ...OrderedSteps.ran(4, "Check the map", 4), ...OrderedSteps.runs(6, "Check the build", 4)],
-      opened ? ".call-title" : ".activity-step-title");
+    return new WaitingGapCase(name, 0, false, opened, [...before, ...OrderedSteps.ran(4, "Check the map", 4), ...OrderedSteps.ran(6, "Check the names", 4),
+      ...OrderedSteps.runs(8, "Check the build", 4)], ".activity-step-title");
   }
 }

@@ -98,8 +98,8 @@ describe("the messages page's docs shot of steps that call TeamRun's own tools",
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => expect(texts(".activity-toggle")).toHaveLength(1), MarkdownWait.coldImport);
     Required.of(reply()?.querySelector<HTMLButtonElement>(".activity-toggle")).click();
-    await Wait.until(() => expect(texts(".run-toggle, .step-live-toggle")).toHaveLength(1), MarkdownWait.coldImport);
-    Required.of(reply()?.querySelector<HTMLElement>(".run-toggle, .step-live-toggle")).click();
+    await Wait.until(() => expect(texts(".run-toggle")).toHaveLength(1), MarkdownWait.coldImport);
+    Required.of(reply()?.querySelector<HTMLElement>(".run-toggle")).click();
     await Wait.until(() => expect(texts(".call-title").slice(0, 6)).toEqual(["Listed the teammates", "Read a chat's messages", "Checked the Git status",
       "Read the changes", "Started a sub-agent", "Committed changes"]), MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".call-title, .activity-step-title").join(" ")).toContain("Sending a message to Bob and Ana"));

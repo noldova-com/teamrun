@@ -62,4 +62,20 @@ describe("RunWords", () => {
 
     expect(["Bob", "Robert"].map(t => named(t).includes(t))).toEqual([true, true]);
   });
+
+  it("keeps the words of a run with a sent message until the reply, its steps or the teammates change", () => {
+    const summary = vi.spyOn(formatter, "activitySummary");
+    const [call, answer] = [SendSteps.call(2, "teamrun_send_message", { chat_id: "c2", text: "Check this." }), SendSteps.answer(3, 2,
+      JSON.stringify(SendSteps.result("c2", [], ["Bob"]).toJson()))];
+    const [reply, later] = [SendSteps.reply([call, answer]), SendSteps.reply([call, answer])];
+    const entries = [new ActivityEntry(call, answer)];
+    const [none, others]: readonly [readonly Teammate[], readonly Teammate[]] = [[], []];
+
+    const shown = [[reply, none], [reply, none], [later, none], [later, others], [later, others]] as const;
+    const texts = shown.map(([t, teammates]) => words.of(t, 2, entries, teammates));
+
+    expect(new Set(texts).size).toBe(1);
+    expect(texts[0]).toContain("Bob");
+    expect(summary).toHaveBeenCalledTimes(3);
+  });
 });

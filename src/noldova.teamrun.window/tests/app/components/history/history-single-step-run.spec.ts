@@ -32,6 +32,7 @@ describe("HistoryComponent with a reply's single step", () => {
   const answered = step(1, DetailKind.Note, "All passed.", { toolUseId: "b1" });
   const second = step(2, DetailKind.Command, "> npm run lint", { tool: "Bash", toolUseId: "b2", title: "Run the linter" });
   const linted = step(3, DetailKind.Note, "No problem.", { toolUseId: "b2" });
+  const third = step(4, DetailKind.Command, "> npm start", { tool: "Bash", toolUseId: "b3", title: "Start the app" });
   const edit = step(0, DetailKind.FileChange, "Edit: a.ts",
     { tool: "Edit", title: "Edited a.ts", toolUseId: "e1", input: { file_path: "a.ts", old_string: "before", new_string: "after" } });
   const done = SampleData.detail(9, DetailKind.Text, "Done.");
@@ -123,9 +124,13 @@ describe("HistoryComponent with a reply's single step", () => {
       await feed.clickAsync(".step-live-toggle");
       await Wait.until(() => expect(bodies()).toContain(body));
       await feed.putAsync(1, "m0", [...details, second], running, 0);
+      await Wait.until(() => expect(rowsOf()).toEqual([[title, "true"]]));
+      const single = bodies().includes(body);
+      await feed.putAsync(1, "m0", [...details, second, linted, third], running, 0);
       await listedAsync(title, "Run the linter");
 
-      expect([before, rowsOf().map(t => t[1]), feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))]).toEqual([[], ["true"], ["true", "false"]]);
+      expect([before, single, rowsOf().map(t => t[1]), feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))])
+        .toEqual([[], true, ["true"], ["true", "false"]]);
       expect(bodies()).toContain(body);
     });
 
@@ -178,17 +183,20 @@ describe("HistoryComponent with a reply's single step", () => {
     });
   });
 
-  it("shows a second running step on the line in place of the finished step's row, and lists both once opened from the line, the running one open", async () => {
+  it("keeps the finished step's own row above a second running step on the line, and opens each of them in its place", async () => {
     feed.own("Go.", 0).put(1, "m0", [command, answered, second], running, 0);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
     const closed = [rowsOf(), feed.all(".activity-step-title").map(t => t.textContent.trim())];
     await feed.clickAsync(".step-live-toggle");
-    await listedAsync("Run the tests", "Run the linter");
+    await Wait.until(() => expect(bodies()).toContain("npm run lint"));
+    const live = [rowsOf(), feed.all(".live-step-card").length, bodies().includes("npm test")];
+    await feed.clickAsync(".run-toggle");
+    await Wait.until(() => expect(bodies()).toContain("npm test"));
 
-    expect(closed).toEqual([[], ["Run the linter"]]);
-    expect([rowsOf(), feed.all(".activity-step-title").length]).toEqual([[["Ran 2 commands", "true"]], 0]);
-    expect(feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
+    expect(closed).toEqual([[["Run the tests", "false"]], ["Run the linter"]]);
+    expect(live).toEqual([[["Run the tests", "false"]], 1, false]);
+    expect([rowsOf(), feed.all(".live-step-card").length, feed.all(".activity-step-title").length]).toEqual([[["Run the tests", "true"]], 1, 1]);
   });
 
   it("leaves a running reply's only step closed once the person closed it on the line", async () => {
@@ -199,10 +207,12 @@ describe("HistoryComponent with a reply's single step", () => {
     await feed.clickAsync(".step-live-toggle");
     await feed.putAsync(1, "m0", [command, answered, second], running, 0);
     await Wait.typed(() => feed.shownTexts(".activity-step-title").join("\n"), "Run the linter");
-    await Wait.until(() => expect([rowsOf(), feed.all(".activity-step-title").map(t => t.textContent.trim())]).toEqual([[], ["Run the linter"]]));
+    await Wait.until(() => expect([rowsOf(), feed.all(".activity-step-title").map(t => t.textContent.trim())])
+      .toEqual([[["Run the tests", "false"]], ["Run the linter"]]));
     await feed.clickAsync(".step-live-toggle");
 
-    await Wait.until(() => expect(feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "true"]));
+    await Wait.until(() => expect(bodies()).toContain("npm run lint"));
+    expect(rowsOf()).toEqual([["Run the tests", "false"]]);
   });
 
   it("shows a running step's own title in its row with the live step off", async () => {
@@ -266,19 +276,19 @@ describe("HistoryComponent with a reply's single step", () => {
     expect([feed.all(".step-live-toggle").length, feed.all("nol-teamrun-activity-block").length, rowsOf()]).toEqual([0, 1, [["Run the tests", "true"]]]);
   });
 
-  it("opens the run's list from the live line that stands for it, the line's step open, and shows the line again once the list closes", async () => {
-    feed.own("Go.", 0).put(1, "m0", [command, answered, second, linted], running, 0);
+  it("keeps the live line with its open step while the run's list above it opens and closes", async () => {
+    feed.own("Go.", 0).put(1, "m0", [command, answered, second, linted, third], running, 0);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
     const states = (): readonly unknown[] => [feed.all(".call-row").map(t => t.getAttribute("aria-expanded")), feed.all(".live-step-card").length,
       feed.all(".step-live-toggle").length, feed.all(".run-toggle").length];
     const seen = [states()];
-    for (const selector of [".step-live-toggle", ".run-toggle"]) {
+    for (const selector of [".step-live-toggle", ".run-toggle", ".run-toggle"]) {
       await feed.clickAsync(selector);
       seen.push(states());
     }
 
-    expect(seen).toEqual([[[], 0, 1, 0], [["false", "true"], 0, 0, 1], [[], 0, 1, 0]]);
+    expect(seen).toEqual([[[], 0, 1, 1], [[], 1, 1, 1], [["false", "false"], 1, 1, 1], [[], 1, 1, 1]]);
   });
 
   it.each(places)("opens a failed single step by itself in a reply $name with Open failed steps on, and leaves it closed once the person closed it", async ({ place, sequence, origin }) => {

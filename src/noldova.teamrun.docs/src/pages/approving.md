@@ -46,7 +46,8 @@ Several steps in a row fold into a line that names what they did, such as `Ran 2
 Open the line to see its steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
 A single step you opened stays open when a second one joins it.
 
-While the reply works, the step running now shows under its newest text or step, unless you open that line's steps or turn off **Live step** under Settings › TeamRun › Chat details.
+While the reply works, the step running now shows under its newest text or step, unless you turn off **Live step** under Settings › TeamRun › Chat details.
+The steps it has finished stand in their line right above it.
 
 A step you denied shows **Denied**, not Failed.
 
