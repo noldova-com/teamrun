@@ -273,10 +273,12 @@ describe("PackageTestCheck's processes that take test files", () => {
     const failing = new ClaimingEnd(new ProcessEnd(1, null), 1);
     const args = ["--rerun-failed"];
     const left = await runAsync(args, [], [true, false, false], 0, [new ClaimingEnd(new ProcessEnd(1, null)), failing]);
+    const again = await runAsync(args, [], [true, false, false], 0, [new ClaimingEnd(new ProcessEnd(1, null)), failing, new ClaimingEnd(new ProcessEnd(2, null))]);
     const clean = await runAsync(args, [], [true, false, false], 0, [new ClaimingEnd(), failing]);
 
-    assert.match(left.text, /Running the failed package tests once more\.[^]*Test process 1 ended with exit code 1 though every test it ran passed, so the package tests failed\./u);
+    assert.match(left.text, /Running the failed package tests once more\.[^]*In the first run: Test process 1 ended with exit code 1 though every test it ran passed, so the package tests failed\./u);
     assert.equal(left.isPassing, false);
+    assert.match(again.text, /In the first run: Test process 1 ended with exit code 1 though[^]*When the failed tests ran again: Test process 1 ended with exit code 2 though/u);
     assert.doesNotMatch(clean.text, /though every test it ran passed/u);
     assert.equal(clean.isPassing, true, clean.text);
   });

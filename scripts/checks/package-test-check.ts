@@ -63,6 +63,8 @@ export class PackageTestCheck implements ISelectableCheck {
   private static readonly SOURCE_EXTENSION: RegExp = /\.ts$/u;
   private static readonly COMPILED_EXTENSION: string = ".js";
   private static readonly RESULTS_SEGMENTS: readonly string[] = ["_build", "package-test-results.json"];
+  private static readonly FIRST_RUN: string = "In the first run: ";
+  private static readonly RERUN: string = "When the failed tests ran again: ";
   private static readonly RERUNNING: string = "Running the failed package tests once more.\n";
   private static readonly RESULTS_ENCODING: BufferEncoding = "utf8";
   private static readonly UNIT: string = "package tests";
@@ -81,6 +83,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private readonly watch: PowershellWatch | null;
   private readonly part: SpecPart | null;
   private readonly failedEnds: string[] = [];
+  private runLabel: string = String.empty;
   private started: number = 0;
 
   public readonly title: string = "Package tests and coverage";
@@ -133,6 +136,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private async checkAsync(output: Writable, filters: readonly string[]): Promise<CheckSelection> {
     const isFiltered = filters.length > 0;
     this.failedEnds.length = 0;
+    this.runLabel = String.empty;
     try {
       const code = Object.isNull(this.part) ? null : await CheckedOutCode.readAsync(this.root, new Git(this.root, this.runner));
       if (!await this.build.compileTestsReportedAsync(output))
@@ -202,6 +206,8 @@ export class PackageTestCheck implements ISelectableCheck {
     if (Object.isNull(first) || !first.isComplete || first.failed.length === 0)
       return false;
     output.write(PackageTestCheck.RERUNNING);
+    this.failedEnds.splice(0, this.failedEnds.length, ...this.failedEnds.map(t => `${PackageTestCheck.FIRST_RUN}${t}`));
+    this.runLabel = PackageTestCheck.RERUN;
     await rm(results, { force: true });
     const rerunResult = path.join(this.root, ...PackageTestCheck.RERUN_RESULT_SEGMENTS);
     const rerun = { ...recording, [PackageTestEntry.FILTERS_VARIABLE]: JSON.stringify(first.failed.map(t => t.identity)), [PackageTestEntry.RESULT_VARIABLE]: rerunResult };
@@ -361,7 +367,7 @@ export class PackageTestCheck implements ISelectableCheck {
     if (!Object.isUndefined(resultFile) && !existsSync(resultFile))
       output.write(PackageTestCheck.formatEnded(end, await place()));
     else if (!end.isSuccessful && !Object.isUndefined(resultFile) && await PackageTestCheck.passedEveryTestAsync(resultFile))
-      this.failedEnds.push(PackageTestCheck.formatFailedEnd(index, end, await PackageTestCheck.readUnclosedAsync(unclosedFile)));
+      this.failedEnds.push(`${this.runLabel}${PackageTestCheck.formatFailedEnd(index, end, await PackageTestCheck.readUnclosedAsync(unclosedFile))}`);
     return end.isSuccessful;
   }
 
