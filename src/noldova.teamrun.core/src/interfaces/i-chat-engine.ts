@@ -11,6 +11,8 @@ import type { JsonObject } from "@noldova/context.json";
 import type {
   ChatPlaceParams,
   ChatRemindersPayload,
+  OwnReminderCancelParams,
+  OwnReminderListParams,
   ReminderCancelParams,
   ChatSessionResetParams,
   ChatMemberSettingsParams,
@@ -101,6 +103,8 @@ export interface IChatEngine {
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
   listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+  listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
+  cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
   sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;

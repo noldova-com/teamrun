@@ -113,6 +113,10 @@ export class SessionReminder {
     return this.with(this.dueAt, this.isMissed, true);
   }
 
+  public released(): SessionReminder {
+    return this.with(this.dueAt, this.isMissed, false);
+  }
+
   public left(): SessionReminder {
     return new SessionReminder(this.id, this.chatId, this.teammateId, this.kind, this.sessionId, this.setByMessageId, this.setByMessageId, this.hop, this.turns,
       this.createdAt, this.reportedAt, this.reminder, this.isMissed, this.isHeld, this.isCancelled, true);

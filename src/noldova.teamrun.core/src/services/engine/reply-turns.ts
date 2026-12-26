@@ -52,6 +52,7 @@ import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { ReplySustain } from "./reply-sustain.js";
+import type { SessionReminders } from "./session-reminders.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import type { TeammateHandOffs } from "./teammate-hand-offs.js";
 import type { TurnMemories } from "./turn-memories.js";
@@ -78,6 +79,7 @@ export class ReplyTurns {
   private readonly readCommand: () => Promise<TeammateCommand | null>;
   private readonly readIdleCompaction: () => boolean;
   private readonly ownCompactions: OwnCompactions;
+  private readonly reminders: SessionReminders;
   private readonly adoptSender: IEngineCallbacks["adoptSender"];
   private readonly createRun: IEngineCallbacks["createRun"];
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
@@ -93,7 +95,8 @@ export class ReplyTurns {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
     keptSessions: KeptSessions, childRuns: ChildRuns, toolCalls: McpToolCalls, stoppedCommands: StoppedCommands, teammateHandOffs: TeammateHandOffs,
-    wakes: ChatWakes, readCommand: () => Promise<TeammateCommand | null>, readIdleCompaction: () => boolean, ownCompactions: OwnCompactions) {
+    wakes: ChatWakes, readCommand: () => Promise<TeammateCommand | null>, readIdleCompaction: () => boolean, ownCompactions: OwnCompactions,
+    reminders: SessionReminders) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -114,6 +117,7 @@ export class ReplyTurns {
     this.readCommand = readCommand;
     this.readIdleCompaction = readIdleCompaction;
     this.ownCompactions = ownCompactions;
+    this.reminders = reminders;
     this.adoptSender = callbacks.adoptSender;
     this.createRun = callbacks.createRun;
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
@@ -217,8 +221,10 @@ export class ReplyTurns {
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, memories, true, edits, signal => this.plannedServersAsync(item, folder, run, signal)), shared.notes, moved,
           Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, noted);
-        if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
+        if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed) {
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
+          await this.reminders.releaseAsync(reply.chatId, reply.teammateId);
+        }
       }
     }
     finally {

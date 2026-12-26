@@ -642,6 +642,17 @@ export class Resources {
   public static readonly flagIdArgument: string = "flag_id";
   public static readonly flagIdDescription: string = "The flag's id, as teamrun_flag_for_person answered it.";
   public static readonly flagNoRunningTurn: string = "This call's turn has ended, so it can't flag anything or remove a flag.";
+  public static readonly listRemindersTool: string = "teamrun_list_reminders";
+  public static readonly listRemindersTitle: string = "List your reminders";
+  public static readonly listRemindersDescription: string = "Lists the reminders you have waiting in this chat, the next one first, each with its id, text, "
+    + "time and schedule. It also has those you set in an earlier session, which your own reminder tools no longer list and which still start a reply.";
+  public static readonly cancelReminderTool: string = "teamrun_cancel_reminder";
+  public static readonly cancelReminderTitle: string = "Cancel a reminder";
+  public static readonly cancelReminderDescription: string = "Cancels one of the reminders you have waiting in this chat, also one you set in an earlier session, "
+    + "so that it never starts a reply, and lists those that still wait.";
+  public static readonly reminderIdArgument: string = "reminder_id";
+  public static readonly reminderIdDescription: string = "The reminder's id, as teamrun_list_reminders gives it.";
+  public static readonly remindersNoRunningTurn: string = "This call's turn has ended, so it has no reminders to list or cancel.";
   public static readonly resetTeammateIdDescription: string = "The id of the teammate in this chat whose session to reset; leave it out to reset your own.";
   public static readonly resetSessionDescription: string = "Resets a teammate's session in this chat, or yours: its next turn starts a new session that carries "
     + "nothing from before, neither the chat's messages nor a summary, and the chat shows a divider there. Use it between unrelated tasks; resetting "

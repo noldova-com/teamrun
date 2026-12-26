@@ -17,7 +17,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
   ProviderKindVersions, RememberedAppGrant, ReminderReport, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail, TurnReminder
 } from "@noldova/teamrun.core";
-import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ChatRemindersPayload, ReminderCancelParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
+import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ChatRemindersPayload, OwnReminderCancelParams, OwnReminderListParams, ReminderCancelParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ChatPosition, ModelListSource, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
   PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, UsageResetAnswer, UsageResetParams, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
@@ -1698,6 +1698,29 @@ export class RequestDispatcherTests {
     Assert.areEqual("Check the runs,Write the summary", texts(listed));
     Assert.areEqual([chat.id, alice.id, new Date(due).toISOString(), true].join("|"), [listed.chatId, first.teammateId, first.dueAt, first.repeats].join("|"));
     Assert.areEqual("Write the summary|Write the summary|", [texts(left), afterCancel, told()].join("|"));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async listsAndCancelsARunningTeammatesOwnReminders(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    const texts: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment) ?? "none";
+      await RequestDispatcherTests.listenerOf(host).onRemindersAsync?.(new ReminderReport("session-1", 0, host.timer.now(),
+        ["Check the runs", "Write the summary"].map((t, index) => new TurnReminder(t, "0 * * * *", true, t, true, host.timer.now() + (index + 1) * 3_600_000))));
+      const listed = ChatRemindersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OwnReminderList, new OwnReminderListParams(token).toJson()));
+      const left = ChatRemindersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OwnReminderCancel,
+        new OwnReminderCancelParams(token, listed.reminders[0]?.id ?? "none").toJson()));
+      texts.push(...[listed, left].map(t => t.reminders.map(u => u.text).join(",")));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice tidy up", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Check the runs,Write the summary|Write the summary", texts.join("|"));
     await host.engine.shutdown();
   }
 

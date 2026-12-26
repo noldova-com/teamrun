@@ -1442,6 +1442,17 @@ export declare enum MethodName {
    */
   ReminderCancel = "ReminderCancel",
   /**
+   * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session, the one that is due
+   * first on top. Parameters: `OwnReminderListParams`. Result: `ChatRemindersPayload`; an ended turn is `Unauthorized`.
+   */
+  OwnReminderList = "OwnReminderList",
+  /**
+   * Cancels a reminder the running turn's teammate has waiting in the turn's chat, so that it never starts a reply, and publishes
+   * `RemindersChanged`. Parameters: `OwnReminderCancelParams`. Result: `ChatRemindersPayload`, with those of the teammate that still wait; an
+   * ended turn is `Unauthorized`, and a reminder that doesn't wait there or is another teammate's is `NotFound`.
+   */
+  OwnReminderCancel = "OwnReminderCancel",
+  /**
    * Hides a chat's finished plans from its Plan panel: every reply whose plan is approved or whose
    * reply has ended, keeping a plan still running or waiting for approval, and the replies themselves.
    * A hidden reply's plan shows again once the reply has a newer plan. Publishes `PlansCleared`.
@@ -5746,7 +5757,7 @@ export declare class ChatReminder {
 }
 
 /**
- * The result of `ReminderList` and `ReminderCancel` and the payload of `RemindersChanged`: the reminders that wait in a chat.
+ * The result of `ReminderList`, `ReminderCancel`, `OwnReminderList` and `OwnReminderCancel` and the payload of `RemindersChanged`: the reminders that wait in a chat.
  * @remarks
  * Instances are immutable.
  */
@@ -5788,6 +5799,49 @@ export declare class ReminderCancelParams {
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ReminderCancelParams;
   /** Returns the wire representation, with `chatId` and `reminderId`. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `OwnReminderList`: the running turn whose teammate's reminders to list.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class OwnReminderListParams {
+  /** The running turn's sender token. */
+  public readonly senderToken: string;
+  /**
+   * Initializes the parameters.
+   * @param senderToken The running turn's sender token.
+   * @throws ArgumentException when the token is blank.
+   */
+  public constructor(senderToken: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): OwnReminderListParams;
+  /** Returns the wire representation, with `senderToken`. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `OwnReminderCancel`: a running turn and a waiting reminder of its teammate.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class OwnReminderCancelParams {
+  /** The running turn's sender token. */
+  public readonly senderToken: string;
+  /** The `ChatReminder` id. */
+  public readonly reminderId: string;
+  /**
+   * Initializes the parameters.
+   * @param senderToken The running turn's sender token.
+   * @param reminderId The `ChatReminder` id.
+   * @throws ArgumentException when one of them is blank.
+   */
+  public constructor(senderToken: string, reminderId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): OwnReminderCancelParams;
+  /** Returns the wire representation, with `senderToken` and `reminderId`. */
   public toJson(): JsonObject;
 }
 

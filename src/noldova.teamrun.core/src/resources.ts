@@ -3276,6 +3276,10 @@ export class Resources {
       + Resources.formatPersonFlags(flags);
   }
 
+  public static formatOwnReminderNotFound(reminderId: string): string {
+    return `You have no waiting reminder "${reminderId}" in this chat. It may have started already, or it is another teammate's.`;
+  }
+
   public static formatPersonFlagNotFound(flagId: string): string {
     return `You have no open flag "${flagId}"; it may already be done.`;
   }
