@@ -332,7 +332,7 @@ The app's command line runs TeamRun's commands as `<app command> teamrun <comman
 | `open-folder <folder>` | Opens a folder as a project, or gives the project already open there; a relative folder is read from the current folder, a leading `~` is the home folder, and a folder that isn't there is refused. |
 | `forget-project <projectId>` | Forgets a project and deletes its chats and their messages; the folder's files stay. |
 | `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, and whether a reply is running. Under a chat it prints what a teammate's next reply there uses where that isn't its own: provider, model, effort, speed, context window and mode, with the ones set for that chat marked `in this chat`, and the model and effort its last or running reply really used where they differ. Each teammate's own settings and role stand once at the end. |
-| `new-chat [<projectId>] [--title <title>] [--teammate <name>]` | Starts a chat in a project, or without a project in an empty folder of its own; `--teammate` chooses who answers in it. |
+| `new-chat [<projectId>] [--title <title>] [--teammate <name>]` | Starts a chat in a project, or without a project in an empty folder of its own; `--teammate` chooses who answers in it, else the teammate used last does. |
 | `rename-chat <chatId> <title…>` | Renames a chat. |
 | `delete-chat <chatId>` | Deletes a chat and its messages. |
 | `move-chat <chatId> <projectId>` | Moves a chat to another project. |

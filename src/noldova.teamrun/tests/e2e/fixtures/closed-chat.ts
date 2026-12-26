@@ -58,8 +58,6 @@ export class ClosedChat {
   }
 
   public async cancelWhileRefreshingAsync(): Promise<void> {
-    await this.panel.getByRole("button", { name: "Add chat member", exact: true }).click();
-    await this.page.locator("button[nol-menu-item]").filter({ hasText: "Codex" }).click();
     await expect(this.panel.locator(".nol-teamrun-member").filter({ visible: true })).toHaveCount(1);
     await this.app.composer.fill("@Codex ");
     await this.panel.locator(".nol-teamrun-composer-picker").filter({ visible: true }).click();

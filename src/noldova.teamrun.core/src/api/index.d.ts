@@ -4028,7 +4028,7 @@ export interface IChatEngine {
 
   /**
    * Creates a chat; with a place, in one transaction with its people: a unit's lead and direct members with the lead as responder, or the
-   * placed teammate as member and responder. The teammate the parameters name joins it and answers there, also under a place. It settles before the chat is on the disk, as `IChatsService.createAsync` does.
+   * placed teammate as member and responder. The teammate the parameters name joins it and answers there, also under a place. Without a name and a place, it's the teammate used last, and nobody when there's no teammate. It settles before the chat is on the disk, as `IChatsService.createAsync` does.
    * @param params The chat's project, title, teammate and place.
    * @returns The chat.
    * @throws ServiceException `NotFound` when the teammate, or the place's organization or unit doesn't exist, or its teammate isn't placed there.

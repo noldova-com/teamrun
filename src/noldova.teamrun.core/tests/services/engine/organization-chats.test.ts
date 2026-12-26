@@ -85,12 +85,27 @@ export class OrganizationChatsTests {
 
     const placed = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan", tree.eve.id, place));
     const plain = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan", tree.eve.id));
-    const nobody = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan"));
 
-    Assert.areEqual([tree.eve.id, tree.eve.id, "none"].join(","), [placed, plain, nobody].map(t => t.responder?.teammateId ?? "none").join(","));
+    Assert.areEqual([tree.eve.id, tree.eve.id].join(","), [placed, plain].map(t => t.responder?.teammateId ?? "none").join(","));
     Assert.areEqual([tree.copilot.id, tree.eve.id, tree.grok.id].sort().join(","), await OrganizationChatsTests.membersAsync(host, placed.id));
     Assert.areEqual(tree.eve.id, await OrganizationChatsTests.membersAsync(host, plain.id));
     await Assert.throwsAsync(() => host.engine.createChatAsync(new ChatCreateParams(null, "Plan", "missing")), ServiceException);
+  }
+
+  @TestMethod
+  public async startsAChatThatNamesNobodyWithTheTeammateUsedLastAndWithNobodyWhileThereIsNoTeammate(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const nobody = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan"));
+    const tree = await OrganizationChatsTests.treeAsync(host);
+    const asked = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan", tree.grok.id));
+    await host.engine.sendAsync(new MessageSendParams(asked.id, "Hello", null, null, [], [], tree.grok.id));
+    await host.engine.waitForIdle();
+
+    const next = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan"));
+
+    Assert.isNull(nobody.responder);
+    Assert.areEqual(tree.grok.id, next.responder?.teammateId);
+    Assert.areEqual(tree.grok.id, await OrganizationChatsTests.membersAsync(host, next.id));
   }
 
   @TestMethod
