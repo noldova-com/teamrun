@@ -159,7 +159,7 @@ While a page may use the camera or the microphone, its tab shows a camera or a m
 On a Mac, the system also asks you once whether TeamRun may use them.
 
 No teammate can answer the question or use any of the three, and none can act in a page that may use your camera or microphone until the page has loaded again.
-In a tab a teammate has used, you're asked again, whatever you answered before.
+In a tab a teammate has used, an earlier **Allow** doesn't count, and you're asked again until you open a page from the address field yourself.
 
 ### Sign in to a site
 
