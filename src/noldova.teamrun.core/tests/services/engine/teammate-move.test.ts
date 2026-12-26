@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
   type Chat, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, Harness, type ITeammateChanges, type Provider,
@@ -85,8 +85,8 @@ export class TeammateMoveTests {
     const back = await TeammateMoveTests.moveAsync(host, strict, { providerId: work.id, mode: "all" });
 
     Assert.areEqual("free,all", [away, back].map(t => String(t.mode)).join(","));
-    Assert.areEqual("null,read,null,check,read,null", afterwards);
-    Assert.areEqual("null,look,null,read,read,null", await TeammateMoveTests.modesAsync(host, chats, alice));
+    Assert.areEqual("null,read,free,check,read,null", afterwards);
+    Assert.areEqual("null,look,all,read,read,null", await TeammateMoveTests.modesAsync(host, chats, alice));
   }
 
   @TestMethod
@@ -122,6 +122,59 @@ export class TeammateMoveTests {
     Assert.isTrue(off.info.message.endsWith(" Turn Work on again and choose a mode that allows more under Permissions in that chat first."));
     Assert.areEqual(JSON.stringify(alice.toJson()), JSON.stringify((await host.teammates.findAsync(alice.id))?.toJson()));
     Assert.areEqual("look", await TeammateMoveTests.modesAsync(host, [chat], alice));
+  }
+
+  @TestMethod
+  public async keepsAModeChosenInTheChatAsItsOwnWhenTheTeammatesNewModeAllowsAsMuch(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = TeammateMoveTests.cloudOf(host);
+    cloud.modeIds = ["read", "free"];
+    const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
+    const alice = await TeammateMoveTests.teammateAsync(host, work, "ask");
+    const chats = [await TeammateMoveTests.chatAsync(host, alice, null, "look"), await TeammateMoveTests.chatAsync(host, alice, null, null)];
+
+    const moved = await TeammateMoveTests.moveAsync(host, alice, { providerId: far.id });
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { mode: "free" }, far.id));
+
+    Assert.areEqual("read", moved.mode);
+    Assert.areEqual("read,null", await TeammateMoveTests.modesAsync(host, chats, alice));
+  }
+
+  @TestMethod
+  @TestData("build")
+  @TestData("")
+  public async countsAModeTheNewProviderSaysNothingAboutAsAllowingEverything(modes: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = TeammateMoveTests.cloudOf(host);
+    cloud.modeIds = modes.split(",").filter(t => t !== "");
+    const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
+    const [alice, bob] = [await TeammateMoveTests.teammateAsync(host, work, "all"), await TeammateMoveTests.teammateAsync(host, work, "all")];
+    const strict = await TeammateMoveTests.chatAsync(host, alice, null, "ask");
+    const free = await TeammateMoveTests.chatAsync(host, bob, null, "all");
+
+    const refused = await Assert.throwsAsync(() => TeammateMoveTests.moveAsync(host, alice, { providerId: far.id, mode: null }), ServiceException);
+    await TeammateMoveTests.moveAsync(host, bob, { providerId: far.id, mode: null });
+
+    Assert.areEqual(Resources.formatChatModeNotKept(alice.name, cloud.descriptor.displayName, strict.title, work), refused.info.message);
+    Assert.areEqual("ask", await TeammateMoveTests.modesAsync(host, [strict], alice));
+    Assert.areEqual(modes === "" ? "null" : modes, await TeammateMoveTests.modesAsync(host, [free], bob));
+  }
+
+  @TestMethod
+  public async keepsAnOutsideChatOnItsProvidersDefaultWhenTheNewDefaultAllowsMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = TeammateMoveTests.cloudOf(host);
+    cloud.modeIds = ["edits", "check", "read"];
+    cloud.editsUnaskedModes = ["edits"];
+    const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
+    const alice = await TeammateMoveTests.teammateAsync(host, work, "all");
+    await host.engine.sendOutsideAsync(alice.id, "Hello", "Codex");
+    await host.engine.waitForIdle();
+    const outside = await host.chats.listRecentAsync(1);
+
+    await TeammateMoveTests.moveAsync(host, alice, { providerId: far.id, mode: null });
+
+    Assert.areEqual("check", await TeammateMoveTests.modesAsync(host, outside, alice));
   }
 
   private static giveModes(adapter: FakeProviderAdapter, reads: string, asks: string, all: string): void {

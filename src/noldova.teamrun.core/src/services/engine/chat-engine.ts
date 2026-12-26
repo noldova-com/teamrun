@@ -884,16 +884,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return null;
     const [here, target] = [this.registry.get(source), this.registry.get(kind)];
     const isChosen = here.modes.some(t => t.id === member.mode);
-    if (!isChosen && before === current && after === moved)
+    if (!isChosen && before === current && after === moved && !await this.outside.isOutsideAsync(member.chatId, transaction))
       return null;
     const mode = (isChosen ? member.mode : await this.followedModeAsync(before, here, member.chatId, transaction)) ?? here.defaultMode;
     const level = ModeLevels.levelOf(here, mode);
-    const follows = isReset || !isChosen;
-    const next = follows ? await this.followedModeAsync(after, target, member.chatId, transaction) : member.mode;
-    if (!here.modes.some(t => t.id === mode) || ModeLevels.levelOf(target, next) <= level)
+    const next = (isReset || !isChosen ? await this.followedModeAsync(after, target, member.chatId, transaction) : member.mode) ?? target.defaultMode;
+    const isLooser = (source !== kind || next !== mode) && ModeLevels.mostOf(target, next) > level;
+    if (!here.modes.some(t => t.id === mode) || !isLooser && (!isReset || !isChosen))
       return null;
     const kept = source === kind ? mode : ModeLevels.translate(target, level);
-    if (Object.isNull(kept)) {
+    if (Object.isNull(kept) && isLooser) {
       const chat = await this.requireChatAsync(member.chatId, transaction);
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatChatModeNotKept(current.name, target.descriptor.displayName, chat.title,
         await this.findProviderAsync(before.providerId, transaction)), [current.id, chat.id]);

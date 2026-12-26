@@ -23787,6 +23787,14 @@ export declare class ModeLevels {
   public static levelOf(adapter: IProviderAdapter, id: string | null): number;
 
   /**
+   * The most an adapter's mode may allow, for a run that is to move to it; a mode with none of the marks counts as unrestricted.
+   * @param adapter The adapter whose modes the id names.
+   * @param id The mode, or `null` when neither a mode nor the adapter's default is known.
+   * @returns The level, or unrestricted when the adapter doesn't list the mode.
+   */
+  public static mostOf(adapter: IProviderAdapter, id: string | null): number;
+
+  /**
    * The mode of another kind that stays within a ceiling: one at the highest level at or under it, the adapter's default first.
    * The adapter's plan mode is never chosen.
    * @param adapter The adapter of the kind to run on.
