@@ -155,9 +155,10 @@ export class MessageTable {
 
   public async updateOpenAsync(message: Message, isStreamed: boolean): Promise<void> {
     const reply = new SavedReply(message);
+    const maySettleLater = isStreamed && (MessageFacts.isOpenStatus(message.status) || this.saved.get(message.id)?.message.status === message.status);
     this.stepped.set(message.id, new SteppedReply(message.id, message.chatId));
     const isFound = await this.runInTransactionAsync(t => {
-      if (isStreamed)
+      if (maySettleLater)
         UnflushedTransaction.mark(t);
       return this.writeOpenAsync(reply, t);
     });

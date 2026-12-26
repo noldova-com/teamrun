@@ -66,18 +66,19 @@ export class SavedReplyTests {
 
   @TestMethod
   public savesOnlyAPlainStepAloneOnceTheReplyEnded(): void {
-    const { first, second } = SavedReplyTests;
+    const { first } = SavedReplyTests;
+    const note = new MessageDetail(1, DetailKind.Note, "Note", null, "t");
     const text = new MessageDetail(1, DetailKind.Text, "Text", null, "t");
     const plan = new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [] }, "t");
     const otherPlan = new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [], isDone: true }, "t");
     const written = new MessageDetail(1, DetailKind.FileChange, "a.txt", { changes: [{ path: "/work/a.txt" }] }, "t");
     const writtenMore = new MessageDetail(1, DetailKind.FileChange, "a.txt", { changes: [{ path: "/work/a.txt" }, { path: "/work/b.txt" }] }, "t");
 
-    Assert.isTrue(SavedReplyTests.savesAlone([first], [first, second], MessageStatus.Completed));
+    Assert.isTrue(SavedReplyTests.savesAlone([first], [first, note], MessageStatus.Completed));
     Assert.isFalse(SavedReplyTests.savesAlone([first], [first, text], MessageStatus.Completed));
     Assert.isFalse(SavedReplyTests.savesAlone([first, plan], [first, otherPlan], MessageStatus.Completed));
     Assert.isFalse(SavedReplyTests.savesAlone([first, written], [first, writtenMore], MessageStatus.Completed));
-    Assert.isFalse(SavedReplyTests.savesAlone([first, plan], [first, second], MessageStatus.Completed));
+    Assert.isFalse(SavedReplyTests.savesAlone([first, plan], [first, note], MessageStatus.Completed));
     Assert.isFalse(SavedReplyTests.savesAlone([first], [first], MessageStatus.Completed));
     Assert.isTrue(SavedReplyTests.savesAlone([first], [first, text], MessageStatus.Running));
   }

@@ -55,7 +55,7 @@ export class MessageTableTests {
   }
 
   @TestMethod
-  public async onlyAStreamedSaveOfARunningReplySettlesBeforeItIsOnTheDisk(): Promise<void> {
+  public async onlyAStreamedSaveOfARunningReplyOrSubAgentSettlesBeforeItIsOnTheDisk(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);
     const first = OpenReply.withStep(reply, "one");
@@ -69,10 +69,12 @@ export class MessageTableTests {
       });
       await host.messages.updateStreamedAsync(first);
       await host.messages.updateAsync(second);
-      await host.messages.updateStreamedAsync(second.withStatus(MessageStatus.Completed, "t"));
+      const ended = second.withStatus(MessageStatus.Completed, "t");
+      await host.messages.updateStreamedAsync(ended);
+      await host.messages.updateStreamedAsync(OpenReply.withStep(ended, "three"));
     }
 
-    Assert.areEqual("true,false,false", marks.join());
+    Assert.areEqual("true,false,false,true", marks.join());
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(reply.id))?.status);
   }
 
@@ -482,7 +484,7 @@ export class MessageTableTests {
     const text = OpenReply.withText(three, "Another needle");
     await host.messages.updateAsync(text);
     Assert.areEqual("", await OpenReply.readRowsAsync(host.context));
-    const done = MessageTableTests.withSubAgentDone(OpenReply.withStep(text, "four"));
+    const done = OpenReply.withSubAgentDone(OpenReply.withStep(text, "four"));
     await host.messages.updateAsync(done);
     Assert.areEqual(JSON.stringify(done.toJson()), await OpenReply.readStoredAsync(host.context));
     const five = OpenReply.withStep(done, "five");
@@ -518,7 +520,7 @@ export class MessageTableTests {
   @TestMethod
   public async addsANoteToAnEndedReplyWithoutReadingOrWritingItWhole(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const ended = MessageTableTests.withSubAgentDone(await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    const ended = OpenReply.withSubAgentDone(await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
     await host.messages.updateAsync(ended);
     const whole = await OpenReply.readStoredAsync(host.context);
     const counts: string[] = [];
@@ -545,7 +547,7 @@ export class MessageTableTests {
   @TestMethod
   public async addsToTheStoredReplyWhenItHasOtherStepsOrTheStepBelongsInItsSearch(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const ended = MessageTableTests.withSubAgentDone(await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    const ended = OpenReply.withSubAgentDone(await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
     await host.messages.updateAsync(ended);
     const count = ended.details.length;
 
@@ -598,11 +600,6 @@ export class MessageTableTests {
       case "row": await connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id = ?", [reply.id])); break;
       default: break;
     }
-  }
-
-  private static withSubAgentDone(reply: Message): Message {
-    return reply.withDetails(reply.details.map(t => t.kind !== DetailKind.SubAgent ? t
-      : new MessageDetail(t.sequence, t.kind, t.text, SubAgent.fromJson(t.payload).with({ status: SubAgentStatus.Completed }).toJson(), t.createdAt)));
   }
 
   private static async listStatementsAsync(host: CoreHost): Promise<readonly string[]> {

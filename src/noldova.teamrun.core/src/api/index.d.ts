@@ -2946,8 +2946,9 @@ export interface IMessagesService {
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
 
   /**
-   * Replaces a message's stored form with what its provider has streamed into it so far, and logs the update. While the reply runs, the promise
-   * resolves before the change is on the disk, so a power loss may undo the last of them; its end, and any other save, waits for the disk.
+   * Replaces a message's stored form with what its provider has streamed into it so far, and logs the update. While the reply or one of its
+   * sub-agents runs, the promise resolves before the change is on the disk, so a power loss may undo the last of them; the reply's end, and any other
+   * save, waits for the disk.
    * Nothing the person did may be saved this way.
    * @param message The message.
    */
@@ -22124,7 +22125,8 @@ export declare class MessageTable {
    * that is all that changed since its last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a
    * reader finds each save after the last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
    * @param message The reply.
-   * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`.
+   * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`; the save that ends the
+   *   reply never is.
    */
   public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
   /**

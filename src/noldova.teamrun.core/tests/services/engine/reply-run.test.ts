@@ -859,6 +859,7 @@ export class ReplyRunTests {
     const listener = host.adapter.lastListener;
     Assert.isNotNull(listener);
     const find = host.messages.findAsync.bind(host.messages);
+    await ReplyRunTests.changeElsewhereAsync(host, id);
     let landed = false;
     host.messages.findAsync = async (messageId, transaction) => {
       const found = await find(messageId, transaction);
@@ -3127,6 +3128,8 @@ export class ReplyRunTests {
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
+    if (held === "reply")
+      await ReplyRunTests.changeElsewhereAsync(host, id);
     const stops: string[] = [];
     const passed: string[] = [];
     const release = Promise.withResolvers<void>();
@@ -4466,6 +4469,10 @@ export class ReplyRunTests {
 
   private static subAgentStatuses(message: Message): string {
     return message.details.filter(t => t.kind === DetailKind.SubAgent).map(t => `${t.text}:${SubAgent.fromJson(t.payload).status}`).join();
+  }
+
+  private static async changeElsewhereAsync(host: CoreHost, id: string): Promise<void> {
+    Assert.isTrue(await host.messages.updateFoundAsync(await ReplyRunTests.messageAsync(host, id)));
   }
 
   private static helper(status: SubAgentStatus): TurnDetail {
