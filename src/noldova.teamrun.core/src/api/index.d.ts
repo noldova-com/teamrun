@@ -4025,10 +4025,10 @@ export interface IChatEngine {
 
   /**
    * Deletes a provider as `IProvidersService.deleteAsync` does, and in the same transaction puts each chat that chose it back on its teammate's own
-   * settings, with the line a move back leaves. A mode chosen there that allows less than the teammate's own stays, as the
-   * closest mode of its own provider, or that provider's strictest one when all of them allow more.
+   * settings, with the line a move back leaves. A mode chosen there that allows less than the teammate's own stays when its own provider has one.
    * @param params The provider id.
-   * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist.
+   * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist, or `ErrorCode.InvalidParams`, with nothing deleted, when the
+   * teammate's own provider has no mode that allows as little as the one in a chat.
    */
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
 
@@ -9450,6 +9450,9 @@ export declare class Resources {
 
   /** Formats the refusal of a move to a provider none of whose modes stays within the teammate's mode in the chat. */
   public static formatModeNotKept(name: string, kind: string): string;
+
+  /** Formats the refusal to delete a provider a chat uses for a teammate whose own provider has no mode that stays within the one in the chat. */
+  public static formatRemovalModeNotKept(provider: string, name: string, chat: string, kind: string): string;
 
   /** Formats the refusal of a teammate's turn setting a teammate's model and effort in another chat. */
   public static formatMemberSettingsOutsideChat(chatId: string): string;
@@ -23731,14 +23734,6 @@ export declare class ModeLevels {
    * @returns The mode's id, or `null` when none stays within the ceiling.
    */
   public static translate(adapter: IProviderAdapter, ceiling: number): string | null;
-
-  /**
-   * The adapter's mode that allows the least, its default first among equals, counting a mode with none of the marks as unrestricted.
-   * The adapter's plan mode is never chosen.
-   * @param adapter The adapter.
-   * @returns The mode's id, or `null` when the adapter lists no other mode than its plan mode.
-   */
-  public static strictest(adapter: IProviderAdapter): string | null;
 
   /**
    * Whether a mode is one the adapter lists, isn't its plan mode, and stays within a ceiling.

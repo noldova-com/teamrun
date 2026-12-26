@@ -4792,6 +4792,11 @@ export class Resources {
       : `${who} set ${name}'s ${parts} for this chat.`;
   }
 
+  public static formatRemovalModeNotKept(provider: string, name: string, chat: string, kind: string): string {
+    return `${provider} can't be removed yet: ${name} uses it in the chat "${chat}", and ${kind}, ${name}'s own provider, `
+      + "has no mode that allows as little as the one there. Choose a mode that allows more under Permissions in that chat first.";
+  }
+
   public static formatModeNotKept(name: string, kind: string): string {
     return `${kind} has no mode that allows as little as ${name}'s mode in this chat. `
       + "Choose a mode that allows more under Permissions first, or change the provider in Edit teammate.";

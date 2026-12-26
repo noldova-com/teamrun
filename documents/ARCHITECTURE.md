@@ -317,7 +317,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The note in the chat then also has the provider's name as `provider`, `null` once the teammate is back on its own.
   When the chat stays on its provider and goes back to that provider's default model, the note has that provider's name as `defaultOf` instead.
   Moving the teammate itself leaves such a chat as it is, and `ChatEngine.deleteProviderAsync` puts each chat on the deleted provider back on the teammate's own in the same transaction, with the same note.
-  A deletion isn't refused for a mode: where the teammate's own provider has none that allows as little as the chat's, the chat keeps that provider's strictest one, and follows the teammate's own mode only when that is as strict already.
+  Where the teammate's own provider has no mode that allows as little as the one chosen in such a chat, it refuses the deletion, names the chat and the teammate, and changes nothing, until the person chooses a mode there that allows more.
   In the window, `ChatStoreService.teammateIn` gives the same teammate, and `moveMember` and `chooseInChat` save one after the other for each chat and teammate, so a model picked while a move saves is kept on the new provider.
   Only the message box offers providers; an agent's `teamrun_set_chat_settings` keeps the chat's provider and can't choose one.
 - The model, effort and speed of one chat follow these rules:
