@@ -2488,6 +2488,45 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async runsAQueuedReadOnlyTeammateUnderTheLowerCeilingOnceItsTurnPlansFirst(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    host.adapter.planMode = "plan";
+    other.explorerMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "plan");
+    const queued = Promise.withResolvers<void>();
+    const dropped = Promise.withResolvers<void>();
+    const ended: SubAgent[] = [];
+    host.adapter.holdTurn = async (request, signal) => {
+      if (request.prompt === "Busy.")
+        return ChildRunsTests.abortOf(signal);
+      const token = ChildRunsTests.tokenOf(request);
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Busy", "Busy."));
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Look", "Look.", "Dana"));
+      await host.adapter.requested(2);
+      queued.resolve();
+      await dropped.promise;
+      while (ended.length < 2)
+        ended.splice(0, ended.length, ...(await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).ended);
+      return undefined;
+    };
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await queued.promise;
+    const before = other.requests.length;
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.planFirstAsync(chat.id);
+    dropped.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(JSON.stringify([["Busy", SubAgentStatus.Stopped], ["Look", SubAgentStatus.Completed]]),
+      JSON.stringify([...ended].sort((a, b) => a.description.localeCompare(b.description)).map(t => [t.description, t.status])));
+    Assert.areEqual(JSON.stringify([["Look.", "plan"]]), JSON.stringify(other.requests.map(t => [t.prompt, t.requested.mode])));
+  }
+
+  @TestMethod
   public async stopsTheBackgroundCommandAHelperLeftRunningPastItsOwnEndWhenPlanFirstIsTurnedOn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     ChildRunsTests.ladder(host, "edits");

@@ -11,10 +11,11 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, SessionReminder, TurnReminder } from "@noldova/teamrun.core";
 import {
-  Approval, ApprovalDecideParams, ApprovalKind, ApprovalQuestion, ApprovalStatus, type Chat, ChatIdParams, ChatInheritance, ChatPlanFirstParams, DetailKind, Harness, Message,
+  Approval, ApprovalDecideParams, ApprovalKind, ApprovalQuestion, ApprovalStatus, type Chat, ChatIdParams, ChatInheritance, ChatPlanFirstParams, ChatSessionResetParams, DetailKind, Harness, Message,
   MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, PersonFlag, type Provider, Provenance,
   QuestionAnswer, ReplyPlan, RequestedSettings, type Teammate, TeammateCreateParams, WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
@@ -120,6 +121,26 @@ export class HeldChatsTests {
     Assert.areEqual("true", String(ReplyPlan.ofDetails(Listed.at(messages, 1).details)?.approved));
     Assert.areEqual(alice.id, Listed.at(messages, 3).teammateId);
     Assert.areEqual("ask false", [Listed.at(host.adapter.requests, 0).requested.mode, Listed.at(host.adapter.requests, 0).requested.planFirst].join(" "));
+  }
+
+  @TestMethod
+  public async approvesNoPlanAndResetsNoSessionWhileNoTeammateCanGoOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.planMode = "plan";
+    const work = await host.createProviderAsync();
+    const chat = await host.createChatAsync();
+    const planned = await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const requested = new RequestedSettings("fake", null, null, null, "ask", true);
+    await HeldChatsTests.fillAsync(host, planned, work, requested, new MessageDetail(1, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), HeldChatsTests.at(1)));
+    await OldChat.leaveAsync(host, planned, new ChatInheritance(requested, work.id));
+
+    const approved = await Assert.throwsAsync(() => host.engine.approvePlanAsync(new MessageIdParams(`${chat.id}-1`)), ServiceException);
+    const reset = await Assert.throwsAsync(() => host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null)), ServiceException);
+
+    Assert.areEqual(Resources.formatPlanNotAwaitingApproval(`${chat.id}-1`), approved.info.message);
+    Assert.areEqual(Resources.teammateRequired, reset.info.message);
+    Assert.areEqual(0, host.adapter.requests.length);
   }
 
   private static async oldAsync(host: CoreHost, provider: Provider): Promise<Chat> {

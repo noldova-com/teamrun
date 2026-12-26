@@ -13,7 +13,7 @@ import { type ITurnListener, ReminderReport, Resources, SessionCarry, TaskStart,
 import {
   type Chat, type ChatMember, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatRewindParams, type ChatRewindResult,
   type ChatRewindScope, ChatSessionResetParams, Harness,
-  type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, OrganizationChat, OrganizationParent, Provenance,
+  Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, OrganizationChat, OrganizationParent, Provenance,
   ProviderIdParams, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammatePlaceParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
@@ -535,6 +535,39 @@ export class RewoundSessionsTests {
     const scope = await RewoundSessionsTests.scopeAsync(host, chat, last);
 
     Assert.areEqual(Resources.formatSessionsLost([Resources.unknownTeammate]), scope.lostSessionTitle);
+  }
+
+  @TestMethod
+  public async takesTheHeirBackInTheDefaultsSessionItWentOnInAndInOneItKept(): Promise<void> {
+    await using host = await CoreHost.createAsync(true);
+    const chat = await host.createChatAsync();
+    const alice = await RewoundSessionsTests.teammateAsync(host, "Alice");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const member = new ChatMemberParams(chat.id, alice.id);
+    const targets: string[] = [];
+    for (const text of ["ask one", "ask two", "ask three", "ask four"])
+      targets.push(await RewoundSessionsTests.askAsync(host, chat, alice, text));
+    await RewoundSessionsTests.leaveToNobodyAsync(host, chat);
+
+    const straight = await RewoundSessionsTests.rewindAsync(host, chat, Listed.at(targets, 3));
+    const first = (await host.chats.findMemberAsync(member))?.forkedSession?.origin;
+    const again = await RewoundSessionsTests.rewindAsync(host, chat, Listed.at(targets, 2));
+    await RewoundSessionsTests.askAsync(host, chat, alice, "ask five");
+    await RewoundSessionsTests.leaveToNobodyAsync(host, chat);
+    await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, null, null, spare.id)));
+    const moved = await RewoundSessionsTests.askAsync(host, chat, alice, "ask six");
+    const kept = (await host.chats.findMemberAsync(member))?.keptSessions.map(t => t.nativeSessionId).join();
+    await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, null, null, null)));
+    const back = await RewoundSessionsTests.rewindAsync(host, chat, moved);
+    await RewoundSessionsTests.askAsync(host, chat, alice, "ask seven");
+
+    Assert.areEqual("true session-1 true fork-2 true", `${straight.sessionKept} ${first} ${again.sessionKept} ${kept} ${back.sessionKept}`);
+    Assert.areEqual("fork-2", host.adapter.requests.at(-1)?.resumeNativeSessionId);
+  }
+
+  private static async leaveToNobodyAsync(host: CoreHost, chat: Chat): Promise<void> {
+    for (const reply of (await RewoundSessionsTests.messagesAsync(host, chat)).filter(t => t.author === MessageAuthor.Provider))
+      await host.messages.updateAsync(Message.fromJson({ ...reply.toJson(), teammateId: null, teammateName: null }));
   }
 
   private static get reminder(): TurnReminder {

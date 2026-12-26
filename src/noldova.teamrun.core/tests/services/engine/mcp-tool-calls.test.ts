@@ -42,7 +42,8 @@ import {
   RequestedSettings,
   SenderEnvironment,
   type Teammate,
-  TeammateCreateParams
+  TeammateCreateParams,
+  TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -359,7 +360,7 @@ export class McpToolCallsTests {
   }
 
   @TestMethod
-  public async refusesAToolThatChangesSomethingOnceTheChatsOwnSettingsSwitchToAReadOnlyModeMidTurn(): Promise<void> {
+  public async refusesAToolThatChangesSomethingOnceItsTeammatesOwnModeTurnsReadOnlyMidTurn(): Promise<void> {
     const tools = new FakeTurnToolSessions(McpToolCallsTests.url);
     await using host = await McpToolCallsTests.hostAsync(tools);
     host.adapter.modeIds = ["ask", "plan"];
@@ -367,10 +368,6 @@ export class McpToolCallsTests {
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
     const provider = (await host.providerOfAsync()).id;
-    const choose = async (mode: string): Promise<void> => {
-      await host.answeredByAsync(chat.id, new RequestedSettings("fake", null, null, null, mode), provider);
-    };
-    await choose("ask");
     const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
       new RequestedSettings("fake", null, null, null, "ask"), provider));
     await host.adapter.requested(1);
@@ -383,7 +380,7 @@ export class McpToolCallsTests {
     const call = async (): Promise<string> => JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(token, "teamrun_delete_chat", {})));
 
     const before = await call();
-    await choose("plan");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(await host.answererAsync(chat.id), { mode: "plan" }, provider));
     const after = await call();
     await host.engine.cancelAsync(new MessageIdParams(reply.id));
     await host.engine.waitForIdle();

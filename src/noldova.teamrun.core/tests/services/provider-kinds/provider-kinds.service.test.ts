@@ -41,6 +41,19 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
+  public async knowsTheModelsOfAProviderOnceListedAndNoneWithoutOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const before = host.kinds.knownModelsOf(provider.id).length;
+
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+
+    Assert.areEqual(0, before);
+    Assert.isTrue(host.kinds.knownModelsOf(provider.id).length > 0);
+    Assert.areEqual(0, host.kinds.knownModelsOf(null).length);
+  }
+
+  @TestMethod
   public async clearsTheSpeedOfEachOfTheProvidersTeammatesUnlessTheCatalogListsTheModelWithIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();

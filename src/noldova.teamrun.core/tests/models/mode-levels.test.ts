@@ -53,6 +53,16 @@ export class ModeLevelsTests {
   }
 
   @TestMethod
+  public findsTheModeThatAllowsTheLeastBesideThePlanMode(): void {
+    const adapter = ModeLevelsTests.adapter();
+    const planning = new FakeProviderAdapter();
+    planning.modeIds = ["plan"];
+    planning.planMode = "plan";
+
+    Assert.areEqual("read,null", [ModeLevels.lowestOf(adapter), ModeLevels.lowestOf(planning)].map(String).join(","));
+  }
+
+  @TestMethod
   public allowsALaunchOnlyInAListedModeOtherThanThePlanModeWithinTheCeiling(): void {
     const adapter = ModeLevelsTests.adapter();
     const empty = new FakeProviderAdapter();

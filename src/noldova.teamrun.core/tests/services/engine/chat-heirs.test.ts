@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatHeirs, ParticipantContext, Resources, UsedTeammates } from "@noldova/teamrun.core";
 import {
@@ -202,6 +203,59 @@ export class ChatHeirsTests {
     Assert.areEqual("null,fork-1,session-1", members.map(t => String(t?.nativeSessionId)).join());
     Assert.areEqual([null, fork.withOrigin("session-1"), null].map(t => JSON.stringify(t?.toJson() ?? null)).join(),
       members.map(t => JSON.stringify(t?.forkedSession?.toJson() ?? null)).join());
+  }
+
+  @TestMethod
+  public async forksASessionOfAnOldChatWithoutAReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const fork = new ForkedSession("fake", work.id, "fork-1");
+    const chat = await OldChat.createAsync(host, new ChatInheritance(new RequestedSettings("fake", null, null), work.id, false, fork));
+
+    const member = await ChatHeirsTests.memberAfterAsync(host, chat, alice);
+
+    Assert.areEqual("fork-1 null", `${member?.forkedSession?.nativeSessionId} ${member?.forkedSession?.origin}`);
+  }
+
+  @TestMethod
+  public async looksOnceForTwoWhoAskAtTheSameTime(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", await host.createProviderAsync());
+    const chat = await OldChat.createAsync(host, new ChatInheritance(null, null));
+    const heirs = ChatHeirsTests.heirs(host);
+
+    const [first, second] = await Promise.all([heirs.goOnAsync(chat.id), heirs.goOnAsync(chat.id)]);
+
+    Assert.areEqual(alice.id, first?.responder?.teammateId);
+    Assert.isTrue(first === second);
+  }
+
+  @TestMethod
+  public async notesATeammateAsUsedLastWhereNoneWasNotedBefore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", await host.createProviderAsync());
+    const connection = host.context.database.connection;
+    await connection.executeAsync(new SqlQuery("DELETE FROM preferences WHERE name = ?", [Resources.usedTeammatesPreference]));
+    const used = new UsedTeammates(host.context);
+
+    const noted = await connection.runInTransactionAsync(t => used.noteAsync(alice.id, t));
+
+    Assert.areEqual(alice.id, noted.join());
+    Assert.areEqual(alice.id, (await used.listAsync()).join());
+  }
+
+  @TestMethod
+  public async letsAnHeirWhoseProviderIsGoneOnlyRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    ChatHeirsTests.giveModes(host.adapter, "ask", "look", "all");
+    host.registry.register(new FakeProviderAdapter("cloud"));
+    const [work, far] = [await host.createProviderAsync(), await host.createProviderAsync("cloud", "Far")];
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", far, "all");
+    host.registry.unregister("cloud");
+    const chat = await OldChat.createAsync(host, new ChatInheritance(new RequestedSettings("fake", null, null, null, "all"), work.id));
+
+    Assert.areEqual("look", (await ChatHeirsTests.memberAfterAsync(host, chat, alice))?.mode);
   }
 
   @TestMethod
