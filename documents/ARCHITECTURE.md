@@ -696,6 +696,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The cross is off with `aria-disabled`, so it keeps the focus until its row goes, and then the focus goes to the next row.
   The three groups share one heading, `TaskGroupHeaderComponent`, which folds its group and always shows its count.
   `TaskGroupFoldsService` keeps which of Running and Reminders is folded, in the window's local storage, so it's the same in every chat and window and after a restart; Finished starts folded each time.
+  A row's title has the weight and the color of a teammate's name in the Explorer, quiet at rest and in the text color under the pointer, and an open row's title keeps the text color, as a chosen teammate's name does.
   A folded group is one row of the list: the next group's heading stands as close below it as rows do, and farther only below an open group.
   With Show finished tasks off only Running shows, and the view says No background tasks are running when the chat has only finished ones.
   The view opens at its start, and its rows stay where they are as tasks start, end or print: `ListPlace` keeps the row under the pointer in place, or the first row in view once the person scrolled, by scrolling by as much as the rows moved, with room under the list when the scroll has none left.

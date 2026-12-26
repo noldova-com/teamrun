@@ -73,9 +73,14 @@
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
+  color: var(--nol-text-muted);
   line-height: var(--nol-row-height);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+:is(.reminder-open, .reminder-header:hover) .reminder-title {
+  color: var(--nol-text);
 }
 
 .reminder-due {
