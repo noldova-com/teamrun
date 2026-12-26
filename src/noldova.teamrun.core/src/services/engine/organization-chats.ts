@@ -113,10 +113,8 @@ export class OrganizationChats {
     };
   }
 
-  public async requireReportAsync(callerId: string | null, reportId: string): Promise<Teammate> {
+  public async requireReportAsync(callerId: string, reportId: string): Promise<Teammate> {
     const report = await this.requireTeammateAsync(reportId);
-    if (Object.isNull(callerId))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatNotYourReport(report.name), [report.id]);
     await this.requireManagingAsync(await this.requireTeammateAsync(callerId), report, null);
     return report;
   }

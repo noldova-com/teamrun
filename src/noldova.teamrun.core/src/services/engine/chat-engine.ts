@@ -1154,7 +1154,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   public async moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult> {
     const turn = this.requireTurn(params.senderToken);
     const sender = await this.sendPlanner.senderOfAsync(turn);
-    const report = await this.organizationChats.requireReportAsync(sender.teammateId, params.reportId);
+    const report = await this.organizationChats.requireReportAsync(String(sender.teammateId), params.reportId);
     await this.requireChatAsync(params.chatId);
     const work = [...this.state.replyRuns.keys()].find(t => t.message.chatId === params.chatId && t.message.teammateId === report.id && !t.isEnded);
     const run = Object.isUndefined(work) ? undefined : this.state.replyRuns.get(work);
@@ -1181,7 +1181,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async checkMoverAsync(token: string, turn: ReplyWork, reportId: string): Promise<void> {
     const sender = await this.sendPlanner.senderOfAsync(turn);
-    await this.organizationChats.requireReportAsync(sender.teammateId, reportId);
+    await this.organizationChats.requireReportAsync(String(sender.teammateId), reportId);
     if (this.state.turns.get(token) !== turn || turn.run.signal.aborted)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
   }

@@ -147,7 +147,7 @@ export class ReplyTurns {
     const { sustained, handover, posted, noted, kept, keptPrompt } = movedTo;
     let requested = movedTo.requested;
     const fork = member?.forkedSession ?? null;
-    const matches = !Object.isNull(fork) && (fork.nativeSessionId === kept || fork.matches(requested.kind, item.provider?.id ?? null));
+    const matches = !Object.isNull(fork) && (fork.nativeSessionId === kept || fork.matches(requested.kind, String(item.provider?.id)));
     const resume = !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
     const useFork = matches && resume === fork.nativeSessionId;
     const edits = await this.context.instructionEdits.readTextsAsync();

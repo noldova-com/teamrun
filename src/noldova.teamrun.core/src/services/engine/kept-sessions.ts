@@ -488,13 +488,13 @@ export class KeptSessions {
     const adapter = this.registry.get(kind);
     if (!adapter.descriptor.supportsFork)
       return Resources.formatNoSessionFork(adapter.descriptor.displayName);
-    if (Object.isNullOrUndefined(nativeSessionId) || Object.isNullOrUndefined(nativeTurnId)
+    if (Object.isNullOrUndefined(nativeSessionId) || Object.isNullOrUndefined(nativeTurnId) || Object.isNull(provenance.providerId)
       || !Object.isNullOrUndefined(newest) && (newest.requested.kind !== kind || newest.providerId !== provenance.providerId))
       return Resources.formatSessionCannotGoBack(name);
     if (!Object.isNull(elsewhere))
       return elsewhere;
-    const provider = Object.isNull(provenance.providerId) ? null : await this.providers.findAsync(provenance.providerId);
-    if (!Object.isNull(provenance.providerId) && Object.isNull(provider))
+    const provider = await this.providers.findAsync(provenance.providerId);
+    if (Object.isNull(provider))
       return Resources.formatSessionGone(name);
     const request = new ForkRequest(provider, workingDirectory, nativeSessionId, nativeTurnId, provenance.requested);
     return await this.hasSessionAsync(adapter, provider, nativeSessionId, kind) ? request : Resources.formatSessionGone(name);
@@ -514,7 +514,7 @@ export class KeptSessions {
     try {
       const adapter = this.registry.get(request.requested.kind);
       const forked = await this.registry.usingAsync(adapter, () => adapter.forkSession(request));
-      return new ForkedSession(request.requested.kind, request.provider?.id ?? null, forked.nativeSessionId, forked.resumeAt)
+      return new ForkedSession(request.requested.kind, String(request.provider?.id), forked.nativeSessionId, forked.resumeAt)
         .withOrigin(request.nativeSessionId);
     }
     catch {
