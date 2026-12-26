@@ -1149,6 +1149,7 @@ export class Resources {
     ["teamrun_move_command_to_background", new ToolStepWords("Moving a command to the background", "Moved a command to the background",
       "move a command to the background")],
     ["teamrun_answer_person", new ToolStepWords("Answering you", "Answered you", "answer you")],
+    ["teamrun_take_waiting_messages", new ToolStepWords("Taking in waiting messages", "Took in waiting messages", "take in waiting messages")],
     ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
     ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
     ["teamrun_cancel_reminder", new ToolStepWords("Cancelling a reminder", "Cancelled a reminder", "cancel a reminder")],

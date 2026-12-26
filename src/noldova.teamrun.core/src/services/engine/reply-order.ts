@@ -50,6 +50,10 @@ export class ReplyOrder {
     return Object.isNull(waiting.failure) && ReplyOrder.addressedBy(waiting, chat, answered).includes(teammateId);
   }
 
+  public static addressesOnly(waiting: WaitingMessage, teammateId: string | null, chat: Chat, answered: readonly PersonFlag[]): boolean {
+    return ReplyOrder.addressedBy(waiting, chat, answered).every(t => t === teammateId);
+  }
+
   public static sortWakes(wakes: readonly ChatWake[]): readonly ChatWake[] {
     return wakes.toSorted((t, u) => ReplyOrder.placeOf(t) - ReplyOrder.placeOf(u) || ReplyOrder.rankOf(t) - ReplyOrder.rankOf(u));
   }

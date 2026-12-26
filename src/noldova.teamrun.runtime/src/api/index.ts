@@ -125,6 +125,7 @@ export { OwnSettingsTool } from "../services/own-settings-tool.js";
 export { SessionResetTool } from "../services/session-reset-tool.js";
 export { CommandMoveTool } from "../services/command-move-tool.js";
 export { AnswerPersonTool } from "../services/answer-person-tool.js";
+export { TakeWaitingMessagesTool } from "../services/take-waiting-messages-tool.js";
 export { PersonFlagTool } from "../services/person-flag-tool.js";
 export { ChatSettingsTool } from "../services/chat-settings-tool.js";
 export { CommandStartTool } from "../services/command-start-tool.js";

@@ -27,6 +27,7 @@ import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { SearchedText } from "./models/searched-text.js";
 import type { UnreachedTeammate } from "./models/unreached-teammate.js";
 import type { UnstartedTeammate } from "./models/unstarted-teammate.js";
+import type { WaitingSender } from "./models/waiting-sender.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
@@ -2524,6 +2525,13 @@ export class Resources {
     "Another reply handed work to this teammate, which it does together with this message, so the message waits for its turn.";
   public static readonly steerOnlyAtReplyEnd: string = "The running reply takes no message before it ends, so this one waits for its turn.";
   public static readonly steerNeedsPermission: string = "The message's sender may do less than the running reply, so it waits for its turn.";
+  public static readonly personGoesFirst: string = "A message from the person goes first and waits for its turn, so this one does too.";
+  public static readonly takesNoWaiting: string = "This provider takes no message into a running reply, so the waiting messages come when your reply ends.";
+  public static readonly takeWaitingTool: string = "teamrun_take_waiting_messages";
+  public static readonly waitingNoteAge: number = 5 * 60 * 1000;
+  public static readonly waitingNotePause: number = 15 * 60 * 1000;
+  public static readonly waitingNoteRepeat: number = 30 * 60 * 1000;
+  public static readonly waitingNoteLook: number = 30 * 1000;
   public static readonly urgentReadNote: string = "The running reply read this message.";
   public static readonly urgentUncertain: string = "TeamRun couldn't tell whether the running reply got this message, so it isn't sent again. Check that reply before sending it once more.";
   public static readonly mediaTypeField: string = "mediaType";
@@ -4015,6 +4023,21 @@ export class Resources {
 
   public static formatRemindersNotChecked(reason: string): string {
     return `The waiting reminders weren't checked: ${reason}`;
+  }
+
+  public static formatWaitingNote(waiting: readonly WaitingSender[], hasTool: boolean, now: Date): string {
+    const senders = new Map<string | null, readonly WaitingSender[]>();
+    for (const sender of waiting)
+      senders.set(sender.name, [...senders.get(sender.name) ?? [], sender]);
+    const parts = [...senders].map(([name, sent]) => `${sent.length} from ${name ?? "the person"}, since `
+      + Resources.formatReminderTime(Math.min(...sent.map(t => t.since)), now));
+    const choice = hasTool ? `Take them into this reply with \`${Resources.takeWaitingTool}\`, or finish what you're doing first: they come when this reply ends.`
+      : "They come when this reply ends.";
+    return `From TeamRun: ${waiting.length} ${waiting.length === 1 ? "message is" : "messages are"} waiting for you: ${parts.join("; ")}. ${choice}`;
+  }
+
+  public static formatWaitingNoteFailed(chatId: string, reason: string): string {
+    return `The note about waiting messages in chat ${chatId} wasn't given: ${reason}`;
   }
 
   public static formatReminderTime(dueAt: number, now: Date): string {

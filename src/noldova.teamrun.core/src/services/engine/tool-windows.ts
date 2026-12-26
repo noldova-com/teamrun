@@ -30,8 +30,7 @@ export class ToolWindows {
   public note(detail: TurnDetail, at: number): void {
     const payload = ToolWindows.isJsonObject(detail.payload) ? detail.payload : null;
     const toolUseId = payload?.[ProtocolResources.toolUseIdField];
-    const isTool = detail.kind === DetailKind.Command || detail.kind === DetailKind.FileChange || Object.isString(payload?.[ProtocolResources.toolField]);
-    if (!isTool) {
+    if (!ToolWindows.isTool(detail, payload)) {
       if (Object.isString(toolUseId))
         this.end(toolUseId, at);
       return;
@@ -100,14 +99,18 @@ export class ToolWindows {
     this.spans.push({ start, end: at });
   }
 
-  private static hasEnded(payload: JsonObject | null): boolean {
+  public static isTool(detail: TurnDetail, payload: JsonObject | null): boolean {
+    return detail.kind === DetailKind.Command || detail.kind === DetailKind.FileChange || Object.isString(payload?.[ProtocolResources.toolField]);
+  }
+
+  public static hasEnded(payload: JsonObject | null): boolean {
     if (Object.isNull(payload))
       return false;
     const status = payload[ProtocolResources.statusField];
     return (Object.isString(status) && Resources.endedToolStatuses.includes(status)) || Object.hasOwn(payload, ProtocolResources.outputField);
   }
 
-  private static keepsRunning(payload: JsonObject | null): boolean {
+  public static keepsRunning(payload: JsonObject | null): boolean {
     if (Object.isNull(payload))
       return false;
     const input = payload[ProtocolResources.inputField];

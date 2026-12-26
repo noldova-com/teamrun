@@ -157,6 +157,7 @@ export class ClaudeSteering {
   public async nextTurnAsync(): Promise<string | null> {
     this.clear();
     this.update();
+    await this.takeNoteBackAsync();
     await this.flight?.returned;
     const flight = this.flight;
     if (this.isStopped || Object.isNull(flight))
@@ -218,7 +219,7 @@ export class ClaudeSteering {
   }
 
   private moveCommands(flight: ClaudeSteerFlight): void {
-    if (!flight.isQueued || !flight.canReturn || ![...this.tools.values()].every(t => t.isCommand && t.isReported))
+    if (flight.steer.isNote || !flight.isQueued || !flight.canReturn || ![...this.tools.values()].every(t => t.isCommand && t.isReported))
       return;
     for (const id of this.tools.keys())
       if (!flight.moved.has(id)) {
@@ -234,6 +235,8 @@ export class ClaudeSteering {
   private async steerAsync(listener: ITurnListener, steer: TurnSteer): Promise<boolean | SteerOutcome.Held> {
     if (CoreResources.slashCommandPattern.test(steer.text.trim()))
       return false;
+    if (!steer.isNote)
+      await this.takeNoteBackAsync();
     if (this.listener !== listener || !Object.isNull(this.hold) || !Object.isNull(this.flight))
       return SteerOutcome.Held;
     const uuid = randomUUID();
@@ -251,6 +254,17 @@ export class ClaudeSteering {
     return outcome === SteerOutcome.Held ? outcome : outcome === SteerOutcome.Accepted;
   }
 
+  private async takeNoteBackAsync(): Promise<void> {
+    const flight = this.flight;
+    if (flight?.steer.isNote !== true)
+      return;
+    if (flight.canReturn) {
+      flight.isReturning = true;
+      flight.returned = this.returnAsync(flight);
+    }
+    await flight.returned;
+  }
+
   private async returnAsync(flight: ClaudeSteerFlight): Promise<void> {
     const isReturned = await this.cancelAsync(flight.uuid);
     flight.isReturning = false;
@@ -260,7 +274,7 @@ export class ClaudeSteering {
       flight.isKept = true;
       return;
     }
-    if (!Object.isNull(this.hold)) {
+    if (flight.steer.isNote || !Object.isNull(this.hold)) {
       this.end(flight, SteerOutcome.Held);
       return;
     }
@@ -289,7 +303,7 @@ export class ClaudeSteering {
 
   private hand(flight: ClaudeSteerFlight): void {
     this.send({ ...flight.message, uuid: flight.uuid, priority: flight.isNow ? Resources.claudeSteerNow : Resources.claudeSteerNext });
-    if (!flight.isNow)
+    if (!flight.isNow && !flight.steer.isNote)
       this.reading.start();
   }
 

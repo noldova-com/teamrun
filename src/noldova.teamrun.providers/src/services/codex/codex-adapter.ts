@@ -153,6 +153,7 @@ export class CodexAdapter implements IProviderAdapter {
     new CodexSandbox(Resources.codexPlanMode, Resources.readOnlySandbox, Resources.onRequestApprovalPolicy)];
   public readonly descriptor: ProviderKind;
   public readonly takesTeamRunTools: boolean = true;
+  public readonly takesNotes: boolean = true;
   public readonly profileSearch: ProfileSearch;
   public readonly modes: readonly ProviderMode[] = CodexAdapter.modes;
   public readonly defaultMode: string = Resources.codexDefaultMode;

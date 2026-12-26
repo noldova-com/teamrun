@@ -14,6 +14,7 @@ import { Resources } from "../../resources.js";
 
 export class FxSteering implements IAcpSteering {
   public readonly methods: readonly string[] = [Resources.acpSessionPrompt];
+  public readonly takesNotes: boolean = false;
 
   public paramsOf(sessionId: string, steer: TurnSteer): JsonObject | null {
     return steer.attachments.some(t => t.isImage) ? null : { sessionId, prompt: [{ type: Resources.textInputType, text: steer.text }],

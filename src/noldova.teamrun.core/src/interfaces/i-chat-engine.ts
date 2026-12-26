@@ -68,6 +68,8 @@ import type {
   WaitingMessageEditParams,
   WaitingMessageIdParams,
   WaitingMessagesPayload,
+  WaitingMessagesTaken,
+  WaitingMessagesTakeParams,
   Teammate,
   TeammateUpdateParams,
   WrittenImageReadParams
@@ -94,6 +96,7 @@ export interface IChatEngine {
   moveCommandAsync(params: CommandMoveParams): Promise<Message>;
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   answerPersonAsync(params: PersonAnswerParams): Promise<void>;
+  takeWaitingAsync(params: WaitingMessagesTakeParams): Promise<WaitingMessagesTaken>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendOutcome>;
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
   takeUnsentBack(params: ChatIdParams): void;

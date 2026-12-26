@@ -149,6 +149,8 @@ import type {
   WaitingMessageEditParams,
   WaitingMessageIdParams,
   WaitingMessagesPayload,
+  WaitingMessagesTaken,
+  WaitingMessagesTakeParams,
   ObservedSettings,
   OwnMcpServer,
   PlanUsage,
@@ -911,6 +913,12 @@ export interface IProviderAdapter {
    * steps can reach TeamRun as thinking only; absent or `false` for a provider that gives such a text as it is.
    */
   readonly answersPersonByTool?: boolean;
+
+  /**
+   * Whether a running turn of the adapter can take a note that messages wait, without the note making the turn longer; its turns then get
+   * `Resources.takeWaitingTool` too. Absent or `false` for a provider that takes nothing in, or that may answer the note with a turn of its own.
+   */
+  readonly takesNotes?: boolean;
 
   /**
    * The mode a plan-first turn starts in, one of `modes`, read-only; the turn goes on in its requested `mode` once the person approves its plan.
@@ -3764,6 +3772,15 @@ export interface IChatEngine {
   answerPersonAsync(params: PersonAnswerParams): Promise<void>;
 
   /**
+   * Takes the messages that wait for the end of the calling turn's reply into it: the person's queued messages, then teammates'. When one of the
+   * person's stays, the teammates' stay too, behind it.
+   * @param params The calling turn's token.
+   * @returns How many come in, and which stay, with why.
+   * @throws ServiceException named `ErrorCode.Unauthorized` when the turn has ended, and `ErrorCode.Conflict` when its reply can't take a message in.
+   */
+  takeWaitingAsync(params: WaitingMessagesTakeParams): Promise<WaitingMessagesTaken>;
+
+  /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
    * sends "Go ahead with the plan.", or the person's edit of it, to the same responder in its usual mode, as the person.
    * @param params The reply's id.
@@ -4660,6 +4677,20 @@ export declare class Resources {
   public static readonly steeredInstructions: string;
   /** The tool a teammate answers the person's message with while its reply runs, on an adapter that `answersPersonByTool`: `teamrun_answer_person`. */
   public static readonly answerPersonTool: string;
+  /** The tool a teammate takes the waiting messages into its running reply with, on an adapter that `takesNotes`: `teamrun_take_waiting_messages`. */
+  public static readonly takeWaitingTool: string;
+  /** Why a teammate's message stays when one of the person's stays: the person's goes first. */
+  public static readonly personGoesFirst: string;
+  /** The refusal to take waiting messages into a reply whose provider takes none. */
+  public static readonly takesNoWaiting: string;
+  /** How long a message waits before a note tells of it, in milliseconds: 5 minutes. */
+  public static readonly waitingNoteAge: number;
+  /** The shortest time between two notes to one reply, in milliseconds: 15 minutes. */
+  public static readonly waitingNotePause: number;
+  /** How long until a note tells of the same message again, in milliseconds: 30 minutes. */
+  public static readonly waitingNoteRepeat: number;
+  /** How long a reply with nothing to tell isn't looked at again, in milliseconds: 30 seconds. */
+  public static readonly waitingNoteLook: number;
   /** What `steeredInstructions` says, with `answerPersonTool` as the way to answer, for an adapter that `answersPersonByTool`. */
   public static readonly steeredToolInstructions: string;
   /** Why an answer isn't shown when no message of the person's waits for one, and where to write it instead. */
@@ -8732,6 +8763,15 @@ export declare class Resources {
   public static formatReminderSkipped(id: string, reason: string): string;
   /** Says, in the log, that a check of the waiting reminders failed. */
   public static formatRemindersNotChecked(reason: string): string;
+  /**
+   * The note that tells a working teammate which messages wait, without their text: how many from whom, and since when.
+   * @param waiting The waiting messages, the person's first.
+   * @param hasTool Whether the turn has `takeWaitingTool`, which the note then names.
+   * @param now The time now.
+   */
+  public static formatWaitingNote(waiting: readonly WaitingSender[], hasTool: boolean, now: Date): string;
+  /** The log's line when a note about waiting messages couldn't be given. */
+  public static formatWaitingNoteFailed(chatId: string, reason: string): string;
   /** The time a reminder was due, such as `07:03`, with the day when it isn't the day of `now`. */
   public static formatReminderTime(dueAt: number, now: Date): string;
 
@@ -13172,13 +13212,52 @@ export declare class TurnSteer {
    * Whether the person wrote all of the text; `false` when TeamRun added the lines of the flags the message answers, which teammates wrote.
    */
   public readonly isPersonsOwn: boolean;
+  /**
+   * Whether it's a note of TeamRun's that only helps while the turn works: an adapter drops it rather than starting a turn or moving a command for it.
+   */
+  public readonly isNote: boolean;
 
   /**
    * @param text The message's text.
    * @param attachments The message's attachments.
    * @param isPersonsOwn Whether the person wrote all of the text; `true` by default.
+   * @param isNote Whether it's a note of TeamRun's; `false` by default.
    */
-  public constructor(text: string, attachments: readonly MessageAttachment[], isPersonsOwn?: boolean);
+  public constructor(text: string, attachments: readonly MessageAttachment[], isPersonsOwn?: boolean, isNote?: boolean);
+}
+
+/**
+ * One message that waits for a reply's end, without its text.
+ */
+export declare class WaitingSender {
+  /**
+   * The message's id.
+   */
+  public readonly id: string;
+  /**
+   * The name of the teammate that sent it, or `null` for the person.
+   */
+  public readonly name: string | null;
+  /**
+   * When it was sent, in milliseconds since the epoch.
+   */
+  public readonly since: number;
+
+  /**
+   * @param id The message's id.
+   * @param name The name of the teammate that sent it, or `null` for the person.
+   * @param since When it was sent, in milliseconds since the epoch.
+   */
+  public constructor(id: string, name: string | null, since: number);
+
+  /**
+   * Reads who sent a message and when. One sent from TeamRun's command line
+   * counts as the person's.
+   *
+   * @param message The message that waits.
+   * @returns Its sender.
+   */
+  public static of(message: Message): WaitingSender;
 }
 
 /**
@@ -17663,6 +17742,25 @@ export declare class ToolPaths {
  */
 export declare class ToolWindows {
   /**
+   * Whether a step is a tool step.
+   * @param detail The step.
+   * @param payload Its payload, when it's an object.
+   */
+  public static isTool(detail: TurnDetail, payload: JsonObject | null): boolean;
+
+  /**
+   * Whether a tool step's payload says it has ended.
+   * @param payload The step's payload.
+   */
+  public static hasEnded(payload: JsonObject | null): boolean;
+
+  /**
+   * Whether a tool step goes on after its call has answered, as a terminal tool's and a background command's do.
+   * @param payload The step's payload.
+   */
+  public static keepsRunning(payload: JsonObject | null): boolean;
+
+  /**
    * Opens a tool step's window when it first comes, keyed by its tool use or else its item, and closes it when the step ends: its status
    * is one of `Resources.endedToolStatuses`, it carries an `output`, or a note with its tool use and no tool comes. A tool step is a
    * command, a file change, or any step whose payload names its `tool`, such as an ACP delete or move or an MCP tool call. A step Codex marks read-only opens
@@ -18353,6 +18451,17 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether the turn offers a steer now; never after the run ends.
    */
   public get isSteerable(): boolean;
+
+  /**
+   * Whether the open turn has a tool running, whose result leads to the model's next step; a command in the background and a sub-agent's tools don't count.
+   */
+  public get usesTool(): boolean;
+
+  /**
+   * Tells each time one of the turn's own tools starts.
+   * @param started Called after the start.
+   */
+  public watchTools(started: () => void): void;
 
   /**
    * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends.
@@ -19167,6 +19276,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public answerPersonAsync(params: PersonAnswerParams): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public takeWaitingAsync(params: WaitingMessagesTakeParams): Promise<WaitingMessagesTaken>;
 
   /**
    * @inheritdoc

@@ -112,10 +112,11 @@ export class SteeredClaude implements AsyncDisposable {
     return Wait.until(() => this.query.inputs.length >= count, () => `Claude Code got ${this.query.inputs.length} of ${count} messages.`);
   }
 
-  public steerAsync(text: string = "And 17 + 25?", isPersonsOwn: boolean = true, attachments: readonly MessageAttachment[] = []): Promise<boolean | SteerOutcome.Held> {
+  public steerAsync(text: string = "And 17 + 25?", isPersonsOwn: boolean = true, attachments: readonly MessageAttachment[] = [],
+    isNote: boolean = false): Promise<boolean | SteerOutcome.Held> {
     if (Object.isNull(this.offer))
       throw new Error("The reply offers no steer.");
-    return this.offer(new TurnSteer(text, attachments, isPersonsOwn));
+    return this.offer(new TurnSteer(text, attachments, isPersonsOwn, isNote));
   }
 
   public async passAsync(milliseconds: number): Promise<void> {

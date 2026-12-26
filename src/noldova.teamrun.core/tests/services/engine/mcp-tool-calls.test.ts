@@ -296,17 +296,19 @@ export class McpToolCallsTests {
   }
 
   @TestMethod
-  @TestData(true, "ask", "teamrun_delete_chat,teamrun_answer_person")
-  @TestData(true, "plan", "teamrun_answer_person")
+  @TestData(true, "ask", "teamrun_delete_chat,teamrun_answer_person,teamrun_take_waiting_messages")
+  @TestData(true, "plan", "teamrun_answer_person,teamrun_take_waiting_messages")
   @TestData(false, "ask", "teamrun_delete_chat")
   @TestData(false, "plan", "")
-  public async offersTheToolThatAnswersThePersonInEveryModeOnlyWhereTheAdapterNeedsIt(needsIt: boolean, mode: string, expected: string): Promise<void> {
+  public async offersTheToolsThatAnswerThePersonAndTakeMessagesInInEveryModeOnlyWhereTheAdapterNeedsThem(needsIt: boolean, mode: string,
+    expected: string): Promise<void> {
     const tools = new FakeTurnToolSessions(McpToolCallsTests.url);
     await using host = await McpToolCallsTests.hostAsync(tools);
     host.adapter.modeIds = ["ask", "plan"];
     host.adapter.readOnlyModes = ["plan"];
     host.adapter.holdUntilAbort = true;
     host.adapter.answersPersonByTool = needsIt;
+    host.adapter.takesNotes = needsIt;
     const { id, displayName, abilities } = host.adapter.descriptor;
     Assert.isNotNull(abilities);
     host.adapter.descriptor = new ProviderKind(id, displayName, true, false, null, null, false, null, false, null, false, null,
@@ -316,7 +318,7 @@ export class McpToolCallsTests {
       new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     Listed.at(tools.opened, -1).listed = [{ name: "teamrun_delete_chat", annotations: { readOnlyHint: false } },
-      { name: Resources.answerPersonTool, annotations: { readOnlyHint: true } }];
+      { name: Resources.answerPersonTool, annotations: { readOnlyHint: true } }, { name: Resources.takeWaitingTool, annotations: { readOnlyHint: true } }];
 
     const listed = await host.engine.listMcpToolsAsync(new McpToolListParams(McpToolCallsTests.tokenOf(McpToolCallsTests.toolsOf(host, 0))));
     const instructions = Listed.at(host.adapter.requests, 0).instructions ?? String.empty;

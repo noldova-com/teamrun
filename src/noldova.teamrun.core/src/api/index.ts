@@ -285,6 +285,7 @@ export { TurnStart } from "../models/turn-start.js";
 export { SecretMask } from "../models/secret-mask.js";
 export { TurnRetry } from "../models/turn-retry.js";
 export { TurnSteer } from "../models/turn-steer.js";
+export { WaitingSender } from "../models/waiting-sender.js";
 export { TurnWake } from "../models/turn-wake.js";
 export { WakeReach } from "../models/wake-reach.js";
 export { WakeTurn } from "../models/wake-turn.js";
