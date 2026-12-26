@@ -9,8 +9,8 @@
 import { setImmediate } from "node:timers/promises";
 
 import { SqlQuery } from "@noldova/context.data.sql";
-import type { SteerOutcome, TurnRequest, TurnSteer } from "@noldova/teamrun.core";
-import { type Chat, ChatIdParams, ChatMemberModeParams, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
+import { Resources, type SteerOutcome, type TurnRequest, type TurnSteer } from "@noldova/teamrun.core";
+import { ApprovalDecideParams, type Chat, ChatIdParams, ChatMemberModeParams, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
   RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, type WaitingMessage, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
@@ -80,6 +80,18 @@ export class BusyChat {
     from: string = BusyChat.outsider): Promise<MessageSendResult> {
     return this.host.engine.sendAsync(new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`, null, null, [],
       teammates.map(t => t.id), null, SenderEnvironment.read(this.requestOf(from).environment), isWaking, [], true));
+  }
+
+  public async sendAllowedAsync(label: string, isUrgent: boolean = false): Promise<MessageSendResult> {
+    const params = new MessageSendParams(this.home.id, `@${this.ada.name} #${label}`, null, null, [], [this.ada.id], null,
+      SenderEnvironment.read(this.requestOf(BusyChat.outsider).environment), false, [], isUrgent);
+    return this.host.engine.sendAllowedAsync(params, (await this.host.engine.describeSendAsync(params))?.binding ?? null);
+  }
+
+  public async allowAsync(label: string): Promise<void> {
+    await this.host.until(`the card of ${label}`, async () => (await this.host.approvals.listPendingAsync((await this.replyToAsync(label)).id)).length === 1);
+    const card = Listed.at(await this.host.approvals.listPendingAsync((await this.replyToAsync(label)).id), 0);
+    await this.host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
   }
 
   public async writeAsync(label: string, delivery: MessageDelivery = MessageDelivery.Queue, teammates: readonly Teammate[] = [this.ada]): Promise<WaitingMessage> {
