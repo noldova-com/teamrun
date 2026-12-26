@@ -120,7 +120,7 @@ export class ClaudeUsageLedgerTests {
     await adapter.runTurn(host.createRequest("Two", null, ClaudeUsageLedgerTests.session), second, new AbortController().signal);
 
     Assert.areEqual(ClaudeUsageLedgerTests.oneTurn, ClaudeUsageLedgerTests.format(first));
-    Assert.areEqual(isWoken ? "2000 200 null 1200 600" : String.empty, ClaudeUsageLedgerTests.format(own));
+    Assert.areEqual(isWoken ? "2000 200 0.5 1200 600" : String.empty, ClaudeUsageLedgerTests.format(own));
     Assert.areEqual(ClaudeUsageLedgerTests.oneTurn, ClaudeUsageLedgerTests.format(second));
   }
 
