@@ -127,6 +127,7 @@ import type {
   ServedCall,
   SharedMcpAccount,
   UrgentDelivery,
+  WaitingMessagesTaken,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
 import type { ExecutableLocator, IProcessStarter, ProcessCommand, ProcessOrigin, StartedProcess } from "@noldova/teamrun.providers";

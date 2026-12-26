@@ -104,9 +104,7 @@ export class UrgentSends {
     const refusal = this.steerRefusalOf(item);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.Conflict, refusal, [params.messageId]);
-    const marked = this.steerOnceAsync(item).finally(() => this.marking.delete(item));
-    this.marking.set(item, marked);
-    return await marked;
+    return await this.steerNowAsync(item);
   }
 
   public waitingFor(reader: ReplyWork): readonly ReplyWork[] {
@@ -118,12 +116,15 @@ export class UrgentSends {
   public async takeAllAsync(reader: ReplyWork, personLeft: boolean): Promise<WaitingMessagesTaken> {
     const waiting = this.waitingFor(reader);
     const isBehind = personLeft || waiting.some(t => ReplyOrder.isFromPerson(t.trigger));
+    const others = waiting.filter(t => !this.isOnItsWay(t));
     const left: LeftMessage[] = [];
-    let taken = 0;
-    for (const item of waiting) {
-      const reason = this.isOnItsWay(item) ? null : this.steerRefusalOf(item) ?? (isBehind ? Resources.personGoesFirst : null);
+    let taken = waiting.length - others.length;
+    for (const item of others) {
+      if (item.isStarted || item.isEnded)
+        continue;
+      const reason = this.steerRefusalOf(item) ?? (isBehind ? Resources.personGoesFirst : null);
       if (Object.isNull(reason)) {
-        await this.steerAsync(new MessageIdParams(item.message.id));
+        await this.steerNowAsync(item);
         taken += 1;
       }
       else
@@ -174,6 +175,12 @@ export class UrgentSends {
       this.handing.set(item, ended.promise);
       this.track(chatId, this.handAsync(item).finally(() => ended.resolve()));
     }
+  }
+
+  private async steerNowAsync(item: ReplyWork): Promise<Message> {
+    const marked = this.steerOnceAsync(item).finally(() => this.marking.delete(item));
+    this.marking.set(item, marked);
+    return await marked;
   }
 
   private async steerOnceAsync(item: ReplyWork): Promise<Message> {

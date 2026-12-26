@@ -265,7 +265,9 @@ export class WaitingSends {
     const { chatId } = reply;
     const taken = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const waiting = await this.queuedForAsync(reply, transaction);
-      const going = waiting.filter(t => WaitingSends.goesInto(t, reply));
+      const chat = await this.requireChatAsync(chatId, transaction);
+      const answered = await this.context.personFlags.answeredAsync(chatId, waiting.flatMap(t => t.message.answeredFlagIds), transaction);
+      const going = waiting.filter(t => WaitingSends.goesInto(t, reply, chat, answered));
       for (const message of going)
         await this.waiting.updateAsync(message.withDelivery(MessageDelivery.Steer), transaction);
       return new WaitingMessagesTaken(going.length, 0, waiting.filter(t => !going.includes(t)).map(() => new LeftMessage(null, Resources.messageNotSteerable)));
@@ -831,10 +833,9 @@ export class WaitingSends {
     });
   }
 
-  private static goesInto(waiting: WaitingMessage, reply: Message): boolean {
-    const { text, mentionedTeammateIds, responderTeammateId } = waiting.message;
-    return !waiting.fromOutside && waiting.delivery !== MessageDelivery.StopAndSend && !Resources.slashCommandPattern.test(text.trim())
-      && new Set([...mentionedTeammateIds, responderTeammateId ?? reply.teammateId]).size === 1;
+  private static goesInto(waiting: WaitingMessage, reply: Message, chat: Chat, answered: readonly PersonFlag[]): boolean {
+    return !waiting.fromOutside && waiting.delivery !== MessageDelivery.StopAndSend && !Resources.slashCommandPattern.test(waiting.message.text.trim())
+      && ReplyOrder.addressesOnly(waiting, reply.teammateId, chat, answered) && WaitingSends.steersInto(waiting.message, reply, answered);
   }
 
   private static steersInto(message: MessageSendParams, reply: Message, answered: readonly PersonFlag[]): boolean {

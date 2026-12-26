@@ -9,8 +9,9 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, Resources, SteerOutcome, TurnDetail, type TurnSteer } from "@noldova/teamrun.core";
-import { ChatIdParams, DetailKind, ErrorCode, MessageDelivery, MessageIdParams, MessageStatus, MethodName, Request, RequestedSettings,
-  Resources as ProtocolResources, SenderEnvironment, SteerHold, UrgentDelivery, WaitingMessagesTaken, WaitingMessagesTakeParams } from "@noldova/teamrun.protocol";
+import { ChatIdParams, DetailKind, ErrorCode, MessageDelivery, MessageIdParams, MessageSendParams, MessageStatus, MethodName, Request, RequestedSettings,
+  Resources as ProtocolResources, SenderEnvironment, SteerHold, UrgentDelivery, WaitingMessageAddParams, WaitingMessagesTaken,
+  WaitingMessagesTakeParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -280,6 +281,131 @@ export class WaitingNotesTests {
     Assert.areEqual(UrgentDelivery.Handing, sent.urgentDelivery);
     Assert.areEqual(JSON.stringify({ fromPerson: 0, fromOthers: 1, left: [] }), JSON.stringify(taken));
     Assert.areEqual("u", steers.join());
+  }
+
+  @TestMethod
+  public async countsAMessageThatArrivesWhileTheToolRunsWithoutAskingForItAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await WaitingNotesTests.chatAsync(host);
+    const handed = Promise.withResolvers<boolean>();
+    let steers = 0;
+    chat.steer = () => {
+      steers += 1;
+      return handed.promise;
+    };
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+    await chat.sendUrgentAsync("u");
+    await host.until("the hand-over", () => steers === 1);
+    const waiting = await chat.replyToAsync("u");
+    const findAsync = host.messages.findAsync.bind(host.messages);
+    const arrivesAsync = async (): Promise<void> => {
+      handed.resolve(true);
+      await host.until("the message", async () => (await chat.replyToAsync("u")).status === MessageStatus.Completed);
+    };
+    host.messages.findAsync = async (id, transaction) => {
+      if (id === waiting.id && Object.isUndefined(transaction)) {
+        host.messages.findAsync = findAsync;
+        await arrivesAsync();
+      }
+      return await findAsync(id, transaction);
+    };
+
+    const taken = await WaitingNotesTests.takeAsync(host, chat);
+    host.messages.findAsync = findAsync;
+    await arrivesAsync();
+    release();
+
+    Assert.areEqual("a", await chat.endsAsync(1));
+    Assert.areEqual(JSON.stringify({ fromPerson: 0, fromOthers: 1, left: [] }), JSON.stringify(taken));
+    Assert.areEqual(1, steers);
+  }
+
+  @TestMethod
+  public async passesOverAMessageThatIsStoppedWhileAnEarlierOneIsTakenIn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await WaitingNotesTests.chatAsync(host);
+    const steers = WaitingNotesTests.collect(chat);
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+    await chat.sendFromOtherAsync("b");
+    await chat.sendFromOtherAsync("c");
+    const first = await chat.replyToAsync("b");
+    const second = await chat.replyToAsync("c");
+    const updateAsync = host.messages.updateAsync.bind(host.messages);
+    const { connection } = host.context.database;
+    const runAsync = connection.runInTransactionAsync.bind(connection);
+    let isMarked = false;
+    let isStopped = false;
+    connection.runInTransactionAsync = async action => {
+      const outcome = await runAsync(action);
+      if (isMarked && !isStopped) {
+        isStopped = true;
+        await host.engine.cancelAsync(new MessageIdParams(second.id));
+      }
+      return outcome;
+    };
+    host.messages.updateAsync = async (message, transaction) => {
+      isMarked ||= message.id === first.inReplyTo;
+      await updateAsync(message, transaction);
+    };
+
+    const taken = await WaitingNotesTests.takeAsync(host, chat);
+    connection.runInTransactionAsync = runAsync;
+    host.messages.updateAsync = updateAsync;
+    await host.until("the message", async () => (await chat.replyToAsync("b")).status === MessageStatus.Completed);
+    release();
+
+    Assert.areEqual("a", await chat.endsAsync(1));
+    Assert.areEqual(JSON.stringify({ fromPerson: 0, fromOthers: 1, left: [] }), JSON.stringify(taken));
+    Assert.areEqual("b", steers.map(t => t.text.slice(-1)).join());
+    Assert.areEqual(MessageStatus.Cancelled, (await chat.replyToAsync("c")).status);
+  }
+
+  @TestMethod
+  public async takesAMessageToThisTeammateInAlsoWhileAnotherOneAnswersTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await WaitingNotesTests.chatAsync(host);
+    const steers = WaitingNotesTests.collect(chat);
+    const release = chat.hold("a");
+    await chat.startAsync("a");
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(
+      new MessageSendParams(chat.home.id, "@Ada #p", null, null, [], [chat.ada.id], chat.bob.id), MessageDelivery.Queue));
+
+    const taken = await WaitingNotesTests.takeAsync(host, chat);
+    await host.until("the message", () => steers.length === 1);
+    release();
+
+    Assert.areEqual("a", await chat.endsAsync(1));
+    Assert.areEqual(JSON.stringify({ fromPerson: 1, fromOthers: 0, left: [] }), JSON.stringify(taken));
+  }
+
+  @TestMethod
+  public async leavesAMessageThatAnswersAnotherTeammatesFlagTooToTheReplysEnd(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await WaitingNotesTests.chatAsync(host);
+    const steers = WaitingNotesTests.collect(chat);
+    await host.engine.sendAsync(new MessageSendParams(chat.home.id, "@Bob #early", null, null, [], [chat.bob.id]));
+    await host.engine.waitForIdle();
+    const bobs = await host.personFlags.addAsync(await chat.replyToAsync("early"), "Which branch?");
+    const release = chat.hold("a");
+    await chat.startAsync("a");
+    const adas = await host.personFlags.addAsync(await chat.replyToAsync("a"), "Release today?");
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(
+      new MessageSendParams(chat.home.id, "@Ada #p", null, null, [], [chat.ada.id], null, null, false, [adas.id, bobs.id]), MessageDelivery.Queue));
+
+    const taken = WaitingMessagesTaken.fromJson(await WaitingNotesTests.takeAsync(host, chat));
+    await chat.goOnAsync();
+    const during = steers.length;
+    chat.steer = null;
+    release();
+
+    Assert.areEqual("early,a,p,p", await chat.endsAsync(4));
+    Assert.areEqual(0, during);
+    Assert.areEqual(0, taken.fromPerson);
+    Assert.areEqual(JSON.stringify([Resources.messageNotSteerable]), JSON.stringify(taken.left.map(t => t.reason)));
   }
 
   @TestMethod
