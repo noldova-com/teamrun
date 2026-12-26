@@ -34,7 +34,7 @@ export class TimeFormatService {
   private static readonly watches: WeakMap<IWindowPartContext, readonly (() => void)[]> = new WeakMap();
 
   public static messageTime(message: Message): string {
-    return message.author === MessageAuthor.Provider ? message.startedAt ?? message.createdAt : message.createdAt;
+    return message.author === MessageAuthor.Provider ? message.startedAt ?? message.endedAt ?? message.createdAt : message.createdAt;
   }
 
   public static register(context: IWindowPartContext): void {

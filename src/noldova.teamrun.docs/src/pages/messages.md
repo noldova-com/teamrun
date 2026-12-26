@@ -624,7 +624,8 @@ What you opened in the card stays open when another reply joins.
 The time on the name row is the first reply's.
 A message shows when it arrived.
 A reply shows when it started, even if the message waited in the queue.
-Until the reply starts, it keeps the time the message arrived.
+While a reply waits, it shows when the message arrived.
+If it stops before it starts, it shows when it stopped.
 Point at a later reply, or move the focus into it, to see its own time, level with its first line.
 The time is to the left of the reply, and in a narrow window its **AM** or **PM** goes under it.
 Nothing moves as it comes and goes, and it stays away while the chat scrolls.

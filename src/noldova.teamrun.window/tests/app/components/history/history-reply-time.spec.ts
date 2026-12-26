@@ -12,6 +12,7 @@ import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
@@ -69,11 +70,25 @@ describe("HistoryComponent with a later reply's time", () => {
     await Wait.until(() => expect(time("m3")).toBe("12:30"));
   });
 
-  it("keeps the arrival time for a reply stopped before it started", async () => {
+  it("shows the arrival time while waiting and the stop time below a reply that started after that arrival", async () => {
     feed = new OtherChatsFeed().set(Resources.timeFormatSetting, "HH:mm")
-      .own("Check the list.", 28).put(1, "m0", [], MessageStatus.Cancelled, 29).change(1, { startedAt: null });
+      .own("Check the list.", 29).reply("First.", 35).put(2, "m0", [], MessageStatus.Pending, 30);
+    expect(TimeFormatService.messageTime(feed.messageAt(2))).toBe(OtherChatsFeed.at(30));
+    feed.change(2, { status: MessageStatus.Cancelled, endedAt: OtherChatsFeed.at(36) });
     await feed.openAsync();
-    await Wait.until(() => expect(PartReads.one(rowOf("m1"), ".nol-message-time").textContent.trim()).toBe("12:29"));
+    const times = (): readonly string[] => ["m1", "m2"].map(id => PartReads.one(rowOf(id), ".nol-message-time").textContent.trim());
+    await Wait.until(() => expect(times()).toEqual(["12:35", "12:36"]));
+    await feed.reopenAsync();
+    await Wait.until(() => expect(times()).toEqual(["12:35", "12:36"]));
+  });
+
+  it("groups replies by how far apart they started even when both waited", async () => {
+    feed = new OtherChatsFeed("1200px").set(Resources.groupMinutesSetting, 10)
+      .own("Check the list.", 19).reply("First.", 20).reply("Second.", 50).reply("Third.", 51)
+      .change(2, { createdAt: OtherChatsFeed.at(21) }).change(3, { createdAt: OtherChatsFeed.at(45) });
+    await feed.openAsync();
+    await Wait.until(() => expect(rowOf("m3").textContent).toContain("Third."), MarkdownWait.coldImport);
+    expect(["m1", "m2", "m3"].map(id => !Object.isNull(rowOf(id).querySelector(".nol-message-continuation")))).toEqual([false, false, true]);
   });
 
   it.each([["1200px", "HH:mm", true], ["1200px", "h:mm a", false], ["26rem", "HH:mm", false], ["26rem", "h:mm a", true]] as const)(
