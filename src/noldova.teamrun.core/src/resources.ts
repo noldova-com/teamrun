@@ -1100,12 +1100,12 @@ export class Resources {
     + `AND c.operation = '${ChangeOperation.Delete}' AND c.entityId = json_array(?, t.id) `
     + "WHERE NOT EXISTS (SELECT 1 FROM chatTeammates m WHERE m.chatId = ? AND m.teammateId = t.id)";
   public static readonly mentionsSearched: number = 1000;
-  public static readonly selectLastMentioned: string = `SELECT json_extract(t.value, '$.teammateId') AS id FROM messages m JOIN messageFacts f ON f.messageId = m.id `
-    + `JOIN json_each(json_extract(${Resources.formatStoredJson("m")}, '$.mentions')) t WHERE m.chatId = ? AND m.sequence < ? AND m.sequence >= ? `
+  public static readonly selectLastMentioned: string = `SELECT json_extract(t.value, '$.teammateId') AS id FROM ${Resources.formatMessagesByFacts("m")} `
+    + `CROSS JOIN json_each(json_extract(${Resources.formatStoredJson("m")}, '$.mentions')) t WHERE p.chatId = ? AND p.sequence < ? AND p.sequence >= ? `
     + `AND f.isFinished = 0 AND f.hasUsage = 0 AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.User}' `
     + `AND json_extract(${Resources.formatStoredJson("m")}, '$.sender') IS NULL `
     + "AND EXISTS (SELECT 1 FROM chatTeammates c WHERE c.chatId = m.chatId AND c.teammateId = json_extract(t.value, '$.teammateId')) "
-    + "ORDER BY m.sequence DESC, t.key DESC LIMIT 1";
+    + "ORDER BY p.sequence DESC, t.key DESC LIMIT 1";
   public static readonly giveChatFlagsToHeir: string =
     "UPDATE personFlags SET json = json_set(json, '$.teammateId', ?) WHERE chatId = ? AND json_extract(json, '$.teammateId') IS NULL";
   public static readonly giveChatRemindersToHeir: string =
@@ -1302,8 +1302,8 @@ export class Resources {
     + `FROM (SELECT rowid AS place, ${Resources.formatStoredJson(null)} AS stored FROM messages WHERE rowid < ? ORDER BY rowid DESC LIMIT ${Resources.windowStepMessages}) ORDER BY place DESC`;
   public static readonly selectResumableSession: string = `WITH reset AS MATERIALIZED (${Resources.formatLastDefaultReset()}) `
     + `SELECT json_extract(${Resources.formatStoredJson("m")}, '$.provenance.nativeSessionId') AS nativeSessionId `
-    + "FROM messages m CROSS JOIN messageFacts f ON f.messageId = m.id WHERE m.chatId = ? AND f.teammateId IS NULL "
-    + "AND m.sequence > COALESCE((SELECT place FROM reset), -1) "
+    + `FROM ${Resources.formatMessagesByFacts("m")} WHERE p.chatId = ? AND f.teammateId IS NULL `
+    + "AND p.sequence > COALESCE((SELECT place FROM reset), -1) "
     + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.requested.kind') = ? AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.providerId') IS ? `
     + `AND json_extract(${Resources.formatStoredJson("m")}, '$.teammateId') IS NULL `
     + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.nativeSessionId') IS NOT NULL `
@@ -1313,7 +1313,7 @@ export class Resources {
     + `SELECT json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') FROM messages e WHERE e.chatId = ? `
     + `AND json_extract(${Resources.formatStoredJson("e")}, '$.teammateId') IS NULL `
     + `AND json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') IS NOT NULL `
-    + "AND e.sequence < (SELECT place FROM reset)) ORDER BY m.sequence DESC LIMIT 1";
+    + "AND e.sequence < (SELECT place FROM reset)) ORDER BY p.sequence DESC LIMIT 1";
   public static readonly selectMessageDigest: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", "(SELECT json_group_array(json(d.stored)) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') IN (SELECT value FROM json_each(?)))`)} AS json FROM messages m `
@@ -2099,10 +2099,10 @@ export class Resources {
     + "(SELECT f.messageId FROM messageFacts f WHERE f.chatId = ? AND f.teammateId IS ? AND f.isFinished = 1 ORDER BY f.endedAt DESC LIMIT 1)) "
     + "ORDER BY r.sequence DESC LIMIT 1";
   public static readonly selectLastDefaultProvenance: string = `SELECT json_extract(${Resources.formatStoredJson("m")}, '$.provenance') AS provenance `
-    + "FROM messages m CROSS JOIN messageFacts f ON f.messageId = m.id WHERE m.chatId = ? AND f.teammateId IS NULL "
+    + `FROM ${Resources.formatMessagesByFacts("m")} WHERE p.chatId = ? AND f.teammateId IS NULL `
     + `AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' `
     + `AND json_extract(${Resources.formatStoredJson("m")}, '$.teammateId') IS NULL `
-    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance') IS NOT NULL ORDER BY m.sequence DESC LIMIT 1`;
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance') IS NOT NULL ORDER BY p.sequence DESC LIMIT 1`;
   public static readonly selectTeammateChatFolders: string =
     "SELECT f.chatId, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
     + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
@@ -4873,8 +4873,12 @@ export class Resources {
     return `iif(json_valid(${prefix}json), ${prefix}json, '{}')`;
   }
 
+  private static formatMessagesByFacts(row: string): string {
+    return `messages p CROSS JOIN messageFacts f ON f.messageId = p.id CROSS JOIN messages ${row} ON ${row}.rowid = p.rowid`;
+  }
+
   private static formatLastDefaultReset(): string {
-    return "SELECT MAX(r.sequence) AS place FROM messages r CROSS JOIN messageFacts f ON f.messageId = r.id WHERE r.chatId = ? AND f.isFinished = 0 AND f.hasUsage = 0 "
+    return `SELECT MAX(p.sequence) AS place FROM ${Resources.formatMessagesByFacts("r")} WHERE p.chatId = ? AND f.isFinished = 0 AND f.hasUsage = 0 `
       + `AND json_extract(${Resources.formatStoredJson("r")}, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("r")} d `
       + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
       + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
