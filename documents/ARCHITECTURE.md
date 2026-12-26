@@ -687,6 +687,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A folded group is one row of the list: the next group's heading stands as close below it as rows do, and farther only below an open group.
   With Show finished tasks off only Running shows, and the view says No background tasks are running when the chat has only finished ones.
   The view opens at its start, and its rows stay where they are as tasks start, end or print: `ListPlace` keeps the row under the pointer in place, or the first row in view once the person scrolled, by scrolling by as much as the rows moved, with room under the list when the scroll has none left.
+  Scrolling the list releases that extra room. **Show more** moves down with the end of the list so new tasks appear below the rows already in view.
   A task that ends by itself while the pointer is over the view stays at its place under an open Running, its result in Stop's place, until the pointer leaves, so no other task's Stop moves under the pointer; one the person stops moves at once.
   The rows of an open Reminders keep their places in the same way: one that was cancelled or has started stays, its cross off, until the pointer leaves, so pressing a cross twice never cancels the next reminder.
   When a row that has the focus moves or goes, the focus follows the task under Finished, or goes to Finished while it's folded, and else to the next task or the empty message; from Finished, Delete or Show more it goes to Finished, or once that left too, to the first running task or the empty message.

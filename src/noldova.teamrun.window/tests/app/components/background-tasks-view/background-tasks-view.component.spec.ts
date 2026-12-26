@@ -921,6 +921,70 @@ describe("BackgroundTasksViewComponent", () => {
     Array.from({ length: count }, (_, i) => task(`${name}${i}`, `${name} ${i}`, BackgroundTaskStatus.Completed, 0, -500, first - i, `${name} ${i} done\n`));
   const rowToggle = (command: string): HTMLButtonElement => one(".nol-tool-call-quiet-toggle", row(command));
   const moreButton = (): HTMLButtonElement => one(".tasks-more", finished());
+
+  describe.each([ThemeMode.Light, ThemeMode.Dark])("finished tasks in %s mode", mode => {
+    it.each([["pointer", true], ["keyboard", true], ["pointer", false], ["keyboard", false]])(
+      "adds finished tasks below the previous rows twice by %s (fills the panel: %s)", async (input, fills) => {
+        AppearanceFixture.apply(DefaultTheme.theme, mode);
+        const size = Resources.finishedTasksShown;
+        tasks = finishedJobs(size * 3 + 1);
+        await create();
+        const host = element();
+        host.style.width = "22rem";
+        host.style.height = fills ? "16rem" : "28rem";
+        await settle();
+        expect(host.scrollHeight > host.clientHeight).toBe(fills);
+        for (const count of [size, size * 2]) {
+          const button = moreButton();
+          host.scrollTop = host.scrollHeight;
+          await settle();
+          if (input === "keyboard")
+            button.focus();
+          else
+            await userEvent.hover(button);
+          const previous = row(`job ${count - 1}`);
+          const before = topOf(previous);
+          if (input === "keyboard")
+            await userEvent.keyboard("{Enter}");
+          else
+            await userEvent.click(button);
+          await settle();
+          expect(titles(finished())).toHaveLength(count + size);
+          AppearanceFixture.expectPixels(topOf(previous), before);
+          expect(topOf(row(`job ${count}`))).toBeGreaterThan(topOf(previous));
+          if (input === "keyboard")
+            expect(document.activeElement).toBe(rowToggle(`job ${count}`));
+          host.scrollTop = host.scrollHeight;
+          await settle();
+          AppearanceFixture.expectPixels(host.getBoundingClientRect().bottom - moreButton().getBoundingClientRect().bottom,
+            Number.parseFloat(getComputedStyle(host).paddingTop));
+        }
+      });
+
+    it("releases the space holding a row after a task ends when the person scrolls without leaving the panel", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      tasks = finishedJobs(8);
+      await create();
+      const host = element();
+      host.style.width = "22rem";
+      host.style.height = "24rem";
+      await settle();
+      const pointed = row("job 3");
+      await userEvent.hover(pointed);
+      const before = topOf(pointed);
+      await startAsync("live", "live", 0);
+      await endAsync("live", 1);
+      AppearanceFixture.expectPixels(topOf(pointed), before);
+      expect(host.scrollTop).toBeGreaterThan(0);
+      host.scrollTop = 0;
+      await settle();
+      host.scrollTop = host.scrollHeight;
+      await settle();
+      expect(host.scrollTop).toBe(0);
+      expect(titles(running())).toEqual(["live"]);
+    });
+  });
+
   const showRowsAsync = async (count: number): Promise<void> => {
     for (let rows = 2 * Resources.finishedTasksShown; rows < count + Resources.finishedTasksShown; rows += Resources.finishedTasksShown) {
       moreButton().click();
