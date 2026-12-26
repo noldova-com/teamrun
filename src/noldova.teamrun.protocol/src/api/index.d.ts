@@ -1307,6 +1307,19 @@ export declare enum MethodName {
    */
   TeammatePullRequestList = "TeammatePullRequestList",
   /**
+   * Keeps which issues the text of a teammate's pull request names, for `TeammateIssueList`. Payload: `PullRequestTextParams`. Result: none.
+   */
+  PullRequestTextSave = "PullRequestTextSave",
+  /**
+   * Lists the issues teammates have. Payload: none. Result: `TeammateIssueList`.
+   */
+  TeammateIssueList = "TeammateIssueList",
+  /**
+   * Leaves numbers the host has as closed issues or as pull requests out of `TeammateIssueList`, until a message, a push or a pull request names one again.
+   * Payload: `IssuesSettleParams`. Result: none.
+   */
+  IssuesSettle = "IssuesSettle",
+  /**
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message
    * text index, the newest first, each with a snippet around the match, and how many there are in all. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
    */
@@ -1835,6 +1848,10 @@ export declare enum EventName {
    * again. Payload: none.
    */
   TeammatePullRequestsChanged = "TeammatePullRequestsChanged",
+  /**
+   * The issues teammates have may have changed. Read `TeammateIssueList` again. Payload: none.
+   */
+  TeammateIssuesChanged = "TeammateIssuesChanged",
   /**
    * A provider's plan use changed, from a turn or a read. Payload: `PlanUsage`.
    */
@@ -21705,6 +21722,152 @@ export declare class PushedRepositoryList {
 }
 
 /**
+ * An issue a teammate has: a message to it named the issue, and so did a branch it pushed or a pull request of its.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class TeammateIssue {
+  /** The teammate's id. */
+  public readonly teammateId: string;
+  /** The repository's host, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path, such as `owner/name`. */
+  public readonly path: string;
+  /** The issue's number. */
+  public readonly number: number;
+  /** When a message to the teammate last named it, as an ISO 8601 text. */
+  public readonly namedAt: string;
+
+  /**
+   * Initializes it.
+   * @param teammateId The teammate's id.
+   * @param host The repository's host, such as `github.com`.
+   * @param path The repository's path, such as `owner/name`.
+   * @param number The issue's number.
+   * @param namedAt When a message to the teammate last named it, as an ISO 8601 text.
+   * @throws ArgumentException When a text is empty or whitespace.
+   * @throws ArgumentOutOfRangeException When the number isn't a whole number above 0.
+   */
+  public constructor(teammateId: string, host: string, path: string, number: number, namedAt: string);
+
+  /**
+   * Validates and creates it from a parsed JSON value.
+   * @param value A parsed JSON value.
+   * @param path The JSON path the errors report; `$` when omitted.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromJson(value: unknown, path?: string): TeammateIssue;
+
+  /** Reads it from an object's reader. */
+  public static fromReader(reader: JsonReader): TeammateIssue;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `TeammateIssueList`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class TeammateIssueList {
+  /** The issues of all teammates, each once, the one named last first. A number can also be a pull request's, and an issue can be closed: only the host knows. */
+  public readonly issues: readonly TeammateIssue[];
+
+  /**
+   * Initializes it.
+   * @param issues The issues of all teammates, each once, the one named last first. A number can also be a pull request's, and an issue can be closed: only the host knows.
+   */
+  public constructor(issues: readonly TeammateIssue[]);
+
+  /**
+   * Validates and creates it from a parsed JSON value.
+   * @param value A parsed JSON value.
+   * @param path The JSON path the errors report; `$` when omitted.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromJson(value: unknown, path?: string): TeammateIssueList;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `IssuesSettle`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class IssuesSettleParams {
+  /** The repository's host. */
+  public readonly host: string;
+  /** The repository's path. */
+  public readonly path: string;
+  /** The numbers the host has as a closed issue or as a pull request. */
+  public readonly numbers: readonly number[];
+
+  /**
+   * Initializes it.
+   * @param host The repository's host.
+   * @param path The repository's path.
+   * @param numbers The numbers the host has as a closed issue or as a pull request.
+   * @throws ArgumentException When a text is empty or whitespace.
+   */
+  public constructor(host: string, path: string, numbers: readonly number[]);
+
+  /**
+   * Validates and creates it from a parsed JSON value.
+   * @param value A parsed JSON value.
+   * @param path The JSON path the errors report; `$` when omitted.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromJson(value: unknown, path?: string): IssuesSettleParams;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `PullRequestTextSave`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestTextParams {
+  /** The path of the repository the pull request is open in. */
+  public readonly path: string;
+  /** The pull request's page. */
+  public readonly url: string;
+  /** The pull request's last commit when its text was read. */
+  public readonly commitId: string;
+  /** Its title and its description. */
+  public readonly text: string;
+
+  /**
+   * Initializes it.
+   * @param path The path of the repository the pull request is open in.
+   * @param url The pull request's page.
+   * @param commitId The pull request's last commit when its text was read.
+   * @param text Its title and its description.
+   * @throws ArgumentException When a text is empty or whitespace.
+   */
+  public constructor(path: string, url: string, commitId: string, text: string);
+
+  /**
+   * Validates and creates it from a parsed JSON value.
+   * @param value A parsed JSON value.
+   * @param path The JSON path the errors report; `$` when omitted.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestTextParams;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
  * Result of `TeammatePullRequestList`: the pull requests TeamRun recorded for a teammate, open or not any more, and what isn't known.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -21803,13 +21966,16 @@ export declare class PullRequestsMatch {
    * commits decide whether that push gave them.
    */
   public readonly undecided: readonly string[];
+  /** The pages of the given pull requests a teammate has whose text wasn't read since their last push, for `PullRequestTextSave`. */
+  public readonly unreadTexts: readonly string[];
 
   /**
    * Initializes it.
    * @param unmatchedBranches The pushed branches no given pull request was opened from, at most 20.
    * @param undecided The pages of the given pull requests that need all their commits.
+   * @param unreadTexts The pages of the given pull requests a teammate has whose text is still to be read; none when omitted.
    */
-  public constructor(unmatchedBranches: readonly string[], undecided: readonly string[]);
+  public constructor(unmatchedBranches: readonly string[], undecided: readonly string[], unreadTexts?: readonly string[]);
 
   /**
    * Reads it from untrusted JSON.

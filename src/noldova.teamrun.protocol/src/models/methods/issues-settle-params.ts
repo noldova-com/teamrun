@@ -1,0 +1,37 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { ArgumentException } from "@noldova/context.exceptions";
+import { JsonReader, type JsonObject } from "@noldova/context.json";
+
+import { Resources } from "../../resources.js";
+
+export class IssuesSettleParams {
+  public readonly host: string;
+  public readonly path: string;
+  public readonly numbers: readonly number[];
+
+  public constructor(host: string, path: string, numbers: readonly number[]) {
+    ArgumentException.throwIfNullOrWhitespace(host, Resources.hostField);
+    ArgumentException.throwIfNullOrWhitespace(path, Resources.pathField);
+
+    this.host = host;
+    this.path = path;
+    this.numbers = [...numbers];
+  }
+
+  public static fromJson(value: unknown, path?: string): IssuesSettleParams {
+    const reader = JsonReader.fromValue(value, path);
+    return new IssuesSettleParams(reader.readNonBlankString(Resources.hostField), reader.readNonBlankString(Resources.pathField),
+      reader.readNumberArray(Resources.numbersField));
+  }
+
+  public toJson(): JsonObject {
+    return { [Resources.hostField]: this.host, [Resources.pathField]: this.path, [Resources.numbersField]: [...this.numbers] };
+  }
+}

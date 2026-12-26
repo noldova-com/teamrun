@@ -113,8 +113,12 @@ import type {
   CreatedPullRequestList,
   PullRequestsMatch,
   PullRequestsMatchParams,
+  PullRequestTextParams,
+  IssuesSettleParams,
   PushedRepository,
   PushedRepositoryList,
+  TeammateIssue,
+  TeammateIssueList,
   TeammatePullRequestList,
   TeammatePullRequest,
   ChatFindParams,
@@ -5259,6 +5263,34 @@ export declare class Resources {
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
   /** The branch pushes migration's fixed id: `20261215100000_BranchPushes`. */
+  public static readonly teammateIssuesMigrationId: string;
+  public static readonly createTeammateIssues: readonly string[];
+  public static readonly nameIssue: string;
+  public static readonly selectIssueNames: string;
+  public static readonly deleteTeammateIssueNames: string;
+  public static readonly selectTeammateBranches: string;
+  public static readonly selectPullRequestIssues: string;
+  public static readonly selectPullRequestTexts: string;
+  public static readonly savePullRequestText: string;
+  public static readonly settleIssue: string;
+  public static readonly selectSettledIssues: string;
+  public static readonly selectEarlierIssueMessages: string;
+  public static readonly advanceEarlierIssues: string;
+  public static readonly earlierIssuesStep: number;
+  public static readonly authorColumn: string;
+  public static readonly askedIdColumn: string;
+  public static readonly urlColumn: string;
+  public static readonly repositoryColumn: string;
+  public static readonly numberColumn: string;
+  public static readonly numbersColumn: string;
+  public static readonly namedAtColumn: string;
+  public static readonly issueColumn: string;
+  public static readonly settledAtColumn: string;
+  public static readonly issueAddressPattern: RegExp;
+  public static readonly issueNumberPattern: RegExp;
+  public static readonly issueRepositoryPattern: RegExp;
+  public static readonly issueRepositoryLength: number;
+  public static readonly branchIssuePattern: RegExp;
   public static readonly branchPushesMigrationId: string;
   /** The table of the pushes teammates made: one row per push, teammate and chat. */
   public static readonly branchPushesTable: string;
@@ -10203,6 +10235,8 @@ export declare class Resources {
   /** Says a clone's push log couldn't be read. */
   public static formatPushLogUnread(folder: string): string;
   /** Says a reply's pushes weren't recorded, and why. */
+  public static formatIssuesNotRecorded(messageId: string, reason: string): string;
+  public static formatEarlierIssuesNotRead(reason: string): string;
   public static formatPushesNotRecorded(messageId: string, reason: string): string;
   /** Says the reading of earlier pushes stopped, and why. */
   public static formatEarlierPushesNotRead(reason: string): string;
@@ -14073,6 +14107,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The pushes teammates made and their pull requests.
    */
   public readonly branchPushes: BranchPushStore;
+  /**
+   * The issues teammates have.
+   */
+  public readonly issues: IssueStore;
   /**
    * What TeamRun knows about each provider's newest version and its last update.
    */
@@ -19759,7 +19797,8 @@ export declare class RequestDispatcher {
     scratch?: IChatScratchService | null,
     scratchRules?: IScratchRulesService | null,
     unusedFiles?: IUnusedFilesService | null,
-    notPutBack?: INotPutBackService | null);
+    notPutBack?: INotPutBackService | null,
+    issues?: ITeammateIssuesService | null);
 
   /**
    * Answers one request; never throws.
@@ -22587,7 +22626,9 @@ export declare class PullRequestClaims {
   public readonly undecided: readonly string[];
   /** Whether a teammate got one that is new to it. */
   public readonly isGiven: boolean;
-  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean);
+  /** The pages of the pull requests a teammate has whose text wasn't read since their last push. */
+  public readonly unreadTexts: readonly string[];
+  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean, unreadTexts: readonly string[]);
 }
 
 /** A push a chat has now, and what the chats that had it before lost. */
@@ -23126,6 +23167,117 @@ export declare class OwedPushes {
   public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
   /** Runs until the signal stops it. */
   public runAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** An issue a text names, with the repository when the text gives one. */
+export declare class IssueName {
+  /** The repository in lower case, as `name` or `owner/name`; empty when the text gives only the number. */
+  public readonly repository: string;
+  /** The issue's number. */
+  public readonly number: number;
+  public constructor(repository: string, number: number);
+  /** Whether the name can mean an issue of a repository, such as `owner/name`. A number alone can mean one of any. */
+  public isIn(path: string): boolean;
+}
+
+/** That a message to a teammate named an issue, and when it last did. */
+export declare class IssueMention {
+  public readonly teammateId: string;
+  public readonly name: IssueName;
+  public readonly namedAt: string;
+  public constructor(teammateId: string, name: IssueName, namedAt: string);
+}
+
+/** That a branch a teammate pushed, or a pull request of its, names an issue of its repository. */
+export declare class IssueWork {
+  public readonly teammateId: string;
+  public readonly host: string;
+  public readonly path: string;
+  public readonly number: number;
+  /** When it was last pushed or read. */
+  public readonly namedAt: string;
+  public constructor(teammateId: string, host: string, path: string, number: number, namedAt: string);
+  /** Names the issue, the same however the host and the repository are capitalized. */
+  public get key(): string;
+  /** Names an issue. */
+  public static keyOf(host: string, path: string, number: number): string;
+}
+
+/** Finds the issues texts and branches name. */
+export declare class IssueNameReader {
+  /** Finds `#12`, `name#12`, `owner/name#12` and an issue's address, each once. A number can also be a pull request's. */
+  public static namesIn(text: string): readonly IssueName[];
+  /** Finds the numbers in a branch's name that stand alone or after `issue` or `gh`, such as in `me/12-fix`; none of a version such as `1.2.3`. */
+  public static numbersIn(branch: string): readonly number[];
+  /** Finds the numbers a text names in one repository. */
+  public static numbersOf(text: string, path: string): readonly number[];
+}
+
+/** Decides which issues teammates have. */
+export declare class TeammateIssues {
+  /**
+   * A teammate has an issue when a message to it named the issue and its own work names it too. When that holds for two teammates, the one a message
+   * named it to last has it. A settled issue stays out until a message, a push or a pull request names it later.
+   * @param settled When each issue was last known to be closed or a pull request, by `IssueWork.keyOf`.
+   * @returns The issues, the one named last first.
+   */
+  public static listOf(mentions: readonly IssueMention[], works: readonly IssueWork[], settled: ReadonlyMap<string, string>): readonly TeammateIssue[];
+}
+
+/** Reads and writes what tells which issues teammates have. */
+export declare class IssueStore {
+  public constructor(context: DatabaseContext);
+  /** Lists the issues of all teammates. */
+  public listAsync(): Promise<readonly TeammateIssue[]>;
+  /**
+   * Keeps that a message to a teammate named issues.
+   * @returns Whether one of them is new or named later than before.
+   */
+  public nameAsync(teammateId: string, names: readonly IssueName[], namedAt: string): Promise<boolean>;
+  /** Lists the given pull requests a teammate has whose text wasn't read since their last push. */
+  public listUnreadTextsAsync(params: PullRequestsMatchParams, transaction: SqlTransaction): Promise<readonly string[]>;
+  /** Keeps the numbers of the issues a pull request's text names in its own repository; the text itself isn't kept. */
+  public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<void>;
+  /** Keeps that numbers are closed issues or pull requests. */
+  public settleAsync(params: IssuesSettleParams, settledAt: string): Promise<void>;
+  /** Forgets what messages named to a deleted teammate. */
+  public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** Records which issues messages name to teammates: a reply's question when the reply starts, and a message that goes into a running reply. */
+export declare class IssueRecorder implements IEventListener {
+  public constructor(context: DatabaseContext, messages: MessagesService, events: IEventSink, log: ILog, timer?: ITimer);
+  public onEvent(event: Event): void;
+  /** Settles when what was heard so far is recorded. */
+  public whenIdleAsync(): Promise<void>;
+  /** Reads the messages saved since the last run ended, all of them the first time, in small steps, and goes on where it was after a restart. */
+  public runAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** The issues teammates have. */
+export interface ITeammateIssuesService {
+  /** Lists the issues of all teammates. */
+  listAsync(): Promise<TeammateIssueList>;
+  /** Keeps which issues a pull request's text names. */
+  saveTextAsync(params: PullRequestTextParams): Promise<void>;
+  /** Leaves closed issues and pull requests out until they are named again. */
+  settleAsync(params: IssuesSettleParams): Promise<void>;
+}
+
+/** Answers from what is kept and publishes `TeammateIssuesChanged` after a pull request's text. */
+export declare class TeammateIssuesService implements ITeammateIssuesService {
+  public constructor(context: DatabaseContext, events: IEventSink);
+  public listAsync(): Promise<TeammateIssueList>;
+  public saveTextAsync(params: PullRequestTextParams): Promise<void>;
+  public settleAsync(params: IssuesSettleParams): Promise<void>;
+}
+
+/** Creates the tables for the issues teammates have and owes the reading of the messages saved before. */
+export declare class TeammateIssuesMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** The folders a restore made for files it couldn't put back, which every chat of the restored folder names until the person says Done. */

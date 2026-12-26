@@ -130,6 +130,8 @@ import {
   PersonFlagList,
   PersonFlagRemoveParams,
   PullRequestsMatchParams,
+  PullRequestTextParams,
+  IssuesSettleParams,
   type Project,
   ProjectIdParams,
   ProjectOpenParams,
@@ -162,6 +164,7 @@ import {
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
+import type { ITeammateIssuesService } from "../../interfaces/i-teammate-issues.service.js";
 import type { IChatScratchService } from "../../interfaces/i-chat-scratch.service.js";
 import type { IComputerUseGrantsService } from "../../interfaces/i-computer-use-grants.service.js";
 import type { IChatEngine } from "../../interfaces/i-chat-engine.js";
@@ -235,6 +238,7 @@ export class RequestDispatcher {
   private readonly scratchRules: IScratchRulesService | null;
   private readonly unusedFiles: IUnusedFilesService | null;
   private readonly notPutBack: INotPutBackService | null;
+  private readonly issues: ITeammateIssuesService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -264,7 +268,8 @@ export class RequestDispatcher {
     scratch: IChatScratchService | null = null,
     scratchRules: IScratchRulesService | null = null,
     unusedFiles: IUnusedFilesService | null = null,
-    notPutBack: INotPutBackService | null = null) {
+    notPutBack: INotPutBackService | null = null,
+    issues: ITeammateIssuesService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
@@ -274,6 +279,7 @@ export class RequestDispatcher {
     this.scratchRules = scratchRules;
     this.unusedFiles = unusedFiles;
     this.notPutBack = notPutBack;
+    this.issues = issues;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -716,6 +722,14 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.branchPushes, method).matchAsync(PullRequestsMatchParams.fromJson(payload))).toJson();
       case MethodName.TeammatePullRequestList:
         return (await RequestDispatcher.require(this.branchPushes, method).listOfTeammateAsync(TeammateIdParams.fromJson(payload).teammateId)).toJson();
+      case MethodName.PullRequestTextSave:
+        await RequestDispatcher.require(this.issues, method).saveTextAsync(PullRequestTextParams.fromJson(payload));
+        return null;
+      case MethodName.TeammateIssueList:
+        return (await RequestDispatcher.require(this.issues, method).listAsync()).toJson();
+      case MethodName.IssuesSettle:
+        await RequestDispatcher.require(this.issues, method).settleAsync(IssuesSettleParams.fromJson(payload));
+        return null;
       case MethodName.MessageSearch:
         return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload), signal)).toJson();
       case MethodName.MessageList:

@@ -71,6 +71,7 @@ import { PersonFlagsMigration } from "../../models/migrations/person-flags-migra
 import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-index-migration.js";
 import { ProviderUpdatesMigration } from "../../models/migrations/provider-updates-migration.js";
 import { SessionRemindersMigration } from "../../models/migrations/session-reminders-migration.js";
+import { TeammateIssuesMigration } from "../../models/migrations/teammate-issues-migration.js";
 import { WrittenFoldersMigration } from "../../models/migrations/written-folders-migration.js";
 import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
 
@@ -94,5 +95,5 @@ export class MigrationCatalog {
     new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration(),
     new OwedRemovalsMigration(), new SessionRemindersMigration(), new ProviderUpdatesMigration(),
     new KeptRepliesMigration(), new WrittenFoldersMigration(), new NotPutBackMigration(),
-    new OrganizationChatRespondersMigration(), new ChatInheritancesMigration()];
+    new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(), new TeammateIssuesMigration()];
 }
