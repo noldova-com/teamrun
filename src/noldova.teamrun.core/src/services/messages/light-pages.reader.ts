@@ -66,7 +66,7 @@ export class LightPagesReader {
         break;
       const asked = new Set(await this.listAskedAsync(stored.map(t => t.readString(Resources.idColumn)), transaction));
       const chosen = view.choose(stored.map(t => new LightRow(t, asked.has(t.readString(Resources.idColumn)))));
-      const records = await this.table.stored.expandAsync(chosen.map(t => view.isLight(t) ? t.lightRecord() : t.record), transaction, signal);
+      const records = await this.table.stored.expandAsync(chosen.map(t => view.isLight(t) ? t.lightRecord() : t.whole), transaction, signal);
       records.forEach((record, index) => {
         const message = this.table.reader.read(record);
         const row = chosen[index];

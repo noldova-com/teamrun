@@ -216,7 +216,7 @@ export class WireContent {
 
   private static collectStrings(value: JsonValue, segments: readonly (string | number)[], least: number, strings: StepString[]): void {
     if (Object.isString(value)) {
-      if (!StepShortener.staysWhole(segments))
+      if (value.length > ProtocolResources.contentShortPreviewLength && !StepShortener.staysWhole(segments))
         strings.push(new StepString(value.length, WireContent.lengthOf(value), Math.max(least, StepShortener.leastOf(value, segments)),
           WireContent.lengthOf(new ContentClip(ContentClip.pathOf(segments), value.length).toJson()) + 1));
       return;
