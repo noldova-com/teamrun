@@ -275,17 +275,6 @@
       "group": "Terminals"
     },
     {
-      "name": "teamrun.defaultTeammate",
-      "title": "Default teammate",
-      "description": "The provider, model and effort a new chat starts with. Until you choose one, a new chat starts from the last message you sent.",
-      "type": { "kind": "Action", "command": "teamrun.chooseDefaultTeammate", "label": "Choose default teammate" },
-      "default": null,
-      "locality": "Shared",
-      "scopes": [],
-      "page": "TeamRun",
-      "group": "Default teammate"
-    },
-    {
       "name": "teamrun.manageTeammates",
       "title": "Teammates",
       "description": "The teammates you bring into chats, each with its provider, model, effort and role.",

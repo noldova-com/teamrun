@@ -369,7 +369,8 @@ export class LeftAlonePathsTests {
   }
 
   private static async send(host: CoreHost, chatId: string): Promise<Message> {
-    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Look", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const reply = await host.messages.findAsync(String(sent.replies[0]?.id));
     Assert.isNotNull(reply);

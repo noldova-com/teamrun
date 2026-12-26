@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ApprovalAsk, type ForkRequest, type IProviderAdapter, type ISignInListener, type ITurnListener, ProviderKindRegistry, SignInCheck, TurnDetail,
   TurnOutcome, type TurnRequest, TurnResult, TurnStart } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AuthStatus, DetailKind, type ForkedSession, ObservedSettings, type Provider,
-  ProviderKind, type ProviderMode, ProviderModel, ProviderModelList } from "@noldova/teamrun.protocol";
+  ProviderKind, ProviderMode, ProviderModel, ProviderModelList } from "@noldova/teamrun.protocol";
 import type { IProviderKindRegistryFactory } from "@noldova/teamrun.runtime";
 
 import { SampleTurn } from "./sample-turn.fixture.js";
@@ -18,10 +18,11 @@ import { SampleTurn } from "./sample-turn.fixture.js";
 export class SampleAdapter implements IProviderAdapter {
   public static readonly model: string = "sample-large";
   public static readonly effort: string = "high";
+  public static readonly mode: string = "ask";
 
   public readonly descriptor: ProviderKind;
-  public readonly modes: readonly ProviderMode[] = [];
-  public readonly defaultMode: string | null = null;
+  public readonly modes: readonly ProviderMode[] = [new ProviderMode(SampleAdapter.mode, "Ask", null, false, false, false, true)];
+  public readonly defaultMode: string | null = SampleAdapter.mode;
   public turn: SampleTurn = SampleTurn.Text;
   public text: string = "Done.";
   private turns: number = 0;

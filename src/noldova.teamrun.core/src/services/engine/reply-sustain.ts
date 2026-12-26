@@ -103,7 +103,7 @@ export class ReplySustain {
 
   private async chosenAsync(item: ReplyWork): Promise<SustainChoice | null> {
     const reply = item.message;
-    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    const teammate = await this.teammates.findAsync(reply.teammateId);
     if (Object.isNull(teammate) || !teammate.sustain)
       return null;
     return this.choiceOfAsync(teammate, item.provenance.requested, reply.chatId, await this.answersOutsideAsync(reply),
@@ -221,12 +221,12 @@ export class ReplySustain {
 
   public async continueAfterLimitAsync(item: ReplyWork, run: ReplyRun): Promise<ReplyWork | null> {
     const reply = item.message;
-    const called = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
-    const teammate = Object.isNull(called) ? null : await this.chats.teammateInAsync(called, reply.chatId);
+    const called = await this.teammates.findAsync(reply.teammateId);
     const failed = await this.messages.findAsync(reply.id);
     const provider = item.provider;
-    if (Object.isNull(teammate) || !teammate.sustain || Object.isNull(provider) || Object.isNull(run.limit) || item.run.isCancelled || Object.isNull(failed))
+    if (Object.isNull(called) || !called.sustain || Object.isNull(provider) || Object.isNull(run.limit) || item.run.isCancelled || Object.isNull(failed))
       return null;
+    const teammate = await this.chats.teammateInAsync(called, reply.chatId);
     const ran = new TeammateFallback(provider.id, run.requested.model);
     const tried = new Set(await this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, await this.sustain.accountOfAsync(ran, transaction),

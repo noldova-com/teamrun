@@ -18,7 +18,9 @@ A new chat starts in the selected project.
 With no project open, it starts as a chat without a project, which works in an empty folder of its own: you can start without choosing a folder.
 If an empty chat that you never used is already there, New chat takes you to it rather than making another.
 
-A new chat starts with the [default teammate](teammates.md#the-default-teammate), or, until you choose one, the settings of the last message you sent.
+A new chat starts with the teammate you used last.
+To let another one answer, mention it or choose it in the [picker beside the message box](messages.md#who-answers).
+With no teammates yet, the chat first shows **Your first teammate**, as in [Getting started](getting-started.md#3-make-your-first-teammate).
 
 ## Find a chat
 

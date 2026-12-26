@@ -196,6 +196,6 @@ export class PageToolTests {
     const tables = database.readAll("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map(t => String(t["name"]));
 
     Assert.areEqual("pageVersions,pages", tables.join());
-    Assert.areEqual("20261111000000-pages,20261213130000-pageteammates,20261226180000-packedpages", Pages.migrations.map(t => t.id).join());
+    Assert.areEqual("20261111000000-pages,20261213130000-pageteammates,20261226200000-packedpages", Pages.migrations.map(t => t.id).join());
   }
 }

@@ -33,7 +33,7 @@ export class OrganizationAddTeammateDialogComponent {
     return [
       new SelectOption(String.empty, Resources.organizationChooseTeammate),
       ...NameOrder.sort(this.store().teammates(), t => t.name).filter(t => !parent.equals(OrganizationParent.teammate(t.id))).map(t => new SelectOption(t.id, t.name)),
-      new SelectOption(Resources.organizationNewTeammateValue, Resources.organizationNewTeammateOption)
+      new SelectOption(Resources.organizationNewTeammateValue, Resources.newTeammateLabel)
     ];
   });
   protected readonly error: Signal<string | null> = computed(() => this.organization().actionError());

@@ -28,7 +28,6 @@ export class TeammateReplies {
   private readonly registry: ProviderKindRegistry;
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
-  private readonly resolveProviderAsync: IEngineCallbacks["resolveProviderAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
 
@@ -39,7 +38,6 @@ export class TeammateReplies {
     this.registry = services.registry;
     this.canReply = callbacks.canReply;
     this.answersOutsideAsync = callbacks.answersOutsideAsync;
-    this.resolveProviderAsync = callbacks.resolveProviderAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
   }
@@ -48,13 +46,20 @@ export class TeammateReplies {
     continued: Message | null, transaction?: SqlTransaction, mayAnswer: boolean = false): Promise<ReplyWork | null> {
     const teammate = await this.chats.teammateInAsync(called, trigger.chatId, transaction);
     const provider = await this.providers.findAsync(teammate.providerId, transaction);
-    if (Object.isNull(provider) || !(this.canReply(provider) || (mayAnswer && provider.enabled && this.registry.has(provider.kind))))
+    if (Object.isNull(provider) || !(this.canReply(provider) || (mayAnswer && provider.enabled && this.registry.has(provider.kind)))
+      || await this.waitsForModeAsync(called, trigger.chatId, transaction))
       return null;
     const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, await this.answersOutsideAsync(trigger, transaction), transaction);
     return this.replyOfAsync(teammate, provider, chosen, trigger, sequence, createdAt, hop, turns, chain, continued, transaction);
   }
 
+  private async waitsForModeAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<boolean> {
+    return (await this.chats.findAsync(chatId, transaction))?.asksModeOf(teammate.id) === true;
+  }
+
   public async refusalOfAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<string> {
+    if (await this.waitsForModeAsync(teammate, chatId, transaction))
+      return Resources.modeNotChosen;
     const { providerId } = await this.chats.teammateInAsync(teammate, chatId, transaction);
     const provider = await this.providers.findAsync(providerId, transaction);
     if (Object.isNull(provider))
@@ -64,21 +69,15 @@ export class TeammateReplies {
     return provider.enabled ? Resources.sustainSignedOut : Resources.sustainTurnedOff;
   }
 
-  public async prepareDefaultReplyAsync(settings: RequestedSettings, providerId: string | null, trigger: Message, sequence: number, createdAt: string, hop: number,
-    turns: number, transaction?: SqlTransaction): Promise<ReplyWork> {
-    const provider = await this.resolveProviderAsync(settings, providerId, transaction);
-    return this.replyOfAsync(null, provider, settings, trigger, sequence, createdAt, hop, turns, null, null, transaction);
-  }
-
-  private async replyOfAsync(teammate: Teammate | null, provider: Provider | null, chosen: RequestedSettings, trigger: Message, sequence: number, createdAt: string,
+  private async replyOfAsync(teammate: Teammate, provider: Provider, chosen: RequestedSettings, trigger: Message, sequence: number, createdAt: string,
     hop: number, turns: number, chain: string | null, continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork> {
-    const requested = chosen.withPlanFirst(await this.plansFirstAsync(trigger.chatId, chosen.kind, teammate?.id ?? null, transaction));
+    const requested = chosen.withPlanFirst(await this.plansFirstAsync(trigger.chatId, chosen.kind, teammate.id, transaction));
     this.registry.get(requested.kind);
-    const provenance = new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false);
+    const provenance = new Provenance(provider.id, requested, new ObservedSettings(null, null, null, null), null, false);
     const reply = new Message(Guid.createVersion7().toString(), trigger.chatId, sequence, MessageAuthor.Provider, trigger.id,
-      MessageStatus.Pending, [], provenance, createdAt, null, null, [], teammate?.id ?? null, teammate?.name ?? null, [], null, false, null, false,
+      MessageStatus.Pending, [], provenance, createdAt, null, null, [], teammate.id, teammate.name, [], null, false, null, false,
       await this.isChatStartedAsync(trigger, transaction));
-    return new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, chain, continued, turns);
+    return new ReplyWork(reply, provider, teammate.role, trigger, hop, null, chain, continued, turns);
   }
 
   private async isChatStartedAsync(trigger: Message, transaction?: SqlTransaction): Promise<boolean> {

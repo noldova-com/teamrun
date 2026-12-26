@@ -14,8 +14,8 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, ChatEngine, Resources, TurnDetail, TurnOutcome, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
-  type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
-  ChatMemberModeParams, ChatMemberParams, ChatSessionResetParams, CommandStartParams, DetailKind, Harness, type Message, MessageDelivery,
+  type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams, ChatInheritance,
+  ChatMemberModeParams, ChatMemberParams, ChatSessionResetParams, CommandStartParams, DetailKind, Harness, Message, MessageDelivery,
   MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, PermissionPayload, ReplyAction, RequestedSettings,
   SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
@@ -23,6 +23,7 @@ import {
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailedCommit } from "../../fixtures/failed-commit.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { OldChat } from "../../fixtures/old-chat.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
 @TestClass
@@ -146,7 +147,8 @@ export class KeptRepliesTests {
     host.engine.prepareUpdate();
     Listed.at(host.commands.started, 0).end(0);
     await host.until("the ready wake", async () => await KeptRepliesTests.wakesAsync(host) === "Ready");
-    const params = new MessageSendParams(chat.id, "Queued", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const params = await host.askAsync(new MessageSendParams(chat.id, "Queued", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue));
     await host.engine.waitForIdle();
     const listed = await host.engine.listWaitingAsync(new ChatIdParams(chat.id));
@@ -774,7 +776,8 @@ export class KeptRepliesTests {
     const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
     await host.engine.stopAgentsAsync();
     host.engine.prepareUpdate();
-    const params = new MessageSendParams(first.id, "From the command line", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const params = await host.askAsync(new MessageSendParams(first.id, "From the command line", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const held = Listed.at((await host.engine.sendAsync(params, undefined, true)).replies, 0);
     await KeptRepliesTests.keptAsync(host, 1);
 
@@ -1019,6 +1022,67 @@ export class KeptRepliesTests {
     Assert.areEqual(MessageStatus.Completed, await KeptRepliesTests.statusAsync(host, sent));
   }
 
+  @TestMethod
+  @TestData(true, true)
+  @TestData(true, false)
+  @TestData(false, true)
+  public async givesAReplyOfTheDefaultThatAnOlderTeamRunKeptToTheTeammateWhoGoesOn(hasTeammate: boolean, hasProvider: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.engine.prepareUpdate();
+    const sent = Listed.at((await KeptRepliesTests.askAsync(host, chat, "While it updates")).replies, 0);
+    await KeptRepliesTests.keptAsync(host, 1);
+    await host.engine.shutdown();
+    const helper = String(sent.teammateId);
+    await KeptRepliesTests.takeTeammateAsync(host, sent.id, hasProvider);
+    await OldChat.leaveAsync(host, chat, new ChatInheritance(new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    if (!hasTeammate)
+      for (const table of ["chatTeammates WHERE teammateId", "teammates WHERE id"])
+        await host.context.database.connection.executeAsync(new SqlQuery(`DELETE FROM ${table} = ?`, [helper]));
+
+    const engine = await KeptRepliesTests.startAgainAsync(host);
+    await engine.waitForIdle();
+    await engine.shutdown();
+    await KeptRepliesTests.restartAsync(host);
+
+    const reply = await host.messages.findAsync(sent.id);
+    Assert.areEqual(hasTeammate ? `${helper} Completed 1` : "null Interrupted 0", `${reply?.teammateId} ${reply?.status} ${host.adapter.requests.length}`);
+    Assert.areEqual(0, await KeptRepliesTests.rowsAsync(host));
+  }
+
+  @TestMethod
+  public async namesTheDefaultAsTheSenderOfAHandOffThatAnOlderTeamRunKept(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await KeptRepliesTests.modedTeamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    await KeptRepliesTests.setModeAsync(host, chat, alice, "ask");
+    await KeptRepliesTests.setModeAsync(host, chat, bob, "bypass");
+    host.adapter.turnTexts = [["@Bob go on"], ["Done."]];
+    host.adapter.steps = [() => host.engine.prepareUpdate()];
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await KeptRepliesTests.keptAsync(host, 1);
+    await host.engine.shutdown();
+    host.adapter.steps = [];
+    await KeptRepliesTests.takeTeammateAsync(host, Listed.at(sent.replies, 0).id, true);
+
+    const engine = await KeptRepliesTests.startAgainAsync(host);
+    const card = await KeptRepliesTests.cardAsync(host, chat);
+    await engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await engine.waitForIdle();
+
+    Assert.areEqual("the default teammate (fake), in ask", PermissionPayload.fromJson(card.payload).details.find(t => t.label === "From")?.value);
+    Assert.areEqual(MessageStatus.Completed, Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1).status);
+  }
+
+  private static async takeTeammateAsync(host: CoreHost, replyId: string, keepsProvider: boolean): Promise<void> {
+    const reply = await host.messages.findAsync(replyId);
+    Assert.isNotNull(reply);
+    const provenance = reply.provenance?.toJson() ?? null;
+    await host.messages.updateAsync(Message.fromJson({ ...reply.toJson(), teammateId: null, teammateName: null, mentions: [],
+      provenance: keepsProvider || Object.isNull(provenance) ? provenance : { ...provenance, providerId: null } }));
+  }
+
   private static refuse(host: CoreHost, throws: boolean, details: readonly TurnDetail[] = []): void {
     host.adapter.steps = [...details, () => {
       host.engine.prepareUpdate();
@@ -1056,7 +1120,8 @@ export class KeptRepliesTests {
   }
 
   private static async askAsync(host: CoreHost, chat: Chat, text: string): Promise<MessageSendResult> {
-    return host.engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    return host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
   }
 
   private static async keptAsync(host: CoreHost, count: number): Promise<void> {

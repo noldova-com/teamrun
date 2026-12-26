@@ -15,7 +15,6 @@ import { page } from "vitest/browser";
 
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
-import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
 import { ComposerDraftService } from "../../../../src/app/services/composer-draft.service";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { PlanUsageStatus } from "../../../../src/app/services/plan-usage-status";
@@ -112,7 +111,6 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
   beforeEach(() => {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
     context = SampleData.createContext().answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
   });
 
@@ -121,9 +119,7 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
     ImageViewerService.release(context);
     PlanUsageStatus.release(context);
     ChatStoreService.release(context);
-    ComposerDefaultService.release(context);
     AppearanceFixture.reset();
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 

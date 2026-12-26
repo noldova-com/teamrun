@@ -132,7 +132,8 @@ export class LastingWorksTests {
     host.adapter.holdTurn = request => request.prompt.includes("Slow.") ? release.promise : answered.promise;
     const slow = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada Slow.", null, null, [], [ada.id]));
     await host.adapter.requested(1);
-    await host.engine.sendAsync(new MessageSendParams(other.id, "Quick.", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(other.id, "Quick.", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(2);
     const left = Promise.withResolvers<readonly string[]>();
     const unsubscribe = host.engine.onLastingWorkChanged(() => left.resolve(host.engine.runningReplies.map(t => t.messageId)));
@@ -158,14 +159,15 @@ export class LastingWorksTests {
     const before = host.engine.runningReplies;
     const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada check it", null, null, [], [ada.id]));
     await host.adapter.requested(1);
-    const second = await host.engine.sendAsync(new MessageSendParams(other.id, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const second = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(other.id, "Ask", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(2);
     const during = host.engine.runningReplies;
     release.resolve();
     await host.engine.waitForIdle();
 
     Assert.areEqual(0, before.length);
-    Assert.areEqual(JSON.stringify([[first.replies[0]?.id, "Ada"], [second.replies[0]?.id, "Fake provider"]]), JSON.stringify(during.map(t => [t.messageId, t.teammate])));
+    Assert.areEqual(JSON.stringify([[first.replies[0]?.id, "Ada"], [second.replies[0]?.id, "Helper"]]), JSON.stringify(during.map(t => [t.messageId, t.teammate])));
     Assert.areEqual(0, host.engine.runningReplies.length);
   }
 
@@ -232,7 +234,7 @@ export class LastingWorksTests {
     const after = await host.engine.readLastingWorkAsync();
     unsubscribe();
 
-    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Fake provider's wake is waiting for alpha to be free.", false]]),
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Helper 2's wake is waiting for alpha to be free.", false]]),
       JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
     Assert.areEqual(deletesChat ? 0 : 1, afterDelete.length);
@@ -269,7 +271,7 @@ export class LastingWorksTests {
     await host.until("the sent wake's work to end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Fake provider's wake is waiting for alpha to be free.", false]]),
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Helper 2's wake is waiting for alpha to be free.", false]]),
       JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
     Assert.isTrue(host.adapter.requests[requests]?.prompt.includes("Bob finished.") ?? false);
@@ -344,7 +346,8 @@ export class LastingWorksTests {
   }
 
   private static async askDefaultAsync(host: CoreHost, chatId: string): Promise<Message> {
-    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Ask", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const [reply] = sent.replies;
     Assert.isDefined(reply);

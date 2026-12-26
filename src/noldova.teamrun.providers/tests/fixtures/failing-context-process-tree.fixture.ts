@@ -7,16 +7,23 @@
  */
 
 import { type IReadOnlyList, List } from "@noldova/context.collections";
-import { ProcessesException, ProcessIdentity, ProcessTreeEndException, type ProcessTreeEndOptions } from "@noldova/context.processes";
+import { type ProcessEntry, ProcessesException, ProcessIdentity, ProcessTreeEndException, type ProcessTreeEndOptions } from "@noldova/context.processes";
 import type { IContextProcessTree } from "@noldova/teamrun.providers";
 
 export class FailingContextProcessTree implements IContextProcessTree {
   public readonly reads: number[] = [];
   public readonly ends: string[] = [];
+  public listings: readonly (readonly ProcessEntry[])[] = [];
   private readonly unreadable: number;
 
   public constructor(unreadable: number) {
     this.unreadable = unreadable;
+  }
+
+  public listAsync(): Promise<IReadOnlyList<ProcessEntry>> {
+    const [listing, ...rest] = this.listings;
+    this.listings = rest;
+    return Object.isUndefined(listing) ? Promise.reject(new ProcessesException("The lister was not ready.")) : Promise.resolve(new List(listing));
   }
 
   public readAsync(processId: number): Promise<ProcessIdentity | undefined> {

@@ -10,6 +10,7 @@ import type { JsonValue } from "@noldova/context.json";
 import {
   ChatMemberModeParams,
   ChatMemberSettingsParams,
+  ChatResponder,
   ChatResponderParams,
   type Chat,
   ChatCreateParams,
@@ -36,7 +37,6 @@ export class TeammateFixture {
   public constructor(context: FakeWindowPartContext) {
     context.answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => this.teammates.map(t => t.toJson()))
-      .answer(MethodName.DefaultTeammateRead, () => null)
       .answer(MethodName.ChatListMembers, () => this.members.map(t => t.toJson()))
       .answer(MethodName.TeammateCreate, t => {
         const params = TeammateCreateParams.fromJson(t);
@@ -83,7 +83,7 @@ export class TeammateFixture {
     const teammateId = ChatCreateParams.fromJson(parameters).teammateId;
     if (teammateId !== null)
       this.members.push(new ChatMember(chat.id, teammateId, "t", null, false));
-    return chat;
+    return chat.withResponder(teammateId === null ? chat.responder : new ChatResponder(teammateId));
   }
 
   public static plain(id: string, name: string): Teammate {

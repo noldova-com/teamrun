@@ -9,9 +9,9 @@
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { type SqlTransaction, SqlQuery } from "@noldova/context.data.sql";
-import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { JsonReader } from "@noldova/context.json";
 import {
-  Chat, ChatMember, ChatMemberSettings, ChatResponder, DefaultTeammate, ProviderModel, type ProviderModelList, RequestedSettings,
+  Chat, ChatInheritance, ChatMember, ChatMemberSettings, ProviderModel, type ProviderModelList, RequestedSettings,
   Resources as ProtocolResources, Teammate, TeammateFallback, TeammateName, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
@@ -33,9 +33,7 @@ export class MovingModels {
     return await this.context.database.connection.runInTransactionAsync(async transaction => [
       await this.keepTeammatesAsync(providerId, exactOf, transaction),
       await this.keepMembersAsync(providerId, exactOf, transaction),
-      await this.keepChatsAsync(providerId, exactOf, transaction),
-      await this.keepDefaultAsync(providerId, exactOf, transaction),
-      await this.keepComposerDefaultAsync(providerId, exactOf, transaction)
+      await this.keepOldChatsAsync(providerId, exactOf, transaction)
     ].some(t => t));
   }
 
@@ -73,59 +71,22 @@ export class MovingModels {
     return isChanged;
   }
 
-  private async keepChatsAsync(providerId: string, exactOf: (model: string | null) => string | null, transaction: SqlTransaction): Promise<boolean> {
+  private async keepOldChatsAsync(providerId: string, exactOf: (model: string | null) => string | null, transaction: SqlTransaction): Promise<boolean> {
     let isChanged = false;
-    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsWithModelByProvider, [providerId, providerId]))) {
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectOldChatsWithModelByProvider, [providerId]))) {
       const chat = Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
-      const responder = MovingModels.keptResponder(chat.responder, providerId, exactOf);
-      const defaultResponder = MovingModels.keptResponder(chat.defaultResponder, providerId, exactOf);
-      if (responder === chat.responder && defaultResponder === chat.defaultResponder)
+      const left = chat.inheritance!;
+      const requested = left.requested!;
+      const model = exactOf(requested.model);
+      if (model === requested.model)
         continue;
-      const kept = Chat.fromJson({ ...chat.toJson(), [ProtocolResources.responderField]: responder?.toJson() ?? null,
-        [ProtocolResources.defaultResponderField]: defaultResponder?.toJson() ?? null });
-      const json = JSON.stringify(kept.toJson());
-      await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, kept.updatedAt, kept.id]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, kept.id, ChangeOperation.Update, json, transaction);
+      const kept = new ChatInheritance(MovingModels.withModel(requested, model), providerId, left.sessionReset, left.forkedSession, left.planApproved);
+      const json = JSON.stringify({ ...chat.toJson(), [ProtocolResources.inheritanceField]: kept.toJson() });
+      await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chat.updatedAt, chat.id]));
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Update, json, transaction);
       isChanged = true;
     }
     return isChanged;
-  }
-
-  private async keepDefaultAsync(providerId: string, exactOf: (model: string | null) => string | null, transaction: SqlTransaction): Promise<boolean> {
-    const json = await this.readPreferenceAsync(Resources.defaultTeammatePreference, transaction);
-    const chosen = Object.isNull(json) ? null : DefaultTeammate.fromJson(json);
-    if (Object.isNull(chosen) || chosen.providerId !== providerId || exactOf(chosen.requested.model) === chosen.requested.model)
-      return false;
-    await this.savePreferenceAsync(Resources.defaultTeammatePreference,
-      new DefaultTeammate(MovingModels.withModel(chosen.requested, exactOf(chosen.requested.model)), providerId).toJson(), transaction);
-    return true;
-  }
-
-  private async keepComposerDefaultAsync(providerId: string, exactOf: (model: string | null) => string | null, transaction: SqlTransaction): Promise<boolean> {
-    const json = await this.readPreferenceAsync(Resources.composerDefaultPreference, transaction);
-    const model = json?.[ProtocolResources.modelField] ?? null;
-    if (Object.isNull(json) || !Object.isString(model) || json[ProtocolResources.providerIdField] !== providerId || exactOf(model) === model)
-      return false;
-    await this.savePreferenceAsync(Resources.composerDefaultPreference, { ...json, [ProtocolResources.modelField]: exactOf(model) }, transaction);
-    return true;
-  }
-
-  private async readPreferenceAsync(name: string, transaction: SqlTransaction): Promise<JsonObject | null> {
-    const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectPreference, [name]));
-    return Object.isUndefined(record) ? null : JsonReader.parse(record.readString(Resources.jsonColumn)).toJson();
-  }
-
-  private async savePreferenceAsync(name: string, value: JsonObject, transaction: SqlTransaction): Promise<void> {
-    const json = JSON.stringify(value);
-    await transaction.executeAsync(new SqlQuery(Resources.upsertPreference, [name, json, new Date().toISOString()]));
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.Preference, name, ChangeOperation.Update, json, transaction);
-  }
-
-  private static keptResponder(responder: ChatResponder | null, providerId: string, exactOf: (model: string | null) => string | null): ChatResponder | null {
-    const requested = responder?.requested ?? null;
-    if (Object.isNull(requested) || responder?.providerId !== providerId || exactOf(requested.model) === requested.model)
-      return responder;
-    return new ChatResponder(null, MovingModels.withModel(requested, exactOf(requested.model)), providerId);
   }
 
   public static keptTeammate(teammate: Teammate, model: string | null, exact: readonly TeammateFallback[], updatedAt: string): Teammate {

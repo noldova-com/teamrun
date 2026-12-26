@@ -51,7 +51,10 @@ On a link to a file in the selected text, the menu also has the file's own rows:
   A full name, or a first word that starts only one teammate's name, is enough.
 - **Mention no one:** the teammate shown in the picker answers.
   After a message that mentions a teammate, that teammate stays the one who answers next, also when you come back to the chat later.
-- **No teammate at all:** the [default teammate](teammates.md#the-default-teammate) answers, under its provider's name.
+- **No one chosen:** when you took the chat's last teammate out, the picker says **Choose who answers**, and your message waits in the box until you choose one.
+
+A chat from an earlier version, where a provider answered without a teammate, goes on with the teammate you mentioned last there, or else the one you used last.
+It keeps the provider, model, effort and session it had, and the earlier replies keep the names they show.
 
 A name inside code doesn't count as a mention, and neither does something like `@angular/core`.
 A name in a quote, a line that begins with `>`, asks no one either; mention the teammate under the quote if you want its answer.
@@ -92,11 +95,11 @@ The same counts when you remove a provider that a chat still uses, and when you 
 
 ![The three models available to Reviewer, with GPT-5.5-Mini checked](/screenshots/messages-teammate-model.png)
 
-**Make it @Codex's default** saves it to the teammate, the provider too, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
+**Make it @Codex's default** saves it to the teammate, the provider too, and **Edit @Codex…** opens its dialog.
 
 Your message only ever goes to the teammate you chose.
 When that teammate can't answer, because its provider is signed out, turned off or deleted, the message box keeps your message, says why and offers **Providers**.
-Fix the provider there, or choose **Answer without a teammate**, and send it again.
+Fix the provider there, or let another teammate answer, and send it again.
 
 TeamRun keeps no model list of its own: what each menu offers is what your provider offers you.
 Next to the picker, a gauge such as `Context 64%` shows how full the teammate's session is, and its tooltip says when it compacts.
@@ -144,6 +147,7 @@ A chain of hand-offs stops at the **Teammate hand-offs** limit in [Settings](set
 At the limit, the chat says the chain stopped; mention a teammate to go on.
 If you stop a reply that was about to hand off, it hands off to no one and says so, such as "Stopped before handing off to Bob."
 When the teammate can't answer because its provider is turned off, signed out or deleted, the reply says so, such as "Bob didn't start: its provider is turned off."
+It also says so when that teammate waits for you to choose its permissions in an old chat.
 TeamRun tells the teammate that handed the work over the same, once, in a new turn, so it can go on without that answer or ask someone else.
 The chat shows that as a line, such as "Alice got no answer from Bob".
 
@@ -500,18 +504,13 @@ The line shows above the message box:
 
 - Click the line to go to the message it came with.
 - **Answer** quotes the line in the message box, and names the teammate if the message would otherwise go only to others.
-  The default teammate has no name to add, so an answer to its flag goes to it whoever answers the chat, and to anyone the message names.
-  An answer you send without naming anyone while the default teammate answers the chat carries the settings and permissions chosen then, and keeps them while it [waits](#waiting-messages), also when you change them meanwhile.
-  An answer sent while a named teammate answers the chat, or one that names someone, carries none, so the default teammate answers it with the settings and permissions chosen for it in the chat when it gets it.
-  When the chat has none for it, its flag stays until you choose **Answer without a teammate** and answer it.
-  An Organization chat has no **Answer without a teammate**, so there **Done** ends such a flag.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
   While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
   A teammate can suggest the answer: **Answer** then puts the quote and that answer under what you already wrote, with the answer selected.
   If what you wrote ends in code you haven't finished, such as an open code block, they go above it.
   Press Enter to send it, or type to replace it; nothing is sent by itself, and Undo takes it out again.
 
-  ![A message box with the person's own sentence, the quoted line and the teammate's name under it, and the suggested answer selected](/screenshots/messages-flags-answer.png)
+  ![A message box with the person's own sentence, the quoted line under it, and the suggested answer selected](/screenshots/messages-flags-answer.png)
 
 - **Done** ends the flag without a message.
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.

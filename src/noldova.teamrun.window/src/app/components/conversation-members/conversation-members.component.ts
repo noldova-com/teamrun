@@ -24,15 +24,12 @@ import { Resources } from "../../../resources";
 import { ChatAction } from "../../enums/chat-action";
 import { CatalogReads } from "../../models/catalog-reads";
 import { CatalogSource } from "../../models/catalog-source";
-import { ComposerSettings } from "../../models/composer-settings";
 import { FolderShowLabel } from "../../models/folder-show-label";
 import { MainFolder } from "../../models/main-folder";
 import { ModelCatalog } from "../../models/model-catalog";
 import { ChatPlacement } from "../../services/chat-placement";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
-import { ComposerChoicesService } from "../../services/composer-choices.service";
-import { ComposerDefaultService } from "../../services/composer-default.service";
 import { EngineResync } from "../../services/engine-resync";
 import { FormatterService } from "../../services/formatter.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
@@ -48,7 +45,6 @@ import { TeammatePullRequestsComponent } from "../teammate-pull-requests/teammat
   selector: "nol-teamrun-conversation-members",
   imports: [CutPathDirective, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemActionDirective, MenuItemComponent, MenuItemRowComponent, MenuSeparatorComponent,
     MenuTriggerDirective, TeammateAvatarComponent, TeammatePullRequestsComponent, TooltipDirective],
-  providers: [ComposerDefaultService.provider],
   templateUrl: "./conversation-members.component.html",
   styleUrl: "./conversation-members.component.css",
   host: {
@@ -61,8 +57,6 @@ export class ConversationMembersComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly store: ChatStoreService = inject(ChatStoreService);
-  private readonly choices: ComposerChoicesService = inject(ComposerChoicesService);
-  private readonly defaults: ComposerDefaultService = inject(ComposerDefaultService);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -129,24 +123,8 @@ export class ConversationMembersComponent {
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map());
   private readonly catalogReads: CatalogReads = new CatalogReads();
   private folderChecks: number = 0;
-  private readonly defaultSettings: Signal<ComposerSettings | null> = computed(() => this.choices.choiceOf(this.conversationId())
-    ?? this.store.inheritedChoiceOf(ComposerSettings.startingWith(this.store.defaultTeammate(), this.defaults.defaultChoice())));
-  private readonly defaultKind: Signal<string | null> = computed(() => this.isOrganizationChat() ? null
-    : this.defaultSettings()?.kind ?? this.store.startingKind());
-  protected readonly defaultDescription: Signal<string> = computed(() => {
-    const settings = this.defaultSettings();
-    const kind = this.defaultKind();
-    const catalog = Object.isNull(kind) ? undefined : this.catalogs().get(ConversationMembersComponent.catalogKey(kind, settings?.providerId ?? null));
-    const thread = this.store.followedThreadOf(this.conversationId(), null, kind, settings?.providerId ?? null, settings?.model ?? null, settings?.effort ?? null);
-    const model = thread?.model ?? settings?.model ?? null;
-    return [Resources.defaultTeammateLabel, Object.isNull(kind) ? Resources.teamRunLabel
-      : this.formatter.providerLine(kind, this.store.providers().find(t => t.id === settings?.providerId), this.store.kinds()),
-      this.formatter.modelName(model, kind, this.store.kinds(), catalog), ModelCatalog.effortNameIn(catalog, model, thread?.effort ?? settings?.effort ?? null)]
-      .join(Resources.titleSeparator);
-  });
-
   protected readonly refusals: Signal<readonly string[]> = computed(() => {
-    const kinds = new Set([this.defaultKind(), ...this.members().map(t => this.store.providers().find(u => u.id === t.providerId)?.kind ?? null)]);
+    const kinds = new Set(this.members().map(t => this.store.providers().find(u => u.id === t.providerId)?.kind));
     return this.store.kinds().filter(t => kinds.has(t.id)).flatMap(t => {
       const reason = t.reasonAgainst(ProviderAbility.ExtraFolders);
       return Object.isNull(reason) ? [] : [Resources.formatExtraFoldersRefused(t.displayName, reason)];
@@ -178,13 +156,11 @@ export class ConversationMembersComponent {
     });
     effect(() => {
       resynced();
-      const kind = this.defaultKind();
-      const teammates = [...this.members(), ...this.others()].flatMap(t => {
+      const wanted = [...this.members(), ...this.others()].flatMap(t => {
         const provider = this.store.providers().find(u => u.id === t.providerId);
         return Object.isUndefined(provider) || !Object.isNull(this.store.providerStopReason(t.providerId)) ? []
           : [new CatalogSource(provider.kind, t.providerId)];
       });
-      const wanted: readonly CatalogSource[] = Object.isNull(kind) ? teammates : [...teammates, new CatalogSource(kind, this.defaultSettings()?.providerId ?? null)];
       untracked(() => {
         for (const source of wanted) {
           const key = ConversationMembersComponent.catalogKey(source.kind, source.providerId);
@@ -290,6 +266,12 @@ export class ConversationMembersComponent {
     const folder = await this.context.chooseFolderAsync();
     if (!Object.isNull(folder))
       await this.store.addFolder(this.conversationId(), folder);
+  }
+
+  protected add(teammate: Teammate): void {
+    const chatId = this.conversationId();
+    void (Object.isNull(this.store.answererOf(chatId)) && !this.store.isGoingOn(chatId) ? this.store.chooseResponder(chatId, teammate.id)
+      : this.store.addMember(chatId, teammate.id));
   }
 
   protected openTeammates(): void {

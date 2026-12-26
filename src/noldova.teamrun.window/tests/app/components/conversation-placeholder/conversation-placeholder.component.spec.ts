@@ -273,7 +273,7 @@ describe("ConversationPlaceholderComponent", () => {
     expect(at(hints(), hints().length - 1).getBoundingClientRect().bottom).toBeLessThanOrEqual(bounds.bottom + 0.5);
   });
 
-  it("starts a chat in the selected project from New chat, as the Start chat command does", async () => {
+  it("starts a chat in the selected project with the teammate used last from New chat, as the Start chat command does", async () => {
     await create("40rem", t => t.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)]));
     await ChatStoreService.of(context).selectProject(SampleData.otherProject.id);
 
@@ -281,7 +281,7 @@ describe("ConversationPlaceholderComponent", () => {
 
     await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));
     expect(ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate)))
-      .toEqual(new ChatCreateParams(SampleData.otherProject.id, null, null));
+      .toEqual(new ChatCreateParams(SampleData.otherProject.id, null, SampleData.teammate.id));
   });
 
   it("offers Add a provider first, which opens the Providers tab, then New chat and Open a folder, with no provider, in one row centred under the text, and runs each",

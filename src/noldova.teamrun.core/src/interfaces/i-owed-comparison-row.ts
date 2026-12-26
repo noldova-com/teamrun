@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { MessageSendParams } from "@noldova/teamrun.protocol";
-
-export interface IRaisedModeRefuser {
-  refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
+export interface IOwedComparisonRow {
+  readonly replyId: string;
+  readonly comparison: string;
 }

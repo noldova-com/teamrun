@@ -9,8 +9,8 @@
 import { setImmediate } from "node:timers/promises";
 
 import { SqlQuery } from "@noldova/context.data.sql";
-import type { SteerOutcome, TurnRequest, TurnSteer } from "@noldova/teamrun.core";
-import { type Chat, ChatIdParams, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
+import { Resources, type SteerOutcome, type TurnRequest, type TurnSteer } from "@noldova/teamrun.core";
+import { ApprovalDecideParams, type Chat, ChatIdParams, ChatMemberModeParams, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
   RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, type WaitingMessage, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
@@ -56,15 +56,18 @@ export class BusyChat {
   }
 
   public async startAsync(label: string): Promise<MessageSendResult> {
-    const sent = await this.host.engine.sendAsync(this.paramsOf(label, [this.ada]));
+    const sent = await this.host.engine.sendAsync(await this.paramsOf(label, [this.ada]));
     await this.startedAsync(label);
     return sent;
   }
 
   public async startOutsiderAsync(requested: RequestedSettings = new RequestedSettings("fake", null, null)): Promise<void> {
     this.hold(BusyChat.outsider);
-    await this.host.engine.sendAsync(new MessageSendParams(this.other.id, `#${BusyChat.outsider}`, requested,
-      (await this.host.providerOfAsync()).id));
+    const params = await this.host.askAsync(new MessageSendParams(this.other.id, `#${BusyChat.outsider}`, null, null),
+      new RequestedSettings(requested.kind, requested.model, requested.effort), (await this.host.providerOfAsync()).id);
+    if (!Object.isNull(requested.mode))
+      await this.host.chats.setMemberModeAsync(new ChatMemberModeParams(this.other.id, await this.host.answererAsync(this.other.id), requested.mode));
+    await this.host.engine.sendAsync(params);
     await this.startedAsync(BusyChat.outsider);
   }
 
@@ -79,8 +82,20 @@ export class BusyChat {
       teammates.map(t => t.id), null, SenderEnvironment.read(this.requestOf(from).environment), isWaking, [], true));
   }
 
-  public writeAsync(label: string, delivery: MessageDelivery = MessageDelivery.Queue, teammates: readonly Teammate[] = [this.ada]): Promise<WaitingMessage> {
-    return this.host.engine.addWaitingAsync(new WaitingMessageAddParams(this.paramsOf(label, teammates), delivery));
+  public async sendAllowedAsync(label: string, isUrgent: boolean = false): Promise<MessageSendResult> {
+    const params = new MessageSendParams(this.home.id, `@${this.ada.name} #${label}`, null, null, [], [this.ada.id], null,
+      SenderEnvironment.read(this.requestOf(BusyChat.outsider).environment), false, [], isUrgent);
+    return this.host.engine.sendAllowedAsync(params, (await this.host.engine.describeSendAsync(params))?.binding ?? null);
+  }
+
+  public async allowAsync(label: string): Promise<void> {
+    await this.host.until(`the card of ${label}`, async () => (await this.host.approvals.listPendingAsync((await this.replyToAsync(label)).id)).length === 1);
+    const card = Listed.at(await this.host.approvals.listPendingAsync((await this.replyToAsync(label)).id), 0);
+    await this.host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+  }
+
+  public async writeAsync(label: string, delivery: MessageDelivery = MessageDelivery.Queue, teammates: readonly Teammate[] = [this.ada]): Promise<WaitingMessage> {
+    return this.host.engine.addWaitingAsync(new WaitingMessageAddParams(await this.paramsOf(label, teammates), delivery));
   }
 
   public async addWakeAsync(id: string, source: Message, place: number | null = null, text: string | null = `#${id}`, rank: number | null = null): Promise<void> {
@@ -162,9 +177,9 @@ export class BusyChat {
     await Promise.race([gate.promise, stopped.promise]);
   }
 
-  private paramsOf(label: string, teammates: readonly Teammate[]): MessageSendParams {
-    return new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`,
-      teammates.length === 0 ? new RequestedSettings("fake", null, null) : null, null, [], teammates.map(t => t.id));
+  private paramsOf(label: string, teammates: readonly Teammate[]): Promise<MessageSendParams> {
+    return this.host.askAsync(new MessageSendParams(this.home.id, `${teammates.map(t => `@${t.name}`).join(" ")} #${label}`, null, null, [],
+      teammates.map(t => t.id)), new RequestedSettings("fake", null, null), null);
   }
 
   private static labelOf(request: TurnRequest): string {

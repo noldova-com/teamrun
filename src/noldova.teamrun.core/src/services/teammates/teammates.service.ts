@@ -9,10 +9,10 @@
 import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { JsonReader, type JsonObject } from "@noldova/context.json";
+import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  type ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, NameOrder, ProviderModel, type ProviderModelList, RequestedSettings, Teammate, type TeammateCreateParams,
+  ErrorCode, NameOrder, ProviderModel, type ProviderModelList, Teammate, type TeammateCreateParams,
   TeammateUpdateParams, type TeammateIdParams, TeammateName
 } from "@noldova/teamrun.protocol";
 
@@ -26,6 +26,7 @@ import { MovedTeammate } from "../../models/moved-teammate.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
+import { DefaultNotes } from "./default-notes.js";
 import { MovingModels } from "./moving-models.js";
 
 export class TeammatesService implements ITeammatesService {
@@ -34,6 +35,7 @@ export class TeammatesService implements ITeammatesService {
   private readonly chats: IChatsService;
   private readonly organization: IOrganizationService;
   private readonly movingModels: MovingModels;
+  private readonly defaultNotes: DefaultNotes;
 
   public constructor(context: DatabaseContext, providers: IProvidersService, chats: IChatsService, organization: IOrganizationService) {
     this.context = context;
@@ -41,6 +43,7 @@ export class TeammatesService implements ITeammatesService {
     this.chats = chats;
     this.organization = organization;
     this.movingModels = new MovingModels(context);
+    this.defaultNotes = new DefaultNotes(context);
   }
 
   public async listAsync(transaction?: SqlTransaction): Promise<readonly Teammate[]> {
@@ -48,7 +51,9 @@ export class TeammatesService implements ITeammatesService {
     return NameOrder.sort(records.map(t => TeammatesService.read(t)), t => t.name);
   }
 
-  public async findAsync(teammateId: string, transaction?: SqlTransaction): Promise<Teammate | null> {
+  public async findAsync(teammateId: string | null, transaction?: SqlTransaction): Promise<Teammate | null> {
+    if (Object.isNull(teammateId))
+      return null;
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectTeammateById, [teammateId]));
     return Object.isUndefined(record) ? null : TeammatesService.read(record);
   }
@@ -61,7 +66,10 @@ export class TeammatesService implements ITeammatesService {
       const now = new Date().toISOString();
       const teammate = new Teammate(Guid.createVersion7().toString(), params.name, params.role, params.providerId,
         params.harness, params.model, params.effort, now, now, params.speed, params.mode, params.contextWindow, params.usageHandOffs, params.sustain,
-        params.fallbacks, params.resetsSoonestFirst);
+        params.fallbacks, params.resetsSoonestFirst, null, params.temporary);
+      const others = await transaction.queryAsync(new SqlQuery(Resources.selectTeammates));
+      if (!teammate.temporary && others.every(t => TeammatesService.read(t).temporary))
+        await this.defaultNotes.claimAsync(teammate.id, transaction);
       const json = JSON.stringify(teammate.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.insertTeammate,
         [teammate.id, TeammateName.key(teammate.name), json, now, now]));
@@ -115,17 +123,12 @@ export class TeammatesService implements ITeammatesService {
     const windowOf = (model: string | null, window: number | null): number | null =>
       isGone(model) || Object.isNull(window) || ProviderModel.findIn(list.models, model)?.contextWindows?.allows(window) === true ? window : null;
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const chosen = await this.readDefaultAsync(transaction);
-      if (!Object.isNull(chosen) && chosen.providerId === providerId && unlisted(chosen.requested.model, chosen.requested.speed, chosen.requested.mode)) {
-        const requested = chosen.requested;
-        await this.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings(requested.kind, requested.model, requested.effort,
-          speedOf(requested.model, requested.speed), modeOf(requested.mode)), providerId)), transaction);
-      }
       const cleared: Teammate[] = [];
       for (const u of (await this.listAsync(transaction)).filter(t => t.providerId === providerId
         && (unlisted(t.model, t.speed, t.mode) || windowOf(t.model, t.contextWindow) !== t.contextWindow)))
         cleared.push(await this.saveAsync(new Teammate(u.id, u.name, u.role, u.providerId, u.harness, u.model, u.effort, u.createdAt, new Date().toISOString(),
-          speedOf(u.model, u.speed), modeOf(u.mode), windowOf(u.model, u.contextWindow), u.usageHandOffs, u.sustain, u.fallbacks, u.resetsSoonestFirst), transaction));
+          speedOf(u.model, u.speed), modeOf(u.mode), windowOf(u.model, u.contextWindow), u.usageHandOffs, u.sustain, u.fallbacks, u.resetsSoonestFirst,
+          null, u.temporary), transaction));
       return cleared;
     });
   }
@@ -150,68 +153,6 @@ export class TeammatesService implements ITeammatesService {
       for (const other of (await this.listAsync(transaction)).filter(t => t.usageHandOffs.includes(teammate.id)))
         await this.saveAsync(TeammateUpdateParams.of(other.id, { usageHandOffs: other.usageHandOffs.filter(t => t !== teammate.id) }).applyTo(other, updatedAt), transaction);
       return departed;
-    });
-  }
-
-  public async readDefaultAsync(transaction?: SqlTransaction): Promise<DefaultTeammate | null> {
-    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectPreference, [Resources.defaultTeammatePreference]));
-    return Object.isUndefined(record) ? null : DefaultTeammate.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
-  }
-
-  public async setDefaultAsync(params: DefaultTeammateSetParams, transaction?: SqlTransaction): Promise<DefaultTeammate | null> {
-    if (Object.isUndefined(transaction))
-      return await this.context.database.connection.runInTransactionAsync(t => this.setDefaultAsync(params, t));
-
-    const chosen = params.defaultTeammate;
-    if (!Object.isNull(chosen) && !Object.isNull(chosen.providerId)) {
-      const providerId = chosen.providerId;
-      const provider = await this.providers.findAsync(providerId, transaction);
-      if (Object.isNull(provider))
-        throw new ServiceException(ErrorCode.NotFound, Resources.formatProviderNotFound(providerId), [providerId]);
-      if (provider.kind !== chosen.requested.kind)
-        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProviderMismatch(providerId, chosen.requested.kind),
-          [providerId, chosen.requested.kind]);
-    }
-    const previous = await this.readDefaultAsync(transaction);
-    if (Object.isNull(chosen)) {
-      if (Object.isNull(previous))
-        return null;
-      await transaction.executeAsync(new SqlQuery(Resources.deletePreference, [Resources.defaultTeammatePreference]));
-      await this.context.recordDeletionAsync(ChangeEntity.Preference, Resources.defaultTeammatePreference, transaction);
-      return null;
-    }
-    const json = JSON.stringify(chosen.toJson());
-    await transaction.executeAsync(new SqlQuery(Resources.upsertPreference, [Resources.defaultTeammatePreference, json, new Date().toISOString()]));
-    await this.context.database.changeFeed.appendAsync(ChangeEntity.Preference, Resources.defaultTeammatePreference,
-      Object.isNull(previous) ? ChangeOperation.Insert : ChangeOperation.Update, json, transaction);
-    return chosen;
-  }
-
-  public async moveProviderlessDefaultAsync(providerOf: (kind: string, transaction: SqlTransaction) => Promise<string | null>): Promise<DefaultTeammate | null> {
-    return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const chosen = await this.readDefaultAsync(transaction);
-      if (Object.isNull(chosen) || !Object.isNull(chosen.providerId))
-        return null;
-      const providerId = await providerOf(chosen.requested.kind, transaction);
-      return Object.isNull(providerId) ? null : await this.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(chosen.requested, providerId)), transaction);
-    });
-  }
-
-  public async readComposerDefaultAsync(transaction?: SqlTransaction): Promise<JsonObject | null> {
-    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectPreference, [Resources.composerDefaultPreference]));
-    return Object.isUndefined(record) ? null : JsonReader.parse(record.readString(Resources.jsonColumn)).toJson();
-  }
-
-  public async saveComposerDefaultAsync(params: ComposerDefaultSaveParams): Promise<JsonObject> {
-    return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const previous = await this.readComposerDefaultAsync(transaction);
-      if (params.onlyIfNone && !Object.isNull(previous))
-        return previous;
-      const json = JSON.stringify(params.choice);
-      await transaction.executeAsync(new SqlQuery(Resources.upsertPreference, [Resources.composerDefaultPreference, json, new Date().toISOString()]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Preference, Resources.composerDefaultPreference,
-        Object.isNull(previous) ? ChangeOperation.Insert : ChangeOperation.Update, json, transaction);
-      return params.choice;
     });
   }
 

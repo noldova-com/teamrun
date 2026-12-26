@@ -16,7 +16,7 @@ import type {
   PostToolUseHookInput, SDKMessage, SDKUserMessage, SessionCronSummary, StopHookInput, Settings
 } from "@anthropic-ai/claude-agent-sdk";
 import type { IReadOnlyList } from "@noldova/context.collections";
-import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
+import type { ProcessEntry, ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
 import type {
   AcpAgentOffer,
   AcpStoredAgent,
@@ -1196,6 +1196,11 @@ export interface IPowershellSession {
  */
 export interface IProcessStarter {
   /**
+   * Whether it refuses every program for now, as Noldova Desktop does while it prepares an update; a starter that never does leaves it out.
+   */
+  readonly isPaused?: boolean;
+
+  /**
    * Starts the program; it reports its start, failure and exit through the returned process.
    * @param command How to run the program.
    * @param environment The program's environment.
@@ -1363,6 +1368,13 @@ export interface ILeftoverSweep {
  */
 export interface IContextProcessTree {
   /**
+   * Lists the computer's processes through context's own lister, which no `IProcessStarter` starts, so it also answers while an update is prepared.
+   * @returns The processes.
+   * @throws ProcessesException When they can't be listed.
+   */
+  listAsync(): Promise<IReadOnlyList<ProcessEntry>>;
+
+  /**
    * @param processId The process, a positive integer.
    * @returns The process's identity, or `undefined` when no process has the id.
    * @throws ProcessesException When the processes can't be listed.
@@ -1396,6 +1408,7 @@ export interface ILeftGit {
    * Sends `SIGTERM`, and never `SIGKILL`, to each `git` still running in the exited process's own group, such as the one that downloads Codex's
    * plugins, and waits for none of them. A `git` that is killed while it refreshes the plugins leaves its `shallow.lock` in their folder: every
    * later `git fetch` there is refused then, so Codex may keep its old plugins for good. Asked to stop, `git` removes the lock itself.
+   * While an update is prepared it does nothing either, since `ps` can't start then: the host asks the whole group to stop as it ends TeamRun's programs.
    * On Windows, which has no such request, it does nothing and leaves the `git` running. It never removes a lock, since another Codex may use
    * the folder. What a chat's commands and MCP servers started isn't in this group: Codex starts each of them in a group of its own.
    * It asks nothing when the processes can't be listed whole, or when the id, the group or the `git` itself may be a later process's.
@@ -14759,6 +14772,11 @@ export declare class CommandRunner {
   public constructor(starter: IProcessStarter, maximumOutputLength?: number, timer?: ITimer);
 
   /**
+   * Whether its starter refuses every program for now, as `IProcessStarter.isPaused` says.
+   */
+  public get isPaused(): boolean;
+
+  /**
    * Reads the environment a command started now builds its own from, as `IProcessStarter.readEnvironmentAsync` says.
    * @param own The environment TeamRun itself started with.
    * @returns A promise of the environment, which never rejects.
@@ -14904,6 +14922,7 @@ export declare class LeftGit implements ILeftGit {
  * listings, so a parent can't start its next process meanwhile; then `SIGTERM` and `SIGCONT` to each it stopped. Once those have ended, or after
  * the grace, it holds what is left still the same way, new children included, and sends `SIGKILL` to each. A process whose signal fails, such as
  * one that has already ended, is skipped.
+ * While its runner's starter is paused, as an update being prepared does, it lists the processes outside Windows through its context process tree.
  */
 export declare class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
   /**

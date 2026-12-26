@@ -31,7 +31,8 @@ export class DeepStepsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     host.adapter.holdUntilAbort = true;
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hold", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Hold", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
     const listener = host.adapter.lastListener;
     Assert.isNotNull(listener);
@@ -73,7 +74,8 @@ export class DeepStepsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const providerId = (await host.providerOfAsync()).id;
-    const paramsOf = (text: string): MessageSendParams => new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), providerId);
+    const paramsOf = (text: string): Promise<MessageSendParams> => host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      new RequestedSettings("fake", null, null), providerId);
     const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const params = new MessageListParams(chat.id, null);
     const stepAsync = async (id: string): Promise<void> => {
@@ -88,14 +90,14 @@ export class DeepStepsTests {
       await gates[host.adapter.requests.length - 1]?.promise;
     };
 
-    await host.engine.sendAsync(paramsOf("First"));
+    await host.engine.sendAsync(await paramsOf("First"));
     await host.adapter.requested(1);
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(paramsOf("Steered"), MessageDelivery.Steer));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await paramsOf("Steered"), MessageDelivery.Steer));
     await host.until("the steered message", async () => (await host.messages.listAsync(params)).some(t => t.details[0]?.text === "Steered"));
     const steered = DeepStepsTests.describe(await host.messages.listAsync(params), levels);
     gates[0]?.resolve();
     await host.engine.waitForIdle();
-    await host.engine.sendAsync(paramsOf("Second"));
+    await host.engine.sendAsync(await paramsOf("Second"));
     await host.adapter.requested(2);
     await stepAsync("resumed");
     gates[1]?.resolve();

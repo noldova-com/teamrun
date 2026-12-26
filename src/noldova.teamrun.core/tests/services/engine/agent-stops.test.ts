@@ -214,7 +214,8 @@ export class AgentStopsTests {
     await host.engine.stopAgentsAsync();
     await host.engine.waitForIdle();
     const replaced = new WaitingMessageEditParams(chosen.id,
-      new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await host.askAsync(new MessageSendParams(chat.id, "Replaced", null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
 
     if (isBeforeTheSave) {
       const { connection } = host.context.database;
@@ -259,7 +260,8 @@ export class AgentStopsTests {
     await host.engine.stopAgentsAsync();
     const chosen = new WaitingMessageIdParams(await AgentStopsTests.waitAsync(host, chat, "Chosen", true));
     const replaced = new WaitingMessageEditParams(chosen.id,
-      new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await host.askAsync(new MessageSendParams(chat.id, "Replaced", null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     const { connection } = host.context.database;
     using held = new HeldSave(connection, "UPDATE waitingMessages");
     const sending = host.engine.sendWaitingNowAsync(chosen);
@@ -365,7 +367,8 @@ export class AgentStopsTests {
     await host.adapter.requested(1);
     await host.until("my running reply", async () => await AgentStopsTests.statusesAsync(host, [running]) === MessageStatus.Running);
     const waited = await AgentStopsTests.waitAsync(host, chat, "Later");
-    const replaced = new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const replaced = await host.askAsync(new MessageSendParams(chat.id, "Replaced", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     if (editedOutside)
       await host.engine.editWaitingAsync(new WaitingMessageEditParams(waited, replaced), true);
 
@@ -402,7 +405,8 @@ export class AgentStopsTests {
     const running = Listed.at((await AgentStopsTests.askAsync(host, chat, "Mine")).replies, 0);
     await host.adapter.requested(1);
     const waited = await AgentStopsTests.waitAsync(host, chat, "Later");
-    const replaced = new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const replaced = await host.askAsync(new MessageSendParams(chat.id, "Replaced", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const inGap: string[] = [];
 
     {
@@ -448,7 +452,8 @@ export class AgentStopsTests {
     const running = Listed.at((await AgentStopsTests.askAsync(host, chat, "Mine")).replies, 0);
     await host.adapter.requested(1);
     const waited = await AgentStopsTests.waitAsync(host, chat, "Later");
-    const replaced = new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const replaced = await host.askAsync(new MessageSendParams(chat.id, "Replaced", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const changes: Promise<void>[] = [];
 
     {
@@ -639,8 +644,10 @@ export class AgentStopsTests {
     const providerId = (await host.providerOfAsync()).id;
     await host.engine.stopAgentsAsync();
 
-    const held = await host.engine.sendAsync(new MessageSendParams(first.id, "From the command line", requested, providerId), undefined, true);
-    const dropped = await host.engine.sendAsync(new MessageSendParams(second.id, "From the command line too", requested, providerId), undefined, true);
+    const held = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(first.id, "From the command line", null, null),
+      requested, providerId), undefined, true);
+    const dropped = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(second.id, "From the command line too", null, null),
+      requested, providerId), undefined, true);
     await host.engine.cancelChatAsync(new ChatIdParams(second.id));
     const before = await AgentStopsTests.statusesAsync(host, [...held.replies, ...dropped.replies]);
     const asked = host.adapter.requests.length;
@@ -664,9 +671,11 @@ export class AgentStopsTests {
     const requested = new RequestedSettings("fake", null, null);
     const providerId = (await host.providerOfAsync()).id;
     await host.engine.stopAgentsAsync();
-    const held = await host.engine.sendAsync(new MessageSendParams(chat.id, "From the command line", requested, providerId), undefined, true);
+    const held = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "From the command line", null, null),
+      requested, providerId), undefined, true);
 
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "Mine", requested, providerId), delivery));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await host.askAsync(new MessageSendParams(chat.id, "Mine", null, null),
+      requested, providerId), delivery));
     await host.adapter.requested(1);
     await host.until("my reply", async () => (await AgentStopsTests.chatAsync(host, chat)).some(t => t.status === MessageStatus.Completed));
     const before = [await AgentStopsTests.statusesAsync(host, held.replies), await AgentStopsTests.waitingAsync(host, chat)].join();
@@ -907,8 +916,8 @@ export class AgentStopsTests {
     await host.engine.stopAgentsAsync();
     await host.engine.stopAgentsAsync();
     await host.engine.waitForIdle();
-    const held = await host.engine.sendAsync(new MessageSendParams(chat.id, "Later", new RequestedSettings("fake", null, null),
-      (await host.providerOfAsync()).id), undefined, true);
+    const held = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Later", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id), undefined, true);
 
     await host.engine.shutdown();
 
@@ -952,11 +961,13 @@ export class AgentStopsTests {
   }
 
   private static async askAsync(host: CoreHost, chat: Chat, text: string): Promise<MessageSendResult> {
-    return host.engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    return host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
   }
 
   private static async waitAsync(host: CoreHost, chat: Chat, text: string, fromOutside: boolean = false): Promise<string> {
-    const message = new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const message = await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     return (await host.engine.addWaitingAsync(new WaitingMessageAddParams(message, MessageDelivery.Queue), fromOutside)).id;
   }
 

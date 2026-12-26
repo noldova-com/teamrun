@@ -33,6 +33,10 @@ export class RuntimeProcessStarter implements IProcessStarter {
     this.onRefused = onRefused;
   }
 
+  public get isPaused(): boolean {
+    return this.context.updates.isPreparing;
+  }
+
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal: AbortSignal | null = null,
     expectedFolder: string | null = null): StartedProcess {
     const variables = RuntimeProcessStarter.toVariables(SharedMcpLauncher.environmentToStart(this.platform, environment));

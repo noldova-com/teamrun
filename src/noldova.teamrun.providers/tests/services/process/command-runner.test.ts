@@ -56,6 +56,13 @@ export class CommandRunnerTests {
   }
 
   @TestMethod
+  public tellsWhetherItsStarterRefusesEveryProgramForNow(): void {
+    const paused = new CommandRunner(Object.assign(new NodeProcessStarter(new ProcessTerminator(process.platform)), { isPaused: true }));
+
+    Assert.areEqual("false,true", [CommandRunnerTests.runner.isPaused, paused.isPaused].join());
+  }
+
+  @TestMethod
   public async startsTheCommandInTheFolderItIsGivenAndInThisProcesssOwnOtherwise(): Promise<void> {
     using directory = new TemporaryDirectory();
     const command = new ProcessCommand(process.execPath, ["-e", "process.stdout.write(process.cwd())"]);

@@ -214,19 +214,12 @@ export class Resources {
   public static readonly dismissedCheckpointNotesStorageKey: string = "teamrun.dismissedCheckpointNotes";
   public static readonly maximumDismissedCheckpointNotes: number = 200;
   public static readonly maximumShownImages: number = 4;
-  public static readonly composerChoicesStorageKey: string = "teamrun.composerChoices";
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
-  public static readonly defaultChoiceField: string = "defaultChoice";
-  public static readonly chatChoicesField: string = "chats";
-  public static readonly legacyChatChoicesField: string = "conversations";
   public static readonly kindField: string = "kind";
   public static readonly modelField: string = "model";
   public static readonly effortField: string = "effort";
   public static readonly speedField: string = "speed";
-  public static readonly modeField: string = "mode";
-  public static readonly providerIdField: string = "providerId";
-  public static readonly responderTeammateIdField: string = "responderTeammateId";
   public static readonly titleSeparator: string = " · ";
   public static readonly subscriptionSeparator: string = " ·\u00a0";
   public static readonly teamRunLabel: string = "TeamRun";
@@ -278,13 +271,11 @@ export class Resources {
   public static readonly planFirstDescription: string = "Plans for your approval before it changes anything";
   public static readonly pickerLabel: string = "Model and effort";
   public static readonly permissionsAndPickerLabel: string = "Permissions, model and effort";
-  public static readonly answerWithoutTeammateLabel: string = "Answer without a teammate";
   public static readonly kindLabel: string = "Provider type";
   public static readonly providerLabel: string = "Provider";
   public static readonly modelLabel: string = "Model";
   public static readonly effortLabel: string = "Effort";
   public static readonly defaultTeammateLabel: string = "Default";
-  public static readonly defaultTeammateTitle: string = "Default teammate";
   public static readonly unavailableProviderLabel: string = "Saved provider unavailable";
   public static readonly loadingModelsLabel: string = "Loading models…";
   public static readonly providerDefaultModel: string = "Default model";
@@ -2031,8 +2022,6 @@ export class Resources {
   public static readonly showOrganizationChatTitle: string = "Show organization chat";
   public static readonly hideOrganizationChatCommand: string = "teamrun.hideOrganizationChat";
   public static readonly hideOrganizationChatTitle: string = "Hide organization chat";
-  public static readonly chooseDefaultTeammateCommand: string = "teamrun.chooseDefaultTeammate";
-  public static readonly chooseDefaultTeammateTitle: string = "Choose default teammate";
   public static readonly showProvidersCommand: string = "teamrun.showProviders";
   public static readonly showProvidersTitle: string = "Manage providers";
   public static readonly showMcpServersCommand: string = "teamrun.showMcpServers";
@@ -2271,7 +2260,6 @@ export class Resources {
     [ChatAction.OpenBrowser]: "Couldn't open the Browser",
     [ChatAction.OpenSettings]: "Couldn't open Settings",
     [ChatAction.SaveTeammate]: "Couldn't save the teammate",
-    [ChatAction.SetDefaultTeammate]: "Couldn't set the default teammate",
     [ChatAction.DeleteTeammate]: "Couldn't delete the teammate",
     [ChatAction.Rewind]: "Couldn't rewind the chat",
     [ChatAction.ShowTerminals]: "Couldn't show the chat's terminals",
@@ -2365,7 +2353,7 @@ export class Resources {
   public static readonly organizationAddDepartment: string = "Add unit";
   public static readonly organizationAddDepartmentIcon: IconName = "add";
   public static readonly organizationNewDepartment: string = "New unit";
-  public static readonly organizationNewTeammateOption: string = "New teammate…";
+  public static readonly newTeammateLabel: string = "New teammate…";
   public static readonly organizationNewTeammateValue: string = "new-teammate";
   public static readonly organizationTypeLabel: string = "Type";
   public static readonly organizationChooseType: string = "Choose a type";
@@ -2449,12 +2437,7 @@ export class Resources {
     [TeammateStatus.UsageLimit]: "stopped"
   };
   public static readonly teammatesHint: string = "Create and configure teammates here. Add them to a chat using its member strip or an @mention.";
-  public static readonly defaultTeammateHint: string = "The provider, model and effort a new chat starts with. Chats you already have keep their own.";
-  public static readonly lastMessageSentLabel: string = "Last message sent";
   public static readonly changeLabel: string = "Change";
-  public static readonly clearLabel: string = "Clear";
-  public static readonly changeDefaultTeammateLabel: string = "Change default teammate";
-  public static readonly clearDefaultTeammateLabel: string = "Clear default teammate";
   public static readonly addTeammateLabel: string = "Add teammate";
   public static readonly editTeammateLabel: string = "Edit teammate";
   public static readonly deleteTeammateLabel: string = "Delete teammate";
@@ -2509,7 +2492,6 @@ export class Resources {
   public static readonly providerNames: readonly string[] = ["Personal", "Work", "Lab", Resources.spareProviderName];
   public static readonly megabyte: number = 1_048_576;
   public static readonly noProviderAddedLabel: string = "No provider";
-  public static readonly noProviderLabel: string = "No provider chosen";
   public static readonly addAProviderLabel: string = "Add a provider";
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
   public static readonly doneLabel: string = "Done";
@@ -2547,6 +2529,10 @@ export class Resources {
   public static readonly firstTeammateDefaults: string = "Model, effort and permissions start at the provider's defaults.";
   public static readonly chooseNowLabel: string = "Choose now";
   public static readonly startChattingLabel: string = "Start chatting";
+  public static readonly firstTeammateTitleIdPrefix: string = "nol-teamrun-first-teammate-title-";
+  public static readonly firstTeammateMessageIdPrefix: string = "nol-teamrun-first-teammate-message-";
+  public static readonly chooseResponderLabel: string = "Choose who answers";
+  public static readonly choosePermissionsLabel: string = "Choose permissions";
   public static readonly openFolderLabel: string = "Open a folder";
   public static readonly firstTeammateNames: ReadonlyMap<string, string> =
     new Map([["claude", "Claude"], ["codex", "Codex"], ["copilot", "Copilot"], ["grok", "Grok"], ["opencode", "OpenCode"], ["cursor", "Cursor"], ["fx", "fx"], ["antigravity", "Antigravity"], ["pi", "Pi"], ["muse", "Muse Code"]]);
@@ -4297,10 +4283,6 @@ export class Resources {
     return `These files of the unsent message are gone: ${names.join(", ")}.`;
   }
 
-  public static formatDefaultTeammateError(error: string): string {
-    return `${Resources.defaultTeammateTitle}: ${error}`;
-  }
-
   public static formatTeammateError(name: string, error: string): string {
     return `@${name}: ${error}`;
   }
@@ -5287,13 +5269,19 @@ export class Resources {
     return `exit code ${code}`;
   }
 
+  public static formatChooseMode(name: string): string {
+    return `Choose once which permissions ${name} has in this chat. You can send after that.`;
+  }
+
+  public static formatGoesOnThen(messages: number, reminders: number): string | null {
+    const parts = [...messages === 0 ? [] : [Resources.formatCount(messages, "message", "messages")],
+      ...reminders === 0 ? [] : [Resources.formatCount(reminders, "reminder", "reminders")]];
+    return parts.length === 0 ? null : `${parts.join(" and ")} ${messages + reminders === 1 ? "goes" : "go"} on then.`;
+  }
+
   public static formatNoProviderYet(found: readonly string[]): string {
     const named = found.length === 0 ? "" : ` Found on this computer: ${new Intl.ListFormat("en-US").format(found)}.`;
     return `A chat needs a provider to answer.${named} Add one on the Providers page.`;
-  }
-
-  public static formatProviderNeeded(kind: string): string {
-    return `Choose a ${kind} provider for this chat in the Provider menu, or add one on the Providers page.`;
   }
 
   public static formatProviderNotSignedIn(kind: string): string {

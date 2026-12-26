@@ -202,7 +202,7 @@ export class ChildRuns {
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const instructions = Object.isNull(now) ? turn.instructions : now.teammate.role;
-      const memory = await this.memories.ofAsync(teammateId, runs.kind);
+      const memory = await this.memories.ofAsync(String(teammateId), runs.kind);
       if (!reads)
         child.guardLaunch(new PlanFirstGate(turn.message.chatId, teammateId, runs, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync,
           this.log));

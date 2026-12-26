@@ -343,8 +343,18 @@ export class MessagesService implements IMessagesService {
 
   public async findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null> {
     const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectResumableSession,
-      [chatId, kind, providerId, providerId, chatId, chatId, chatId], MessageReach.ofChat(chatId)), transaction);
+      [chatId, chatId, chatId, kind, providerId, providerId, chatId], MessageReach.ofChat(chatId)), transaction);
     return Object.isUndefined(record) ? null : record.readString(Resources.nativeSessionIdColumn);
+  }
+
+  public async findLastMentionedAsync(chatId: string): Promise<string | null> {
+    for (let before = await this.nextSequenceAsync(chatId); before > 0; before -= Resources.mentionsSearched) {
+      const [found] = await this.table.queryAsync(new MessageQuery(Resources.selectLastMentioned, [chatId, before, before - Resources.mentionsSearched], MessageReach.none));
+      if (!Object.isUndefined(found))
+        return found.readString(Resources.idColumn);
+      await StepPace.yieldAsync();
+    }
+    return null;
   }
 
   public async findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null> {
@@ -380,8 +390,14 @@ export class MessagesService implements IMessagesService {
       ReplyUsage.fromJson(JsonReader.parse(t.readString(Resources.usageColumn)).toJson())));
   }
 
-  public async findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null> {
-    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastProvenance, [chatId, teammateId, chatId, teammateId], MessageReach.none));
+  public async findLastProvenanceAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Provenance | null> {
+    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastProvenance, [chatId, teammateId, chatId, teammateId], MessageReach.none),
+      transaction);
+    return Object.isUndefined(record) ? null : Provenance.fromJson(JsonReader.parse(record.readString(Resources.provenanceColumn)).toJson());
+  }
+
+  public async findLastDefaultProvenanceAsync(chatId: string, transaction?: SqlTransaction): Promise<Provenance | null> {
+    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastDefaultProvenance, [chatId], MessageReach.none), transaction);
     return Object.isUndefined(record) ? null : Provenance.fromJson(JsonReader.parse(record.readString(Resources.provenanceColumn)).toJson());
   }
 

@@ -52,6 +52,7 @@ export class PermissionAsks {
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
   private readonly sendWaitingAsync: IEngineCallbacks["sendWaitingAsync"];
   private readonly findGroup: IEngineCallbacks["findGroup"];
+  private readonly isHeldAsync: IEngineCallbacks["isHeldAsync"];
   private readonly findOpenReplyAsync: IEngineCallbacks["findOpenReplyAsync"];
   private readonly beginSending: IEngineCallbacks["beginSending"];
   private readonly endSending: IEngineCallbacks["endSending"];
@@ -71,6 +72,7 @@ export class PermissionAsks {
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.sendWaitingAsync = callbacks.sendWaitingAsync;
     this.findGroup = callbacks.findGroup;
+    this.isHeldAsync = callbacks.isHeldAsync;
     this.findOpenReplyAsync = callbacks.findOpenReplyAsync;
     this.beginSending = callbacks.beginSending;
     this.endSending = callbacks.endSending;
@@ -229,9 +231,7 @@ export class PermissionAsks {
     const format = adapter?.formatQuestionReply?.bind(adapter);
     const prompt = Object.isUndefined(format) ? null : replies.map(t => format(replyTo, t.question, t.answer)).join(Resources.lineSeparator);
     const text = replies.map(t => Resources.formatQuestionReply(t.question, t.answer, edits)).join(Resources.transcriptSeparator);
-    const params = Object.isNull(reply.teammateId)
-      ? new MessageSendParams(reply.chatId, text, provenance.requested, provenance.providerId)
-      : new MessageSendParams(reply.chatId, text, null, null, [], [], reply.teammateId);
+    const params = new MessageSendParams(reply.chatId, text, null, null, [], [], reply.teammateId);
     return new QueuedAnswer(approval, replyTo, params, prompt);
   }
 
@@ -249,6 +249,10 @@ export class PermissionAsks {
     return withdrawn;
   }
 
+  public get chatIds(): readonly string[] {
+    return [...this.answers.keys()];
+  }
+
   public queueAnswer(queued: QueuedAnswer): void {
     const chatId = queued.params.chatId;
     const waiting = this.answers.get(chatId) ?? [];
@@ -263,6 +267,10 @@ export class PermissionAsks {
     let open: Message | null;
     try {
       open = await this.findOpenReplyAsync(chatId);
+      if (await this.isHeldAsync(chatId)) {
+        this.endSending(chatId);
+        return;
+      }
     }
     catch (error) {
       this.endSending(chatId);

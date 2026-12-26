@@ -22,7 +22,7 @@ export class PagesResources {
     "CREATE INDEX IX_pages_madeBy ON pages (json_extract(json, '$.madeBy.teammateId'))",
     "CREATE INDEX IX_pages_editedBy ON pages (json_extract(json, '$.editedBy.teammateId'))"
   ];
-  public static readonly packedPagesMigrationId: string = "20261226180000-packedpages";
+  public static readonly packedPagesMigrationId: string = "20261226200000-packedpages";
   public static readonly addPackedColumns: readonly string[] = [
     "ALTER TABLE pageVersions ADD COLUMN base INTEGER",
     "ALTER TABLE pageVersions ADD COLUMN packed BLOB"

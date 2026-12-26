@@ -108,15 +108,10 @@ export class TeammateHandOffs {
     const teammates = await this.teammates.listAsync(transaction);
     const available = teammates.map(t => new TeammateMention(t.id, t.name));
     const mentions = MentionResolver.resolveTeammateText(text, available);
-    if (mentions.length === 0)
+    if (mentions.length === 0 || Object.isNull(finished.teammateId))
       return null;
     const addressed = MentionResolver.resolveAddressed(text, available);
     const senders = await this.senders.findAsync(item, finished, addressed, transaction);
-    if (Object.isNull(finished.teammateId)) {
-      if (!halted)
-        await this.unreachedLines.tellAsync(item, finished, addressed, senders, [], transaction);
-      return null;
-    }
     const skipped = new Set([finished.teammateId, ...senders.map(t => t.teammateId), ...item.sentTo, ...UnreachedLines.toldOf(item.trigger)]);
     const isOwned = !Object.isNull((await this.chats.findAsync(finished.chatId, transaction))?.organizationChat ?? null);
     const others = (isOwned ? [] : addressed).filter(t => !skipped.has(t.teammateId))

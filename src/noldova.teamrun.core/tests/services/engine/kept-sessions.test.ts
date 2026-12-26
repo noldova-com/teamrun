@@ -735,7 +735,8 @@ export class KeptSessionsTests {
   }
 
   private static async replyAsync(host: CoreHost, chatId: string, kind: string): Promise<void> {
-    await host.engine.sendAsync(new MessageSendParams(chatId, "Hi", new RequestedSettings(kind, null, null), (await host.providerOfAsync(kind)).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Hi", null, null),
+      new RequestedSettings(kind, null, null), (await host.providerOfAsync(kind)).id));
     await host.engine.waitForIdle();
   }
 
@@ -753,6 +754,6 @@ export class KeptSessionsTests {
   }
 
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    return await host.askAsync(new MessageSendParams(chatId, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 }

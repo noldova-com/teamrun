@@ -37,6 +37,7 @@ import { WaitingMessagesMigration } from "../../models/migrations/waiting-messag
 import { HandoverSummariesMigration } from "../../models/migrations/handover-summaries-migration.js";
 import { HandoverSummaryKindsMigration } from "../../models/migrations/handover-summary-kinds-migration.js";
 import { BranchPushesMigration } from "../../models/migrations/branch-pushes-migration.js";
+import { ChatInheritancesMigration } from "../../models/migrations/chat-inheritances-migration.js";
 import { CheckpointFoldersMigration } from "../../models/migrations/checkpoint-folders-migration.js";
 import { DepartmentsMigration } from "../../models/migrations/departments-migration.js";
 import { NodeTypeColorsMigration } from "../../models/migrations/node-type-colors-migration.js";
@@ -55,6 +56,7 @@ import { InstructionEditsMigration } from "../../models/migrations/instruction-e
 import { CreatedPullRequestsMigration } from "../../models/migrations/created-pull-requests-migration.js";
 import { LimitPoolsMigration } from "../../models/migrations/limit-pools-migration.js";
 import { KeptRepliesMigration } from "../../models/migrations/kept-replies-migration.js";
+import { OwedComparisonsMigration } from "../../models/migrations/owed-comparisons-migration.js";
 import { MessageContentsMigration } from "../../models/migrations/message-contents-migration.js";
 import { ListedApprovalsIndexMigration } from "../../models/migrations/listed-approvals-index-migration.js";
 import { OwedRemovalsMigration } from "../../models/migrations/owed-removals-migration.js";
@@ -94,5 +96,6 @@ export class MigrationCatalog {
     new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration(),
     new OwedRemovalsMigration(), new SessionRemindersMigration(), new ProviderUpdatesMigration(),
     new KeptRepliesMigration(), new WrittenFoldersMigration(), new NotPutBackMigration(),
-    new OrganizationChatRespondersMigration(), new SpaceMovesMigration()];
+    new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(),
+    new OwedComparisonsMigration(), new SpaceMovesMigration()];
 }

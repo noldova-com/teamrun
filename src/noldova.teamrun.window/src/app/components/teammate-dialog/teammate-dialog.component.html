@@ -8,14 +8,12 @@ LICENSE file in the root directory of this source tree.
 
 <nol-dialog [title]="title()" [size]="medium" (dismissed)="dismiss()">
   <form id="nol-teamrun-teammate-form" class="nol-teamrun-form" (submit)="save($event)">
-    @if (!choosesDefault()) {
-      <label class="nol-teamrun-field">
-        <span class="nol-teamrun-field-label">{{ resources.teammateNameLabel }}</span>
-        <input nol-text-field class="nol-teamrun-teammate-name" name="name" [attr.aria-label]="resources.teammateNameLabel" [value]="name()" [disabled]="saving()"
-          [attr.aria-describedby]="nameDescribedBy()" [attr.aria-invalid]="isNameMarked() ? true : null" (input)="editName($event)">
-        <span class="nol-teamrun-muted" [id]="nameHintId">{{ resources.teammateNameHint }}</span>
-      </label>
-    }
+    <label class="nol-teamrun-field">
+      <span class="nol-teamrun-field-label">{{ resources.teammateNameLabel }}</span>
+      <input nol-text-field class="nol-teamrun-teammate-name" name="name" [attr.aria-label]="resources.teammateNameLabel" [value]="name()" [disabled]="saving()"
+        [attr.aria-describedby]="nameDescribedBy()" [attr.aria-invalid]="isNameMarked() ? true : null" (input)="editName($event)">
+      <span class="nol-teamrun-muted" [id]="nameHintId">{{ resources.teammateNameHint }}</span>
+    </label>
     <div class="nol-teamrun-field">
       <span class="nol-teamrun-field-label">{{ resources.providerLabel }}</span>
       <nol-select class="nol-teamrun-provider" [label]="resources.providerLabel" [options]="providerOptions()" [value]="providerId()"
@@ -136,18 +134,16 @@ LICENSE file in the root directory of this source tree.
         }
       </div>
     }
-    @if (!choosesDefault()) {
-      <nol-teamrun-sustain-settings [store]="store()" [providerId]="providerId()" [model]="model()" [effort]="savedEffort()" [disabled]="saving()"
-        [refusal]="sustainRefusal()" [sustain]="sustain()" (sustainChange)="chosenSustain.set($event)" [(fallbacks)]="fallbacks" [(resetsSoonestFirst)]="resetsSoonestFirst">
-        <nol-teamrun-usage-hand-offs [store]="store()" [teammateId]="teammate()?.id ?? null" [disabled]="saving()" [(handOffs)]="usageHandOffs" [refusal]="handOffsRefusal()"
-          [unavailableReasonId]="descriptor()?.reportsLimits === false ? resources.sustainReasonId : null" />
-      </nol-teamrun-sustain-settings>
-      <label class="nol-teamrun-field">
-        <span class="nol-teamrun-field-label">{{ resources.teammateRoleLabel }}</span>
-        <textarea nol-text-field class="nol-teamrun-teammate-role" name="role" [attr.aria-label]="resources.teammateRoleLabel" [rows]="resources.teammateRoleRows"
-          [value]="role()" [disabled]="saving()" (input)="editRole($event)"></textarea>
-      </label>
-    }
+    <nol-teamrun-sustain-settings [store]="store()" [providerId]="providerId()" [model]="model()" [effort]="savedEffort()" [disabled]="saving()"
+      [refusal]="sustainRefusal()" [sustain]="sustain()" (sustainChange)="chosenSustain.set($event)" [(fallbacks)]="fallbacks" [(resetsSoonestFirst)]="resetsSoonestFirst">
+      <nol-teamrun-usage-hand-offs [store]="store()" [teammateId]="teammate()?.id ?? null" [disabled]="saving()" [(handOffs)]="usageHandOffs" [refusal]="handOffsRefusal()"
+        [unavailableReasonId]="descriptor()?.reportsLimits === false ? resources.sustainReasonId : null" />
+    </nol-teamrun-sustain-settings>
+    <label class="nol-teamrun-field">
+      <span class="nol-teamrun-field-label">{{ resources.teammateRoleLabel }}</span>
+      <textarea nol-text-field class="nol-teamrun-teammate-role" name="role" [attr.aria-label]="resources.teammateRoleLabel" [rows]="resources.teammateRoleRows"
+        [value]="role()" [disabled]="saving()" (input)="editRole($event)"></textarea>
+    </label>
     @if (sustainRefusal() === null && handOffsRefusal() === null ? error() : null; as message) {
       <nol-field-message class="nol-teamrun-dialog-error" [attr.id]="nameMessageId">{{ message }}</nol-field-message>
     }

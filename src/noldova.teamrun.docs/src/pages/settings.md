@@ -118,13 +118,6 @@ New terminal and New chat terminal open their own kind either way.
 **Run opens in** chooses where a reply's **Run** shows the terminal its code runs in: **Chat**, the default, under the code in the chat, or the chat's terminal in the **Terminals panel**.
 A change applies from the next Run.
 
-## Default teammate
-
-**Choose default teammate** sets the provider, model and effort a new chat starts with.
-Until you choose one, a new chat starts from the last message you sent.
-
-The default teammate also answers a message sent from the [command line](command-line.md#send-a-message) that names no teammate.
-
 ## Teammates and providers
 
 - **Manage teammates** opens the teammates you bring into chats, each with its provider, model, effort and role.

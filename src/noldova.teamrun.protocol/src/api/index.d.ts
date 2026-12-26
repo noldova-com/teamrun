@@ -1090,32 +1090,21 @@ export declare enum MethodName {
    */
   ChatTouch = "ChatTouch",
   /**
-   * Sets or clears the responder chosen in a chat's composer, a teammate or the default teammate's settings and provider, to
-   * answer a teammate's message that addresses no one, keeping the chat's update time. With `start`, it sets the responder
+   * Sets or clears the teammate who answers in a chat when a message addresses no one, keeping the chat's update time. With `start`, it sets the responder
    * only when the chat holds none and otherwise changes nothing. Parameters: `ChatResponderParams`. Result: `Chat`, as stored
    * after the request.
    */
   ChatResponderSet = "ChatResponderSet",
   /**
-   * Reads the default teammate set in Settings, which a new chat starts from. Parameters: none.
-   * Result: `DefaultTeammate`, or `null` when none is set.
+   * Gives a chat from before teammates to the teammate who goes on in it, as the window does when the chat is opened: the member the person
+   * mentioned last there, or else the teammate the person used last. Every other chat, and one with no teammate to give it to, stays as it is.
+   * Parameters: `ChatIdParams`. Result: the `Chat`.
    */
-  DefaultTeammateRead = "DefaultTeammateRead",
+  ChatGoOn = "ChatGoOn",
   /**
-   * Sets or clears the default teammate a new chat starts from; existing chats keep their own choices.
-   * Parameters: `DefaultTeammateSetParams`. Result: the `DefaultTeammate` set, or `null` when cleared.
+   * Lists the teammates in the order the person used them. Parameters: none. Result: `UsedTeammatesPayload`.
    */
-  DefaultTeammateSet = "DefaultTeammateSet",
-  /**
-   * Reads the composer's default choice, the settings last sent that a new chat uses until a default teammate is set.
-   * Parameters: none. Result: the choice's JSON object, or `null` when none is kept.
-   */
-  ComposerDefaultRead = "ComposerDefaultRead",
-  /**
-   * Keeps the composer's default choice, replacing the one kept, and tells every window. Parameters:
-   * `ComposerDefaultSaveParams`. Result: the choice's JSON object.
-   */
-  ComposerDefaultSave = "ComposerDefaultSave",
+  UsedTeammateList = "UsedTeammateList",
   /**
    * Moves a chat into a project. A chat without a project first has its own folder's files copied into the project,
    * refused whole when the project already holds a file of one of their names, and its folder is then deleted. Refused while a reply
@@ -1131,7 +1120,7 @@ export declare enum MethodName {
    */
   ChatPlace = "ChatPlace",
   /**
-   * Resets a teammate's session in a chat, or the chat's default teammate's with no teammate: its next turn starts a new provider session
+   * Resets a teammate's session in a chat: its next turn starts a new provider session
    * that carries nothing from before, neither the chat's messages nor a summary, and a divider posted in the chat, whose note's `source` is
    * `sessionResetSource`, says whose session was reset and which teammate reset it, or none for the person. A turn that
    * runs while the reset lands, or was asked for before it, ends as it would, and its session is dropped. With a `senderToken`, the teammate
@@ -1512,7 +1501,7 @@ export declare enum MethodName {
    */
   PersonFlagAdd = "PersonFlagAdd",
   /**
-   * Takes back a flag the running turn's teammate raised, in any chat, or one the default teammate raised in the turn's chat, and
+   * Takes back a flag the running turn's teammate raised, in any chat, and
    * publishes `PersonFlagsChanged`. Parameters: `PersonFlagRemoveParams`. Result: `null`; an ended turn is `Unauthorized`, and a flag
    * that isn't open or is another teammate's is `NotFound`.
    */
@@ -1687,8 +1676,7 @@ export declare enum MethodName {
   TeammateChatSettingsList = "TeammateChatSettingsList",
   /**
    * Lists what the next reply of each teammate in each chat of a project will use, with the provider a limit moves it to. Parameters: `ChatListParams`.
-   * Result: an array of `ChatReplySettings`: one for each teammate in a chat whose provider can run, and one for a chat's default teammate once it
-   * was chosen there.
+   * Result: an array of `ChatReplySettings`: one for each teammate in a chat whose provider can run.
    */
   ChatReplySettingsList = "ChatReplySettingsList",
   /**
@@ -1874,9 +1862,9 @@ export declare enum EventName {
    */
   AttachedFolderChanged = "AttachedFolderChanged",
   /**
-   * The composer's default choice was kept; every window uses it. Payload: the choice's JSON object.
+   * A message of the person changed which teammate was used last. Payload: `UsedTeammatesPayload`.
    */
-  ComposerDefaultUpdated = "ComposerDefaultUpdated",
+  UsedTeammatesChanged = "UsedTeammatesChanged",
 
   /**
    * A chat's finished background tasks were forgotten. Payload: `BackgroundTasksClearedPayload`.
@@ -2029,10 +2017,6 @@ export declare class Resources {
   /**
    * Participant send protocol literal.
    */
-  public static readonly defaultResponderSettingsRequired: string;
-  /**
-   * Participant send protocol literal.
-   */
   public static readonly mentionedTeammateIdsField: string;
   /**
    * Name of a send result's addressed teammates field: `addressedTeammateIds`.
@@ -2047,18 +2031,14 @@ export declare class Resources {
    */
   public static readonly responderField: string;
   /**
-   * The default teammate field of `DefaultTeammateSetParams`.
+   * The teammates field of `UsedTeammatesPayload`.
    */
-  public static readonly defaultTeammateField: string;
+  public static readonly teammateIdsField: string;
 
   /**
    * The layout field of `ProjectsLayoutSaveParams` and `OrganizationLayoutSaveParams`.
    */
   public static readonly layoutField: string;
-  /**
-   * The choice field of `ComposerDefaultSaveParams`.
-   */
-  public static readonly choiceField: string;
   /**
    * Participant send protocol literal.
    */
@@ -4025,6 +4005,10 @@ export declare class Resources {
    * Name of a teammate's option that the entry whose usage resets soonest goes first: `resetsSoonestFirst`.
    */
   public static readonly resetsSoonestFirstField: string;
+  /**
+   * Name of the field that marks a teammate made for one check: `temporary`.
+   */
+  public static readonly temporaryField: string;
   public static readonly defaultModelNameField: string;
   /**
    * Name of a provider descriptor's flag that its own configuration names its defaults: `followsOwnConfig`.
@@ -4110,6 +4094,19 @@ export declare class Resources {
    * Name of a chat's forked session field: `forkedSession`.
    */
   public static readonly forkedSessionField: string;
+  /**
+   * The field with what the default teammate left in a chat: `inheritance`.
+   */
+  public static readonly inheritanceField: string;
+
+  /**
+   * The field with the teammate who waits for its mode in a chat the default teammate left: `heirId`.
+   */
+  public static readonly heirIdField: string;
+  /**
+   * The field with whether the default teammate's plan was approved: `planApproved`.
+   */
+  public static readonly planApprovedField: string;
   /**
    * Name of a rewind result's kept-session flag: `sessionKept`.
    */
@@ -5798,6 +5795,26 @@ export declare class ChatRemindersPayload {
 }
 
 /**
+ * The result of `UsedTeammateList` and the payload of `UsedTeammatesChanged`: the teammates in the order the person used them.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class UsedTeammatesPayload {
+  /** The `Teammate` ids, the one used last first; those never used follow, the newest first. */
+  public readonly teammateIds: readonly string[];
+  /**
+   * Initializes the payload.
+   * @param teammateIds The `Teammate` ids, the one used last first.
+   * @throws ArgumentException when an id is blank.
+   */
+  public constructor(teammateIds: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): UsedTeammatesPayload;
+  /** Returns the wire representation, with `teammateIds`. */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of `ReminderCancel`: a chat and one of its waiting reminders.
  * @remarks
  * Instances are immutable.
@@ -6392,9 +6409,9 @@ export declare class Chat {
    */
   public readonly forkedSession: ForkedSession | null;
   /**
-   * The responder chosen in the chat's composer to answer a teammate's message that addresses no one: a teammate, or
-   * the default teammate's provider, model, effort and provider. `null` when none is chosen. It may name a teammate
-   * that has since been deleted or left the chat, or a provider since removed; a send then treats it as none.
+   * The teammate who answers in the chat when a message addresses no one. `null` when none is chosen. It may name a teammate
+   * that has since been deleted or left the chat; a send then treats it as none.
+   * In a chat from an earlier version it can hold the settings of the default teammate it had, which `inheritance` then replaces.
    * Rows stored before it existed read as `null`.
    */
   public readonly responder: ChatResponder | null;
@@ -6470,6 +6487,11 @@ export declare class Chat {
    * It never holds `pageWorkspace`. Written only when there are any.
    */
   public readonly pageWorkspaces: readonly string[];
+  /**
+   * What the default teammate left in a chat from before every reply came from a teammate, for the one who goes on there; `null` in any other chat,
+   * and once a teammate went on. Written only when set.
+   */
+  public readonly inheritance: ChatInheritance | null;
 
   /**
    * Initializes the chat.
@@ -6523,7 +6545,8 @@ export declare class Chat {
     refusedGitHubAccounts?: readonly string[],
     defaultResponder?: ChatResponder | null,
     ownFolder?: string | null,
-    pageWorkspaces?: readonly string[]);
+    pageWorkspaces?: readonly string[],
+    inheritance?: ChatInheritance | null);
 
   /**
    * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
@@ -6701,6 +6724,92 @@ export declare class Chat {
    * @returns The copy.
    */
   public withForkedSession(forkedSession: ForkedSession | null, updatedAt: string): Chat;
+
+  /**
+   * Returns a copy in which a teammate goes on from what the default teammate left: it answers there, has the default's approved plan, and nothing is left to go on from.
+   * @param teammateId The teammate.
+   * @returns The copy.
+   */
+  public withHeir(teammateId: string): Chat;
+
+  /**
+   * Whether a teammate goes on in this chat only once the person has chosen its mode there.
+   * @param teammateId The teammate, or `null`.
+   * @returns Whether its mode is asked for.
+   */
+  public asksModeOf(teammateId: string | null): boolean;
+
+  /**
+   * Returns a copy in which the inheritance's `heirId` answers, and waits for its mode.
+   * @param inheritance What the default teammate left, with the teammate.
+   * @returns The copy.
+   */
+  public withModeAsked(inheritance: ChatInheritance): Chat;
+}
+
+/**
+ * What the default teammate left in a chat from before every reply came from a teammate.
+ */
+export declare class ChatInheritance {
+  /** The kind, model, effort, speed and mode the default teammate had there, or `null` when none was chosen. */
+  public readonly requested: RequestedSettings | null;
+  /** Its `Provider` id, or `null` for the provider's default profile or when none was chosen. */
+  public readonly providerId: string | null;
+  /** Whether the next reply must start a new session. */
+  public readonly sessionReset: boolean;
+  /** The session a rewind left for the next reply, or `null`. */
+  public readonly forkedSession: ForkedSession | null;
+  /** Whether the person approved its plan while the chat plans first. */
+  public readonly planApproved: boolean;
+  /**
+   * The teammate who goes on in the chat once the person has chosen its mode there, since no mode of the chat's provider is within both the chat's
+   * and the teammate's own; `null` while no choice is needed. Written only when set.
+   */
+  public readonly heirId: string | null;
+
+  /**
+   * Initializes the inheritance.
+   * @param requested The settings, or `null`.
+   * @param providerId The provider id, or `null`; must not be blank.
+   * @param sessionReset Whether the next reply starts a new session; `false` by default.
+   * @param forkedSession The session a rewind left; `null` by default.
+   * @param planApproved Whether its plan is approved; `false` by default.
+   * @param heirId The teammate who waits for a mode; `null` by default.
+   * @throws ArgumentException when the provider id is blank.
+   */
+  public constructor(requested: RequestedSettings | null, providerId: string | null, sessionReset?: boolean, forkedSession?: ForkedSession | null,
+    planApproved?: boolean, heirId?: string | null);
+
+  /**
+   * Returns a copy in which a teammate waits for its mode, or none does.
+   * @param heirId The teammate, or `null`.
+   * @param requested The settings the chat had; the ones it holds by default.
+   * @param providerId Their provider; the one it holds by default.
+   * @returns The copy.
+   */
+  public withHeir(heirId: string | null, requested?: RequestedSettings | null, providerId?: string | null): ChatInheritance;
+
+  /**
+   * Reads the inheritance from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The inheritance.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatInheritance;
+
+  /**
+   * Reads the inheritance from a reader positioned on its object.
+   * @param reader The reader.
+   * @returns The inheritance.
+   */
+  public static fromReader(reader: JsonReader): ChatInheritance;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
 }
 
 /**
@@ -7017,6 +7126,14 @@ export declare class Message {
    * @returns The copy.
    */
   public withProvenance(provenance: Provenance): Message;
+
+  /**
+   * Returns a copy as a teammate's, such as for a reply without one that waits in a chat a teammate took over.
+   * @param teammateId The teammate's id.
+   * @param teammateName The teammate's name.
+   * @returns The copy.
+   */
+  public withTeammate(teammateId: string, teammateName: string): Message;
 
   /**
    * Returns a copy with other resolved mentions, such as those a teammate's reply names.
@@ -8883,12 +9000,6 @@ export declare enum InstructionKey {
   CatchingUp = "CatchingUp",
   /** The labels before each message of a transcript; locked. */
   TranscriptLabels = "TranscriptLabels",
-  /** The opening of a transcript that stands in for a lost session. */
-  Resumed = "Resumed",
-  /** The line before the person's message after that transcript. */
-  ResumedPerson = "ResumedPerson",
-  /** The line before a message from another chat after that transcript; locked. */
-  ResumedChat = "ResumedChat",
   /** The note on a background command the person stopped; its first words are locked. */
   Stopped = "Stopped",
   /** The note on several background commands the person stopped; its first words are locked. */
@@ -8909,8 +9020,6 @@ export declare enum InstructionKey {
   TeamRunSender = "TeamRunSender",
   /** The refusal of a changing tool in a read-only mode; locked. */
   ReadOnlyRefused = "ReadOnlyRefused",
-  /** The refusal of a teammate's message that asks for an unrestricted mode; locked. */
-  UnrestrictedRefused = "UnrestrictedRefused",
   /** The refusal of an MCP tool TeamRun doesn't let Claude use; locked. */
   ClaudeMcpRefused = "ClaudeMcpRefused",
   /** The refusal of a send as a teammate whose turn has ended; locked. */
@@ -9714,7 +9823,7 @@ export declare class ChatCreateParams {
    */
   public readonly title: string | null;
   /**
-   * The id of the teammate the chat starts with, as New chat with a teammate makes it, or `null` for none; joining it
+   * The id of the teammate the chat starts with and who answers there, as New chat with a teammate makes it, or `null` for none; joining it
    * this way doesn't count as the person's change. Requests without it read as `null`.
    */
   public readonly teammateId: string | null;
@@ -11343,8 +11452,8 @@ export declare class ReadingPositionSaveParams {
 }
 
 /**
- * The responder a chat's composer chose to answer a teammate's message that addresses no one: either a teammate, or
- * the default teammate's settings with the provider it runs on.
+ * The teammate who answers in a chat when a message addresses no one, or, as an earlier version stored it, the settings of the default
+ * teammate with the provider it ran on.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire and storage shape.
@@ -11390,73 +11499,6 @@ export declare class ChatResponder {
 }
 
 /**
- * The default teammate set in Settings: the provider, model, effort and provider a new chat starts from.
- *
- * @remarks
- * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
- * path; `toJson` renders the canonical wire and storage shape.
- */
-export declare class DefaultTeammate {
-  /**
-   * The provider, model and effort.
-   */
-  public readonly requested: RequestedSettings;
-  /**
-   * The provider, or `null` for the provider's default provider.
-   */
-  public readonly providerId: string | null;
-
-  /**
-   * Initializes the default teammate.
-   * @param requested The provider, model and effort.
-   * @param providerId The provider, or `null` (the default).
-   * @throws ArgumentException when the provider id is blank.
-   */
-  public constructor(requested: RequestedSettings, providerId?: string | null);
-
-  /**
-   * Reads a default teammate from untrusted JSON.
-   * @param value The untrusted value, expected to carry `requested` and `providerId`.
-   * @param path Path to report for the value; the root path `$` by default.
-   * @returns The default teammate.
-   * @throws JsonException when a field is missing or invalid.
-   */
-  public static fromJson(value: unknown, path?: string): DefaultTeammate;
-
-  /**
-   * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `requested` and `providerId`.
-   */
-  public toJson(): JsonObject;
-}
-
-/**
- * The parameters of `DefaultTeammateSet`: the default teammate to set, or `null` to clear it.
- */
-export declare class DefaultTeammateSetParams {
-  /**
-   * The default teammate, or `null` to clear it.
-   */
-  public readonly defaultTeammate: DefaultTeammate | null;
-
-  /**
-   * Initializes the parameters.
-   */
-  public constructor(defaultTeammate: DefaultTeammate | null);
-
-  /**
-   * Reads the parameters from untrusted JSON.
-   * @throws JsonException when `defaultTeammate` is missing or invalid.
-   */
-  public static fromJson(value: unknown, path?: string): DefaultTeammateSetParams;
-
-  /**
-   * Renders the JSON object `fromJson` accepts.
-   */
-  public toJson(): JsonObject;
-}
-
-/**
  * The parameters of `ProjectsLayoutSave`: the Projects view's layout, a JSON object the window defines and TeamRun
  * keeps as it is.
  */
@@ -11482,39 +11524,6 @@ export declare class ProjectsLayoutSaveParams {
    * @throws JsonException when `layout` is missing or not an object, or `onlyIfNone` is not a boolean.
    */
   public static fromJson(value: unknown, path?: string): ProjectsLayoutSaveParams;
-
-  /**
-   * Renders the JSON object `fromJson` accepts.
-   */
-  public toJson(): JsonObject;
-}
-
-/**
- * The parameters of `ComposerDefaultSave`: the composer's default choice, a JSON object the window defines and TeamRun
- * keeps as it is.
- */
-export declare class ComposerDefaultSaveParams {
-  /**
-   * The choice.
-   */
-  public readonly choice: JsonObject;
-
-  /**
-   * Whether the choice is saved only when none is kept yet, as when a window moves a choice an earlier version stored;
-   * the answer is then the choice that is kept.
-   */
-  public readonly onlyIfNone: boolean;
-
-  /**
-   * Initializes the parameters.
-   */
-  public constructor(choice: JsonObject, onlyIfNone?: boolean);
-
-  /**
-   * Reads the parameters from untrusted JSON; a missing `onlyIfNone` is `false`.
-   * @throws JsonException when `choice` is missing or not an object, or `onlyIfNone` is not a boolean.
-   */
-  public static fromJson(value: unknown, path?: string): ComposerDefaultSaveParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.
@@ -18079,6 +18088,11 @@ export declare class Teammate {
   public readonly resetsSoonestFirst: boolean;
   /** The account, model and effort the teammate has as saved, on a copy `inChat` moved to the chat's provider; `null` otherwise, and never on the wire. */
   public readonly ownEntry: TeammateFallback | null;
+  /**
+   * Whether the teammate was made for one check, such as the command line's `live-check`: it never goes on in a chat the default teammate left;
+   * false by default.
+   */
+  public readonly temporary: boolean;
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -18101,13 +18115,14 @@ export declare class Teammate {
     sustain?: boolean,
     fallbacks?: readonly TeammateFallback[],
     resetsSoonestFirst?: boolean,
-    ownEntry?: TeammateFallback | null);
+    ownEntry?: TeammateFallback | null,
+    temporary?: boolean);
   /**
    * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
    * while `fallbacks` is empty.
    */
   public get takeOvers(): readonly TeammateFallback[];
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks` or `resetsSoonestFirst` takes its default. */
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst` or `temporary` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
   /**
    * The wire fields of Sustain's settings, each only when it differs from its default: `sustain` when true, `fallbacks` when not empty and
@@ -18185,6 +18200,8 @@ export declare class TeammateCreateParams {
   public readonly fallbacks: readonly TeammateFallback[];
   /** Whether, after the teammate's own entry, the entry whose usage resets soonest goes first rather than the list's order; true by default. */
   public readonly resetsSoonestFirst: boolean;
+  /** Whether the teammate is made for one check, as `Teammate.temporary`; false by default. */
+  public readonly temporary: boolean;
   /** Creates a validated immutable value. */
   public constructor(
     name: string,
@@ -18199,8 +18216,9 @@ export declare class TeammateCreateParams {
     usageHandOffs?: readonly string[],
     sustain?: boolean,
     fallbacks?: readonly TeammateFallback[],
-    resetsSoonestFirst?: boolean);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks` or `resetsSoonestFirst` takes its default. */
+    resetsSoonestFirst?: boolean,
+    temporary?: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst` or `temporary` takes its default. */
   public static fromJson(value: unknown, path?: string): TeammateCreateParams;
   /** Returns the wire representation, with Sustain's fields as `Teammate.sustainJson` gives them. */
   public toJson(): JsonObject;

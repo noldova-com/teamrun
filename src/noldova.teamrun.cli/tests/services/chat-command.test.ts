@@ -8,9 +8,9 @@
 
 import { setImmediate as nextTurnAsync } from "node:timers/promises";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
-import type { ICliCommandConsole } from "@noldova/desktop.cli";
+import { type ICliCommandConsole, UsageException } from "@noldova/desktop.cli";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
@@ -152,6 +152,21 @@ export class ChatCommandTests {
     Assert.areEqual("Chat ended after 0 messages.", result.text);
     Assert.areEqual("[]", JSON.stringify(result.value));
     Assert.areEqual(0, context.payloadsOf("teamrun.messageSend").length);
+  }
+
+  @TestMethod
+  @TestData("kind", "codex")
+  @TestData("provider", "a1")
+  @TestData("model", "gpt-5")
+  @TestData("effort", "high")
+  public async refusesSettingsOfItsOwnBeforeAskingForAnything(name: string, value: string): Promise<void> {
+    const console = new ScriptedConsole([null]);
+    const context = await RecordingCliContext.activateAsync();
+
+    const error = await Assert.throwsAsync(() => context.runAsync("teamrun.chat", { chatId: "c1", [name]: value }, undefined, console), UsageException);
+
+    Assert.isTrue(error.message.startsWith("A teammate answers with its own provider, model and effort"), error.message);
+    Assert.areEqual("0,0", [console.prompts.length, context.requests.length].join());
   }
 
   @TestMethod
@@ -300,19 +315,6 @@ export class ChatCommandTests {
     Assert.areEqual(2, console.prompts.length);
     Assert.isTrue(console.lines.includes("Message w1 waits; it goes once the running reply ends."), console.lines.join("|"));
     Assert.areEqual("Wait", (result.value as JsonValue[]).map(t => MessageSendOutcome.fromJson(t).waiting?.message.text).join("|"));
-  }
-
-  @TestMethod
-  public async namesADeprecatedOptionOnTheErrorOutputOnceForAllItsMessages(): Promise<void> {
-    const console = new ScriptedConsole(["Hi", "Again", ""]);
-    const replies = ["m2", "m3"].map((t): readonly (readonly [string, Message])[] => [[ChatCommandTests.UPDATED, ChatCommandTests.reply(t, MessageStatus.Completed, [])]]);
-    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, replies, [["m2"], ["m3"]]);
-
-    await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT", model: "m" }, undefined, console);
-
-    Assert.areEqual(2, context.payloadsOf("teamrun.messageSend").length);
-    Assert.areEqual("--model is deprecated", context.errors.map(t => t.split(",")[0]).join("|"));
-    Assert.isFalse(console.lines.some(t => t.includes("deprecated")));
   }
 
   private static answering(context: RecordingCliContext, console: ScriptedConsole, events: readonly (readonly (readonly [string, Message])[])[],

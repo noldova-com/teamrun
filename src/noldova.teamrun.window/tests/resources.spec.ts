@@ -456,6 +456,11 @@ describe("Resources", () => {
     expect(Resources.formatAttachedFileTip("notes.txt", "D:/data/a1.txt")).toBe("notes.txt, saved as D:/data/a1.txt");
   });
 
+  it("counts the messages and reminders that go on once a chat has a teammate, one alone in the singular, and says nothing when none wait", () => {
+    expect([[1, 0], [0, 1], [2, 0], [1, 1], [0, 0]].map(([messages, reminders]) => Resources.formatGoesOnThen(Number(messages), Number(reminders)))).toEqual([
+      "1 message goes on then.", "1 reminder goes on then.", "2 messages go on then.", "1 message and 1 reminder go on then.", null]);
+  });
+
   it("finds the files a text names as code spans and as links' targets, in order, never a bare word or a parenthesis", () => {
     expect(Resources.fileTargetsIn("See `out/chart.png` and [the graph](old/graph.png), not chart.png or (notes.md), then `a b.txt`."))
       .toEqual(["out/chart.png", "old/graph.png", "a b.txt"]);

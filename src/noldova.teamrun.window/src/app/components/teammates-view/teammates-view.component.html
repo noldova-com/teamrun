@@ -13,43 +13,6 @@ LICENSE file in the root directory of this source tree.
       <button type="button" nol-button class="nol-teamrun-dismiss" [variant]="text" (click)="error.set(null)">{{ resources.dismissLabel }}</button>
     </div>
   }
-  <nol-configuration-table class="nol-teamrun-default-teammate" [heading]="resources.defaultTeammateTitle" [explanation]="resources.defaultTeammateHint">
-    <table nolConfigurationTable>
-      <thead>
-        <tr>
-          <th scope="col" [nolConfigurationTableShare]="resources.teammateColumnShares.name + resources.teammateColumnShares.connection" nolConfigurationTableFill>
-            {{ resources.connectionColumn }}</th>
-          <th scope="col" [nolConfigurationTableShare]="resources.teammateColumnShares.model">{{ resources.modelLabel }}</th>
-          <th scope="col" [nolConfigurationTableShare]="resources.teammateColumnShares.effort">{{ resources.effortLabel }}</th>
-          <th scope="col" [nolConfigurationTableShare]="resources.teammateColumnShares.actions" [nolConfigurationTableRowActions]="resources.actionsColumn"></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr class="nol-teamrun-default-row">
-          @if (store.defaultTeammate(); as chosen) {
-            <td nolConfigurationTableFill class="nol-teamrun-default-connection">{{ defaultConnection(chosen) }}</td>
-            <td class="nol-teamrun-default-model">{{ defaultModel(chosen) }}</td>
-            <td class="nol-teamrun-default-effort">{{ defaultEffort(chosen) }}</td>
-          } @else {
-            <td nolConfigurationTableFill colspan="3" class="nol-teamrun-muted nol-teamrun-default-connection">{{ resources.lastMessageSentLabel }}</td>
-          }
-          <td nolConfigurationTableRowActions>
-            <button #changeDefaultButton type="button" nol-icon-button class="nol-teamrun-change-default" [icon]="resources.editIcon"
-              [label]="resources.changeDefaultTeammateLabel" [nolTooltip]="resources.changeLabel" (click)="chooseDefault()"></button>
-            @if (store.defaultTeammate()) {
-              <button #clearDefaultButton type="button" nol-icon-button class="nol-teamrun-clear-default" [icon]="resources.closeIcon"
-                [label]="resources.clearDefaultTeammateLabel" [nolTooltip]="resources.clearLabel" (click)="clearDefault()"></button>
-            } @else {
-              <button type="button" nol-icon-button class="nol-teamrun-action-slot" [icon]="resources.closeIcon" [label]="resources.clearLabel" inert
-                aria-hidden="true"></button>
-            }
-            <button type="button" nol-icon-button class="nol-teamrun-action-slot" [icon]="resources.closeIcon" [label]="resources.clearLabel" inert
-              aria-hidden="true"></button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </nol-configuration-table>
   <nol-configuration-table class="nol-teamrun-teammates" [heading]="resources.teammatesTitle" [explanation]="resources.teammatesHint">
     <button type="button" nol-button nolConfigurationTableAction class="nol-teamrun-add" (click)="edit(null)">{{ resources.addTeammateLabel }}</button>
     <table nolConfigurationTable>

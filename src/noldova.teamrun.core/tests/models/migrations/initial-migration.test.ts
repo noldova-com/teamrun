@@ -52,7 +52,8 @@ export class InitialMigrationTests {
       "clearedPlans", "createdPullRequests", "departments", "draftWrites", "drafts", "earlierPushes", "handoverSummaries", "instructionEdits",
       "keptReplies",
       "messageContentUses", "messageContents", "messageFacts", "messageText", "messageText_config",
-      "messageText_content", "messageText_data", "messageText_docsize", "messageText_idx", "messages", "notPutBack", "openReplySteps", "organizations", "owedPushes",
+      "messageText_content", "messageText_data", "messageText_docsize", "messageText_idx", "messages", "notPutBack", "openReplySteps", "organizations",
+      "owedComparisons", "owedPushes",
       "owedReclaims", "owedRemovals", "personFlags", "preferences", "projects", "providerUpdates",
       "providers", "pullRequestPushes", "readingPositions", "removedApiKeyDigests", "runOutputs", "sessionReminders", "sharedMcpServers", "spaceMoves", "sqlite_sequence", "sustainAttempts", "teammatePlacements", "teammatePullRequests",
       "teammates", "waitingMessages"

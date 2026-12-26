@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AuthStatus, ChatCreateParams, ErrorCode, Harness, MethodName, Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { AuthStatus, Chat, ChatCreateParams, ChatInheritance, ChatListParams, ErrorCode, Harness, MethodName, Provider, RequestedSettings, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
@@ -30,7 +30,7 @@ describe("FirstTeammateComponent", () => {
 
     expect([part.text(".nol-teamrun-first-teammate-title"), part.nameField.value, part.text(".nol-teamrun-first-teammate-mention"), part.start.disabled,
       part.root.querySelector("form")?.getAttribute("aria-labelledby")])
-      .toEqual([Resources.firstTeammateStepTitle, "Codex", Resources.formatMention("Codex"), false, "nol-teamrun-first-teammate-title"]);
+      .toEqual([Resources.firstTeammateStepTitle, "Codex", Resources.formatMention("Codex"), false, part.one(".nol-teamrun-first-teammate-title").id]);
   });
 
   it("keeps the mention inside the name field's row and puts Not now before Start chatting at the bottom end", async () => {
@@ -76,8 +76,9 @@ describe("FirstTeammateComponent", () => {
     part.start.click();
     await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-dialog-error")).not.toBeNull());
 
-    expect([part.one(".nol-teamrun-dialog-error").id, part.nameField.getAttribute("aria-describedby"), part.start.disabled, part.closed])
-      .toEqual(["nol-teamrun-first-teammate-message", "nol-teamrun-first-teammate-message", false, 0]);
+    const { id } = part.one(".nol-teamrun-dialog-error");
+    expect([id.startsWith(Resources.firstTeammateMessageIdPrefix), part.nameField.getAttribute("aria-describedby"), part.start.disabled, part.closed])
+      .toEqual([true, id, false, 0]);
   });
 
   it("closes from Not now without creating a teammate", async () => {
@@ -135,6 +136,18 @@ describe("FirstTeammateComponent", () => {
       TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
       ChatCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
       .toEqual([ProviderChoice.ofProvider(lab, [SampleData.codex, SampleData.claude]).fullLabel, "Coder", "a2", new ChatCreateParams(null, null, "t1")]);
+  });
+
+  it("opens the teammate dialog with an earlier chat's own model while the chat's provider is chosen", async () => {
+    const earlier = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null, [], [], [], null,
+      null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
+    part = await FirstTeammatePart.createAsync(t => t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === "p1" ? [earlier.toJson()] : []));
+    part.fixture.componentRef.setInput("chatId", "c1");
+    await part.fixture.whenStable();
+
+    part.one(".nol-teamrun-choose-now").click();
+
+    await Wait.until(() => expect(PartReads.text(part.teammateDialog, "nol-select.nol-teamrun-model .nol-select-value")).toBe("gpt-5-mini"));
   });
 
   it("marks a name another teammate has taken until the name changes", async () => {

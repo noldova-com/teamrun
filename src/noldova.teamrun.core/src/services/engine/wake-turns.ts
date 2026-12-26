@@ -17,7 +17,6 @@ import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
-import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -54,7 +53,6 @@ export class WakeTurns {
   private readonly context: DatabaseContext;
   private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
-  private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
@@ -104,7 +102,6 @@ export class WakeTurns {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
-    this.providers = services.providers;
     this.teammates = services.teammates;
     this.registry = services.registry;
     this.events = services.events;
@@ -184,14 +181,15 @@ export class WakeTurns {
     if (Object.isNull(chat) || (wake.compaction && !await this.compactsWhenIdleAsync(chat)))
       return null;
     const folder = await this.findWorkFolderAsync(chat, true);
-    const teammate = Object.isNull(source.teammateId) ? null : await this.teammates.findAsync(source.teammateId);
+    const teammate = await this.teammates.findAsync(source.teammateId);
     const provenance = source.provenance;
-    if (this.state.closing || Object.isNull(folder) || Object.isNull(provenance) || (!Object.isNull(source.teammateId) && Object.isNull(teammate))
-      || (!Object.isNull(teammate) && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id)))))
+    if (this.state.closing || Object.isNull(folder) || Object.isNull(provenance) || Object.isNull(teammate))
+      return null;
+    const member = await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id));
+    if (Object.isNull(member) || (wake.compaction && Object.isNull(member.nativeSessionId)))
       return null;
     const provider = await this.findProviderAsync(provenance.providerId);
-    const usual = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind) : null;
-    if (provider?.enabled === false || usual?.enabled === false) {
+    if (provider?.enabled === false) {
       if (!Object.isNull(reminder))
         await this.reminders.updateAsync(reminder.missed());
       return null;
@@ -243,7 +241,7 @@ export class WakeTurns {
       const created = new Message(Guid.createVersion7().toString(), source.chatId, place.sequence,
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
-        now, null, null, [], teammate?.id ?? null, teammate?.name ?? null, [], null, false, null, false, source.isChatStarted);
+        now, null, null, [], teammate.id, teammate.name, [], null, false, null, false, source.isChatStarted);
       let isAwaited = false;
       if (!wake.precedesReply)
         isAwaited = await this.followLeadsAsync(source, created, wake.compaction, now, transaction);
@@ -270,7 +268,7 @@ export class WakeTurns {
     this.places.tell(placed.moved, [placed.message]);
     if (!Object.isNull(reminder))
       await this.reminders.tellAsync(source.chatId);
-    const item = new ReplyWork(placed.message, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
+    const item = new ReplyWork(placed.message, provider, teammate.role, source, step.hop, turn, null, null, step.turns);
     this.state.opening.add(item);
     const refused = await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake).catch(async (error: unknown) => {
       this.state.opening.delete(item);
@@ -317,7 +315,7 @@ export class WakeTurns {
   }
 
   private async compactsWhenIdleAsync(chat: Chat): Promise<boolean> {
-    if (!this.readIdleCompaction() || chat.sessionReset || !await this.isIdleAsync(chat.id))
+    if (!this.readIdleCompaction() || !await this.isIdleAsync(chat.id))
       return false;
     return (await this.runningTasksAsync(chat.id)).length === 0;
   }

@@ -74,7 +74,7 @@ export class OrganizationToolsTests {
     const missing = await Assert.throwsAsync(() => tool.handleAsync(OrganizationToolsTests.callOf("c1/t1", { organization_id: "o9" })), ToolFailureException);
     const none = await tool.handleAsync(OrganizationToolsTests.callOf("c1/t8", {}));
 
-    Assert.areEqual("Refused Only a teammate can use this; the default teammate has no place in an organization.",
+    Assert.areEqual("Refused Only a teammate can use this.",
       `${fallback.failure.code} ${fallback.failure.message}`);
     Assert.areEqual(JSON.stringify(["Refused A teammate can read only an organization it belongs to.", "Refused A teammate can read only an organization it belongs to."]),
       JSON.stringify([outside, missing].map(t => `${t.failure.code} ${t.failure.message}`)));
@@ -90,7 +90,7 @@ export class OrganizationToolsTests {
     const bare = await Assert.throwsAsync(() => tool.handleAsync(OrganizationToolsTests.callOf("c1", {})), ToolFailureException);
     const missing = await Assert.throwsAsync(() => tool.handleAsync(OrganizationToolsTests.callOf("c1/t9", {})), ToolFailureException);
 
-    Assert.areEqual("Refused Only a teammate can use this; the default teammate has no place in an organization.",
+    Assert.areEqual("Refused Only a teammate can use this.",
       `${refused.failure.code} ${refused.failure.message}`);
     Assert.areEqual(String(refused.failure.message), String(bare.failure.message));
     Assert.areEqual("Refused teamrun.notFound No such teammate.", `${missing.failure.code} ${missing.failure.moduleCode} ${missing.failure.message}`);
