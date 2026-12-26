@@ -41,7 +41,7 @@ export class ReplySustainTests {
     const requests = host.adapter.requests;
     Assert.areEqual([work.id, spare.id, spare.id, work.id, work.id].join(","), requests.map(t => t.provider?.id).join(","));
     Assert.areEqual("model-b,fake-small,fake-small,model-b,model-b", requests.map(t => String(t.requested.model)).join(","));
-    Assert.areEqual("null,null,session-2,null,session-4", requests.map(t => String(t.resumeNativeSessionId)).join(","));
+    Assert.areEqual("null,null,session-2,session-1,session-1", requests.map(t => String(t.resumeNativeSessionId)).join(","));
     const notes = await ReplySustainTests.notesAsync(host, chat);
     Assert.areEqual([Resources.formatSustainMoved("Fake provider", "Spare", "fake-small", "Work"),
       Resources.formatSustainReturned("Fake provider", "Work", "model-b")].join("|"), notes.join("|"));
@@ -180,9 +180,11 @@ export class ReplySustainTests {
     host.adapter.limits.delete(work.id);
     await ReplySustainTests.ask(host, chat, bob, "two");
     host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.dropKeptAsync(host, work);
     await ReplySustainTests.ask(host, chat, bob, "three");
     host.adapter.limits.set(work.id, new UsageLimit(null));
     host.adapter.limits.set(spare.id, new UsageLimit(null));
+    await ReplySustainTests.dropKeptAsync(host, spare);
     await ReplySustainTests.ask(host, chat, bob, "four");
 
     const requests = host.adapter.requests;
@@ -798,6 +800,7 @@ export class ReplySustainTests {
     host.adapter.limits.delete(work.id);
     host.timer.jump(ReplySustainTests.hour + 1);
 
+    await ReplySustainTests.dropKeptAsync(host, work);
     await ReplySustainTests.ask(host, chat, bob, "five");
 
     const request = host.adapter.requests.at(-1);
@@ -1192,6 +1195,7 @@ export class ReplySustainTests {
     host.adapter.limits.delete(work.id);
     host.timer.jump(ReplySustainTests.hour + 1);
 
+    await ReplySustainTests.dropKeptAsync(host, work);
     await ReplySustainTests.ask(host, chat, bob, "back-ask");
 
     const requests = host.adapter.requests;
@@ -1237,6 +1241,7 @@ export class ReplySustainTests {
       if (!Object.isUndefined(kind))
         await host.context.database.connection.executeAsync(new SqlQuery("UPDATE handoverSummaries SET kind = ?", [kind]));
 
+      await ReplySustainTests.dropKeptAsync(host, work);
       await ReplySustainTests.ask(host, chat, bob, "back-ask");
 
       const note = ReplySustainTests.objectOf((await ReplySustainTests.sustainDetailsAsync(host, chat)).at(-1)?.payload ?? null);
@@ -1386,6 +1391,7 @@ export class ReplySustainTests {
     host.adapter.limits.delete(work.id);
     host.timer.jump(ReplySustainTests.hour + 1);
 
+    await ReplySustainTests.dropKeptAsync(host, work);
     await ReplySustainTests.ask(host, chat, bob, "back-ask");
 
     const back = host.adapter.requests.at(-1);
@@ -1565,6 +1571,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "spare-ask");
     host.adapter.limits.clear();
 
+    await ReplySustainTests.dropKeptAsync(host, work);
     await ReplySustainTests.ask(host, chat, bob, "back-ask");
 
     const back = host.adapter.requests.at(-1);
@@ -1859,6 +1866,10 @@ export class ReplySustainTests {
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true,
       fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
     return { chat, work, spare, bob };
+  }
+
+  private static dropKeptAsync(host: CoreHost, provider: Provider): Promise<void> {
+    return host.context.database.connection.runInTransactionAsync(t => host.chats.forgetKeptSessionsAsync(provider.id, t));
   }
 
   private static async repliesAsync(host: CoreHost, chat: Chat): Promise<readonly Message[]> {

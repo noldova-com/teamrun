@@ -1717,9 +1717,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account || !Object.isNull(current.forkedSession) && Object.isNull(current.forkedSession.resumeAt))
-      await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
+      await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, this.provenance.providerId);
     if (await ParticipantContext.isResetSinceAsync(this.messages, opened))
-      await this.chats.setMemberSessionAsync(params, null, false, null);
+      await this.chats.forgetMemberSessionsAsync(params);
   }
 
   private async restoreMemberSessionAsync(started: string | null): Promise<void> {

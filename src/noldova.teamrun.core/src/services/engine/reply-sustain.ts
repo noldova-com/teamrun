@@ -131,7 +131,8 @@ export class ReplySustain {
       : new NextSettings(provider.id, await this.fallbackSettingsAsync(teammate, entry, provider.kind, chatId, false), true);
   }
 
-  private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {
+  private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null,
+    isKept: boolean = false): Promise<SustainedSettings | null> {
     if (Object.isNull(choice))
       return null;
     const { teammate, own, entry } = choice;
@@ -152,7 +153,7 @@ export class ReplySustain {
     const requested = await this.fallbackSettingsAsync(teammate, entry, provider.kind, reply.chatId, await this.answersOutsideAsync(reply));
     const left = await this.providers.findAsync(from ?? own.providerId);
     const note = from === entry.providerId || Object.isNull(left) ? null
-      : ReplySustain.movedNoteOf(carry, this.kindNameOf(provider), provider.label, entry.model, left.label, this.leftWhyOf(left));
+      : ReplySustain.movedNoteOf(carry, isKept, this.kindNameOf(provider), provider.label, entry.model, left.label, this.leftWhyOf(left));
     return new SustainedSettings(requested, note);
   }
 
@@ -171,14 +172,22 @@ export class ReplySustain {
       const requested = first?.requested ?? await this.startedRequestedAsync(reply);
       const provider = item.provider;
       const teammateId = reply.teammateId;
-      if (Object.isNull(teammateId) || Object.isNull(provider) || (Object.isNull(first) && Object.isNull(item.continued))
+      const isUnmoved = Object.isNull(first) && Object.isNull(item.continued);
+      if (Object.isNull(teammateId) || Object.isNull(provider)
         || (Object.isNull(item.continued) && !Object.isNull(await this.sessionOnAsync(member, provider))))
         return new MovedSettings(first, requested, null, await notes.settledAsync(), noted, null);
-      const carried = await this.carryOfAsync(member, provider);
+      const carried = isUnmoved ? null : await this.carryOfAsync(member, provider);
       const sustained = Object.isNull(carried) ? first : await this.sustainedAsync(item, choice, carried.carry);
       const note = sustained?.note ?? null;
       if (carried?.carry === SessionCarry.Carried)
         return new MovedSettings(sustained, requested, null, await notes.settledAsync(), noted, carried.sessionId);
+      const kept = member?.keptSessionOn(provider.id) ?? null;
+      const keptPrompt = Object.isNull(kept) ? null
+        : await context.createKeptAsync(item.continued ?? reply, item.trigger, kept, provider.kind, item.handOffs);
+      if (!Object.isNull(keptPrompt))
+        return new MovedSettings(await this.sustainedAsync(item, choice, null, true), requested, null, await notes.settledAsync(), noted, kept, keptPrompt);
+      if (isUnmoved)
+        return new MovedSettings(first, requested, null, await notes.settledAsync(), noted, null);
       if (Object.isNull(summary)) {
         const compacted = await context.compactedAsync(reply, item.continued);
         if (compacted && !await approveAsync(requested))
@@ -298,7 +307,10 @@ export class ReplySustain {
     return await this.accountOfSessionAsync(member) === provider?.id ? session : null;
   }
 
-  private static movedNoteOf(carry: SessionCarry | null, kind: string, label: string, model: string | null, from: string, why: string): string {
+  private static movedNoteOf(carry: SessionCarry | null, isKept: boolean, kind: string, label: string, model: string | null, from: string,
+    why: string): string {
+    if (isKept)
+      return Resources.formatSustainResumed(kind, label, model, from, why);
     if (carry === SessionCarry.Carried)
       return Resources.formatSustainKept(kind, label, model, from, why);
     if (carry === SessionCarry.Held)

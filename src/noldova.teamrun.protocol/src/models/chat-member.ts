@@ -13,6 +13,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Resources } from "../resources.js";
 import { ChatMemberSettings } from "./chat-member-settings.js";
 import { ForkedSession } from "./forked-session.js";
+import { KeptSession } from "./kept-session.js";
 
 export class ChatMember {
   public readonly chatId: string;
@@ -24,6 +25,7 @@ export class ChatMember {
   public readonly settings: ChatMemberSettings | null;
   public readonly sessionProviderId: string | null;
   public readonly forkedSession: ForkedSession | null;
+  public readonly keptSessions: readonly KeptSession[];
 
   public constructor(
     chatId: string,
@@ -34,7 +36,8 @@ export class ChatMember {
     mode: string | null = null,
     settings: ChatMemberSettings | null = null,
     sessionProviderId: string | null = null,
-    forkedSession: ForkedSession | null = null) {
+    forkedSession: ForkedSession | null = null,
+    keptSessions: readonly KeptSession[] = []) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(teammateId, Resources.teammateIdField);
     ArgumentException.throwIfNullOrWhitespace(joinedAt, Resources.joinedAtField);
@@ -58,6 +61,7 @@ export class ChatMember {
     this.settings = settings;
     this.sessionProviderId = sessionProviderId;
     this.forkedSession = forkedSession;
+    this.keptSessions = ChatMember.onePerProvider(keptSessions, nativeSessionId, sessionProviderId);
   }
 
   public static fromJson(value: unknown, path?: string): ChatMember {
@@ -71,7 +75,8 @@ export class ChatMember {
       reader.hasField(Resources.modeField) ? reader.readNullableString(Resources.modeField) : null,
       ChatMember.readSettings(reader),
       reader.hasField(Resources.sessionProviderIdField) ? reader.readNullableString(Resources.sessionProviderIdField) : null,
-      ChatMember.readFork(reader));
+      ChatMember.readFork(reader),
+      reader.hasField(Resources.keptSessionsField) ? reader.readObjectArray(Resources.keptSessionsField).map(t => KeptSession.fromReader(t)) : []);
   }
 
   public toJson(): JsonObject {
@@ -84,26 +89,73 @@ export class ChatMember {
       [Resources.modeField]: this.mode,
       [Resources.settingsField]: this.settings?.toJson() ?? null,
       [Resources.sessionProviderIdField]: this.sessionProviderId,
-      ...Object.isNull(this.forkedSession) ? {} : { [Resources.forkedSessionField]: this.forkedSession.toJson() }
+      ...Object.isNull(this.forkedSession) ? {} : { [Resources.forkedSessionField]: this.forkedSession.toJson() },
+      ...this.keptSessions.length === 0 ? {} : { [Resources.keptSessionsField]: this.keptSessions.map(t => t.toJson()) }
     };
   }
 
   public withSession(nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId: string | null = null): ChatMember {
-    return new ChatMember(this.chatId, this.teammateId, this.joinedAt, nativeSessionId, resumedNativeSession, this.mode, this.settings, sessionProviderId);
+    const kept = Object.isNull(sessionProviderId) ? this.keptSessions
+      : (sessionProviderId === this.sessionProviderId ? this.keptSessions : this.allSessions).filter(t => t.providerId !== sessionProviderId);
+    return this.withSessions(nativeSessionId, resumedNativeSession, Object.isNull(nativeSessionId) ? null : sessionProviderId, kept);
+  }
+
+  public withSessionPutAside(): ChatMember {
+    return this.withSessions(null, false, null, this.allSessions);
+  }
+
+  public withSessionsOf(other: ChatMember): ChatMember {
+    return this.withSessions(other.nativeSessionId, other.resumedNativeSession, other.sessionProviderId, other.keptSessions,
+      other.forkedSession);
+  }
+
+  public withoutSessions(): ChatMember {
+    return this.withSessions(null, false, null, []);
+  }
+
+  public withoutKeptSession(providerId: string): ChatMember {
+    return this.withSessions(this.nativeSessionId, this.resumedNativeSession, this.sessionProviderId,
+      this.keptSessions.filter(t => t.providerId !== providerId), this.forkedSession);
+  }
+
+  public withoutSessionsIn(nativeSessionIds: ReadonlySet<string>): ChatMember {
+    return this.withSessions(this.nativeSessionId, this.resumedNativeSession, this.sessionProviderId,
+      this.keptSessions.filter(t => !nativeSessionIds.has(t.nativeSessionId)), this.forkedSession);
+  }
+
+  public keptSessionOn(providerId: string): string | null {
+    return this.keptSessions.find(t => t.providerId === providerId)?.nativeSessionId ?? null;
   }
 
   public withForkedSession(fork: ForkedSession): ChatMember {
-    return new ChatMember(this.chatId, this.teammateId, this.joinedAt, fork.nativeSessionId, true, this.mode, this.settings, fork.providerId, fork);
+    return new ChatMember(this.chatId, this.teammateId, this.joinedAt, fork.nativeSessionId, true, this.mode, this.settings, fork.providerId, fork,
+      this.keptSessions);
   }
 
   public withMode(mode: string | null): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, mode, this.settings,
-      this.sessionProviderId, this.forkedSession);
+      this.sessionProviderId, this.forkedSession, this.keptSessions);
   }
 
   public withSettings(settings: ChatMemberSettings | null): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, this.mode, settings,
-      this.sessionProviderId, this.forkedSession);
+      this.sessionProviderId, this.forkedSession, this.keptSessions);
+  }
+
+  private get allSessions(): readonly KeptSession[] {
+    return Object.isNull(this.nativeSessionId) || Object.isNull(this.sessionProviderId) || !Object.isNull(this.forkedSession) ? this.keptSessions
+      : [...this.keptSessions, new KeptSession(this.sessionProviderId, this.nativeSessionId)];
+  }
+
+  private withSessions(nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId: string | null,
+    keptSessions: readonly KeptSession[], forkedSession: ForkedSession | null = null): ChatMember {
+    return new ChatMember(this.chatId, this.teammateId, this.joinedAt, nativeSessionId, resumedNativeSession, this.mode, this.settings, sessionProviderId,
+      forkedSession, keptSessions);
+  }
+
+  private static onePerProvider(sessions: readonly KeptSession[], nativeSessionId: string | null, sessionProviderId: string | null): readonly KeptSession[] {
+    const others = sessions.filter(t => t.providerId !== sessionProviderId && t.nativeSessionId !== nativeSessionId);
+    return [...new Map(others.map(t => [t.providerId, t])).values()];
   }
 
   private static readFork(reader: JsonReader): ForkedSession | null {

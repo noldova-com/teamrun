@@ -918,6 +918,27 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
+  public async putsBackTheKeptSessionsWithTheEarlierOneAndForgetsThemTogether(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const teammate = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, work.id, Harness.Provider, null, null));
+    const params = new ChatMemberParams((await host.createChatAsync()).id, teammate.id);
+    await host.chats.addMemberAsync(params);
+    await host.chats.setMemberSessionAsync(params, "first-session", false, work.id);
+    const before = await host.chats.setMemberSessionAsync(params, "second-session", false, spare.id);
+    await host.chats.setMemberSessionAsync(params, "first-session", true, work.id);
+
+    const isRestored = await host.chats.restoreMemberSessionAsync("first-session", before);
+    const restored = await host.chats.findMemberAsync(params);
+    const forgotten = await host.chats.forgetMemberSessionsAsync(params);
+
+    Assert.isTrue(isRestored);
+    Assert.areEqual(JSON.stringify(before.toJson()), JSON.stringify(restored?.toJson()));
+    Assert.areEqual("first-session", before.keptSessionOn(work.id));
+    Assert.areEqual("null 0", `${forgotten.nativeSessionId} ${forgotten.keptSessions.length}`);
+  }
+
+  @TestMethod
   public async preservesInsertionOrderWhenCreationTimesTie(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

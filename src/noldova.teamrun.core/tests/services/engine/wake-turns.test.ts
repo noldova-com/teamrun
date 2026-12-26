@@ -1231,9 +1231,7 @@ export class WakeTurnsTests {
         throw error;
       return Promise.reject(error);
     };
-    const setMemberSession = host.chats.setMemberSessionAsync.bind(host.chats);
-    host.chats.setMemberSessionAsync = (params, session, resumed, account, transaction) => Object.isNull(session)
-      ? Promise.reject(new Error("The session could not be reset")) : setMemberSession(params, session, resumed, account, transaction);
+    host.chats.forgetMemberSessionsAsync = () => Promise.reject(new Error("The session could not be reset"));
     const chat = await host.createChatAsync();
     const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
     WakeTurnsTests.turnsOnPlanFirstAtLaunch(host, chat.id);

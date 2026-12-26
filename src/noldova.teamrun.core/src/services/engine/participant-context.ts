@@ -52,16 +52,22 @@ export class ParticipantContext {
   }
 
   public async createAsync(reply: Message, sent: Message, nativeSessionId: string | null, fork: ForkedSession | null = null,
-    handOffs: readonly Message[] = []): Promise<string> {
-    return (await this.writeAsync(reply, sent, nativeSessionId, fork, handOffs)).text;
+    handOffs: readonly Message[] = [], kind: string | null = null): Promise<string> {
+    return (await this.writeAsync(reply, sent, nativeSessionId, fork, handOffs, kind)).text;
+  }
+
+  public async createKeptAsync(reply: Message, sent: Message, nativeSessionId: string, kind: string, handOffs: readonly Message[]): Promise<string | null> {
+    const prompt = await this.writeAsync(reply, sent, nativeSessionId, null, handOffs, kind);
+    return prompt.isWhole ? prompt.text : null;
   }
 
   public async fitsWholeAsync(last: Message, sent: Message): Promise<boolean> {
-    return (await this.writeAsync(last.withSequence(sent.sequence), sent, null, null, [])).isWhole;
+    return (await this.writeAsync(last.withSequence(sent.sequence), sent, null, null, [], null)).isWhole;
   }
 
-  private async writeAsync(reply: Message, sent: Message, nativeSessionId: string | null, fork: ForkedSession | null,
-    handOffs: readonly Message[]): Promise<ContextPrompt> {
+  private async writeAsync(reply: Message, sent: Message, nativeSessionId: string | null, fork: ForkedSession | null, handOffs: readonly Message[],
+    kind: string | null): Promise<ContextPrompt> {
+    const sessionKind = kind ?? reply.provenance?.requested.kind;
     const teammates = await this.teammatesAsync();
     const edits = await this.editsAsync();
     const titles = await this.titlesAsync([sent, ...handOffs]);
@@ -116,10 +122,10 @@ export class ParticipantContext {
           remaining = Math.max(0, remaining - text.length - Resources.transcriptSeparator.length);
           continue;
         }
-        if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, fork)
+        if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, fork, sessionKind)
           && !Object.isNull(message.startedAt)) {
           lateRead = true;
-          const isUnread = (t: Message): boolean => !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, fork);
+          const isUnread = (t: Message): boolean => !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, fork, sessionKind);
           const ended = (await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt)).filter(isUnread);
           const unread = (await this.messages.listRepliesEndedAfterAsync(reply.chatId, reply.teammateId, message.sequence, message.startedAt)).filter(isUnread);
           late = new MessagePage(await this.withAskedAsync(ended, unread, sent), false, false, page.count);
@@ -127,7 +133,7 @@ export class ParticipantContext {
         }
         const into = ParticipantContext.steeredIntoOf(message);
         if (!Object.isNull(into) && !Object.isNull(nativeSessionId)) {
-          const isTaken = took.get(into) ?? await this.hasTakenAsync(into, reply, nativeSessionId, fork);
+          const isTaken = took.get(into) ?? await this.hasTakenAsync(into, reply, nativeSessionId, fork, sessionKind);
           took.set(into, isTaken);
           if (isTaken)
             continue;
@@ -456,9 +462,9 @@ export class ParticipantContext {
     return [...ended, ...added].toSorted((t, u) => t.sequence - u.sequence);
   }
 
-  private async hasTakenAsync(replyId: string, reply: Message, sessionId: string, fork: ForkedSession | null): Promise<boolean> {
+  private async hasTakenAsync(replyId: string, reply: Message, sessionId: string, fork: ForkedSession | null, kind: string | undefined): Promise<boolean> {
     const into = await this.messages.findAsync(replyId);
-    return !Object.isNull(into) && ParticipantContext.isPreviousReply(into, reply, sessionId, fork);
+    return !Object.isNull(into) && ParticipantContext.isPreviousReply(into, reply, sessionId, fork, kind);
   }
 
   private static waitsFor(message: Message, teammateId: string | null): boolean {
@@ -596,12 +602,12 @@ export class ParticipantContext {
     recipients.set(messageId, names);
   }
 
-  private static isPreviousReply(message: Message, reply: Message, sessionId: string, fork: ForkedSession | null): boolean {
+  private static isPreviousReply(message: Message, reply: Message, sessionId: string, fork: ForkedSession | null, kind: string | undefined): boolean {
     return message.author === MessageAuthor.Provider && message.teammateId === reply.teammateId
-      && message.provenance?.requested.kind === reply.provenance?.requested.kind
-      && message.provenance?.providerId === reply.provenance?.providerId
+      && message.provenance?.requested.kind === kind
       && !Object.isNullOrUndefined(message.provenance?.nativeSessionId)
       && (Object.isNull(fork) ? message.provenance.nativeSessionId === sessionId
-        : !Object.isNull(message.provenance.nativeTurnId) && (Object.isNull(fork.origin) || message.provenance.nativeSessionId === fork.origin));
+        : message.provenance.providerId === reply.provenance?.providerId && !Object.isNull(message.provenance.nativeTurnId)
+          && (Object.isNull(fork.origin) || message.provenance.nativeSessionId === fork.origin));
   }
 }

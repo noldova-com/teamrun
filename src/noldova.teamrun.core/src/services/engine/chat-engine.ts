@@ -757,7 +757,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, teammate.id]);
         left = joined.nativeSessionId;
         await this.refuseStaleResetAsync(chat, teammate.id, params.nativeSessionId, transaction);
-        await this.chats.setMemberSessionAsync(member, null, false, null, transaction);
+        await this.chats.forgetMemberSessionsAsync(member, transaction);
       }
       await this.reminders.forgetAsync(chat.id, params.teammateId, transaction);
       const now = new Date().toISOString();
