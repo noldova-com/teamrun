@@ -205,6 +205,23 @@ export class ChatHeirsTests {
   }
 
   @TestMethod
+  public async findsTheSessionAmongTheChatsNewestMessagesOnly(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const requested = new RequestedSettings("fake", null, null);
+    const sessions: string[] = [];
+    for (const last of [Resources.sessionSearched, Resources.sessionSearched + 1]) {
+      const chat = await OldChat.createAsync(host, new ChatInheritance(requested, work.id));
+      await host.messages.insertAsync(ChatHeirsTests.answered(chat, 1, requested, work.id, "session-1"));
+      await host.messages.insertAsync(ChatHeirsTests.asked(chat, last, []));
+      sessions.push(String((await ChatHeirsTests.memberAfterAsync(host, chat, alice))?.nativeSessionId));
+    }
+
+    Assert.areEqual("session-1,null", sessions.join());
+  }
+
+  @TestMethod
   @TestData(null, null, "all", "all")
   @TestData(null, null, null, "ask")
   @TestData("look", null, "all", "look")

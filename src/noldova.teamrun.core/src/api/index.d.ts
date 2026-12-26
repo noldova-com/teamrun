@@ -2697,7 +2697,7 @@ export interface IMessagesService {
   findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
-   * Finds the newest recorded native session for the requested kind and provider.
+   * Finds the newest recorded native session for the requested kind and provider, among the chat's newest `Resources.sessionSearched` messages.
    * @param chatId The conversation to search.
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.
@@ -6595,8 +6595,11 @@ export declare class Resources {
    * The native session identifier result column.
    */
   public static readonly nativeSessionIdColumn: string;
+  /** How many of a chat's newest messages the search for its last session looks at. */
+  public static readonly sessionSearched: number;
   /**
-   * Selects the latest compatible native session of the default teammate after its latest reset, none that a reply before the reset used.
+   * Selects the latest compatible native session of the default teammate among a chat's newest messages, after its latest reset, none that
+   * a reply before the reset used.
    */
   public static readonly selectResumableSession: string;
   /**
@@ -15114,7 +15117,7 @@ export declare class MessagesService implements IMessagesService {
   public findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
-   * Finds the newest recorded native session for the requested kind and provider.
+   * Finds the newest recorded native session for the requested kind and provider, among the chat's newest `Resources.sessionSearched` messages.
    * @param chatId The conversation to search.
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.

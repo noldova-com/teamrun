@@ -1300,10 +1300,12 @@ export class Resources {
     + "AND json_type(stored, '$.provenance.usage.context.windowTokens') = 'integer', json_extract(stored, '$.provenance.usage.context.windowTokens'), NULL) AS windowTokens, "
     + "iif(json_type(stored, '$.endedAt') = 'text', json_extract(stored, '$.endedAt'), NULL) AS endedAt "
     + `FROM (SELECT rowid AS place, ${Resources.formatStoredJson(null)} AS stored FROM messages WHERE rowid < ? ORDER BY rowid DESC LIMIT ${Resources.windowStepMessages}) ORDER BY place DESC`;
-  public static readonly selectResumableSession: string = `WITH reset AS MATERIALIZED (${Resources.formatLastDefaultReset()}) `
+  public static readonly sessionSearched: number = 1000;
+  public static readonly selectResumableSession: string = `WITH reach AS MATERIALIZED (SELECT MAX(sequence) - ${Resources.sessionSearched} AS first FROM messages WHERE chatId = ?), `
+    + `reset AS MATERIALIZED (${Resources.formatLastDefaultReset()}) `
     + `SELECT json_extract(${Resources.formatStoredJson("m")}, '$.provenance.nativeSessionId') AS nativeSessionId `
     + `FROM ${Resources.formatMessagesByFacts("m")} WHERE p.chatId = ? AND f.teammateId IS NULL `
-    + "AND p.sequence > COALESCE((SELECT place FROM reset), -1) "
+    + "AND p.sequence > COALESCE((SELECT place FROM reset), (SELECT first FROM reach)) "
     + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.requested.kind') = ? AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.providerId') IS ? `
     + `AND json_extract(${Resources.formatStoredJson("m")}, '$.teammateId') IS NULL `
     + `AND json_extract(${Resources.formatStoredJson("m")}, '$.provenance.nativeSessionId') IS NOT NULL `
@@ -1313,7 +1315,7 @@ export class Resources {
     + `SELECT json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') FROM messages e WHERE e.chatId = ? `
     + `AND json_extract(${Resources.formatStoredJson("e")}, '$.teammateId') IS NULL `
     + `AND json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') IS NOT NULL `
-    + "AND e.sequence < (SELECT place FROM reset)) ORDER BY p.sequence DESC LIMIT 1";
+    + `AND e.sequence < (SELECT place FROM reset) AND e.sequence >= (SELECT place FROM reset) - ${Resources.sessionSearched}) ORDER BY p.sequence DESC LIMIT 1`;
   public static readonly selectMessageDigest: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", "(SELECT json_group_array(json(d.stored)) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') IN (SELECT value FROM json_each(?)))`)} AS json FROM messages m `
@@ -4878,7 +4880,8 @@ export class Resources {
   }
 
   private static formatLastDefaultReset(): string {
-    return `SELECT MAX(p.sequence) AS place FROM ${Resources.formatMessagesByFacts("r")} WHERE p.chatId = ? AND f.isFinished = 0 AND f.hasUsage = 0 `
+    return `SELECT MAX(p.sequence) AS place FROM ${Resources.formatMessagesByFacts("r")} WHERE p.chatId = ? AND p.sequence > (SELECT first FROM reach) `
+      + "AND f.isFinished = 0 AND f.hasUsage = 0 "
       + `AND json_extract(${Resources.formatStoredJson("r")}, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("r")} d `
       + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
       + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
