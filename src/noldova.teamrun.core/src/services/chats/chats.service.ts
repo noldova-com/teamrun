@@ -739,14 +739,18 @@ export class ChatsService implements IChatsService {
     return updated;
   }
 
-  public async resetTeammateSessionsAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {
+  public async resetTeammateSessionsAsync(teammateId: string, modes: ReadonlyMap<string, string> = new Map<string, string>(),
+    transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.resetTeammateSessionsAsync(teammateId, t));
-    const members = (await this.membersOfTeammateAsync(teammateId, transaction)).filter(t => Object.isNullOrUndefined(t.settings?.providerId));
-    for (const member of members) {
-      await this.requireNoOpenReplyAsync(member.chatId, transaction);
-      await this.updateMemberAsync(new ChatMemberParams(member.chatId, teammateId), t => t.withSession(null, false).withMode(null).withSettings(null),
-        transaction);
+      return this.context.database.connection.runInTransactionAsync(t => this.resetTeammateSessionsAsync(teammateId, modes, t));
+    for (const member of await this.listMembersOfTeammateAsync(teammateId, transaction)) {
+      const mode = modes.get(member.chatId) ?? null;
+      const params = new ChatMemberParams(member.chatId, teammateId);
+      if (Object.isNullOrUndefined(member.settings?.providerId)) {
+        await this.requireNoOpenReplyAsync(member.chatId, transaction);
+        await this.updateMemberAsync(params, t => t.withSession(null, false).withMode(mode).withSettings(null), transaction);
+      } else if (!Object.isNull(mode))
+        await this.updateMemberAsync(params, t => t.withMode(mode), transaction);
     }
   }
 
@@ -770,13 +774,13 @@ export class ChatsService implements IChatsService {
   public async removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.removeTeammateMembersAsync(teammateId, t));
-    for (const member of await this.membersOfTeammateAsync(teammateId, transaction)) {
+    for (const member of await this.listMembersOfTeammateAsync(teammateId, transaction)) {
       await this.requireNoOpenReplyAsync(member.chatId, transaction);
       await this.removeMemberAsync(new ChatMemberParams(member.chatId, teammateId), transaction);
     }
   }
 
-  private async membersOfTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]> {
+  public async listMembersOfTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]> {
     return (await transaction.queryAsync(new SqlQuery(Resources.selectMembersByTeammate, [teammateId])))
       .map(t => ChatMember.fromJson(ChatsService.parse(t)));
   }

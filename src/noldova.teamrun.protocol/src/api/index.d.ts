@@ -18003,7 +18003,7 @@ export declare class TeammateUpdateParams {
   /**
    * An update that changes only the fields of `wanted` whose value differs from `teammate`'s own, `fallbacks` compared entry by entry, read on `readProviderId` when it sets the
    * model, effort, speed, mode or context window, or `null` when nothing differs, so a sender skips it; `readProviderId` is the provider whose values the
-   * sender showed, `teammate`'s own by default.
+   * sender showed, `teammate`'s own by default. With another provider, a mode in `wanted` is always named, also when it equals the teammate's own.
    */
   public static changing(teammate: Teammate, wanted: ITeammateChanges, readProviderId?: string): TeammateUpdateParams | null;
   /** Reads a wire value, a field it lacks left out, refuses a field it doesn't have, and reports malformed fields at their JSON path. */

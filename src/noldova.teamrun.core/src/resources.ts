@@ -4803,6 +4803,15 @@ export class Resources {
       + `${Resources.formatModeChoice(present)} under Permissions first, or change the provider in Edit teammate.`;
   }
 
+  public static formatTeammateModeNotKept(name: string, kind: string): string {
+    return `${kind} has no mode that allows as little as ${name}'s own mode. Choose the provider and its permissions in Edit teammate instead.`;
+  }
+
+  public static formatChatModeNotKept(name: string, kind: string, chat: string, present: Provider | null): string {
+    return `${kind} has no mode that allows as little as ${name}'s mode in the chat "${chat}". `
+      + `${Resources.formatModeChoice(present)} under Permissions in that chat first.`;
+  }
+
   private static formatModeChoice(present: Provider | null): string {
     return present?.enabled === false ? `Turn ${present.label} on again and choose a mode that allows more` : "Choose a mode that allows more";
   }

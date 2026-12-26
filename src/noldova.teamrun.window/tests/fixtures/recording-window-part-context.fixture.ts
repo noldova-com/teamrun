@@ -100,6 +100,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly closedDocuments: DocumentMark[] = [];
   public readonly forgottenDocuments: DocumentMark[] = [];
   public readonly documents: DocumentContribution[] = [];
+  public readonly hasDocuments: Signal<boolean> = signal(false);
   public readonly placeholders: PlaceholderContribution[] = [];
   public readonly searchSources: SearchSourceContribution[] = [];
   public readonly settingsPages: SettingsPageContribution[] = [];
@@ -472,6 +473,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
 
   public showView(name: string): void {
     this.shownViews.push(name);
+  }
+
+  public closeWindowAsync(): Promise<void> {
+    throw new Error("The fixture closes no windows.");
   }
 
   public hideViewDock(name: string, instance?: string): void {
