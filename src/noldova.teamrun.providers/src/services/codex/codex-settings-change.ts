@@ -25,14 +25,14 @@ export class CodexSettingsChange {
   }
 
   public static of(held: ICodexHold, model: string | null | undefined, effort: string | null | undefined, serviceTier: string | null | undefined,
-    cwd: string): CodexSettingsChange | null {
-    const change = new CodexSettingsChange(CodexSettingsChange.changed(held.model, model), CodexSettingsChange.changed(held.effort, effort),
-      held.serviceTier === serviceTier ? undefined : serviceTier, held.cwd === cwd ? undefined : cwd);
+    cwd: string | null): CodexSettingsChange | null {
+    const change = new CodexSettingsChange(CodexSettingsChange.changed(held, held.model, model), CodexSettingsChange.changed(held, held.effort, effort),
+      held.serviceTier === serviceTier && !held.isUnsure ? undefined : serviceTier, CodexSettingsChange.changed(held, held.cwd, cwd));
     return Object.keys(change.toJson()).length === 0 ? null : change;
   }
 
-  private static changed(held: string | null, chosen: string | null | undefined): string | undefined {
-    return Object.isNull(chosen) || held === chosen ? undefined : chosen;
+  private static changed(held: ICodexHold, value: string | null, chosen: string | null | undefined): string | undefined {
+    return Object.isNullOrUndefined(chosen) || value === chosen && !held.isUnsure ? undefined : chosen;
   }
 
   public toJson(): JsonObject {
