@@ -17,7 +17,6 @@ import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
-import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -54,7 +53,6 @@ export class WakeTurns {
   private readonly context: DatabaseContext;
   private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
-  private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
@@ -103,7 +101,6 @@ export class WakeTurns {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
-    this.providers = services.providers;
     this.teammates = services.teammates;
     this.registry = services.registry;
     this.events = services.events;
