@@ -42,7 +42,7 @@ Run the AppImage with `--command-line`; no window opens:
 |---|---|
 | `list-chats` | Lists chats, with their id, title and teammates, whether a reply is running, and the provider, model, effort and mode a teammate's next reply there uses where they aren't its own. `in this chat` marks a choice made for that chat only. Each teammate's own settings stand once at the end. `--project` and a project's id lists one project's. |
 | `search` | Finds the chats whose title or messages hold some text, latest first, with where it was found. `--limit` sets how many, 20 by default, up to 100. |
-| `new-chat` | Starts a chat in a project, or, with no project, in a folder of its own. `--title` names it. |
+| `new-chat` | Starts a chat in a project, or, with no project, in a folder of its own. `--title` names it, and `--teammate` chooses who answers in it. |
 | `rename-chat` | Renames a chat. |
 | `move-chat` | Moves a chat to another project. |
 | `delete-chat` | Deletes a chat and its messages. |
@@ -52,7 +52,7 @@ Run the AppImage with `--command-line`; no window opens:
 
 ```sh
 teamrun teamrun search release notes --limit 5
-teamrun teamrun new-chat --title Notes
+teamrun teamrun new-chat --title Notes --teammate Reviewer
 teamrun teamrun rename-chat c41a Release notes
 teamrun teamrun list-messages c41a --before 40 --limit 10
 ```
@@ -103,10 +103,11 @@ teamrun teamrun send c41a --teammate Reviewer Check the release notes
 ```
 
 - Name the teammate with `@` in the text, or with `--teammate`.
-- With no teammate named, your [default teammate](settings.md#default-teammate) answers.
-  Without one, the command says how to name one.
-- In a teammate's Organization chat, every message goes to that teammate, also with another name, `--teammate` or `--kind`.
-- `--kind` with `--provider`, `--model` and `--effort` choose who answers and how.
+- With no teammate named, the one who answers in that chat answers.
+  In a chat where no one does, the command says how to name one.
+- In a teammate's Organization chat, every message goes to that teammate, also with another name or `--teammate`.
+- The teammate answers with the provider, model and effort it has in that chat.
+  `--kind`, `--provider`, `--model` and `--effort` no longer choose them, and the command says so.
 - `-` in place of the text reads the message from standard input, such as a file piped in: `teamrun teamrun send c41a - --teammate Reviewer`.
 
 ### Messages with no sender token
@@ -165,7 +166,7 @@ teamrun teamrun open-folder ~/work/site
 | `remove-provider` | Removes a provider. Its profile folder stays. |
 | `list-models` | Lists a provider's models, with their efforts and the default. |
 | `list-teammates` | Lists teammates, with their provider, account, model, effort, speed, mode, chats and usage, and the chats where you chose other settings. Never a sign-in or a folder. |
-| `live-check` | Sends one test message to a provider in a chat of its own, and deletes the chat after. `--prompt` sets the message. |
+| `live-check` | Sends one test message to a provider, with a chat and a teammate made for it, and deletes both after. `--prompt` sets the message. |
 
 ```sh
 teamrun teamrun add-provider codex Work
@@ -173,6 +174,7 @@ teamrun teamrun live-check --provider a1
 ```
 
 If you stop `live-check` before it ends, the reply keeps running in its chat, **Live check**: find it with `list-chats`, stop it with `cancel`, and delete it with `delete-chat`.
+Its teammate, named **Live check** and a short id, stays too: delete it in [Teammates](teammates.md#change-or-delete-a-teammate).
 
 ## Teammates use it too
 

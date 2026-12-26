@@ -188,10 +188,9 @@ Click the folder's name to see it on your computer; the names of the files show 
 If the folder stops responding for 60 seconds, the checkpoint or rewind fails.
 Check that the drive is available before trying again.
 
-The chat's default teammate keeps its provider session through a rewind when the provider can fork it: Claude Code, Codex, Grok and Pi.
+Each teammate keeps its provider session through a rewind when the provider can fork it: Claude Code, Codex, Grok and Pi.
 The others can't: then the next reply starts a fresh session that is told what was said before; in a long chat, only the latest part.
 The rewind dialog says which of the two it is.
-A named teammate always starts a fresh session the same way.
 
 ## Git and GitHub in a chat
 

@@ -6,12 +6,9 @@ You call a teammate with `@` in any chat, put it in teams in your [organization]
 ## Open Teammates
 
 Choose **Manage teammates** in the View menu, at the end of a chat's **Add chat member** menu (the **+** in the members bar), or in Settings › TeamRun under **Teammates and providers**.
-The **Teammates** tab has two tables:
+The **Teammates** tab lists everyone you've made, with each one's **Name**, **Provider**, **Model** and **Effort**.
 
-- **Default teammate:** what answers a chat when no teammate is named.
-- **Teammates:** everyone you've made, with each one's **Name**, **Provider**, **Model** and **Effort**.
-
-![The Teammates tab, with the Default teammate row and four teammates](/screenshots/teammates-tab.png)
+![The Teammates tab, with four teammates](/screenshots/teammates-tab.png)
 
 Each teammate's row has **Edit**, **New chat** (a new chat with that teammate) and **Delete teammate**.
 A row can also say:
@@ -65,23 +62,11 @@ A change here doesn't reach that chat, so Edit teammate names it under the setti
 
 You rename a teammate here only, not in the Organization view.
 
-## The default teammate
-
-The default teammate answers a chat when no teammate is named.
-It has a provider, a model and an effort, but no name or role.
-
-- **Choose it:** **Change default teammate** on its row in Teammates, or **Choose default teammate** in Settings › TeamRun.
-- **Clear it:** **Clear default teammate**.
-
-Until you choose one, a new chat starts with the settings of the last message you sent.
-Its replies show under its provider's name, such as "Codex".
-It also answers a message that the [command line](command-line.md#send-a-message) sends without naming a teammate.
-
 ## Teammates in a chat
 
 - **Call one:** type `@` and its name; the list offers your teammates, with those not yet in the chat under **Other teammates**.
   A teammate you mention joins the chat and answers.
-- **See who's in:** the members bar above the message box shows the default teammate first, then each member.
+- **See who's in:** the members bar above the message box shows each member.
 - **Add one without a message:** **Add chat member** (the **+** in the members bar).
   A teammate's [Organization chat](organization-messages.md#organization-chats) has none: only that teammate is in it.
   With no teammates yet, its **Manage teammates** takes you to where you make one.
@@ -92,12 +77,12 @@ It also answers a message that the [command line](command-line.md#send-a-message
   **Use Reviewer's own settings**, with the teammate's name, goes back to its own model, effort, speed and provider.
   To let it use another provider in this chat, use the [picker beside the message box](messages.md#choose-the-model-effort-and-speed).
   The chat's history says who changed what, and when.
-- **Start one afresh:** open its avatar's menu, or the default teammate's, and choose **Reset session**.
+- **Start one afresh:** open its avatar's menu and choose **Reset session**.
   The teammate starts a new session in the chat, without what it remembered of it.
   The chat's history marks the place with a line such as "Reviewer's context reset by you · 10:42".
   The chat and its history stay; only what the teammate keeps in mind starts over.
 
-![A chat's members bar: the Default teammate, Builder and Reviewer, and the + to add one](/screenshots/teammates-members-bar.png)
+![A chat's members bar: Builder and Reviewer, and the + to add one](/screenshots/teammates-members-bar.png)
 
 How teammates answer, hand work to each other and message other chats is on [Write to your teammates](messages.md).
 
