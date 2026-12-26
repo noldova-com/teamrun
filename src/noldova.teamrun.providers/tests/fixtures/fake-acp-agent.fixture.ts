@@ -507,7 +507,7 @@ export class FakeAcpAgent {
       if (process.env["TEAMRUN_FAKE_ACP_PROMPT_AUTH"] === "1") { this.fail(id, "Please log in", -32000); return; }
       const parts = params.readObjectArray("prompt");
       const text = parts[0]?.readString("text") ?? "";
-      const prompt = text.split("\n\nTask:\n\n").at(-1) ?? text;
+      const prompt = text.split(/\n\n(?:Task:\n\n|User: )/).at(-1) ?? text;
       const recorded = process.env["TEAMRUN_FAKE_ACP_PROMPTS"];
       if (!Object.isUndefined(recorded)) appendFileSync(recorded, `${JSON.stringify({ text })}\n`);
       if (prompt === "exit") process.exit(9);
