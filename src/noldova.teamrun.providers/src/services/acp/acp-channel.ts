@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonReader, JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { type ITimer, type ITurnListener, type TurnResult, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import type { ObservedSettings } from "@noldova/teamrun.protocol";
 
@@ -166,10 +166,14 @@ export class AcpChannel implements IAcpClientListener {
   private static withoutNulls(params: JsonReader, field: string): JsonReader {
     const sent = params.toJson();
     const call = sent[field];
-    if (!Object.isPlainObject(call) || Object.isUndefined(call[Resources.acpToolCallIdField]) || !Resources.acpNullableCallFields.some(t => Object.isNull(call[t])))
+    if (!AcpChannel.isObject(call) || Object.isUndefined(call[Resources.acpToolCallIdField]) || !Resources.acpNullableCallFields.some(t => Object.isNull(call[t])))
       return params;
     return JsonReader.fromValue({ ...sent,
       [field]: Object.fromEntries(Object.entries(call).filter(([name, value]) => !Object.isNull(value) || !Resources.acpNullableCallFields.includes(name))) });
+  }
+
+  private static isObject(value: JsonValue | undefined): value is JsonObject {
+    return Object.isPlainObject(value);
   }
 
   private get answeringTurn(): AcpTurn {
