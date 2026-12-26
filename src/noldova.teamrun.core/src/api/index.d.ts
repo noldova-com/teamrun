@@ -3845,6 +3845,14 @@ export interface IChatEngine {
   listUsedTeammatesAsync(): Promise<readonly string[]>;
 
   /**
+   * Gives the first teammate a person makes a copy of the notes kept in `memory/default`, from the time when a chat could go on without a
+   * teammate. The notes themselves stay as they are.
+   * A later teammate or a temporary one gets none, and a copy that fails is logged only.
+   * @param teammate The teammate just made.
+   */
+  passOnNotesAsync(teammate: Teammate): Promise<void>;
+
+  /**
    * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.
    */
   releaseHeldAsync(): Promise<void>;
@@ -6637,7 +6645,7 @@ export declare class Resources {
    */
   public static readonly memoryDirectoryName: string;
   /**
-   * The memory folder's name for a chat's default teammate, which has no teammate id: `default`.
+   * The name of the memory folder that replies without a teammate used, from which the first teammate gets a copy: `default`.
    */
   public static readonly defaultTeammateMemoryName: string;
   public static readonly gitHeadFileName: string;
@@ -9767,6 +9775,14 @@ export declare class Resources {
   public static formatDeleteCleanupFailed(reason: string): string;
 
   /**
+   * Composes the log line for the notes kept without a teammate that couldn't be copied for the first teammate.
+   * @param teammateId The teammate's id.
+   * @param reason The failure's kind.
+   * @returns The log line.
+   */
+  public static formatNotesNotPassedOn(teammateId: string, reason: string): string;
+
+  /**
    * Composes the log line for a content or cut read that failed, naming its method, path, error code and reason, never the content.
    * @param method The read's method.
    * @param path The path it read.
@@ -11445,7 +11461,7 @@ export declare class TurnDetail {
  */
 export declare class TurnMemory {
   /**
-   * The teammate's own memory folder in TeamRun's data folder, `memory/<teammate id>`, or `memory/default` for a chat's default teammate.
+   * The teammate's own memory folder in TeamRun's data folder, `memory/<teammate id>`.
    * The provider keeps the memory under it while `followsTeammate` holds, and its records of where the memory went last either way.
    */
   public readonly ownFolder: string;
@@ -18920,6 +18936,14 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public listUsedTeammatesAsync(): Promise<readonly string[]>;
+
+  /**
+   * Gives the first teammate a person makes a copy of the notes kept in `memory/default`, from the time when a chat could go on without a
+   * teammate. The notes themselves stay as they are.
+   * A later teammate or a temporary one gets none, and a copy that fails is logged only.
+   * @param teammate The teammate just made.
+   */
+  public passOnNotesAsync(teammate: Teammate): Promise<void>;
 
   /**
    * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.

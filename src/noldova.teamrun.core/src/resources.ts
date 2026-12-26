@@ -3141,6 +3141,10 @@ export class Resources {
     return `${method} couldn't read ${path} (${code}): ${reason}`;
   }
 
+  public static formatNotesNotPassedOn(teammateId: string, reason: string): string {
+    return `The first teammate ${teammateId} didn't get the notes kept without a teammate: ${reason}`;
+  }
+
   public static formatFailureKind(error: unknown): string {
     if (!(error instanceof Error))
       return Resources.typeNameOf(error);

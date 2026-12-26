@@ -342,6 +342,7 @@ export class RequestDispatcher {
         await this.requireContextWindow(params.providerId, params.model, params.contextWindow);
         await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs, []);
         const created = await this.teammates.createAsync(params);
+        await this.engine.passOnNotesAsync(created);
         await this.engine.releaseHeldAsync();
         return created.toJson();
       }
@@ -879,7 +880,7 @@ export class RequestDispatcher {
   private async exactCreateAsync(params: TeammateCreateParams): Promise<TeammateCreateParams> {
     return new TeammateCreateParams(params.name, params.role, params.providerId, params.harness, await this.kinds.exactModelAsync(params.providerId, params.model),
       params.effort, params.speed, params.mode, params.contextWindow, params.usageHandOffs, params.sustain, await this.exactFallbacksAsync(params.fallbacks),
-      params.resetsSoonestFirst);
+      params.resetsSoonestFirst, params.temporary);
   }
 
   private async exactTeammateAsync(teammateId: string): Promise<Teammate | null> {

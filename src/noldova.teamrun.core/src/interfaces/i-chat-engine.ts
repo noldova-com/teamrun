@@ -61,6 +61,7 @@ import type {
   SubAgentStopParams,
   SubAgentWaitParams,
   SubAgentWaitResult,
+  Teammate,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -104,6 +105,7 @@ export interface IChatEngine {
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
   goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat>;
   listUsedTeammatesAsync(): Promise<readonly string[]>;
+  passOnNotesAsync(teammate: Teammate): Promise<void>;
   releaseHeldAsync(): Promise<void>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;

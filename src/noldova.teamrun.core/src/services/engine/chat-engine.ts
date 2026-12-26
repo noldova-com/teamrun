@@ -256,6 +256,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures();
   private readonly gitHubAccountAsks: GitHubAccountAsks = new GitHubAccountAsks();
   private readonly state: TurnState = new TurnState();
+  private readonly memories: TurnMemories;
   private readonly places: ReplyPlaces;
   private readonly completions: Map<string, Promise<void>> = new Map();
   private readonly followed: Map<ReplyWork, Promise<void>> = new Map();
@@ -386,8 +387,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.titles = new ChatTitles(chats, providers, registry, events, join(context.dataDirectory, Resources.titleSessionsDirectoryName), readTitleModel,
       () => context.instructionEdits.readTextsAsync(), log);
     this.places = new ReplyPlaces(context, messages, this.wakes, this.state, events);
+    this.memories = new TurnMemories(context.dataDirectory, providers, readMemoryFollowsTeammate, log);
     const services = new EngineServices(context, projects, chats, messages, approvals, providers, teammates, registry, events, tools, log,
-      this.checkpoints, this.attachments, new TurnMemories(context.dataDirectory, providers, readMemoryFollowsTeammate), this.places);
+      this.checkpoints, this.attachments, this.memories, this.places);
     const callbacks: IEngineCallbacks = {
       requireChatAsync: (id, transaction) => this.requireChatAsync(id, transaction),
       goOnAsync: (chatId, chosenId) => this.goOnAsync(chatId, chosenId),
@@ -1709,6 +1711,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public listUsedTeammatesAsync(): Promise<readonly string[]> {
     return new UsedTeammates(this.context).listAsync();
+  }
+
+  public async passOnNotesAsync(teammate: Teammate): Promise<void> {
+    await this.memories.passOnAsync(teammate, await this.teammates.listAsync());
   }
 
   public async releaseHeldAsync(): Promise<void> {
