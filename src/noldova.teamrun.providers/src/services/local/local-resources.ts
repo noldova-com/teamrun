@@ -224,6 +224,9 @@ export class LocalResources {
   public static readonly mostBytesPerCharacter: number = 4;
   public static readonly unknownWindowCharacters: number = 32_000;
   public static readonly summaryStartField: string = "teamrun_summary_start";
+  public static readonly contextEndField: string = "teamrun_context_end";
+  public static readonly contextStart: string = "<chat-context>\n";
+  public static readonly contextClose: string = "\n</chat-context>\n\n";
   public static readonly typeField: "type" = "type";
   public static readonly functionType: string = "function";
   public static readonly functionField: string = "function";
@@ -404,7 +407,12 @@ export class LocalResources {
   }
 
   public static formatChatContext(context: string, prompt: string): string {
-    return `<chat-context>\n${context}\n</chat-context>\n\n${prompt}`;
+    return `${LocalResources.contextStart}${context}${LocalResources.contextClose}${prompt}`;
+  }
+
+  public static contextEndOf(text: string): number | null {
+    const at = text.startsWith(LocalResources.contextStart) ? text.indexOf(LocalResources.contextClose) : -1;
+    return at < 0 ? null : at + LocalResources.contextClose.length;
   }
 
   public static formatManagedDescription(size: string): string {

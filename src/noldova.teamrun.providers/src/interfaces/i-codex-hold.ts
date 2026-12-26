@@ -20,6 +20,7 @@ export interface ICodexHold {
   effort: string | null;
   cwd: string | null;
   params: string | null;
+  instructions: string | null;
   roots: readonly string[];
   results: string[];
 }
