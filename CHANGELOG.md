@@ -7,6 +7,100 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.44
+
+### Added
+
+- **Files for a web page:** you can give a page in the browser a file, with the page's own button or by dropping it on the page (#2626).
+  A line above the page says when a page didn't get a file or a folder, and why.
+- **PDFs in the browser:** a PDF shows in the browser, where it was an empty page: you can scroll, zoom, search, copy, print and save it, also a form you filled in (#2626).
+  In a tab an agent uses it stays empty, and a line says why.
+- **Camera, microphone and what you copied:** a page in a tab of your own can ask you for each of them, with **Block**, **Allow once** and **Allow** (#2626).
+  **Site details** changes your answer later, and no agent can answer for you.
+- **Delete what sites saved:** a button in Settings, on the **Browser** page, signs you out of the sites and keeps your history, bookmarks and open tabs (#2626).
+- **Right-click on a web page:** a menu opens for a link, a picture, selected text, a text field, a video or sound, or the page itself (#2626).
+- **Run a check again:** a check's page in the Git view can run the check again or cancel it, when your GitHub account may do that (#2626).
+  **Re-run** offers the failed jobs, all jobs or the job you see, and both ask you first.
+- **A request you can't see shows above the message box:** while a request for your answer is out of sight in a chat, a row right above the message box shows who asks, what for and since when, with **Allow** and **Deny** (#2670).
+  It goes away while the request itself is in view, and once it's answered; with several open requests it shows the oldest and how many more wait.
+  A teammate's card in the organization now names the chat that waits for you.
+- **Waiting messages in a long reply:** a teammate that works for a long time learns that messages wait for it, and can take them into its reply (#2714).
+  Your own come first, nothing is stopped, and each sender still gets the answer.
+
+### Changed
+
+- **Starting TeamRun:** the window and the Explorer show sooner (#2626).
+  In a measurement, the Explorer was there after 0.9 instead of 1.4 seconds on a Mac, and after 1.8 instead of 3.1 seconds on Linux.
+- **Sites, and teammates' pages and canvases, on Linux:** they open only while Chromium's sandbox is on, which keeps harmful pages away from your files (#2626).
+  Where the system refuses it, as Ubuntu does for the AppImage, none of them open, and a notice says why and what to do.
+  The Debian package (`.deb`) opens them.
+- **Copy buttons on web pages:** a page's own copy button in the browser works without a question, right after you press it (#2626).
+- **About TeamRun:** shows TeamRun's logo and links to its website and its releases (#2626).
+  On a Mac, **About TeamRun** in the app menu opens it too.
+- **Less memory for checkpoints:** the process that reads a folder's checkpoints ends 30 seconds after its last use instead of 10 minutes (#2626).
+  That gives back up to about 84 MB for each folder in use.
+- **Chromium 156:** TeamRun and its browser run on Electron 45 (#2626).
+- **Sound on web pages:** a page plays none before you press or type something on its site (#2626).
+- **A full disk:** when TeamRun can't open its data because the disk is full, it names the drive, says how much room it needs and what to do (#2626).
+- **Another provider for one chat:** Choosing another provider under the message box now counts only for this chat (#2688).
+  The teammate keeps its own provider in its other chats.
+  You can choose any provider you're signed in to.
+  If that provider runs out of usage, the teammate's own provider takes over first, and then its list, when you let it go on elsewhere.
+  **Use @Ana's own settings**, with your teammate's name, goes back, and **Make it @Ana's default** changes the teammate itself.
+- **Organization chats:** Only its own teammate answers in a teammate's Organization chat, whoever writes there and whomever a message names (#2688).
+  A line in its reply that addresses another teammate starts no one there; TeamRun tells the teammate, so it can send a message to the other one's chat.
+  When its usage runs out, its own Sustain list still works there, but no other teammate takes over.
+  The members bar of such a chat no longer shows the default teammate, **Add chat member** or **Remove from chat**.
+- **A teammate keeps its session on each provider:** when a teammate comes back to a provider it used in a chat before, it goes on in its session there and is told what was said since (#2705).
+  This saves usage, since it no longer reads the whole chat again.
+  If too much was said since, it starts a new session with a handover, as before.
+- **Opening a line of messages and work** shows the time on the first row and again whenever the minute changes (#2722).
+
+### Deprecated
+
+- **Choosing a provider or model in `teamrun send` and `teamrun chat`:** `--kind`, `--provider`, `--model` and `--effort` still work, and a later version refuses them (#2688).
+  Name a teammate with `@` or `--teammate` instead: it answers with its own provider, model and effort.
+  Each of these options says so on the error output when you use it.
+
+### Fixed
+
+- **Waiting for the keyring:** a reply that needs a saved secret, the API keys page and the Outside sessions page say after two seconds that they wait for the Keychain on a Mac, or the keyring on Linux, and go on by themselves once you've answered it (#2626).
+  Stop ends such a reply at once.
+- **Saved sign-ins on websites:** when the Keychain on a Mac, or the keyring on Linux, stays locked, the browser keeps your saved sign-ins for a later start (#2626).
+  Until then sites open without them, and a line above the page says so.
+- **Secrets on more Linux desktops:** on a desktop such as Sway or LXQt, TeamRun can keep secrets while the keyring is open, where it refused before (#2626).
+- **Updates of the Debian package:** when `pkexec` was missing, installing it is enough; TeamRun finds it at the next try, without a restart (#2626).
+- **A web page that stopped responding:** a typed address, **Reload**, **Back** and **Forward** work again on it (#2626).
+- **Copying a long log:** **Copy as Markdown** on a check's log gives all the text you selected, not only the lines in view (#2626).
+- **A message that waits for the keyring:** when a provider's saved key waits for the Keychain on a Mac, or the keyring on Linux, a message you send before its models are listed now says so after two seconds, and Stop or Escape gives it back to the message box at once (#2650).
+- **A chat's newest lines no longer move for a moment as it opens:** a chat with a request above a long last reply could stand a little off its end for one frame (#2670).
+- **Finished steps of a working reply:** an opened reply shows the steps it has finished right above the step that runs now, so the messages its name row counts can be found there at any moment (#2687).
+  Before, they only showed once the reply wrote its next text or ended.
+- **Stop and send keeps the messages that wait:** **Stop and send** and **Send now** also cancelled the waiting messages of other teammates, which then were never read (#2696).
+  They now end the running replies and what is left of the same work, such as a second teammate's reply to the same message of yours.
+  Your message is answered first, and the messages from other chats that wait come after it, in their order.
+- **A teammate's permissions come along to a new default provider:** **Make it @Ana's default**, with your teammate's name, no longer puts the teammate back to the new provider's default permissions (#2711).
+  They stay at the same level or a stricter one.
+- **Permissions you chose for one chat come along too:** when a teammate gets a new provider, there or in Edit teammate, such a chat never allows more than before (#2711).
+  If the new provider has no mode that strict, TeamRun tells you and changes nothing.
+- **A changed Role in chats you already have:** a teammate's next reply follows its new Role there too; on Claude Code, Codex and local models it kept the Role the chat began with (#2712).
+  With Claude Code this needs version 2.1.267 or later.
+- **Teammates cancel their earlier reminders:** a Claude teammate now lists and cancels every reminder it has waiting in a chat, also one it set before its session was renewed (#2713).
+  Until now, such a reminder still started a reply, and only you could cancel it.
+  A repeating reminder you held by stopping the teammate's reply starts replies again after the teammate's next finished reply, also when its session was renewed in between.
+- **Teammates keep their memory after a rewind:** each teammate whose reply you remove goes on from its last reply that stays, where its provider can go back in a session (#2715).
+  Until now, only the default teammate did, and the others started a new session that was told only the latest part of the chat.
+  When a teammate's memory can't go back, the Rewind dialog names the teammate and says why before you rewind.
+  Commands and reminders that still wait in the earlier session now come to the new one.
+  Commands a removed reply started are stopped.
+- **Background tasks** keeps the rows in place when you choose **Show more** (#2717).
+  Scrolling clears the extra space that can appear below the list when a task ends.
+- **Reply times** now show when the reply started, even if its message waited while a teammate answered others (#2719).
+  A reply stopped before it started shows when it stopped.
+  The same times determine which replies share a name row.
+- **Codex /review:** the reply ends when the review is done; with Codex 0.180.0 it kept running until you stopped it (#2724).
+- **Background tasks** keeps your scroll position when you scroll to the end just as **Show more** adds rows (#2741).
+
 ## 0.0.43
 
 ### Changed
