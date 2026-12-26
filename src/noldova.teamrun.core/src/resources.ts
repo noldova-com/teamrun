@@ -2206,6 +2206,7 @@ export class Resources {
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
   public static readonly summaryAskedAtField: string = "summaryAskedAt";
+  public static readonly compactedSessionField: string = "compactedSession";
   public static readonly wakeExceedsLaunch: string = "Stopped before it ran: since this session started, the chat turned read-only or moved to another "
     + "account, and the session still reached servers or an account it may no longer use. The next message starts the teammate again without them.";
   public static readonly wakeReachUnread: string = "Stopped before it ran: TeamRun couldn't read what this session may still reach, so it stopped the session "
