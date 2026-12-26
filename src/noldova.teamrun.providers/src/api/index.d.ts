@@ -4051,8 +4051,6 @@ export declare class Resources {
   public static readonly otherChangeVerb: string;
   public static readonly noFileChangesTitle: string;
   public static readonly changeGroupSeparator: string;
-  public static readonly diffRemovedPrefix: string;
-  public static readonly diffAddedPrefix: string;
   public static readonly acpAllowOnce: string;
   public static readonly acpRejectOnce: string;
   public static readonly acpSelected: string;
