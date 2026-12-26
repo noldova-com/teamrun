@@ -219,6 +219,28 @@ export class ChatHeirsTests {
   }
 
   @TestMethod
+  public async letsOtherWorkRunBetweenTheStretchesItSearches(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", await host.createProviderAsync());
+    const chat = await OldChat.createAsync(host, new ChatInheritance(null, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.messages.insertAsync(ChatHeirsTests.asked(chat, Resources.mentionsSearched * 40, []));
+    let [searching, turns] = [true, 0];
+    const count = (): void => {
+      turns++;
+      if (searching)
+        setImmediate(count);
+    };
+    setImmediate(count);
+
+    const mentioned = await host.messages.findLastMentionedAsync(chat.id);
+    searching = false;
+
+    Assert.isNull(mentioned);
+    Assert.isTrue(turns >= 40, `${turns} turns`);
+  }
+
+  @TestMethod
   public async looksOnceForTwoWhoAskAtTheSameTime(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const alice = await ChatHeirsTests.teammateAsync(host, "Alice", await host.createProviderAsync());

@@ -1105,7 +1105,7 @@ export class Resources {
   public static readonly selectRemovedMemberIds: string = "SELECT t.id AS id FROM teammates t JOIN __changes c ON c.entity = 'ChatMember' "
     + `AND c.operation = '${ChangeOperation.Delete}' AND c.entityId = json_array(?, t.id) `
     + "WHERE NOT EXISTS (SELECT 1 FROM chatTeammates m WHERE m.chatId = ? AND m.teammateId = t.id)";
-  public static readonly mentionsSearched: number = 1000;
+  public static readonly mentionsSearched: number = 250;
   public static readonly selectLastMentioned: string = `SELECT json_extract(t.value, '$.teammateId') AS id FROM ${Resources.formatMessagesByFacts("m")} `
     + `CROSS JOIN json_each(json_extract(${Resources.formatStoredJson("m")}, '$.mentions')) t WHERE p.chatId = ? AND p.sequence < ? AND p.sequence >= ? `
     + `AND f.isFinished = 0 AND f.hasUsage = 0 AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.User}' `

@@ -352,6 +352,7 @@ export class MessagesService implements IMessagesService {
       const [found] = await this.table.queryAsync(new MessageQuery(Resources.selectLastMentioned, [chatId, before, before - Resources.mentionsSearched], MessageReach.none));
       if (!Object.isUndefined(found))
         return found.readString(Resources.idColumn);
+      await StepPace.yieldAsync();
     }
     return null;
   }
