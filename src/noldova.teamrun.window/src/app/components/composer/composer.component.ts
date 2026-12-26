@@ -38,6 +38,7 @@ import {
   type MessageAttachment,
   MessageDelivery,
   MessageStatus,
+  ModelListSource,
   MentionResolver,
   type MentionSpan,
   NameOrder,
@@ -104,6 +105,7 @@ import { ComposerSettings } from "../../models/composer-settings";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { FoldWidths } from "../../models/fold-widths";
 import { ImageViewerData } from "../../models/image-viewer-data";
+import { KeyringWait } from "../../models/keyring-wait";
 import type { MembersReads } from "../../models/members-reads";
 import { MessageQuote } from "../../models/message-quote";
 import { ModelCatalog } from "../../models/model-catalog";
@@ -235,7 +237,8 @@ export class ComposerComponent {
   private shownConversationId: string = String.empty;
   private draft: IComposerDraft = new ClosedDraft();
   private sending: IComposerDraft | null = null;
-  private leaveWait: (() => void) | null = null;
+  private readonly leaveWait: WritableSignal<(() => void) | null> = signal(null);
+  private isTakenBack: boolean = false;
   private isComposing: boolean = false;
   private isArriving: boolean = false;
 
@@ -283,13 +286,15 @@ export class ComposerComponent {
   protected readonly runningReply: Signal<Message | null>;
   protected readonly stopping: Signal<boolean>;
   protected readonly canStop: Signal<boolean>;
+  protected readonly secretWaiting: Signal<string | null>;
+  protected readonly isStopOff: Signal<boolean>;
   protected readonly activeResponderId: Signal<string | null>;
   protected readonly addressed: Signal<readonly Teammate[]>;
   protected readonly several: Signal<boolean>;
   protected readonly locked: Signal<boolean>;
   protected readonly recipientModes: Signal<ReadonlyMap<string, RecipientMode>>;
   protected readonly warns: Signal<boolean>;
-  private readonly recipientsLoading: Signal<boolean>;
+  private readonly unreadRecipients: Signal<readonly Teammate[]>;
   protected readonly chatPlanFirstOffered: Signal<boolean>;
   protected readonly chatPlanFirst: Signal<boolean>;
   private readonly openedId: WritableSignal<string | null> = signal(null);
@@ -388,6 +393,17 @@ export class ComposerComponent {
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
     this.canStop = computed(() => this.fanOut()?.running() ?? store.canStop(this.conversationId()));
+    this.isStopOff = computed(() => this.stopping() && Object.isNull(this.secretWaiting()));
+    this.secretWaiting = computed(() => {
+      if (Object.isNull(this.leaveWait()) || !this.sendHolds().includes(SendHold.ReadsModels))
+        return null;
+      const waits = store.modelListWaits();
+      const chosen = this.chosenProvider();
+      const read = this.unreadRecipients().map(t => new ModelListSource(t.providerId, null));
+      if (this.modelsLoading() && !Object.isNull(chosen))
+        read.push(new ModelListSource(chosen, this.catalogFolder()));
+      return read.some(t => waits.has(t.key)) ? KeyringWait.textOf(navigator.platform, Resources.secretWaiting) : null;
+    });
     this.activeResponderId = computed(() => {
       const id = this.responderId();
       return Object.isNull(id) || Object.isNull(store.teammate(id)) ? null : id;
@@ -534,7 +550,7 @@ export class ComposerComponent {
         .set(SendHold.ReadsChat, store.isLoadingChat(this.conversationId()))
         .set(SendHold.Acting, this.fanOut()?.stopping() === true || store.isActingIn(this.conversationId()))
         .set(SendHold.NoKind, Object.isNull(this.kind()))
-        .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.recipientsLoading()))
+        .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.unreadRecipients().length > 0))
         .set(SendHold.ImagesUnsupported, isNew && this.imagesUnsupported())
         .set(SendHold.NeedsProvider, isNew && this.needsProvider())
         .set(SendHold.SignedOut, isNew && this.isSignedOut() && !this.isCommand())
@@ -632,8 +648,8 @@ export class ComposerComponent {
         modes.set(teammate.id, this.modeOf(teammate));
       return modes;
     });
-    this.recipientsLoading = computed(() => this.addressed()
-      .some(t => store.providers().some(u => u.id === t.providerId) && Object.isUndefined(this.catalogOf(t))));
+    this.unreadRecipients = computed(() => this.addressed()
+      .filter(t => store.providers().some(u => u.id === t.providerId) && Object.isUndefined(this.catalogOf(t))));
     this.chatPlanFirstOffered = computed(() => this.addressed().map(t => this.catalogOf(t)).some(t => !Object.isUndefined(t) && !Object.isNull(t.planMode)));
     this.chatPlanFirst = computed(() => store.conversation(this.conversationId())?.planFirst === true);
     this.warns = computed(() => this.several() ? [...this.recipientModes().values()].some(t => t.unrestricted) : this.unrestricted() && !this.planFirst());
@@ -834,7 +850,7 @@ export class ComposerComponent {
       untracked(() => afterNextRender(() => this.refold(), { injector: this.injector }));
     });
     inject(DestroyRef).onDestroy(() => {
-      this.leaveWait?.();
+      this.leaveWait()?.();
       this.fitObserver.disconnect();
       this.catalogReads.release();
       this.chosenCatalogRead.release();
@@ -886,7 +902,7 @@ export class ComposerComponent {
       this.cancelEditing();
       return;
     }
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !this.canStop() || this.stopping())
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !this.canStop() && Object.isNull(this.secretWaiting()) || this.isStopOff())
       return;
     event.preventDefault();
     void this.stop();
@@ -1132,6 +1148,11 @@ export class ComposerComponent {
   protected async stop(): Promise<void> {
     this.box().nativeElement.focus();
     const fanOut = this.fanOut();
+    if (!this.canStop() || this.stopping()) {
+      this.isTakenBack = true;
+      this.leaveWait()?.();
+      return;
+    }
     if (Object.isNull(fanOut))
       await this.store.stopRunning(this.conversationId());
     else
@@ -1740,7 +1761,8 @@ export class ComposerComponent {
     try {
       const heldBack = this.isReading() ? await this.waitForReads() : null;
       if (!Object.isNull(heldBack)) {
-        this.store.reportHeldBack(conversationId, heldBack);
+        if (!this.isTakenBack)
+          this.store.reportHeldBack(conversationId, heldBack);
         return;
       }
       const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
@@ -1835,12 +1857,13 @@ export class ComposerComponent {
           resolve(false);
         }
       }));
-      this.leaveWait = (): void => {
+      this.isTakenBack = false;
+      this.leaveWait.set(() => {
         isLeft = true;
         resolve(false);
-      };
+      });
     });
-    this.leaveWait = null;
+    this.leaveWait.set(null);
     for (const unwatch of watches)
       unwatch();
     if (isLeft || this.conversationId() !== conversationId)

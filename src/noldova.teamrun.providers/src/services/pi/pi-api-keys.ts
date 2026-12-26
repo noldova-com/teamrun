@@ -11,7 +11,7 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { type IProviderApiKeys, type ISecretWait, SecretWaitStoppedException } from "@noldova/teamrun.core";
-import type { Provider } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
 
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
 import { SignInException } from "../../exceptions/sign-in.exception.js";
@@ -52,7 +52,8 @@ export class PiApiKeys {
       await this.readyAsync(held, wait);
       return held;
     }
-    const hold = new PiKeyHold(key, provider, this.setUpAsync(provider, apiKeys, key));
+    const reading = PiApiKeys.readKeyAsync(provider, apiKeys);
+    const hold = new PiKeyHold(key, provider, reading, this.setUpAsync(provider, apiKeys, key, reading));
     this.holds.set(key, hold);
     void hold.ready.catch(() => {
       if (this.holds.get(key) === hold)
@@ -63,8 +64,9 @@ export class PiApiKeys {
   }
 
   private async readyAsync(hold: PiKeyHold, wait: ISecretWait | null): Promise<void> {
+    wait?.watch(hold.reading);
     try {
-      await (wait?.awaitAsync(hold.ready) ?? hold.ready);
+      await (wait?.untilStoppedAsync(hold.ready) ?? hold.ready);
     }
     catch (error) {
       if (error instanceof SecretWaitStoppedException)
@@ -118,15 +120,20 @@ export class PiApiKeys {
     await this.removeLeftoversAsync(provider.profileDir, null);
   }
 
-  private async setUpAsync(provider: Provider, apiKeys: IProviderApiKeys, key: string): Promise<PiKeyEntry | null> {
-    const file = new PiAuthFile(provider.profileDir);
+  private static async readKeyAsync(provider: Provider, apiKeys: IProviderApiKeys): Promise<ApiKeyVendor | null> {
     const vendor = await apiKeys.readVendorAsync(provider);
+    if (!Object.isNull(vendor) && Object.isNull(await apiKeys.readCurrentAsync(provider)))
+      throw new ProviderStoppedException(Resources.piProviderReleased);
+    return vendor;
+  }
+
+  private async setUpAsync(provider: Provider, apiKeys: IProviderApiKeys, key: string, reading: Promise<ApiKeyVendor | null>): Promise<PiKeyEntry | null> {
+    const file = new PiAuthFile(provider.profileDir);
+    const vendor = await reading;
     if (Object.isNull(vendor)) {
       await this.removeLeftoversAsync(provider.profileDir, key);
       return null;
     }
-    if (Object.isNull(await apiKeys.readCurrentAsync(provider)))
-      throw new ProviderStoppedException(Resources.piProviderReleased);
     const grant = await this.server.issueReadingAsync(() => apiKeys.readCurrentAsync(provider));
     const entry = new PiKeyEntry(grant, vendor.toLowerCase(), `${Resources.piCommandPrefix}${this.command.posixCommandOf(grant)}`);
     try {

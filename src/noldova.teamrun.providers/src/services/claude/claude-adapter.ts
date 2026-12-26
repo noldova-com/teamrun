@@ -250,7 +250,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  public listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
+  public listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null,
+    wait: ISecretWait | null = null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
       return ModelServer.listAsync(provider.serverAddress, ClaudeModes.all, Resources.acceptEditsPermissionMode, ToolThinking.claude);
     return this.control(provider, Resources.modelDiscoveryTimedOut, async (query, timeout) => {
@@ -272,7 +273,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         isOpen ? null : isSignedIn, false, null, false, ClaudeModes.all, Resources.acceptEditsPermissionMode);
       this.listed.set(provider?.id ?? null, list.models);
       return list;
-    });
+    }, wait);
   }
 
   public listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]> {
@@ -292,7 +293,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  private async control<T>(provider: Provider | null, timedOut: string, read: (query: IClaudeQuery, timeout: Promise<never>) => Promise<T>): Promise<T> {
+  private async control<T>(provider: Provider | null, timedOut: string, read: (query: IClaudeQuery, timeout: Promise<never>) => Promise<T>,
+    wait: ISecretWait | null = null): Promise<T> {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.claudeNotFound);
@@ -304,7 +306,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     let run: ClaudeRun | null = null;
     const ended = new AbortController();
     try {
-      handoff = await this.handOffCurrentAsync(provider, command, environment);
+      handoff = await this.handOffCurrentAsync(provider, command, environment, wait);
       if (shutdowns !== this.shutdowns)
         throw this.stoppedForShutdown();
       const query = this.queryFactory.start(ClaudeAdapter.emptyPrompt(), {

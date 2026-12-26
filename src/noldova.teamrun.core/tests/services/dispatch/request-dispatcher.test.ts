@@ -19,7 +19,7 @@ import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnLis
 } from "@noldova/teamrun.core";
 import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ChatRemindersPayload, ReminderCancelParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
-import { ChatPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
+import { ChatPosition, ModelListSource, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
   PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, UsageResetAnswer, UsageResetParams, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
@@ -1474,6 +1474,26 @@ export class RequestDispatcherTests {
 
     Assert.areEqual(provider.id, running.providerIds.join(","));
     Assert.areEqual(0, ended.providerIds.length);
+  }
+
+  @TestMethod
+  public async dispatchesTheModelListsThatWait(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const secret = Promise.withResolvers<void>();
+    host.adapter.listModelsSecret = secret.promise;
+
+    const before = await RequestDispatcherTests.succeed(host, MethodName.ModelListWaitList, null);
+    const reading = host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+    await host.until("the wait for the secret", () => host.timer.pending === 1, new BoundingWork("the model list", reading));
+    host.timer.advance(Resources.secretWaitDelay);
+    await host.until("the event of the wait", () => host.listener.count(EventName.ModelListWaitsChanged) === 1);
+    const during = await RequestDispatcherTests.succeed(host, MethodName.ModelListWaitList, null);
+    secret.resolve();
+    await reading;
+
+    Assert.areEqual("[]", JSON.stringify(before));
+    Assert.areEqual(JSON.stringify([new ModelListSource(provider.id, null).toJson()]), JSON.stringify(during));
   }
 
   @TestMethod

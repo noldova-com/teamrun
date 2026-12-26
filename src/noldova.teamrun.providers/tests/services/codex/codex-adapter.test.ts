@@ -2036,6 +2036,29 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async saysThatAModelListWaitsForTheKeyringAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    const keyRead = Promise.withResolvers<void>();
+    keys.beforeRead = (): Promise<void> => keyRead.promise;
+    const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    const held = new HeldSecretWait();
+    try {
+      const listing = adapter.listModels(host.createProvider().withApiKey("k1"), false, null, held.wait);
+      await host.programs.untilAsync(() => held.pending === 1, "The key read did not begin.");
+      await held.tellAsync();
+      keyRead.resolve();
+
+      Assert.isTrue((await listing).models.length > 0);
+      Assert.areEqual(1, held.told.length);
+    }
+    finally {
+      keyRead.resolve();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async startsNoAppServerForAKeyedProviderWhoseStoredSettingsChangedBeforeItWasAskedAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const keys = new NamedApiKeys();

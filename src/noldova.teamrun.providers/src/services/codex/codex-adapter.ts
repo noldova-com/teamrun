@@ -299,7 +299,8 @@ export class CodexAdapter implements IProviderAdapter {
       : ModelServer.checkAsync(address);
   }
 
-  public async listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
+  public async listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null,
+    wait: ISecretWait | null = null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
       return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode, ToolThinking.codex);
     return this.useClient(provider, async client => {
@@ -307,7 +308,7 @@ export class CodexAdapter implements IProviderAdapter {
         t => CodexAdapter.withWindows(t, this.reportedWindows.get(CodexAdapter.windowKey(provider, t.id)) ?? null));
       return new ProviderModelList(catalog.models, await this.readSignedIn(client), false, null, false, CodexAdapter.modes, Resources.codexDefaultMode,
         false, null, Object.isNull(catalog.defaults));
-    });
+    }, null, wait);
   }
 
   private async readCatalog(client: AppServerClient, workingDirectory: string | null,

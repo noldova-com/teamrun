@@ -201,6 +201,7 @@ export class SampleData {
       .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson()])
       .answer(MethodName.ProviderList, () => [SampleData.provider.toJson()])
       .answer(MethodName.ProviderSignInList, () => new ProviderSignIns([]).toJson())
+      .answer(MethodName.ModelListWaitList, () => [])
       .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([]).toJson())
       .answer(MethodName.TeammateList, () => [])
       .answer(MethodName.DefaultTeammateRead, () => null)

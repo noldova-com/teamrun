@@ -266,6 +266,22 @@ export class GeneralAcpAgentTests {
   }
 
   @TestMethod
+  public async saysThatAModelListWaitsForTheKeyringBeforeItsLaunch(): Promise<void> {
+    await using host = new GrokTestHost();
+    const preparing = Promise.withResolvers<void>();
+    const agent = new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path, CommandSource.none, () => "devin", () => preparing.promise);
+    const held = new HeldSecretWait();
+
+    const listing = host.createAcpAdapter(agent).listModels(null, false, null, held.wait);
+    await Wait.reachAsync(() => held.pending === 1, "The model list didn't wait for the value.");
+    await held.tellAsync();
+    preparing.resolve();
+    await Wait.namedAsync("The model list was not read.", () => listing);
+
+    Assert.areEqual(1, held.told.length);
+  }
+
+  @TestMethod
   public async signsOutThroughTheAgentsLogoutWhenItOffersOneAndSaysWhenItDoesnt(): Promise<void> {
     await using host = new GrokTestHost();
     const provider = new Provider("a1", "devin", "Work", host.directory.resolve("profile"), AuthStatus.LoggedIn, null, null, null, null, "2026-09-09T00:00:00.000Z");

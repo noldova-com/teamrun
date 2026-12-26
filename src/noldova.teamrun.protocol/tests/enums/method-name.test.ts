@@ -23,6 +23,7 @@ export class MethodNameTests {
     Assert.areEqual("ProviderSignIn", MethodName.ProviderSignIn);
     Assert.areEqual("ProviderSignInCancel", MethodName.ProviderSignInCancel);
     Assert.areEqual("ProviderSignInList", MethodName.ProviderSignInList);
+    Assert.areEqual("ModelListWaitList", MethodName.ModelListWaitList);
     Assert.areEqual("ProviderSignInCommand", MethodName.ProviderSignInCommand);
     Assert.areEqual("AcpAgentList", MethodName.AcpAgentList);
     Assert.areEqual("AcpAgentIcon", MethodName.AcpAgentIcon);

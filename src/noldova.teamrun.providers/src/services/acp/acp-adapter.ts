@@ -159,8 +159,9 @@ export class AcpAdapter implements IProviderAdapter {
     return null;
   }
 
-  public async listModels(provider: Provider | null): Promise<ProviderModelList> {
-    const list = await this.listAgentModels(provider);
+  public async listModels(provider: Provider | null, _refresh: boolean = false, _workingDirectory: string | null = null,
+    wait: ISecretWait | null = null): Promise<ProviderModelList> {
+    const list = await this.listAgentModels(provider, wait);
     if (list.models.length > 0)
       this.listed.set(provider?.id ?? null, list.models);
     return this.withModes(list);
@@ -170,11 +171,11 @@ export class AcpAdapter implements IProviderAdapter {
     return new ProviderModelList(list.models, list.signedIn, list.empty, list.planName, list.awaitsTurn, this.agent.modes, this.agent.defaultMode);
   }
 
-  private async listAgentModels(provider: Provider | null): Promise<ProviderModelList> {
+  private async listAgentModels(provider: Provider | null, wait: ISecretWait | null): Promise<ProviderModelList> {
     const signedIn = this.agent.isSignedIn(provider);
     if (signedIn === false)
       return new ProviderModelList([], false);
-    const { client, environment } = await this.createClient(provider, null);
+    const { client, environment } = await this.createClient(provider, null, false, {}, null, null, this.shutdowns, [], false, false, true, wait);
     try {
       const initialized = await this.initializeSignedIn(client);
       if (Object.isNull(initialized))

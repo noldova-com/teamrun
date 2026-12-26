@@ -45,7 +45,7 @@ export interface IProviderAdapter {
   signIn(provider: Provider, signal: AbortSignal, listener: ISignInListener): Promise<void>;
   readSignInCommand?(provider: Provider): Promise<ProviderSignInCommand | null>;
   signOut?(provider: Provider): Promise<void>;
-  listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null): Promise<ProviderModelList>;
+  listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
   runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
   readPlanUsage?(provider: Provider | null): Promise<PlanReading | null>;
   useUsageResetAsync?(provider: Provider, resetId: string | null, attemptKey: string): Promise<UsageResetAnswer>;

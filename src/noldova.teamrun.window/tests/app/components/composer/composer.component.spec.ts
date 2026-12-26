@@ -51,6 +51,7 @@ import {
   MessageSendResult,
   MessageStatus,
   MethodName,
+  ModelListSource,
   NotPutBackList,
   ObservedSettings,
   OrganizationChat,
@@ -103,6 +104,7 @@ import { ComposerAttachment } from "../../../../src/app/models/composer-attachme
 import { ComposerBar } from "../../../../src/app/models/composer-bar";
 import { ComposerChoices } from "../../../../src/app/models/composer-choices";
 import { ComposerSettings } from "../../../../src/app/models/composer-settings";
+import { KeyringWait } from "../../../../src/app/models/keyring-wait";
 import { TeammateModelSettings } from "../../../../src/app/models/teammate-model-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
@@ -3722,6 +3724,13 @@ describe("ComposerComponent", () => {
       box().dispatchEvent(new Event("input", { bubbles: true }));
     };
     const submitBy = async (way: string): Promise<void> => way === "Enter" ? key("Enter") : click(Required.of(sendButton()));
+    const waitingNote = (): Element | null => root().querySelector(".nol-teamrun-composer-secret-waiting");
+    const isFaded = (): boolean => !Object.isNull(root().querySelector(".nol-teamrun-composer-idle"));
+    const heldStop = (): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop");
+    const escape = async (): Promise<void> => {
+      box().addEventListener("keydown", t => fixture.componentInstance.stopOnEscape(t), { once: true });
+      await key("Escape");
+    };
     const unsentReasons = (): readonly (string | null)[] => context.shownNotices(Resources.messageNotSentNotice).map(t => t.text);
     const listTwoChats = (members: readonly ChatMember[]): void => void context
       .answer(MethodName.ChatList, () => [SampleData.conversation, new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp)].map(t => t.toJson()))
@@ -3796,6 +3805,64 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(box().value).toBe(""));
 
       expect([before, during, sent()[0]?.text, box().readOnly]).toEqual([[SendHold.ReadsModels, false], ["hello", true, true, 0], "hello", false]);
+    });
+
+    it("says that a message waits for the keyring only while its provider's list waits for a saved key, and sends it afterwards", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      const waits = async (ids: readonly string[]): Promise<string | undefined> => {
+        context.emit(EventName.ModelListWaitsChanged, ids.map(t => new ModelListSource(t, null).toJson()));
+        await fixture.whenStable();
+        return waitingNote()?.textContent;
+      };
+
+      const unsent = await waits(["a1"]);
+      await waits([]);
+      await submitBy("Enter");
+      const said = [await waits([]), await waits(["a2"]), await waits(["a1"]), await waits([])];
+      await waits(["a1"]);
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await Wait.until(() => expect(waitingNote()).toBeNull());
+
+      const words = KeyringWait.textOf(navigator.platform, Resources.secretWaiting);
+      expect([unsent, ...said]).toEqual([undefined, undefined, undefined, words, undefined]);
+      expect(sent()[0]?.text).toBe("hello");
+    });
+
+    it.each(["Stop", "Escape"])("gives a message that waits for the keyring back at once, without a reason, for %s", async way => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      await submitBy("Enter");
+      await escape();
+      const before = [heldStop(), box().readOnly, isFaded()];
+      context.emit(EventName.ModelListWaitsChanged, [new ModelListSource("a1", null).toJson()]);
+      await fixture.whenStable();
+      const isFadedWithWords = isFaded();
+
+      if (way === "Stop")
+        await click(Required.of(heldStop()));
+      else
+        await escape();
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+      const back = [box().value, sent().length, unsentReasons(), waitingNote(), heldStop()];
+      await submitBy("Enter");
+      const again = box().readOnly;
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(before).toEqual([null, true, true]);
+      expect(isFadedWithWords).toBe(false);
+      expect(back).toEqual(["hello", 0, [], null, null]);
+      expect(again).toBe(true);
     });
 
     it.each(["Enter", "a click on Send"])("sends once the models of every teammate the message names are read, for %s that came during the read", async way => {
@@ -5951,6 +6018,28 @@ describe("ComposerComponent", () => {
         await Wait.until(() => expect(sent()).toHaveLength(2));
 
         expect([during, sent()[1]?.text, added()]).toEqual([[true, 1], "@Zoe look again", []]);
+      });
+
+      it.each(["Stop", "Escape"])("gives back a message that waits for the keyring while an earlier stop still runs, for %s, and never sends it", async way => {
+        const stopping = new DeferredResponse();
+        context.answer(MethodName.RunningRepliesStop, () => stopping.promise);
+        await click(stopButton());
+        await write("@Zoe look again");
+        await escape();
+        const before = [stopButton().disabled, box().readOnly];
+        context.emit(EventName.ModelListWaitsChanged, [new ModelListSource("claude-1", null).toJson()]);
+        await fixture.whenStable();
+        const during = stopButton().disabled;
+
+        await (way === "Stop" ? click(stopButton()) : escape());
+        await Wait.until(() => expect(box().readOnly).toBe(false));
+        const back = [box().value, stopButton().disabled];
+        stopping.resolve([SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+        reading.resolve(catalog);
+        await Wait.until(() => expect(holds()).toBe(""));
+
+        expect([before, during, back]).toEqual([[true, true], false, ["@Zoe look again", true]]);
+        expect([box().value, sent().length, added(), context.shownNotices(Resources.messageNotSentNotice)]).toEqual(["@Zoe look again", 1, [], []]);
       });
 
       it("keeps Send off after Stop while TeamRun also acts otherwise, and never sends what Enter asked for meanwhile", async () => {
@@ -9354,6 +9443,54 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(summary()).toContain(model));
       expect(buttonLabel()?.endsWith(`${Resources.titleSeparator}${effort}`)).toBe(true);
     };
+
+    const waitsWith = async (...waiting: readonly ModelListSource[]): Promise<string | undefined> => {
+      context.emit(EventName.ModelListWaitsChanged, waiting.map(t => t.toJson()));
+      await fixture.whenStable();
+      return root().querySelector(".nol-teamrun-composer-secret-waiting")?.textContent;
+    };
+
+    it("says that a message waits for the keyring only for the list it waits for, while the other teammate's is read already", async () => {
+      const reading = new DeferredResponse();
+      new TeammateFixture(context).teammates.push(new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t"));
+      context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
+        .answer(MethodName.ProviderKindList, () => [following.toJson(), SampleData.claude.toJson()]).answer(MethodName.MessageSend, answered)
+        .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "claude-1" ? reading.promise : SampleData.catalog(listedAs("Config")));
+      const store = await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await ready();
+      const folder = store.folderOf("c1");
+      await type("@Bob @Zoe hello");
+      await key("Enter");
+
+      const said = [await waitsWith(new ModelListSource("a1", null), new ModelListSource("a1", folder)), await waitsWith(new ModelListSource("claude-1", folder)),
+        await waitsWith(new ModelListSource("claude-1", null))];
+      reading.resolve(SampleData.catalog(listedAs("Claude")));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(folder).not.toBeNull();
+      expect(said).toEqual([undefined, undefined, KeyringWait.textOf(navigator.platform, Resources.secretWaiting)]);
+    });
+
+    it("says nothing of the keyring while the same provider's list waits for it without the chat's folder, which the message doesn't wait for", async () => {
+      const reading = new DeferredResponse();
+      new TeammateFixture(context);
+      context.answer(MethodName.ProviderKindList, () => [following.toJson()]).answer(MethodName.MessageSend, answered)
+        .answer(MethodName.ProviderModelCatalog, t => Object.isNull(ProviderListModelsParams.fromJson(t).workingDirectory) ? SampleData.catalog(listedAs("Config")) : reading.promise);
+      const store = await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await fixture.whenStable();
+      await type("@Bob hello");
+      await key("Enter");
+
+      const said = [await waitsWith(new ModelListSource("a1", null)), await waitsWith(new ModelListSource("a1", store.folderOf("c1")))];
+      reading.resolve(SampleData.catalog(listedAs("Config")));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(said).toEqual([undefined, KeyringWait.textOf(navigator.platform, Resources.secretWaiting)]);
+    });
 
     it("shows the configuration's model and effort in a new chat, and what the chat's last reply reported once it has a thread, by its name", async () => {
       await start();

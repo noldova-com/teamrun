@@ -587,6 +587,8 @@ export class RequestDispatcher {
       case MethodName.ProviderSignInCancel:
         this.providers.cancelSignIn(ProviderIdParams.fromJson(payload));
         return null;
+      case MethodName.ModelListWaitList:
+        return this.kinds.listModelListWaits().map(t => t.toJson());
       case MethodName.ProviderSignInList:
         return this.providers.listSignIns().toJson();
       case MethodName.ProviderSignOut:

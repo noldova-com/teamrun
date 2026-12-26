@@ -56,5 +56,6 @@ export enum EventName {
   OrganizationLayoutUpdated = "OrganizationLayoutUpdated",
   MessageSending = "MessageSending",
   MessageSendAbandoned = "MessageSendAbandoned",
-  DailyBackupChanged = "DailyBackupChanged"
+  DailyBackupChanged = "DailyBackupChanged",
+  ModelListWaitsChanged = "ModelListWaitsChanged"
 }

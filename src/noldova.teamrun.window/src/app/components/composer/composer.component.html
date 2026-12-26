@@ -11,7 +11,7 @@ LICENSE file in the root directory of this source tree.
   <nol-teamrun-person-flags [chatId]="isFanOut() ? null : conversationId()" [followed]="notPutBack.isShown()" (answer)="answerFlag($event)" (ended)="box.focus()" />
   <nol-teamrun-not-put-back #notPutBack [chatId]="isFanOut() ? null : conversationId()" (ended)="box.focus()" />
   <nol-teamrun-waiting-messages [chatId]="conversationId()" [editable]="!restoring() && text().length === 0 && attachments().length === 0" (edit)="editWaiting($event)" />
-  <div #card class="nol-teamrun-composer-card" [class.nol-teamrun-composer-dropping]="dropping()" [class.nol-teamrun-composer-idle]="preparing()" [attr.data-send-holds]="sendHolds()">
+  <div #card class="nol-teamrun-composer-card" [class.nol-teamrun-composer-dropping]="dropping()" [class.nol-teamrun-composer-idle]="preparing() && secretWaiting() === null" [attr.data-send-holds]="sendHolds()">
     <input #filePicker type="file" multiple hidden (change)="pickFiles(filePicker)">
     @if (attachments().length > 0) {
       <ul class="nol-teamrun-composer-attachments" [attr.aria-label]="resources.attachmentsLabel">
@@ -82,6 +82,9 @@ LICENSE file in the root directory of this source tree.
         <nol-field-message class="nol-teamrun-composer-files-refused">{{ resources.editingFilesRefused }}</nol-field-message>
       }
     }
+    @if (secretWaiting(); as waiting) {
+      <p class="nol-teamrun-composer-note nol-teamrun-composer-secret-waiting" role="status">{{ waiting }}</p>
+    }
     @if (fanOut(); as shared) {
       <p class="nol-teamrun-composer-note nol-teamrun-composer-reach" [id]="reachId">{{ shared.reach() }}</p>
     }
@@ -126,10 +129,10 @@ LICENSE file in the root directory of this source tree.
           <span #pickerGlyph class="nol-teamrun-composer-glyph material-symbols-rounded" aria-hidden="true">{{ resources.expandGlyph }}</span>
         </span>
       </button>
-      @if (canStop()) {
+      @if (canStop() || secretWaiting() !== null) {
         <button #stopButton type="button" nol-icon-button class="nol-teamrun-composer-stop" [icon]="resources.stopGlyph"
-          [label]="stopping() ? resources.stoppingLabel : resources.stopLabel" [nolTooltip]="stopping() ? resources.stoppingLabel : resources.stopLabel"
-          [disabled]="stopping()" (click)="stop()"></button>
+          [label]="isStopOff() ? resources.stoppingLabel : resources.stopLabel" [nolTooltip]="isStopOff() ? resources.stoppingLabel : resources.stopLabel"
+          [disabled]="isStopOff()" (click)="stop()"></button>
       }
       @if (runningReply()) {
         @let chosen = replyingDelivery();
