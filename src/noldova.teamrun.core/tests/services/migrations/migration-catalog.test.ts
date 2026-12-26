@@ -9,6 +9,7 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   ApiKeysMigration,
+  ChatInheritancesMigration,
   ClearedPlansMigration,
   CoalescedChangesMigration,
   CreatedPullRequestsMigration,
