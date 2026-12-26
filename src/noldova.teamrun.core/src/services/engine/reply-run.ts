@@ -7,7 +7,7 @@
  */
 
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { join } from "node:path";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -80,6 +80,8 @@ import type { MovableCommand } from "../../models/movable-command.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
 import type { ReminderReport } from "../../models/reminder-report.js";
+import type { EvidenceDetail } from "../../models/evidence-detail.js";
+import { OwedComparison } from "../../models/owed-comparison.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
 import type { TaskEnd } from "../../models/task-end.js";
@@ -107,6 +109,7 @@ import { DatabaseDamage } from "../messages/database-damage.js";
 import { KnownDrives } from "../projects/known-drives.js";
 import { ProviderUseGate } from "../provider-kinds/provider-use-gate.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
+import type { IOwedComparisons } from "../../interfaces/i-owed-comparisons.js";
 import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
 import { ChatScratchFolders } from "../chats/chat-scratch-folders.js";
 import { NodeTimer } from "../node-timer.js";
@@ -114,8 +117,10 @@ import { SecretWaitNotice } from "../secret-wait-notice.js";
 import { SecretWait } from "../secret-wait.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
+import { AbortableWait } from "./abortable-wait.js";
 import { ImageSizeReader } from "./image-size.reader.js";
 import { CommandWrites } from "./command-writes.js";
+import { EvidenceDetails } from "./evidence-details.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { OwedWakes } from "./owed-wakes.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
@@ -181,6 +186,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private failedAgain: boolean = false;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
+  private checkpoint: string | null = null;
+  private isCompared: boolean = false;
   private readonly steerable: ((isHoldChanged: boolean) => Promise<void>) | null;
   private readonly account: string | null;
   private readonly pool: string | null;
@@ -200,6 +207,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private gate: ModeGate | null = null;
   private uses: ProviderUseGate = new ProviderUseGate();
   private updates: IPreparedUpdates | null = null;
+  private owed: IOwedComparisons | null = null;
   private lastUpdate: number = 0;
   private work: ReplyWork | null = null;
   private followsWake: boolean = false;
@@ -398,6 +406,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     catch (error) {
       await this.toolCalls;
       try {
+        await this.oweCutComparisonAsync();
         await this.reportCommandWritesAsync();
         await this.reportCommandNotesAsync(false);
       }
@@ -440,7 +449,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.toolCalls;
       const compared = await this.reportChangesAsync(checkpoint, this.afterTurn);
       if (!Object.isNull(checkpoint) && this.message.details.some(t => t.kind === DetailKind.Command || t.kind === DetailKind.FileChange))
-        await this.appendDetailAsync(DetailKind.Note, Resources.wakeCheckpointNote, ReplyRun.partialNote());
+        await this.appendDetailAsync(DetailKind.Note, Resources.wakeCheckpointNote, EvidenceDetails.partialNote());
       await this.reportCommandWritesAsync();
       await this.reportDatedImagesAsync(compared);
       await this.reportCommandNotesAsync(compared);
@@ -449,6 +458,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     catch (error) {
       await this.toolCalls;
       try {
+        await this.oweCutComparisonAsync();
         await this.reportCommandWritesAsync();
         await this.reportCommandNotesAsync(false);
       }
@@ -504,8 +514,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     void this.run.released.then(() => use[Symbol.dispose]());
   }
 
-  public followUpdates(updates: IPreparedUpdates, work: ReplyWork): void {
+  public followUpdates(updates: IPreparedUpdates, work: ReplyWork, owed: IOwedComparisons | null = null): void {
     this.updates = updates;
+    this.owed = owed;
     this.work = work;
     this.lastUpdate = updates.lastUpdate;
   }
@@ -1292,6 +1303,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async captureAsync(): Promise<string | null> {
     if (Object.isNull(this.checkpoints) || Object.isNull(this.folder))
       return null;
+    await this.owed?.untilComparedAsync([this.folder.path, ...this.extraFolders], this.run.signal);
     this.events.publish(new Event(EventName.ReplyCheckpointStarted, new MessageIdParams(this.message.id).toJson()));
     try {
       const captured = await this.checkpoints.captureAsync(this.folder, this.message.id, this.run.signal);
@@ -1301,7 +1313,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         return null;
       }
       await this.messages.setCheckpointAsync(this.message.id, captured.checkpoint.id);
-      return captured.checkpoint.id;
+      this.checkpoint = captured.checkpoint.id;
+      return this.checkpoint;
     }
     catch (error) {
       if (this.run.signal.aborted)
@@ -1323,7 +1336,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return null;
     });
     await this.appendDetailAsync(DetailKind.Note, Resources.formatCheckpointNotTakenNote(this.uncaptured), {
-      ...ReplyRun.partialNote(), [ProtocolResources.checkpointReasonField]: this.uncaptured, ...earlier === this.uncaptured ? { [ProtocolResources.repeatedNoteField]: true } : {}
+      ...EvidenceDetails.partialNote(), [ProtocolResources.checkpointReasonField]: this.uncaptured,
+      ...earlier === this.uncaptured ? { [ProtocolResources.repeatedNoteField]: true } : {}
     });
   }
 
@@ -1332,49 +1346,70 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return false;
     const paths = this.toolPathsOf(this.folder.path);
     const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t, paths)));
+    const update = this.updates?.lastUpdate;
     let evidence: ReplyEvidence;
     try {
       evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, t => reported.has(CommandWrites.pathKey(t, paths)), signal, this.turnStarted);
     }
     catch (error) {
+      if (await this.outlastsUpdateAsync(update, signal))
+        return await this.reportChangesAsync(checkpoint, signal);
+      if (await this.oweComparisonAsync(checkpoint, this.folder))
+        return await this.noteNotComparedAsync();
       if (signal.aborted) {
-        await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
+        await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, EvidenceDetails.partialNote());
         return true;
       }
       return await this.notComparedAsync(Resources.formatFailureKind(error));
     }
     if (!Object.isNull(evidence.refusal))
       return await this.notComparedAsync(evidence.refusal);
+    this.isCompared = true;
     if (evidence.foundFiles > 0)
       this.log?.write(Resources.formatChangesFound(this.message.id, evidence.foundFiles, evidence.isWatched));
-    if (!evidence.isComplete)
-      await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
-    if (!evidence.isIgnoreChecked)
-      await this.appendDetailAsync(DetailKind.Note, Resources.ignoresNotCheckedNote, ReplyRun.changesNote());
-    const root = this.folder.path;
     this.windows.close(Date.now());
-    const changes = evidence.changes.filter(t => this.windows.covers(t.path, root, paths));
-    const outside = evidence.changes.filter(t => !changes.includes(t) && !ReplyRun.isFileManagerFile(t.path));
-    if (changes.length > 0) {
-      const outputs = this.outputKeys(root, paths);
-      const payload = {
-        [Resources.filesField]: changes.map(t => t.path),
-        status: Resources.completedStatus,
-        changes: changes.map(t => ReplyRun.changeJson(t, outputs, paths)),
-        source: Resources.workingTreeSource
-      };
-      await this.appendDetailAsync(DetailKind.FileChange, Resources.formatWorkingTreeChanges(ReplyRun.namesOf(root, changes)), payload);
-    }
-    if (outside.length > 0)
-      await this.appendDetailAsync(DetailKind.Note, Resources.formatOutsideChanges(outside.map(t => relative(root, t.path))),
-        { ...ReplyRun.changesNote(), [Resources.outsideFilesField]: outside.map(t => t.path) });
+    await this.appendEvidenceAsync(new EvidenceDetails(this.message.details, this.folder.path, paths).ofChanges(evidence, this.windows));
     return true;
+  }
+
+  private async appendEvidenceAsync(details: readonly EvidenceDetail[]): Promise<void> {
+    for (const detail of details)
+      await this.appendDetailAsync(detail.kind, detail.text, detail.payload);
+  }
+
+  private async outlastsUpdateAsync(update: number | undefined, signal: AbortSignal): Promise<boolean> {
+    if (Object.isNull(this.updates) || !this.updates.isUpdating && this.updates.lastUpdate === update || this.run.isCancelled || signal.aborted)
+      return false;
+    this.windows.close(Date.now());
+    await AbortableWait.untilAsync(this.updates.untilUpdateEndsAsync(), signal);
+    return !this.run.isCancelled && !signal.aborted;
+  }
+
+  private async oweComparisonAsync(checkpoint: string, folder: WorkFolder): Promise<boolean> {
+    if (Object.isNull(this.owed) || !this.run.isStoppedByUpdate)
+      return false;
+    const stopped = Date.now();
+    this.windows.close(stopped);
+    const isOwed = await this.owed.oweAsync(new OwedComparison(this.message.id, checkpoint, folder, this.extraFolders, this.turnStarted, stopped,
+      this.windows.closed, this.windows.keysIn(folder.path, this.toolPathsOf(folder.path))));
+    if (isOwed)
+      this.log?.write(Resources.formatChangesComparedLater(this.message.id));
+    return isOwed;
+  }
+
+  private async oweCutComparisonAsync(): Promise<void> {
+    if (!Object.isNull(this.checkpoint) && !Object.isNull(this.folder) && !this.isCompared && this.message.details.some(t => t.kind !== DetailKind.Note))
+      await this.oweComparisonAsync(this.checkpoint, this.folder);
   }
 
   private async notComparedAsync(reason: string): Promise<false> {
     this.log?.write(Resources.formatChangesNotCompared(this.message.id, reason));
+    return await this.noteNotComparedAsync();
+  }
+
+  private async noteNotComparedAsync(): Promise<false> {
     if (!this.message.details.some(t => t.kind === DetailKind.Command))
-      await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
+      await this.appendEvidenceAsync([EvidenceDetails.incomplete()]);
     return false;
   }
 
@@ -1384,25 +1419,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     if (!compared || Object.isNull(this.folder)) {
       if (Object.isNull(this.uncaptured))
-        await this.appendDetailAsync(DetailKind.Note, Resources.uncomparedWorkingTree, ReplyRun.partialNote());
+        await this.appendDetailAsync(DetailKind.Note, Resources.uncomparedWorkingTree, EvidenceDetails.partialNote());
       return;
     }
     const root = this.folder.path;
-    const paths = this.toolPathsOf(root);
-    const rootKey = CommandWrites.folderKey(root, paths);
-    const scratchKey = CommandWrites.folderKey(this.scratchDirectory, paths);
-    const folders = new Map<string, string>();
-    for (const path of commands.flatMap(t => CommandWrites.targetsOf(t.payload, root).unnamedIn)) {
-      const key = CommandWrites.folderKey(path, paths);
-      const isElsewhere = Object.isNull(paths.reach(path)) || CommandWrites.isOutside(rootKey, key) && CommandWrites.isOutside(scratchKey, key);
-      if (isElsewhere && !folders.has(key))
-        folders.set(key, path);
-    }
-    if (folders.size === 0)
-      return;
-    const named = [...folders.values()].join(Resources.listSeparator);
-    const text = named.length <= Resources.maximumNamedFoldersLength ? Resources.formatCommandsOutsideFolders(named) : Resources.formatCommandsOutsideFolder(root);
-    await this.appendDetailAsync(DetailKind.Note, text, { ...ReplyRun.changesNote(), [Resources.foldersField]: [...folders.values()] });
+    await this.appendEvidenceAsync(new EvidenceDetails(this.message.details, root, this.toolPathsOf(root)).ofCommandFolders(this.scratchDirectory));
   }
 
   private startWrites(): CommandWrites | null {
@@ -1430,14 +1451,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const payload = {
       [Resources.filesField]: changes.map(t => t.path),
       status: Resources.completedStatus,
-      changes: changes.map(t => ReplyRun.changeJson(t, new Set(), paths)),
+      changes: changes.map(t => EvidenceDetails.changeJson(t, new Set(), paths)),
       source: Resources.workingTreeSource
     };
-    await this.appendDetailAsync(DetailKind.FileChange, Resources.formatDatedImages(ReplyRun.namesOf(root, changes)), payload);
-  }
-
-  private static isFileManagerFile(path: string): boolean {
-    return Resources.fileManagerFileNames.includes(basename(path).toLowerCase());
+    await this.appendDetailAsync(DetailKind.FileChange, Resources.formatDatedImages(EvidenceDetails.namesOf(root, changes)), payload);
   }
 
   private static isChangedSince(path: string, since: number, paths: ToolPaths): boolean {
@@ -1462,41 +1479,19 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t, paths)));
     const evidence = writes.changesSince(t => reported.has(CommandWrites.pathKey(t, paths)));
     if (!evidence.isComplete)
-      await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
+      await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, EvidenceDetails.partialNote());
     const changes = evidence.changes;
     if (changes.length === 0)
       return;
-    const outputs = this.outputKeys(writes.root, paths);
+    const outputs = new EvidenceDetails(this.message.details, writes.root, paths).outputKeys();
     const payload = {
       [Resources.filesField]: changes.map(t => t.path),
       status: Resources.completedStatus,
-      changes: changes.map(t => ReplyRun.changeJson(t, outputs, paths)),
+      changes: changes.map(t => EvidenceDetails.changeJson(t, outputs, paths)),
       source: Resources.workingTreeSource,
       [ProtocolResources.scratchRootField]: this.scratchDirectory
     };
     await this.appendDetailAsync(DetailKind.FileChange, Resources.formatCommandWrites(changes.map(t => t.path).join(Resources.listSeparator)), payload);
-  }
-
-  private outputKeys(root: string, paths: ToolPaths): ReadonlySet<string> {
-    return new Set(this.message.details.filter(t => t.kind === DetailKind.Command)
-      .flatMap(t => CommandWrites.targetsOf(t.payload, root).outputs).map(t => CommandWrites.pathKey(t, paths)));
-  }
-
-  private static changeJson(change: WorkingTreeChange, outputs: ReadonlySet<string>, paths: ToolPaths): JsonObject {
-    const json: JsonObject = { path: change.path, kind: change.kind, diff: change.diff };
-    return outputs.has(CommandWrites.pathKey(change.path, paths)) ? { ...json, [ProtocolResources.commandOutputField]: true } : json;
-  }
-
-  private static namesOf(root: string, changes: readonly WorkingTreeChange[]): string {
-    return changes.map(t => relative(root, t.path)).join(Resources.listSeparator);
-  }
-
-  private static changesNote(): JsonObject {
-    return { source: Resources.workingTreeSource, [ProtocolResources.changesNoteField]: true };
-  }
-
-  private static partialNote(): JsonObject {
-    return { ...ReplyRun.changesNote(), [Resources.partialEvidenceField]: true };
   }
 
   public static hasPartialEvidence(details: readonly MessageDetail[]): boolean {

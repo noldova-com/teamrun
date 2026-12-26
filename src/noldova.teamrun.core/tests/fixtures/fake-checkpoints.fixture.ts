@@ -88,6 +88,7 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
   public restoreError: Error | null = null;
   public captureOutcome: CaptureOutcome | null = null;
   public compareOutcome: CompareOutcome | null = null;
+  public compareGate: Promise<void> | null = null;
   public compareMethod: CompareMethod = CompareMethod.Walk;
   public holds: "capture" | "compare" | "preview" | "restore" | "delete" | "release" | "list" | null = null;
   public isAbortIgnored: boolean = false;
@@ -138,6 +139,12 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
       return Promise.reject(this.compareError);
     if (this.holds === "compare")
       return this.holdAsync(signal);
+    if (!Object.isNull(this.compareGate))
+      return this.compareGate.then(() => this.compared(request));
+    return this.compared(request);
+  }
+
+  private compared(request: CompareRequest): Promise<CompareResult> {
     if (!Object.isNull(this.compareOutcome))
       return Promise.resolve(new CompareResult(this.compareOutcome, []));
     const before = this.checkpoints.get(request.from);
