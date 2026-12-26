@@ -17,7 +17,7 @@ LICENSE file in the root directory of this source tree.
   </div>
 } @else if (rows(); as rows) {
   @let source = rows.source;
-  <nol-virtual-list [source]="source" [label]="resources.historyLabel" [kind]="feed" [position]="position()" [copyMessages]="copyMessages" [busy]="isBusy()" [viewFirst]="true"
+  <nol-virtual-list #list [source]="source" [label]="resources.historyLabel" [kind]="feed" [position]="position()" [copyMessages]="copyMessages" [busy]="isBusy()" [viewFirst]="true"
     [readAhead]="resources.historyReadAhead"
     (positionChange)="remember($event)" (jumped)="jumpToLatest($event)"
     (pointerover)="approachPointer($event.target)" (pointerleave)="approachPointer(null)"
@@ -69,6 +69,8 @@ LICENSE file in the root directory of this source tree.
           [awaitsFlash]="item.id === flashRowId() && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" [opensAtEnd]="item.id === rowOpenedAtEnd()" (flashReady)="startFlash()" />
       }
     </ng-template>
+    <div nolVirtualListUnder class="still-bars" aria-hidden="true"></div>
+    <nol-teamrun-drag-bars nolVirtualListCover [chatId]="drawnChatId()" [source]="source" [drag]="list.scrollbarDrag()" [isOpening]="isOpening()" />
   </nol-virtual-list>
   <nol-teamrun-request-out-of-sight [chatId]="drawnChatId()" [history]="host" [isOpening]="isOpening()" [isReaderAtEnd]="isReaderAtEnd()" />
 }

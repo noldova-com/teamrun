@@ -76,6 +76,12 @@ export class TimeFormatService {
     return DatePattern.format(new Date(at), TimeFormatService.shortDateTimePattern());
   }
 
+  public dayAndTime(at: string | number, now: number): string {
+    const time = new Date(at);
+    return time.getFullYear() === new Date(now).getFullYear()
+      ? Resources.formatDayAndTime(DatePattern.format(time, Resources.shortWeekdayToken), this.shortDateTime(at)) : this.dateTime(at);
+  }
+
   public timeOn(at: string | number, day: string | number): string {
     return new Date(at).toDateString() === new Date(day).toDateString() ? this.time(at) : this.shortDateTime(at);
   }

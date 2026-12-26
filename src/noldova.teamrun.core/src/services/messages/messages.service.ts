@@ -14,7 +14,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
   MessageAuthor, type MessageContentReadParams, type MessageDetailsPageParams,
-  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, type PictureSize, PlansClearedPayload, Provenance, Resources as ProtocolResources, ReplyPanel,
+  type MessageListParams, MessagePage, type MessagePageParams, type MessageShapeListParams, type MessageShapes, MessageStatus, type PictureSize, PlansClearedPayload, Provenance, Resources as ProtocolResources, ReplyPanel,
   ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
   TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -45,6 +45,7 @@ import { StepPace } from "../step-pace.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { LightPagesReader } from "./light-pages.reader.js";
 import { MessagePagesReader } from "./message-pages.reader.js";
+import { MessageShapesReader } from "./message-shapes.reader.js";
 import type { MessageTable } from "./message-table.js";
 import { StoredValues } from "./stored-values.js";
 
@@ -55,6 +56,7 @@ export class MessagesService implements IMessagesService {
   private readonly table: MessageTable;
   private readonly pages: MessagePagesReader;
   private readonly lightPages: LightPagesReader;
+  private readonly shapes: MessageShapesReader;
   private readonly pace: StepPace;
   private readonly folderReads: OrderedWork = new OrderedWork();
   private held: HeldContent | null = null;
@@ -66,6 +68,7 @@ export class MessagesService implements IMessagesService {
     this.pace = pace;
     this.table = context.messageTable;
     this.pages = new MessagePagesReader(context);
+    this.shapes = new MessageShapesReader(this.table);
     this.lightPages = new LightPagesReader(this.table, (ids, transaction) => this.listAskedAsync(ids, transaction));
   }
 
@@ -467,6 +470,10 @@ export class MessagesService implements IMessagesService {
     for (const left of edits.flatMap(t => t.earlierPaths).map(t => path.resolve(folder, t)))
       files.set(left, files.get(left) ?? false);
     return files;
+  }
+
+  public listShapesAsync(params: MessageShapeListParams): Promise<MessageShapes> {
+    return this.shapes.readAsync(params);
   }
 
   public async listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]> {

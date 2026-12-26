@@ -14,6 +14,7 @@ import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, Resou
 import type { MessagePageRead } from "../../models/message-page-read.js";
 import type { ReplyPageRead } from "../../models/reply-page-read.js";
 import { ReplyRows } from "../../models/reply-rows.js";
+import { TimedId } from "../../models/timed-id.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { StepPace } from "../step-pace.js";
@@ -101,7 +102,7 @@ export class MessagePagesReader {
 
   private standIn(id: string, chatId: string, sequence: number, error: unknown): DataRecord {
     this.table.reader.noteUnreadable(id, error);
-    const at = MessagePagesReader.timeOf(id);
+    const at = TimedId.timeOf(id) ?? new Date(0).toISOString();
     const note = new MessageDetail(0, DetailKind.Note, Resources.storedMessageDamaged, { [ProtocolResources.storedJsonField]: String.empty }, at);
     const message = new Message(id, chatId, sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed, [note], null, at, null, at);
     return new DataRecord(new Map<string, DataValue>([
@@ -118,10 +119,5 @@ export class MessagePagesReader {
 
   private static nameAt(ids: ReadonlyMap<number, string>, chatId: string, sequence: number): string {
     return ids.get(sequence) ?? Resources.formatMessagePlace(chatId, sequence);
-  }
-
-  private static timeOf(id: string): string {
-    const [, high, low] = Resources.timedIdPattern.exec(id) ?? [];
-    return new Date(Object.isUndefined(high) || Object.isUndefined(low) ? 0 : Number.parseInt(`${high}${low}`, 16)).toISOString();
   }
 }

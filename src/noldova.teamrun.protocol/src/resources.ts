@@ -651,6 +651,7 @@ export class Resources {
   public static readonly clipsField: string = "clips";
   public static readonly cutsField: string = "cuts";
   public static readonly lengthField: string = "length";
+  public static readonly personLineLengthField: string = "personLineLength";
   public static readonly offsetField: string = "offset";
   public static readonly isEndField: string = "isEnd";
   public static readonly nextField: string = "next";

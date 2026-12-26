@@ -135,6 +135,7 @@ export enum MethodName {
   MessageList = "MessageList",
   MessageListOpen = "MessageListOpen",
   MessagePage = "MessagePage",
+  MessageShapeList = "MessageShapeList",
   MessageActivityPage = "MessageActivityPage",
   MessageChangesPage = "MessageChangesPage",
   MessagePlanPage = "MessagePlanPage",

@@ -210,6 +210,8 @@ import type {
   CutRange,
   MessageContentReadParams,
   MessageDetailsPageParams,
+  MessageShapeListParams,
+  MessageShapes,
   Request,
   RequestedSettings,
   Response,
@@ -2840,6 +2842,11 @@ export interface IMessagesService {
    * shows the chat, so its read goes ahead of the others.
    */
   listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
+
+  /**
+   * Reads when each of a chat's messages before a sequence was written and how long its text is.
+   */
+  listShapesAsync(params: MessageShapeListParams): Promise<MessageShapes>;
 
   /**
    * Lists every reply still pending, running, or awaiting an approval, across conversations.
@@ -7468,6 +7475,26 @@ export declare class Resources {
   public static readonly saveBackgroundTask: string;
   /** Deletes a chat's wakes. Its one parameter is the chat's id. */
   public static readonly deleteChatWakes: string;
+  /**
+   * Selects each message of a chat between two sequences with its id, the length of its text and, of a person's message, the text's beginning.
+   */
+  public static readonly selectMessageShapes: string;
+
+  /**
+   * The column of `selectMessageShapes` with the beginning of a person's message.
+   */
+  public static readonly personText: string;
+
+  /**
+   * How many letters of a person's message `selectMessageShapes` reads for its longest line.
+   */
+  public static readonly personTextLength: number;
+
+  /**
+   * What ends a line of a message's text.
+   */
+  public static readonly textLineBreak: RegExp;
+
   /**
    * Selects every reply still pending, running, or awaiting an approval, oldest first.
    */
@@ -15486,6 +15513,14 @@ export declare class MessagesService implements IMessagesService {
    * take turns, a step each, a shown chat all of its steps first, so a large chat holds up no other, and a chat whose folders are all saved waits for none.
    */
   public listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
+
+  /**
+   * Reads when each of a chat's messages before a sequence was written, from its id, and how long its text is, from the search index, so no
+   * reply's stored JSON is read.
+   * @param params The chat, the sequence and how many messages at most.
+   * @returns The messages' shapes, none for a part of the database that is damaged.
+   */
+  public listShapesAsync(params: MessageShapeListParams): Promise<MessageShapes>;
 
   /**
    * Lists every reply still pending, running, or awaiting an approval, across conversations, oldest first.
