@@ -103,8 +103,9 @@ export class ReplySustain {
       await this.attempts.triedAsync(item.chain, teammate.id));
   }
 
-  private async choiceOfAsync(teammate: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
+  private async choiceOfAsync(chosen: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
     tried: Iterable<string>): Promise<SustainChoice> {
+    const teammate = await this.chats.teammateInAsync(chosen, chatId);
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
     const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id));
     const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
@@ -197,7 +198,8 @@ export class ReplySustain {
 
   public async continueAfterLimitAsync(item: ReplyWork, run: ReplyRun): Promise<ReplyWork | null> {
     const reply = item.message;
-    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    const called = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    const teammate = Object.isNull(called) ? null : await this.chats.teammateInAsync(called, reply.chatId);
     const failed = await this.messages.findAsync(reply.id);
     const provider = item.provider;
     if (Object.isNull(teammate) || !teammate.sustain || Object.isNull(provider) || Object.isNull(run.limit) || item.run.isCancelled || Object.isNull(failed))
@@ -253,14 +255,19 @@ export class ReplySustain {
     const providers = await this.providers.listAsync();
     const entries: string[] = [];
     const times: WrittenTime[] = [];
-    let named = false;
-    for (const entry of [own, ...teammate.fallbacks])
+    const named = new Set<string>();
+    let isDated = false;
+    for (const entry of [own, ...teammate.takeOvers]) {
+      const { key } = await this.sustain.accountOfAsync(entry);
+      if (!Object.isNull(teammate.ownEntry) && named.has(key))
+        continue;
+      named.add(key);
       for (const provider of providers.filter(t => t.id === entry.providerId)) {
         const account = this.stoppedAccountOf(provider, entry.model);
         if (await this.sustain.isEntryOutAsync(entry)) {
           const reset = await this.sustain.resetOfAsync(entry);
-          entries.push(Resources.formatSustainEntryReset(account, reset, now, !named && !Object.isNull(reset)));
-          named ||= !Object.isNull(reset);
+          entries.push(Resources.formatSustainEntryReset(account, reset, now, !isDated && !Object.isNull(reset)));
+          isDated ||= !Object.isNull(reset);
           if (!Object.isNull(reset))
             times.push(...TimedText.endingWith(Resources.formatSustainAllOut(entries), Resources.formatSustainResetTime(reset, now), reset).times);
         }
@@ -271,6 +278,7 @@ export class ReplySustain {
         else
           entries.push(await this.sustain.isTriedAsync(entry, tried) ? Resources.formatSustainEntryTried(account) : Resources.formatSustainEntryUnavailable(account));
       }
+    }
     await run.noteAllOutAsync(new TimedText(Resources.formatSustainAllOut(entries), times));
   }
 

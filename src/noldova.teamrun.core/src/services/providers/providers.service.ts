@@ -16,6 +16,7 @@ import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   AuthStatus,
+  ChatMember,
   DefaultTeammate,
   DiscoveredProfile,
   ErrorCode,
@@ -435,6 +436,7 @@ export class ProvidersService implements IProvidersService {
       await this.context.recordDeletionAsync(ChangeEntity.Provider, provider.id, transaction);
       await this.forgetDefaultTeammateOfAsync(provider.id, transaction);
       await this.forgetFallbacksOnAsync(provider.id, transaction);
+      await this.forgetChatChoicesOfAsync(provider.id, transaction);
       return provider;
     });
     this.signIns.get(params.providerId)?.abort();
@@ -633,6 +635,17 @@ export class ProvidersService implements IProvidersService {
       const json = JSON.stringify(changed.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateTeammate, [TeammateName.key(changed.name), json, now, changed.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Teammate, changed.id, ChangeOperation.Update, json, transaction);
+    }
+  }
+
+  private async forgetChatChoicesOfAsync(providerId: string, transaction: SqlTransaction): Promise<void> {
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMembersOnProvider, [providerId]))) {
+      const member = ChatMember.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson()).withSession(null, false)
+        .withMode(null).withSettings(null);
+      const json = JSON.stringify(member.toJson());
+      await transaction.executeAsync(new SqlQuery(Resources.updateMember, [json, member.chatId, member.teammateId]));
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.ChatMember, Resources.memberEntityId(member.chatId, member.teammateId),
+        ChangeOperation.Update, json, transaction);
     }
   }
 

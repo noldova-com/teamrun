@@ -600,6 +600,31 @@ describe("ConversationMembersComponent", () => {
       await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).length, ChatSettingsMenu.heldFor(store, "alice")]).toEqual([8, "gpt-5 high fast"]));
     });
 
+    it("shows the provider the chat uses for the teammate, keeps it on a choice, and gives it up with Use own", async () => {
+      const home = new Provider("a3", "codex", "Home", "D:/home", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+      await create(t => {
+        ChatSettingsMenu.answerModelsOn(t);
+        t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), home.toJson()]);
+        data.members = [new ChatMember(SampleData.conversation.id, "alice", "t", null, false, null, new ChatMemberSettings("gpt-5", "low", null, "a3"))];
+      });
+      await parkPointerAsync();
+      PointerEventsFixture.enter(member("Alice"));
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Home · GPT-5 · Low"));
+      PointerEventsFixture.leave(member("Alice"));
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
+
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf)).toContainEqual(new MenuRow("Low", "true")));
+      menuItem("High").click();
+      await Wait.until(() => expect(store.membersOf(SampleData.conversation.id)[0]?.settings).toEqual(new ChatMemberSettings("gpt-5", "high", null, "a3")));
+      await settle();
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      ChatSettingsMenu.useOwn().click();
+
+      await Wait.until(() => expect(ChatSettingsMenu.heldFor(store, "alice")).toBe("own"));
+      expect(store.teammateIn(SampleData.conversation.id, "alice")?.providerId).toBe(SampleData.provider.id);
+    });
+
     it("sends nothing for a checked model, effort or speed chosen again, the teammate's own or the chat's, and then sends the next real change", async () => {
       await create(t => {
         ChatSettingsMenu.answerModelsOn(t);

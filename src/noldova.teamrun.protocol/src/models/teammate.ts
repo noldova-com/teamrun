@@ -33,6 +33,7 @@ export class Teammate {
   public readonly sustain: boolean;
   public readonly fallbacks: readonly TeammateFallback[];
   public readonly resetsSoonestFirst: boolean;
+  public readonly ownEntry: TeammateFallback | null;
   public readonly createdAt: string;
   public readonly updatedAt: string;
 
@@ -52,7 +53,8 @@ export class Teammate {
     usageHandOffs: readonly string[] = [],
     sustain: boolean = false,
     fallbacks: readonly TeammateFallback[] = [],
-    resetsSoonestFirst: boolean = true) {
+    resetsSoonestFirst: boolean = true,
+    ownEntry: TeammateFallback | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     TeammateName.validate(name);
     if (!Object.isNull(role))
@@ -89,8 +91,13 @@ export class Teammate {
     this.sustain = sustain;
     this.fallbacks = [...fallbacks];
     this.resetsSoonestFirst = resetsSoonestFirst;
+    this.ownEntry = ownEntry;
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
+  }
+
+  public get takeOvers(): readonly TeammateFallback[] {
+    return Object.isNull(this.ownEntry) || this.fallbacks.length === 0 ? this.fallbacks : [this.ownEntry, ...this.fallbacks];
   }
 
   public static fromJson(value: unknown, path?: string): Teammate {
@@ -122,7 +129,22 @@ export class Teammate {
     };
   }
 
+  public inChat(chosen: ChatMemberSettings | null): Teammate {
+    const providerId = chosen?.providerId ?? this.providerId;
+    if (Object.isNull(chosen) || providerId === this.providerId)
+      return this;
+    return new Teammate(this.id, this.name, this.role, providerId, this.harness, chosen.model, chosen.effort, this.createdAt, this.updatedAt,
+      chosen.speed, null, null, this.usageHandOffs, this.sustain, this.fallbacks, this.resetsSoonestFirst,
+      new TeammateFallback(this.providerId, this.model, this.effort));
+  }
+
+  public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean {
+    return this.inChat(chosen) !== this;
+  }
+
   public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings {
+    if (!Object.isNull(chosen) && this.isOnAnotherProvider(chosen))
+      return chosen;
     const own = new ChatMemberSettings(this.model, this.effort, this.speed);
     return chosen?.filledFrom(own) ?? own;
   }

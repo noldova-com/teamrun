@@ -144,7 +144,7 @@ export class TeammateHandOffs {
       const next = await this.teammateReplies.prepareTeammateReplyAsync(teammate, stored, sequence + pending.length, now, item.hop + 1,
         item.turns + 1, item.chain, null, transaction);
       if (Object.isNull(next))
-        unstarted.push(new UnstartedTeammate(teammate.name, await this.teammateReplies.refusalOfAsync(teammate, transaction)));
+        unstarted.push(new UnstartedTeammate(teammate.name, await this.teammateReplies.refusalOfAsync(teammate, finished.chatId, transaction)));
       else
         pending.push(next);
     }

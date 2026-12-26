@@ -50,6 +50,7 @@ import {
   RequestedSettings,
   Resources as ProtocolResources,
   RunOutput,
+  type Teammate,
   TeammateChatSettings,
   type TeammateIdParams
 } from "@noldova/teamrun.protocol";
@@ -656,6 +657,10 @@ export class ChatsService implements IChatsService {
     return Object.isUndefined(record) ? null : ChatMember.fromJson(ChatsService.parse(record));
   }
 
+  public async teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate> {
+    return teammate.inChat((await this.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.settings ?? null);
+  }
+
   public async setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean,
     sessionProviderId: string | null = null, transaction?: SqlTransaction): Promise<ChatMember> {
     return this.updateMemberAsync(params, t => t.withSession(nativeSessionId, resumedNativeSession, sessionProviderId), transaction);
@@ -691,6 +696,12 @@ export class ChatsService implements IChatsService {
     return this.updateMemberAsync(new ChatMemberParams(params.chatId, params.teammateId), t => t.withSettings(params.settings), transaction);
   }
 
+  public async moveMemberAsync(params: ChatMemberSettingsParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember> {
+    await this.requireNoOpenReplyAsync(params.chatId, transaction);
+    return this.updateMemberAsync(new ChatMemberParams(params.chatId, params.teammateId),
+      t => t.withSession(null, false).withMode(mode).withSettings(params.settings), transaction);
+  }
+
   private async changePlanFirstAsync(chatId: string, change: (chat: Chat) => Chat, transaction?: SqlTransaction): Promise<Chat> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.changePlanFirstAsync(chatId, change, t));
@@ -723,7 +734,8 @@ export class ChatsService implements IChatsService {
   public async resetTeammateSessionsAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.resetTeammateSessionsAsync(teammateId, t));
-    for (const member of await this.membersOfTeammateAsync(teammateId, transaction)) {
+    const members = (await this.membersOfTeammateAsync(teammateId, transaction)).filter(t => Object.isNullOrUndefined(t.settings?.providerId));
+    for (const member of members) {
       await this.requireNoOpenReplyAsync(member.chatId, transaction);
       await this.updateMemberAsync(new ChatMemberParams(member.chatId, teammateId), t => t.withSession(null, false).withMode(null).withSettings(null),
         transaction);

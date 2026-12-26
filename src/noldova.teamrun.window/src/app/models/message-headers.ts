@@ -84,10 +84,11 @@ export class MessageHeaders {
           return new Author(this.authorIdOf(message), name, MessageAuthorKind.Person);
         return new Author(this.authorIdOf(message), MessageHeaders.shownNameOf(sender), MessageAuthorKind.Agent, null,
             this.formatter.authorInitials(sender.teammateId, name), this.store.teammateColor(sender.teammateId), null,
-            !Object.isNull(sender.teammateId) && this.store.isTeammateUnavailable(sender.teammateId));
+            !Object.isNull(sender.teammateId) && this.store.isTeammateUnavailable(sender.teammateId, sender.chatId));
       }
       case MessageAuthor.Provider: {
-        return this.formatter.replyAuthor(message, this.store.kinds(), this.store.providers(), this.store.isReplyAuthorUnavailable(message.teammateId), this.store.teammateColor(message.teammateId));
+        return this.formatter.replyAuthor(message, this.store.kinds(), this.store.providers(),
+          this.store.isReplyAuthorUnavailable(message.teammateId, message.chatId), this.store.teammateColor(message.teammateId));
       }
       default:
         return new Author(this.authorIdOf(message), name, MessageAuthorKind.System);

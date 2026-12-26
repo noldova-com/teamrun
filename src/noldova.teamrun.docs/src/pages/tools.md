@@ -48,6 +48,7 @@ With `teamrun_own_settings`, a teammate reads the provider, model, effort, speed
 A change you make while a reply runs shows from the next reply on.
 
 With `teamrun_set_chat_settings`, a teammate sets the model, effort or speed that it, or another teammate of the chat, uses in this chat only, or goes back to the teammate's own.
+Only you can let a teammate use another provider in a chat; the tool leaves that choice as it is.
 The next reply uses them, and the chat's history says who set what.
 The default teammate's stay yours to choose, in the [picker beside the message box](messages.md#choose-the-model-effort-and-speed).
 

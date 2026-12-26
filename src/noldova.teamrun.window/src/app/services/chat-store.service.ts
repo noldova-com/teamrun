@@ -207,6 +207,7 @@ import { MessageFocus } from "../models/message-focus";
 import { MessageIndex } from "../models/message-index";
 import type { MessageIndexEntry } from "../models/message-index-entry";
 import type { ModelCatalog } from "../models/model-catalog";
+import { MovedTeammate } from "../models/moved-teammate";
 import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
 import { ResetNote } from "../models/reset-note";
@@ -281,9 +282,10 @@ export class ChatStoreService {
   private readonly toolInstallsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installChecksSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly teammatesSignal: WritableSignal<readonly Teammate[]> = signal([]);
-  private readonly teammateMovesSignal: WritableSignal<ReadonlyMap<string, ProviderChoice>> = signal(new Map());
+  private readonly memberMovesSignal: WritableSignal<ReadonlyMap<string, ProviderChoice>> = signal(new Map());
   private readonly teammateEdits: Map<string, Promise<boolean>> = new Map();
-  private readonly savedMoves: Map<string, ProviderChoice> = new Map();
+  private readonly memberEdits: Map<string, Promise<boolean>> = new Map();
+  private readonly movedTeammates: WeakMap<ChatMemberSettings, MovedTeammate> = new WeakMap();
   private readonly defaultTeammateSignal: WritableSignal<DefaultTeammate | null> = signal(null);
   private readonly defaultTeammateAskedSignal: WritableSignal<boolean> = signal(false);
   private readonly planUsagesSignal: WritableSignal<readonly PlanUsage[]> = signal([]);
@@ -455,7 +457,7 @@ export class ChatStoreService {
   public readonly openSignInTerminals: Signal<ReadonlySet<string>> = this.openSignInTerminalsSignal.asReadonly();
   public readonly terminalSignOuts: Signal<ReadonlySet<string>> = this.terminalSignOutsSignal.asReadonly();
   public readonly teammates: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.teammatesSignal(), t => t.name));
-  public readonly teammateMoves: Signal<ReadonlyMap<string, ProviderChoice>> = this.teammateMovesSignal.asReadonly();
+  public readonly memberMoves: Signal<ReadonlyMap<string, ProviderChoice>> = this.memberMovesSignal.asReadonly();
   public readonly defaultTeammate: Signal<DefaultTeammate | null> = this.defaultTeammateSignal.asReadonly();
   public readonly onlyTeammateChoice: Signal<ComposerSettings | null> = computed(() => {
     const teammates = this.teammates();
@@ -620,7 +622,7 @@ export class ChatStoreService {
     this.requestedWindow = null;
     this.selectedWindow = null;
     this.windowsSignal.set(new Map());
-    this.teammateMovesSignal.set(new Map());
+    this.memberMovesSignal.set(new Map());
     this.unwatch();
     for (const unsubscribe of this.subscriptions)
       unsubscribe();
@@ -1211,6 +1213,19 @@ export class ChatStoreService {
     return this.teammates().find(t => t.id === id) ?? null;
   }
 
+  public teammateIn(conversationId: string | null, id: string | null): Teammate | null {
+    const own = this.teammate(id);
+    const chosen = this.membersOf(conversationId).find(t => t.teammateId === id)?.settings ?? null;
+    if (Object.isNull(own) || Object.isNull(chosen) || !own.isOnAnotherProvider(chosen))
+      return own;
+    const known = this.movedTeammates.get(chosen);
+    if (known?.own === own)
+      return known.there;
+    const there = own.inChat(chosen);
+    this.movedTeammates.set(chosen, new MovedTeammate(own, there));
+    return there;
+  }
+
   public planUsagesOf(kind: string, providerId: string | null): readonly PlanUsage[] {
     const pools = this.limitPoolsOf(kind).map(t => t.id);
     return this.planUsagesSignal().filter(t => t.kind === kind && t.providerId === providerId)
@@ -1240,7 +1255,7 @@ export class ChatStoreService {
     const reset = this.sessionResetOf(conversationId, teammateId);
     if (!Object.isNull(context) && !Object.isNull(reset) && (Object.isNull(context.startedAt) || context.startedAt < reset.createdAt))
       return null;
-    return Object.isNull(teammateId) || context?.providerId === this.teammate(teammateId)?.providerId ? context : null;
+    return Object.isNull(teammateId) || context?.providerId === this.teammateIn(conversationId, teammateId)?.providerId ? context : null;
   }
 
   public chatSpeedOf(conversationId: string, teammateId: string | null): ChatSpeed | null {
@@ -1392,16 +1407,16 @@ export class ChatStoreService {
     return Object.isNull(provenance) ? undefined : this.modelCatalogs.loadedOf(provenance.observed.kind ?? provenance.requested.kind, provenance.providerId);
   }
 
-  public isReplyAuthorUnavailable(teammateId: string | null): boolean {
-    return !Object.isNull(teammateId) && this.isTeammateUnavailable(teammateId);
+  public isReplyAuthorUnavailable(teammateId: string | null, conversationId: string): boolean {
+    return !Object.isNull(teammateId) && this.isTeammateUnavailable(teammateId, conversationId);
   }
 
-  public isTeammateUnavailable(id: string): boolean {
-    return !Object.isNull(this.teammateStopReason(id));
+  public isTeammateUnavailable(id: string, conversationId: string | null = null): boolean {
+    return !Object.isNull(this.teammateStopReason(id, conversationId));
   }
 
-  public teammateStopReason(id: string): TeammateStopReason | null {
-    return this.providerStopReason(this.teammate(id)?.providerId ?? null);
+  public teammateStopReason(id: string, conversationId: string | null = null): TeammateStopReason | null {
+    return this.providerStopReason(this.teammateIn(conversationId, id)?.providerId ?? null);
   }
 
   public providerStopReason(providerId: string | null): TeammateStopReason | null {
@@ -1422,17 +1437,16 @@ export class ChatStoreService {
     return provider;
   }
 
-  public isTeammateProviderDisabled(id: string): boolean {
-    const teammate = this.teammate(id);
-    return this.providers().find(t => t.id === teammate?.providerId)?.enabled === false;
+  public isTeammateProviderDisabled(teammate: Teammate): boolean {
+    return this.providerStopReason(teammate.providerId) === TeammateStopReason.ProviderTurnedOff;
   }
 
   public disabledMarkedName(teammate: Teammate): string {
-    return this.isTeammateProviderDisabled(teammate.id) ? Resources.formatProviderDisabled(teammate.name) : teammate.name;
+    return this.isTeammateProviderDisabled(teammate) ? Resources.formatProviderDisabled(teammate.name) : teammate.name;
   }
 
   public listedName(teammate: Teammate): string {
-    if (this.isTeammateProviderDisabled(teammate.id))
+    if (this.isTeammateProviderDisabled(teammate))
       return Resources.formatProviderDisabled(teammate.name);
     return this.isTeammateUnavailable(teammate.id) ? Resources.formatUnavailable(teammate.name) : teammate.name;
   }
@@ -1451,7 +1465,8 @@ export class ChatStoreService {
       const method = params instanceof TeammateUpdateParams ? MethodName.TeammateUpdate : MethodName.TeammateCreate;
       const teammate = Teammate.fromJson(await this.request(method, params.toJson()));
       if (this.teammate(teammate.id)?.providerId !== teammate.providerId)
-        this.chatContextsSignal.update(t => t.filter(u => u.teammateId !== teammate.id));
+        this.chatContextsSignal.update(t => t.filter(u =>
+          u.teammateId !== teammate.id || this.teammateIn(u.conversationId, teammate.id) !== this.teammate(teammate.id)));
       this.setTeammates(ChatStoreService.upsert(this.teammatesSignal(), teammate));
     }, (t, error) => (report ?? this.actionFailed(ChatAction.SaveTeammate, name))(Resources.formatTeammateError(name, t),
       Object.isUndefined(params.name) ? null : ChatStoreService.takenNameOf(error, params.name), ChatStoreService.refusesSustain(error),
@@ -1459,37 +1474,17 @@ export class ChatStoreService {
   }
 
   public editTeammate(id: string, providerId: string, settings: (teammate: Teammate) => TeammateModelSettings): Promise<boolean> {
-    const move = this.teammateMovesSignal().get(id);
     return this.chainTeammateSave(id, t => {
       if (Object.isNull(t))
         return null;
       const chosen = settings(t);
-      const moved = !Object.isUndefined(move) && this.savedMoves.get(id) === move && t.providerId === move.providerId;
-      return TeammateUpdateParams.changing(t, { model: chosen.model, effort: chosen.effort, speed: chosen.speed }, moved ? t.providerId : providerId);
+      const model = { model: chosen.model, effort: chosen.effort, speed: chosen.speed };
+      return TeammateUpdateParams.changing(t, Object.isNull(chosen.providerId) ? model : { ...model, providerId: chosen.providerId, mode: null }, providerId);
     });
   }
 
   public updateTeammate(teammateId: string, params: TeammateUpdateParams | null, report?: (message: string, takenName: string | null, sustain: boolean, handOffs: boolean) => void): Promise<boolean> {
-    this.forgetMove(teammateId);
     return Object.isNull(params) ? Promise.resolve(true) : this.chainTeammateSave(teammateId, () => params, report);
-  }
-
-  public async moveTeammate(id: string, choice: ProviderChoice): Promise<void> {
-    this.savedMoves.delete(id);
-    this.teammateMovesSignal.update(t => new Map(t).set(id, choice));
-    try {
-      const catalog = await this.modelCatalogs.load(choice.kind, choice.providerId);
-      await this.chainTeammateSave(id, t => {
-        if (Object.isNull(t) || this.teammateMovesSignal().get(id) !== choice || t.providerId === choice.providerId)
-          return null;
-        const moved = ChatStoreService.movedSettings(t, catalog);
-        return TeammateUpdateParams.changing(t, { providerId: choice.providerId, model: moved.model, effort: moved.effort, speed: moved.speed, mode: null });
-      }, undefined, () => this.savedMoves.set(id, choice));
-    }
-    finally {
-      if (this.teammateMovesSignal().get(id) === choice)
-        this.forgetMove(id);
-    }
   }
 
   public async createTeammate(params: TeammateCreateParams,
@@ -1575,6 +1570,55 @@ export class ChatStoreService {
       await this.request(MethodName.ChatSetMemberSettings, new ChatMemberSettingsParams(conversationId, teammateId, settings).toJson());
       await this.loadMembers(conversationId);
     }, this.actionFailed(ChatAction.SetMemberSettings, Resources.formatNoticeKey(conversationId, teammateId), conversationId));
+  }
+
+  public chooseInChat(conversationId: string, teammateId: string, chosen: ChatMemberSettings): Promise<boolean> {
+    return this.chainMemberSave(conversationId, teammateId, async (own, held) => {
+      const there = own.inChat(held);
+      const isMoved = there.providerId !== (chosen.providerId ?? own.providerId);
+      const placed = isMoved
+        ? ChatStoreService.movedSettings(chosen, there.providerId, await this.modelCatalogs.load(this.providerOf(there).kind, there.providerId))
+        : chosen;
+      const isOwn = !own.isOnAnotherProvider(placed) && own.model === placed.model && own.effort === placed.effort && own.speed === placed.speed;
+      const settings = isOwn ? null : placed;
+      return JSON.stringify(settings) === JSON.stringify(held) || await this.setMemberSettings(conversationId, teammateId, settings);
+    });
+  }
+
+  public async moveMember(conversationId: string, teammateId: string, choice: ProviderChoice): Promise<boolean> {
+    const key = Resources.formatNoticeKey(conversationId, teammateId);
+    this.memberMovesSignal.update(t => new Map(t).set(key, choice));
+    try {
+      const catalog = await this.modelCatalogs.load(choice.kind, choice.providerId);
+      return await this.chainMemberSave(conversationId, teammateId, async (own, held) => {
+        if (this.memberMovesSignal().get(key) !== choice)
+          return false;
+        if (own.inChat(held).providerId === choice.providerId)
+          return true;
+        const settings = own.providerId === choice.providerId ? null : ChatStoreService.movedSettings(own.settingsWith(held), choice.providerId, catalog);
+        return await this.saveMoved(conversationId, teammateId, settings);
+      });
+    }
+    finally {
+      if (this.memberMovesSignal().get(key) === choice)
+        this.memberMovesSignal.update(t => ChatStoreService.without(t, key));
+    }
+  }
+
+  public makeDefault(conversationId: string, teammateId: string): Promise<boolean> {
+    return this.chainMemberSave(conversationId, teammateId, async (own, held) => {
+      if (Object.isNull(held))
+        return true;
+      const settings = own.settingsWith(held);
+      const providerId = own.isOnAnotherProvider(held) ? settings.providerId : null;
+      return await this.editTeammate(teammateId, own.providerId, () => new TeammateModelSettings(settings.model, settings.effort, settings.speed, providerId))
+        && await this.setMemberSettings(conversationId, teammateId, null);
+    });
+  }
+
+  public useOwnSettings(conversationId: string, teammateId: string): Promise<boolean> {
+    return this.chainMemberSave(conversationId, teammateId, async (own, held) => Object.isNull(held)
+      || await (own.isOnAnotherProvider(held) ? this.saveMoved(conversationId, teammateId, null) : this.setMemberSettings(conversationId, teammateId, null)));
   }
 
   public async setPlanFirst(conversationId: string, planFirst: boolean): Promise<boolean> {
@@ -3054,8 +3098,8 @@ export class ChatStoreService {
       const teammates = ChatStoreService.readArray(await this.request(MethodName.TeammateUsageList, null), TeammateUsage.fromJson);
       for (const usage of plans)
         this.upsertPlanUsage(usage);
-      this.chatContextsSignal.update(t => teammates.reduce((all, usage) =>
-        ChatContext.merge(all, ChatContext.ofTeammate(usage, this.teammate(usage.teammateId)?.providerId ?? null)), t));
+      this.chatContextsSignal.update(t => teammates.filter(u => !t.some(v => v.messageId === u.messageId)).reduce((all, usage) =>
+        ChatContext.merge(all, ChatContext.ofTeammate(usage, this.teammateIn(usage.chatId, usage.teammateId)?.providerId ?? null)), t));
     }
     catch (error) {
       ChatStoreService.rethrowUnlessRead(error);
@@ -3098,8 +3142,28 @@ export class ChatStoreService {
       || installation?.state === ProviderKindInstallState.Installing && Object.isNull(installation.version);
   }
 
+  private async saveMoved(conversationId: string, teammateId: string, settings: ChatMemberSettings | null): Promise<boolean> {
+    const isSaved = await this.setMemberSettings(conversationId, teammateId, settings);
+    if (isSaved)
+      this.chatContextsSignal.update(t => t.filter(u => u.teammateId !== teammateId || u.conversationId !== conversationId));
+    return isSaved;
+  }
+
+  private chainMemberSave(conversationId: string, teammateId: string,
+    change: (own: Teammate, held: ChatMemberSettings | null) => Promise<boolean>): Promise<boolean> {
+    const save = (): Promise<boolean> => {
+      const own = this.teammate(teammateId);
+      const held = this.membersOf(conversationId).find(t => t.teammateId === teammateId)?.settings ?? null;
+      return Object.isNull(own) ? Promise.resolve(false) : change(own, held);
+    };
+    const key = Resources.formatNoticeKey(conversationId, teammateId);
+    const link = (this.memberEdits.get(key) ?? Promise.resolve(true)).then(save, save);
+    this.memberEdits.set(key, link);
+    return link;
+  }
+
   private chainTeammateSave(id: string, change: (teammate: Teammate | null) => TeammateUpdateParams | null,
-    report?: (message: string, takenName: string | null, sustain: boolean, handOffs: boolean) => void, saved?: () => void): Promise<boolean> {
+    report?: (message: string, takenName: string | null, sustain: boolean, handOffs: boolean) => void): Promise<boolean> {
     const save = async (): Promise<boolean> => {
       const name = this.teammate(id)?.name ?? id;
       let listed: readonly Teammate[] = [];
@@ -3107,18 +3171,11 @@ export class ChatStoreService {
         listed = ChatStoreService.readArray(await this.request(MethodName.TeammateList, null), Teammate.fromJson);
       }, t => (report ?? this.actionFailed(ChatAction.SaveTeammate, name))(Resources.formatTeammateError(name, t), null, false, false));
       const params = read ? change(listed.find(t => t.id === id) ?? null) : null;
-      const done = !Object.isNull(params) && await this.saveTeammate(params, report);
-      if (done)
-        saved?.();
-      return done;
+      return !Object.isNull(params) && await this.saveTeammate(params, report);
     };
     const link = (this.teammateEdits.get(id) ?? Promise.resolve(true)).then(save, save);
     this.teammateEdits.set(id, link);
     return link;
-  }
-
-  private forgetMove(id: string): void {
-    this.teammateMovesSignal.update(t => ChatStoreService.without(t, id));
   }
 
   private async loadWaiting(conversationId: string): Promise<void> {
@@ -4675,12 +4732,13 @@ export class ChatStoreService {
     return Array.isArray(ids) ? ids.filter(t => Object.isString(t)) : [];
   }
 
-  private static movedSettings(teammate: Teammate, catalog: ModelCatalog): TeammateModelSettings {
+  private static movedSettings(settings: ChatMemberSettings, providerId: string, catalog: ModelCatalog): ChatMemberSettings {
     if (catalog.failed)
-      return new TeammateModelSettings(teammate.model, teammate.effort, teammate.speed);
-    const model = catalog.resolveModel(teammate.model);
-    return model === teammate.model ? new TeammateModelSettings(model, catalog.resolveEffort(model, teammate.effort), catalog.resolveSpeed(model, teammate.speed))
-      : new TeammateModelSettings(model, null, null);
+      return new ChatMemberSettings(settings.model, settings.effort, settings.speed, providerId);
+    const model = catalog.resolveModel(settings.model);
+    return model === settings.model
+      ? new ChatMemberSettings(model, catalog.resolveEffort(model, settings.effort), catalog.resolveSpeed(model, settings.speed), providerId)
+      : new ChatMemberSettings(model, null, null, providerId);
   }
 
   private static inListedOrder(approvals: readonly Approval[], listed: readonly Approval[]): readonly Approval[] {

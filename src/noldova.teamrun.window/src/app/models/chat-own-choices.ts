@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type ChatMemberSettings, ProviderModel, type TeammateChatSettings } from "@noldova/teamrun.protocol";
+import { type ChatMemberSettings, type Provider, ProviderModel, type TeammateChatSettings } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ModelCatalog } from "./model-catalog";
@@ -16,23 +16,30 @@ export class ChatOwnChoices {
   private readonly chats: readonly TeammateChatSettings[];
   private readonly catalog: ModelCatalog;
   private readonly own: ChatMemberSettings;
+  private readonly providers: readonly Provider[];
 
-  public constructor(chats: readonly TeammateChatSettings[], catalog: ModelCatalog, own: ChatMemberSettings) {
+  public constructor(chats: readonly TeammateChatSettings[], catalog: ModelCatalog, own: ChatMemberSettings, providers: readonly Provider[] = []) {
     this.chats = [...chats];
     this.catalog = catalog;
     this.own = own;
+    this.providers = [...providers];
   }
 
   public modeNotes(mode: string | null): readonly string[] {
     const own = this.catalog.modeOf(mode);
     return this.notesOf(t => {
-      const chosen = Object.isNull(t.mode) ? undefined : this.catalog.modeOf(t.mode);
+      const chosen = Object.isNull(t.mode) || this.isMoved(t.settings) ? undefined : this.catalog.modeOf(t.mode);
       return Object.isUndefined(chosen) || chosen === own ? null : chosen.name;
     });
   }
 
   public modelNotes(): readonly string[] {
-    return this.settingsNotes(t => {
+    return this.notesOf(chat => {
+      if (Object.isNull(chat.settings))
+        return null;
+      if (this.isMoved(chat.settings))
+        return this.movedText(chat.settings);
+      const t = chat.settings.filledFrom(this.own);
       if (Object.isNull(t.model) || this.runsOwnModel(t))
         return null;
       const name = this.catalog.modelOf(t.model)?.displayName ?? ProviderModel.nameOf(t.model);
@@ -51,7 +58,7 @@ export class ChatOwnChoices {
   }
 
   private settingsNotes(describe: (settings: ChatMemberSettings) => string | null): readonly string[] {
-    return this.notesOf(t => Object.isNull(t.settings) ? null : describe(t.settings.filledFrom(this.own)));
+    return this.notesOf(t => Object.isNull(t.settings) || this.isMoved(t.settings) ? null : describe(t.settings.filledFrom(this.own)));
   }
 
   private notesOf(describe: (chat: TeammateChatSettings) => string | null): readonly string[] {
@@ -61,6 +68,18 @@ export class ChatOwnChoices {
     });
     const rest = notes.length - Resources.shownChatOwnChoices;
     return rest <= 1 ? notes : [...notes.slice(0, Resources.shownChatOwnChoices), Resources.formatMoreChatOwnChoices(rest)];
+  }
+
+  private isMoved(settings: ChatMemberSettings | null): boolean {
+    const providerId = settings?.providerId ?? null;
+    return !Object.isNull(providerId) && providerId !== this.own.providerId;
+  }
+
+  private movedText(settings: ChatMemberSettings): string {
+    return [...this.providers.filter(t => t.id === settings.providerId).map(t => t.label),
+      ...Object.isNull(settings.model) ? [] : [ProviderModel.nameOf(settings.model)],
+      ...Object.isNull(settings.effort) ? [] : [Resources.formatEffortChoice(Resources.formatEffort(settings.effort))],
+      ...Object.isNull(settings.speed) ? [] : [Resources.formatSpeedChoice(Resources.formatEffort(settings.speed))]].join(", ");
   }
 
   private runsOwnModel(settings: ChatMemberSettings): boolean {

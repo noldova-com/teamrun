@@ -2038,6 +2038,15 @@ export interface IChatsService extends IGitHubAccountAnswers {
   findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null>;
 
   /**
+   * Finds the teammate as it answers in a chat.
+   * @param teammate The teammate, as it is saved.
+   * @param chatId The chat's id.
+   * @param transaction The transaction to read in, or left out to read outside one.
+   * @returns The teammate itself, or a copy on the provider the chat chose for it, as `Teammate.inChat` gives it.
+   */
+  teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate>;
+
+  /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    */
   setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null,
@@ -2059,6 +2068,17 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
   setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Moves a teammate to another provider in one chat, or back to its own, and forgets its session there.
+   * @param params The chat, the teammate and the chat's own settings for it, or `null` to follow the teammate's own.
+   * @param mode The permission mode it gets in the chat, or `null` for the provider's default, or the teammate's own on its own provider.
+   * @param transaction The transaction to write in, or left out for one of its own.
+   * @returns The changed membership.
+   * @throws ReplyInProgressException when a reply in the chat hasn't ended.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  moveMemberAsync(params: ChatMemberSettingsParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Turns the chat's Plan first on or off for every member, keeping its update time, and records the change; turning it on again makes
@@ -9345,8 +9365,18 @@ export declare class Resources {
    */
   public static formatSessionReset(name: string | null, by: string | null): string;
 
-  /** Formats the chat's line for a teammate's model, effort and speed set or cleared in a chat, by a teammate or `null` for the person. */
-  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string;
+  /**
+   * Formats the chat's line for a teammate's provider, model, effort and speed set or cleared in a chat, each by the name the person sees.
+   * @param name The teammate's name.
+   * @param by The name of the teammate that set them, or `null` for the person.
+   * @param model The model's name, or `null` when none was set.
+   * @param effort The effort's name, or `null` when none was set.
+   * @param speed The speed's name, or `null` when none was set.
+   * @param cleared Whether the teammate uses its own settings again.
+   * @param provider The provider the teammate was moved to in the chat, or `null` when it stays on the one it had.
+   */
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,
+    provider?: string | null): string;
 
   /** Formats the refusal of a teammate's turn setting a teammate's model and effort in another chat. */
   public static formatMemberSettingsOutsideChat(chatId: string): string;
@@ -14532,6 +14562,15 @@ export declare class ChatsService implements IChatsService {
   public findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null>;
 
   /**
+   * Finds the teammate as it answers in a chat.
+   * @param teammate The teammate, as it is saved.
+   * @param chatId The chat's id.
+   * @param transaction The transaction to read in, or left out to read outside one.
+   * @returns The teammate itself, or a copy on the provider the chat chose for it, as `Teammate.inChat` gives it.
+   */
+  public teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate>;
+
+  /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    */
   public setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean,
@@ -14553,6 +14592,17 @@ export declare class ChatsService implements IChatsService {
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
   public setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Moves a teammate to another provider in one chat, or back to its own, and forgets its session there.
+   * @param params The chat, the teammate and the chat's own settings for it, or `null` to follow the teammate's own.
+   * @param mode The permission mode it gets in the chat, or `null` for the provider's default, or the teammate's own on its own provider.
+   * @param transaction The transaction to write in, or left out for one of its own.
+   * @returns The changed membership.
+   * @throws ReplyInProgressException when a reply in the chat hasn't ended.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  public moveMemberAsync(params: ChatMemberSettingsParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Turns the chat's Plan first on or off for every member, keeping its update time, and records the change; turning it on again makes

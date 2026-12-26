@@ -229,7 +229,10 @@ export class Resources {
     + "AND json_extract(m.json, '$.nativeSessionId') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
   public static readonly selectMembersWithModelByProvider: string =
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
-    + "WHERE json_extract(t.json, '$.providerId') = ? AND json_extract(m.json, '$.settings.model') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+    + "WHERE COALESCE(json_extract(m.json, '$.settings.providerId'), json_extract(t.json, '$.providerId')) = ? "
+    + "AND json_extract(m.json, '$.settings.model') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+  public static readonly selectMembersOnProvider: string =
+    "SELECT json FROM chatTeammates WHERE json_extract(json, '$.settings.providerId') = ? ORDER BY joinedAt, rowid";
   public static readonly selectChatsWithModelByProvider: string =
     "SELECT json FROM chats WHERE (json_extract(json, '$.responder.providerId') = ? AND json_extract(json, '$.responder.requested.model') IS NOT NULL) "
     + "OR (json_extract(json, '$.defaultResponder.providerId') = ? AND json_extract(json, '$.defaultResponder.requested.model') IS NOT NULL) ORDER BY createdAt, rowid";
@@ -4758,13 +4761,16 @@ export class Resources {
     return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
   }
 
-  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string {
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,
+    provider: string | null = null): string {
     const who = Object.isNull(by) ? "You" : by;
     if (cleared)
-      return `${who} cleared ${name}'s model and effort for this chat.`;
-    const parts = [Object.isNull(model) ? null : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`, Object.isNull(speed) ? null : `speed ${speed}`]
-      .filter(t => !Object.isNull(t));
-    return `${who} set ${name}'s ${parts.join(", ")} for this chat.`;
+      return `${who} changed ${name} back to their own settings in this chat.`;
+    const moves = !Object.isNull(provider);
+    const parts = [Object.isNull(model) ? null : moves ? model : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`,
+      Object.isNull(speed) ? null : `speed ${speed}`].filter(t => !Object.isNull(t)).join(", ");
+    return moves ? `${who} changed ${name} to ${provider}${parts.length === 0 ? "" : ` with ${parts}`} in this chat.`
+      : `${who} set ${name}'s ${parts} for this chat.`;
   }
 
   public static formatMemberSettingsOutsideChat(chatId: string): string {

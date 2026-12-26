@@ -75,7 +75,7 @@ export class UsageHandOffs {
     const order = teammate.usageHandOffs;
     const candidates: Teammate[] = [];
     for (const candidate of await this.teammates.listAsync())
-      if (order.includes(candidate.id) && this.canReply(await this.providers.findAsync(candidate.providerId))
+      if (order.includes(candidate.id) && this.canReply(await this.providers.findAsync((await this.chats.teammateInAsync(candidate, reply.chatId)).providerId))
         && !await this.isOutAsync(candidate, reply.chatId, outside))
         candidates.push(candidate);
     if (item.run.isStoppedByPerson) {
@@ -126,6 +126,6 @@ export class UsageHandOffs {
   }
 
   private async isOutAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<boolean> {
-    return await this.sustain.isOutAsync(teammate, await this.unkeptFallbacksAsync(teammate, chatId, outside));
+    return await this.sustain.isOutAsync(await this.chats.teammateInAsync(teammate, chatId), await this.unkeptFallbacksAsync(teammate, chatId, outside));
   }
 }

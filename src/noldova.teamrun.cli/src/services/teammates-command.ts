@@ -27,6 +27,7 @@ import {
   TeammateUsage
 } from "@noldova/teamrun.protocol";
 
+import { ListedReplySettings } from "../models/listed-reply-settings.js";
 import { TeammateChat } from "../models/teammate-chat.js";
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
@@ -40,8 +41,15 @@ export class TeammatesCommand extends TeamRunCommand {
     super(client);
   }
 
-  private static chosenIn(settings: ChatReplySettings): JsonObject {
-    return Object.fromEntries(Object.entries(settings.requested.toJson()).filter(t => settings.isChosen(t[0])));
+  private static chosenIn(settings: ChatReplySettings, providers: readonly Provider[]): JsonObject {
+    return {
+      ...settings.isChosen(Resources.providerField) ? { [Resources.providerField]: TeammatesCommand.providerIn(settings, providers) } : {},
+      ...Object.fromEntries(Object.entries(settings.requested.toJson()).filter(t => settings.isChosen(t[0])))
+    };
+  }
+
+  private static providerIn(settings: ChatReplySettings, providers: readonly Provider[]): string {
+    return new ListedReplySettings(settings, [], providers).provider;
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
@@ -101,7 +109,7 @@ export class TeammatesCommand extends TeamRunCommand {
         [Resources.chosenContextWindowField]: teammate.contextWindow,
         [Resources.contextWindowsField]: bounds?.toJson() ?? null,
         [Resources.chatsField]: joined.map(t => ({ [Resources.idField]: t.id, [Resources.titleField]: t.title })),
-        [Resources.chatSettingsField]: set.map(t => ({ [Resources.chatIdField]: t.chatId, ...TeammatesCommand.chosenIn(t) })),
+        [Resources.chatSettingsField]: set.map(t => ({ [Resources.chatIdField]: t.chatId, ...TeammatesCommand.chosenIn(t, providers) })),
         [Resources.answeringField]: answering,
         [Resources.usageField]: used.map(t => TeammatesCommand.reported({
           [Resources.chatIdField]: t.chatId, [Resources.inputTokensField]: t.usage.inputTokens, [Resources.outputTokensField]: t.usage.outputTokens,
@@ -125,7 +133,7 @@ export class TeammatesCommand extends TeamRunCommand {
       if (!Object.isNull(window))
         lines.push(window);
       for (const chat of joined)
-        lines.push(...set.filter(t => t.chatId === chat.id).map(t => Resources.formatChatSettings(chat.title, t)));
+        lines.push(...set.filter(t => t.chatId === chat.id).map(t => Resources.formatChatSettings(chat.title, t, TeammatesCommand.providerIn(t, providers))));
       for (const reply of used) {
         const line = Resources.formatTeammateUsage(joined.find(t => t.id === reply.chatId)?.title ?? null, reply);
         if (!Object.isNull(line))

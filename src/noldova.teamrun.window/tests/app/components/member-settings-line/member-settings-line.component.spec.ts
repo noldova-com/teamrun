@@ -36,7 +36,7 @@ describe("MemberSettingsLineComponent", () => {
     const text = PartReads.one(root, ".nol-teamrun-member-settings-text");
 
     expect([line.tagName, line.getAttribute("role"), line.getAttribute("aria-label"), text.textContent?.trim(), text.id])
-      .toEqual(["P", "note", `You set Bob's model opus, effort high for this chat · ${SessionResets.time()}`, `You set Bob's model opus, effort high for this chat · ${SessionResets.time()}`, "line-1"]);
+      .toEqual(["P", "note", `You set Bob's model opus, effort High for this chat · ${SessionResets.time()}`, `You set Bob's model opus, effort High for this chat · ${SessionResets.time()}`, "line-1"]);
   });
 
   it("names only the values the note set, with the model, effort and speed in that order, and the teammate who set them", async () => {
@@ -45,9 +45,9 @@ describe("MemberSettingsLineComponent", () => {
       await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", null, "opus", "high", "fast", SampleData.timestamp)),
       await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", "Alice", null, "low", null, SampleData.timestamp))
     ]).toEqual([
-      `Alice set Bob's speed fast for this chat · ${SessionResets.time()}`,
-      `You set Bob's model opus, effort high, speed fast for this chat · ${SessionResets.time()}`,
-      `Alice set Bob's effort low for this chat · ${SessionResets.time()}`
+      `Alice set Bob's speed Fast for this chat · ${SessionResets.time()}`,
+      `You set Bob's model opus, effort High, speed Fast for this chat · ${SessionResets.time()}`,
+      `Alice set Bob's effort Low for this chat · ${SessionResets.time()}`
     ]);
   });
 
@@ -56,13 +56,23 @@ describe("MemberSettingsLineComponent", () => {
       .toBe(`You set Bob's model Qwen2.5-7B-Instruct for this chat · ${SessionResets.time()}`);
   });
 
-  it("says the teammate's model and effort were cleared for this chat when the note set none, by you or by a teammate", async () => {
+  it("says the teammate is back on their own settings when the note set none, by you or by a teammate", async () => {
     expect([
       await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", null, null, null, null, SampleData.timestamp)),
       await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", "Alice", null, null, null, SampleData.timestamp))
     ]).toEqual([
-      `You cleared Bob's model and effort for this chat · ${SessionResets.time()}`,
-      `Alice cleared Bob's model and effort for this chat · ${SessionResets.time()}`
+      `You changed Bob back to their own settings in this chat · ${SessionResets.time()}`,
+      `Alice changed Bob back to their own settings in this chat · ${SessionResets.time()}`
+    ]);
+  });
+
+  it("names the provider a teammate was moved to for this chat before its model", async () => {
+    expect([
+      await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", null, "opus", "high", null, SampleData.timestamp, "Home · Claude Code")),
+      await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", "Alice", null, null, null, SampleData.timestamp, "Home · Claude Code"))
+    ]).toEqual([
+      `You changed Bob to Home · Claude Code with opus, effort High in this chat · ${SessionResets.time()}`,
+      `Alice changed Bob to Home · Claude Code in this chat · ${SessionResets.time()}`
     ]);
   });
 

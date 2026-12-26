@@ -214,6 +214,7 @@ describe("Resources", () => {
     expect(Resources.formatMention("Alice")).toBe("@Alice");
     expect(Resources.formatAppliesInChat("Alice")).toBe("Applies to @Alice in this chat.");
     expect(Resources.formatMakeDefault("Alice")).toBe("Make it @Alice's default");
+    expect(Resources.formatUseOwnSettings(Resources.formatMention("Alice"))).toBe("Use @Alice's own settings");
     expect(Resources.formatModelUnavailable("GPT-6 Terra", "needs Codex 0.167")).toBe("GPT-6 Terra · needs Codex 0.167");
     expect(Resources.formatPercentLeft(82)).toBe("82% left");
     expect(Resources.formatEditTeammate("Alice")).toBe("Edit Alice…");

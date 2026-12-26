@@ -89,6 +89,22 @@ export class TeammatesCommandTests {
   }
 
   @TestMethod
+  public async namesTheProviderChosenInAChatByItsLabelOrItsKindOnceItIsGone(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    context.answer("teamrun.chatReplySettingsList", t => ChatListParams.fromJson(t).projectId === SampleData.notes.projectId ? [
+      new ChatReplySettings("c1", "t1", "a2", new RequestedSettings("claude", null, null), ["provider"]).toJson(),
+      new ChatReplySettings("c2", "t1", "gone", new RequestedSettings("claude", "opus", null), ["provider", "model"]).toJson()
+    ] : []);
+
+    const result = await context.runAsync("teamrun.listTeammates");
+    const listed = JsonReader.fromValue({ rows: result.value }).readObjectArray("rows")[0]?.readObjectArray("chatSettings");
+
+    Assert.areEqual("  in Release (c1) instead: provider Home|  in Notes (c2) instead: provider claude, model opus",
+      result.text.split("\n").filter(t => t.includes(" instead: ")).join("|"));
+    Assert.areEqual("Home,claude", listed?.map(t => t.readString("provider")).join(","));
+  }
+
+  @TestMethod
   @TestData("\n")
   @TestData("\r")
   @TestData("\r\n")

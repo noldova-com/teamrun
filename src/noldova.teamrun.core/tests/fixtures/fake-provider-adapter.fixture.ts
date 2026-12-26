@@ -82,6 +82,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public models: readonly string[] = ["fake-small", "fake-large"];
   public speeds: Readonly<Record<string, readonly string[]>> = {};
   public movingIds: Readonly<Record<string, readonly string[]>> = {};
+  public modelNames: Readonly<Record<string, string>> = {};
   public effortLevels: readonly string[] | null = ["medium", "high"];
   public contextWindows: Readonly<Record<string, ProviderContextWindows>> = {};
   public modeIds: readonly string[] = [];
@@ -253,7 +254,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
 
     const list = new ProviderModelList(this.models.map((id, index) => {
       const speeds = (this.speeds[id] ?? []).map(t => new ProviderSpeed(t));
-      return new ProviderModel(id, id, "Fixture", this.effortLevels, index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null, null, null, {},
+      const name = this.modelNames[id] ?? id;
+      return new ProviderModel(id, name, "Fixture", this.effortLevels, index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null, null, null, {},
         this.movingIds[id] ?? []);
     }), this.signedIn, false, null, false, this.modes, this.defaultMode, false, null, this.listModelsPartial);
     return Object.isNull(this.listModelsHold) ? Promise.resolve(list) : this.listModelsHold.then(() => list);

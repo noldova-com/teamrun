@@ -73,6 +73,7 @@ import {
   type ChatStoppedReply,
   type Project,
   Provenance,
+  ModelNames,
   type ProviderMode,
   ProviderModel,
   type ProviderModelList,
@@ -143,6 +144,7 @@ import { Guid } from "../../models/guid.js";
 import { ManagerChat } from "../../models/manager-chat.js";
 import { MemberSettingsChange } from "../../models/member-settings-change.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
+import { OfferedChoice } from "../../models/offered-choice.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
@@ -781,17 +783,28 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberSettingsOutsideChat(params.chatId), [params.chatId]);
     const sender = Object.isNull(by) ? null : await this.sendPlanner.senderOfAsync(by);
     const teammate = await this.requireTeammateAsync(params.teammateId);
-    const given = Object.isNull(params.settings) || (Object.isNull(params.settings.model) && Object.isNull(params.settings.effort)
-      && Object.isNull(params.settings.speed)) ? null : params.settings;
-    const settings = Object.isNull(given) ? null : await this.requireOfferedAsync(teammate, given);
+    const choice = await this.choiceOfAsync(teammate, params.settings);
+    const settings = choice?.settings ?? null;
+    const providerId = settings?.providerId ?? null;
+    const provider = Object.isNull(providerId) ? null : await this.requireProviderAsync(providerId);
+    const named = Object.isNull(provider) ? null : Resources.formatSendProvider(provider.label, this.registry.get(provider.kind).descriptor.displayName);
+    let isMoved = false;
     const change = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<MemberSettingsChange> => {
       const chat = await this.requireChatAsync(params.chatId, transaction);
       const member = await this.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id), transaction);
       if (Object.isNull(member))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, teammate.id]);
-      if (member.settings?.model === settings?.model && member.settings?.effort === settings?.effort && member.settings?.speed === settings?.speed)
+      const held = member.settings;
+      isMoved = teammate.inChat(held).providerId !== teammate.inChat(settings).providerId;
+      if (!isMoved && held?.model === settings?.model && held?.effort === settings?.effort && held?.speed === settings?.speed)
         return new MemberSettingsChange(member, null);
-      const updated = await this.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, settings), transaction);
+      const chosen = new ChatMemberSettingsParams(chat.id, teammate.id, settings);
+      if (isMoved)
+        this.modeChanged(teammate.id, chat.id);
+      const updated = isMoved
+        ? await this.chats.moveMemberAsync(chosen,
+          Object.isNull(provider) ? null : await this.chatModeOfAsync(teammate, provider.kind, chat.id, false, transaction), transaction)
+        : await this.chats.setMemberSettingsAsync(chosen, transaction);
       const now = new Date().toISOString();
       const payload = {
         [ProtocolResources.sourceField]: ProtocolResources.memberSettingsSource,
@@ -799,16 +812,37 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         [ProtocolResources.teammateNameField]: teammate.name,
         [ProtocolResources.byTeammateIdField]: sender?.teammateId ?? null,
         [ProtocolResources.byNameField]: sender?.name ?? null,
-        [ProtocolResources.settingsField]: settings?.toJson() ?? null
+        [ProtocolResources.settingsField]: settings?.toJson() ?? null,
+        ...Object.isNull(choice) ? {} : { [ProtocolResources.namesField]: choice.toNames() },
+        ...isMoved ? { [ProtocolResources.providerField]: named } : {}
       };
-      const text = Resources.formatMemberSettings(teammate.name, sender?.name ?? null, settings?.model ?? null, settings?.effort ?? null, settings?.speed ?? null,
-        Object.isNull(settings));
+      const text = Resources.formatMemberSettings(teammate.name, sender?.name ?? null, choice?.model ?? null, choice?.effort ?? null, choice?.speed ?? null,
+        Object.isNull(choice), isMoved ? named : null);
       return new MemberSettingsChange(updated, await this.places.insertAsync(chat.id, sequence => new Message(Guid.createVersion7().toString(), chat.id, sequence,
         MessageAuthor.TeamRun, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now), transaction));
     });
     if (!Object.isNull(change.line))
       this.places.tellInserted(change.line);
+    if (isMoved)
+      await this.regateAsync(teammate.id, params.chatId);
     return change.member;
+  }
+
+  private async choiceOfAsync(teammate: Teammate, given: ChatMemberSettings | null): Promise<OfferedChoice | null> {
+    if (Object.isNull(given))
+      return null;
+    const isElsewhere = teammate.isOnAnotherProvider(given);
+    if (!isElsewhere && Object.isNull(given.model) && Object.isNull(given.effort) && Object.isNull(given.speed))
+      return null;
+    const asked = new ChatMemberSettings(given.model, given.effort, given.speed, isElsewhere ? given.providerId : null);
+    return await this.requireOfferedAsync(teammate.inChat(given), asked);
+  }
+
+  private async requireProviderAsync(id: string): Promise<Provider> {
+    const provider = await this.providers.findAsync(id);
+    if (Object.isNull(provider))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatProviderNotFound(id), [id]);
+    return provider;
   }
 
   public readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]> {
@@ -1345,23 +1379,25 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return teammate;
   }
 
-  private async requireOfferedAsync(teammate: Teammate, settings: ChatMemberSettings): Promise<ChatMemberSettings> {
+  private async requireOfferedAsync(teammate: Teammate, settings: ChatMemberSettings): Promise<OfferedChoice> {
     const provider = await this.providers.findAsync(teammate.providerId);
     const list = Object.isNull(provider) || !this.registry.has(provider.kind) ? null
       : await this.listModelsAsync(provider).catch(() => null);
     if (Object.isNull(provider) || Object.isNull(list) || list.partial)
-      return settings;
+      return new OfferedChoice(settings, teammate.model, new ModelNames([]));
     const refusal = OfferedSettings.refusalOf(provider.label, list, teammate.model, settings, teammate.effort, teammate.speed);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
-    return new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed);
+    return new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId),
+      teammate.model, new ModelNames(list.models));
   }
 
   private canReply(provider: Provider | null): boolean {
     return !Object.isNull(provider) && provider.enabled && provider.authStatus !== AuthStatus.LoggedOut && this.registry.has(provider.kind);
   }
 
-  private async chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null> {
+  private async chatModeOfAsync(called: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null> {
+    const teammate = await this.chats.teammateInAsync(called, chatId, transaction);
     const source = await this.ownKindOfAsync(teammate, transaction);
     if (source === kind)
       return this.ownModeOfAsync(teammate, kind, chatId, outside, transaction);
@@ -1370,7 +1406,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<ReadonlySet<string>> {
     const unkept = new Set<string>();
-    for (const fallback of teammate.fallbacks) {
+    for (const fallback of teammate.takeOvers) {
       const provider = await this.providers.findAsync(fallback.providerId);
       if (!Object.isNull(provider) && this.registry.has(provider.kind) && !await this.keepsModeAsync(teammate, provider.kind, chatId, outside))
         unkept.add(provider.id);
@@ -1378,7 +1414,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return unkept;
   }
 
-  private async keepsModeAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean): Promise<boolean> {
+  private async keepsModeAsync(called: Teammate, kind: string, chatId: string, outside: boolean): Promise<boolean> {
+    const teammate = await this.chats.teammateInAsync(called, chatId);
     const source = await this.ownKindOfAsync(teammate);
     return source === kind || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside)));
   }
@@ -1397,9 +1434,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async modeGateCeilingAsync(item: ModeGateItem): Promise<ModeGateCeiling | null> {
     const reply = item.reply;
-    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
-    if (Object.isNull(teammate))
+    const called = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    if (Object.isNull(called))
       return null;
+    const teammate = await this.chats.teammateInAsync(called, reply.chatId);
     const ownKind = await this.ownKindOfAsync(teammate);
     const outside = await this.answersOutsideAsync(reply);
     const level = await this.modeCeilingOfAsync(teammate, ownKind, reply.chatId, outside);
@@ -1428,9 +1466,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return outside && !own && adapter.modes.some(t => t.id === mode && t.unrestricted) ? adapter.defaultMode : mode;
   }
 
-  private async capEndsTasksAsync(teammate: Teammate, chatId: string): Promise<boolean> {
+  private async capEndsTasksAsync(called: Teammate, chatId: string): Promise<boolean> {
     if ((await this.runningWork.runningTasksAsync(chatId)).length === 0)
       return false;
+    const teammate = await this.chats.teammateInAsync(called, chatId);
     for (const provider of await this.providers.listAsync())
       if (provider.id === teammate.providerId && this.registry.has(provider.kind)
         && await this.chatModeOfAsync(teammate, provider.kind, chatId, true) !== await this.chatModeOfAsync(teammate, provider.kind, chatId, false))

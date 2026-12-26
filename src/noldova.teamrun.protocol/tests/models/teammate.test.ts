@@ -23,6 +23,27 @@ export class TeammateTests {
   }
 
   @TestMethod
+  public answersInAChatOnTheProviderChosenThereWithoutItsOwnModelModeOrContextWindow(): void {
+    const alice = new Teammate("id-1", "Alice", "Review", "own", Harness.Provider, "opus", "high", "t", "u", "fast", "plan", 1000, ["id-2"], true,
+      [new TeammateFallback("spare", null)], false);
+    const elsewhere = new ChatMemberSettings(null, "low", null, "other");
+
+    const there = alice.inChat(elsewhere);
+    const here = [null, new ChatMemberSettings("haiku", null), new ChatMemberSettings("haiku", null, null, "own")];
+
+    Assert.areEqual(JSON.stringify(new Teammate("id-1", "Alice", "Review", "other", Harness.Provider, null, "low", "t", "u", null, null, null, ["id-2"], true,
+      [new TeammateFallback("spare", null)], false).toJson()), JSON.stringify(there.toJson()));
+    Assert.areEqual("true,true,true", here.map(t => alice.inChat(t) === alice).join(","));
+    Assert.areEqual("true,false", [elsewhere, here[2] ?? null].map(t => alice.isOnAnotherProvider(t)).join(","));
+    Assert.areEqual(JSON.stringify(elsewhere.toJson()), JSON.stringify(alice.settingsWith(elsewhere).toJson()));
+    Assert.isTrue(there.inChat(elsewhere) === there);
+    Assert.isNull(alice.ownEntry);
+    Assert.areEqual("own,spare|spare", [there, alice].map(t => t.takeOvers.map(u => u.providerId).join(",")).join("|"));
+    Assert.isTrue(there.takeOvers[0]?.equals(new TeammateFallback("own", alice.model, alice.effort)) === true);
+    Assert.areEqual(0, new Teammate("id-3", "Bob", null, "own", Harness.Provider, null, null, "t", "u").inChat(elsewhere).takeOvers.length);
+  }
+
+  @TestMethod
   public preservesItsFieldsAndRejectsMalformedValues(): void {
     const value = new Teammate("id-1",
       "Alice",

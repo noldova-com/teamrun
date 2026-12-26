@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import type { ISenderTokens } from "@noldova/teamrun.core";
+import { ChatMember, ChatMemberSettings } from "@noldova/teamrun.protocol";
 import { ChatSettingsTool, TeamRunChanges } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
@@ -64,6 +65,23 @@ export class ChatSettingsToolTests {
     Assert.areEqual(0, asked);
     Assert.areEqual(JSON.stringify(["Clear Bo's model and effort in the chat \"Bugs\"", [["Teammate", "Bo"], ["Chat", "Bugs"]]]),
       JSON.stringify([permissions.requests[0]?.title, permissions.requests[0]?.details.map(t => [t.label, t.value])]));
+  }
+
+  @TestMethod
+  public async keepsTheProviderATeammateHasInTheChatWhenItsOwnSettingsAreSetOrCleared(): Promise<void> {
+    const handler = RecordingMethod.answering({ teammateId: "t1" });
+    const services = new ChangeServices();
+    services.members.splice(0, services.members.length, new ChatMember("c2", "t1", "2026-12-25T10:00:00.000Z", null, false, null,
+      new ChatMemberSettings("m2", null, null, "v2")));
+    const tool = new ChatSettingsTool("teamrun", handler, { senderTokenOf: () => "token-1" }, services.chatsService, services.teammatesService);
+
+    await tool.handleAsync(ChatSettingsToolTests.callOf("c2/t1", { effort: "high" }));
+    await tool.handleAsync(ChatSettingsToolTests.callOf("c2/t1", { clear: true }));
+
+    Assert.areEqual(JSON.stringify([
+      { chatId: "c2", teammateId: "t1", settings: { model: null, effort: "high", speed: null, providerId: "v2" }, senderToken: "token-1" },
+      { chatId: "c2", teammateId: "t1", settings: { model: null, effort: null, speed: null, providerId: "v2" }, senderToken: "token-1" }]),
+    JSON.stringify(handler.payloads));
   }
 
   @TestMethod
