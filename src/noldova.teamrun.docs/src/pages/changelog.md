@@ -5,6 +5,49 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.44
+
+*December 26, 2026*
+
+TeamRun starts sooner, its browser can do much more, and a chat can use a provider of its own.
+
+- **The browser does more.**
+  You can give a web page a file, and PDFs show right in a tab, where you can search, print and save them.
+  A page can ask you for your camera, your microphone and what you copied, and you choose **Block**, **Allow once** or **Allow**.
+  Right-click opens a menu, and a button in Settings, on the **Browser** page, deletes what sites saved.
+- **A faster start.**
+  In a measurement, the Explorer was there after 0.9 instead of 1.4 seconds on a Mac, and after 1.8 instead of 3.1 seconds on Linux.
+- **A request you can't see.**
+  When a teammate waits for your answer further up in a chat, a row right above the message box shows who asks and what for, with **Allow** and **Deny**.
+- **Another provider for one chat.**
+  Choosing another provider under the message box now counts only for this chat; the teammate keeps its own everywhere else.
+  **Make it @Ana's default**, with your teammate's name, changes the teammate itself, and its permissions stay as strict as before.
+- **Organization chats belong to one teammate.**
+  Only its own teammate answers in a teammate's Organization chat, whoever writes there.
+- **Teammates remember more.**
+  After a rewind, each teammate goes on from its last reply that stays, where its provider can do that.
+  A changed Role now also counts in the chats you already have.
+  Claude teammates can cancel every reminder they set in a chat, also older ones.
+  When a teammate comes back to a provider it used in a chat before, it goes on where it left off there, which saves usage.
+- **Messages reach a busy teammate.**
+  A teammate that works for a long time learns that messages wait for it and can answer them in the same reply, yours first; nothing is stopped.
+- **Waiting for the Keychain.**
+  When a reply needs a saved key and the Keychain on a Mac, or the keyring on Linux, waits for you, TeamRun says so after two seconds, and Stop works at once.
+- **Run a check again.**
+  In the Git view, a check's page can run the check again or cancel it.
+- **Web pages on Linux need the sandbox.**
+  Sites, and the pages and canvases your teammates make, open only while Chromium's sandbox is on, which keeps harmful pages away from your files.
+  Ubuntu refuses it for the AppImage; a notice there says what to do, and the Debian package opens them.
+- **In the terminal.**
+  The options `--kind`, `--provider`, `--model` and `--effort` of `teamrun send` and `teamrun chat` still work, but a later version refuses them.
+  Name a teammate instead.
+- **Smaller fixes.**
+  **Stop and send** no longer cancels the waiting messages of other teammates.
+  An opened reply shows its finished steps while it still works, and reply times say when the reply started.
+  A chat's newest lines no longer move for a moment as it opens, and **Background tasks** stays in place when you choose **Show more**.
+  Codex's `/review` ends when the review is done.
+  When the disk is full, TeamRun says how much room it needs.
+
 ## 0.0.43
 
 *December 25, 2026*
