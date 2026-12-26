@@ -57,6 +57,25 @@ describe("HistoryComponent with a later reply's time", () => {
 
   afterEach(() => feed.release());
 
+  it("shows when each reply started even when the last message arrived before the other two", async () => {
+    feed = new OtherChatsFeed("1200px").set(Resources.timeFormatSetting, "HH:mm")
+      .own("Check the list.", 28).reply("First.", 29 + 58 / 60).reply("Second.", 30 + 6 / 60).reply("Third.", 30 + 9 / 60)
+      .change(3, { createdAt: OtherChatsFeed.at(28 + 20 / 60) });
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".nol-message-continuation")).toHaveLength(2), MarkdownWait.coldImport);
+    const time = (id: string): string => PartReads.one(rowOf(id), ".nol-message-time").textContent.trim();
+    expect(["m0", "m1", "m2", "m3"].map(time)).toEqual(["12:28", "12:29", "12:30", "12:30"]);
+    await feed.reopenAsync();
+    await Wait.until(() => expect(time("m3")).toBe("12:30"));
+  });
+
+  it("keeps the arrival time for a reply stopped before it started", async () => {
+    feed = new OtherChatsFeed().set(Resources.timeFormatSetting, "HH:mm")
+      .own("Check the list.", 28).put(1, "m0", [], MessageStatus.Cancelled, 29).change(1, { startedAt: null });
+    await feed.openAsync();
+    await Wait.until(() => expect(PartReads.one(rowOf("m1"), ".nol-message-time").textContent.trim()).toBe("12:29"));
+  });
+
   it.each([["1200px", "HH:mm", true], ["1200px", "h:mm a", false], ["26rem", "HH:mm", false], ["26rem", "h:mm a", true]] as const)(
     "shows on the left while a reply is pointed at, only for that one, in %s as %s, over no text and moving nothing, with only the last text shown %s",
     async (width, format, isLastTextOnly) => {

@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { DatePattern } from "@noldova/desktop.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import { Resources as ProtocolResources, ShortDatePattern, WrittenTime } from "@noldova/teamrun.protocol";
+import { type Message, MessageAuthor, Resources as ProtocolResources, ShortDatePattern, WrittenTime } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { WakeTask } from "../models/wake-task";
@@ -32,6 +32,10 @@ export class TimeFormatService {
   private static readonly startsWithPeriod: Signal<boolean> = computed(() => TimeFormatService.timePattern().split(ProtocolResources.datePatternToken)
     .find((text, index) => index % 2 === 1 && !text.startsWith(ProtocolResources.datePatternQuote)) === Resources.dayPeriodToken);
   private static readonly watches: WeakMap<IWindowPartContext, readonly (() => void)[]> = new WeakMap();
+
+  public static messageTime(message: Message): string {
+    return message.author === MessageAuthor.Provider ? message.startedAt ?? message.createdAt : message.createdAt;
+  }
 
   public static register(context: IWindowPartContext): void {
     TimeFormatService.watches.set(context, [

@@ -122,7 +122,7 @@ export class ReplyHistoryRowComponent implements ICopiedLine {
     this.formatter.replyAuthor(this.summary().preview, this.store.kinds(), this.store.providers(),
       this.store.isReplyAuthorUnavailable(this.summary().preview.teammateId, this.summary().preview.chatId),
       this.store.teammateColor(this.summary().preview.teammateId)));
-  protected readonly createdAt: Signal<Date> = computed(() => new Date(this.summary().preview.createdAt));
+  protected readonly createdAt: Signal<Date> = computed(() => new Date(TimeFormatService.messageTime(this.summary().preview)));
   protected readonly plan: Signal<ReplyPlan | null> = computed(() => this.formatter.planOf(this.summary().preview));
   protected readonly planBlocks: readonly MessageBlock[] = [new MessageSlot(Resources.planBlockSlot)];
   protected readonly planCopyText: Signal<string | null> = computed(() => {
@@ -132,7 +132,7 @@ export class ReplyHistoryRowComponent implements ICopiedLine {
     const checklist = plan.steps.map(t => t.text).join(Resources.lineSeparator);
     return [plan.text ?? String.empty, checklist].filter(t => !String.isNullOrEmpty(t)).join(Resources.paragraphSeparator);
   });
-  protected readonly time: Signal<string> = computed(() => this.times.time(this.summary().preview.createdAt));
+  protected readonly time: Signal<string> = computed(() => this.times.time(TimeFormatService.messageTime(this.summary().preview)));
   protected readonly stats: Signal<string | null> = computed(() => this.panel() === ReplyPanel.Activity && !this.formatter.isActive(this.summary().preview)
     ? this.usage.replyStats(this.summary().preview) : null);
   protected readonly changesNotes: Signal<readonly string[]> = computed(() => this.formatter.changesNotesOf(this.summary().preview));

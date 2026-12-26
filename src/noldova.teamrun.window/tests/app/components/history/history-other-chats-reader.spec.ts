@@ -188,12 +188,12 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
       await feed.receiveAsync();
       if (setting === "Folded")
         await feed.clickAsync(head, 1);
-      await Wait.until(() => expect(feed.lines().at(-1)).toBe("no time | From Carol · Third."), MarkdownWait.coldImport);
+      await Wait.until(() => expect(feed.lines().at(-1)).toBe("12:02 PM | From Carol · Third."), MarkdownWait.coldImport);
       await feed.changeAsync(Resources.emptyRepliesSetting, ["ok"]);
 
       expect([feed.rows(), feed.lines()]).toEqual([["3 messages from Bob, Alice, Carol | 12:01–12:02 PM"],
         ["3 messages from Bob, Alice, Carol · 12:01–12:02 PM",
-        "12:01 PM | From Bob · First.", "12:01 PM | From Alice · Second.", "12:02 PM | From Carol · Third."]]);
+        "12:01 PM | From Bob · First.", "no time | From Alice · Second.", "12:02 PM | From Carol · Third."]]);
     });
 
   it.each(["Folded", "Open"])("keeps a group closed by hand closed as a reply to it runs and ends empty and the next message joins, with the setting %s", async setting => {
@@ -224,7 +224,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     feed = new OtherChatsFeed()
       .set(Resources.showLastTextOnlySetting, false)
       .set(Resources.otherChatMessagesSetting, "Open").from("Bob", "First.", 1).from("Alice", "Second.", 1).reply("ok", 1);
-    const open = ["2 messages from Bob, Alice · 12:01 PM", "no time | From Bob · First.", "no time | From Alice · Second."];
+    const open = ["2 messages from Bob, Alice · 12:01 PM", "12:01 PM | From Bob · First.", "no time | From Alice · Second."];
     await feed.openAsync();
     await Wait.until(() => expect([feed.lines(), feed.rows()]).toEqual([open, ["2 messages from Bob, Alice | 12:01 PM", "Lead | 12:01 PM | ok"]]),
       MarkdownWait.coldImport);
