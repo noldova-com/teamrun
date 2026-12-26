@@ -373,8 +373,9 @@ export class ChatWakesTests {
     await host.adapter.requested(6);
     await host.engine.waitForIdle();
 
-    const wakes = (await ChatWakesTests.chatAsync(host, first.id)).filter(t => ChatWakesTests.isWake(t));
-    Assert.areEqual("Bob:Status is fine.|Alice:The parser is fixed.", wakes.map(t => `${t.mentions[0]?.name}:`
+    const messages = await ChatWakesTests.chatAsync(host, first.id);
+    const wakes = messages.filter(t => ChatWakesTests.isWake(t));
+    Assert.areEqual("Bob:Status is fine.|Alice:The parser is fixed.", wakes.map(t => `${messages.find(u => u.inReplyTo === t.id)?.teammateName}:`
       + ["I started an agent.", "Status is fine.", "The parser is fixed."].filter(u => t.details[0]?.text.includes(u)).join()).join("|"));
     Assert.areEqual(6, host.adapter.requests.length);
   }
