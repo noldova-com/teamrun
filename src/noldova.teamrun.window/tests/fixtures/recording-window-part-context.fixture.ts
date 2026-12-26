@@ -494,6 +494,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     return this.paletteHost?.(type) ?? null;
   }
 
+  public openDialogAsync<T>(_load: () => Promise<Type<T>>, _initialFocus?: string): Promise<null> {
+    throw new Error("The fixture opens no dialogs of a part's own.");
+  }
+
   public showInDialogAsync(name: string, options?: IViewDialogOptions): Promise<void> {
     this.dialogs.push(new ShownDialog(name, options));
     return Promise.resolve();

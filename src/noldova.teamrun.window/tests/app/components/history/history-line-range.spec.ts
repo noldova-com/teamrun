@@ -41,6 +41,19 @@ describe("HistoryComponent with the time a line's work covers", () => {
 
   afterEach(() => feed.release());
 
+  it("shows the first minute once and adds the next minute as work arrives in an open line", async () => {
+    const steps = OrderedSteps.ran(0, "Build the site", 20);
+    feed.put(1, "m0", steps, MessageStatus.Running, 20);
+    setClock(20);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    const stamps = (): readonly string[] => feed.shownTexts(".work-stamp");
+    expect(stamps()).toEqual(["12:20 PM"]);
+    setClock(21);
+    await feed.putAsync(1, "m0", [...steps, OrderedSteps.said(2, "The build passed.", 21), ...OrderedSteps.runs(3, "Check links", 21)], MessageStatus.Running, 20);
+    expect(stamps()).toEqual(["12:20 PM", "12:21 PM"]);
+  });
+
   it.each([[43, "· 12:20–12:43 PM"], [20, "· 12:20 PM"], [11 * 60 + 50, "· 12:20–11:50 PM"], [12 * 60 + 10, "· 12:20 PM–12:10 AM"]])(
     "ends at the current minute while a reply works, at minute %s", async (minute, shown) => {
       feed.put(1, "m0", OrderedSteps.runs(0, "Build the site", 20), MessageStatus.Running, 20);
