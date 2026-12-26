@@ -40,6 +40,13 @@ export class TeammatesServiceTests {
   }
 
   @TestMethod
+  public async findsNoTeammateForAReplyThatNamesNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    Assert.isNull(await host.teammates.findAsync(null));
+  }
+
+  @TestMethod
   public async keepsATeammatesChosenSpeedThroughCreateAndAnUpdateThatLeavesItOutAndClearsItOnlyWhenNamedAsNull(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();

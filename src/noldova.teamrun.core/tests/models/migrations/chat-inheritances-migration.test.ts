@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChangeOperation } from "@noldova/context.data";
+import { ChangeOperation, DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -123,6 +123,36 @@ export class ChatInheritancesMigrationTests {
     const rows = await current.database.connection.queryAsync(new SqlQuery("SELECT name FROM preferences ORDER BY name"));
 
     Assert.areEqual([Resources.projectsLayoutPreference, Resources.usedTeammatesPreference].join(), rows.map(t => t.readString("name")).join());
+  }
+
+  @TestMethod
+  public async leavesTheDatabaseAsItWasWhenItsLastStepFailsAndDoesItAllTheNextTime(): Promise<void> {
+    const rows = "SELECT json FROM chats UNION ALL SELECT name FROM preferences UNION ALL SELECT json FROM sessionReminders";
+    const chat = ChatInheritancesMigrationTests.chat("c1", { responder: { teammateId: "t1" }, sessionReset: true });
+    const reminder = JSON.stringify({ id: "a", teammateId: null });
+    using directory = new TemporaryDataDirectory();
+    {
+      await using legacy = await ChatInheritancesMigrationTests.openLegacyAsync(directory.path);
+      const connection = legacy.database.connection;
+      await ChatInheritancesMigrationTests.addChatAsync(legacy, chat, "2026-12-02");
+      await connection.executeAsync(new SqlQuery(Resources.insertSessionReminder, ["a", "c1", null, reminder, "2026-12-02"]));
+      await connection.executeAsync(new SqlQuery(Resources.upsertPreference, ["defaultTeammate", "{}", "2026-12-01"]));
+      await connection.executeAsync(new SqlQuery("CREATE TRIGGER refused BEFORE DELETE ON preferences BEGIN SELECT RAISE(ABORT, 'the disk is full'); END"));
+    }
+    const refusal = await Assert.throwsAsync(() => TestDatabase.migrateAsync(directory.path), DataException);
+    let left: readonly string[];
+    {
+      await using legacy = await ChatInheritancesMigrationTests.openLegacyAsync(directory.path);
+      left = (await legacy.database.connection.queryAsync(new SqlQuery(rows))).map(t => t.readString("json"));
+      await legacy.database.connection.executeAsync(new SqlQuery("DROP TRIGGER refused"));
+    }
+    await using current = await TestDatabase.migrateAsync(directory.path);
+    const [migrated, ...others] = (await current.database.connection.queryAsync(new SqlQuery(rows))).map(t => t.readString("json"));
+
+    Assert.isTrue(refusal.message.includes("the disk is full"), refusal.message);
+    Assert.areEqual([JSON.stringify(chat), "defaultTeammate", reminder].join("\n"), left.join("\n"));
+    Assert.isFalse(JsonReader.parse(migrated ?? "{}").hasField("sessionReset"));
+    Assert.areEqual([Resources.usedTeammatesPreference, JSON.stringify({ id: "a", teammateId: "t1" })].join("\n"), others.join("\n"));
   }
 
   private static openLegacyAsync(directory: string): Promise<LegacyDatabaseContext> {
