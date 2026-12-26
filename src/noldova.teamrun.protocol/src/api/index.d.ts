@@ -14885,7 +14885,7 @@ export declare class MessageShape {
    */
   public readonly createdAt: string | null;
   /**
-   * About how many letters the message's text has: the letters of a person's message, and the UTF-8 bytes of any other one; 0 without a text.
+   * About how many letters the message's text has; 0 without a text.
    */
   public readonly length: number;
   /**

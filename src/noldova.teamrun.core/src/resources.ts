@@ -1998,7 +1998,7 @@ export class Resources {
   public static readonly personText: string = "personText";
   public static readonly personTextLength: number = 2_000;
   public static readonly textLineBreak: RegExp = /\r?\n/;
-  public static readonly selectMessageShapes: string = "SELECT sequence, id, coalesce(iif(isPerson, length(text), octet_length(text)), 0) AS length, "
+  public static readonly selectMessageShapes: string = "SELECT sequence, id, coalesce(length(text), 0) AS length, "
     + `iif(isPerson, substr(coalesce(text, ''), 1, ${Resources.personTextLength}), NULL) AS personText FROM `
     + "(SELECT m.sequence, m.id, t.text, CASE WHEN f.isFinished = 1 OR m.status <> "
     + `'${MessageStatus.Completed}' THEN 0 ELSE ${Resources.formatOwnWords("m")} END AS isPerson `

@@ -10,12 +10,13 @@ import "@noldova/context.core";
 import { DetailKind, type Message, MessageShape } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { FormatterService } from "../services/formatter.service";
 import { MessageHeaders } from "./message-headers";
 
 export class HeldShape {
   public static of(message: Message): MessageShape {
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineBreak);
-    return new MessageShape(message.createdAt, text.length, MessageHeaders.isOwnWords(message)
-      ? Math.max(...text.slice(0, Resources.shapeTextLength).split(Resources.lineBreak).map(t => t.length)) : null);
+    return new MessageShape(message.createdAt, text.length, MessageHeaders.isOwnWords(message) && Object.isNull(FormatterService.wakeDetailOf(message))
+      ? Math.max(...text.slice(0, Resources.shapeTextLength).split(Resources.textLineBreakPattern).map(t => t.length)) : null);
   }
 }

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, Message, MessageAuthor, MessageDetail, MessagePage, MessageSender, MessageShape, MessageShapes, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessagePage, MessageSender, MessageShape, MessageShapes, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ConversationHistorySource } from "../../../src/app/models/conversation-history-source";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -30,6 +30,15 @@ describe("ConversationHistorySource's shapes", () => {
 
   it("takes a held message's own texts, and what was read for any other row", () => {
     expect([300, 301, 302, 250, 150].map(lengths)).toEqual([[22, 16], [9, null], [17, null], [7, null], [undefined, undefined]]);
+  });
+
+  it("counts a held message as Core does: letters in every script, lines without their breaks, and no wake as the person's words", () => {
+    const own = new MessageSender("c1", null, "Claude");
+    const wake = new Message("m305", "c1", 305, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Words", { source: ProtocolResources.chatWakeSource }, "t")], null, "t", null, "t", [], null, null, [], own);
+    source.place([message(303, MessageAuthor.Provider, ["Дальше"]), message(304, MessageAuthor.User, ["Short\r\nLonger\r\n"], own), wake]);
+
+    expect([303, 304, 305].map(lengths)).toEqual([[6, null], [15, 6], [5, null]]);
   });
 
   it("gives the time of a row or of the nearest one before it", () => {

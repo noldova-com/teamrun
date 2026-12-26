@@ -908,6 +908,7 @@ export class Resources {
   public static readonly secretDetailValue: string = "hidden";
   public static readonly windowsLineBreak: RegExp = /\r\n/gu;
   public static readonly lineBreak: string = "\n";
+  public static readonly textLineBreakPattern: RegExp = /\r?\n/;
   public static readonly permissionBlockSeparator: string = "\n\n";
   public static readonly agentTextLinePrefix: string = "\u2502 ";
   public static readonly lineStartingWithSpace: RegExp = /\n[\s\u2800]/u;

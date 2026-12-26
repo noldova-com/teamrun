@@ -24,7 +24,7 @@ export class MessageShapesReaderTests {
 
     const all = await host.messages.listShapesAsync(new MessageShapeListParams(chatId, 5, 100));
 
-    Assert.areEqual("0: 2025-12-26T09:31:48.096Z 27 16, 2025-12-26T09:31:49.096Z 12 null, null 0 null, null 7 null, null 3000 2000", MessageShapesReaderTests.textOf(all));
+    Assert.areEqual("0: 2025-12-26T09:31:48.096Z 27 16, 2025-12-26T09:31:49.096Z 6 null, null 0 null, null 7 null, null 3000 2000", MessageShapesReaderTests.textOf(all));
   }
 
   @TestMethod
