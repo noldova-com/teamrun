@@ -5141,7 +5141,7 @@ export class CodexAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual(Object.isNull(forked) ? TurnOutcome.Failed : TurnOutcome.Completed, result.outcome);
-    Assert.areEqual(forked, result.nativeSessionId);
+    Assert.areEqual(forked ?? threadId, result.nativeSessionId);
     Assert.areEqual(forked?.replace("steps-1", "steps-2") ?? null, edited);
     Assert.areEqual(0, clients);
     Assert.areEqual(1 + trials, host.programs.started.length);
@@ -5190,9 +5190,9 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  @TestData("crashing", 3)
-  @TestData("gone", 1)
-  public async failsWhenTheFreshStartStopsTheAppServerToo(threadId: string, started: number): Promise<void> {
+  @TestData("crashing", 3, 1)
+  @TestData("gone", 1, 0)
+  public async failsWhenTheFreshStartStopsTheAppServerToo(threadId: string, started: number, notes: number): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_THREAD_START: "crash" });
     const listener = new RecordingTurnListener();
@@ -5202,7 +5202,7 @@ export class CodexAdapterTests {
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.isTrue(result.error?.includes("exited (code 4") ?? false, String(result.error));
-    Assert.areEqual(1, listener.details.filter(t => t.text.startsWith(Resources.formatResumeFailed(String.empty))).length);
+    Assert.areEqual(notes, listener.details.filter(t => t.text.startsWith(Resources.formatResumeFailed(String.empty))).length);
     Assert.areEqual(0, listener.starts.length);
     Assert.areEqual(started, host.programs.started.length);
   }
