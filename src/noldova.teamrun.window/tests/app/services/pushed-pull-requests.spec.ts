@@ -307,6 +307,90 @@ describe("PushedPullRequests", () => {
     expect(new Set(savedTexts().map(([, , url]) => url)).size).toBe(42);
   });
 
+  it("says how many texts are left also when they were all read before", async () => {
+    const saved = new Set<string>();
+    let wanted = 21;
+    answer = fullList();
+    context.answerModule(text, t => textOf(HostReference.fromJson(t).number)).answer(MethodName.PullRequestTextSave, t => {
+      saved.add(PullRequestTextParams.fromJson(t).url);
+      return null;
+    }).answer(MethodName.PullRequestsMatch, t => new PullRequestsMatch([], [], PullRequestsMatchParams.fromJson(t).pullRequests
+      .filter(p => p.head.number <= wanted && !saved.has(p.head.url)).map(p => p.head.url)).toJson());
+    const roundAsync = async (): Promise<void> => {
+      await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 1 pull request of noldova-com/app names."));
+      await Wait.until(() => expect(timer.pending).toBe(1));
+      timer.fire();
+      await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBeNull());
+      expect(saved.size).toBe(21);
+    };
+    await pushed.startAsync();
+    await roundAsync();
+
+    saved.clear();
+    await Wait.until(() => expect(timer.pending).toBe(1));
+    timer.fire();
+    await roundAsync();
+
+    saved.clear();
+    wanted = 40;
+    context.answerModule(text, t => {
+      const { number } = HostReference.fromJson(t);
+      if (number === 1)
+        throw PullRequestSamples.failure("offline");
+      return textOf(number);
+    });
+    await Wait.until(() => expect(timer.pending).toBe(1));
+    timer.fire();
+    await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Couldn't read which issues the pull requests of noldova-com/app name: offline"));
+    await Wait.until(() => expect(timer.pending).toBe(1));
+    timer.fire();
+    await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 1 pull request of noldova-com/app names."));
+    expect(saved.size).toBe(39);
+  });
+
+  it("reads a text again half an hour after it was read, also when the repository was read in between", async () => {
+    const minute = 60_000;
+    const readAgainAsync = async (minutes: number, count: number, wait: number): Promise<void> => {
+      timer.time += minutes * minute;
+      pushed.readAgain(app);
+      await Wait.until(() => expect([context.requestCount(heads), timer.pending]).toEqual([count, 1]));
+      expect(timer.waits.at(-1)).toBe(wait * minute);
+    };
+    context.answerModule(text, t => textOf(HostReference.fromJson(t).number)).answer(MethodName.PullRequestTextSave, () => null);
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits).toEqual([30 * minute]));
+
+    unread = [1];
+    await readAgainAsync(10, 2, 20);
+    unread = [];
+    await readAgainAsync(19, 3, 1);
+    await readAgainAsync(1, 4, 10);
+    unread = [1];
+    await readAgainAsync(10, 5, 30);
+    unread = [];
+    await readAgainAsync(29.5, 6, 1);
+
+    expect(savedTexts()).toHaveLength(2);
+  });
+
+  it("stops reading texts of a repository once it is signed out of or can't be seen", async () => {
+    unread = [1];
+    context.answerModule(text, () => Promise.reject(PullRequestSamples.failure("offline")));
+    await pushed.startAsync();
+    for (const [count, gone] of [HostPullRequestHeads.signedOut(), HostPullRequestHeads.unseen()].entries()) {
+      await Wait.until(() => expect([pushed.readsOf(app).textFailure, timer.pending])
+        .toEqual(["Couldn't read which issues the pull requests of noldova-com/app name: offline", 1]));
+      const listed = answer;
+      answer = gone;
+      timer.fire();
+      await Wait.until(() => expect(pushed.readsOf(app).open).toBeNull());
+      await Wait.until(() => expect(pushed.readsOf(app).isReading).toBe(false));
+      expect([pushed.readsOf(app).textFailure, timer.pending, context.requestCount(heads)]).toEqual([null, 0, 2 + count * 2]);
+      answer = listed;
+      pushed.readAgain(app);
+    }
+  });
+
   it("says which texts it couldn't read or save, waits longer after each failure, and reads the ones not tried yet first", async () => {
     const read: number[] = [];
     answer = fullList();
@@ -336,13 +420,30 @@ describe("PushedPullRequests", () => {
     });
     await pushed.startAsync();
     await Wait.until(() => expect(timer.waits.at(-1)).toBe(600_000));
-    expect([context.requestCount(text), pushed.readsOf(app).textFailure])
-      .toEqual([1, "Couldn't read which issues the pull requests of noldova-com/app name: The rate limit is used up."]);
+    expect([context.requestCount(text), context.requestCount(origin), pushed.readsOf(app).textFailure])
+      .toEqual([1, 0, "Couldn't read which issues the pull requests of noldova-com/app name: The rate limit is used up."]);
 
     context.answerModule(text, t => textOf(HostReference.fromJson(t).number));
     timer.time = until;
     timer.fire();
-    await Wait.until(() => expect(savedTexts()).toHaveLength(2));
+    await Wait.until(() => expect([savedTexts().length, context.requestCount(origin)]).toEqual([2, 1]));
+  });
+
+  it("asks where a repository comes from only once the window shows, also when no text is left", async () => {
+    unread = [1];
+    const read = new DeferredResponse();
+    context.answer(MethodName.PullRequestTextSave, () => null).answerModule(text, () => read.promise);
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.requestCount(text)).toBe(1));
+    timer.hide();
+    read.resolve(textOf(1));
+    await Wait.until(() => expect(timer.waits).toEqual([60_000]));
+    unread = [];
+    timer.fire();
+    expect([context.requestCount(origin), timer.pending]).toEqual([0, 0]);
+
+    timer.show();
+    await Wait.until(() => expect([context.requestCount(origin), timer.waits.at(-1)]).toEqual([1, 1_800_000]));
   });
 
   it("reads no further text while the window is hidden, and saves none for an account that signed out meanwhile", async () => {
@@ -355,7 +456,7 @@ describe("PushedPullRequests", () => {
     first.resolve(textOf(1));
     await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 1 pull request of noldova-com/app names."));
     timer.fire();
-    expect(context.requestCount(text)).toBe(1);
+    expect([context.requestCount(text), context.requestCount(origin)]).toEqual([1, 0]);
 
     context.answerModule(text, () => second.promise);
     timer.show();

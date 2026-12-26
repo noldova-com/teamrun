@@ -269,11 +269,12 @@ export class PushedPullRequests {
       this.wait(entry, retry);
     else if (entry.isOwed)
       this.readNow(entry);
-    else if (entry.unreadTexts.size > 0)
+    else if (entry.unreadTexts.size > 0 || entry.isOriginPutOff)
       this.wait(entry, Math.max(Math.min(Resources.pullRequestCheckingReadInterval * 2 ** entry.textFailures, Resources.pullRequestLongestReadInterval),
         this.limit.until - this.timer.now()));
     else if (Object.isNull(entry.failure) && !Object.isNull(entry.open) && entry.open.size > 0)
-      this.wait(entry, Resources.pullRequestLongestReadInterval);
+      this.wait(entry, Math.max(Math.min(Resources.pullRequestLongestReadInterval, ...[...entry.textDeadlines].map(t => t - this.timer.now())),
+        Resources.pullRequestCheckingReadInterval));
   }
 
   private async matchAsync(entry: PushedRepositoryReads): Promise<void> {
@@ -282,6 +283,7 @@ export class PushedPullRequests {
     const rows: HostPullRequestHead[] = [];
     let page = 0;
     let listed: HostPullRequestHeads;
+    entry.isOriginPutOff = false;
     do {
       listed = HostPullRequestHeads.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestHeadsMethod,
         new PullRequestHeadsQuery(host, path, ++page).toJson()));
@@ -290,6 +292,7 @@ export class PushedPullRequests {
       if (!listed.isSignedIn || !listed.isVisible) {
         entry.open = null;
         entry.found.clear();
+        entry.unreadTexts.clear();
         entry.textFailure = null;
         entry.failure = listed.isSignedIn ? Resources.formatRepositoryUnseen(path) : Resources.formatRepositorySignedOut(path);
         return;
@@ -298,6 +301,7 @@ export class PushedPullRequests {
     } while (listed.hasMore && page < Resources.pullRequestHeadPages);
     entry.isLarge = page > 1;
     entry.isWhole = !listed.hasMore;
+    this.passTextDeadlines(entry);
     entry.open = new Set([...rows.map(t => t.reference.number), ...entry.found.values()]);
     entry.commitReads = 0;
     entry.unreadTexts.clear();
@@ -314,6 +318,15 @@ export class PushedPullRequests {
     await this.readTextsAsync(entry);
     if (!entry.isForgotten)
       await this.findOriginalAsync(entry);
+  }
+
+  private passTextDeadlines(entry: PushedRepositoryReads): void {
+    const now = this.timer.now();
+    for (const deadline of entry.textDeadlines)
+      if (deadline <= now)
+        entry.textDeadlines.delete(deadline);
+    if (Object.isNull(entry.open))
+      entry.textDeadlines.add(now + Resources.pullRequestLongestReadInterval);
   }
 
   private async matchPushesAsync(entry: PushedRepositoryReads, pushed: PushedRepositoryReads, prefix: string, opened: readonly OpenPullRequest[],
@@ -342,6 +355,9 @@ export class PushedPullRequests {
 
   private async findOriginalAsync(entry: PushedRepositoryReads): Promise<void> {
     if (entry.isOriginKnown)
+      return;
+    entry.isOriginPutOff = this.timer.isHidden() || this.limit.until > this.timer.now();
+    if (entry.isOriginPutOff)
       return;
     const { host, path } = entry.repository;
     const origin = HostRepositoryOrigin.fromJson(await this.context.requestAsync(GitHubNames.readRepositoryOriginMethod,
@@ -386,6 +402,7 @@ export class PushedPullRequests {
   private async readTextsAsync(entry: PushedRepositoryReads): Promise<void> {
     const { path } = entry.repository;
     const limit = this.limit;
+    const { size } = entry.unreadTexts;
     let failure: string | null = null;
     const due = [...entry.unreadTexts.values()].sort((a, b) => PushedPullRequests.triedAt(entry, a) - PushedPullRequests.triedAt(entry, b));
     for (const pullRequest of due.slice(0, Resources.pullRequestCommitReads)) {
@@ -405,7 +422,9 @@ export class PushedPullRequests {
       if (entry.isForgotten)
         return;
     }
-    const left = [...entry.unreadTexts.keys()].filter(t => !entry.readTexts.has(t)).length;
+    const left = entry.unreadTexts.size;
+    if (left < size)
+      entry.textDeadlines.add(this.timer.now() + Resources.pullRequestLongestReadInterval);
     entry.textFailures = Object.isNull(failure) ? 0 : entry.textFailures + 1;
     entry.textFailure = !Object.isNull(failure) ? Resources.formatPullRequestTextsUnread(path, failure)
       : left > 0 ? Resources.formatPullRequestTextsLeft(path, left) : null;
@@ -418,7 +437,6 @@ export class PushedPullRequests {
       return;
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PullRequestTextSave), new PullRequestTextParams(host, path, pullRequest.url,
       pullRequest.headCommit, `${item.title}${Resources.lineSeparator}${description}`).toJson());
-    entry.readTexts.add(pullRequest.url);
     entry.unreadTexts.delete(pullRequest.url);
   }
 

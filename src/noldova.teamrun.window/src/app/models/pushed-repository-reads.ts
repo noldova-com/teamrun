@@ -24,12 +24,13 @@ export class PushedRepositoryReads {
   public readonly forks: Map<PushedRepositoryReads, string> = new Map();
   public original: PushedRepositoryReads | null = null;
   public isOriginKnown: boolean = false;
+  public isOriginPutOff: boolean = false;
   public readAt: number = 0;
   public commits: Map<string, KnownCommits> = new Map();
   public commitReads: number = 0;
   public readonly unreadTexts: Map<string, OpenPullRequest> = new Map();
   public readonly textTries: Map<string, number> = new Map();
-  public readonly readTexts: Set<string> = new Set();
+  public readonly textDeadlines: Set<number> = new Set();
   public textFailures: number = 0;
   public textFailure: string | null = null;
   public dueAt: number = 0;
