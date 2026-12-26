@@ -56,6 +56,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private static readonly RESULT_SEGMENTS: readonly string[] = ["_build", "test-result.json"];
   private static readonly RERUN_RESULT_SEGMENTS: readonly string[] = ["_build", "test-rerun-result.json"];
   private static readonly PROGRESS_SEGMENTS: readonly string[] = ["_build", "test-progress.txt"];
+  private static readonly UNCLOSED_SEGMENTS: readonly string[] = ["_build", "test-unclosed.txt"];
   private static readonly CLAIMS_SEGMENTS: readonly string[] = ["_build", "test-claims"];
   private static readonly SHARDS_VARIABLE: string = "NOLDOVA_TEST_SHARDS";
   private static readonly SHARD_LIMIT: number = 4;
@@ -79,6 +80,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private readonly coverage: PackageCoverage;
   private readonly watch: PowershellWatch | null;
   private readonly part: SpecPart | null;
+  private readonly failedEnds: string[] = [];
   private started: number = 0;
 
   public readonly title: string = "Package tests and coverage";
@@ -106,6 +108,10 @@ export class PackageTestCheck implements ISelectableCheck {
   public static formatEnded(end: ProcessEnd, place: string): string {
     return `The test process ended ${end.describe()} before writing its result, ${place}.
 `;
+  }
+
+  public static formatFailedEnd(index: number, end: ProcessEnd, reason: string | null): string {
+    return `Test process ${index + 1} ended ${end.describe()} though every test it ran passed, so the package tests failed. ${reason ?? "It left no reason; its own lines above may name one.\n"}`;
   }
 
   public static formatRan(index: number, milliseconds: number): string {
@@ -287,6 +293,7 @@ export class PackageTestCheck implements ISelectableCheck {
     if (!Object.isUndefined(resultFile))
       await rm(resultFile, { force: true });
     this.started = 0;
+    this.failedEnds.length = 0;
     const alone = Object.isNull(this.part) || this.part.isLast ? [...isolated] : [];
     output.write(PackageTestCheck.formatShards(count, alone.length));
     const pool = { ...environment, [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.CLAIMING_VARIABLE]: String(PackageTestCheck.CLAIMING_MILLISECONDS) };
@@ -296,6 +303,8 @@ export class PackageTestCheck implements ISelectableCheck {
     for (const end of ends)
       if (end.status === "rejected")
         throw end.reason;
+    for (const failed of this.failedEnds)
+      output.write(failed);
     const shards = Array.from({ length: this.started }, (_, t) => t);
     if (!Object.isUndefined(resultFile))
       await PackageTestCheck.mergeResultAsync(shards.map(t => PackageTestCheck.shardFile(resultFile, t)), resultFile);
@@ -324,13 +333,14 @@ export class PackageTestCheck implements ISelectableCheck {
 
   private async runShardAsync(index: number, commandArguments: readonly string[], environment: NodeJS.ProcessEnv, output: Writable): Promise<boolean> {
     const progressFile = PackageTestCheck.shardFile(path.join(this.root, ...PackageTestCheck.PROGRESS_SEGMENTS), index);
-    const shardEnvironment: NodeJS.ProcessEnv = { ...environment, [PackageTestEntry.PROGRESS_VARIABLE]: progressFile };
+    const unclosedFile = PackageTestCheck.shardFile(path.join(this.root, ...PackageTestCheck.UNCLOSED_SEGMENTS), index);
+    const shardEnvironment: NodeJS.ProcessEnv = { ...environment, [PackageTestEntry.PROGRESS_VARIABLE]: progressFile, [PackageTestEntry.UNCLOSED_VARIABLE]: unclosedFile };
     for (const variable of [PackageTestEntry.RESULT_VARIABLE, PackageTestEntry.RESULTS_VARIABLE]) {
       const file = environment[variable];
       if (!Object.isUndefined(file))
         shardEnvironment[variable] = PackageTestCheck.shardFile(file, index);
     }
-    for (const file of [progressFile, shardEnvironment[PackageTestEntry.RESULT_VARIABLE], shardEnvironment[PackageTestEntry.RESULTS_VARIABLE]])
+    for (const file of [progressFile, unclosedFile, shardEnvironment[PackageTestEntry.RESULT_VARIABLE], shardEnvironment[PackageTestEntry.RESULTS_VARIABLE]])
       if (!Object.isUndefined(file))
         await rm(file, { force: true });
     const place = async (): Promise<string> => `${PackageTestCheck.formatPlace(await PackageTestCheck.readProgressAsync(progressFile))} in process ${index + 1}`;
@@ -350,7 +360,14 @@ export class PackageTestCheck implements ISelectableCheck {
     const resultFile = shardEnvironment[PackageTestEntry.RESULT_VARIABLE];
     if (!Object.isUndefined(resultFile) && !existsSync(resultFile))
       output.write(PackageTestCheck.formatEnded(end, await place()));
+    else if (!end.isSuccessful && !Object.isUndefined(resultFile) && await PackageTestCheck.passedEveryTestAsync(resultFile))
+      this.failedEnds.push(PackageTestCheck.formatFailedEnd(index, end, existsSync(unclosedFile) ? await readFile(unclosedFile, PackageTestCheck.RESULTS_ENCODING) : null));
     return end.isSuccessful;
+  }
+
+  private static async passedEveryTestAsync(resultFile: string): Promise<boolean> {
+    const shards = await PackageTestCheck.readShardsAsync([resultFile]);
+    return shards?.every(t => t.field("failed") === 0 && t.field("unreached") === 0) === true;
   }
 
   private static async readProgressAsync(file: string): Promise<ShardProgress | null> {

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { ChildProcess, spawn, spawnSync } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 
+import { PackageTestEntry } from "../package-test-entry.ts";
 import { PackageTestPrograms } from "../package-test-programs.ts";
 
 const WAITING: string = "setInterval(() => undefined, 1000)";
@@ -142,11 +143,13 @@ describe("PackageTestEntry when a test leaves a program open", () => {
         ""
       ].join("\n"));
       const entry = fileURLToPath(new URL("../package-test-entry.ts", import.meta.url));
-      const run = spawnSync(process.execPath, [entry, "@noldova/teamrun.sample", folder], { encoding: "utf8" });
+      const unclosed = path.join(folder, "unclosed.txt");
+      const run = spawnSync(process.execPath, [entry, "@noldova/teamrun.sample", folder], { encoding: "utf8", env: { ...process.env, [PackageTestEntry.UNCLOSED_VARIABLE]: unclosed } });
 
       assert.equal(run.status, 1);
       assert.match(run.stderr, /resources remain open: .*ProcessWrap/u);
       assert.match(run.stderr, /Still open: .*\(process \d+, still running\), started during LeavingTests\.leaves\./u);
+      assert.ok(run.stderr.includes(readFileSync(unclosed, "utf8")), run.stderr);
     }
     finally {
       rmSync(folder, { recursive: true, force: true });

@@ -34,18 +34,32 @@ class CompiledBuild extends PackageBuild {
   }
 }
 
+class ClaimingEnd {
+  public readonly end: ProcessEnd;
+  public readonly failed: number;
+  public readonly unclosed: string | null;
+
+  public constructor(end: ProcessEnd = new ProcessEnd(0, null), failed: number = 0, unclosed: string | null = null) {
+    this.end = end;
+    this.failed = failed;
+    this.unclosed = unclosed;
+  }
+}
+
 class RecordingRunner extends ProcessRunner {
   public readonly environments: NodeJS.ProcessEnv[] = [];
 
   private readonly production: string;
   private readonly tests: number;
   private readonly stops: (boolean | null)[];
+  private readonly claiming: ClaimingEnd;
 
-  public constructor(production: string, stops: readonly (boolean | null)[], tests: number) {
+  public constructor(production: string, stops: readonly (boolean | null)[], tests: number, claiming: ClaimingEnd) {
     super();
     this.production = production;
     this.tests = tests;
     this.stops = [...stops];
+    this.claiming = claiming;
   }
 
   public override async runToEndAsync(_command: string, _commandArguments: readonly string[], _directory: string, environment?: NodeJS.ProcessEnv): Promise<ProcessEnd> {
@@ -53,19 +67,24 @@ class RecordingRunner extends ProcessRunner {
     this.environments.push(recorded);
     const run = spawnSync(process.execPath, [path.join(this.production, "covered-file.js")], { env: { ...process.env, NODE_V8_COVERAGE: recorded[PackageTestEntry.COVERAGE_VARIABLE] } });
     assert.equal(run.status, 0);
-    const stop = Object.isUndefined(recorded[PackageTestEntry.CLAIMS_VARIABLE]) ? false : this.stops.shift();
+    const isAlone = Object.isUndefined(recorded[PackageTestEntry.CLAIMS_VARIABLE]);
+    const stop = isAlone ? false : this.stops.shift();
     const stoppedClaiming = Object.isUndefined(stop) ? false : stop;
     if (Object.isNull(stoppedClaiming))
       return new ProcessEnd(1, null);
-    writeFileSync(String(recorded[PackageTestEntry.RESULT_VARIABLE]), JSON.stringify({ discovered: this.tests, selected: this.tests, wanted: this.tests, passed: 1, failed: 0, skipped: 0, unreached: 0, skips: [],
+    writeFileSync(String(recorded[PackageTestEntry.RESULT_VARIABLE]), JSON.stringify({ discovered: this.tests, selected: this.tests, wanted: this.tests, passed: 1, failed: isAlone ? 0 : this.claiming.failed, skipped: 0, unreached: 0, skips: [],
       files: ["@noldova/teamrun.sample/tests/sample.test.js"], stoppedClaiming,
-      ...Object.isUndefined(recorded[PackageTestEntry.CLAIMS_VARIABLE]) ? { ran: ["alone"] } : { tests: ["alone", "claimed"], ran: ["claimed"] } }));
-    return new ProcessEnd(0, null);
+      ...isAlone ? { ran: ["alone"] } : { tests: ["alone", "claimed"], ran: ["claimed"] } }));
+    if (isAlone)
+      return new ProcessEnd(0, null);
+    if (!Object.isNull(this.claiming.unclosed))
+      writeFileSync(String(recorded[PackageTestEntry.UNCLOSED_VARIABLE]), this.claiming.unclosed);
+    return this.claiming.end;
   }
 }
 
 const runAsync = async (args: readonly string[], isolatedTests: readonly string[] = [], stops: readonly (boolean | null)[] = [false],
-  alone: number = isolatedTests.length): Promise<PackageCheckRun> => {
+  alone: number = isolatedTests.length, claiming: ClaimingEnd = new ClaimingEnd()): Promise<PackageCheckRun> => {
   const root = mkdtempSync(path.join(tmpdir(), "package-test-check-"));
   folders.push(root);
   mkdirSync(path.join(root, "src", "noldova.teamrun.sample", "src"), { recursive: true });
@@ -75,7 +94,7 @@ const runAsync = async (args: readonly string[], isolatedTests: readonly string[
   mkdirSync(production, { recursive: true });
   writeFileSync(path.join(production, "covered-file.js"), "const value = 1;\nglobalThis.coveredValue = value;\n");
   writeFileSync(path.join(production, "uncovered-file.js"), "globalThis.uncoveredValue = 2;\n");
-  const runner = new RecordingRunner(production, stops, stops.length + alone);
+  const runner = new RecordingRunner(production, stops, stops.length + alone, claiming);
   const git = new Git(root, new ProcessRunner());
   await git.readOutputAsync(["init", "--quiet"]);
   await git.readOutputAsync(["-c", "user.name=Test", "-c", "user.email=user-1@host-1.example", "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Sample"]);
@@ -195,5 +214,26 @@ describe("PackageTestCheck's processes that take test files", () => {
 
     assert.equal(environments.length, 2);
     assert.match(text, /The test process ended .* before writing its result, before any test started in process 2\./u);
+  });
+
+  it("names at its end a process that failed though its tests passed, with its exit code and what it left open", async () => {
+    const unclosed = PackageTestEntry.formatUnclosed(["PipeWrap"], ["sample (process 7, still running), started during SampleTests.leaves"]);
+    const { text } = await runAsync([], ["a.test.ts"], [false], 1, new ClaimingEnd(new ProcessEnd(1, null), 0, unclosed));
+
+    const named = `Test process 2 ended with exit code 1 though every test it ran passed, so the package tests failed. ${unclosed}`;
+    assert.ok(text.includes(named), text);
+    assert.ok(text.indexOf(named) > text.indexOf("Test process 2 ran for"), text);
+  });
+
+  it("says that such a process left no reason when it wrote none", async () => {
+    const { text } = await runAsync([], [], [false], 0, new ClaimingEnd(new ProcessEnd(null, "SIGKILL")));
+
+    assert.match(text, /Test process 1 ended on signal SIGKILL though every test it ran passed, so the package tests failed\. It left no reason/u);
+  });
+
+  it("names no process whose own failed tests say why it failed", async () => {
+    const { text } = await runAsync([], [], [false], 0, new ClaimingEnd(new ProcessEnd(1, null), 1));
+
+    assert.doesNotMatch(text, /though every test it ran passed/u);
   });
 });
