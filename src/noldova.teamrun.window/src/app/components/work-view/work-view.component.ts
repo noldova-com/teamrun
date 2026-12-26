@@ -21,6 +21,7 @@ import { WorkScope } from "../../enums/work-scope";
 import type { ChatPullRequest } from "../../models/chat-pull-request";
 import { ChatPullRequestList } from "../../models/chat-pull-request-list";
 import type { NumberedPullRequest } from "../../models/numbered-pull-request";
+import type { OpenIssueList } from "../../models/open-issue-list";
 import { OpenPullRequestList } from "../../models/open-pull-request-list";
 import type { RepositoryLines } from "../../models/repository-lines";
 import { SourceFailure } from "../../models/source-failure";
@@ -30,9 +31,11 @@ import { ChatPullRequests } from "../../services/chat-pull-requests";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { OpenPullRequestRecords } from "../../services/open-pull-request-records";
 import { PullRequestLooks } from "../../services/pull-request-looks";
+import { TeammateOpenIssues } from "../../services/teammate-open-issues";
 import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
 import { UncommittedLines } from "../../services/uncommitted-lines";
 import { WorkPanelState } from "../../services/work-panel-state";
+import { IssueRowComponent } from "../issue-row/issue-row.component";
 import { LineTotalsComponent } from "../line-totals/line-totals.component";
 import { NumberedPullRequestRowComponent } from "../numbered-pull-request-row/numbered-pull-request-row.component";
 import { PullRequestRowComponent } from "../pull-request-row/pull-request-row.component";
@@ -43,7 +46,8 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
   providers: [ChatStoreService.provider],
   templateUrl: "./work-view.component.html",
   styleUrl: "./work-view.component.css",
-  imports: [ChoicePillsComponent, LineTotalsComponent, NumberedPullRequestRowComponent, PullRequestRowComponent, TeammateAvatarComponent, TooltipDirective]
+  imports: [ChoicePillsComponent, IssueRowComponent, LineTotalsComponent, NumberedPullRequestRowComponent, PullRequestRowComponent, TeammateAvatarComponent,
+    TooltipDirective]
 })
 export class WorkViewComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -52,6 +56,7 @@ export class WorkViewComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly chatLists: ChatPullRequests = ChatPullRequests.of(this.context);
   private readonly teammateLists: TeammateOpenPullRequests = TeammateOpenPullRequests.of(this.context);
+  private readonly issueLists: TeammateOpenIssues = TeammateOpenIssues.of(this.context);
   private readonly openLists: ChatOpenPullRequests = ChatOpenPullRequests.of(this.context);
   private readonly panel: WorkPanelState = WorkPanelState.of(this.context);
   private readonly uncommitted: UncommittedLines = new UncommittedLines(this.context);
@@ -65,6 +70,7 @@ export class WorkViewComponent {
   protected readonly scopes: readonly SelectOption[] = [new SelectOption(WorkScope.ThisChat, Resources.workThisChatLabel),
     new SelectOption(WorkScope.AllChats, Resources.workAllChatsLabel)];
   protected readonly openMask: string = PullRequestLooks.groupOf(ReferenceState.Open, 1).mask;
+  protected readonly issueMask: string = PullRequestLooks.openIssue().mask;
   protected readonly failedMask: string = Resources.formatCssUrl(GitHubLooks.ofRun(CheckState.Failed).icon);
   protected readonly scope: Signal<WorkScope> = this.panel.scope;
   protected readonly chatId: Signal<string | null> = this.store.shownConversationId;
@@ -84,17 +90,20 @@ export class WorkViewComponent {
     const branches = new Set(this.chatList().branches.map(t => t.key));
     return new Map(this.teammateIds().map(t => [t, this.teammateLists.listOn(t, branches)]));
   });
+  private readonly issueRepositories: Signal<ReadonlySet<string> | null> = computed(() => this.isAllChats() ? null
+    : new Set(this.chatList().branches.map(t => t.repository)));
   private readonly otherChats: Signal<ReadonlyMap<string, OpenPullRequestList>> = computed(() => this.areTeammatesKnown()
     ? this.openLists.listsWithout(url => this.teammateIds().some(t => this.teammateLists.hasRecorded(t, url) !== false))
     : new Map<string, OpenPullRequestList>());
-  private readonly isPending: Signal<boolean> = computed(() => !this.areTeammatesKnown() || (this.isAllChats()
+  private readonly areOpenPending: Signal<boolean> = computed(() => !this.areTeammatesKnown() || (this.isAllChats()
     ? !this.openLists.isRead() || [...this.teammateReads().values()].some(t => t().isPending) || [...this.otherChats().values()].some(t => t.isPending)
     : this.chatList().isPending || this.chatOpen().isPending || [...this.teammatesHere().values()].some(t => t.isPending)));
+  private readonly isPending: Signal<boolean> = computed(() => this.areOpenPending() || this.teammateIds().some(t => this.issuesOf(t).isPending));
   protected readonly groups: Signal<readonly WorkGroup[]> = computed(() => {
     if (!this.hasAccess())
       return [];
     const groups = this.isAllChats() ? this.allGroups() : this.chatGroups();
-    const named = NameOrder.sort(groups.filter(t => t.total > 0 || t.unread.length > 0), t => t.name);
+    const named = NameOrder.sort(groups.filter(t => t.total > 0 || t.issues.items.length > 0 || t.unread.length > 0), t => t.name);
     return [...named.filter(t => t.failing > 0), ...named.filter(t => t.failing === 0)];
   });
   protected readonly isHeadless: Signal<boolean> = computed(() => {
@@ -166,7 +175,8 @@ export class WorkViewComponent {
   protected labelOf(group: WorkGroup): string {
     if (this.isOpen(group))
       return group.name;
-    return Resources.formatTeammateCounts(group.name, group.isPending ? 0 : group.total, group.isPending ? 0 : group.failing, 0, group.unread.length > 0);
+    return Resources.formatTeammateCounts(group.name, group.issueCount, group.isPending ? 0 : group.total, group.isPending ? 0 : group.failing, 0,
+      group.unread.length > group.issues.unread.length, group.issues.unread.length > 0);
   }
 
   protected retryLabelOf(group: WorkGroup, failure: SourceFailure): string {
@@ -195,9 +205,13 @@ export class WorkViewComponent {
     const open = [...items.values()].sort((a, b) => OpenPullRequestRecords.compare(a, b));
     const teammateIds = this.teammateIds();
     const groups = teammateIds.map(id => this.teammateGroup(id, open.filter(t => this.teammateLists.hasRecorded(id, t.item.url) === true),
-      [...numbered.values()].filter(t => this.teammateLists.hasRecorded(id, t.url) === true), [], this.isPending()));
+      [...numbered.values()].filter(t => this.teammateLists.hasRecorded(id, t.url) === true), [], this.areOpenPending(), this.issuesOf(id).withoutFailures()));
     return [...groups, new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, true, open.filter(t => this.isNobodys(t.item.url)),
-      [...numbered.values()].filter(t => this.isNobodys(t.url)), [], this.isPending())];
+      [...numbered.values()].filter(t => this.isNobodys(t.url)), [], this.areOpenPending())];
+  }
+
+  private issuesOf(teammateId: string): OpenIssueList {
+    return this.issueLists.listOf(teammateId, this.issueRepositories());
   }
 
   private isNobodys(url: string): boolean {
@@ -207,7 +221,8 @@ export class WorkViewComponent {
   private allGroups(): readonly WorkGroup[] {
     const groups = [...this.teammateReads()].map(([id, read]) => {
       const { items, numbered, unread, isPending } = read();
-      return this.teammateGroup(id, items, numbered, unread, isPending);
+      const issues = this.issuesOf(id);
+      return this.teammateGroup(id, items, numbered, [...unread, ...issues.unread], isPending, issues);
     });
     const areOwnersKnown = this.teammateIds().every(t => this.teammateLists.isRecordRead(t));
     return [...groups, ...[...this.otherChats()].map(([chatId, list]) => new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, true, list.items,
@@ -215,8 +230,9 @@ export class WorkViewComponent {
   }
 
   private teammateGroup(teammateId: string, items: readonly ChatPullRequest[], numbered: readonly NumberedPullRequest[],
-    unread: readonly SourceFailure[], isPending: boolean): WorkGroup {
-    return new WorkGroup(this.keyOf(teammateId), this.teammateNameOf(teammateId), this.store.teammate(teammateId), false, items, numbered, unread, isPending);
+    unread: readonly SourceFailure[], isPending: boolean, issues: OpenIssueList): WorkGroup {
+    return new WorkGroup(this.keyOf(teammateId), this.teammateNameOf(teammateId), this.store.teammate(teammateId), false, items, numbered, unread, isPending,
+      issues);
   }
 
   private teammateNameOf(teammateId: string): string {
@@ -245,7 +261,8 @@ export class WorkViewComponent {
       return Object.isNull(failure) ? []
         : [new SourceFailure(failure.key, Resources.formatNamedFailure(this.teammateNameOf(id), failure.text), failure.retry)];
     });
-    return [...this.chatList().failures, ...records, ...this.chatOpen().unread, ...[...this.teammatesHere().values()].flatMap(t => t.unread)];
+    const lists = [...this.teammatesHere().values(), ...this.teammateIds().map(t => this.issuesOf(t))];
+    return [...this.chatList().failures, ...records, ...this.chatOpen().unread, ...lists.flatMap(t => t.unread)];
   }
 
   private followChat(chatId: string | null): void {
@@ -272,11 +289,15 @@ export class WorkViewComponent {
   private followTeammates(teammateIds: readonly string[]): void {
     const previous = this.teammateReads();
     const reads = new Map<string, Signal<OpenPullRequestList>>();
-    for (const teammateId of teammateIds)
+    for (const teammateId of teammateIds) {
       reads.set(teammateId, this.teammateLists.follow(teammateId));
+      this.issueLists.follow(teammateId);
+    }
     this.teammateReads.set(reads);
-    for (const teammateId of previous.keys())
+    for (const teammateId of previous.keys()) {
       this.teammateLists.unfollow(teammateId);
+      this.issueLists.unfollow(teammateId);
+    }
   }
 
   private static isSame(first: readonly string[], second: readonly string[]): boolean {

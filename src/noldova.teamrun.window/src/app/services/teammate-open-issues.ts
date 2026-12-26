@@ -1,0 +1,319 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { computed, type Signal, signal, type WritableSignal } from "@angular/core";
+
+import "@noldova/context.core";
+import { JsonException } from "@noldova/context.json";
+import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
+import { GitHubNames } from "@noldova/git.github.protocol";
+import { HostingProtocolException, HostItem, HostItemList, HostReferenceList } from "@noldova/git.hosting.protocol";
+import { EventName, IssuesSettleParams, MethodName, ProtocolException, type TeammateIssue, TeammateIssueList } from "@noldova/teamrun.protocol";
+
+import { Resources } from "../../resources";
+import { TeammateSourceState } from "../enums/teammate-source-state";
+import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
+import { IssueRead } from "../models/issue-read";
+import { OpenIssueList } from "../models/open-issue-list";
+import { RateLimit } from "../models/rate-limit";
+import { SourceFailure } from "../models/source-failure";
+import { EngineResync } from "./engine-resync";
+import { GitHubAccount } from "./github-account";
+import { PullRequestAccess } from "./pull-request-access";
+import { PullRequestTimer } from "./pull-request-timer";
+
+export class TeammateOpenIssues {
+  private static readonly lists: WeakMap<IWindowPartContext, TeammateOpenIssues> = new WeakMap();
+
+  private readonly context: IWindowPartContext;
+  private readonly timer: IPullRequestTimer;
+  private readonly access: PullRequestAccess;
+  private readonly holders: Map<string, number> = new Map();
+  private readonly releases: readonly (() => void)[];
+  private readonly issues: WritableSignal<readonly TeammateIssue[] | null> = signal(null);
+  private readonly unread: WritableSignal<SourceFailure | null> = signal(null);
+  private readonly answers: WritableSignal<number> = signal(0);
+  private reads: Map<string, IssueRead> = new Map();
+  private limit: RateLimit = new RateLimit();
+  private cancel: (() => void) | null = null;
+  private isListing: boolean = false;
+  private isListOwed: boolean = false;
+  private isReading: boolean = false;
+  private isHeld: boolean = false;
+
+  public constructor(context: IWindowPartContext, timer: IPullRequestTimer = new PullRequestTimer()) {
+    this.context = context;
+    this.timer = timer;
+    this.access = new PullRequestAccess(context, () => this.readDue());
+    const changed = [EventName.TeammateIssuesChanged, EventName.TeammatePullRequestsChanged, EventName.BranchPushed];
+    this.releases = [
+      ...changed.map(t => context.onEvent(Resources.formatQualifiedName(t), () => this.list())),
+      GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
+      timer.onShown(() => this.onShown()),
+      EngineResync.on(context, () => this.list())
+    ];
+  }
+
+  public static of(context: IWindowPartContext): TeammateOpenIssues {
+    const found = TeammateOpenIssues.lists.get(context);
+    if (!Object.isUndefined(found))
+      return found;
+    const lists = new TeammateOpenIssues(context);
+    TeammateOpenIssues.lists.set(context, lists);
+    return lists;
+  }
+
+  public static release(context: IWindowPartContext): void {
+    TeammateOpenIssues.lists.get(context)?.stop();
+    TeammateOpenIssues.lists.delete(context);
+  }
+
+  public follow(teammateId: string): Signal<OpenIssueList> {
+    this.holders.set(teammateId, (this.holders.get(teammateId) ?? 0) + 1);
+    if (this.holders.get(teammateId) === 1)
+      this.list();
+    return computed(() => this.listOf(teammateId));
+  }
+
+  public unfollow(teammateId: string): void {
+    const holders = (this.holders.get(teammateId) ?? 0) - 1;
+    if (holders > 0)
+      this.holders.set(teammateId, holders);
+    else
+      this.holders.delete(teammateId);
+    if (this.holders.size === 0)
+      this.cancelWait();
+  }
+
+  public listOf(teammateId: string, repositories: ReadonlySet<string> | null = null): OpenIssueList {
+    const state = this.access.state();
+    if (state !== TeammateSourceState.Shown)
+      return state === TeammateSourceState.Reading ? OpenIssueList.reading : OpenIssueList.none;
+    const unread = this.unread();
+    const failures = Object.isNull(unread) ? [] : [unread];
+    const issues = this.issues();
+    this.answers();
+    if (Object.isNull(issues))
+      return new OpenIssueList([], failures, Object.isNull(unread));
+    const items: HostItem[] = [];
+    let isPending = false;
+    for (const issue of issues.filter(t => t.teammateId === teammateId
+      && (Object.isNull(repositories) || repositories.has(Resources.formatPullRequestRepositoryKey(t.host, t.path))))) {
+      const read = this.reads.get(IssueRead.keyOf(issue));
+      if (Object.isUndefined(read) || !read.isKnown && Object.isNull(read.failure)) {
+        isPending = true;
+        continue;
+      }
+      if (read.isOpenIssue && !Object.isNull(read.item))
+        items.push(read.item);
+      if (!Object.isNull(read.failure))
+        failures.push(new SourceFailure(Resources.formatFailureKey(Resources.issueFailureSource, read.repository),
+          Resources.formatIssuesUnread(read.path, read.failure), () => this.readAgain()));
+    }
+    return new OpenIssueList(items, failures, isPending);
+  }
+
+  public stop(): void {
+    this.holders.clear();
+    this.cancelWait();
+    this.access.stop();
+    for (const release of this.releases)
+      release();
+  }
+
+  private list(): void {
+    if (this.isListing)
+      this.isListOwed = true;
+    else if (this.holders.size > 0)
+      void this.listAsync();
+  }
+
+  private async listAsync(): Promise<void> {
+    this.isListing = true;
+    this.isListOwed = false;
+    try {
+      const { issues } = TeammateIssueList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.TeammateIssueList), null));
+      const reads = new Map<string, IssueRead>();
+      for (const issue of issues) {
+        const key = IssueRead.keyOf(issue);
+        const read = this.reads.get(key) ?? new IssueRead(issue);
+        read.nameAgain(issue);
+        reads.set(key, read);
+      }
+      this.reads = reads;
+      this.unread.set(null);
+      this.issues.set(issues);
+    }
+    catch (error) {
+      if (!TeammateOpenIssues.isExpected(error))
+        throw error;
+      const failure = Resources.formatTeammateIssuesUnread(error.message);
+      this.context.log(failure);
+      this.unread.set(new SourceFailure(Resources.issueFailureSource, failure, () => this.list()));
+    }
+    finally {
+      this.isListing = false;
+    }
+    if (this.isListOwed)
+      this.list();
+    else
+      this.readDue();
+  }
+
+  private readAgain(): void {
+    for (const read of this.followed())
+      if (!Object.isNull(read.failure))
+        read.fail(read.failure, 0);
+    this.readDue();
+  }
+
+  private onSignIn(isSame: boolean): void {
+    if (isSame)
+      return;
+    this.limit = new RateLimit();
+    this.reads = new Map((this.issues() ?? []).map(t => [IssueRead.keyOf(t), new IssueRead(t)]));
+    this.answers.update(t => t + 1);
+    this.readDue();
+  }
+
+  private onShown(): void {
+    if (this.isHeld)
+      this.readDue();
+  }
+
+  private readDue(): void {
+    if (this.isReading || this.holders.size === 0 || this.access.state() !== TeammateSourceState.Shown)
+      return;
+    this.cancelWait();
+    const now = this.timer.now();
+    const followed = this.followed();
+    const next = Math.min(...followed.map(t => t.dueIn(now)));
+    this.isHeld = next === 0 && this.timer.isHidden();
+    if (this.isHeld || next === Infinity)
+      return;
+    const delay = Math.max(next, this.limit.until - now);
+    if (delay > 0) {
+      this.failUnread();
+      this.wait(delay);
+    }
+    else
+      void this.readAsync(followed.filter(t => t.dueIn(now) === 0));
+  }
+
+  private followed(): readonly IssueRead[] {
+    return [...this.reads.values()].filter(t => this.holders.has(t.teammateId));
+  }
+
+  private failUnread(): void {
+    const { until, failure } = this.limit;
+    if (until <= this.timer.now())
+      return;
+    for (const read of this.followed())
+      if (read.dueIn(this.timer.now()) === 0) {
+        read.start();
+        read.fail(failure, until);
+      }
+    queueMicrotask(() => this.answers.update(t => t + 1));
+  }
+
+  private async readAsync(due: readonly IssueRead[]): Promise<void> {
+    this.isReading = true;
+    const limit = this.limit;
+    for (const read of due)
+      read.start();
+    const batched = due.filter(t => t.isBatched);
+    const left = due.filter(t => !t.isBatched);
+    for (let start = 0; start < batched.length; start += HostReferenceList.maximumReferences)
+      left.push(...await this.readTogetherAsync(batched.slice(start, start + HostReferenceList.maximumReferences), limit));
+    for (const read of left)
+      await this.readOneAsync(read, limit);
+    await this.settleAsync(due.filter(t => t.isOver));
+    this.isReading = false;
+    this.answers.update(t => t + 1);
+    this.readDue();
+  }
+
+  private async readTogetherAsync(reads: readonly IssueRead[], limit: RateLimit): Promise<readonly IssueRead[]> {
+    let items: readonly HostItem[];
+    try {
+      items = HostItemList.fromJson(await this.context.requestAsync(GitHubNames.readReferencesMethod,
+        new HostReferenceList(reads.map(t => t.reference)).toJson())).items;
+    }
+    catch (error) {
+      this.failAll(reads, error, limit);
+      return [];
+    }
+    const found = new Map(items.map(t => [t.reference.text.toLowerCase(), t]));
+    return reads.filter(t => {
+      const item = found.get(t.reference.text.toLowerCase());
+      if (!Object.isUndefined(item))
+        t.answer(item, this.timer.now() + Resources.pullRequestBranchReadInterval);
+      return Object.isUndefined(item);
+    });
+  }
+
+  private async readOneAsync(read: IssueRead, limit: RateLimit): Promise<void> {
+    if (limit.until > this.timer.now()) {
+      read.fail(limit.failure, limit.until);
+      return;
+    }
+    try {
+      const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, read.reference.toJson());
+      const isSeen = !Object.isNull(answer);
+      read.answer(isSeen ? HostItem.fromJson(answer) : null,
+        this.timer.now() + (isSeen ? Resources.pullRequestBranchReadInterval : Resources.pullRequestLongestReadInterval));
+    }
+    catch (error) {
+      this.failAll([read], error, limit);
+    }
+  }
+
+  private failAll(reads: readonly IssueRead[], error: unknown, limit: RateLimit): void {
+    if (!TeammateOpenIssues.isExpected(error))
+      throw error;
+    limit.extend(error);
+    const dueAt = Math.max(this.timer.now() + Resources.pullRequestBranchReadInterval, limit.until);
+    for (const read of reads)
+      read.fail(error.message, dueAt);
+    this.context.log(Resources.formatIssuesUnread([...new Set(reads.map(t => t.path))].join(Resources.issuePathSeparator), error.message));
+  }
+
+  private async settleAsync(reads: readonly IssueRead[]): Promise<void> {
+    for (const [repository, { host, path }] of new Map(reads.map(t => [t.repository, t]))) {
+      const settled = reads.filter(t => t.repository === repository);
+      try {
+        await this.context.requestAsync(Resources.formatQualifiedName(MethodName.IssuesSettle),
+          new IssuesSettleParams(host, path, settled.map(t => t.reference.number)).toJson());
+        for (const read of settled)
+          read.isSettled = true;
+      }
+      catch (error) {
+        if (!TeammateOpenIssues.isExpected(error))
+          throw error;
+        this.context.log(Resources.formatIssuesNotSettled(path, error.message));
+      }
+    }
+  }
+
+  private wait(delay: number): void {
+    this.cancel = this.timer.after(delay, () => {
+      this.cancel = null;
+      this.readDue();
+    });
+  }
+
+  private cancelWait(): void {
+    this.cancel?.();
+    this.cancel = null;
+  }
+
+  private static isExpected(error: unknown): error is Error {
+    return error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof HostingProtocolException
+      || error instanceof ProtocolException;
+  }
+}

@@ -3233,6 +3233,17 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each number is read on its own: a failed one keeps its last answer and adds its own line, and the others are still read unless GitHub's rate limit holds them.
   The numbers of one branch on github.com go in one call.
   A pull request the repository's list has as open never disappears: while no read has its title, its row shows its repository and number and opens it.
+  The same counts and card, and the Work view's groups, also show a teammate's open issues (#1453).
+  A teammate has an issue once a message to it named the issue and its own work names it too: a branch it pushed, or the title or text of a pull request its record has; the text of its commits isn't read.
+  `IssueRecorder` in Core notes the issues of the message a reply answers, and of one steered into a running reply, in `issueNames`, with the repository when the text says it; a teammate's own message names it none.
+  It reads the messages saved before in the background, five at a time with rests, and `earlierIssues` keeps how far it got.
+  `TeammateIssueList` joins the names with the work at each read, so the order in which they come doesn't matter.
+  A number counts only in the repository of the push or the pull request that names it too, never in one the message named otherwise, and an issue that fits two teammates belongs to the one named last.
+  `PullRequestsMatch` answers with the pull requests whose text the engine hasn't read since their last commit; `PushedPullRequests` reads those with `git-github.readPullRequest`, at most 20 for each read of a repository, and sends them with `PullRequestTextSave`, and `pullRequestTexts` keeps only the issue numbers.
+  `TeammateOpenIssues`, one for each window, asks GitHub for the issues of the teammates it shows, up to 50 at once with `readReferences`, and by itself for one that answer leaves out or that is on another host; it asks again every five minutes, not while the window is hidden, and not before GitHub's rate limit ends.
+  An issue that is closed, or a number that is a pull request, goes back to the engine with `IssuesSettle`: `settledIssues` keeps it off every list, so it isn't asked for again until a message names it once more.
+  **This chat** shows only the issues in the repositories of the chat's branches.
+  `IssueRowComponent` draws a row with the issue's title, repository and number.
 - The Sub-agents view, `teamrun.subAgents`, sits after Plans in the right dock's lower group and lists every sub-agent the shown chat's replies started themselves, one level deep, from Core's SubAgents page, which pages the replies with a `SubAgent` detail of their own through the partial index `IX_messageFacts_chatId_sequence_subAgents`, so a long chat isn't scanned; a sub-agent's own sub-agents stay in its row's steps.
   Its badge reads the SubAgents page only once the shown chat's own first page of messages is read.
   Like Plans, it registers with `ContentPadding.None`: its own scrolling area fills the pane, with the scrollbar at the end edge, and carries the view padding inside it.

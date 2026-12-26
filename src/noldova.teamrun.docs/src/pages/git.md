@@ -127,9 +127,10 @@ Your own pushes don't count.
 TeamRun asks GitHub for these pull requests right after a push, and again after replies, at most every 5 minutes for each repository.
 For a repository with 100 or more open pull requests, it asks at most every 30 minutes after replies, so one opened later on an earlier push can take that long to show.
 
-The **Work** view in the right dock lists open pull requests with their checks, review and lines added and removed; choose a title to open one.
+The **Work** view in the right dock lists open pull requests with their checks, review and lines added and removed, and under them each teammate's open issues; choose a title to open one.
 **This chat** shows the shown chat's, a group for each of its teammates, and **All chats** shows every teammate's and every chat's.
 A teammate's group shows its avatar, and a chat's own group a chat sign.
+**This chat** shows only the issues in the repositories of the chat's branches.
 In **All chats** a group stays folded with its counts, unless one of its pull requests has a failing check; choose a group's name to fold or open it.
 Under the pull requests, each of the shown chat's repositories shows its uncommitted files and lines.
 Changes without counted lines, such as only pictures, show no line numbers.
@@ -139,12 +140,12 @@ When GitHub doesn't show a repository to your sign-in, such as a private one you
 A folded group shows its counts once all of its pull requests are read.
 The view reads nothing while it is hidden, and after you sign in with another account it shows only what that account can read.
 
-![The Work view with All chats chosen: Builder's group is open with a failing pull request first, Reviewer's is folded with its count, a chat's own group is folded too, and one repository has uncommitted files](/screenshots/git-work-view.png)
+![The Work view with All chats chosen: Builder's group is open with a failing pull request first and its issues last, Reviewer's is folded with its count, a chat's own group is folded too, and one repository has uncommitted files](/screenshots/git-work-view.png)
 
-Each teammate above the chat has a count of its open pull requests, whichever chat they came from.
-Beside it stands how many have a failing check or, when none does, how many have checks running; a teammate with no open pull request has no count.
-Rest the pointer on the count, or reach it with `Tab`, for a card of them: failing ones first, each with its title, repository and number, its failed checks, and its review.
-Choose a title to open the pull request, or a failed check to open its page.
+Each teammate above the chat has a count of its open issues and one of its open pull requests, whichever chat they came from.
+Beside them stands how many have a failing check or, when none does, how many have checks running; a teammate with nothing open has no count.
+Rest the pointer on the counts, or reach them with `Tab`, for a card of them: failing pull requests first, each with its title, repository and number, its failed checks, and its review, then the issues.
+Choose a title to open the pull request or the issue, or a failed check to open its page.
 A push, a review, a merge or finished checks show within seconds when your GitHub account has access to GitHub's event streams, a preview GitHub grants to each account.
 Otherwise TeamRun reads each open pull request again about every 3 minutes, and about every minute while its checks run.
 With many open ones on a GitHub Enterprise server it reads each less often, with 30 about every 12 minutes.
@@ -152,9 +153,14 @@ Opening a card reads that teammate's pull requests again when they are over a mi
 While TeamRun's window isn't in front, it reads them less often, and while the window is hidden, not until it shows again.
 The card shows five at first and **Show more** for the rest, and **Work** opens the Work view.
 
-![Three teammates above a chat: Builder has 4 open pull requests, one failing, and its card is open with the failing one first; Reviewer has 2, one with checks running](/screenshots/git-teammate-pull-requests.png)
+An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, or the title or text of its pull request.
+An issue that a message only mentions doesn't show, and neither does a closed one.
+When it fits two teammates, the one a message named it to last has it.
+TeamRun reads the messages of your earlier chats for this in the background, and asks GitHub for the issues it shows again every 5 minutes.
 
-A warning sign by the count means something couldn't be read, such as a repository or, while you're signed out of GitHub, all of them; the card says what.
+![Three teammates above a chat: Builder has 2 open issues and 4 open pull requests, one failing, and its card is open with the failing one first and the issues last; Reviewer has 1 issue and 2 pull requests, one with checks running](/screenshots/git-teammate-pull-requests.png)
+
+A warning sign by the counts means something couldn't be read, such as a repository or, while you're signed out of GitHub, all of them; the card says what.
 
 ## What teammates can do
 

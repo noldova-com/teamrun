@@ -26,6 +26,7 @@ export class PushedRepositoryReads {
   public readAt: number = 0;
   public commits: Map<string, KnownCommits> = new Map();
   public commitReads: number = 0;
+  public textReads: number = 0;
   public failures: number = 0;
   public open: ReadonlySet<number> | null = null;
   public isWhole: boolean = true;

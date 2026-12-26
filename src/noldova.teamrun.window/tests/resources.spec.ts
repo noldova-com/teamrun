@@ -461,6 +461,15 @@ describe("Resources", () => {
       "1 message goes on then.", "1 reminder goes on then.", "2 messages go on then.", "1 message and 1 reminder go on then.", null]);
   });
 
+  it("names a teammate's open issues and pull requests, one alone in the singular, and what is still hidden or couldn't be read", () => {
+    expect([[3, 8], [1, 1], [2, 0], [0, 1]].map(([issues, pullRequests]) => Resources.formatOpenWork(Number(issues), Number(pullRequests))))
+      .toEqual(["3 issues · 8 pull requests", "1 issue · 1 pull request", "2 issues", "1 pull request"]);
+    expect([[3, 0], [1, 1], [0, 2]].map(([issues, pullRequests]) => Resources.formatShowMoreWork(Number(issues), Number(pullRequests))))
+      .toEqual(["Show 3 more issues", "Show 1 more pull request and 1 more issue", "Show 2 more pull requests"]);
+    expect([Resources.formatTeammateCounts("Ada", 2, 3, 1, 0, true, true), Resources.formatTeammateCounts("Ada", 0, 0, 0, 0, false)])
+      .toEqual(["Ada: 2 issues, 3 pull requests, 1 failing, some pull requests couldn't be read, some issues couldn't be read", "Ada"]);
+  });
+
   it("finds the files a text names as code spans and as links' targets, in order, never a bare word or a parenthesis", () => {
     expect(Resources.fileTargetsIn("See `out/chart.png` and [the graph](old/graph.png), not chart.png or (notes.md), then `a b.txt`."))
       .toEqual(["out/chart.png", "old/graph.png", "a b.txt"]);

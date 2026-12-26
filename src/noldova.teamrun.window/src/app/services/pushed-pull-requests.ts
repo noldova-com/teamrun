@@ -10,10 +10,10 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { BranchPullRequest, BranchQuery, HostingProtocolException, HostPullRequestCommitIds, type HostPullRequestHead, HostPullRequestHeads,
+import { BranchPullRequest, BranchQuery, HostingProtocolException, HostPullRequest, HostPullRequestCommitIds, type HostPullRequestHead, HostPullRequestHeads,
   HostRepositoryOrigin, PullRequestHeadsQuery, ReferenceState, RepositoryQuery } from "@noldova/git.hosting.protocol";
-import { EventName, Message, MethodName, ProtocolException, type PullRequestCommits, PullRequestsMatch, PullRequestsMatchParams, PushedRepository,
-  PushedRepositoryList } from "@noldova/teamrun.protocol";
+import { EventName, Message, MethodName, ProtocolException, type PullRequestCommits, PullRequestsMatch, PullRequestsMatchParams, PullRequestTextParams,
+  PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
@@ -289,6 +289,7 @@ export class PushedPullRequests {
     entry.isWhole = !listed.hasMore;
     entry.open = new Set([...rows.map(t => t.reference.number), ...entry.found.values()]);
     entry.commitReads = 0;
+    entry.textReads = 0;
     const opened = rows.flatMap(t => Object.isNull(t.headCommit) ? [] : [new OpenPullRequest(t.reference, t.headBranch, t.url, t.headCommit)]);
     await this.matchPushesAsync(entry, entry, String.empty, opened, listed.hasMore);
     for (const [fork, prefix] of [...entry.forks])
@@ -360,9 +361,29 @@ export class PushedPullRequests {
       if (known.commits.ids.includes(pullRequest.headCommit))
         whole.push(pullRequest.wholeOf(known.commits.ids));
     }
-    if (whole.length > 0)
-      await this.sendCommitsAsync(entry, pushed, whole);
+    const { unreadTexts } = whole.length > 0 ? await this.sendCommitsAsync(entry, pushed, whole) : match;
+    const unread = new Set([...match.unreadTexts, ...unreadTexts]);
+    for (const pullRequest of opened.filter(t => unread.has(t.url)))
+      await this.sendTextAsync(entry, pullRequest);
     return match;
+  }
+
+  private async sendTextAsync(entry: PushedRepositoryReads, pullRequest: OpenPullRequest): Promise<void> {
+    if (entry.isForgotten || entry.textReads === Resources.pullRequestCommitReads)
+      return;
+    entry.textReads++;
+    const { path } = entry.repository;
+    try {
+      const { item, description } = HostPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestMethod,
+        pullRequest.reference.toJson()));
+      await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PullRequestTextSave),
+        new PullRequestTextParams(path, pullRequest.url, pullRequest.headCommit, `${item.title}${Resources.lineSeparator}${description}`).toJson());
+    }
+    catch (error) {
+      if (!PushedPullRequests.isExpected(error))
+        throw error;
+      this.context.log(Resources.formatPullRequestTextUnread(pullRequest.url, error.message));
+    }
   }
 
   private async sendCommitsAsync(entry: PushedRepositoryReads, pushed: PushedRepositoryReads,

@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, afterRenderEffect, Component, computed, DestroyRef, type ElementRef, inject, input, type InputSignal, type Signal, signal, viewChild,
-  type WritableSignal } from "@angular/core";
+import { Component, computed, type ElementRef, inject, input, type InputSignal, type Signal, viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -20,6 +19,7 @@ import type { ChatPullRequest } from "../../models/chat-pull-request";
 import type { PullRequestIconGroup } from "../../models/pull-request-icon-group";
 import { PullRequestLooks } from "../../services/pull-request-looks";
 import { LineTotalsComponent } from "../line-totals/line-totals.component";
+import { TitleCut } from "../title-cut";
 
 @Component({
   selector: "nol-teamrun-pull-request-row",
@@ -38,7 +38,7 @@ export class PullRequestRowComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly failedMask: string = Resources.formatCssUrl(GitHubLooks.ofRun(CheckState.Failed).icon);
   protected readonly look: Signal<PullRequestIconGroup> = computed(() => PullRequestLooks.groupOf(this.item().item.state, 1));
-  protected readonly isTitleCut: WritableSignal<boolean> = signal(false);
+  protected readonly isTitleCut: Signal<boolean> = new TitleCut(this.titleText, this.item).isCut;
   protected readonly hasPassed: Signal<boolean> = computed(() => this.item().checksState === CheckState.Succeeded);
   protected readonly review: Signal<string | null> = computed(() => {
     const item = this.item();
@@ -49,25 +49,7 @@ export class PullRequestRowComponent {
     return !this.hasLines() || Object.isNull(changes) || !changes.isCounted || changes.additions + changes.deletions === 0 ? null : changes;
   });
 
-  public constructor() {
-    const destroyRef = inject(DestroyRef);
-    afterNextRender(() => {
-      const observer = new ResizeObserver(() => this.measureTitle());
-      observer.observe(this.titleText().nativeElement);
-      destroyRef.onDestroy(() => observer.disconnect());
-    });
-    afterRenderEffect(() => {
-      this.item();
-      this.measureTitle();
-    });
-  }
-
   protected openPage(url: string): void {
     void this.context.openLinkAsync(url);
-  }
-
-  private measureTitle(): void {
-    const text = this.titleText().nativeElement;
-    this.isTitleCut.set(text.scrollHeight > text.clientHeight);
   }
 }

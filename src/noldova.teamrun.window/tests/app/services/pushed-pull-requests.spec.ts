@@ -10,9 +10,10 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads,
-  HostReference, HostRepositoryOrigin, HostSignIn, PullRequestHeadsQuery, ReferenceState, RepositoryQuery } from "@noldova/git.hosting.protocol";
-import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
+import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead,
+  HostPullRequestHeads, HostReference, HostRepositoryOrigin, HostSignIn, PullRequestHeadsQuery, ReferenceState, RepositoryQuery } from "@noldova/git.hosting.protocol";
+import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PullRequestTextParams, PushedRepository,
+  PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
 import { PushedPullRequests } from "../../../src/app/services/pushed-pull-requests";
@@ -28,6 +29,7 @@ describe("PushedPullRequests", () => {
   const heads = "git-github.readPullRequestHeads";
   const branch = "git-github.readBranchPullRequest";
   const commits = "git-github.readPullRequestCommitIds";
+  const text = "git-github.readPullRequest";
   const origin = "git-github.readRepositoryOrigin";
   const [older, newer] = ["a".repeat(40), "b".repeat(40)];
   const app = new PushedRepository("github.com", "noldova-com/app");
@@ -42,6 +44,7 @@ describe("PushedPullRequests", () => {
   let later: readonly HostPullRequestHeads[];
   let sent: PullRequestsMatchParams[];
   let undecided: readonly number[];
+  let unread: readonly number[];
   let origins: Map<string, HostRepositoryOrigin>;
 
   const headOf = (number: number, name: string, headCommit: string | null = newer): HostPullRequestHead => new HostPullRequestHead(
@@ -53,6 +56,10 @@ describe("PushedPullRequests", () => {
     answer = fullList(1);
     later = Array.from({ length: 9 }, (_, index) => fullList(index + 2));
   };
+  const textOf = (number: number): JsonValue => new HostPullRequest(PullRequestSamples.item("app", number, ReferenceState.Open), [], [], [], false,
+    "Closes #7.", null, []).toJson();
+  const savedTexts = (): readonly (readonly string[])[] => context.allParametersOf(MethodName.PullRequestTextSave).map(t => PullRequestTextParams.fromJson(t))
+    .map(t => [t.path, t.url, t.commitId, t.text]);
   const matches = (): readonly string[] => sent.map(t => `${t.path} ${t.forkPath} ${t.pullRequests.map(p => p.head.number).join("+")}`);
   const listFork = (): void => {
     repositories = [fork];
@@ -67,6 +74,7 @@ describe("PushedPullRequests", () => {
     failure = null;
     sent = [];
     undecided = [];
+    unread = [];
     origins = new Map();
     answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "two")], false);
     later = [];
@@ -77,7 +85,8 @@ describe("PushedPullRequests", () => {
         const match = PullRequestsMatchParams.fromJson(parameters);
         sent.push(match);
         return new PullRequestsMatch(match.pullRequests.length > 2 ? ["late", "merged", "gone"] : [],
-          match.pullRequests.filter(t => !t.isWhole && undecided.includes(t.head.number)).map(t => t.head.url)).toJson();
+          match.pullRequests.filter(t => !t.isWhole && undecided.includes(t.head.number)).map(t => t.head.url),
+          match.pullRequests.filter(t => unread.includes(t.head.number)).map(t => t.head.url)).toJson();
       })
       .answerModule(heads, (parameters: JsonValue) => {
         if (!Object.isNull(failure))
@@ -275,6 +284,40 @@ describe("PushedPullRequests", () => {
     expect([wholeOf(0), wholeOf(1), wholeOf(3), before, context.requestCount(commits)])
       .toEqual([["1 false b", "2 false b"], ["2 true ab"], ["2 true ab"], 1, 2]);
     expect(context.requests.filter(t => t.method === commits).map(t => HostReference.fromJson(t.parameters).number)).toEqual([2, 2]);
+  });
+
+  it("reads the texts the engine asks for, at most 20 on each read, and sends each with its title and last commit", async () => {
+    unread = [1];
+    context.answerModule(text, t => textOf(HostReference.fromJson(t).number)).answer(MethodName.PullRequestTextSave, () => null);
+
+    await pushed.startAsync();
+    await Wait.until(() => expect(savedTexts()).toEqual([["noldova-com/app", "https://github.com/noldova-com/app/pull/1", newer, "Change 1\nCloses #7."]]));
+
+    answer = fullList();
+    unread = answer.rows.map(t => t.reference.number);
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(savedTexts()).toHaveLength(21));
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(savedTexts()).toHaveLength(41));
+  });
+
+  it("logs a text it couldn't read, goes on with the others, and lets a fault of its own through", async () => {
+    unread = [1, 2];
+    context.answer(MethodName.PullRequestTextSave, () => null).answerModule(text, t => {
+      const { number } = HostReference.fromJson(t);
+      if (number === 1)
+        throw PullRequestSamples.failure("offline");
+      return textOf(number);
+    });
+    await pushed.startAsync();
+    await Wait.until(() => expect(savedTexts()).toHaveLength(1));
+    expect(context.lines).toContain("Couldn't read which issues the pull request https://github.com/noldova-com/app/pull/1 names: offline");
+
+    const rejections = UnhandledRejections.catch();
+    context.answerModule(text, PullRequestSamples.fault);
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(rejections.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+    rejections.stop();
   });
 
   it("sends no commits that aren't known, asks again for those read before the last push, and again after a sign-in", async () => {
