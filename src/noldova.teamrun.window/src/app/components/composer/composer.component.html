@@ -268,8 +268,8 @@ LICENSE file in the root directory of this source tree.
           (triggered)="useOwnSettings(teammate)"></button>
       }
       <nol-menu-separator />
-      @if (chosenDescriptor(); as kind) {
-        <button type="button" nol-menu-item class="nol-teamrun-provider-row" [label]="providerNameOf(kind)" [nolMenuTriggerFor]="providerMenu"></button>
+      @if (chosenDescriptor() && responderProvider(); as provider) {
+        <button type="button" nol-menu-item class="nol-teamrun-provider-row" [label]="providerNameOf(provider)" [nolMenuTriggerFor]="providerMenu"></button>
       }
       @for (choice of otherProviders(); track choice.key) {
         <button type="button" nol-menu-item class="nol-teamrun-other-provider" [label]="choice.menuLabel" [tag]="usedUpOf(choice.providerId)" [disabled]="locked()"

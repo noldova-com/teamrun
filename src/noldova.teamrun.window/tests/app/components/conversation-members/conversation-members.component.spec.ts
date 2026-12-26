@@ -13,7 +13,7 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, DataFolder, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, ChatResponderParams, DataFolder, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
   ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
@@ -398,6 +398,21 @@ describe("ConversationMembersComponent", () => {
     expect(offered).toEqual(["Bob", Resources.formatUnavailable("Offline"), Resources.showTeammatesTitle]);
     expect(memberActions).toEqual([Resources.chatSettingsLabel, Resources.resetSessionLabel, Resources.removeMemberLabel]);
     expect(data.members.map(t => t.teammateId)).toEqual(["bob"]);
+  });
+
+  it("has the teammate added from Add's menu answer a chat nobody answers yet", async () => {
+    await create(t => {
+      data.members = [];
+      t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === "p1" ? [SampleData.conversation.withResponder(null).toJson()] : [])
+        .answer(MethodName.ChatResponderSet, u => SampleData.conversation.withResponder(ChatResponderParams.fromJson(u).responder).toJson());
+    });
+
+    addButton().click();
+    await settle();
+    menuItem("Bob").click();
+
+    await Wait.until(() => expect(store.answererOf("c1")?.id).toBe("bob"));
+    expect([data.members.map(t => t.teammateId), context.count(MethodName.ChatResponderSet)]).toEqual([["bob"], 1]);
   });
 
   it("shows only its teammate and the folders button in an Organization chat, with no Add and no Remove, and counts no other provider's refusal", async () => {

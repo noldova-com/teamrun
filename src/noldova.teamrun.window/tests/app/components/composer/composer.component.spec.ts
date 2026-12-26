@@ -4666,6 +4666,25 @@ describe("ComposerComponent", () => {
     expect(labels()).not.toContain("Off · This computer");
   });
 
+  it("offers Add provider in the provider menu while every provider of the teammate's kind is off, and opens its dialog with a folder to choose", async () => {
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.withEnabled(false).toJson(), providerOf("claude").toJson()]);
+    await prepare();
+    await render();
+
+    await chooseProvider();
+    await click(Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-add-provider")));
+    await Wait.until(() => expect(document.querySelector(".nol-teamrun-provider-name")).not.toBeNull());
+    const title = document.querySelector(".nol-dialog-title")?.textContent;
+    Required.of(document.querySelector<HTMLInputElement>(".nol-teamrun-existing-folder input[type=radio]")).click();
+    await fixture.whenStable();
+    Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-choose-folder")).click();
+    await Wait.until(() => expect(context.folderChoices).toBe(1));
+    await click(Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")));
+
+    await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
+    expect(title).toBe(Resources.addProviderLabel);
+  });
+
   it("names the teammate's provider as disabled in the summary, beside the button and on the picker's provider row", async () => {
     const off = new Provider("a2", "codex", "Off", "D:/off", AuthStatus.LoggedIn, null, null, null, null, "t", false);
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);

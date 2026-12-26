@@ -1440,6 +1440,20 @@ describe("ChatStoreService", () => {
     expect(context.count(MethodName.ChatResponderSet)).toBe(1);
   });
 
+  it("leaves a chat deleted that is deleted while the runtime keeps its chosen responder", async () => {
+    await store.initialize();
+    const kept = new DeferredResponse();
+    context.answer(MethodName.ChatResponderSet, () => kept.promise);
+    const responder = new ChatResponder("bob");
+    const setting = store.setResponder("c1", responder);
+
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+    kept.resolve(SampleData.conversation.withResponder(responder).toJson());
+    await setting;
+
+    expect([store.conversation("c1"), context.noticeText()]).toEqual([null, null]);
+  });
+
   describe("a chat from before teammates answered", () => {
     const old = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null, [], [], [], null,
       null, [], new ChatInheritance(new RequestedSettings("codex", null, null), "a1", false, null, true));

@@ -302,7 +302,7 @@ export class ComposerComponent {
   private readonly chosenStatus: Signal<AuthStatus | null>;
   private readonly isSignedOut: Signal<boolean>;
   private readonly isElsewhere: Signal<boolean>;
-  private readonly responderProvider: Signal<Provider | undefined>;
+  protected readonly responderProvider: Signal<Provider | undefined>;
   private readonly stopReason: Signal<TeammateStopReason | null>;
   protected readonly chosenModel: Signal<string | null>;
   protected readonly chosenEffort: Signal<string | null>;
@@ -657,10 +657,11 @@ export class ComposerComponent {
         .filter(t => !Object.isNull(t)).join(Resources.titleSeparator));
     this.providerLine = computed(() => {
       const kind = this.chosenDescriptor();
-      if (Object.isUndefined(kind) || this.several())
+      const provider = this.responderProvider();
+      if (Object.isUndefined(kind) || Object.isUndefined(provider) || this.several())
         return null;
       const left = this.usage.leftLabel(store.planUsageOf(kind.id, this.chosenProvider(), this.chosenModel()));
-      return [this.providerNameOf(kind), left].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
+      return [this.providerNameOf(provider), left].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
     });
     this.summary = computed(() => {
       const responder = this.responder();
@@ -1199,13 +1200,8 @@ export class ComposerComponent {
     void this.chooseForChat(teammate, this.chosenModel(), this.chosenEffort(), speed);
   }
 
-  protected providerNameOf(kind: ProviderKind): string {
-    const id = this.pickedProvider()?.providerId ?? this.chosenProvider();
-    const provider = this.store.providers().find(t => t.id === id);
-    if (Object.isUndefined(provider))
-      return kind.displayName;
-    const name = ProviderChoice.ofProvider(provider, this.store.kinds()).menuLabel;
-    return provider.enabled ? name : Resources.formatDisabledProviderOption(name);
+  protected providerNameOf(provider: Provider): string {
+    return this.pickedProvider()?.menuLabel ?? Resources.formatDisabledProviderOption(ProviderChoice.ofProvider(provider, this.store.kinds()).menuLabel);
   }
 
   protected hasSpeed(id: string): boolean {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AuthStatus, ChatCreateParams, ErrorCode, Harness, MethodName, Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { AuthStatus, Chat, ChatCreateParams, ChatInheritance, ChatListParams, ErrorCode, Harness, MethodName, Provider, RequestedSettings, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
@@ -136,6 +136,18 @@ describe("FirstTeammateComponent", () => {
       TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
       ChatCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
       .toEqual([ProviderChoice.ofProvider(lab, [SampleData.codex, SampleData.claude]).fullLabel, "Coder", "a2", new ChatCreateParams(null, null, "t1")]);
+  });
+
+  it("opens the teammate dialog with an earlier chat's own model while the chat's provider is chosen", async () => {
+    const earlier = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null, [], [], [], null,
+      null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
+    part = await FirstTeammatePart.createAsync(t => t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === "p1" ? [earlier.toJson()] : []));
+    part.fixture.componentRef.setInput("chatId", "c1");
+    await part.fixture.whenStable();
+
+    part.one(".nol-teamrun-choose-now").click();
+
+    await Wait.until(() => expect(PartReads.text(part.teammateDialog, "nol-select.nol-teamrun-model .nol-select-value")).toBe("gpt-5-mini"));
   });
 
   it("marks a name another teammate has taken until the name changes", async () => {

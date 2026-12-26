@@ -1322,9 +1322,7 @@ export class ChatStoreService {
     return Object.isUndefined(steer) ? null : FormatterService.steeredIntoOf(steer);
   }
 
-  public chatThreadOf(conversationId: string, teammateId: string | null, kind: string, providerId: string | null): ChatThread | null {
-    if (Object.isNull(teammateId) && this.findConversation(conversationId)?.sessionReset === true)
-      return null;
+  public chatThreadOf(conversationId: string, teammateId: string, kind: string, providerId: string | null): ChatThread | null {
     const thread = this.chatThreadsSignal()
       .find(t => t.conversationId === conversationId && t.teammateId === teammateId && t.kind === kind && t.providerId === providerId) ?? null;
     const reset = this.sessionResetOf(conversationId, teammateId);
@@ -1343,7 +1341,7 @@ export class ChatStoreService {
 
   public followedThreadOf(conversationId: string, teammateId: string | null, kind: string | null, providerId: string | null, model: string | null,
     effort: string | null): ChatThread | null {
-    return Object.isNull(kind) || this.kinds().find(t => t.id === kind)?.followsOwnConfig !== true || !Object.isNull(model) || !Object.isNull(effort) ? null
+    return Object.isNull(teammateId) || Object.isNull(kind) || this.kinds().find(t => t.id === kind)?.followsOwnConfig !== true || !Object.isNull(model) || !Object.isNull(effort) ? null
       : this.chatThreadOf(conversationId, teammateId, kind, providerId ?? this.usualProviderOf(kind));
   }
 
