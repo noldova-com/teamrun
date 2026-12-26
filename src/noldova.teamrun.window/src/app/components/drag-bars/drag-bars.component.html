@@ -1,0 +1,31 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="column" #column></div>
+@if (bars(); as rows) {
+  <div class="layer">
+    @for (row of rows; track $index) {
+      <div class="row" [class.from-person]="row.isPerson" [style.top.px]="row.top" [style.height.px]="row.height">
+        @if (!row.isPerson) {
+          <span class="avatar"></span>
+          <span class="name"></span>
+        }
+        <div class="text" [style.width.px]="row.textWidth">
+          @for (width of row.bars; track $index) {
+            <span class="bar" [style.width.%]="width"></span>
+          }
+        </div>
+      </div>
+    }
+  </div>
+}
+@if (drag(); as held) {
+  @if (time(); as text) {
+    <span class="time" [style.--nol-teamrun-drag-thumb.px]="held.thumb">{{ text }}</span>
+  }
+}

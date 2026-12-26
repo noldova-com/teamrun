@@ -1,0 +1,120 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--nol-text-message);
+  line-height: var(--nol-line-message);
+
+  --nol-teamrun-drag-bar: color-mix(in srgb, var(--nol-text) 11%, transparent);
+  --nol-teamrun-drag-time-height: calc(var(--nol-line-label) + var(--nol-space-2) + 2 * var(--nol-border-width));
+}
+
+.column {
+  max-width: var(--nol-teamrun-column-width);
+  height: 0;
+  margin-inline: var(--nol-teamrun-column-side) var(--nol-teamrun-column-end);
+}
+
+.layer {
+  position: absolute;
+  inset: 0 var(--nol-scrollbar-size) 0 0;
+  contain: strict;
+  background-color: var(--nol-panel);
+}
+
+.row {
+  position: absolute;
+  inset-inline: var(--nol-teamrun-column-side) calc(var(--nol-teamrun-column-end) - var(--nol-scrollbar-size));
+  overflow-y: clip;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+}
+
+.row:not(.from-person) > .text {
+  padding-block-start: 1.875rem;
+}
+
+.avatar {
+  position: absolute;
+  inset-block-start: 0.125rem;
+  inset-inline-start: calc(-1 * (var(--nol-teamrun-avatar-gap) + var(--nol-avatar)));
+  width: var(--nol-avatar);
+  height: var(--nol-avatar);
+  border-radius: 50%;
+  background-color: var(--nol-teamrun-drag-bar);
+}
+
+.name {
+  position: absolute;
+  inset-block-start: 0.5625rem;
+  inset-inline-start: 0;
+  width: 5.5rem;
+  height: 0.625rem;
+  border-radius: var(--nol-radius-small);
+  background-color: var(--nol-teamrun-drag-bar);
+}
+
+.from-person > .text {
+  box-sizing: content-box;
+  max-width: calc(70% - 2 * var(--nol-space-4));
+  margin-block-start: var(--nol-space-3);
+  margin-inline-start: auto;
+  padding: var(--nol-space-3) var(--nol-space-4);
+  border-radius: var(--nol-radius-medium);
+  background-color: var(--nol-raised);
+}
+
+.bar {
+  flex: none;
+  height: 0.5lh;
+  margin-block: 0.25lh;
+  border-radius: var(--nol-radius-small);
+  background-color: var(--nol-teamrun-drag-bar);
+}
+
+.bar:nth-child(4n):not(:last-child) {
+  margin-block-end: calc(0.25lh + 0.375rem);
+}
+
+.time {
+  position: absolute;
+  inset-block-start: clamp(var(--nol-space-1), var(--nol-teamrun-drag-thumb) - var(--nol-teamrun-drag-time-height) / 2, 100% - var(--nol-teamrun-drag-time-height) - var(--nol-space-1));
+  inset-inline-end: calc(var(--nol-scrollbar-size) + var(--nol-space-2));
+  box-sizing: border-box;
+  height: var(--nol-teamrun-drag-time-height);
+  padding: var(--nol-space-1) var(--nol-space-3);
+  border: var(--nol-border-width) solid var(--nol-menu-border);
+  border-radius: var(--nol-radius-medium);
+  background-color: var(--nol-menu);
+  box-shadow: var(--nol-shadow-large);
+  color: var(--nol-menu-text);
+  font-size: var(--nol-text-label);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--nol-line-label);
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .avatar,
+  .name,
+  .bar {
+    background-color: GrayText;
+  }
+
+  .from-person > .text {
+    outline: var(--nol-border-width) solid CanvasText;
+  }
+}

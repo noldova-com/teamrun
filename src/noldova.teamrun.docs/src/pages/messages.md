@@ -663,6 +663,17 @@ Find, a link to a message and a jump to a step open the row by themselves when w
 
 ![The same replies opened, the texts that were folded greyer, with a line for each background task and the steps between them](/screenshots/messages-last-text-opened.png)
 
+## Move through a long chat
+
+Drag the scrollbar to get far up or down in a long chat.
+Where the messages aren't loaded yet, grey bars stand in their places, about as long as each message, with yours at the right.
+Beside the scrollbar you see the day and time of the message at the top.
+Stop or let go, and the messages take the places of their bars.
+
+![A chat whose scrollbar is dragged, with grey bars in the messages' places and the day and time beside the scrollbar](/screenshots/messages-scrollbar.png)
+
+With the wheel, the trackpad and the keys, a chat scrolls without bars.
+
 ## Attach files
 
 Choose **Add files** (the **+** in the box), or paste or drop files on it.

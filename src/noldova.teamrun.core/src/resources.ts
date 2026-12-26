@@ -1995,6 +1995,15 @@ export class Resources {
   public static readonly sqliteDamageCodes: readonly number[] = [11, 26];
   public static readonly sqliteDiskCodes: readonly number[] = [10, 13];
   public static readonly fullDiskCode: string = "ENOSPC";
+  public static readonly personText: string = "personText";
+  public static readonly personTextLength: number = 2_000;
+  public static readonly textLineBreak: RegExp = /\r?\n/;
+  public static readonly selectMessageShapes: string = "SELECT sequence, id, coalesce(iif(isPerson, length(text), octet_length(text)), 0) AS length, "
+    + `iif(isPerson, substr(coalesce(text, ''), 1, ${Resources.personTextLength}), NULL) AS personText FROM `
+    + "(SELECT m.sequence, m.id, t.text, CASE WHEN f.isFinished = 1 OR m.status <> "
+    + `'${MessageStatus.Completed}' THEN 0 ELSE ${Resources.formatOwnWords("m")} END AS isPerson `
+    + "FROM messages m LEFT JOIN messageFacts f ON f.messageId = m.id LEFT JOIN messageText t ON t.rowid = m.rowid "
+    + "WHERE m.chatId = ? AND m.sequence >= ? AND m.sequence < ?) ORDER BY sequence";
   public static readonly timedIdPattern: RegExp = /^([0-9a-f]{8})-([0-9a-f]{4})-7/;
   public static readonly selectMessageBySequence: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence = ?`;
   public static readonly selectMessagePlacesBefore: string = "SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
@@ -4937,6 +4946,12 @@ export class Resources {
       + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
       + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
       + `AND json_extract(d.value, '$.payload.${ProtocolResources.teammateIdField}') IS NULL))`;
+  }
+
+  private static formatOwnWords(row: string): string {
+    const read = (path: string): string => `json_extract(${Resources.formatStoredJson(row)}, '$.${path}')`;
+    return `coalesce(${read("author")} = '${MessageAuthor.User}' AND (${read("sender.chatId")} IS NULL OR ${read("sender.chatId")} = ${row}.chatId AND ${read("sender.outside")} IS NOT 1) `
+      + `AND ${read("details[0].payload.source")} IS NOT '${ProtocolResources.chatWakeSource}', 0)`;
   }
 
   private static formatStoredSteps(row: string): string {

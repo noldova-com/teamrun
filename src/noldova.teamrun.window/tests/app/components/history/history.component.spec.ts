@@ -34,6 +34,9 @@ import {
   MessagePageParams,
   MessageIdParams,
   MessageSender,
+  MessageShape,
+  MessageShapeListParams,
+  MessageShapes,
   MessageStatus,
   MethodName,
   PermissionPayload,
@@ -4278,6 +4281,33 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
 
     expect([opened, seen.every(([length]) => length === count), new Set(seen.map(([, height]) => height)).size > 1, context.count(MethodName.MessagePage) > reads])
       .toEqual([count, true, true, true]);
+  });
+
+  it("covers rows that aren't read with calm bars while the scrollbar is dragged, shows the time beside the thumb until the release, and shows neither for a wheel", { timeout: 60_000 }, async () => {
+    context.answer(MethodName.MessageShapeList, t => {
+      const { beforeSequence, limit } = MessageShapeListParams.fromJson(t);
+      return new MessageShapes(beforeSequence - limit, Array.from({ length: limit }, () => new MessageShape(SampleData.timestamp, 240, null))).toJson();
+    });
+    const shown = (): readonly number[] => [".layer", ".time"].map(t => feed.element().querySelectorAll(`nol-teamrun-drag-bars ${t}`).length);
+    await long.settleAsync();
+    const view = long.viewport();
+    view.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    view.scrollTop = Math.round(view.scrollHeight / 2);
+    await LongHistory.frameAsync();
+    const wheeled = shown();
+    await long.settleAsync();
+    const thumb = long.grabThumb();
+    const pressed = shown();
+    for (const share of [0.4, 0.3, 0.2]) {
+      thumb.moveTo(Math.round(view.scrollHeight * share));
+      await LongHistory.frameAsync();
+    }
+    const dragged = shown();
+    await Wait.until(() => expect(shown()).toEqual([0, 1]), { timeout: 5_000 });
+    document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    await LongHistory.framesAsync(2);
+
+    expect([wheeled, pressed, dragged[0], shown()]).toEqual([[0, 0], [0, 0], 1, [0, 0]]);
   });
 
   it("keeps the thumb's place and size through a drag to the first message and back while pages load, the top message moving one way, shows each end within 30 frames, and moves nothing on release", { timeout: 60_000 }, async () => {

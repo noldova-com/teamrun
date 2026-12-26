@@ -25,7 +25,8 @@ export class ThumbGrab {
         this.scrollTop.set?.call(view, value);
       }
     });
-    view.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: box.left + (view.clientWidth + box.width) / 2, clientY: box.top + 8, button: 0, buttons: 1 }));
+    const content = view.clientWidth * box.width / view.offsetWidth;
+    view.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: box.left + (content + box.width) / 2, clientY: box.top + 8, button: 0, buttons: 1 }));
     view.dispatchEvent(new Event("scroll"));
   }
 

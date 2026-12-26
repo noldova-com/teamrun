@@ -1329,6 +1329,11 @@ export declare enum MethodName {
   MessageList = "MessageList",
   MessagePage = "MessagePage",
   /**
+   * Reads when each of a chat's messages before a sequence was written and how long its text is, with no text, using
+   * MessageShapeListParams; returns MessageShapes.
+   */
+  MessageShapeList = "MessageShapeList",
+  /**
    * Stores the user's message and queues its replies. While a reply is pending or running, the message waits as one added with
    * `MessageDelivery.Queue` does, but a teammate's fails with `Conflict`. Parameters: `MessageSendParams`. Result: `MessageSendOutcome`.
    */
@@ -3204,6 +3209,10 @@ export declare class Resources {
    * Matches a path's trailing slashes.
    */
   public static readonly trailingSlashesPattern: RegExp;
+  /**
+   * Name of a message shape's longest line: `personLineLength`.
+   */
+  public static readonly personLineLengthField: string;
   /**
    * The beforeSequenceField protocol value.
    */
@@ -14860,6 +14869,153 @@ export declare class MessagePageParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, `beforeSequence`, `afterSequence`, `limit`, and `shortensSteps` and `foldsReplies` when they're set.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * When a message was written and how long its text is, enough to draw its place while a person scrolls past it, with none of its text.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessageShape {
+  /**
+   * When the message was written, as an ISO 8601 time, or `null` when its id doesn't say.
+   */
+  public readonly createdAt: string | null;
+  /**
+   * About how many letters the message's text has: the letters of a person's message, and the UTF-8 bytes of any other one; 0 without a text.
+   */
+  public readonly length: number;
+  /**
+   * How many letters the longest line of a person's message has, counted in its first 2,000 letters; `null` for a reply or a line of TeamRun's.
+   */
+  public readonly personLineLength: number | null;
+  /**
+   * Whether a person wrote the message.
+   */
+  public get isPerson(): boolean;
+
+  /**
+   * Initializes the shape.
+   * @param createdAt When the message was written, or `null`.
+   * @param length About how many letters its text has.
+   * @param personLineLength How many letters its longest line has, or `null` when no person wrote it.
+   * @throws ArgumentOutOfRangeException when a length is negative or not an integer.
+   */
+  public constructor(createdAt: string | null, length: number, personLineLength: number | null);
+
+  /**
+   * Reads the shape from untrusted JSON.
+   * @param value The untrusted value, expected to carry `createdAt`, `length` and `personLineLength`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The shape.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): MessageShape;
+
+  /**
+   * Reads the shape from an open reader.
+   * @param reader The reader of the shape's object.
+   * @returns The shape.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromReader(reader: JsonReader): MessageShape;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `createdAt`, `length` and `personLineLength`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `MessageShapeList`: the messages of a chat right before a sequence, at most `limit` of them.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessageShapeListParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * Return the messages before this sequence; a non-negative integer.
+   */
+  public readonly beforeSequence: number;
+  /**
+   * How many messages at most; 1 through 500.
+   */
+  public readonly limit: number;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param beforeSequence Return the messages before this sequence.
+   * @param limit How many messages at most; 1 through 500.
+   * @throws ArgumentException when `chatId` is blank; `ArgumentOutOfRangeException` when the sequence is negative or not an integer, or the
+   * limit is out of range.
+   */
+  public constructor(chatId: string, beforeSequence: number, limit: number);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `beforeSequence` and `limit`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): MessageShapeListParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, `beforeSequence` and `limit`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The shapes of a chat's messages that follow each other.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessageShapes {
+  /**
+   * The sequence of the first message, or the first sequence asked for when a damaged part of the database gave none.
+   */
+  public readonly start: number;
+  /**
+   * The messages' shapes, in sequence order.
+   */
+  public readonly messages: readonly MessageShape[];
+
+  /**
+   * Initializes the shapes.
+   * @param start The sequence of the first message.
+   * @param messages The messages' shapes, in sequence order; copied on construction.
+   * @throws ArgumentOutOfRangeException when `start` is negative or not an integer.
+   */
+  public constructor(start: number, messages: readonly MessageShape[]);
+
+  /**
+   * Reads the shapes from untrusted JSON.
+   * @param value The untrusted value, expected to carry `start` and `messages`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The shapes.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): MessageShapes;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `start` and `messages`.
    */
   public toJson(): JsonObject;
 }
