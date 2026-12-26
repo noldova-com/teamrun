@@ -178,6 +178,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly keepingOwnServers: WeakSet<Promise<AppServerClient>> = new WeakSet();
   private readonly reaches: Map<string, LaunchReach> = new Map<string, LaunchReach>();
   private readonly totals: Map<string, TokenTotals> = new Map();
+  private readonly toldInstructions: Map<string, string> = new Map();
   private readonly reportedWindows: Map<string, number> = new Map();
   private readonly planningThreads: Set<string> = new Set();
   private readonly rateLimits: WeakMap<AppServerClient, CodexRateLimits> = new WeakMap();
@@ -762,9 +763,13 @@ export class CodexAdapter implements IProviderAdapter {
       await client.runInOrderAsync(() => this.refuseSenderAsync(listener, turn.threadId));
     if (!resumes)
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
+    if (!resumes && !Object.isNull(request.instructions))
+      this.toldInstructions.set(turn.threadId, request.instructions);
     const before = this.totals.get(turn.threadId) ?? (resumes ? null : TokenTotals.zero);
     const input = request.compacts ? null : CodexAdapter.inputOf(resumes ? request.prompt : request.freshPrompt ?? request.prompt, request.attachments);
-    const review = CodexCommand.of(request)?.reviewTarget ?? null;
+    const stale = resumes && !Object.isNull(resumed) && !Object.isNull(request.instructions) && resumed.instructions !== request.instructions
+      ? CodexAdapter.changedInstructionsOf(request.instructions, request.instructionEdits) : null;
+    const review = CodexCommand.of(request)?.reviewTargetWith(stale) ?? null;
     const held = resumes ? resumed : null;
     if (Object.isNull(held))
       this.reaches.set(turn.threadId, LaunchReach.of(request, CodexAdapter.keepsOwnServers(request.provider)));
@@ -773,7 +778,7 @@ export class CodexAdapter implements IProviderAdapter {
       SenderEnvironment.read(request.environment), tools, held, this.collaborationOf(requested, started),
       !resumes && Object.isNull(requested.contextWindow) && !Object.isNull(started.model) ? CodexAdapter.windowKey(request.provider, started.model) : null,
       CodexAdapter.modeOf(requested), requested.model, requested.effort, request.workingDirectory, params, changes, review, CodexAdapter.rootsOf(request),
-      request.instructionEdits);
+      request.instructionEdits, request.instructions);
   }
 
   private async leaveUnsentAsync(client: AppServerClient, threadId: string, held: ICodexHold | null, observed: ObservedSettings,
@@ -1018,7 +1023,7 @@ export class CodexAdapter implements IProviderAdapter {
     before: TokenTotals | null, signal: AbortSignal, grant: CodexToolGrant, token: string | null, sender: string | null, tools: readonly string[] | null,
     resumed: ICodexHold | null, collaboration: JsonObject | null, ownWindow: string | null, mode: string | null, model: string | null,
     effort: string | null, cwd: string | null, params: string | null, changes: JsonObject | null, review: JsonObject | null, roots: readonly string[],
-    edits: ReadonlyMap<string, string>): Promise<TurnResult> {
+    edits: ReadonlyMap<string, string>, instructions: string | null = null): Promise<TurnResult> {
     if (signal.aborted)
       return this.leaveUnsentAsync(client, turn.threadId, resumed, turn.observed, grant);
     this.router.register(turn);
@@ -1034,6 +1039,7 @@ export class CodexAdapter implements IProviderAdapter {
       held.effort = effort;
       held.cwd = cwd;
       held.params = params;
+      held.instructions = instructions;
       held.roots = roots;
     }
     else if (!Object.isNull(changes))
@@ -1072,12 +1078,15 @@ export class CodexAdapter implements IProviderAdapter {
       else if (!Object.isNull(review)) {
         const response = JsonReader.fromValue(await client.request(Resources.reviewStartMethod, { threadId: turn.threadId, [Resources.reviewTargetField]: review },
           this.timings.requestTimeout), Resources.resultPath);
-        turn.begin(response.readObject(Resources.turnField).readNonBlankString(Resources.idField));
+        turn.beginWithin(response.readObject(Resources.turnField).readNonBlankString(Resources.idField));
         this.countStart(turn.threadId, held);
       }
       else {
+        const untold = Object.isNull(instructions) || this.toldInstructions.get(turn.threadId) === instructions ? null : instructions;
         await this.startTurnAsync(client, turn, listener, { threadId: turn.threadId, input: [...input], ...policy ?? {}, ...changes ?? {},
-          ...CodexAdapter.collaborationParamsOf(collaboration) });
+          ...CodexAdapter.collaborationParamsOf(collaboration), ...Object.isNull(untold) ? {} : CodexAdapter.contextParamsOf(untold, edits) });
+        if (!Object.isNull(untold))
+          this.toldInstructions.set(turn.threadId, untold);
         this.countStart(turn.threadId, held);
         if (collaboration?.[Resources.codexModeField] === Resources.codexPlanMode)
           this.planningThreads.add(turn.threadId);
@@ -1229,6 +1238,15 @@ export class CodexAdapter implements IProviderAdapter {
 
   private static failureOf(turn: CodexTurn, error: unknown): string {
     return Object.isNull(turn.keyLabel) ? FailureDescriber.describe(error) : CodexAdapter.keyedFailureOf(error);
+  }
+
+  private static contextParamsOf(instructions: string, edits: ReadonlyMap<string, string>): JsonObject {
+    return { [Resources.codexAdditionalContextField]: { [Resources.codexInstructionsContextKey]: { kind: Resources.codexApplicationContextKind,
+      value: CodexAdapter.changedInstructionsOf(instructions, edits) } } };
+  }
+
+  private static changedInstructionsOf(instructions: string, edits: ReadonlyMap<string, string>): string {
+    return CoreResources.formatInstruction(InstructionKey.RoleChanged, edits, new Map([[CoreResources.roleVariable, instructions]]));
   }
 
   private static collaborationParamsOf(collaboration: JsonObject | null): JsonObject {
@@ -1538,7 +1556,7 @@ export class CodexAdapter implements IProviderAdapter {
   private hold(client: AppServerClient, threadId: string): ICodexHold {
     const threads = this.holds.get(client) ?? new Map<string, ICodexHold>();
     const held = threads.get(threadId) ?? { count: 0, reload: false, grants: [], token: null, sender: null, tools: null, mode: null, model: null,
-      effort: null, cwd: null, params: null, roots: [], results: [] };
+      effort: null, cwd: null, params: null, instructions: null, roots: [], results: [] };
     held.count += 1;
     threads.set(threadId, held);
     this.holds.set(client, threads);

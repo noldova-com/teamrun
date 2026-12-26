@@ -163,7 +163,8 @@ A message waits for the teammate's running reply to end.
 To stop or correct work that runs now, a teammate can mark its message as urgent; see [Urgent messages](#urgent-messages).
 When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
 Click **›** or press Enter on it to open a list with a row for each message, such as **From Bob** and the reply's first words, and again to fold it.
-A row says its own time only when it differs from the line's.
+The first row of an open line shows its time.
+Each row after it shows the time only when the minute changes.
 A short reply shows whole in its row; choose a longer one's **›** to read all of it, and again to fold it.
 A reply that failed or was stopped says so in its row, with the reason, such as **Bob · Failed: Out of disk**, also when the reply wrote nothing.
 Several replies that one stop ended share one row, such as **Bob · 3 replies stopped by you**, or the name of the teammate that stopped them.
@@ -623,6 +624,10 @@ What you opened in the card stays open when another reply joins.
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats beside the time on the name row](/screenshots/messages-footer-joined.png)
 
 The time on the name row is the first reply's.
+A message shows when it arrived.
+A reply shows when it started, even if the message waited in the queue.
+While a reply waits, it shows when the message arrived.
+If it stops before it starts, it shows when it stopped.
 Point at a later reply, or move the focus into it, to see its own time, level with its first line.
 The time is to the left of the reply, and in a narrow window its **AM** or **PM** goes under it.
 Nothing moves as it comes and goes, and it stays away while the chat scrolls.

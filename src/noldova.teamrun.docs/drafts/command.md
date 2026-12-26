@@ -55,6 +55,8 @@ While a reply runs in the chat, the message waits in its queue instead: `send` p
   `--model` without `--effort` answers at the model's own default effort.
   An effort for a provider that can't choose one is refused, with the reason, before anything is sent.
 - `--kind <kind>` needs a `--provider` of that kind.
+- `--kind`, `--provider`, `--model` and `--effort` are deprecated, and a later version refuses them: name a teammate instead.
+  `send` and `chat` say so on the error output for each one they are given.
 - With `-` alone as the text, `send` reads the message from standard input, such as a file piped into it.
 
 To stop a chat's replies: `<app command> teamrun cancel <chatId>`

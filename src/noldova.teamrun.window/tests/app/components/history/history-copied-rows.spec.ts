@@ -526,12 +526,12 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     expect(rows.map(t => t?.text)).toEqual([
       "Run this:\n\nfirst\nsecond\n12:00 PM",
       "Lead\n· Worked for 1s\n12:01 PM\nEdited files\nIt runs now.\n\nSee npm test.\nEdited 1 file +1 -1\nfile0.ts Edited +1 -1\n@@ -1 +1 @@\n-Old\n+New",
-      "1 message from Bob · worked for 1s\n· 12:03 PM\nFrom Bob\nHello there.\n\nBye.\nRan 1 command, thought once\nI'll compare each link with the release files.\nRan a command\nInput\n> npm test\nOutput\n3 passed"
+      "1 message from Bob · worked for 1s\n· 12:03 PM\n12:03 PM\nFrom Bob\nHello there.\n\nBye.\nRan 1 command, thought once\nI'll compare each link with the release files.\nRan a command\nInput\n> npm test\nOutput\n3 passed"
     ]);
     expect(rows.map(t => t?.markdown)).toEqual([
       "Run **this**:\n\n- first\n- second\n\n12:00 PM",
       "Lead\n· Worked for 1s\n12:01 PM\nEdited files\n\nIt **runs** now.\n\nSee `npm test`.\n\nEdited 1 file +1 -1\nfile0.ts Edited +1 -1\n\n@@ -1 +1 @@\n-Old\n+New",
-      "1 message from Bob · worked for 1s\n· 12:03 PM\nFrom Bob\n\nHello **there**.\n\nBye.\n\nRan 1 command, thought once\nI'll compare each link with the release files.\nRan a command\nInput\n\n> npm test\n\nOutput\n\n3 passed"
+      "1 message from Bob · worked for 1s\n· 12:03 PM\n12:03 PM\nFrom Bob\n\nHello **there**.\n\nBye.\n\nRan 1 command, thought once\nI'll compare each link with the release files.\nRan a command\nInput\n\n> npm test\n\nOutput\n\n3 passed"
     ]);
   });
 

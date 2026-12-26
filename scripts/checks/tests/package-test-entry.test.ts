@@ -7,11 +7,12 @@
  */
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import * as testing from "@noldova/context.testing";
@@ -159,6 +160,19 @@ describe("PackageTestEntry with isolated test files", () => {
     assert.deepEqual([every.exitCode, every.files, every.stoppedClaiming], [0, ["@noldova/teamrun.sample/first.test.js", "@noldova/teamrun.sample/second.test.js",
       "@noldova/teamrun.sample/third.test.js"], false]);
     assert.deepEqual([refused.exitCode, refused.files], [1, []]);
+  });
+
+  it("says that it ran none because the other processes had taken every test file, and says nothing when it took one", async () => {
+    const claims = mkdtempSync(path.join(tmpdir(), "package-test-claims-"));
+    folders.push(claims);
+    await EntryRuns.runFilesAsync({ [PackageTestEntry.CLAIMS_VARIABLE]: claims });
+    const files = String(folders.at(-1));
+    const entry = fileURLToPath(new URL("../package-test-entry.ts", import.meta.url));
+    const [none, every] = [claims, mkdtempSync(path.join(claims, "next-"))].map(t => spawnSync(process.execPath, [entry, "@noldova/teamrun.sample", files],
+      { encoding: "utf8", env: { ...process.env, [PackageTestEntry.CLAIMS_VARIABLE]: t } }));
+
+    assert.deepEqual([none?.status, none?.stdout.includes(PackageTestEntry.NONE_LEFT)], [0, true]);
+    assert.deepEqual([every?.status, every?.stdout.includes(PackageTestEntry.NONE_LEFT)], [0, false]);
   });
 
   it("stops taking test files once it has run for its claiming time, after at least one file, and says so in its result", async () => {

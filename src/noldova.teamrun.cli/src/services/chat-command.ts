@@ -31,6 +31,7 @@ export class ChatCommand extends TeamRunCommand {
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
+    this.sender.writeDeprecated(values);
     const chatId = values.readText(Resources.chatIdValue);
     await this.client.requestAsync(MethodName.ChatListMembers, new ChatIdParams(chatId).toJson(), signal);
     const printer = new ReplyPrinter(console, chatId, t => this.readRestAsync(t, signal), this.powerShell);

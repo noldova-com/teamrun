@@ -388,6 +388,28 @@ export class SendCommandTests {
     Assert.areEqual("Sent message m1; replies: (none)\nThe chain stopped after 4 hand-offs.", result.text);
   }
 
+  @TestMethod
+  public async namesEachDeprecatedOptionOnTheErrorOutputAndStillSendsWithIt(): Promise<void> {
+    const context = SendCommandTests.answering(await RecordingCliContext.activateAsync());
+
+    const result = await context.runAsync("teamrun.send", { chatId: "c1", text: ["Hi"], kind: "codex", provider: "a1", model: "m", effort: "high" });
+
+    const rest = "is deprecated, and a later version of TeamRun refuses it: a teammate answers with its own provider, model and effort. Name one with @name or --teammate.\n";
+    Assert.areEqual(["--kind", "--provider", "--model", "--effort"].map(t => `${t} ${rest}`).join(String.empty), context.errors.join(String.empty));
+    Assert.areEqual("Sent message m1; replies: m2, m3", result.text);
+    const params = SendCommandTests.sent(context);
+    Assert.areEqual("codex m high a1", [params.requested?.kind, params.requested?.model, params.requested?.effort, params.providerId].join(" "));
+  }
+
+  @TestMethod
+  public async writesNothingOnTheErrorOutputWithoutADeprecatedOption(): Promise<void> {
+    const context = SendCommandTests.answering(await RecordingCliContext.activateAsync());
+
+    await context.runAsync("teamrun.send", { chatId: "c1", text: ["Hi"], teammate: "Alice" });
+
+    Assert.areEqual(0, context.errors.length);
+  }
+
   private static answering(context: RecordingCliContext, replies: readonly string[] = ["m2", "m3"]): RecordingCliContext {
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
     const cursor = new ProviderKind("cursor", "Cursor", true, false, null, null, false, null, false, null, false, null,

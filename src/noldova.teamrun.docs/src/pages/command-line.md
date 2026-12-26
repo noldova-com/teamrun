@@ -107,6 +107,7 @@ teamrun teamrun send c41a --teammate Reviewer Check the release notes
   Without one, the command says how to name one.
 - In a teammate's Organization chat, every message goes to that teammate, also with another name, `--teammate` or `--kind`.
 - `--kind` with `--provider`, `--model` and `--effort` choose who answers and how.
+  They are deprecated, and a later version refuses them: name a teammate instead, which answers with its own provider, model and effort.
 - `-` in place of the text reads the message from standard input, such as a file piped in: `teamrun teamrun send c41a - --teammate Reviewer`.
 
 ### Messages with no sender token

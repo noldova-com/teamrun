@@ -40,6 +40,7 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly leaveFullScreenAsync: IWebViewHandle["leaveFullScreenAsync"] = RecordingWebView.unused;
   public readonly setDownloadsAsync: IWebViewHandle["setDownloadsAsync"] = RecordingWebView.unused;
   public readonly watchDismissal: IWebViewHandle["watchDismissal"] = RecordingWebView.unused;
+  public readonly watchLink: () => never = RecordingWebView.unused;
   public readonly answerPermissionAsync: IWebViewHandle["answerPermissionAsync"] = RecordingWebView.unused;
 
   public constructor(id: string, pane: WebViewPane, profileKey: string) {
