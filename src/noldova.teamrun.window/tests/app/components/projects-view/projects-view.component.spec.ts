@@ -365,7 +365,7 @@ describe("ProjectsViewComponent", () => {
     await settle();
 
     expect(context.folderChoices).toBe(0);
-    expect(ChatCreateParams.fromJson(requestOf(MethodName.ChatCreate))).toEqual(new ChatCreateParams(null, null));
+    expect(ChatCreateParams.fromJson(requestOf(MethodName.ChatCreate))).toEqual(new ChatCreateParams(null, null, SampleData.teammate.id));
     expect(context.openedDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c7", title: created.title,
       options: { preview: true, breadcrumb: [Resources.chatsTitle] } }]);
     expect(headers()).toEqual([Resources.organizationsTitle, Resources.projectsViewTitle, Resources.chatsTitle]);
