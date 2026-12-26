@@ -149,7 +149,8 @@ A page you zoomed yourself keeps its own size.
 
 ### Find a page you visited
 
-TeamRun keeps the pages you visit in tabs of your own for 90 days, on your computer only, and at most 50,000 visits, the oldest going first.
+TeamRun keeps the pages you visit in tabs of your own for 90 days, on your computer only.
+Once a day it deletes older ones and, beyond 50,000 visits, the oldest ones.
 **History**, in the tab's **More** menu, or **Show history** in the command search, lists them by day, with a search over their titles and addresses.
 Choose one to open it in a new tab of your own.
 
@@ -170,7 +171,7 @@ It deletes their cookies, sign-ins and other data, and your answers about the ca
 Your bookmarks and open tabs stay too, and an open page shows you signed out once it loads again.
 
 To keep no new pages, turn off **Save history** in Settings, on the **Browser** page.
-What is already kept stays until you remove it or its time is up.
+What is already kept stays until you remove it or TeamRun deletes it as too old.
 
 ### Follow a link yourself
 
