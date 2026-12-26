@@ -52,6 +52,42 @@ If you quit while a file downloads, TeamRun asks first.
 Teammates never download files, and the chat's Browser page doesn't either.
 In a tab you share, downloads stop working once a teammate acts there, for you too, until you take over the tab.
 
+### Give a page a file
+
+When a page asks for a file, for example to send a photo, press its own button and choose the file, or drop the file on the page.
+The page gets only what you choose.
+
+A whole folder goes only through the page's button.
+TeamRun asks first, and names the folder and the site that gets it.
+
+Only you can give a page a file, and not while a teammate uses the tab.
+When a page didn't get a file or a folder, a line above the page says why.
+
+### Read a PDF
+
+A PDF opens in the tab.
+You can scroll, zoom, search, copy, print and save it, also a form you filled in.
+
+Teammates can't read a PDF in the browser.
+In a tab a teammate uses it stays empty, and a line above it says that you can see it once the agent stops using the tab.
+If it's still empty then, choose **Show it**.
+A PDF that a site made from a form the teammate sent can stay empty even so.
+Go back and send the form yourself, if sending it twice does no harm.
+
+### Right-click on a page
+
+A right click on a page opens a menu for what is under the pointer:
+
+- **a link:** copy its address;
+- **a picture:** copy it, or its address;
+- **text you selected:** copy it;
+- **a text field:** cut, copy, paste, paste as plain text or select all, and for a misspelled word the suggestions and **Add to dictionary**;
+- **a video or a sound:** play or pause it, turn its sound off or on, loop it, show or hide its controls, or copy its address;
+- **the page itself:** copy its address.
+
+The menu leaves out what can't be done at that place.
+Where a page has a menu of its own, that one opens instead.
+
 ### Keep a page as a bookmark
 
 Press the star at the end of the address field to keep the page.
@@ -150,6 +186,8 @@ A line above the page names the site and what it asks for:
 - **Block** says no, now and the next time;
 - **Allow once** says yes for this time;
 - **Allow** says yes, and the site isn't asked about again.
+
+![The line above a page: trails.localhost wants to use your camera, with Block, Allow once, Allow and a cross](/screenshots/browser-site-question.png)
 
 The cross at the end closes the question without an answer.
 Until you answer, the page gets nothing.

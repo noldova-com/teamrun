@@ -85,7 +85,7 @@ Choose a check to see what it did: a page opens in TeamRun with the run's jobs o
 The failed step is already open, and its log stands at the error, which is marked in red.
 Choose another job, or another step, to read its log.
 
-![A failed run's page: the Test job is chosen, its step Run the tests is open, and the log ends with the error in red](/screenshots/git-check-log.png)
+![A failed run's page: the Test job is chosen, its step Run the tests is open, the log ends with the error in red, and Re-run and Open on GitHub are at the top](/screenshots/git-check-log.png)
 
 - While the run goes, TeamRun reads the page again every 20 seconds.
   GitHub gives a step's log once the step has ended.
@@ -93,6 +93,22 @@ Choose another job, or another step, to read its log.
 - **Open on GitHub** opens the run in your browser.
 - A check that isn't a GitHub Actions job opens in your browser.
 - On a GitHub Enterprise server, the page shows the jobs and steps, and you read the logs in your browser.
+
+### Run it again, or cancel it
+
+Once the run has ended, **Re-run** at the top of the page offers what can run again:
+
+- **the failed jobs,** and with them any that were cancelled; when none failed, the cancelled jobs;
+- **all jobs;**
+- **the job you see,** unless it was skipped.
+
+Jobs that depend on the ones you choose run again too.
+
+While the run goes, **Cancel run** is there instead, and stops the jobs that still run or wait.
+Both say what happens and ask you first; a job that publishes or deploys something does so again when it runs again.
+
+You see these buttons when you're signed in to GitHub with an account that may push to the repository, and the repository isn't archived.
+Only you can press them; a teammate can't.
 
 ## A chat's pull requests
 
