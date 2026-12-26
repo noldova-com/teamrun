@@ -4369,6 +4369,10 @@ export declare class Resources {
    */
   public static readonly claudeSteeringVersion: string;
   /**
+   * The first Claude Code version that knows `--system-prompt-snapshot`; an older one refuses to start with it.
+   */
+  public static readonly claudePromptSnapshotVersion: string;
+  /**
    * How long a tool that reports no task runs before a message may move it, in milliseconds, so that a permission it asks for shows first.
    */
   public static readonly claudeSteerSettleTime: number;
@@ -5249,6 +5253,14 @@ export declare class Resources {
    */
   public static readonly claudeSummarizedThinkingDisplay: string;
   /**
+   * The Claude Code argument that says whether a conversation keeps its first system prompt: `system-prompt-snapshot`.
+   */
+  public static readonly claudePromptSnapshotArgument: string;
+  /**
+   * The value of that argument with which Claude Code reads the system prompt it is given anew: `off`.
+   */
+  public static readonly claudePromptSnapshotOff: string;
+  /**
    * Claude Code's instruction file, in the config folder and in each project folder.
    */
   public static readonly projectInstructionsFileName: string;
@@ -5759,6 +5771,22 @@ export declare class Resources {
    */
   public static readonly reviewCustomTarget: string;
   /**
+   * What a custom review target says to review the uncommitted changes, as Codex's own target for them does.
+   */
+  public static readonly reviewUncommittedPrompt: string;
+  /**
+   * What Codex calls the uncommitted changes in a review's `enteredReviewMode` item: `current changes`.
+   */
+  public static readonly reviewUncommittedHint: string;
+  /**
+   * What comes between a custom review target's text and the teammate's instructions.
+   */
+  public static readonly reviewContextStart: string;
+  /**
+   * What ends the teammate's instructions in a custom review target.
+   */
+  public static readonly reviewContextEnd: string;
+  /**
    * Name of a thread request's thread id: `threadId`.
    */
   public static readonly threadIdField: string;
@@ -5859,6 +5887,10 @@ export declare class Resources {
    * The app-server notification that names a turn as it starts, as a compaction's turn is named: `turn/started`.
    */
   public static readonly turnStartedNotification: string;
+  /**
+   * Name of the turn a started turn belongs to: `rootTurnId`; a review's own turn names the one `review/start` answered with, under which the review ends.
+   */
+  public static readonly rootTurnIdField: string;
   public static readonly turnPlanUpdatedNotification: string;
   public static readonly planField: string;
   public static readonly stepField: string;
@@ -6000,6 +6032,18 @@ export declare class Resources {
   public static readonly codexPlanModeDescription: string;
   /** The `turn/start` and `thread/resume` field that holds a turn's or thread's collaboration mode: `collaborationMode`. */
   public static readonly codexCollaborationModeField: string;
+  /**
+   * The field of `turn/start` that carries texts Codex adds to the thread when they change: `additionalContext`.
+   */
+  public static readonly codexAdditionalContextField: string;
+  /**
+   * The name of the teammate's instructions among those texts: `teamrun_instructions`.
+   */
+  public static readonly codexInstructionsContextKey: string;
+  /**
+   * The kind of a text that comes from the app and not from outside, which Codex adds as a developer message: `application`.
+   */
+  public static readonly codexApplicationContextKind: string;
   /** The collaboration mode field that names the mode: `mode`. */
   public static readonly codexModeField: string;
   /** The collaboration mode a turn after a plan turn goes back to: `default`. */
@@ -9291,6 +9335,12 @@ export declare class Resources {
    * @returns The note.
    */
   public static formatCodexRenamed(name: string): string;
+  /**
+   * Joins what a review looks at and the teammate's instructions, for a thread Codex still holds with older ones.
+   * @param prompt What to review.
+   * @param context The instructions as they are now.
+   */
+  public static formatCodexReviewContext(prompt: string, context: string): string;
   /**
    * Says what a Codex review looks at, from its `enteredReviewMode` item.
    * @param hint What it reviews, such as `current changes`.

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Readable } from "node:stream";
+import type { Readable, Writable } from "node:stream";
 
 import type { Exception } from "@noldova/context.exceptions";
 import type { ICliPart, ICliPartContext } from "@noldova/desktop.cli";
@@ -55,8 +55,9 @@ export declare class CliPart implements ICliPart {
    * @param input The process's standard input, `process.stdin` by default, which `send` reads its message from when the message is `-` alone, refusing a terminal.
    * @param platform The platform the commands print for, `process.platform` by default; on Windows the commands that hints name quote a path
    * for PowerShell, writing a single quote inside it twice, and elsewhere for a POSIX shell.
+   * @param errorOutput The process's error output, `process.stderr` by default, where `send` and `chat` name each deprecated option they are given.
    */
-  public constructor(environment?: Readonly<Record<string, string | undefined>>, input?: Readable, platform?: NodeJS.Platform);
+  public constructor(environment?: Readonly<Record<string, string | undefined>>, input?: Readable, platform?: NodeJS.Platform, errorOutput?: Writable);
 
   /**
    * Registers the commands `cli.json` declares.

@@ -131,7 +131,10 @@ export class CodexItemReader {
   }
 
   private static readReviewStart(hint: string, id: string): TurnDetail | null {
-    return String.isNullOrWhitespace(hint) ? null : new TurnDetail(DetailKind.Note, Resources.formatCodexReviewStarted(hint.trim()), null, id);
+    const end = hint.indexOf(Resources.reviewContextStart);
+    const asked = (end < 0 ? hint : hint.slice(0, end)).trim();
+    const shown = asked === Resources.reviewUncommittedPrompt ? Resources.reviewUncommittedHint : asked;
+    return shown.length === 0 ? null : new TurnDetail(DetailKind.Note, Resources.formatCodexReviewStarted(shown), null, id);
   }
 
   private static readText(kind: DetailKind, text: string, id: string): TurnDetail | null {
