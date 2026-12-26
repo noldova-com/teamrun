@@ -211,6 +211,18 @@ describe("TeammatePullRequestsComponent", () => {
     expect(page.element.querySelectorAll(".unread")).toHaveLength(1);
   });
 
+  it("counts no issues until they are read, beside the pull requests it has", async () => {
+    put(1, [CheckState.Succeeded]);
+    nameIssues(7);
+    const listed = new DeferredResponse();
+    context.answer(MethodName.TeammateIssueList, () => listed.promise);
+    await showAsync();
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 1"], "Builder: 1 pull request"]));
+
+    listed.resolve(new TeammateIssueList([PullRequestSamples.namedIssue("t1", "app", 7)]).toJson());
+    await Wait.until(() => expect(button().getAttribute("aria-label")).toBe("Builder: 1 issue, 1 pull request"));
+  });
+
   it("says a signed-out GitHub in the card and shows no number", async () => {
     put(1, []);
     signIn = HostSignIn.signedOut();
