@@ -171,10 +171,12 @@ export class MemberProviderTests {
     cloud.editsUnaskedModes = ["edits"];
     const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
     const alice = await MemberProviderTests.withModeAsync(host, await MemberProviderTests.teammateAsync(host, "Alice", work), "look");
-    const chat = await MemberProviderTests.chatWithAsync(host, alice);
+    const bob = await MemberProviderTests.teammateAsync(host, "Bob", work);
+    const chat = await MemberProviderTests.chatWithAsync(host, alice, bob);
     const there = new ChatMemberSettings(null, null, null, far.id);
 
     const refused = await MemberProviderTests.refusalAsync(host, chat, alice, there);
+    const byDefault = await MemberProviderTests.refusalAsync(host, chat, bob, there);
     const kept = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
     const lines = await MemberProviderTests.linesAsync(host, chat);
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "all"));
@@ -182,6 +184,7 @@ export class MemberProviderTests {
 
     Assert.areEqual(`${ErrorCode.InvalidParams}|${Resources.formatModeNotKept("Alice", cloud.descriptor.displayName)}`,
       `${refused.info.name}|${refused.info.message}`);
+    Assert.areEqual(Resources.formatModeNotKept("Bob", cloud.descriptor.displayName), byDefault.info.message);
     Assert.isNull(kept?.settings ?? null);
     Assert.areEqual(0, lines.length);
     Assert.areEqual("edits", moved.mode);
