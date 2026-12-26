@@ -6908,7 +6908,8 @@ export declare class Resources {
    */
   public static readonly folderCheckDeadline: number;
   /**
-   * How long the list of folders with files a restore couldn't put back waits for one of them, in milliseconds.
+   * How long the list of folders with files a restore couldn't put back waits for one of them, in milliseconds: 20, so that a slow folder's
+   * line is there before the first messages of a chat that is open as the app starts.
    */
   public static readonly notPutBackListDeadline: number;
   /**
