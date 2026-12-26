@@ -18,6 +18,7 @@ export interface ICodexHold {
   mode: string | null;
   model: string | null;
   effort: string | null;
+  serviceTier: string | null | undefined;
   cwd: string | null;
   params: string | null;
   instructions: string | null;

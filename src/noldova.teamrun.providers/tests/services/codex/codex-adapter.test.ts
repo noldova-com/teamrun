@@ -3105,6 +3105,52 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async runsAndNamesTheModelAndEffortChosenNowOnAKeptThreadAlsoInAndAfterAPlan(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
+    const seen: string[] = [];
+    let threadId: string | null = null;
+    try {
+      for (const [model, effort, plans] of [["gpt-astra", "xhigh", true], ["gpt-5.6-sol", "low", true], ["gpt-astra", "medium", false], ["gpt-5.6-sol", "high", false],
+        ["gpt-5.6-sol", "high", false]] as const) {
+        const listener = new RecordingTurnListener();
+        const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "collaboration", new RequestedSettings("codex", model, effort, null, null, plans), threadId),
+          listener, new AbortController().signal);
+        threadId = result.nativeSessionId;
+        const active = JsonReader.parse(listener.texts.join("")).readObject("active");
+        seen.push([active.readString("model"), active.readString("reasoningEffort"), result.observed.model, result.observed.effort].map(String).join("/"));
+      }
+    }
+    finally { await adapter.shutdown(); }
+
+    Assert.areEqual("gpt-astra/xhigh/gpt-astra/xhigh|gpt-5.6-sol/low/gpt-5.6-sol/low|gpt-astra/medium/gpt-astra/medium|gpt-5.6-sol/high/gpt-5.6-sol/high|gpt-5.6-sol/high/gpt-5.6-sol/high",
+      seen.join("|"));
+  }
+
+  @TestMethod
+  public async runsAKeptThreadAtTheSpeedChosenNowAndSaysOnlyThatItServesThatOne(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: [{ model: "gpt-x", hidden: false, displayName: "X",
+      description: "Fixture", isDefault: true, serviceTiers: [{ id: "priority", name: "Fast", description: "" }] }], nextCursor: null }) });
+    const seen: string[] = [];
+    let threadId: string | null = null;
+    try {
+      for (const speed of ["priority", Resources.codexStandardTier, Resources.codexStandardTier, "priority", null, null]) {
+        const listener = new RecordingTurnListener();
+        const result = await adapter.runTurn(host.createRequest("collaboration", null, threadId, null, null, speed), listener, new AbortController().signal);
+        threadId = result.nativeSessionId;
+        const echoed = JsonReader.parse(listener.texts.join(""));
+        seen.push([JSON.stringify(echoed.toJson()["turnSettings"]), echoed.readObject("active").readString("serviceTier"), result.observed.speed,
+          result.observed.speedUnavailable].map(String).join("/"));
+      }
+    }
+    finally { await adapter.shutdown(); }
+
+    Assert.areEqual(["{}/priority/priority/null", "{\"serviceTier\":null}/default/standard/null", "{}/default/standard/null", "{\"serviceTier\":\"priority\"}/priority/priority/null",
+      "{\"serviceTier\":null}/default/null/null", "{}/default/null/null"].join("|"), seen.join("|"));
+  }
+
+  @TestMethod
   public async failsAPlanTurnVisiblyWhenCodexRefusesItsPlanCollaborationModeAndStillRunsOtherTurns(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_PLAN: "refuse" });
@@ -6576,6 +6622,55 @@ export class CodexAdapterTests {
       await adapter.shutdown();
       await refusing.shutdown();
     }
+  }
+
+  @TestMethod
+  public async reviewsWithTheSettingsChosenNow(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
+    const run = async (command: string | null, requested: RequestedSettings, threadId: string | null): Promise<[TurnResult, JsonReader]> => {
+      const listener = new RecordingTurnListener();
+      const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, command ?? "collaboration", requested, threadId, [], null, null, {}, false, null, [], null,
+        () => false, SharedMcpValues.none, null, false, command), listener, new AbortController().signal);
+      return [result, JsonReader.parse(String(listener.texts[0]))];
+    };
+    try {
+      const [first] = await run(null, new RequestedSettings("codex", "gpt-astra", "xhigh", "priority", "full-access"), null);
+      const chosen = new RequestedSettings("codex", "gpt-5.6-sol", "low", null, "read-only");
+      const [result, review] = await run("/review", chosen, first.nativeSessionId);
+      const [, next] = await run(null, chosen, first.nativeSessionId);
+
+      Assert.areEqual(JSON.stringify({ threadId: first.nativeSessionId, approvalPolicy: "on-request", approvalsReviewer: "user", sandboxPolicy: { type: "readOnly", networkAccess: false },
+        model: "gpt-5.6-sol", effort: "low" }), JSON.stringify(review.readObject("update").toJson()));
+      Assert.areEqual("gpt-5.6-sol/low", `${review.readObject("active").readString("model")}/${review.readObject("active").readString("reasoningEffort")}`);
+      Assert.areEqual("gpt-5.6-sol/low", `${String(result.observed.model)}/${String(result.observed.effort)}`);
+      Assert.areEqual(JSON.stringify([{}, [null, null, null]]), JSON.stringify([next.toJson()["turnSettings"], next.toJson()["turnPolicy"]]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async startsNoReviewWhenItsSettingsCantBeSetAndSendsThemWithTheNextTurn(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: "thread/settings/update" });
+    const background = new RecordingTurnListener();
+    const run = (prompt: string, mode: string, threadId: string | null, listener: RecordingTurnListener): Promise<TurnResult> =>
+      adapter.runTurn(new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("codex", null, null, null, mode), threadId, [], null, null, {}, false, null, [], null,
+        () => false, SharedMcpValues.none, null, false, prompt === "/review" ? prompt : null), listener, new AbortController().signal);
+    try {
+      const held = await run("background", "auto", null, background);
+      await host.programs.untilAsync(() => background.taskStarts.length === 1, "The listener did not see a task start.");
+      const review = new RecordingTurnListener();
+      const refused = await run("/review", "read-only", held.nativeSessionId, review);
+      const listener = new RecordingTurnListener();
+      await run("collaboration", "read-only", held.nativeSessionId, listener);
+      await background.taskStarts[0]?.stop();
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, true, 0]), JSON.stringify([refused.outcome, refused.error?.includes("thread/settings/update failed"), review.texts.length]));
+      Assert.areEqual(JSON.stringify(["on-request", "user", { type: "readOnly", networkAccess: false }]),
+        JSON.stringify(JsonReader.parse(String(listener.texts[0])).toJson()["turnPolicy"]));
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod

@@ -25,6 +25,7 @@ export class FakeCodexAppServer {
   private lastThreadParams: Json | null = null;
   private lastConfigReadParams: unknown = null;
   private readonly storedSettings: Map<string, Json> = new Map();
+  private readonly settingsUpdates: Map<string, Json> = new Map();
   private lastForkParams: unknown = null;
   private lastResumeParams: unknown = null;
   private lastCollaboration: unknown = null;
@@ -317,6 +318,11 @@ export class FakeCodexAppServer {
         break;
       case "thread/name/set":
         this.handleNameSet(id, params);
+        break;
+      case "thread/settings/update":
+        this.settingsUpdates.set(String(params["threadId"]), params);
+        this.changeSettings(String(params["threadId"]), params);
+        this.respond(id, {});
         break;
       case "review/start":
         this.handleReviewStart(id, params);
@@ -617,10 +623,10 @@ export class FakeCodexAppServer {
       this.notify("mcpServer/startupStatus/updated", { threadId: `thread-${this.threadCounter}`, ...status });
     const config = (params["config"] ?? {}) as Json;
     const configured = FakeCodexAppServer.configured(params["cwd"] ?? null);
-    const stored = { model: params["model"] ?? configured["model"] ?? "gpt-5.6-sol", reasoningEffort: config["model_reasoning_effort"] ?? configured["model_reasoning_effort"] ?? null };
+    const stored = { model: params["model"] ?? configured["model"] ?? "gpt-5.6-sol", reasoningEffort: config["model_reasoning_effort"] ?? configured["model_reasoning_effort"] ?? null,
+      ...FakeCodexAppServer.tierOf(params) };
     this.storedSettings.set(`thread-${this.threadCounter}`, stored);
-    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider(),
-      ...process.env["TEAMRUN_FAKE_CODEX_OMITS_TIER"] === "1" ? {} : { serviceTier: process.env["TEAMRUN_FAKE_CODEX_SERVED_TIER"] ?? params["serviceTier"] ?? null } });
+    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider() });
   }
 
   private resumeLoaded(id: number | string, params: Json): void {
@@ -642,17 +648,35 @@ export class FakeCodexAppServer {
       this.fail(id, -32600, "thread not loaded");
       return;
     }
-    if (!thread.subscribed && !thread.failed && !thread.running)
+    if (!thread.subscribed && !thread.failed && !thread.running) {
       thread.params = params;
+      this.storedSettings.set(threadId, this.resumedSettings(threadId, params));
+    }
     thread.subscribed = true;
     this.lastThreadParams = thread.params;
+    this.respond(id, { thread: { id: String(params["threadId"]) }, ...this.storedSettings.get(threadId), modelProvider: FakeCodexAppServer.threadProvider(),
+      ...this.collaborations.has(threadId) && process.env["TEAMRUN_FAKE_CODEX_PLAN"] !== "unreported" ? { collaborationMode: this.collaborations.get(threadId) } : {} });
+  }
+
+  private resumedSettings(threadId: string, params: Json): Json {
     const named = (params["config"] ?? {}) as Json;
     const overrides = params["model"] !== null && params["model"] !== undefined || named["model_reasoning_effort"] !== undefined;
     const configured = FakeCodexAppServer.configured(params["cwd"] ?? null);
-    const settings = overrides ? { model: params["model"] ?? configured["model"] ?? "gpt-5.6-sol", reasoningEffort: named["model_reasoning_effort"] ?? configured["model_reasoning_effort"] ?? null }
-      : this.storedSettings.get(threadId) ?? { model: "gpt-5.6-sol", reasoningEffort: null };
-    this.respond(id, { thread: { id: String(params["threadId"]) }, ...settings, modelProvider: FakeCodexAppServer.threadProvider(),
-      ...this.collaborations.has(threadId) && process.env["TEAMRUN_FAKE_CODEX_PLAN"] !== "unreported" ? { collaborationMode: this.collaborations.get(threadId) } : {} });
+    const stored = this.storedSettings.get(threadId) ?? { model: "gpt-5.6-sol", reasoningEffort: null };
+    return { ...stored, ...overrides ? { model: params["model"] ?? configured["model"] ?? "gpt-5.6-sol",
+      reasoningEffort: named["model_reasoning_effort"] ?? configured["model_reasoning_effort"] ?? null } : {}, ...FakeCodexAppServer.tierOf(params) };
+  }
+
+  private static tierOf(params: Json): Json {
+    return !("serviceTier" in params) || process.env["TEAMRUN_FAKE_CODEX_OMITS_TIER"] === "1" ? {}
+      : { serviceTier: process.env["TEAMRUN_FAKE_CODEX_SERVED_TIER"] ?? params["serviceTier"] ?? "default" };
+  }
+
+  private changeSettings(threadId: string, params: Json): void {
+    const collaboration = (params["collaborationMode"] as Json | undefined)?.["settings"] as Json | undefined;
+    const chosen = collaboration === undefined ? { ...params["model"] === undefined ? {} : { model: params["model"] }, ...params["effort"] === undefined ? {} : { reasoningEffort: params["effort"] } }
+      : { model: collaboration["model"], reasoningEffort: collaboration["reasoning_effort"] };
+    this.storedSettings.set(threadId, { ...this.storedSettings.get(threadId) ?? { model: "gpt-5.6-sol", reasoningEffort: null }, ...chosen, ...FakeCodexAppServer.tierOf(params) });
   }
 
   private static whereOf(params: Json, archives: number): string {
@@ -664,7 +688,8 @@ export class FakeCodexAppServer {
     const threadId = String(params["threadId"]);
     this.stored.delete(threadId);
     this.loaded.set(threadId, { params, subscribed: true, failed: false, running: false });
-    this.respond(id, { thread: { id: threadId }, model: "gpt-5.6-sol", reasoningEffort: null, modelProvider: FakeCodexAppServer.threadProvider() });
+    this.storedSettings.set(threadId, this.resumedSettings(threadId, params));
+    this.respond(id, { thread: { id: threadId }, ...this.storedSettings.get(threadId), modelProvider: FakeCodexAppServer.threadProvider() });
   }
 
   private handleArchive(id: number | string, params: Json): void {
@@ -732,7 +757,8 @@ export class FakeCodexAppServer {
     enter();
     begin();
     this.notify("item/completed", { ...turn, item: { id: "review-exited", type: "exitedReviewMode", review: "No issues found." } });
-    this.notify("item/completed", { ...turn, item: { id: "review-text", type: "agentMessage", text: JSON.stringify({ target, delivery: params["delivery"] ?? null }) } });
+    this.notify("item/completed", { ...turn, item: { id: "review-text", type: "agentMessage", text: JSON.stringify({ target, delivery: params["delivery"] ?? null,
+      ...this.settingsUpdates.has(turn.threadId) ? { update: this.settingsUpdates.get(turn.threadId), active: this.storedSettings.get(turn.threadId) } : {} }) } });
     this.notify("turn/completed", { threadId: turn.threadId, turn: { id: turn.turnId, status: "completed" } });
   }
 
@@ -932,7 +958,7 @@ export class FakeCodexAppServer {
     }
     this.lastCollaboration = params["collaborationMode"] ?? null;
     this.lastTurnPolicy = [params["approvalPolicy"] ?? null, params["approvalsReviewer"] ?? null, params["sandboxPolicy"] ?? null];
-    this.lastTurnSettings = Object.fromEntries(["model", "effort", "cwd"].filter(t => t in params).map(t => [t, params[t]]));
+    this.lastTurnSettings = Object.fromEntries(["model", "effort", "serviceTier", "cwd"].filter(t => t in params).map(t => [t, params[t]]));
     const started = this.loaded.get(threadId);
     if (started !== undefined && typeof params["cwd"] === "string")
       started.params = { ...started.params, cwd: params["cwd"] };
@@ -942,6 +968,7 @@ export class FakeCodexAppServer {
     }
     if (params["collaborationMode"] !== undefined)
       this.collaborations.set(threadId, params["collaborationMode"]);
+    this.changeSettings(threadId, params);
     if (scenario === "floodOnStart") {
       process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
       return;
@@ -1212,7 +1239,7 @@ export class FakeCodexAppServer {
       case "collaboration":
         this.notify("item/completed", { ...turn, item: { id: "echo", type: "agentMessage", text: JSON.stringify({ collaboration: this.lastCollaboration,
           sandbox: this.lastThreadParams?.["sandbox"], approvalPolicy: this.lastThreadParams?.["approvalPolicy"], turnPolicy: this.lastTurnPolicy,
-          turnSettings: this.lastTurnSettings }) } });
+          turnSettings: this.lastTurnSettings, active: this.storedSettings.get(threadId) }) } });
         this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
         break;
       case "approve":

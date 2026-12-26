@@ -3117,6 +3117,10 @@ export declare class Resources {
    */
   public static readonly codexStandardTier: string;
   /**
+   * Codex's own name for its standard tier, which a thread answers with when it was asked for no tier: `default`.
+   */
+  public static readonly codexDefaultTier: string;
+  /**
    * The name of `codexStandardTier`: Standard.
    */
   public static readonly codexStandardTierName: string;
@@ -5735,6 +5739,10 @@ export declare class Resources {
    * The app-server method that archives a thread, unloading it: `thread/archive`.
    */
   public static readonly threadArchiveMethod: string;
+  /**
+   * The app-server method that changes the settings a loaded thread runs its next turns with: `thread/settings/update`.
+   */
+  public static readonly threadSettingsUpdateMethod: string;
   /**
    * The app-server method that unarchives a thread so that it can be resumed.
    */
