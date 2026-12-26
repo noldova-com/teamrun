@@ -70,6 +70,7 @@ export class PiAdapter implements IProviderAdapter {
   public readonly planMode: string | null = null;
   public readonly takesTeamRunTools: boolean = true;
   public readonly answersPersonByTool: boolean = true;
+  public readonly takesNotes: boolean = true;
   public readonly backgroundSubAgentsNote: InstructionKey | null = null;
   private readonly commands: CommandSource;
   private readonly environment: NodeJS.ProcessEnv;
@@ -185,6 +186,7 @@ export class PiAdapter implements IProviderAdapter {
     let observed = new ObservedSettings(Resources.piKindId, null, null, null);
     const refused = CommandRefusal.of(this.descriptor.displayName, request, t => Resources.piBuiltInCommandNames.includes(t) ? Resources.piBuiltInCommandsAbility : null);
     if (!Object.isNull(refused)) {
+      listener.onCommandAlone?.();
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, refused, null, null));
       return new TurnResult(TurnOutcome.Completed, resume, observed, null);
     }
@@ -246,6 +248,8 @@ export class PiAdapter implements IProviderAdapter {
       const alone = Object.isNull(command) ? null : (await client.request(Resources.piGetCommandsCommand, {}, this.timings.requestTimeout))
         .readObjectArray(Resources.piCommandsField).some(t => t.readNonBlankString(Resources.nameField) === AcpCommands.nameOf(command)) ? command : null;
       this.running.add(sessionFile);
+      if (!Object.isNull(alone))
+        listener.onCommandAlone?.();
       await listener.onStartedAsync(new TurnStart(sessionFile, !Object.isNull(resume)));
       await listener.onObservedAsync(observed);
       if (signal.aborted)

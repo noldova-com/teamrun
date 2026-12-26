@@ -1047,6 +1047,7 @@ export class ClaudeAdapterTests {
 
     Assert.isTrue(host.createAdapter().takesTeamRunTools);
     Assert.isTrue(host.createAdapter().answersPersonByTool);
+    Assert.isTrue(host.createAdapter().takesNotes);
   }
 
   @TestMethod
@@ -7108,6 +7109,7 @@ export class ClaudeAdapterTests {
     try {
       const turn = await adapter.runTurn(ClaudeAdapterTests.commandRequest(host, "/review", "s-1", "/review", null, [notes]), listener, new AbortController().signal);
 
+      Assert.areEqual(1, listener.commandsAlone);
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "s-1", 0]), JSON.stringify([turn.outcome, turn.nativeSessionId, query.inputs.length]));
       Assert.areEqual(JSON.stringify(["TeamRun passes /review on to Claude Code only as a message of its own, without files, so it didn't send it."]),
         JSON.stringify(listener.details.map(t => t.text)));
@@ -7128,6 +7130,7 @@ export class ClaudeAdapterTests {
 
       Assert.areEqual(TurnOutcome.Completed, turn.outcome);
       Assert.areEqual(JSON.stringify(["Ada wrote: /tmp is full, clean it up"]), JSON.stringify(host.factory.promptTexts));
+      Assert.areEqual(0, listener.commandsAlone);
       Assert.isFalse(listener.details.some(t => t.kind === DetailKind.Note), JSON.stringify(listener.details));
     }
     finally { await adapter.shutdown(); }
@@ -7153,6 +7156,7 @@ export class ClaudeAdapterTests {
         listener, signal);
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, 1]), JSON.stringify([last.outcome, host.factory.queries.length, query.commandReads]));
+      Assert.areEqual(1, listener.commandsAlone);
       Assert.areEqual(JSON.stringify(["/review src", "Chat so far: hello, /review src\n\nAda wrote: thanks", "Ada wrote: again"]),
         JSON.stringify(host.factory.promptTexts));
       Assert.isFalse(listener.details.some(t => t.kind === DetailKind.Note), JSON.stringify(listener.details));

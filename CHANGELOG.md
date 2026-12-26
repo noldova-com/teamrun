@@ -24,6 +24,8 @@ That pull request also adds the release's notes for people who use the app to th
 - **A request you can't see shows above the message box:** while a request for your answer is out of sight in a chat, a row right above the message box shows who asks, what for and since when, with **Allow** and **Deny** (#2670).
   It goes away while the request itself is in view, and once it's answered; with several open requests it shows the oldest and how many more wait.
   A teammate's card in the organization now names the chat that waits for you.
+- **Waiting messages in a long reply:** a teammate that works for a long time learns that messages wait for it, and can take them into its reply (#2714).
+  Your own come first, nothing is stopped, and each sender still gets the answer.
 
 ### Changed
 
@@ -49,6 +51,9 @@ That pull request also adds the release's notes for people who use the app to th
   A line in its reply that addresses another teammate starts no one there; TeamRun tells the teammate, so it can send a message to the other one's chat.
   When its usage runs out, its own Sustain list still works there, but no other teammate takes over.
   The members bar of such a chat no longer shows the default teammate, **Add chat member** or **Remove from chat**.
+- **A teammate keeps its session on each provider:** when a teammate comes back to a provider it used in a chat before, it goes on in its session there and is told what was said since (#2705).
+  This saves usage, since it no longer reads the whole chat again.
+  If too much was said since, it starts a new session with a handover, as before.
 - **Opening a line of messages and work** shows the time on the first row and again whenever the minute changes (#2722).
 
 ### Deprecated

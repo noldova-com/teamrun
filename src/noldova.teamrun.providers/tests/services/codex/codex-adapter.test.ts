@@ -3050,6 +3050,7 @@ export class CodexAdapterTests {
     Assert.areEqual("Codex runs the commands your Codex rules allow outside its read-only sandbox, and TeamRun can't turn those rules off for one chat, so an explorer there could change files.", adapter.explorerUnavailable);
     Assert.isFalse("backgroundSubAgentsNote" in adapter);
     Assert.isFalse("answersPersonByTool" in adapter);
+    Assert.isTrue(adapter.takesNotes);
     Assert.isTrue(adapter.takesTeamRunTools);
     Assert.areEqual("plan", adapter.planMode);
     Assert.areEqual("workspace-write+on-request+user|read-only+on-request+user|workspace-write+on-request+user|danger-full-access+never+user|read-only+on-request+user|workspace-write+on-request+user",
@@ -6483,6 +6484,7 @@ export class CodexAdapterTests {
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1]), JSON.stringify([turn.outcome, listener.starts.length]));
       Assert.isFalse(listener.details.some(t => t.text.startsWith("Codex can't run")), JSON.stringify(listener.details));
+      Assert.areEqual(0, listener.commandsAlone);
     }
     finally { await adapter.shutdown(); }
   }
@@ -6502,6 +6504,7 @@ export class CodexAdapterTests {
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "thread-1", 0, 0]),
         JSON.stringify([turn.outcome, turn.nativeSessionId, host.programs.started.length, listener.starts.length]));
+      Assert.areEqual(1, listener.commandsAlone);
       Assert.areEqual(JSON.stringify([[DetailKind.Note, `Codex can't run ${shown}: ${Resources.codexListedCommandsAbility}.`]]),
         JSON.stringify(listener.details.map(t => [t.kind, t.text])));
     }
@@ -6520,6 +6523,7 @@ export class CodexAdapterTests {
       const turn = await adapter.runTurn(CodexAdapterTests.commandRequest(host, command, null), listener, new AbortController().signal);
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "thread-1", 1]), JSON.stringify([turn.outcome, turn.nativeSessionId, listener.starts.length]));
+      Assert.areEqual(1, listener.commandsAlone);
       const target = Object.isNull(instructions) ? { type: "uncommittedChanges" } : { type: "custom", instructions };
       Assert.areEqual(JSON.stringify([[DetailKind.Note, note], [DetailKind.Text, JSON.stringify({ target, delivery: null })]]),
         JSON.stringify(listener.details.map(t => [t.kind, t.text])));

@@ -598,6 +598,64 @@ export class ClaudeSteeringTests {
   }
 
   @TestMethod
+  public async leavesANoteUntilTheCommandEndsWithoutMovingItOrHoldingAMessageBack(): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
+      SteeredClaude.reports("tu-1"),
+      new WaitForInputStep(),
+      new MessageStateStep("queued"),
+      new WaitForInputStep(),
+      SteeredClaude.returns("tu-1"),
+      new MessageStateStep("started"),
+      ...SteeredClaude.says("42", [0, 2]),
+      SteeredClaude.ends("42", [0, 2]),
+      new WaitForCloseStep()
+    ]);
+    claude.start(new RecordingTurnListener());
+    await claude.offeredAsync(SteeredClaude.open);
+
+    const note = claude.steerAsync("1 message is waiting", false, [], true);
+    await claude.sentAsync(2);
+    await claude.passAsync(2 * Resources.claudeSteerReadLimit);
+    const during = `${claude.query.takenBack.length}:${claude.query.backgroundedTools.length}:${claude.offers.at(-1)}`;
+    const messages = await Promise.all([claude.steerAsync("And 17 + 25?"), claude.steerAsync("And 1 + 1?")]);
+    const taken = await note;
+    const result = await claude.endAsync();
+
+    Assert.areEqual(`0:0:${SteeredClaude.open}`, during);
+    Assert.areEqual<unknown>(SteerOutcome.Held, taken);
+    Assert.areEqual(JSON.stringify([true, SteerOutcome.Held]), JSON.stringify(messages));
+    Assert.areEqual(1, claude.query.takenBack.length);
+    Assert.areEqual("none,next,now", claude.priorities());
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+  }
+
+  @TestMethod
+  public async takesANoteBackThatIsUnreadAtTheTurnsEndInsteadOfGoingOnForIt(): Promise<void> {
+    await using claude = new SteeredClaude([
+      ...SteeredClaude.begin(),
+      ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
+      new WaitForInputStep(),
+      SteeredClaude.returns("tu-1", "Done"),
+      SteeredClaude.ends("Done", [0]),
+      new WaitForCloseStep()
+    ]);
+    const listener = new RecordingTurnListener();
+    claude.start(listener);
+    await claude.offeredAsync(SteeredClaude.open);
+
+    const taken = await claude.steerAsync("1 message is waiting", false, [], true);
+    const result = await claude.endAsync();
+
+    Assert.areEqual<unknown>(SteerOutcome.Held, taken);
+    Assert.areEqual(1, claude.query.takenBack.length);
+    Assert.areEqual("none,next", claude.priorities());
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(1, listener.starts.length);
+  }
+
+  @TestMethod
   @TestData("Bash", "Task", "tu-1,tu-2", false)
   @TestData("Bash", "Task", "tu-1,tu-2", true)
   @TestData("Bash", "WebFetch", "", false)

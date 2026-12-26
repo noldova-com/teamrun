@@ -12,10 +12,12 @@ export class TurnSteer {
   public readonly text: string;
   public readonly attachments: readonly MessageAttachment[];
   public readonly isPersonsOwn: boolean;
+  public readonly isNote: boolean;
 
-  public constructor(text: string, attachments: readonly MessageAttachment[], isPersonsOwn: boolean = true) {
+  public constructor(text: string, attachments: readonly MessageAttachment[], isPersonsOwn: boolean = true, isNote: boolean = false) {
     this.text = text;
     this.attachments = attachments;
     this.isPersonsOwn = isPersonsOwn;
+    this.isNote = isNote;
   }
 }

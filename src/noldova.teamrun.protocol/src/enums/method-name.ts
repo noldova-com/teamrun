@@ -176,6 +176,7 @@ export enum MethodName {
   CommandStart = "CommandStart",
   PersonFlagList = "PersonFlagList",
   PersonAnswer = "PersonAnswer",
+  WaitingMessagesTake = "WaitingMessagesTake",
   PersonFlagAdd = "PersonFlagAdd",
   PersonFlagRemove = "PersonFlagRemove",
   PersonFlagDone = "PersonFlagDone",

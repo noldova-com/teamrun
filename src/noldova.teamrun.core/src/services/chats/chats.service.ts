@@ -679,14 +679,20 @@ export class ChatsService implements IChatsService {
     const params = new ChatMemberParams(before.chatId, before.teammateId);
     if ((await this.findMemberAsync(params, transaction))?.nativeSessionId !== expected)
       return false;
-    await (Object.isNull(before.forkedSession)
-      ? this.setMemberSessionAsync(params, before.nativeSessionId, before.resumedNativeSession, before.sessionProviderId, transaction)
-      : this.setMemberForkAsync(params, before.forkedSession, transaction));
+    await this.updateMemberAsync(params, t => t.withSessionsOf(before), transaction);
     return true;
   }
 
-  public async setMemberForkAsync(params: ChatMemberParams, fork: ForkedSession, transaction?: SqlTransaction): Promise<ChatMember> {
-    return this.updateMemberAsync(params, t => t.withForkedSession(fork), transaction);
+  public forgetMemberSessionsAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember> {
+    return this.updateMemberAsync(params, t => t.withoutSessions(), transaction);
+  }
+
+  public takeMemberBackAsync(params: ChatMemberParams, fork: ForkedSession | null, left: ReadonlySet<string> | null,
+    transaction?: SqlTransaction): Promise<ChatMember> {
+    return this.updateMemberAsync(params, member => {
+      const kept = Object.isNull(left) ? member.withoutSessions() : member.withoutSessionsIn(left);
+      return Object.isNull(fork) ? kept.withSession(null, false) : kept.withForkedSession(fork);
+    }, transaction);
   }
 
   public async setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Chat> {
@@ -726,7 +732,7 @@ export class ChatsService implements IChatsService {
   private async changeProviderAsync(params: ChatMemberParams, mode: string | null, settings: ChatMemberSettings | null, reason: string,
     transaction: SqlTransaction): Promise<ChatMember> {
     const before = await this.findMemberAsync(params, transaction);
-    const moved = await this.updateMemberAsync(params, t => t.withSession(null, false).withMode(mode).withSettings(settings), transaction);
+    const moved = await this.updateMemberAsync(params, t => t.withSessionPutAside().withMode(mode).withSettings(settings), transaction);
     if (!Object.isNull(before))
       this.noteEnded(before, reason);
     return moved;
@@ -770,7 +776,7 @@ export class ChatsService implements IChatsService {
       const params = new ChatMemberParams(member.chatId, teammateId);
       if (Object.isNullOrUndefined(member.settings?.providerId)) {
         await this.requireNoOpenReplyAsync(member.chatId, transaction);
-        await this.updateMemberAsync(params, t => t.withSession(null, false).withMode(mode).withSettings(null), transaction);
+        await this.updateMemberAsync(params, t => t.withSessionPutAside().withMode(mode).withSettings(null), transaction);
         this.noteEnded(member, Resources.sessionTeammateChangedReason);
       } else if (!Object.isNull(mode))
         await this.updateMemberAsync(params, t => t.withMode(mode), transaction);
@@ -794,6 +800,14 @@ export class ChatsService implements IChatsService {
       await this.setMemberSessionAsync(new ChatMemberParams(member.chatId, member.teammateId), null, false, null, transaction);
       this.noteEnded(member, Resources.sessionProviderResetReason);
     }
+    await this.forgetKeptSessionsAsync(providerId, transaction);
+  }
+
+  public async forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void> {
+    const members = (await transaction.queryAsync(new SqlQuery(Resources.selectMembersWithKeptSessionsByProvider, [providerId])))
+      .map(t => ChatMember.fromJson(ChatsService.parse(t)));
+    for (const member of members)
+      await this.updateMemberAsync(new ChatMemberParams(member.chatId, member.teammateId), t => t.withoutKeptSession(providerId), transaction);
   }
 
   public async removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {

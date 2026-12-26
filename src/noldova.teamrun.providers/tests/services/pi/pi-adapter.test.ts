@@ -70,6 +70,7 @@ export class PiAdapterTests {
       adapter.descriptor.supportsFork, adapter.descriptor.supportsSignIn, adapter.descriptor.profile?.variable, adapter.descriptor.profile?.signInCommand,
       adapter.descriptor.profile?.usualFolder]));
     Assert.isTrue(adapter.descriptor.abilities === ProviderAbilityTable.pi);
+    Assert.isTrue(adapter.takesNotes);
     Assert.areEqual(JSON.stringify([[ApiKeyVendor.Anthropic, ApiKeyVendor.OpenAI], false, false, null, false, false, true, false, false]), JSON.stringify([
       adapter.descriptor.apiKeyVendors, adapter.descriptor.namesChats, adapter.descriptor.confirmsSignInAtPrompt, adapter.descriptor.ownMcpServersShortNote,
       adapter.descriptor.choosesServerPath, adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked,
@@ -1786,6 +1787,7 @@ export class PiAdapterTests {
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, [command]]), JSON.stringify([turn.outcome, host.commands("get_commands").length,
       host.commands("prompt").map(t => t["message"])]));
+    Assert.areEqual(1, listener.commandsAlone);
     Assert.isFalse(listener.details.some(t => t.kind === DetailKind.Note), JSON.stringify(listener.details));
   }
 
@@ -1803,6 +1805,7 @@ export class PiAdapterTests {
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1 - files, [Resources.formatRolePrompt(null, command)]]), JSON.stringify([turn.outcome,
       host.commands("get_commands").length, host.commands("prompt").map(t => t["message"])]));
+    Assert.areEqual(0, listener.commandsAlone);
     Assert.isFalse(listener.details.some(t => t.kind === DetailKind.Note), JSON.stringify(listener.details));
   }
 
@@ -1853,6 +1856,7 @@ export class PiAdapterTests {
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "session.jsonl", 0, 0]),
       JSON.stringify([turn.outcome, turn.nativeSessionId, host.programs.started.length, listener.starts.length]));
+    Assert.areEqual(1, listener.commandsAlone);
     Assert.areEqual(JSON.stringify([[DetailKind.Note, `Pi can't run /settings: ${Resources.piBuiltInCommandsAbility}.`]]),
       JSON.stringify(listener.details.map(t => [t.kind, t.text])));
   }

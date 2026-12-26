@@ -28,6 +28,9 @@ TeamRun starts sooner, its browser can do much more, and a chat can use a provid
   After a rewind, each teammate goes on from its last reply that stays, where its provider can do that.
   A changed Role now also counts in the chats you already have.
   Claude teammates can cancel every reminder they set in a chat, also older ones.
+  When a teammate comes back to a provider it used in a chat before, it goes on where it left off there, which saves usage.
+- **Messages reach a busy teammate.**
+  A teammate that works for a long time learns that messages wait for it and can answer them in the same reply, yours first; nothing is stopped.
 - **Waiting for the Keychain.**
   When a reply needs a saved key and the Keychain on a Mac, or the keyring on Linux, waits for you, TeamRun says so after two seconds, and Stop works at once.
 - **Run a check again.**

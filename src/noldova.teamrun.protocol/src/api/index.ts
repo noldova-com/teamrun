@@ -345,6 +345,7 @@ export { ChatMemberSettingsParams } from "../models/methods/chat-member-settings
 export { ChatMemberSettings } from "../models/chat-member-settings.js";
 export { ChatPlanFirstParams } from "../models/methods/chat-plan-first-params.js";
 export { ChatMember } from "../models/chat-member.js";
+export { KeptSession } from "../models/kept-session.js";
 export { TeammateMention } from "../models/teammate-mention.js";
 export { MessageSender } from "../models/message-sender.js";
 export { Harness } from "../enums/harness.js";
@@ -409,6 +410,9 @@ export { SubAgent } from "../models/sub-agent.js";
 export { CommandStartParams } from "../models/methods/command-start-params.js";
 export { PersonFlagList } from "../models/methods/person-flag-list.js";
 export { PersonAnswerParams } from "../models/methods/person-answer-params.js";
+export { WaitingMessagesTakeParams } from "../models/methods/waiting-messages-take-params.js";
+export { WaitingMessagesTaken } from "../models/methods/waiting-messages-taken.js";
+export { LeftMessage } from "../models/methods/left-message.js";
 export { PersonFlagAddParams } from "../models/methods/person-flag-add-params.js";
 export { PersonFlagRemoveParams } from "../models/methods/person-flag-remove-params.js";
 export { PersonFlagIdParams } from "../models/methods/person-flag-id-params.js";

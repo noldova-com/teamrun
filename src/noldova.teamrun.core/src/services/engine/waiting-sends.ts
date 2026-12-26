@@ -10,10 +10,10 @@ import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, Event, EventName, Message, type MessageAttachment, MessageAuthor,
+import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, Event, EventName, LeftMessage, Message, type MessageAttachment, MessageAuthor,
   MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, type PersonFlag, Resources as ProtocolResources, TeammateMention, WaitingMessage,
   type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload, WaitingNotice,
-  WaitingNoticeKind, type SteerHold } from "@noldova/teamrun.protocol";
+  WaitingMessagesTaken, WaitingNoticeKind, type SteerHold } from "@noldova/teamrun.protocol";
 
 import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
 import { SaveUnfinishedException } from "../../exceptions/save-unfinished.exception.js";
@@ -248,6 +248,36 @@ export class WaitingSends {
         || t.delivery === MessageDelivery.Steer && WaitingSends.steersInto(t.message, reply, answered));
     } while (waits && this.steering.has(chatId));
     return goesFirst;
+  }
+
+  public isSteering(chatId: string): boolean {
+    return this.steering.has(chatId);
+  }
+
+  public async queuedForAsync(reply: Message, transaction?: SqlTransaction): Promise<readonly WaitingMessage[]> {
+    const chat = await this.requireChatAsync(reply.chatId, transaction);
+    const waiting = (await this.listReadyAsync(reply.chatId, transaction)).filter(t => this.state.agentStops.lets(t.id));
+    const answered = await this.context.personFlags.answeredAsync(chat.id, waiting.flatMap(t => t.message.answeredFlagIds), transaction);
+    return waiting.filter(t => ReplyOrder.addresses(t, reply.teammateId, chat, answered));
+  }
+
+  public async takeQueuedAsync(reply: Message): Promise<WaitingMessagesTaken> {
+    const { chatId } = reply;
+    const taken = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const waiting = await this.queuedForAsync(reply, transaction);
+      const chat = await this.requireChatAsync(chatId, transaction);
+      const answered = await this.context.personFlags.answeredAsync(chatId, waiting.flatMap(t => t.message.answeredFlagIds), transaction);
+      const going = waiting.filter(t => WaitingSends.goesInto(t, reply, chat, answered));
+      for (const message of going)
+        await this.waiting.updateAsync(message.withDelivery(MessageDelivery.Steer), transaction);
+      return new WaitingMessagesTaken(going.length, 0, waiting.filter(t => !going.includes(t)).map(() => new LeftMessage(null, Resources.messageNotSteerable)));
+    });
+    if (taken.fromPerson > 0) {
+      this.untaken.delete(chatId);
+      await this.showWaitingAsync(chatId);
+      this.track(chatId, this.sendWaitingAsync(chatId));
+    }
+    return taken;
   }
 
   public chatIdsAsync(): Promise<readonly string[]> {
@@ -801,6 +831,11 @@ export class WaitingSends {
       return new SteeredMessage(placed,
         await this.context.personFlags.removeAnsweredAsync(chatId, params.answeredFlagIds, [steer.replyTeammateId], transaction));
     });
+  }
+
+  private static goesInto(waiting: WaitingMessage, reply: Message, chat: Chat, answered: readonly PersonFlag[]): boolean {
+    return !waiting.fromOutside && waiting.delivery !== MessageDelivery.StopAndSend && !Resources.slashCommandPattern.test(waiting.message.text.trim())
+      && ReplyOrder.addressesOnly(waiting, reply.teammateId, chat, answered) && WaitingSends.steersInto(waiting.message, reply, answered);
   }
 
   private static steersInto(message: MessageSendParams, reply: Message, answered: readonly PersonFlag[]): boolean {

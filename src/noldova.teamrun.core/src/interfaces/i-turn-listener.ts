@@ -39,6 +39,7 @@ export interface ITurnListener {
   onPlanLeftAsync(mode: string): Promise<void>;
   onPlanReturned?(): void;
   onWorkingMode?(mode: string): void;
+  onCommandAlone?(): void;
   onTaskStartedAsync(start: TaskStart): Promise<void>;
   onTaskOutput(taskId: string, text: string): void;
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
