@@ -2879,6 +2879,11 @@ export class ChildRunsTests {
       const token = SenderEnvironment.read(request.environment);
       if (Object.isNull(token))
         return ChildRunsTests.abortOf(signal);
+      const parent = host.adapter.lastListener;
+      host.adapter.plansFirst = () => {
+        parent?.onPlanReturned?.();
+        return Promise.resolve([]);
+      };
       await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "First", "First."));
       const id = (await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Second", "Second."))).toolUseId;
       Assert.isNotNull(id);
