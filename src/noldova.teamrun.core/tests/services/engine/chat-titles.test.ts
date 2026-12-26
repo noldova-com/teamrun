@@ -11,8 +11,8 @@ import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatTitles, InstructionsService, Resources, SignInCheck, TitleModel, type TurnRequest } from "@noldova/teamrun.core";
-import { AttachmentInput, AuthStatus, ChatCreateParams, ChatRenameParams, EventName, Harness, InstructionEditParams, InstructionKey,
-  InstructionKeyParams, MessageSendParams, MessageStatus, type Provider,
+import { AttachmentInput, AuthStatus, ChatCreateParams, ChatMemberSettings, ChatMemberSettingsParams, ChatRenameParams, EventName, Harness,
+  InstructionEditParams, InstructionKey, InstructionKeyParams, MessageAuthor, MessageListParams, MessageSendParams, MessageStatus, type Provider,
   ProviderEnabledParams, ProviderIdParams, RequestedSettings, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -457,6 +457,36 @@ export class ChatTitlesTests {
     await host.runsEndAsync();
     Assert.areEqual(1, asked);
     Assert.areEqual("From the model", await ChatTitlesTests.titleAsync(host, fresh.id));
+  }
+
+  @TestMethod
+  public async namesAChatWhoseModelWasChangedBeforeItsFirstMessageAndNamesItOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    let asked = 0;
+    host.adapter.answerTitles(() => {
+      asked += 1;
+      return Promise.reject(new Error("The model is gone."));
+    });
+    const chat = await host.createChatAsync();
+    const first = await ChatTitlesTests.sendAsync(host, chat.id, "fix login");
+    const teammateId = (await host.chats.findAsync(chat.id))?.responder?.teammateId;
+    Assert.isDefined(teammateId);
+    Assert.isNotNull(teammateId);
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammateId, new ChatMemberSettings("fake-large", "high")));
+    const [line] = await host.messages.listAsync(new MessageListParams(chat.id, null));
+    const before = await ChatTitlesTests.titleAsync(host, chat.id);
+
+    await host.engine.sendAsync(first);
+    await host.runsEndAsync();
+    const after = await ChatTitlesTests.titleAsync(host, chat.id);
+    await host.engine.sendAsync(await ChatTitlesTests.sendAsync(host, chat.id, "and the logout"));
+    await host.runsEndAsync();
+
+    Assert.areEqual(`${MessageAuthor.TeamRun} 0`, `${line?.author} ${line?.sequence}`);
+    Assert.areEqual(Resources.defaultChatTitle, before);
+    Assert.areEqual("fix login", after);
+    Assert.areEqual("fix login", await ChatTitlesTests.titleAsync(host, chat.id));
+    Assert.areEqual(1, asked);
   }
 
   @TestMethod

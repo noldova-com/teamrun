@@ -1898,6 +1898,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Deletes and rewinds take the ids from the rows, not from the JSON.
 - `ChatFind` reads `chats` with a case-insensitive GLOB over each padded title, as `ChatSearch` does, and adds each chat's teammates' names from `chatTeammates`.
 - A new chat is named after its first message, whoever sent it: while the chat still has the default title and no one chose one, `ChatEngine` gives it the message's first characters, or its first file's name, in the send's own transaction.
+  TeamRun's own lines before it, such as the one that says a model was changed, don't count as messages here (`IMessagesService.hasStartedAsync`).
   `ChatTitles` then asks a model for a better title in a background session and returns at once, so asking never holds or fails the chat's turn.
   It asks the model of the Title model setting, `teamrun.titleModel`, whose value is the provider's id and the model's, when that provider still exists, is enabled and isn't signed out; then the model answering the first message, the first mentioned teammate's when there are several, and none when no one answers.
   Each model has 60 seconds, and with both failed the first characters stay; a failure logs the provider's kind, never its text.

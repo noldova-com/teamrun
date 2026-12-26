@@ -258,7 +258,7 @@ export class SendPlanner {
         const { mentions, participants, called, hop, stopped } = used;
         const room = Object.isNull(place) ? await this.places.lastAsync(chat.id, transaction) : await this.places.beforeWaitingAsync(chat.id, transaction);
         const sequence = room.sequence;
-        const opening = SendPlanner.openingOf(chat, sequence, params.text, attachments);
+        const opening = await this.openingOfAsync(chat, params.text, attachments, transaction);
         const told = params.urgent ? { [ProtocolResources.urgentField]: true }
           : Object.isNull(prompt) ? await this.organizationRoleAsync(chat, sender ?? outside, transaction) : { [Resources.promptField]: prompt };
         const question = new MessageDetail(0, DetailKind.Text, params.text, told, now);
@@ -449,9 +449,10 @@ export class SendPlanner {
         .withStatus(MessageStatus.Cancelled, now), transaction);
   }
 
-  private static openingOf(chat: Chat, sequence: number, text: string, attachments: readonly MessageAttachment[]): string | null {
+  private async openingOfAsync(chat: Chat, text: string, attachments: readonly MessageAttachment[], transaction: SqlTransaction): Promise<string | null> {
     const opening = [text, ...attachments.map(t => t.name)].join(Resources.lineSeparator);
-    return sequence === 0 && chat.title === Resources.defaultChatTitle && !chat.titleChosen && !String.isNullOrWhitespace(opening) ? opening : null;
+    return chat.title === Resources.defaultChatTitle && !chat.titleChosen && !String.isNullOrWhitespace(opening)
+      && !await this.messages.hasStartedAsync(chat.id, transaction) ? opening : null;
   }
 
   private static titleModelOf(item: ReplyWork | undefined): TitleModel | null {

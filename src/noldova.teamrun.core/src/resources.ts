@@ -2093,6 +2093,8 @@ export class Resources {
   public static readonly selectRepliesEndedAfter: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ? ORDER BY sequence`;
+  public static readonly selectWrittenMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? "
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') IS NOT '${MessageAuthor.TeamRun}' LIMIT 1`;
   public static readonly selectEarlierMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence < ? LIMIT 1";
   public static readonly selectLaterMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence > ? LIMIT 1";
   public static readonly selectOpenReplies: string =

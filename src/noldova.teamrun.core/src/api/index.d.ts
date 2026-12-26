@@ -2911,6 +2911,13 @@ export interface IMessagesService {
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
 
   /**
+   * Whether a person or a teammate has written in a chat yet; TeamRun's own lines, such as the one about a changed model, don't count.
+   * @param chatId The chat's id.
+   * @param transaction The transaction to read in, or none.
+   */
+  hasStartedAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
    * Finds the place before a chat's waiting replies: those still `Pending`, each with the person's or another chat's message it answers
    * while none of that message's replies has started.
    * @param chatId The conversation id.
@@ -15700,6 +15707,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+
+  /**
+   * @inheritdoc
+   */
+  public hasStartedAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
    * @inheritdoc
