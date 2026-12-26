@@ -7,6 +7,7 @@
  */
 
 import { EventEmitter, once } from "node:events";
+import { Socket } from "node:net";
 import { PassThrough, type Readable, type Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 
@@ -177,7 +178,10 @@ export class StartedProcess extends EventEmitter {
     if (!Object.isUndefined(source) && !source.readableEnded) {
       this.finishing.add(stream);
       await ProgramOutput.readRestAsync(source);
-      this.holdsOutput ||= !source.readableEnded && !source.destroyed;
+      const isHeld = !source.readableEnded && !source.destroyed;
+      this.holdsOutput ||= isHeld;
+      if (isHeld && source instanceof Socket)
+        source.unref();
     }
     stream.end();
   }

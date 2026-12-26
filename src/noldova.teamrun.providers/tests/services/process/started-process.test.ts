@@ -14,6 +14,7 @@ import { LeftWork } from "@noldova/teamrun.core";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
 import { FloodedOutput } from "../../fixtures/flooded-output.fixture.js";
+import { PipeDouble } from "../../fixtures/pipe-double.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -115,6 +116,26 @@ export class StartedProcessTests {
     await Wait.until(() => written > writtenAtClose, "The other program could not write on.");
 
     Assert.isTrue(read.startsWith("END") && started.isOutputHeld);
+  }
+
+  @TestMethod
+  @TestData(false, 0)
+  @TestData(true, 1)
+  public async letsTheProcessEndWhileAnotherProgramHoldsItsOutput(isHeld: boolean, releases: number): Promise<void> {
+    const started = new StartedProcess();
+    const errors = new PipeDouble();
+    started.attach(42, new PassThrough(), new PassThrough().end(), errors, () => Promise.resolve());
+    started.stdout.resume();
+    started.stderr.resume();
+    if (!isHeld)
+      errors.push(null);
+
+    const closed = once(started, "close");
+    started.end(0, null);
+    await closed;
+
+    Assert.areEqual(isHeld, started.isOutputHeld);
+    Assert.areEqual(releases, errors.releases);
   }
 
   @TestMethod

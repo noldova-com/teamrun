@@ -15235,7 +15235,7 @@ export declare class StartedProcess extends EventEmitter {
 
   /**
    * Whether another program still held the output open once the program itself had ended, such as a server it left running; known when
-   * `close` is emitted.
+   * `close` is emitted. What that program writes is still passed on, but such an output doesn't keep TeamRun's own process running.
    */
   public get isOutputHeld(): boolean;
 
