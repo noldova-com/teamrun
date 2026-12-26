@@ -424,6 +424,57 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async wakesATeammateThatSentTwiceWithTheReplyToItsSecondMessageAndThenWithWhatTheFirstOneLedTo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const owing = await ChatWakesTests.owingAsync(host, false, [["Asked."], ["I started an agent."], ["Asked more."], ["Status is fine."], ["Good."], ["Thanks."]]);
+
+    const between = await ChatWakesTests.statesAsync(host);
+    await ChatWakesTests.answerAsync(owing.earlier, new TurnWake("agent-1", "Explore"), "The parser is fixed.");
+    await host.adapter.requested(6);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Delivered,Waiting", between.split(",").toSorted().join());
+    Assert.areEqual("Alice:Status is fine.|Alice:The parser is fixed.", await ChatWakesTests.wokenAsync(host, owing.first.id));
+    Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+    Assert.areEqual(6, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async wakesTheSenderOfALaterReplyWithTheTurnOfItsOwnCommandAndLeavesTheEarlierSenderWaitingForItsAgentsTurn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const owing = await ChatWakesTests.owingAsync(host, true,
+      [["Asked."], ["I started an agent."], ["Asked too."], ["Status is fine."], ["Good."], ["Noted."], ["Thanks."]]);
+
+    await ChatWakesTests.answerAsync(owing.later, new TurnWake("command-1", "npm test"), "The tests pass.");
+    await host.adapter.requested(6);
+    await host.engine.waitForIdle();
+    const between = await ChatWakesTests.wokenAsync(host, owing.first.id);
+    await ChatWakesTests.answerAsync(owing.earlier, new TurnWake("agent-1", "Explore"), "The parser is fixed.");
+    await host.adapter.requested(7);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Bob:Status is fine.|Bob:The tests pass.", between);
+    Assert.areEqual("Bob:Status is fine.|Bob:The tests pass.|Alice:The parser is fixed.", await ChatWakesTests.wokenAsync(host, owing.first.id));
+    Assert.areEqual(7, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData(true, "Bob:Status is fine.|Alice:Both are done.|Bob:Both are done.")
+  @TestData(false, "Alice:Status is fine.|Alice:Both are done.")
+  public async wakesEachSenderOnceWithTheOneTurnThatAnswersAnEarlierRepliesAgentAndALaterRepliesCommand(isAnother: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const owing = await ChatWakesTests.owingAsync(host, isAnother,
+      [["Asked."], ["I started an agent."], ["Asked too."], ["Status is fine."], ["Good."], ["Thanks."], ["Thanks too."]]);
+
+    await ChatWakesTests.answerAsync(owing.later, new TurnWake(null, null, false, null, false, false, ["agent-1", "command-1"]), "Both are done.");
+    await host.adapter.requested(isAnother ? 7 : 6);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(expected, await ChatWakesTests.wokenAsync(host, owing.first.id));
+    Assert.areEqual(isAnother ? 7 : 6, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async keepsASenderWaitingForAnOwedTurnWhenTheProviderDropsTheTurnOfAnotherTaskThatOwedNone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
@@ -3208,6 +3259,53 @@ export class ChatWakesTests {
     return compaction;
   }
 
+  private static async owingAsync(host: CoreHost, isAnother: boolean, texts: readonly (readonly string[])[]): Promise<OwingReplies> {
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Fixes");
+    const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob", "Carol");
+    const [alice, bob, carol] = [Listed.at(team, 0), Listed.at(team, 1), Listed.at(team, 2)];
+    host.adapter.turnTexts = texts.map(t => [...t]);
+    const crossed: Promise<MessageSendResult>[] = [];
+    const listeners: ITurnListener[] = [];
+    host.adapter.afterDetails = async () => {
+      const step = host.adapter.requests.length;
+      if (step === 1 || step === 3)
+        crossed.push(host.engine.sendAsync(ChatWakesTests.from(Listed.at(host.adapter.requests, step - 1), second.id, "@Carol check the parser", [carol])));
+      else if ((step === 2 || step === 4) && !Object.isNull(host.adapter.lastListener)) {
+        listeners.push(host.adapter.lastListener);
+        if (step === 2)
+          await host.adapter.lastListener.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Running));
+      }
+      await Promise.allSettled(crossed);
+    };
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Carol", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const earlier = Listed.at(listeners, 0);
+    earlier.onWakeOwed?.("agent-1");
+    await earlier.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Completed));
+    const next = isAnother ? bob : alice;
+    await host.engine.sendAsync(new MessageSendParams(first.id, `@${next.name} ask Carol`, null, null, [], [next.id]));
+    await host.adapter.requested(5);
+    await host.engine.waitForIdle();
+    return new OwingReplies(first, earlier, Listed.at(listeners, 1));
+  }
+
+  private static async answerAsync(listener: ITurnListener, wake: TurnWake, text: string): Promise<void> {
+    const turn = await ChatWakesTests.wakeAsync(listener, wake);
+    await turn.onDetailAsync(new TurnDetail(DetailKind.Text, text, null, "w-1"));
+    turn.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+  }
+
+  private static async wokenAsync(host: CoreHost, chatId: string): Promise<string> {
+    const messages = await ChatWakesTests.chatAsync(host, chatId);
+    return messages.filter(t => ChatWakesTests.isWake(t)).map(t => `${messages.find(u => u.inReplyTo === t.id)?.teammateName}:`
+      + ["I started an agent.", "Status is fine.", "The tests pass.", "The parser is fixed.", "Both are done."].filter(u => t.details[0]?.text.includes(u)).join()).join("|");
+  }
+
   private static async wakeAsync(listener: ITurnListener | null, wake: TurnWake): Promise<WakeTurn> {
     Assert.isNotNull(listener);
     const turn = await listener.onWakeAsync(wake);
@@ -3328,5 +3426,17 @@ class WokenLead {
     this.second = second;
     this.alice = alice;
     this.bob = bob;
+  }
+}
+
+class OwingReplies {
+  public readonly first: Chat;
+  public readonly earlier: ITurnListener;
+  public readonly later: ITurnListener;
+
+  public constructor(first: Chat, earlier: ITurnListener, later: ITurnListener) {
+    this.first = first;
+    this.earlier = earlier;
+    this.later = later;
   }
 }

@@ -31,11 +31,11 @@ export class OwedWakes {
   }
 
   public ownersOf(chatId: string, taskId: string | null): readonly string[] {
-    return [...new Set(this.coveredBy(chatId, taskId).map(t => t.messageId))];
+    return [...new Set(this.matching(chatId, taskId).map(t => t.messageId))];
   }
 
   public take(chatId: string, taskId: string | null): void {
-    this.release(chatId, this.coveredBy(chatId, taskId));
+    this.release(chatId, this.matching(chatId, taskId));
   }
 
   public drop(chatId: string, taskId: string | null): void {
@@ -51,11 +51,6 @@ export class OwedWakes {
       return;
     this.owed = this.owed.filter(t => !taken.includes(t));
     this.settle(chatId);
-  }
-
-  private coveredBy(chatId: string, taskId: string | null): readonly OwedWake[] {
-    const matched = this.matching(chatId, taskId);
-    return matched.length > 0 ? matched : this.owed.filter(t => t.chatId === chatId);
   }
 
   private matching(chatId: string, taskId: string | null): readonly OwedWake[] {

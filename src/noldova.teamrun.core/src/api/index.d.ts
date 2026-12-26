@@ -18313,7 +18313,8 @@ export declare class OwedWakes {
   public owesChat(chatId: string): boolean;
 
   /**
-   * Lists the replies of a chat whose marks a turn for a sub-agent or task answers, so that turn can carry their senders' wakes.
+   * Lists the replies of a chat whose marks a turn for a sub-agent or task answers, so that turn can carry their senders' wakes: those with a mark
+   * for that sub-agent or task, or with one that names none.
    * @param chatId The chat.
    * @param taskId The sub-agent or task the turn answers, or null for every mark in the chat.
    * @returns The replies' IDs.
@@ -18322,8 +18323,7 @@ export declare class OwedWakes {
 
   /**
    * Clears a chat's marks for a sub-agent or task once its provider started its turn for it, and settles the chat's wakes. A null task takes every
-   * mark in the chat. A named task takes its own mark and every mark with no task, or every mark in the chat when there are neither, since the turn
-   * may answer any of them.
+   * mark in the chat. A named task takes its own mark and every mark with no task, and never another task's mark, whose own turn still comes.
    * @param chatId The chat.
    * @param taskId The sub-agent or task.
    */
