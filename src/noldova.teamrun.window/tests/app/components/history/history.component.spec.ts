@@ -3185,6 +3185,8 @@ describe("HistoryComponent", () => {
       context
         .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 16).toJson() : listed.pageOf(t));
       context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+      await feed.openAsync("c1");
+      await feed.settleAsync();
 
       const opened = await feed.paintedAsync(async () => {
         fixture.componentRef.setInput("chatId", "c3");
