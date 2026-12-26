@@ -512,8 +512,13 @@ export class AcpAdapter implements IProviderAdapter {
       const options = AcpConfigOption.readAll(started);
       if (!Object.isNull(options))
         this.logOptions(options);
+      const chosenMode = this.agent.knowsModes === false ? request.requested.mode : null;
       if (!resumed)
         this.agent.readSession?.(started);
+      else if (!Object.isNull(chosenMode))
+        await this.learnModesAsync(request.provider, signal, listener.secretWait ?? null);
+      if (!Object.isNull(chosenMode))
+        this.requireMode(chosenMode);
       if (Object.isNull(options)) {
         observed = await this.selectModel(client, sessionId, started, resumed, request.requested, observed);
         await this.selectMode(client, sessionId, started, [], resumed, request.requested);
@@ -1155,6 +1160,27 @@ export class AcpAdapter implements IProviderAdapter {
     if (!Object.isUndefined(unrestricted))
       throw new SettingUnavailableException(Resources.formatUnrestrictedMode(this.descriptor.displayName, unrestricted.name));
     return current;
+  }
+
+  private async learnModesAsync(provider: Provider | null, signal: AbortSignal, wait: ISecretWait | null): Promise<void> {
+    signal.throwIfAborted();
+    const stopped = Promise.withResolvers<void>();
+    const stop = (): void => stopped.resolve();
+    signal.addEventListener(Resources.abortEvent, stop, { once: true });
+    try {
+      await Promise.race([this.listModels(provider, false, null, wait), stopped.promise]);
+    }
+    finally {
+      signal.removeEventListener(Resources.abortEvent, stop);
+    }
+    signal.throwIfAborted();
+  }
+
+  private requireMode(mode: string): void {
+    if (this.agent.knowsModes === false)
+      throw new SettingUnavailableException(Resources.formatModesUnknown(this.descriptor.displayName));
+    if (this.agent.modes.length > 0 && !this.agent.modes.some(t => t.id === mode))
+      throw new SettingUnavailableException(Resources.formatModeUnavailable(this.descriptor.displayName, mode));
   }
 
   private runsInDefault(mode: string): boolean {

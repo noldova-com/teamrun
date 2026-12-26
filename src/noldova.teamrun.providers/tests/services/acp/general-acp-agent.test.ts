@@ -320,7 +320,11 @@ export class GeneralAcpAgentTests {
       availableModes: ids.map(t => ({ id: t, name: t === "plan" ? "Plan" : " ", description: t === "plan" ? "Plan first" : "" })) } });
 
     const before = shown();
+    const known = [agent.knowsModes];
+    agent.readSession(JsonReader.fromValue({ modes: "plan" }));
+    known.push(agent.knowsModes);
     agent.readSession(JsonReader.fromValue({ sessionId: "s" }));
+    known.push(agent.knowsModes);
     const none = shown();
     agent.readSession(JsonReader.fromValue(modes("ask", "code", "ask", "plan")));
     const listed = shown();
@@ -345,6 +349,7 @@ export class GeneralAcpAgentTests {
     const unnamed = `${fresh.modes.map(t => `${t.id}:${t.name}`).join(",")}|${fresh.defaultMode}`;
 
     Assert.areEqual("|null", before);
+    Assert.areEqual("false,false,true", known.join(","));
     Assert.areEqual("|null", none);
     Assert.areEqual("code:code::false,ask:ask::false,plan:Plan:Plan first:false|ask", listed);
     Assert.areEqual("ask:ask::false,plan:Plan:Plan first:false|ask", kept);

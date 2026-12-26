@@ -46,6 +46,7 @@ export class GeneralAcpAgent implements IAcpAgent {
   private readonly prepare: (() => Promise<void>) | null;
   private learnedModes: readonly ProviderMode[] = [];
   private learnedDefault: string | null = null;
+  private hasReadModes: boolean = false;
 
   public readonly descriptor: ProviderKind;
   public readonly baseEnvironment: NodeJS.ProcessEnv;
@@ -107,6 +108,10 @@ export class GeneralAcpAgent implements IAcpAgent {
     return this.learnedDefault;
   }
 
+  public get knowsModes(): boolean {
+    return this.hasReadModes;
+  }
+
   public async prepareAsync(): Promise<void> {
     await this.prepare?.();
   }
@@ -128,6 +133,7 @@ export class GeneralAcpAgent implements IAcpAgent {
     catch {
       return;
     }
+    this.hasReadModes = true;
     if (!Object.isNull(learned))
       this.learn(learned.modes, learned.current);
   }

@@ -8280,6 +8280,11 @@ export declare class Resources {
    */
   public static formatModelUnavailable(kind: string, model: string): string;
   /**
+   * Formats the refusal of a reply whose chat has a chosen mode while the agent doesn't tell the modes it has.
+   * @param kind The provider's display name.
+   */
+  public static formatModesUnknown(kind: string): string;
+  /**
    * Describes a turn whose teammate's mode the provider's session doesn't offer.
    * @param kind The provider's display name.
    * @param mode The mode's name.
@@ -17474,6 +17479,11 @@ export interface IAcpAgent {
   readSession?(session: JsonReader): void;
 
   /**
+   * For an agent that learns its modes from its sessions, whether it has read them since TeamRun started; absent for an agent whose modes are known.
+   */
+  readonly knowsModes?: boolean;
+
+  /**
    * The command the agent signs in with in a terminal, or `null` when it has none.
    */
   readTerminalSignIn?(initialized: JsonReader): ProviderSignInCommand | null;
@@ -18735,6 +18745,10 @@ export declare class GeneralAcpAgent implements IAcpAgent {
    * The mode the first new session ran in, kept while sessions list it, or the first listed mode; `null` before the first session.
    */
   public get defaultMode(): string | null;
+  /**
+   * Whether a session's answer was read, also one that lists no modes; `false` before the first one and while none can be read.
+   */
+  public get knowsModes(): boolean;
 
   /**
    * Runs the constructor's `prepare`, when there is one.

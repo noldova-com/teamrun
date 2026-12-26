@@ -5172,6 +5172,10 @@ export class Resources {
     return `${provider}'s plan couldn't be read, so TeamRun cancelled it: ${error}`;
   }
 
+  public static formatModesUnknown(kind: string): string {
+    return `${kind} didn't say which modes it has, so the reply didn't start. The chat keeps its mode. Send the message again, or choose another mode for the teammate.`;
+  }
+
   public static formatModeUnavailable(kind: string, mode: string): string {
     return `${kind} doesn't offer the mode ${mode} in this session. Choose another mode for the teammate.`;
   }

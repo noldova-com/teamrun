@@ -58,6 +58,46 @@ export class GeneralAcpAdapterTests {
   }
 
   @TestMethod
+  @TestData("plan", "ask,plan", null, "Completed", "mode=plan\n")
+  @TestData("ask", "ask,plan", null, "Completed", "")
+  @TestData(null, "ask,plan", null, "Completed", "")
+  @TestData("gone", "ask,plan", Resources.formatModeUnavailable("Devin", "gone"), "Failed", "")
+  @TestData("plan", "", null, "Completed", "")
+  @TestData("plan", null, Resources.formatModesUnknown("Devin"), "Failed", "")
+  public async goesOnInTheModeChosenForTheChatWithAnAgentWhoseModesArentKnownYet(mode: string | null, modes: string | null, error: string | null, outcome: string,
+    sets: string): Promise<void> {
+    await using host = new GrokTestHost();
+    const [prompts, changes] = ["prompts.txt", "sets.txt"].map(t => join(host.directory.path, t));
+    const listed = Object.isNull(modes) ? "none" : modes.length === 0 ? null
+      : { currentModeId: "ask", availableModes: modes.split(",").map(t => ({ id: t, name: t })) };
+    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, { ...host.environment, TEAMRUN_FAKE_ACP_MODES: JSON.stringify(listed),
+      TEAMRUN_FAKE_ACP_PROMPTS: String(prompts), TEAMRUN_FAKE_ACP_SETS: String(changes) }, host.directory.path));
+
+    const result = await adapter.runTurn(host.request("hello", "saved", null, null, null, mode), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([outcome, "saved", error, Object.isNull(error), sets]), JSON.stringify([result.outcome, result.nativeSessionId, result.error,
+      existsSync(String(prompts)), existsSync(String(changes)) ? readFileSync(String(changes), "utf8") : String.empty]));
+  }
+
+  @TestMethod
+  public async stopsAReplyWhileItAsksForTheAgentsModes(): Promise<void> {
+    await using host = new GrokTestHost();
+    const prompts = join(host.directory.path, "prompts.txt");
+    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, { ...host.environment, TEAMRUN_FAKE_ACP_NEW: "hold",
+      TEAMRUN_FAKE_ACP_PROMPTS: prompts }, host.directory.path));
+    const stop = new AbortController();
+
+    const running = adapter.runTurn(host.request("hello", "saved", null, null, null, "plan"), new RecordingTurnListener(), stop.signal);
+    await host.programs.untilAsync(() => existsSync(join(host.directory.path, "new-held.txt")), "The agent was never asked for a new session.");
+    stop.abort();
+    const result = await running;
+    writeFileSync(join(host.directory.path, "new-released.txt"), String.empty);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "saved", false, false]),
+      JSON.stringify([result.outcome, result.nativeSessionId, result.isSent, existsSync(prompts)]));
+  }
+
+  @TestMethod
   public async runsTheAgentsCommandsInItsTerminalsAndFollowsOneThatOutlivesItsToolCallUntilItsStop(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));

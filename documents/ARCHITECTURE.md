@@ -3462,6 +3462,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   In a turn that read says after two seconds what it waits for and ends at Stop, as a provider's API key does, and a value that comes after the stop starts nothing.
   A value that's gone or can't be read refuses that start with its reason, and the next start reads it again.
 - `GeneralAcpAgent` runs every added agent: modes, models and effort come from the session's `mode`, `model` and `thought_level` options, images and MCP transports from `initialize`, and resume, list and close from `sessionCapabilities`.
+  Its modes are known once a session's answer was read (`knowsModes`), from a new session, a check of the sign-in or a list of its models.
+  A chat that goes on after a start of TeamRun keeps the mode chosen for it: Core keeps the chat's mode while the agent's modes aren't known, and the adapter asks the agent for them before the message goes.
+  The reply fails when the agent doesn't tell its modes, or no longer has the chosen one.
   Sign-in comes from `initialize`'s `authMethods`: an `agent` method goes through `authenticate`, and for a `terminal` method `ProviderSignInCommand` gives the window the agent's program and the method's arguments to run in a terminal, with the program's folder first on the `PATH`.
   A method whose program or arguments aren't plain words gives no command, since a terminal types its command into whatever shell it has.
   A local command's terminal sign-in runs its command alone, without its saved values, so a local command with arguments has none and signs in with its own command.

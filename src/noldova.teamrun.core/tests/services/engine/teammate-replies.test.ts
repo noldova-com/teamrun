@@ -82,12 +82,16 @@ export class TeammateRepliesTests {
     await choose(bob, "ask");
     const chosen = await send(chat.id);
     const elsewhere = await send(other.id);
+    const listed = host.adapter.modeIds;
+    host.adapter.modeIds = [];
+    const unknown = await send(chat.id);
+    host.adapter.modeIds = listed;
     await choose(ada, "gone");
     const unlisted = await send(chat.id);
     await choose(ada, null);
     const cleared = await send(chat.id);
 
-    Assert.areEqual(["plan,null", "bypass,ask", "plan,null", "plan,ask", "plan,ask"].join("|"), [joined, chosen, elsewhere, unlisted, cleared].join("|"));
+    Assert.areEqual(["plan,null", "bypass,ask", "plan,null", "bypass,ask", "plan,ask", "plan,ask"].join("|"), [joined, chosen, elsewhere, unknown, unlisted, cleared].join("|"));
   }
 
   @TestMethod

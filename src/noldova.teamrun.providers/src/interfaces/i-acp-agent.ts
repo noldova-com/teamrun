@@ -115,6 +115,7 @@ export interface IAcpAgent {
   readLevels?(session: JsonReader, models: readonly string[], levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
   prepareProfile?(provider: Provider): void;
   readSession?(session: JsonReader): void;
+  readonly knowsModes?: boolean;
 
   readTerminalSignIn?(initialized: JsonReader): ProviderSignInCommand | null;
   currentCommand?(): ProcessCommand | null;
