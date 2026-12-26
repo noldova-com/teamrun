@@ -26,7 +26,6 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
 import { OrganizationChatComponent } from "../../../../src/app/components/organization-chat/organization-chat.component";
-import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
@@ -526,13 +525,12 @@ describe("OrganizationChatComponent", () => {
     const fanOut = fixture.debugElement.query(By.directive(ComposerComponent)).injector.get(ComposerComponent).fanOut();
     if (Object.isNull(fanOut))
       throw new Error("The panel's composer sends to no one.");
-    const settings = new ComposerSettings("codex", null, null, null);
     const plan = new AttachmentInput("plan.txt", "text/plain", "cGxhbg==", null);
     const notes = new AttachmentInput("notes.txt", "text/plain", "bm90ZXM=", null);
 
-    const first = await fanOut.send("Status?", settings, [plan], ["draft-plan"]);
+    const first = await fanOut.send("Status?", [plan], ["draft-plan"]);
     refused = [];
-    const other = await fanOut.send("Status?", settings, [notes], ["draft-notes"]);
+    const other = await fanOut.send("Status?", [notes], ["draft-notes"]);
 
     expect([first, other, sent().map(t => [t.chatId, t.attachments.map(u => u.name)])]).toEqual([false, true, [
       ["org-alice", ["plan.txt"]], ["org-bob", ["plan.txt"]], ["org-reviewer", ["plan.txt"]],

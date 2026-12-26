@@ -447,13 +447,6 @@ export class RuntimePart implements IRuntimePart {
     await engine.reconcileAsync();
     await providers.releaseAllAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
-    await database.database.connection.runInTransactionAsync(async transaction => {
-      const usual = new Map<string, string | null>();
-      for (const provider of await providers.listAsync(transaction))
-        if (!usual.has(provider.kind))
-          usual.set(provider.kind, (await providers.findUsualAsync(provider.kind, transaction))?.id ?? null);
-      await chats.moveProviderlessAsync(kind => usual.get(kind) ?? null, transaction);
-    });
     const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(chats, database.owedRemovals), context.log);
     await pages.sweepAsync();
     this.pages = pages;

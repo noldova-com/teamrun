@@ -6,8 +6,8 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<form class="nol-teamrun-form nol-teamrun-first-teammate" aria-labelledby="nol-teamrun-first-teammate-title" (submit)="start($event)">
-  <h3 class="nol-teamrun-first-teammate-title" id="nol-teamrun-first-teammate-title">{{ resources.firstTeammateStepTitle }}</h3>
+<form class="nol-teamrun-form nol-teamrun-first-teammate" [attr.aria-labelledby]="titleId" (submit)="start($event)">
+  <h3 class="nol-teamrun-first-teammate-title" [id]="titleId">{{ resources.firstTeammateStepTitle }}</h3>
   <p class="nol-teamrun-muted nol-teamrun-first-teammate-text">{{ resources.firstTeammateStepText }}</p>
   <label class="nol-teamrun-field">
     <span class="nol-teamrun-field-label">{{ resources.teammateNameLabel }}</span>
@@ -26,6 +26,9 @@ LICENSE file in the root directory of this source tree.
     {{ resources.firstTeammateDefaults }}
     <button type="button" nol-button class="nol-teamrun-choose-now" [variant]="text" [disabled]="saving()" (click)="chooseNow()">{{ resources.chooseNowLabel }}</button>
   </p>
+  @if (waiting(); as text) {
+    <p class="nol-teamrun-muted nol-teamrun-first-teammate-waiting">{{ text }}</p>
+  }
   @if (error(); as message) {
     <nol-field-message class="nol-teamrun-dialog-error" [attr.id]="messageId">{{ message }}</nol-field-message>
   }

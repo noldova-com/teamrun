@@ -1269,7 +1269,6 @@ export class RequestDispatcherTests {
     Assert.areEqual(1, approvals.length);
     Assert.areEqual(ApprovalStatus.Approved, decided.status);
     Assert.areEqual(2, rewound.removedMessageIds.length);
-    Assert.isTrue(rewound.chat.sessionReset);
     Assert.isNull(rewound.restoredFiles);
     Assert.isNull(deleted);
     Assert.isNull(forgotten);

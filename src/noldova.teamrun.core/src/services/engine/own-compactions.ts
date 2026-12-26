@@ -104,18 +104,16 @@ export class OwnCompactions {
     notice: SecretWaitNotice | null = null): Promise<boolean> {
     const askedAt = new Date().toISOString();
     const compacted = await this.compactSessionAsync(reply, triggerId, provider, requested, folder, session, windowTokens, context, signal, notice);
-    if (signal.aborted)
+    const teammateId = reply.teammateId;
+    if (signal.aborted || Object.isNull(teammateId))
       return false;
     if (Object.isString(compacted)) {
       await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null, false, null), () => Promise.resolve());
       return true;
     }
-    const teammateId = reply.teammateId;
     const replaces = !this.editsInPlace(requested.kind);
     await answerAsync(replaces ? Resources.formatOwnCompactionReplaced(reply.teammateName) : Resources.formatOwnCompaction(reply.teammateName),
       OwnCompactions.payloadOf(reply, compacted.through, compacted.text, replaces, askedAt), async transaction => {
-        if (Object.isNull(teammateId))
-          return;
         await this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction);
         if (replaces)
           await this.replaceSessionAsync(reply.chatId, teammateId, transaction);

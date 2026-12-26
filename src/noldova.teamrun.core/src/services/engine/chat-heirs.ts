@@ -72,13 +72,7 @@ export class ChatHeirs {
   private async lastMentionedAsync(chatId: string): Promise<string | null> {
     if ((await this.chats.listMembersAsync(new ChatIdParams(chatId))).length === 0)
       return null;
-    for (let before = await this.messages.nextSequenceAsync(chatId); before > 0; before -= Resources.mentionsSearched) {
-      const [found] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectLastMentioned,
-        [chatId, before, before - Resources.mentionsSearched]));
-      if (!Object.isUndefined(found))
-        return found.readString(Resources.idColumn);
-    }
-    return null;
+    return this.messages.findLastMentionedAsync(chatId);
   }
 
   private async heirOfAsync(chatId: string, mentioned: string | null, transaction: SqlTransaction): Promise<Teammate | null> {

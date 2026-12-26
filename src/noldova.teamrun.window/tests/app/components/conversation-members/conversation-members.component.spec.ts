@@ -13,8 +13,8 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, DataFolder, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
-  ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
+  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, DataFolder, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -23,10 +23,8 @@ import { page, userEvent } from "vitest/browser";
 import { ConversationMembersComponent } from "../../../../src/app/components/conversation-members/conversation-members.component";
 import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
-import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
-import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
 import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { Resources } from "../../../../src/resources";
@@ -100,7 +98,6 @@ describe("ConversationMembersComponent", () => {
     await fixture.whenStable();
   };
   const create = async (configure: (context: FakeWindowPartContext) => void = () => undefined): Promise<void> => {
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
     context = SampleData.createContext();
     data = new TeammateFixture(context);
     configure(context);
@@ -126,19 +123,16 @@ describe("ConversationMembersComponent", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await fixture?.whenStable();
     ChatStoreService.release(context);
-    ComposerDefaultService.release(context);
   });
 
-  it("shows the default teammate's avatar, then each member's, named with its provider, model and effort, then Add and the folders button", async () => {
+  it("shows each member's avatar, then Add and the folders button", async () => {
     await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false)));
 
     expect(element().getAttribute("role")).toBe("group");
     expect(element().getAttribute("aria-label")).toBe(Resources.conversationMembersLabel);
-    expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "O"]);
-    expect(avatars()[0]?.getAttribute("aria-label"))
-      .toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
-    expect(member("Alice").contains(avatars()[1]!)).toBe(true);
-    expect(member("Offline").contains(avatars()[2]!)).toBe(true);
+    expect(avatars().map(t => t.textContent?.trim())).toEqual(["A", "O"]);
+    expect(member("Alice").contains(avatars()[0]!)).toBe(true);
+    expect(member("Offline").contains(avatars()[1]!)).toBe(true);
     expect(addButton().getAttribute("aria-label")).toBe(Resources.addMemberLabel);
     expect(addButton().nextElementSibling).toBe(folders.button());
     expect(element().lastElementChild).toBe(folders.button());
@@ -174,8 +168,8 @@ describe("ConversationMembersComponent", () => {
       data.members.push(new ChatMember(SampleData.conversation.id, "reviewer", "t", null, false));
     });
 
-    expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "CR"]);
-    expect(member("Code Reviewer").contains(avatars()[2]!)).toBe(true);
+    expect(avatars().map(t => t.textContent?.trim())).toEqual(["A", "CR"]);
+    expect(member("Code Reviewer").contains(avatars()[1]!)).toBe(true);
   });
 
   it("shows each avatar's name, provider, model and effort in its tooltip, and says when a member is unavailable", async () => {
@@ -190,8 +184,6 @@ describe("ConversationMembersComponent", () => {
       return shown;
     };
 
-    expect(await tooltipOf(avatars()[0]!))
-      .toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
     expect(await tooltipOf(member("Alice"))).toBe("Alice · Codex · Work · gpt-5 · High");
     expect(await tooltipOf(member("Offline"))).toBe(
       `Offline · ${Resources.unavailableTeammateLabel} · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort} · ${Resources.unavailableTeammateLabel}`);
@@ -217,30 +209,16 @@ describe("ConversationMembersComponent", () => {
     PointerEventsFixture.leave(member("Alice"));
   });
 
-  it("names the default teammate with the chosen default's settings while the chat has no choice of its own", async () => {
-    await create(t => t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "high"), "a1").toJson()));
-
-    expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · Work · gpt-5 · High`);
-  });
-
-  it("names the default teammate with the last sent choice the runtime keeps while no default teammate is set", async () => {
-    await create(t => t.answer(MethodName.ComposerDefaultRead, () => ({ kind: "codex", model: "gpt-5-mini", effort: "low", providerId: "a1" })));
-
-    await Wait.until(() => expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · Work · gpt-5-mini · Low`));
-  });
-
-  it("names the default teammate's effort and each member's as the provider's model list does", async () => {
+  it("names each member's effort as the provider's model list does", async () => {
     await parkPointerAsync();
     await create(t => {
       t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
         new ProviderModel("gpt-5", "gpt-5", "Fixture", ["high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" })]));
-      t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "xhigh"), "a1").toJson());
       data.teammates.push(new Teammate("erin", "Erin", null, "a1", Harness.Provider, "gpt-5", "xhigh", "t", "t"));
       data.members.push(new ChatMember(SampleData.conversation.id, "erin", "t", null, false));
     });
     PointerEventsFixture.enter(member("Erin"));
 
-    await Wait.until(() => expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · Work · gpt-5 · Extra high`));
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Erin · Codex · Work · gpt-5 · Extra high"));
     PointerEventsFixture.leave(member("Erin"));
   });
@@ -251,42 +229,43 @@ describe("ConversationMembersComponent", () => {
       EngineResync.request(context);
       void ChatStoreService.resync(context);
     } }
-  ])("asks the provider for its models again after $cause, while the providers and the default are still being read, and names the default teammate's effort as the new list does", async ({ resync }) => {
+  ])("asks the provider for its models again after $cause, while the providers are still being read, and names a member's effort as the new list does", async ({ resync }) => {
     let label = "Extra high";
+    await parkPointerAsync();
     await create(t => {
       t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
         new ProviderModel("gpt-5", "gpt-5", "Fixture", ["high", "xhigh"], true, null, true, "high", { xhigh: label })]));
-      t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "xhigh"), "a1").toJson());
+      data.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", "xhigh", "t", "t")];
     });
-    await Wait.until(() => expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · Work · gpt-5 · Extra high`));
+    const tooltip = (): string | undefined => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim();
+    PointerEventsFixture.enter(member("Alice"));
+    await Wait.until(() => expect(tooltip()).toBe("Alice · Codex · Work · gpt-5 · Extra high"));
     const asked = context.count(MethodName.ProviderModelCatalog);
     label = "Deepest";
     const providers = new DeferredResponse();
-    const defaults = new DeferredResponse();
-    context.answer(MethodName.ProviderList, () => providers.promise).answer(MethodName.ComposerDefaultRead, () => defaults.promise);
+    context.answer(MethodName.ProviderList, () => providers.promise);
 
     resync();
 
-    await Wait.until(() => expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · Work · gpt-5 · Deepest`));
+    await Wait.until(() => expect(tooltip()).toBe("Alice · Codex · Work · gpt-5 · Deepest"));
     expect(context.count(MethodName.ProviderModelCatalog)).toBeGreaterThan(asked);
     providers.resolve([SampleData.provider.toJson()]);
-    defaults.resolve(null);
     await settle();
+    PointerEventsFixture.leave(member("Alice"));
   });
 
-  it("names a thread's model and effort only in its own responder's avatar, as the composer's rows do, and the configuration's in the others, for a kind that follows its own configuration", async () => {
+  it("names a thread's model and effort only in its own teammate's avatar, as the composer's rows do, and the configuration's in the others, for a kind that follows its own configuration", async () => {
     await parkPointerAsync();
-    const reply = (id: string, sequence: number, effort: string, teammateId: string | null): Message => new Message(id, SampleData.conversation.id, sequence,
+    const reply = (id: string, sequence: number, effort: string, teammateId: string, teammateName: string): Message => new Message(id, SampleData.conversation.id, sequence,
       MessageAuthor.Provider, "m1", MessageStatus.Completed, [], new Provenance("a1", new RequestedSettings("codex", null, null),
         new ObservedSettings("codex", "gpt-other", effort, null), "s1", false), SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId,
-      Object.isNull(teammateId) ? null : "Bob");
+      teammateName);
     await create(t => {
       t.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null,
         SampleData.abilities()).toJson()]);
       t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-config", "Config", "", ["high", "low"], true, null, true, "low"),
         new ProviderModel("gpt-other", "Other", "", ["high", "low"], false, null, true, "high")]));
-      t.answer(MethodName.MessagePage, () => SampleData.page([reply("r1", 1, "high", "bob")], false, false).toJson());
-      t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", null, null), "a1").toJson());
+      t.answer(MethodName.MessagePage, () => SampleData.page([reply("r1", 1, "high", "bob", "Bob")], false, false).toJson());
       data.teammates.push(new Teammate("carol", "Carol", null, "a1", Harness.Provider, null, null, "t", "t"));
       data.members
         .push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false), new ChatMember(SampleData.conversation.id, "carol", "t", null, false));
@@ -301,59 +280,16 @@ describe("ConversationMembersComponent", () => {
       return shown;
     };
 
-    await Wait.until(() => expect(avatars()[0]?.getAttribute("aria-label")).toBe(line(Resources.defaultTeammateLabel, Resources.providerDefaultModel, "Low")));
     expect(await tooltipOf(member("Bob"))).toBe(line("Bob", "Other", "High"));
     expect(await tooltipOf(member("Carol"))).toBe(line("Carol", Resources.providerDefaultModel, "Low"));
 
-    context.emit(EventName.MessageCreated, reply("r2", 2, "low", null).toJson());
-    await Wait.until(() => expect(avatars()[0]?.getAttribute("aria-label")).toBe(line(Resources.defaultTeammateLabel, "Other", "Low")));
-    expect(await tooltipOf(member("Bob"))).toBe(line("Bob", "Other", "High"));
-    expect(await tooltipOf(member("Carol"))).toBe(line("Carol", Resources.providerDefaultModel, "Low"));
-  });
-
-  it("names the thread of its kind's usual provider in the default teammate's avatar while the default names no provider, as the composer's Default row does", async () => {
-    await create(t => {
-      t.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, true, null, new ProviderProfile("CODEX_HOME", null, SampleData.provider.profileDir),
-        false, null, false, null, true, null,
-        SampleData.abilities()).toJson()]);
-      t.answer(MethodName.MessagePage, () => SampleData.page([new Message("r1", SampleData.conversation.id, 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [],
-        new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings("codex", "gpt-other", "low", null), "s1", false), SampleData.timestamp,
-        SampleData.timestamp, SampleData.timestamp)], false, false).toJson());
-      t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", null, null)).toJson());
-    });
-
-    await Wait.until(() => expect(avatars()[0]?.getAttribute("aria-label")).toBe([Resources.defaultTeammateLabel, "Codex", "gpt-other", "Low"].join(Resources.titleSeparator)));
-  });
-
-  it.each([
-    { title: "after TeamRun, not after a provider the person hasn't chosen, while none is added", providers: [], name: Resources.teamRunLabel },
-    { title: "after the kind of the only provider added", providers: ["claude"], name: "Claude Code" }
-  ])("names the default teammate $title", async ({ providers, name }) => {
-    await create(t => t.answer(MethodName.ProviderList, () => providers.map(u =>
-      new Provider(`${u}-1`, u, "Work", `/profiles/${u}`, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson())));
-
-    expect(avatars()[0]?.getAttribute("aria-label")).toContain(`${Resources.defaultTeammateLabel} · ${name}`);
-    expect(avatars()[0]?.getAttribute("aria-label")).not.toContain("Codex");
-  });
-
-  it("names the default teammate after TeamRun, not after the last-used provider, once that one is deleted and none is left", async () => {
-    await create(t => t.answer(MethodName.ProviderList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
-      .answer(MethodName.ComposerDefaultRead, () => new ComposerSettings("codex", "gpt-5", null, "gone").toJson()));
-    await Wait.until(() => expect(ComposerDefaultService.of(context).defaultChoice()?.providerId).toBe("gone"));
+    context.emit(EventName.MessageCreated, reply("r2", 2, "low", "carol", "Carol").toJson());
     await fixture.whenStable();
-
-    expect(avatars()[0]?.getAttribute("aria-label")).toContain(`${Resources.defaultTeammateLabel} · ${Resources.teamRunLabel}`);
-    expect(avatars()[0]?.getAttribute("aria-label")).not.toContain("Codex");
+    expect(await tooltipOf(member("Bob"))).toBe(line("Bob", "Other", "High"));
+    expect(await tooltipOf(member("Carol"))).toBe(line("Carol", "Other", "Low"));
   });
 
-  it("names the default teammate after TeamRun when no provider is known", async () => {
-    await create(t => t.answer(MethodName.ProviderKindList, () => []));
-
-    expect(avatars()[0]?.getAttribute("aria-label"))
-      .toBe(`${Resources.defaultTeammateLabel} · ${Resources.teamRunLabel} · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
-  });
-
-  it("names the default model as the provider does, for the default teammate and each member", async () => {
+  it("names the default model as the provider does", async () => {
     await parkPointerAsync();
     await create(t => {
       t.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, false, "Auto").toJson()]);
@@ -369,19 +305,17 @@ describe("ConversationMembersComponent", () => {
       return shown;
     };
 
-    expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · Auto · ${Resources.modelDefaultEffort}`);
     expect(await tooltipOf(member("Bob"))).toBe(`Bob · Codex · Work · Auto · ${Resources.modelDefaultEffort}`);
     expect(await tooltipOf(member("Alice"))).toBe("Alice · Codex · Work · gpt-5 · High");
     expect(await tooltipOf(member("Offline"))).toBe(
       `Offline · ${Resources.unavailableTeammateLabel} · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort} · ${Resources.unavailableTeammateLabel}`);
   });
 
-  it("names each member's provider and the default teammate's, so two providers of one kind read apart", async () => {
+  it("names each member's provider, so two providers of one kind read apart", async () => {
     await parkPointerAsync();
     const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
     await create(t => {
       t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
-      t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "high"), "a3").toJson());
       data.teammates.push(new Teammate("pam", "Pam", null, "a3", Harness.Provider, "gpt-5", "high", "t", "t"));
       data.members.push(new ChatMember(SampleData.conversation.id, "pam", "t", null, false));
     });
@@ -394,7 +328,6 @@ describe("ConversationMembersComponent", () => {
       return shown;
     };
 
-    expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · Personal · gpt-5 · High`);
     expect(await tooltipOf(member("Alice"))).toBe("Alice · Codex · Work · gpt-5 · High");
     expect(await tooltipOf(member("Pam"))).toBe("Pam · Codex · Personal · gpt-5 · High");
   });
@@ -407,10 +340,10 @@ describe("ConversationMembersComponent", () => {
     const offered = ["Bob", Resources.formatUnavailable("Offline")].map(t => menuItem(t))
       .map(t => [getComputedStyle(t).opacity, leadOf(t).classList.contains("nol-avatar-unavailable")]);
     menuItem(Resources.formatUnavailable("Offline")).click();
-    await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "O"]));
+    await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["A", "O"]));
 
     expect(offered).toEqual([["1", false], ["1", true]]);
-    expect(avatars().map(t => t.classList.contains("nol-avatar-unavailable"))).toEqual([false, false, true]);
+    expect(avatars().map(t => t.classList.contains("nol-avatar-unavailable"))).toEqual([false, true]);
   });
 
   it("greys a teammate on a disabled provider and says so after its name, on its member avatar, in its tooltip and in Add's menu", async () => {
@@ -422,8 +355,8 @@ describe("ConversationMembersComponent", () => {
     await userEvent.unhover(carol);
 
     expect(tooltip).toBe(`Carol · Codex · Off · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort} · ${Resources.providerDisabledLabel}`);
-    expect(avatars().map(t => [t.textContent?.trim(), t.classList.contains("nol-avatar-unavailable")])).toEqual([["D", false], ["A", false], ["C", true]]);
-    expect(carol.contains(avatars()[2]!)).toBe(true);
+    expect(avatars().map(t => [t.textContent?.trim(), t.classList.contains("nol-avatar-unavailable")])).toEqual([["A", false], ["C", true]]);
+    expect(carol.contains(avatars()[1]!)).toBe(true);
     addButton().click();
     await settle();
     expect(menuItems().map(labelOf)).toEqual(["Bob", "Dave (provider disabled)", Resources.formatUnavailable("Offline"), Resources.showTeammatesTitle]);
@@ -440,8 +373,8 @@ describe("ConversationMembersComponent", () => {
     const offered = rows.map(t => [labelOf(t), leadOf(t).textContent?.trim(), leadOf(t).getAttribute("aria-hidden"), getComputedStyle(leadOf(t)).opacity]);
     const colours = rows.map(t => getComputedStyle(leadOf(t))).map(t => [t.backgroundColor, t.color]);
     menuItem("Code Reviewer").click();
-    await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "CR"]));
-    const added = getComputedStyle(avatars()[2]!);
+    await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["A", "CR"]));
+    const added = getComputedStyle(avatars()[1]!);
 
     expect(offered).toEqual([["Bob", "B", "true", "1"], ["Code Reviewer", "CR", "true", "1"], [Resources.formatUnavailable("Offline"), "O", "true", "0.5"]]);
     expect(colours[1]).toEqual([added.backgroundColor, added.color]);
@@ -455,19 +388,19 @@ describe("ConversationMembersComponent", () => {
     await settle();
     const offered = menuItems().map(labelOf);
     menuItem("Bob").click();
-    await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "B"]));
+    await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["A", "B"]));
     member("Alice").click();
     await settle();
     const memberActions = menuItems().map(labelOf);
     menuItem(Resources.removeMemberLabel).click();
-    await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "B"]));
+    await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["B"]));
 
     expect(offered).toEqual(["Bob", Resources.formatUnavailable("Offline"), Resources.showTeammatesTitle]);
     expect(memberActions).toEqual([Resources.chatSettingsLabel, Resources.resetSessionLabel, Resources.removeMemberLabel]);
     expect(data.members.map(t => t.teammateId)).toEqual(["bob"]);
   });
 
-  it("shows only its teammate and the folders button in an Organization chat, with no default teammate, no Add and no Remove, and counts no default's refusal", async () => {
+  it("shows only its teammate and the folders button in an Organization chat, with no Add and no Remove, and counts no other provider's refusal", async () => {
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot("no flag for a chat")
       : AbilityCell.works(AbilitySource.Outside)).toJson()]));
     const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, ProviderAbilities.fromJson({ cells }));
@@ -485,7 +418,6 @@ describe("ConversationMembersComponent", () => {
     await settle();
 
     expect(avatars().map(t => t.textContent?.trim())).toEqual(["A"]);
-    expect(element().querySelector(".nol-teamrun-default")).toBeNull();
     expect(element().querySelector(".nol-teamrun-add-member")).toBeNull();
     expect(element().lastElementChild).toBe(folders.button());
     member("Alice").click();
@@ -496,21 +428,15 @@ describe("ConversationMembersComponent", () => {
     expect((await folders.openAsync()).querySelector(".nol-teamrun-folder-refusal")).toBeNull();
   });
 
-  it("resets a member's session from its own menu, and the default teammate's from the default avatar's", async () => {
+  it("resets a member's session from its own menu", async () => {
     await create();
     context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson());
 
     member("Alice").click();
     await settle();
     menuItem(Resources.resetSessionLabel).click();
-    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice`]));
-    Required.of(element().querySelector<HTMLButtonElement>(".nol-teamrun-default")).click();
-    await settle();
-    const defaultActions = menuItems().map(labelOf);
-    menuItem(Resources.resetSessionLabel).click();
 
-    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice`, `${SampleData.conversation.id}/default`]));
-    expect(defaultActions).toEqual([Resources.resetSessionLabel]);
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice`]));
   });
 
   it("keeps a member's Remove disabled while a reply works in the conversation", async () => {
@@ -1318,7 +1244,7 @@ describe("ConversationMembersComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("is as high in an Organization chat, without Add and the default teammate, as in any other", async () => {
+    it("is as high in an Organization chat, without Add, as in any other", async () => {
       await create();
       const height = element().getBoundingClientRect().height;
       context.answer(MethodName.ChatList, () => [new Chat(SampleData.conversation.id, null, "Organization · Alice", "t", "t", false, null, null, false, null, false,
@@ -1366,34 +1292,6 @@ describe("ConversationMembersComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
-
-    it("rings the default avatar two borders wide inside its edge in the accent, Highlight under forced colours, when it takes focus from the keyboard, and fills it with the hover colour under the pointer", async () => {
-      await create();
-      const avatar = Required.of(element().querySelector<HTMLButtonElement>(".nol-teamrun-default"));
-      const resting = getComputedStyle(avatar).backgroundColor;
-      document.body.tabIndex = -1;
-      document.body.focus();
-      try {
-        await userEvent.tab();
-
-        const unit = FocusRing.borderWidthOf(element());
-        const ring = new FocusRing(avatar);
-        expect([document.activeElement === avatar, ring.style, ring.width, ring.color, ring.offset])
-          .toEqual([true, "solid", 2 * unit, FocusRing.colorOf(element(), forcedColors === "active" ? "Highlight" : "var(--nol-accent)"), -2 * unit]);
-      }
-      finally {
-        document.body.removeAttribute("tabindex");
-      }
-      await userEvent.hover(avatar);
-      try {
-        if (forcedColors === "none")
-          await Wait.until(() => expect(getComputedStyle(avatar).backgroundColor).toBe(TokenColor.read("--nol-hover", avatar)));
-        expect(resting).not.toBe(TokenColor.read("--nol-hover", avatar));
-      }
-      finally {
-        await userEvent.unhover(avatar);
-      }
-    });
 
     it("wraps a long refusal under Add's label inside the menu's end, keeping the menu within 32 rem", async () => {
       const reason = "its command line has no flag that adds a folder to a chat, and its settings file names the working folder only, so a second folder never reaches it";
@@ -1460,7 +1358,7 @@ describe("ConversationMembersComponent", () => {
 
     it("sizes and places a disabled provider's member avatar as the others, and fits its Add row's name and suffix on one line inside the row", async () => {
       await create(onDisabledProvider);
-      const [, alice, carol] = avatars().map(box);
+      const [alice, carol] = avatars().map(box);
 
       AppearanceFixture.expectPixels(carol!.width, AppearanceFixture.measureLook("avatar-small"));
       AppearanceFixture.expectPixels(carol!.top, alice!.top);
@@ -1626,7 +1524,7 @@ describe("ConversationMembersComponent", () => {
     });
 
     it("sets its avatars and Add half a rem apart, a rem inside its start, Add half a rem inside its top and bottom, all centred, with no rule under them", async () => {
-      await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false)));
+      await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false), new ChatMember(SampleData.conversation.id, "offline", "t", null, false)));
       const [first, second, third] = avatars().map(box);
       const add = box(addButton());
       const row = box(element());
@@ -1718,7 +1616,7 @@ describe("ConversationMembersComponent", () => {
   describe("under forced colours and at 200% zoom", () => {
     const withMembers = async (): Promise<void> => {
       await create(onDisabledProvider);
-      await Wait.until(() => expect(avatars().length).toBeGreaterThan(2));
+      await Wait.until(() => expect(avatars().length).toBeGreaterThan(1));
     };
     const openMenu = async (): Promise<HTMLElement> => {
       addButton().click();

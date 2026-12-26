@@ -567,20 +567,13 @@ export class SendPlanner {
 
   private async responderOfAsync(chat: Chat, transaction?: SqlTransaction): Promise<Teammate | null> {
     const teammateId = chat.organizationChat?.teammateId ?? chat.responder?.teammateId ?? null;
-    const teammate = Object.isNull(teammateId) ? null : await this.teammates.findAsync(teammateId, transaction);
+    const teammate = await this.teammates.findAsync(teammateId, transaction);
     return Object.isNull(teammate) || (Object.isNull(chat.organizationChat)
       && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id), transaction))) ? null : teammate;
   }
 
   public async senderOfAsync(turn: ReplyWork, transaction?: SqlTransaction): Promise<MessageSender> {
     const reply = turn.message;
-    if (Object.isNull(reply.teammateId)) {
-      const provenance = turn.provenance;
-      const kind = this.registry.get(provenance.requested.kind).descriptor.displayName;
-      const provider = (await this.providers.listAsync(transaction)).find(t => t.id === provenance.providerId);
-      const named = Object.isUndefined(provider) ? kind : Resources.formatProviderSender(kind, provider.label);
-      return new MessageSender(reply.chatId, null, MessageSender.allowsDefaultName(named) ? named : kind);
-    }
     const teammate = await this.requireTeammateAsync(reply.teammateId, transaction);
     return new MessageSender(reply.chatId, teammate.id, teammate.name);
   }

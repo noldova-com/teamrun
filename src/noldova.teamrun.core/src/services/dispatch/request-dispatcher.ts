@@ -86,7 +86,6 @@ import {
   RunningSettingsParams,
   ChatMoveParams,
   ChatRenameParams,
-  ChatResponder,
   ChatResponderParams,
   ChatRewindParams,
   ChatScratchCleanParams,
@@ -622,7 +621,7 @@ export class RequestDispatcher {
       case MethodName.ChatGoOn:
         return (await this.engine.goOnAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
       case MethodName.ChatResponderSet: {
-        const params = await this.exactResponderAsync(ChatResponderParams.fromJson(payload));
+        const params = ChatResponderParams.fromJson(payload);
         const chat = await this.engine.setResponderAsync(params);
         this.engine.cancelCommandLaunches(params.chatId);
         return chat.toJson();
@@ -903,15 +902,6 @@ export class RequestDispatcher {
     for (const fallback of fallbacks)
       exact.push(new TeammateFallback(fallback.providerId, await this.kinds.exactModelAsync(fallback.providerId, fallback.model), fallback.effort));
     return exact;
-  }
-
-  private async exactResponderAsync(params: ChatResponderParams): Promise<ChatResponderParams> {
-    const requested = params.responder?.requested ?? null;
-    const providerId = params.responder?.providerId ?? null;
-    if (Object.isNull(requested) || Object.isNull(providerId))
-      return params;
-    const responder = new ChatResponder(null, MovingModels.withModel(requested, await this.kinds.exactModelAsync(providerId, requested.model)), providerId);
-    return new ChatResponderParams(params.chatId, responder, params.chosen, params.start);
   }
 
   private async requireOffered(providerId: string, ownModel: string | null, settings: ChatMemberSettings): Promise<void> {

@@ -30,7 +30,7 @@ describe("FirstTeammateComponent", () => {
 
     expect([part.text(".nol-teamrun-first-teammate-title"), part.nameField.value, part.text(".nol-teamrun-first-teammate-mention"), part.start.disabled,
       part.root.querySelector("form")?.getAttribute("aria-labelledby")])
-      .toEqual([Resources.firstTeammateStepTitle, "Codex", Resources.formatMention("Codex"), false, "nol-teamrun-first-teammate-title"]);
+      .toEqual([Resources.firstTeammateStepTitle, "Codex", Resources.formatMention("Codex"), false, part.one(".nol-teamrun-first-teammate-title").id]);
   });
 
   it("keeps the mention inside the name field's row and puts Not now before Start chatting at the bottom end", async () => {
@@ -76,8 +76,9 @@ describe("FirstTeammateComponent", () => {
     part.start.click();
     await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-dialog-error")).not.toBeNull());
 
-    expect([part.one(".nol-teamrun-dialog-error").id, part.nameField.getAttribute("aria-describedby"), part.start.disabled, part.closed])
-      .toEqual(["nol-teamrun-first-teammate-message", "nol-teamrun-first-teammate-message", false, 0]);
+    const { id } = part.one(".nol-teamrun-dialog-error");
+    expect([id.startsWith(Resources.firstTeammateMessageIdPrefix), part.nameField.getAttribute("aria-describedby"), part.start.disabled, part.closed])
+      .toEqual([true, id, false, 0]);
   });
 
   it("closes from Not now without creating a teammate", async () => {

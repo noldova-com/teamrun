@@ -42,7 +42,6 @@ import { ChatStoreService } from "./services/chat-store.service";
 import { ChatTerminals } from "./services/chat-terminals";
 import { ClippedContentService } from "./services/clipped-content.service";
 import { ComputerUseBorder } from "./services/computer-use-border";
-import { ComposerDefaultService } from "./services/composer-default.service";
 import { DailyBackupNote } from "./services/daily-backup-note";
 import { EngineResync } from "./services/engine-resync";
 import { ImageViewerService } from "./services/image-viewer.service";
@@ -222,7 +221,6 @@ export class TeamRunWindowPart implements IWindowPart {
       OrganizationFlowService.release(this.activeContext);
       TeammateStatusStoreService.release(this.activeContext);
       ProjectsLayoutService.release(this.activeContext);
-      ComposerDefaultService.release(this.activeContext);
       ChatStoreService.release(this.activeContext);
     }
     this.activeContext = null;

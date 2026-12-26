@@ -578,7 +578,7 @@ export class McpToolCallsTests {
         request.requested.mode === planned.requested.mode]);
     };
 
-    const asked = (): Promise<MessageSendParams> => host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+    const asked = async (): Promise<MessageSendParams> => host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
       new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id);
     const first = await planned(await asked());
     const own = await approve(first);

@@ -1500,12 +1500,12 @@ export class ChatWakesTests {
   }
 
   @TestMethod
-  public async keepsTheNoticesOfRepliesWithOtherSettingsAndOfAReplyThatIsGoneApart(): Promise<void> {
+  public async keepsTheNoticesOfAnotherTeammatesReplyAndOfAReplyThatIsGoneApart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const asked = await ChatWakesTests.askDefault(host, chat.id);
     const other = Listed.at((await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Ask", null, null),
-      new RequestedSettings("fake", null, "high"), (await host.providerOfAsync()).id))).replies, 0);
+      new RequestedSettings("fake", null, null), (await host.createProviderAsync("fake", "Other")).id))).replies, 0);
     await host.engine.waitForIdle();
     const again = await ChatWakesTests.askDefault(host, chat.id);
     await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1);

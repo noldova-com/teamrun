@@ -13,7 +13,7 @@ import type {
 
 export interface ITeammatesService {
   listAsync(transaction?: SqlTransaction): Promise<readonly Teammate[]>;
-  findAsync(teammateId: string, transaction?: SqlTransaction): Promise<Teammate | null>;
+  findAsync(teammateId: string | null, transaction?: SqlTransaction): Promise<Teammate | null>;
   createAsync(params: TeammateCreateParams): Promise<Teammate>;
   updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
   keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;

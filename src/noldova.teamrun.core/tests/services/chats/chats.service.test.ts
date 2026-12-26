@@ -1761,40 +1761,6 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
-  public async givesEachChatWhoseSettingsNameNoProviderTheProviderFoundForTheirKindAndKeepsEveryOtherChoice(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const project = await host.openProjectAsync();
-    const provider = await host.createProviderAsync();
-    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Reviews", provider.id, Harness.Provider, null, null));
-    const settings = (kind: string): RequestedSettings => new RequestedSettings(kind, "m1", null);
-    const none = await host.createChatAsync(project, "None");
-    const other = await host.createChatAsync(project, "Other");
-    const named = await host.createChatAsync(project, "Named");
-    const teammate = await host.createChatAsync(project, "Teammate");
-    const unchosen = await host.createChatAsync(project, "Unchosen");
-    await host.chats.setResponderAsync(new ChatResponderParams(none.id, new ChatResponder(null, settings("fake"))));
-    await host.chats.setResponderAsync(new ChatResponderParams(other.id, new ChatResponder(null, settings("other"))));
-    await host.chats.setResponderAsync(new ChatResponderParams(named.id, new ChatResponder(null, settings("fake"), provider.id)));
-    await host.chats.setResponderAsync(new ChatResponderParams(teammate.id, new ChatResponder(bob.id)));
-    const updatedAt = (await ChatsServiceTests.chatAsync(host, none.id)).updatedAt;
-    const logged = await ChatsServiceTests.lastChangeAsync(host);
-    const responder = async (id: string): Promise<string> => {
-      const chosen = (await host.chats.findAsync(id))?.responder ?? null;
-      return Object.isNull(chosen) ? "none" : `${chosen.teammateId} ${chosen.requested?.kind} ${chosen.requested?.model} ${chosen.providerId}`;
-    };
-
-    const moved = await host.chats.moveProviderlessAsync(kind => kind === "fake" ? provider.id : null);
-
-    Assert.areEqual(none.id, moved.map(t => t.id).join(","));
-    Assert.areEqual([`null fake m1 ${provider.id}`, "null other m1 null", `null fake m1 ${provider.id}`, `${bob.id} undefined undefined null`, "none"].join(","),
-      (await Promise.all([none.id, other.id, named.id, teammate.id, unchosen.id].map(responder))).join(","));
-    Assert.areEqual(updatedAt, (await host.chats.findAsync(none.id))?.updatedAt);
-    Assert.areEqual(`${ChangeEntity.Chat} ${none.id} ${ChangeOperation.Update}`,
-      (await host.context.database.changeFeed.readAfterAsync(logged)).map(t => `${t.entity} ${t.entityId} ${t.operation}`).join(","));
-    Assert.areEqual(0, (await host.chats.moveProviderlessAsync(kind => kind === "fake" ? provider.id : null)).length);
-  }
-
-  @TestMethod
   public async createsAChatWithoutAProjectInAnEmptyFolderOfItsOwnBeforeAnyTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

@@ -38,6 +38,18 @@
   padding-block-end: var(--nol-space-3);
 }
 
+.nol-teamrun-composer-first {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--nol-space-4) var(--nol-teamrun-box-side) 0;
+}
+
+.nol-teamrun-composer-first > nol-teamrun-first-teammate {
+  max-width: var(--nol-teamrun-column-width);
+  margin-inline: auto;
+}
+
 .nol-teamrun-composer-card {
   position: relative;
   display: flex;
@@ -396,6 +408,18 @@
 :host(.nol-teamrun-composer-fan-out) .nol-teamrun-composer-provider,
 :host(.nol-teamrun-composer-fan-out) .nol-teamrun-composer-picker {
   display: none;
+}
+
+:host(.nol-teamrun-composer-unanswered) .nol-teamrun-composer-access {
+  display: none;
+}
+
+:host(.nol-teamrun-composer-unanswered) .nol-teamrun-composer-picker {
+  color: var(--nol-accent);
+}
+
+:host(.nol-teamrun-composer-unanswered) .nol-teamrun-composer-picker.nol-teamrun-composer-unknown {
+  visibility: hidden;
 }
 
 @container nol-teamrun-chat (height < 25rem) {

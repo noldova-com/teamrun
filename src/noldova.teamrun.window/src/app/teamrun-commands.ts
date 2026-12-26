@@ -69,8 +69,6 @@ export class TeamRunCommands {
         () => done(() => targets.moveRow(-1)), () => targets.canMoveRow()),
       new CommandContribution(Resources.moveRowDownCommand, Resources.moveRowDownTitle, Resources.moveRowDownIcon, Resources.moveRowDownKey,
         () => done(() => targets.moveRow(1)), () => targets.canMoveRow()),
-      new CommandContribution(Resources.chooseDefaultTeammateCommand, Resources.chooseDefaultTeammateTitle, Resources.teammatesViewIcon, null,
-        () => done(() => TeamRunCommands.chooseDefaultTeammate(context, store()))),
       new CommandContribution(Resources.showDataFolderCommand, Resources.showDataFolderTitle, Resources.dataFolderIcon, null,
         () => done(async () => context.showInFolderAsync((await store().readDataFolder()).databaseFile))),
       new CommandContribution(Resources.showBackupsFolderCommand, Resources.showBackupsFolderTitle, Resources.dataFolderIcon, null,
@@ -124,11 +122,6 @@ export class TeamRunCommands {
     const markdown = TeamRunCommands.textOf(commandArguments, Resources.markdownArgument);
     if (!Object.isNull(markdown))
       await act(markdown);
-  }
-
-  private static chooseDefaultTeammate(context: IWindowPartContext, store: ChatStoreService): void {
-    store.askForDefaultTeammate();
-    context.openDocument(Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, Resources.teammatesTitle);
   }
 
   private static focus(context: IWindowPartContext, store: ChatStoreService, targets: CommandTargetsService): void {

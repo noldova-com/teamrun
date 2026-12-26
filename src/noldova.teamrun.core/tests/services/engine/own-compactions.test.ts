@@ -810,12 +810,9 @@ export class OwnCompactionsTests {
 
     const next = Listed.at(host.adapter.requests, -1);
     const answer = Listed.at(await OwnCompactionsTests.chatAsync(host, chat.id), -3);
-    const found = await host.chats.findAsync(chat.id);
-    Assert.isNotNull(found);
     Assert.areEqual(Resources.formatOwnCompactionReplaced(null), Listed.at(answer.details, -1).text);
     Assert.isNull(next.resumeNativeSessionId);
     Assert.isTrue(next.prompt.includes(Resources.formatOwnCompactionSummary("The notes are written.")), next.prompt);
-    Assert.isFalse(found.sessionReset);
   }
 
   @TestMethod
@@ -855,11 +852,8 @@ export class OwnCompactionsTests {
 
     const [old, opened] = await OwnCompactionsTests.sessionsAsync(host, chat.id);
     await OwnCompactionsTests.endLateTaskAsync(host, listener, old ?? null);
-    const found = await host.chats.findAsync(chat.id);
     await OwnCompactionsTests.askDefaultAsync(host, chat.id, "go on");
 
-    Assert.isNotNull(found);
-    Assert.isFalse(found.sessionReset);
     Assert.isDefined(opened);
     Assert.areEqual([old, opened, old, opened].join(","), (await OwnCompactionsTests.sessionsAsync(host, chat.id)).join(","));
     Assert.areEqual(opened, Listed.at(host.adapter.requests, -1).resumeNativeSessionId);

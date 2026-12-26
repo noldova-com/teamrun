@@ -2344,7 +2344,8 @@ export class ChildRunsTests {
     await ChildRunsTests.helperRestrictedAsync(host, chat, ended);
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Completed]), JSON.stringify(ended.map(t => t.status)));
-    Assert.areEqual(JSON.stringify(["Check", "Fix it."]), JSON.stringify(host.adapter.requests.map(t => t.prompt).sort()));
+    Assert.areEqual(JSON.stringify(["Fix it.", "You are @Helper, a teammate in this TeamRun chat. What was said before:\n\nUser: Check"]),
+      JSON.stringify(host.adapter.requests.map(t => t.prompt).sort()));
   }
 
   @TestMethod
@@ -3093,7 +3094,7 @@ export class ChildRunsTests {
 
     const stored = await host.chats.findAsync(chat.id);
     Assert.isNotNull(stored);
-    Assert.isFalse(stored.plansFirst(null));
+    Assert.isFalse(stored.plansFirst(stored.responder?.teammateId ?? null));
     Assert.areEqual(JSON.stringify([["Dana", "plan", "auto", SubAgentStatus.Running]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
     Assert.areEqual(JSON.stringify(["plan"]), JSON.stringify(other.requests.map(t => t.requested.mode)));
   }
@@ -3119,6 +3120,7 @@ export class ChildRunsTests {
       Assert.isNotNull(listener);
       if (!startsPlanning) {
         await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+        listener.onPlanReturned?.();
         await host.engine.planFirstAsync(chat.id);
         Assert.isTrue(await listener.onPlanLeavingAsync?.() === true);
       }

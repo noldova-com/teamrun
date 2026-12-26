@@ -11,13 +11,12 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type ITurnListener, ParticipantContext, Resources, TurnOutcome, TurnResult, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
-  ChatSessionResetParams, ChatMemberParams, ChatRewindParams, DetailKind, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageIdParams,
+  ChatIdParams, ChatSessionResetParams, ChatMemberParams, ChatRewindParams, DetailKind, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageIdParams,
   MessageListParams, MessageSendParams, MethodName, ObservedSettings, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment,
   type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
-import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 @TestClass
 export class SessionResetsTests {
@@ -68,14 +67,14 @@ export class SessionResetsTests {
 
     const gone = [await reset(group.id, alice.id, "session-gone"), await reset(solo.id, null, "session-gone")];
     const kept = `${String((await host.chats.findMemberAsync(new ChatMemberParams(group.id, alice.id)))?.nativeSessionId)},`
-      + String((await host.chats.findAsync(solo.id))?.sessionReset);
+      + String((await host.chats.listMembersAsync(new ChatIdParams(solo.id)))[0]?.nativeSessionId);
     const current = [await reset(group.id, alice.id, aliceSession), await reset(solo.id, null, soloSession)];
     const twice = [await reset(group.id, alice.id, aliceSession), await reset(solo.id, null, soloSession)];
     await SessionResetsTests.askAsync(host, group.id, "@Alice plan the migration", alice);
     const newer = await reset(group.id, alice.id, aliceSession);
 
     Assert.areEqual(`${ErrorCode.Conflict},${ErrorCode.Conflict}`, gone.join(","));
-    Assert.areEqual(`${aliceSession},false`, kept);
+    Assert.areEqual(`${aliceSession},${soloSession}`, kept);
     Assert.areEqual("reset,reset", current.join(","));
     Assert.areEqual(`${ErrorCode.Conflict},${ErrorCode.Conflict}`, twice.join(","));
     Assert.areNotEqual(aliceSession, await sessionOf(group.id));
@@ -83,7 +82,7 @@ export class SessionResetsTests {
   }
 
   @TestMethod
-  public async keepsTheDefaultTeammatesResetWhenAnotherLandsWhileItsFreshTurnRuns(): Promise<void> {
+  public async keepsAResetWhenAnotherLandsWhileItsFreshTurnRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
@@ -99,11 +98,12 @@ export class SessionResetsTests {
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
     gate.resolve();
     await host.engine.waitForIdle();
-    const flagged = (await host.chats.findAsync(chat.id))?.sessionReset;
+    const [reset] = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
     await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go on", null, null), settings, provider));
     await host.engine.waitForIdle();
 
-    Assert.isTrue(flagged ?? false);
+    Assert.isDefined(reset);
+    Assert.isNull(reset.nativeSessionId);
     Assert.areEqual("null,null,null", host.adapter.requests.map(t => String(t.resumeNativeSessionId)).join(","));
   }
 
@@ -127,13 +127,14 @@ export class SessionResetsTests {
 
     const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
     const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
+    const [member] = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
     await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Plan the release", null, null), settings, provider));
     await host.engine.waitForIdle();
 
     Assert.isNull(scope.keepsSession);
     Assert.isFalse(rewound.sessionKept);
-    Assert.isNull(rewound.chat.forkedSession);
-    Assert.isTrue(rewound.chat.sessionReset);
+    Assert.isDefined(member);
+    Assert.areEqual(JSON.stringify([null, null]), JSON.stringify([member.nativeSessionId, member.forkedSession]));
     Assert.areEqual("null,null,null", host.adapter.requests.map(t => String(t.resumeNativeSessionId)).join(","));
     Assert.isFalse(host.adapter.requests[2]?.prompt.includes("Write the release notes") ?? true);
   }
@@ -152,14 +153,14 @@ export class SessionResetsTests {
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
 
     const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, false));
+    const [member] = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
 
     Assert.isTrue(rewound.sessionKept);
-    Assert.areEqual("turn-1", rewound.chat.forkedSession?.resumeAt);
-    Assert.isFalse(rewound.chat.sessionReset);
+    Assert.areEqual("turn-1", member?.forkedSession?.resumeAt);
   }
 
   @TestMethod
-  public async resetsTheDefaultTeammatesSessionAndResumesTheNewOneAfterward(): Promise<void> {
+  public async resetsTheAnsweringTeammatesSessionAndResumesTheNewOneAfterward(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const send = async (text: string): Promise<void> => {
@@ -171,40 +172,16 @@ export class SessionResetsTests {
     await send("Shorten them");
 
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
-    const flagged = (await host.chats.findAsync(chat.id))?.sessionReset;
+    const [member] = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
     await send("Plan the migration");
-    const cleared = (await host.chats.findAsync(chat.id))?.sessionReset;
     await send("Go on");
     const fresh = host.adapter.requests[2];
 
-    Assert.areEqual("true false", `${String(flagged)} ${String(cleared)}`);
+    Assert.isDefined(member);
+    Assert.isNull(member.nativeSessionId);
     Assert.areEqual("null,session-1,null,session-3", host.adapter.requests.map(t => String(t.resumeNativeSessionId)).join(","));
     Assert.isFalse(fresh?.prompt.includes("release notes") ?? true, fresh?.prompt);
-    Assert.areEqual(Resources.formatSessionReset(null, null), (await SessionResetsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun)?.details[0]?.text);
-  }
-
-  @TestMethod
-  public async keepsTheDefaultTeammatesResetForAKindAfterATurnOnAnotherKindClearsTheResetFlag(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const other = new FakeProviderAdapter("other");
-    host.registry.register(other);
-    const chat = await host.createChatAsync();
-    const work = await host.createProviderAsync("fake", "Work");
-    const elsewhere = await host.createProviderAsync("other", "Other");
-    await SessionResetsTests.sendAsync(host, chat.id, "Write the release notes", "fake", work.id);
-
-    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
-    await SessionResetsTests.sendAsync(host, chat.id, "Plan the migration", "other", elsewhere.id);
-    const cleared = (await host.chats.findAsync(chat.id))?.sessionReset;
-    await SessionResetsTests.sendAsync(host, chat.id, "Go on", "fake", work.id);
-    await SessionResetsTests.sendAsync(host, chat.id, "And then", "fake", work.id);
-    const [first, back, next] = host.adapter.requests;
-
-    Assert.isFalse(cleared ?? true);
-    Assert.areEqual("1 null", `${other.requests.length} ${String(other.requests[0]?.resumeNativeSessionId)}`);
-    Assert.areEqual("3 null null", `${host.adapter.requests.length} ${String(first?.resumeNativeSessionId)} ${String(back?.resumeNativeSessionId)}`);
-    Assert.isNotNull(next?.resumeNativeSessionId ?? null);
-    Assert.isFalse(back?.prompt.includes("release notes") ?? true, back?.prompt);
+    Assert.areEqual(Resources.formatSessionReset("Helper", null), (await SessionResetsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun)?.details[0]?.text);
   }
 
   @TestMethod

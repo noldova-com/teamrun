@@ -6,16 +6,6 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@if (!isOrganizationChat()) {
-  <button type="button" class="nol-teamrun-default" [attr.aria-label]="defaultDescription()" [nolTooltip]="defaultDescription()" [nolMenuTriggerFor]="defaultMenu">
-    <nol-teamrun-teammate-avatar [teammate]="null" [label]="defaultDescription()" />
-  </button>
-}
-<ng-template #defaultMenu>
-  <nol-menu>
-    <button nol-menu-item [label]="resources.resetSessionLabel" (triggered)="store.resetSession(conversationId(), null)"></button>
-  </nol-menu>
-</ng-template>
 <div class="nol-teamrun-members">
   @for (teammate of members(); track teammate.id) {
     <button type="button" class="nol-teamrun-member" [attr.aria-label]="store.disabledMarkedName(teammate)" [nolTooltip]="description(teammate)" [nolMenuTriggerFor]="memberMenu">
@@ -141,7 +131,7 @@ LICENSE file in the root directory of this source tree.
       <button nol-menu-item [label]="resources.noTeammatesToAdd" [disabled]="true"></button>
     }
     @for (teammate of others(); track teammate.id) {
-      <button nol-menu-item [label]="store.listedName(teammate)" (triggered)="store.addMember(conversationId(), teammate.id)">
+      <button nol-menu-item [label]="store.listedName(teammate)" (triggered)="add(teammate)">
         <nol-teamrun-teammate-avatar nolMenuItemLead [teammate]="teammate" [unavailable]="store.isTeammateUnavailable(teammate.id)" [decorative]="true" />
       </button>
     }

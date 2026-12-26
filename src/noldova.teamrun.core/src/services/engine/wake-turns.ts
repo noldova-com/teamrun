@@ -176,7 +176,7 @@ export class WakeTurns {
     if (Object.isNull(chat) || (wake.compaction && !await this.compactsWhenIdleAsync(chat)))
       return null;
     const folder = await this.findWorkFolderAsync(chat, true);
-    const teammate = Object.isNull(source.teammateId) ? null : await this.teammates.findAsync(source.teammateId);
+    const teammate = await this.teammates.findAsync(source.teammateId);
     const provenance = source.provenance;
     if (this.state.closing || Object.isNull(folder) || Object.isNull(provenance) || (!Object.isNull(source.teammateId) && Object.isNull(teammate))
       || (!Object.isNull(teammate) && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id)))))

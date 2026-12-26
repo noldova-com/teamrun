@@ -8,15 +8,12 @@
 
 import "@noldova/context.core";
 import type { IDocumentOptions, IWindowPartContext } from "@noldova/desktop.window";
-import type { Chat, ChatSearchHit, PersonFlag, Teammate } from "@noldova/teamrun.protocol";
+import type { Chat, ChatSearchHit, PersonFlag } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
-import { ComposerSettings } from "../models/composer-settings";
 import { MessageFocus } from "../models/message-focus";
 import { SecondClick } from "../models/second-click";
 import type { ChatStoreService } from "./chat-store.service";
-import type { ComposerChoicesService } from "./composer-choices.service";
-import { ComposerDefaultService } from "./composer-default.service";
 import { CommandTargetsService } from "./command-targets.service";
 import { OrganizationTabs } from "./organization-tabs";
 
@@ -67,23 +64,7 @@ export class ConversationActions {
 
   public static start(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,
     teammateId: string | null = null, report?: (message: string) => void): Promise<Chat | null> {
-    return CommandTargetsService.of(context).startOneAtATime(() => ConversationActions.startNext(context, store, projectId, teammateId, report));
-  }
-
-  public static async startWith(context: IWindowPartContext, store: ChatStoreService, choices: ComposerChoicesService, projectId: string | null,
-    teammate: Teammate, report?: (message: string) => void): Promise<Chat | null> {
-    const created = await ConversationActions.start(context, store, projectId, teammate.id, report);
-    if (Object.isNull(created))
-      return null;
-    const provider = store.providers().find(t => t.id === teammate.providerId);
-    const kind = store.kinds()[0]?.id;
-    const defaults = ComposerSettings.startingWith(store.defaultTeammate(), ComposerDefaultService.of(context).defaultChoice())
-      ?? (Object.isUndefined(kind) ? null : new ComposerSettings(kind, null, null, null));
-    if (!Object.isUndefined(provider))
-      choices.remember(created.id, new ComposerSettings(provider.kind, teammate.model, teammate.effort, provider.id, teammate.id, teammate.speed));
-    else if (!Object.isNull(defaults))
-      choices.remember(created.id, defaults.withResponder(teammate.id));
-    return created;
+    return CommandTargetsService.of(context).startOneAtATime(() => ConversationActions.startNext(context, store, projectId, teammateId ?? store.lastUsedTeammate()?.id ?? null, report));
   }
 
   public static async openProject(context: IWindowPartContext, store: ChatStoreService, report?: (message: string) => void): Promise<void> {
@@ -123,31 +104,23 @@ export class ConversationActions {
     const empty = await store.listEmptyConversations(projectId, report);
     if (Object.isNull(empty))
       return null;
-    const candidates = store.conversationsOf(projectId).filter(t => empty.includes(t.id))
+    const candidates = store.conversationsOf(projectId).filter(t => empty.includes(t.id) && Object.isNull(t.inheritance))
       .toSorted((a, b) => Number(targets.canFocusComposer(b.id)) - Number(targets.canFocusComposer(a.id)));
     let fresh: Chat | null = null;
-    let hasTeammate = false;
     for (const candidate of candidates.filter(t => targets.isFresh(t.id))) {
       const members = await store.listMembers(candidate.id, report);
       if (Object.isNull(members))
         return null;
       if (targets.isFresh(candidate.id) && members.every(t => t.teammateId === teammateId)) {
         fresh = candidate;
-        hasTeammate = members.length > 0;
         break;
       }
     }
     const chat = Object.isNull(fresh) ? await store.createConversation(null, projectId, teammateId, report) : await store.touchConversation(fresh.id, report);
     if (Object.isNull(chat))
       return null;
-    if (!Object.isNull(fresh) && !Object.isNull(teammateId) && !hasTeammate) {
-      if (!await store.addMember(chat.id, teammateId, report))
-        return null;
-      const kept = chat.responder;
-      const starting = store.startingChoiceOf([teammateId], Object.isNull(kept) ? null : ComposerSettings.fromResponder(kept));
-      if (!Object.isNull(starting))
-        await store.setResponder(chat.id, starting.toResponder());
-    }
+    if (!Object.isNull(teammateId) && chat.responder?.teammateId !== teammateId && !await store.chooseResponder(chat.id, teammateId, report))
+      return null;
     ConversationActions.open(context, store, chat);
     context.keepDocument(Resources.conversationDocumentName, chat.id);
     if (!Object.isNull(fresh))

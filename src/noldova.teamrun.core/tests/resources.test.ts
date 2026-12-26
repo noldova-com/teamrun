@@ -434,7 +434,6 @@ export class ResourcesTests {
     Assert.areEqual("From @Alice in chat c2: ", Resources.formatSenderPrefix("Alice", null, "c2"));
     Assert.areEqual("From the default teammate (Codex) in chat \"Release plan\" (c2): ", Resources.formatDefaultSenderPrefix("Codex", "Release plan", "c2"));
     Assert.areEqual("From the default teammate (Codex) in chat c2: ", Resources.formatDefaultSenderPrefix("Codex", null, "c2"));
-    Assert.areEqual("Codex · Work|Codex", [Resources.formatProviderSender("Codex", "Work"), Resources.formatProviderSender("Codex", "Codex")].join("|"));
     Assert.areEqual("From @Alice in chat \"Say \\\"hi\\\"\\nthen go\" (c2): ", Resources.formatSenderPrefix("Alice", "Say \"hi\"\nthen go", "c2"));
     Assert.isTrue(note.includes("A message whose start names teammates after the chat, such as `From @<name> in chat \"<title>\" (<chatId>) to @<other>:`, "
       + "was sent to them, and to you only when it names you, as in `From @<name> in chat \"<title>\" (<chatId>) to you and @<other>:`."));

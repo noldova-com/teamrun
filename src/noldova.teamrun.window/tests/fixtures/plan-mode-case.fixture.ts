@@ -6,17 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ComposerSettings } from "../../src/app/models/composer-settings";
-
 export class PlanModeCase {
   public readonly kind: string;
-  public readonly settings: ComposerSettings;
+  public readonly chosenMode: string | null;
   public readonly planMode: string | null;
   public readonly mode: string;
 
-  public constructor(kind: string, settings: ComposerSettings, planMode: string | null, mode: string) {
+  public constructor(kind: string, chosenMode: string | null, planMode: string | null, mode: string) {
     this.kind = kind;
-    this.settings = settings;
+    this.chosenMode = chosenMode;
     this.planMode = planMode;
     this.mode = mode;
   }

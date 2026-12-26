@@ -95,7 +95,7 @@ export class WaitingSendsTests {
     Assert.areEqual(JSON.stringify({ [Resources.steeredIntoField]: first.replies[0]?.id }), JSON.stringify(steered?.details[0]?.payload ?? null));
     Assert.areEqual(0, waiting);
     Assert.areEqual(2, host.adapter.requests.length);
-    Assert.areEqual("Next", host.adapter.requests[1]?.prompt);
+    Assert.areEqual("New messages for @Helper since your last reply:\n\nUser: Next", host.adapter.requests[1]?.prompt);
     Assert.isTrue(host.adapter.requests[1]?.freshPrompt?.includes("Look at this too") === true, String(host.adapter.requests[1]?.freshPrompt));
   }
 
@@ -217,8 +217,8 @@ export class WaitingSendsTests {
     await host.until("the person's steer", async () => await WaitingSendsTests.sentAsync(host, chat.id) === "First,Mine");
     const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => t.message.text);
     release();
-    await host.until("the command line's card", async () => (await WaitingSendsTests.defaultCardsAsync(host, chat.id)).length === 1);
-    const [card] = await WaitingSendsTests.defaultCardsAsync(host, chat.id);
+    await host.until("the command line's card", async () => (await WaitingSendsTests.cardsAsync(host, chat.id)).length === 1);
+    const [card] = await WaitingSendsTests.cardsAsync(host, chat.id);
     Assert.isDefined(card);
     const requested = host.adapter.requests.length;
     await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
@@ -226,7 +226,7 @@ export class WaitingSendsTests {
 
     const sent = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.User);
     Assert.areEqual(JSON.stringify(["Mine", ["From outside"], 1]), JSON.stringify([steers.join(), waiting, requested]));
-    Assert.areEqual(Resources.formatCommandLineModeRequest(Resources.formatHandOffDefaultTeammate(host.adapter.descriptor.id), "its provider's default mode"),
+    Assert.areEqual(Resources.formatCommandLineModeRequest("Helper", "its provider's default mode"),
       card.summary);
     Assert.areEqual(JSON.stringify([null, null, MessageSender.fromCommandLine(chat.id).toJson()]),
       JSON.stringify(sent.map(t => Object.isNull(t.sender) ? null : t.sender.toJson())));
@@ -2098,8 +2098,8 @@ export class WaitingSendsTests {
     Assert.isFalse(existsSync(folder(chat.id, sent.id)));
 
     const kept = prepare();
-    await addAsync(await host.askAsync(new MessageSendParams(other.id, "To nobody", null, null, [new AttachmentInput(kept.name, kept.mediaType, null, kept.path)], []),
-      new RequestedSettings("fake", null, null), "provider-gone"));
+    await addAsync(new MessageSendParams(other.id, "To nobody", null, null, [new AttachmentInput(kept.name, kept.mediaType, null, kept.path)],
+      ["teammate-gone"]));
     await host.until("the failed message kept", async () => (await host.engine.listWaitingAsync(new ChatIdParams(other.id))).messages.some(t => !Object.isNull(t.failure)));
     const before = existsSync(folder(other.id));
     await host.chats.deleteAsync(new ChatIdParams(other.id));
@@ -2368,8 +2368,7 @@ export class WaitingSendsTests {
     const release = WaitingSendsTests.holdFirst(host);
     await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
     await host.adapter.requested(1);
-    const unknown = await host.askAsync(new MessageSendParams(chat.id, "To nobody", null, null, [], []),
-      new RequestedSettings("fake", null, null), "provider-gone");
+    const unknown = new MessageSendParams(chat.id, "To nobody", null, null, [], ["teammate-gone"]);
     const failing = await host.engine.addWaitingAsync(new WaitingMessageAddParams(unknown, MessageDelivery.Queue));
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
 
@@ -2382,7 +2381,7 @@ export class WaitingSendsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(failing.id, kept[0]?.id);
-    Assert.isTrue(kept.length === 1 && (kept[0]?.failure?.includes("provider-gone") ?? false), kept[0]?.failure ?? "no failure");
+    Assert.isTrue(kept.length === 1 && (kept[0]?.failure?.includes("teammate-gone") ?? false), kept[0]?.failure ?? "no failure");
     Assert.areEqual("First,Next,To the chat", await WaitingSendsTests.sentAsync(host, chat.id));
     Assert.areEqual(1, host.log.lines.filter(t => t.startsWith(`A waiting message in the chat ${chat.id} wasn't sent: `)).length,
       host.log.lines.join("\n"));
@@ -2650,7 +2649,7 @@ export class WaitingSendsTests {
       `CREATE TEMP TRIGGER refused BEFORE UPDATE ON main.waitingMessages${limit} BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`));
   }
 
-  private static async defaultCardsAsync(host: CoreHost, chatId: string): Promise<readonly Approval[]> {
+  private static async cardsAsync(host: CoreHost, chatId: string): Promise<readonly Approval[]> {
     const replies = (await host.messages.listAsync(new MessageListParams(chatId, null))).filter(t => t.author === MessageAuthor.Provider);
     return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
   }

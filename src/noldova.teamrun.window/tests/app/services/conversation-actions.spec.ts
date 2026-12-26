@@ -13,26 +13,25 @@ import {
   Chat,
   ChatCreateParams,
   ChatIdParams,
+  ChatInheritance,
   ChatListParams,
   ChatMember,
   ChatMemberParams,
   ChatResponder,
   ChatResponderParams,
   ChatSearchHit,
-  DefaultTeammate,
+  EventName,
   Harness,
   MethodName,
   ProjectOpenParams,
   RequestedSettings,
-  Teammate
+  Teammate,
+  UsedTeammatesPayload
 } from "@noldova/teamrun.protocol";
 
-import { ComposerSettings } from "../../../src/app/models/composer-settings";
 import { MessageFocus } from "../../../src/app/models/message-focus";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../src/app/services/command-targets.service";
-import { ComposerChoicesService } from "../../../src/app/services/composer-choices.service";
-import { ComposerDefaultService } from "../../../src/app/services/composer-default.service";
 import { ConversationActions } from "../../../src/app/services/conversation-actions";
 import { Resources } from "../../../src/resources";
 import { DocumentMark } from "../../fixtures/document-mark.fixture";
@@ -43,16 +42,15 @@ import { SampleFlags } from "../../fixtures/sample-flags.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("ConversationActions", () => {
-  const created = new Chat("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp);
+  const created = new Chat("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp).withResponder(new ChatResponder("alice"));
   const third = new Chat("c3", "p1", "Third", SampleData.timestamp, "2026-09-01T08:00:00.000Z");
   const alice = new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", "high", "t", "t", "fast");
   const bob = new Teammate("bob", "Bob", null, "gone", Harness.Provider, "gpt-5", "high", "t", "t");
-  const kept = new ChatResponder(null, new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1");
+  const unanswered = SampleData.conversation.withResponder(null);
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
 
   beforeEach(async () => {
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
     context = SampleData.createContext()
       .answer(MethodName.ChatCreate, () => created.toJson())
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson())
@@ -67,9 +65,7 @@ describe("ConversationActions", () => {
   });
 
   afterEach(() => {
-    ComposerDefaultService.release(context);
     ChatStoreService.release(context);
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
   });
 
   it("places a chat under its project, a loose chat under Chats and its folder's name, and an unknown project nowhere", () => {
@@ -239,30 +235,52 @@ describe("ConversationActions", () => {
       return [];
     });
 
-    const writing = store.setResponder("c1", kept);
+    const writing = store.setResponder("c1", new ChatResponder("bob"));
     const started = ConversationActions.start(context, store, "p1");
     await Wait.until(() => expect(context.count(MethodName.ChatResponderSet)).toBe(1));
     const asked = context.count(MethodName.ChatListEmpty);
-    write.resolve(SampleData.conversation.withResponder(kept).toJson());
+    write.resolve(SampleData.conversation.withResponder(new ChatResponder("bob")).toJson());
     await Promise.all([writing, started]);
 
     expect([asked, released]).toEqual([0, [true]]);
   });
 
-  it("adds the teammate to a reused chat and sets its responder, keeping the chat's own settings of the teammate's kind", async () => {
-    let touches = 0;
-    context.answer(MethodName.ChatListEmpty, () => [SampleData.conversation.toJson()])
-      .answer(MethodName.ChatTouch, () => (++touches === 1 ? SampleData.conversation : SampleData.conversation.withResponder(kept)).toJson());
+  it("adds the teammate to a reused chat without one, and has it answer there", async () => {
+    context.answer(MethodName.ChatListEmpty, () => [unanswered.toJson()]).answer(MethodName.ChatListMembers, () => []).answer(MethodName.ChatTouch, () => unanswered.toJson());
 
-    const first = await ConversationActions.start(context, store, "p1", "alice");
-    const second = await ConversationActions.start(context, store, "p1", "alice");
-    const responders = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
-      .map(t => ChatResponderParams.fromJson(t.parameters).responder);
-    const added = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatAddMember))
-      .map(t => ChatMemberParams.fromJson(t.parameters)).map(t => [t.chatId, t.teammateId]);
+    const chat = await ConversationActions.start(context, store, "p1", "bob");
 
-    expect([first?.id, second?.id, added, responders.map(t => [t?.teammateId, t?.providerId, t?.requested?.kind, t?.requested?.model])])
-      .toEqual(["c1", "c1", [["c1", "alice"], ["c1", "alice"]], [[null, "a1", "codex", null], [null, "a1", "codex", "gpt-5-mini"]]]);
+    expect([chat?.id, context.allParametersOf(MethodName.ChatAddMember), context.allParametersOf(MethodName.ChatResponderSet)])
+      .toEqual(["c1", [new ChatMemberParams("c1", "bob").toJson()], [new ChatResponderParams("c1", new ChatResponder("bob"), true).toJson()]]);
+  });
+
+  it("starts a chat with the teammate used last when none is named, and with none while the person has no teammate", async () => {
+    const chosenBy = async (own: FakeWindowPartContext, teammates: readonly Teammate[], used: readonly string[]): Promise<string | null> => {
+      own.answer(MethodName.TeammateList, () => teammates.map(t => t.toJson())).answer(MethodName.UsedTeammateList, () => new UsedTeammatesPayload(used).toJson())
+        .answer(MethodName.ChatCreate, t => created.withResponder(Object.isNull(ChatCreateParams.fromJson(t).teammateId) ? null : new ChatResponder("bob")).toJson());
+      const ownStore = ChatStoreService.of(own);
+      await Wait.until(() => expect(ownStore.loaded()).toBe(true));
+
+      await ConversationActions.start(own, ownStore, "p1");
+      ChatStoreService.release(own);
+
+      expect(own.count(MethodName.ChatResponderSet)).toBe(0);
+      return ChatCreateParams.fromJson(own.parametersOf(MethodName.ChatCreate)).teammateId;
+    };
+
+    expect([await chosenBy(SampleData.createContext(), [alice, bob], ["gone", "bob", "alice"]), await chosenBy(SampleData.createContext(), [], [])]).toEqual(["bob", null]);
+  });
+
+  it("leaves an empty chat from before teammates answered alone, and starts a new one", async () => {
+    const old = new Chat("c4", "p1", "Old", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null, [], [], [], null,
+      null, [], new ChatInheritance(new RequestedSettings("codex", null, null), "a1"));
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1" ? [old.toJson()] : []).answer(MethodName.ChatListEmpty, () => [old.toJson()]);
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(store.conversationsOf("p1").map(t => t.id)).toContain("c4"));
+
+    const chat = await ConversationActions.start(context, store, "p1");
+
+    expect([chat?.id, context.count(MethodName.ChatTouch)]).toEqual(["c2", 0]);
   });
 
   it("adds no member to a reused chat the teammate is in already, nor to a new chat it starts with the teammate", async () => {
@@ -277,21 +295,9 @@ describe("ConversationActions", () => {
       context.count(MethodName.ChatAddMember), context.count(MethodName.ChatResponderSet)]).toEqual(["c1", "c2", "alice", 0, 0]);
   });
 
-  it("sets no responder on a reused chat when no provider can answer for the teammate", async () => {
-    const bare = SampleData.createContext().answer(MethodName.ProviderList, () => []).answer(MethodName.ProviderKindList, () => [])
-      .answer(MethodName.TeammateList, () => [alice.toJson()]).answer(MethodName.ChatListEmpty, () => [SampleData.conversation.toJson()])
-      .answer(MethodName.ChatTouch, () => SampleData.conversation.toJson()).answer(MethodName.ChatAddMember, () => null);
-    const bareStore = ChatStoreService.of(bare);
-    await Wait.until(() => expect([bareStore.conversationsOf("p1").length, bareStore.teammates().length]).toEqual([1, 1]));
-
-    const chat = await ConversationActions.start(bare, bareStore, "p1", "alice");
-    ChatStoreService.release(bare);
-
-    expect([chat?.id, bare.count(MethodName.ChatAddMember), bare.count(MethodName.ChatResponderSet)]).toEqual(["c1", 1, 0]);
-  });
-
   it("starts no chat when the teammate can't be added to the reused chat", async () => {
-    context.answer(MethodName.ChatListEmpty, () => [SampleData.conversation.toJson()]).fail(MethodName.ChatAddMember, "Not added");
+    context.answer(MethodName.ChatListEmpty, () => [unanswered.toJson()]).answer(MethodName.ChatListMembers, () => []).answer(MethodName.ChatTouch, () => unanswered.toJson())
+      .fail(MethodName.ChatAddMember, "Not added");
 
     const chat = await ConversationActions.start(context, store, "p1", "alice", () => undefined);
 
@@ -306,56 +312,5 @@ describe("ConversationActions", () => {
     const touched = await ConversationActions.start(context, store, "p1", null, () => undefined);
 
     expect([made, touched, context.openedDocuments, context.keptDocuments]).toEqual([null, null, [], []]);
-  });
-
-  it("remembers the teammate's provider settings for the chat it starts with the teammate", async () => {
-    const choices = TestBed.inject(ComposerChoicesService);
-
-    const chat = await ConversationActions.startWith(context, store, choices, "p1", alice);
-
-    expect([chat?.id, choices.choiceOf("c2")?.toJson()]).toEqual(["c2", new ComposerSettings("codex", "gpt-5", "high", "a1", "alice", "fast").toJson()]);
-  });
-
-  it("remembers the last sent settings, else the first kind's, for a teammate whose provider is gone", async () => {
-    const choices = TestBed.inject(ComposerChoicesService);
-    await ConversationActions.startWith(context, store, choices, "p1", bob);
-    const first = choices.choiceOf("c2")?.toJson();
-    context.answer(MethodName.ComposerDefaultRead, () => new ComposerSettings("claude", "opus", null, null).toJson());
-    ComposerDefaultService.release(context);
-    await Wait.until(() => expect(ComposerDefaultService.of(context).defaultChoice()?.kind).toBe("claude"));
-
-    await ConversationActions.startWith(context, store, choices, "p1", bob);
-
-    expect([first, choices.choiceOf("c2")?.toJson()])
-      .toEqual([new ComposerSettings("codex", null, null, null, "bob").toJson(), new ComposerSettings("claude", "opus", null, null, "bob").toJson()]);
-  });
-
-  it("remembers the default teammate's settings for a teammate whose provider is gone", async () => {
-    const choices = TestBed.inject(ComposerChoicesService);
-    const bare = SampleData.createContext().answer(MethodName.ChatCreate, () => created.toJson())
-      .answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("claude", "sonnet", "high"), "claude-1").toJson());
-    const bareStore = ChatStoreService.of(bare);
-    await Wait.until(() => expect(bareStore.defaultTeammate()?.providerId).toBe("claude-1"));
-
-    await ConversationActions.startWith(bare, bareStore, choices, "p1", bob);
-    ComposerDefaultService.release(bare);
-    ChatStoreService.release(bare);
-
-    expect(choices.choiceOf("c2")?.toJson()).toEqual(new ComposerSettings("claude", "sonnet", "high", "claude-1", "bob").toJson());
-  });
-
-  it("remembers nothing for a chat it couldn't start, nor with no settings to start from", async () => {
-    const choices = TestBed.inject(ComposerChoicesService);
-    const bare = SampleData.createContext().answer(MethodName.ChatCreate, () => created.toJson()).answer(MethodName.ProviderKindList, () => []);
-    const bareStore = ChatStoreService.of(bare);
-    await Wait.until(() => expect(bareStore.loaded()).toBe(true));
-    context.fail(MethodName.ChatListEmpty, "Not listed");
-
-    const failed = await ConversationActions.startWith(context, store, choices, "p1", alice, () => undefined);
-    const started = await ConversationActions.startWith(bare, bareStore, choices, "p1", bob);
-    ComposerDefaultService.release(bare);
-    ChatStoreService.release(bare);
-
-    expect([failed, started?.id, choices.choiceOf("c2")]).toEqual([null, "c2", null]);
   });
 });

@@ -1090,8 +1090,7 @@ export declare enum MethodName {
    */
   ChatTouch = "ChatTouch",
   /**
-   * Sets or clears the responder chosen in a chat's composer, a teammate or the default teammate's settings and provider, to
-   * answer a teammate's message that addresses no one, keeping the chat's update time. With `start`, it sets the responder
+   * Sets or clears the teammate who answers in a chat when a message addresses no one, keeping the chat's update time. With `start`, it sets the responder
    * only when the chat holds none and otherwise changes nothing. Parameters: `ChatResponderParams`. Result: `Chat`, as stored
    * after the request.
    */
@@ -1121,7 +1120,7 @@ export declare enum MethodName {
    */
   ChatPlace = "ChatPlace",
   /**
-   * Resets a teammate's session in a chat, or the chat's default teammate's with no teammate: its next turn starts a new provider session
+   * Resets a teammate's session in a chat: its next turn starts a new provider session
    * that carries nothing from before, neither the chat's messages nor a summary, and a divider posted in the chat, whose note's `source` is
    * `sessionResetSource`, says whose session was reset and which teammate reset it, or none for the person. A turn that
    * runs while the reset lands, or was asked for before it, ends as it would, and its session is dropped. With a `senderToken`, the teammate
@@ -1481,7 +1480,7 @@ export declare enum MethodName {
    */
   PersonFlagAdd = "PersonFlagAdd",
   /**
-   * Takes back a flag the running turn's teammate raised, in any chat, or one the default teammate raised in the turn's chat, and
+   * Takes back a flag the running turn's teammate raised, in any chat, and
    * publishes `PersonFlagsChanged`. Parameters: `PersonFlagRemoveParams`. Result: `null`; an ended turn is `Unauthorized`, and a flag
    * that isn't open or is another teammate's is `NotFound`.
    */
@@ -1656,8 +1655,7 @@ export declare enum MethodName {
   TeammateChatSettingsList = "TeammateChatSettingsList",
   /**
    * Lists what the next reply of each teammate in each chat of a project will use, with the provider a limit moves it to. Parameters: `ChatListParams`.
-   * Result: an array of `ChatReplySettings`: one for each teammate in a chat whose provider can run, and one for a chat's default teammate once it
-   * was chosen there.
+   * Result: an array of `ChatReplySettings`: one for each teammate in a chat whose provider can run.
    */
   ChatReplySettingsList = "ChatReplySettingsList",
   /**
@@ -6326,9 +6324,9 @@ export declare class Chat {
    */
   public readonly forkedSession: ForkedSession | null;
   /**
-   * The responder chosen in the chat's composer to answer a teammate's message that addresses no one: a teammate, or
-   * the default teammate's provider, model, effort and provider. `null` when none is chosen. It may name a teammate
-   * that has since been deleted or left the chat, or a provider since removed; a send then treats it as none.
+   * The teammate who answers in the chat when a message addresses no one. `null` when none is chosen. It may name a teammate
+   * that has since been deleted or left the chat; a send then treats it as none.
+   * In a chat from an earlier version it can hold the settings of the default teammate it had, which `inheritance` then replaces.
    * Rows stored before it existed read as `null`.
    */
   public readonly responder: ChatResponder | null;
@@ -11327,8 +11325,8 @@ export declare class ReadingPositionSaveParams {
 }
 
 /**
- * The responder a chat's composer chose to answer a teammate's message that addresses no one: either a teammate, or
- * the default teammate's settings with the provider it runs on.
+ * The teammate who answers in a chat when a message addresses no one, or, as an earlier version stored it, the settings of the default
+ * teammate with the provider it ran on.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire and storage shape.

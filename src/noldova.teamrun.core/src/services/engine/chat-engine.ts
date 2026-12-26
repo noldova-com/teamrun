@@ -1235,25 +1235,25 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         continue;
       const adapter = this.registry.get(provenance.requested.kind);
       if (!ReadOnlyLaunch.isReadOnly(provenance.requested, adapter) || ReplyPlan.ofDetails(reply.details)?.approved === true)
-        restricting.push(this.restrictSessionAsync(reply, provenance, adapter, session));
+        restricting.push(this.restrictSessionAsync(reply, adapter, session));
     }
     await Promise.all(restricting);
     await this.withdrawRefusedAsync(null, chatId);
   }
 
-  private async restrictSessionAsync(reply: Message, provenance: Provenance, adapter: IProviderAdapter, session: string): Promise<void> {
+  private async restrictSessionAsync(reply: Message, adapter: IProviderAdapter, session: string): Promise<void> {
     if (await PlanFirstGate.confirmsAsync(adapter, session, this.log))
       return;
     const run = this.state.runs.get(reply.id);
     if (run?.isOpen !== true)
       return;
-    await this.stopStepAsync(reply, this.releaseSessionAsync(reply, provenance, session));
+    await this.stopStepAsync(reply, this.releaseSessionAsync(reply, session));
     await this.stopStepAsync(reply, this.stopUnplannedAsync(reply, run, adapter));
     if (!Object.isUndefined(adapter.closeSessions))
       await this.stopStepAsync(reply, adapter.closeSessions([session]));
   }
 
-  private async releaseSessionAsync(reply: Message, provenance: Provenance, session: string): Promise<void> {
+  private async releaseSessionAsync(reply: Message, session: string): Promise<void> {
     if (await this.holdsSessionAsync(reply, session))
       await this.resetSessionAsync(new ChatSessionResetParams(reply.chatId, reply.teammateId));
   }
@@ -1415,10 +1415,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     await this.waitForIdle();
   }
 
-  private async requireTeammateAsync(id: string, transaction?: SqlTransaction): Promise<Teammate> {
+  private async requireTeammateAsync(id: string | null, transaction?: SqlTransaction): Promise<Teammate> {
     const teammate = await this.teammates.findAsync(id, transaction);
     if (Object.isNull(teammate))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(id), [id]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(String(id)), [String(id)]);
     return teammate;
   }
 
@@ -1477,7 +1477,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async modeGateCeilingAsync(item: ModeGateItem): Promise<ModeGateCeiling | null> {
     const reply = item.reply;
-    const called = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    const called = await this.teammates.findAsync(reply.teammateId);
     if (Object.isNull(called))
       return null;
     const teammate = await this.chats.teammateInAsync(called, reply.chatId);
@@ -1544,7 +1544,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings> {
-    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId, transaction);
+    const teammate = await this.teammates.findAsync(reply.teammateId, transaction);
     const planFirst = await this.plansFirstAsync(reply.chatId, requested.kind, reply.teammateId, transaction);
     if (Object.isNull(teammate))
       return requested.withPlanFirst(planFirst);
@@ -1571,7 +1571,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async wakeProviderAsync(source: Message): Promise<Provider | null> {
-    const teammate = Object.isNull(source.teammateId) ? null : await this.teammates.findAsync(source.teammateId);
+    const teammate = await this.teammates.findAsync(source.teammateId);
     return Object.isNull(teammate) ? null : this.sendPlanner.startingProviderOfAsync(teammate, source.chatId);
   }
 
@@ -1819,7 +1819,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private async answeredAsync(reply: Message, transaction?: SqlTransaction): Promise<Message> {
     const teammateId = !Object.isNull(reply.teammateId) || reply.author !== MessageAuthor.Provider ? null
       : (await this.chats.findAsync(reply.chatId, transaction))?.responder?.teammateId ?? null;
-    const teammate = Object.isNull(teammateId) ? null : await this.teammates.findAsync(teammateId, transaction);
+    const teammate = await this.teammates.findAsync(teammateId, transaction);
     return Object.isNull(teammate) ? reply : reply.withTeammate(teammate.id, teammate.name);
   }
 
@@ -2033,7 +2033,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       this.checkpoints, folder,
       this.sharedFailures, this.titles, isHoldChanged => this.followSteeringAsync(item.message.chatId, isHoldChanged),
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider, requested.model), item.chain, this.owedWakes,
-      ModeCeiling.of(this.registry.all(), handed), (reply, provenance, session) => this.releaseSessionAsync(reply, provenance, session),
+      ModeCeiling.of(this.registry.all(), handed), (reply, session) => this.releaseSessionAsync(reply, session),
       this.limitPoolOf(item.provider, requested.model), (source, report) => this.reminders.keepAsync(source, requested.kind,
         item.hop, item.turns, report), (source, prompts) => this.reminders.refusesAsync(source, prompts, this.timer.now(),
         t => this.registry.get(requested.kind).sessionOpenedAt?.(t) ?? null));
@@ -2703,7 +2703,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     turns: number, stopped: boolean, received: MessageDetail | null, transaction?: SqlTransaction): Promise<WakeStart> {
     if (Object.isNull(source) || Object.isNull(source.provenance))
       return new WakeStart(null, Resources.wakeSenderGone, false);
-    const teammate = Object.isNull(teammateId) ? null : await this.teammates.findAsync(teammateId, transaction);
+    const teammate = await this.teammates.findAsync(teammateId, transaction);
     if (Object.isNull(teammate))
       return new WakeStart(null, Resources.wakeTeammateGone, false);
     const member = new ChatMemberParams(chat.id, teammate.id);

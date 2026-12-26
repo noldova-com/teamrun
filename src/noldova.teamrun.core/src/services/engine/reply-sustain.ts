@@ -100,7 +100,7 @@ export class ReplySustain {
 
   private async chosenAsync(item: ReplyWork): Promise<SustainChoice | null> {
     const reply = item.message;
-    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    const teammate = await this.teammates.findAsync(reply.teammateId);
     if (Object.isNull(teammate) || !teammate.sustain)
       return null;
     return this.choiceOfAsync(teammate, item.provenance.requested, reply.chatId, await this.answersOutsideAsync(reply),
@@ -207,7 +207,7 @@ export class ReplySustain {
 
   public async continueAfterLimitAsync(item: ReplyWork, run: ReplyRun): Promise<ReplyWork | null> {
     const reply = item.message;
-    const called = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    const called = await this.teammates.findAsync(reply.teammateId);
     const teammate = Object.isNull(called) ? null : await this.chats.teammateInAsync(called, reply.chatId);
     const failed = await this.messages.findAsync(reply.id);
     const provider = item.provider;

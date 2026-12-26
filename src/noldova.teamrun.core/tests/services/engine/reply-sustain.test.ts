@@ -848,7 +848,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "one");
 
     Assert.areEqual([spare.id, work.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
+    Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, chat)).filter(t => t.teammateId === bob.id).map(t => t.status).join(","));
   }
 
   @TestMethod

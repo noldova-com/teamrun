@@ -47,7 +47,6 @@ import {
   ProfileFolderPath,
   Project,
   Provider,
-  RequestedSettings,
   Resources as ProtocolResources,
   RunOutput,
   type Teammate,
@@ -245,25 +244,6 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chosen.updatedAt, chosen.id]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chosen.id, ChangeOperation.Update, json, transaction);
     return chosen;
-  }
-
-  public async moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Chat[]> {
-    if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.moveProviderlessAsync(providerOf, t));
-    const moved: Chat[] = [];
-    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectProviderlessChats, []))) {
-      const chat = this.read(record);
-      const requested = RequestedSettings.fromJson(JsonReader.parse(record.readString(Resources.requestedColumn)).toJson());
-      const providerId = providerOf(requested.kind);
-      if (Object.isNull(providerId))
-        continue;
-      const chosen = chat.withResponder(new ChatResponder(null, requested, providerId));
-      const json = JSON.stringify(chosen.toJson());
-      await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chosen.updatedAt, chosen.id]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chosen.id, ChangeOperation.Update, json, transaction);
-      moved.push(chosen);
-    }
-    return moved;
   }
 
   public async moveAsync(params: ChatMoveParams, guardAsync: () => Promise<void> = ChatsService.unguardedAsync,

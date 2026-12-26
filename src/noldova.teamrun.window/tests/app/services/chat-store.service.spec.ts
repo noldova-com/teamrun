@@ -40,6 +40,7 @@ import {
   ComputerUseGrant,
   Chat,
   ChatCreateParams,
+  ChatInheritance,
   ChatListParams,
   ChatMember,
   ChatPosition,
@@ -50,8 +51,6 @@ import {
   ChatRewindResult,
   ChatRewoundPayload,
   DataFolder,
-  DefaultTeammate,
-  DefaultTeammateSetParams,
   ChatSearchHit,
   ContextUsage,
   DetailEventPayload,
@@ -126,6 +125,7 @@ import {
   TeammateUpdateParams,
   TeammateUsage,
   WaitingListParams,
+  UsedTeammatesPayload,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -146,7 +146,6 @@ import { ListNotArrayException } from "../../../src/app/exceptions/list-not-arra
 import { ModelCatalogUnavailableException } from "../../../src/app/exceptions/model-catalog-unavailable.exception";
 import { TeammateProviderMissingException } from "../../../src/app/exceptions/teammate-provider-missing.exception";
 import { AcpLocalVariable } from "../../../src/app/models/acp-local-variable";
-import { ComposerSettings } from "../../../src/app/models/composer-settings";
 import { MessageControlState } from "../../../src/app/models/message-control-state";
 import { MessageFocus } from "../../../src/app/models/message-focus";
 import { ProviderChoice } from "../../../src/app/models/provider-choice";
@@ -184,7 +183,6 @@ class StoreViewComponent {
 }
 
 describe("ChatStoreService", () => {
-  const settings = new ComposerSettings("codex", null, null, null);
   const second = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
   const third = new Project("p3", "third", "D:\\third", SampleData.timestamp);
   const thirdChat = new Chat("c3", "p3", "Third", SampleData.timestamp, SampleData.timestamp);
@@ -298,12 +296,12 @@ describe("ChatStoreService", () => {
     expect([...context.events].sort()).toEqual([
       "teamrun.apiKeysChanged",
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
-      "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
+      "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved", "teamrun.modelListWaitsChanged", "teamrun.notPutBackChanged",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
-      "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammatePullRequestsChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
+      "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammatePullRequestsChanged", "teamrun.usedTeammatesChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
     ]);
     expect(context.events.filter(t => !declaration.contributes.events.includes(t))).toEqual([]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);
@@ -317,7 +315,7 @@ describe("ChatStoreService", () => {
   it("calls the runtime part's methods by their qualified names", async () => {
     await store.initialize();
     await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
-      "teamrun.defaultTeammateRead", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatList", "teamrun.chatList", "teamrun.messageListOpen", "teamrun.approvalListPending",
+      "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatList", "teamrun.chatList", "teamrun.messageListOpen", "teamrun.approvalListPending",
       "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
   });
 
@@ -517,7 +515,6 @@ describe("ChatStoreService", () => {
 
       expect(report.mock.calls).toEqual([[Resources.formatTeammateError("gone", "Moved to another provider"), null, false, false]]);
     });
-
   });
 
   describe("a teammate's own provider in one chat", () => {
@@ -684,14 +681,14 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
     const before = context.count(MethodName.ChatListMembers);
-    expect(await store.send("No mention", settings, "c1")).toBe(true);
+    expect(await store.send("No mention", "c1")).toBe(true);
     expect(context.count(MethodName.ChatListMembers)).toBe(before);
     data.members.push(new ChatMember("c1", "bob", "t", null, false));
-    expect(await store.send("@Bob, have a look", settings, "c1", [], ["bob"])).toBe(true);
+    expect(await store.send("@Bob, have a look", "c1", [], ["bob"])).toBe(true);
     expect(context.count(MethodName.ChatListMembers)).toBe(before + 1);
     expect(store.membersOf("c1").map(t => t.teammateId)).toEqual(["alice", "bob"]);
     context.fail(MethodName.ChatListMembers, "Disconnected");
-    expect(await store.send("@Alice, and you", settings, "c1", [], ["alice"])).toBe(true);
+    expect(await store.send("@Alice, and you", "c1", [], ["alice"])).toBe(true);
     expect(context.noticeText()).toBe("Disconnected");
   });
 
@@ -1152,7 +1149,7 @@ describe("ChatStoreService", () => {
     context.emit(EventName.MessageUpdated, SampleData.withStatus(queued, MessageStatus.Cancelled).toJson());
     expect(store.isWorking("c1")).toBe(false);
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, []).toJson());
-    expect(await store.send("@Bob unavailable", settings, "c1", [], ["bob"])).toBe(true);
+    expect(await store.send("@Bob unavailable", "c1", [], ["bob"])).toBe(true);
     expect(store.runningReply()).toBeNull();
     expect(context.parametersOf(MethodName.MessageSend)).toMatchObject({ requested: null, providerId: null, mentionedTeammateIds: ["bob"] });
   });
@@ -1405,45 +1402,29 @@ describe("ChatStoreService", () => {
     });
   });
 
-  it("keeps the responder the runtime holds when a starting choice finds the chat already answered", async () => {
-    await store.initialize();
-    const alice = new ChatResponder("alice");
-    context.answer(MethodName.ChatResponderSet, () => SampleData.conversation.withResponder(alice).toJson());
-    const responder = new ChatResponder(null, new RequestedSettings("claude", "sonnet", null), "a1");
-
-    await store.setResponder("c1", responder, false, true);
-
-    expect(store.conversation("c1")?.responder?.teammateId).toBe("alice");
-    expect(JSON.stringify(context.parametersOf(MethodName.ChatResponderSet)))
-      .toBe(JSON.stringify(new ChatResponderParams("c1", responder, false, true).toJson()));
-    expect(context.noticeText()).toBeNull();
-  });
-
-  it("takes the responder the runtime holds for every write the person didn't choose, so one queued behind a held starting write doesn't keep its own", async () => {
+  it("takes the teammate the runtime holds in the end, when that is another than the one written", async () => {
     await store.initialize();
     const start = new DeferredResponse();
     const alice = new ChatResponder("alice");
     let call = 0;
     context.answer(MethodName.ChatResponderSet, () => call++ === 0 ? start.promise : SampleData.conversation.withResponder(alice).toJson());
-    const fallback = (model: string): ChatResponder => new ChatResponder(null, new RequestedSettings("claude", model, null), "a1");
-
-    const first = store.setResponder("c1", fallback("sonnet"), false, true);
-    const second = store.setResponder("c1", fallback("opus"));
+    const first = store.setResponder("c1", new ChatResponder("bob"));
+    const second = store.setResponder("c1", new ChatResponder("reviewer"));
     await Wait.until(() => expect(context.count(MethodName.ChatResponderSet)).toBe(1));
-    expect(store.conversation("c1")?.responder?.requested?.model).toBe("opus");
+    expect(store.conversation("c1")?.responder?.teammateId).toBe("reviewer");
     start.resolve(SampleData.conversation.withResponder(alice).toJson());
     await Promise.all([first, second]);
 
     expect(store.conversation("c1")?.responder?.teammateId).toBe("alice");
     expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
-      .map(t => ChatResponderParams.fromJson(t.parameters).start)).toEqual([true, false]);
+      .map(t => ChatResponderParams.fromJson(t.parameters).responder?.teammateId)).toEqual(["bob", "reviewer"]);
   });
 
   it("shows a chat's new chosen responder at once, while the runtime keeps it, and leaves an unknown chat alone", async () => {
     await store.initialize();
     const kept = new DeferredResponse();
     context.answer(MethodName.ChatResponderSet, () => kept.promise);
-    const responder = new ChatResponder(null, new RequestedSettings("claude", "sonnet", null), "a1");
+    const responder = new ChatResponder("bob");
 
     const setting = store.setResponder("c1", responder);
     expect(JSON.stringify(store.conversation("c1")?.responder?.toJson())).toBe(JSON.stringify(responder.toJson()));
@@ -1451,9 +1432,70 @@ describe("ChatStoreService", () => {
     kept.resolve(SampleData.conversation.withResponder(responder).toJson());
     await setting;
     expect(context.noticeText()).toBeNull();
-    expect(JSON.stringify(context.parametersOf(MethodName.ChatResponderSet))).toBe(JSON.stringify(new ChatResponderParams("c1", responder).toJson()));
+    expect(JSON.stringify(context.parametersOf(MethodName.ChatResponderSet))).toBe(JSON.stringify(new ChatResponderParams("c1", responder, true).toJson()));
     await store.setResponder("gone", responder);
     expect(context.count(MethodName.ChatResponderSet)).toBe(1);
+  });
+
+  describe("a chat from before teammates answered", () => {
+    const old = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null, [], [], [], null,
+      null, [], new ChatInheritance(new RequestedSettings("codex", null, null), "a1", false, null, true));
+    const state = (): readonly unknown[] => [store.canGoOn("c1"), store.isGoingOn("c1"), store.answererOf("c1")?.id ?? null];
+
+    beforeEach(() => {
+      context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1" ? [old.toJson()] : []).answer(MethodName.ChatListMembers, () => []);
+    });
+
+    it("goes on with the teammate the runtime finds, asked once for two readers, and is one that goes on until the answer comes", async () => {
+      const heir = new DeferredResponse();
+      context.answer(MethodName.ChatGoOn, () => heir.promise);
+      await store.initialize();
+      const before = state();
+
+      const both = Promise.all([store.goOn("c1"), store.goOn("c1")]);
+      const during = state();
+      context.answer(MethodName.ChatListMembers, () => [new ChatMember("c1", "alice", "t", null, false).toJson()]);
+      heir.resolve(old.withHeir("alice").toJson());
+      await both;
+
+      expect([before, during, state(), context.count(MethodName.ChatGoOn)]).toEqual([[true, true, null], [true, true, null], [false, false, "alice"], 1]);
+    });
+
+    it("waits for the person's choice once nobody can go on or the search fails, and lets the choice take the chat over", async () => {
+      context.answer(MethodName.ChatGoOn, () => old.toJson());
+      await store.initialize();
+      await store.goOn("c1");
+      const none = state();
+      context.fail(MethodName.ChatGoOn, "The runtime stopped.");
+      await store.goOn("c1");
+      const failed = [state(), context.noticeText()];
+      context.answer(MethodName.ChatAddMember, () => new ChatMember("c1", "alice", "t", null, false).toJson())
+        .answer(MethodName.ChatResponderSet, () => old.withHeir("alice").toJson());
+
+      expect(await store.chooseResponder("c1", "alice")).toBe(true);
+
+      expect([none, failed[0], state(), store.conversation("c1")?.inheritance, store.conversation("c1")?.approvedPlanTeammates])
+        .toEqual([[true, false, null], [true, false, null], [false, false, "alice"], null, ["alice"]]);
+      expect(failed[1]).toContain("The runtime stopped.");
+    });
+
+    it("can't go on while the person has no teammate, whom it then waits for", async () => {
+      context.answer(MethodName.TeammateList, () => []);
+      await store.initialize();
+
+      expect(state()).toEqual([false, false, null]);
+    });
+  });
+
+  it("keeps the teammates used, newest first, as the runtime tells them", async () => {
+    context.answer(MethodName.TeammateList, () => [SampleData.teammate.toJson(), TeammateFixture.plain("bob", "Bob").toJson()])
+      .answer(MethodName.UsedTeammateList, () => new UsedTeammatesPayload(["bob"]).toJson());
+    await store.initialize();
+    const first = store.lastUsedTeammate()?.id;
+
+    context.emit(EventName.UsedTeammatesChanged, new UsedTeammatesPayload(["gone", "alice", "bob"]).toJson());
+
+    expect([first, store.lastUsedTeammate()?.id]).toEqual(["bob", "alice"]);
   });
 
   it("sends a chat's chosen responders one after another, and after a refusal shows the last one the runtime kept", async () => {
@@ -2364,7 +2406,7 @@ describe("ChatStoreService", () => {
       context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
       return new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson();
     });
-    expect(await store.send("hi", settings)).toBe(true);
+    expect(await store.send("hi")).toBe(true);
     expect(store.runningReply()).toBeNull();
     expect(messages().find(t => t.id === "m2")?.status).toBe(MessageStatus.Completed);
   });
@@ -3795,7 +3837,7 @@ describe("ChatStoreService", () => {
   });
 
   it("ignores a send without a conversation", async () => {
-    expect(await store.send("hi", settings)).toBe(false);
+    expect(await store.send("hi")).toBe(false);
 
     expect(context.requests).toEqual([]);
   });
@@ -3888,7 +3930,7 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
 
-    expect(await store.send("Fix the login page", settings)).toBe(true);
+    expect(await store.send("Fix the login page")).toBe(true);
     expect(context.count(MethodName.ChatRename)).toBe(0);
     context.answer(MethodName.ChatList, () => [untitled.withTitle("Fix the login page", SampleData.timestamp).toJson()]);
     context.emit(EventName.StateInvalidated, null);
@@ -3913,7 +3955,7 @@ describe("ChatStoreService", () => {
     const pages = context.count(MethodName.MessagePage);
 
     const focusing = store.selectConversation("c1");
-    expect(await store.send("Hello", settings, "c1")).toBe(true);
+    expect(await store.send("Hello", "c1")).toBe(true);
     expect([store.selectedConversationId(), store.isHistoryLoaded("c1")]).toEqual(["c1", false]);
     expect(context.count(MethodName.MessagePage)).toBe(pages + 1);
     expect(store.conversation("c2")?.title).toBe("New chat");
@@ -3925,13 +3967,13 @@ describe("ChatStoreService", () => {
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.conversation("c1")?.title).toBe("New chat"));
     context.answer(MethodName.MessageSend, () => new MessageSendResult(message("m3", "c1", 2), []).toJson());
-    expect(await store.send("Again", settings, "c1")).toBe(true);
+    expect(await store.send("Again", "c1")).toBe(true);
     expect(context.count(MethodName.ChatRename)).toBe(0);
 
     await store.selectConversation("c2");
     context.answer(MethodName.MessageSend, () => new MessageSendResult(message("m9", "c2", 1), []).toJson());
     const shown = context.count(MethodName.MessagePage);
-    expect(await store.send("There", settings, "c2")).toBe(true);
+    expect(await store.send("There", "c2")).toBe(true);
     expect(context.count(MethodName.MessagePage)).toBe(shown);
     expect(ids()).toEqual(["m8", "m9"]);
   });
@@ -4108,9 +4150,9 @@ describe("ChatStoreService", () => {
   });
 
   it.each([
-    { name: "a send", method: MethodName.MessageSend, send: (t: ChatStoreService): Promise<boolean> => t.send("Hello", settings, "c1") },
+    { name: "a send", method: MethodName.MessageSend, send: (t: ChatStoreService): Promise<boolean> => t.send("Hello", "c1") },
     { name: "a message to a replying chat", method: MethodName.WaitingMessageAdd,
-      send: (t: ChatStoreService): Promise<boolean> => t.addWaiting("Hello", settings, "c1", MessageDelivery.Queue) }
+      send: (t: ChatStoreService): Promise<boolean> => t.addWaiting("Hello", "c1", MessageDelivery.Queue) }
   ])("says nothing of $name it took back, and says why the next one failed", async ({ method, send }) => {
     const saving = new DeferredResponse();
     context.answer(method, () => saving.promise).answer(MethodName.ChatCancel, () => []);
@@ -4133,7 +4175,7 @@ describe("ChatStoreService", () => {
     context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]).answer(MethodName.RunningRepliesStop, () => stop.promise)
       .answer(MethodName.WaitingMessageAdd, () => saving.promise).answer(MethodName.ChatCancel, () => back.promise);
     await store.initialize();
-    const sending = store.addWaiting("Hello", settings, "c1", MessageDelivery.Queue);
+    const sending = store.addWaiting("Hello", "c1", MessageDelivery.Queue);
     const stopping = store.stopRunning("c1");
     const before = store.isStopping("c1");
 
@@ -4160,7 +4202,7 @@ describe("ChatStoreService", () => {
     context.answer(MethodName.MessageSend, () => saving.promise);
     context.fail(MethodName.ChatCancel, "The runtime is gone.");
     await store.initialize();
-    const sending = store.send("Hello", settings, "c1");
+    const sending = store.send("Hello", "c1");
 
     const isFailed = await store.takeBack("c1");
     saving.reject(new RuntimeRequestException(FailureCode.Internal, "The disk is gone."));
@@ -4180,7 +4222,7 @@ describe("ChatStoreService", () => {
       return SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson();
     });
     await store.initialize();
-    const sending = store.send("Hello", settings, "c1");
+    const sending = store.send("Hello", "c1");
     store.markSlowSend("c1");
 
     const isStopped = await store.stopRunning("c1");
@@ -4193,7 +4235,7 @@ describe("ChatStoreService", () => {
   });
 
   it("counts a message Core left waiting as sent, and removes it when it was taken back just too late", async () => {
-    const params = new MessageSendParams("c1", "Hello", settings.toRequested(), settings.providerId);
+    const params = new MessageSendParams("c1", "Hello", SampleData.provenance.requested, "a1");
     const waiting = new WaitingMessage("w1", MessageDelivery.Queue, params, SampleData.timestamp);
     const saving = new DeferredResponse();
     const removed: string[] = [];
@@ -4203,10 +4245,10 @@ describe("ChatStoreService", () => {
         return null;
       });
     await store.initialize();
-    const isSent = await store.send("Hello", settings, "c1");
+    const isSent = await store.send("Hello", "c1");
     const before = [...removed];
     context.answer(MethodName.MessageSend, () => saving.promise);
-    const sending = store.send("Hello", settings, "c1");
+    const sending = store.send("Hello", "c1");
     await store.takeBack("c1");
     saving.resolve(MessageSendOutcome.ofWaiting(waiting).toJson());
     const isSentLate = await sending;
@@ -4400,10 +4442,10 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
 
-    await store.send("hello", new ComposerSettings("codex", "gpt-5", "high", "a1"));
+    await store.send("hello");
     expect(ids()).toEqual(["m1", "m2"]);
     expect(store.runningReply()?.id).toBe("m2");
-    expect(context.parametersOf(MethodName.MessageSend)).toMatchObject({ requested: { model: "gpt-5" }, providerId: "a1" });
+    expect(context.parametersOf(MethodName.MessageSend)).toMatchObject({ requested: null, providerId: null });
 
     context.emit(EventName.ApprovalCreated, SampleData.approval.toJson());
     expect(store.pendingApprovals()).toHaveLength(1);
@@ -6349,7 +6391,7 @@ describe("ChatStoreService", () => {
 
   describe("a chat's waiting messages", () => {
     const waiting = (id: string, text: string, delivery: MessageDelivery = MessageDelivery.Queue): WaitingMessage =>
-      new WaitingMessage(id, delivery, new MessageSendParams("c1", text, settings.toRequested(), settings.providerId), SampleData.timestamp);
+      new WaitingMessage(id, delivery, new MessageSendParams("c1", text, SampleData.provenance.requested, "a1"), SampleData.timestamp);
     const listed = (...messages: readonly WaitingMessage[]): JsonValue => new WaitingMessagesPayload("c1", messages).toJson();
     const lastOf = (method: MethodName): JsonValue | undefined => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(method)).at(-1)?.parameters;
 
@@ -6397,27 +6439,27 @@ describe("ChatStoreService", () => {
       await store.initialize();
       await store.selectConversation("c1");
 
-      expect(await store.addWaiting("Look again", settings, "c1", MessageDelivery.Steer)).toBe(true);
+      expect(await store.addWaiting("Look again", "c1", MessageDelivery.Steer)).toBe(true);
       const added = WaitingMessageAddParams.fromJson(context.parametersOf(MethodName.WaitingMessageAdd));
       expect([added.delivery, added.message.chatId, added.message.text, added.message.providerId])
-        .toEqual([MessageDelivery.Steer, "c1", "Look again", settings.providerId]);
-      expect(await store.addWaiting("@Bob too", settings, "c1", MessageDelivery.Queue, [], ["bob"])).toBe(true);
+        .toEqual([MessageDelivery.Steer, "c1", "Look again", null]);
+      expect(await store.addWaiting("@Bob too", "c1", MessageDelivery.Queue, [], ["bob"])).toBe(true);
       expect(lastOf(MethodName.WaitingMessageAdd))
         .toMatchObject({ delivery: MessageDelivery.Queue, message: { requested: null, providerId: null, mentionedTeammateIds: ["bob"] } });
 
       context.fail(MethodName.WaitingMessageAdd, "The chat is gone.");
-      expect(await store.addWaiting("Lost", settings, "c1", MessageDelivery.Queue)).toBe(false);
+      expect(await store.addWaiting("Lost", "c1", MessageDelivery.Queue)).toBe(false);
       expect(context.noticeText()).toContain("The chat is gone.");
       expect(context.shownNotices(Resources.messageNotSentNotice).map(t => t.key)).toEqual(["c1"]);
 
       context.answer(MethodName.WaitingMessageAdd, t => waiting("w2", WaitingMessageAddParams.fromJson(t).message.text).toJson());
-      expect(await store.addWaiting("Found", settings, "c1", MessageDelivery.Queue)).toBe(true);
+      expect(await store.addWaiting("Found", "c1", MessageDelivery.Queue)).toBe(true);
       expect(context.shownNotices(Resources.messageNotSentNotice)).toEqual([]);
     });
 
     it("edits, removes and sends one now, keeping its send's settings, and names the action that failed", async () => {
       const kept = new WaitingMessage("w1", MessageDelivery.Queue,
-        new MessageSendParams("c1", "First", settings.toRequested(), settings.providerId, [], ["alice"], "alice"), SampleData.timestamp);
+        new MessageSendParams("c1", "First", SampleData.provenance.requested, "a1", [], ["alice"], "alice"), SampleData.timestamp);
       context
         .answer(MethodName.WaitingMessageEdit, () => null)
         .answer(MethodName.WaitingMessageRemove, () => null)
@@ -6428,7 +6470,7 @@ describe("ChatStoreService", () => {
       expect(await store.editWaiting(kept, "Changed", [], ["bob"], ["f1"])).toBe(true);
       const edited = WaitingMessageEditParams.fromJson(context.parametersOf(MethodName.WaitingMessageEdit));
       expect([edited.id, edited.message.text, edited.message.providerId, edited.message.responderTeammateId, ...edited.message.mentionedTeammateIds,
-        ...edited.message.answeredFlagIds]).toEqual(["w1", "Changed", settings.providerId, "alice", "bob", "f1"]);
+        ...edited.message.answeredFlagIds]).toEqual(["w1", "Changed", "a1", "alice", "bob", "f1"]);
       expect(await store.removeWaiting(kept)).toBe(true);
       expect(WaitingMessageIdParams.fromJson(context.parametersOf(MethodName.WaitingMessageRemove)).id).toBe("w1");
       expect(await store.sendWaitingNow(kept)).toBe(true);
@@ -6693,7 +6735,7 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c1");
     const pages = context.count(MethodName.MessagePage);
 
-    expect(await store.send("hello", new ComposerSettings("codex", "gpt-5", "high", "a1"))).toBe(true);
+    expect(await store.send("hello")).toBe(true);
 
     expect(store.history()?.length()).toBe(6);
     expect(ids().at(-1)).toBe("m5");
@@ -7005,37 +7047,6 @@ describe("ChatStoreService", () => {
     expect(context.count(MethodName.MessagePage)).toBe(pages + 1);
   });
 
-  it("reads the default teammate with the catalog, keeps what each set answers, and reads it again when the catalog changes", async () => {
-    const work = new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "high"), "a1");
-    let stored: DefaultTeammate | null = work;
-    context.answer(MethodName.DefaultTeammateRead, () => stored?.toJson() ?? null);
-    context.answer(MethodName.DefaultTeammateSet, t => DefaultTeammateSetParams.fromJson(t).defaultTeammate?.toJson() ?? null);
-    await store.initialize();
-    expect(store.defaultTeammate()?.toJson()).toEqual(work.toJson());
-
-    expect(await store.setDefaultTeammate(null)).toBe(true);
-    expect(store.defaultTeammate()).toBeNull();
-    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DefaultTeammateSet)).map(t => t.parameters))
-      .toEqual([{ defaultTeammate: null }]);
-    stored = new DefaultTeammate(new RequestedSettings("claude", null, null));
-    context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(store.defaultTeammate()?.requested.kind).toBe("claude"));
-  });
-
-  it("clears the default teammate when its provider is removed, and keeps it while another provider goes", async () => {
-    const home = new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "high"), "a2");
-    context.answer(MethodName.DefaultTeammateRead, () => home.toJson());
-    context.answer(MethodName.ProviderDelete, () => null);
-    await store.initialize();
-
-    await store.removeProvider("a1");
-    expect(store.defaultTeammate()?.toJson()).toEqual(home.toJson());
-    await store.removeProvider("a2");
-    expect(store.defaultTeammate()).toBeNull();
-    await store.removeProvider("a3");
-    expect(store.defaultTeammate()).toBeNull();
-  });
-
   describe("added agents", () => {
     let reported: string[];
     const report = (message: string): void => {
@@ -7308,23 +7319,21 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.ChatFolderAdd, async t => expect(await t.addFolder("c1", "D:/api")).toBe(false), t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
       new FailureCase(MethodName.ChatFolderRemove, async t => expect(await t.removeFolder("c1", "D:/api")).toBe(false),
         t => expect(t.conversation("c1")?.extraFolders).toEqual([])),
-      new FailureCase(MethodName.ChatResponderSet, t => t.setResponder("c1", new ChatResponder("bob")), t => expect(t.conversation("c1")?.responder).toBeNull()),
+      new FailureCase(MethodName.ChatResponderSet, t => t.setResponder("c1", new ChatResponder("bob")), t => expect(t.conversation("c1")?.responder?.teammateId).toBe("alice")),
       new FailureCase(MethodName.ChatDelete, t => t.deleteConversation("c1"), t => expect(t.selectedConversationId()).toBe("c1")),
-      new FailureCase(MethodName.ChatAddMember, t => t.addMember("c1", "bob"), t => expect(t.membersOf("c1")).toEqual([])),
-      new FailureCase(MethodName.ChatRemoveMember, t => t.removeMember("c1", "bob"), t => expect(t.membersOf("c1")).toEqual([])),
-      new FailureCase(MethodName.ChatSetMemberMode, async t => expect(await t.setMemberMode("c1", "bob", "plan")).toBe(false), t => expect(t.membersOf("c1")).toEqual([])),
+      new FailureCase(MethodName.ChatAddMember, t => t.addMember("c1", "bob"), t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
+      new FailureCase(MethodName.ChatRemoveMember, t => t.removeMember("c1", "bob"), t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
+      new FailureCase(MethodName.ChatSetMemberMode, async t => expect(await t.setMemberMode("c1", "bob", "plan")).toBe(false), t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.ChatSetMemberSettings, async t => expect(await t.setMemberSettings("c1", "bob", null)).toBe(false),
-        t => expect(t.membersOf("c1")).toEqual([])),
+        t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.ChatSetPlanFirst, async t => expect(await t.setPlanFirst("c1", true)).toBe(false),
         t => expect(t.conversation("c1")?.planFirst).toBe(false)),
-      new FailureCase(MethodName.ChatSessionReset, async t => expect(await t.resetSession("c1", "bob")).toBe(false), t => expect(t.membersOf("c1")).toEqual([])),
+      new FailureCase(MethodName.ChatSessionReset, async t => expect(await t.resetSession("c1", "bob")).toBe(false), t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.TeammateCreate, t => t.saveTeammate(new TeammateCreateParams("Carol", null, "a1", Harness.Provider, null, null)),
-        t => expect(t.teammates()).toEqual([])),
+        t => expect(t.teammates().map(u => u.name)).toEqual(["Alice"])),
       new FailureCase(MethodName.TeammateUpdate, t => t.saveTeammate(new TeammateUpdateParams("t1", "Carol", null, "a1", Harness.Provider, null, null)),
-        t => expect(t.teammates()).toEqual([])),
-      new FailureCase(MethodName.DefaultTeammateSet, t => t.setDefaultTeammate(new DefaultTeammate(new RequestedSettings("codex", null, null))),
-        t => expect(t.defaultTeammate()).toBeNull()),
-      new FailureCase(MethodName.MessageSend, t => t.send("hi", settings), t => expect(t.history()?.held).toHaveLength(2)),
+        t => expect(t.teammates().map(u => u.name)).toEqual(["Alice"])),
+      new FailureCase(MethodName.MessageSend, t => t.send("hi"), t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.MessageCancel, t => t.cancel("m2"), t => expect(t.runningReply()?.id).toBe("m2")),
       new FailureCase(MethodName.MessageApprovePlan, async t => expect(await t.approvePlan(SampleData.reply)).toBe(false), t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.MessageCommandMove, async t => expect(await t.moveCommand(SampleData.reply, 0)).toBe(false),
@@ -7357,7 +7366,7 @@ describe("ChatStoreService", () => {
         failure.unchanged(store);
       });
 
-    for (const method of [MethodName.ProviderKindList, MethodName.ProviderList, MethodName.TeammateList, MethodName.DefaultTeammateRead, MethodName.ProjectList,
+    for (const method of [MethodName.ProviderKindList, MethodName.ProviderList, MethodName.TeammateList, MethodName.UsedTeammateList, MethodName.ProjectList,
       MethodName.MessageListOpen, MethodName.ApprovalListPending, MethodName.ProviderKindInstallationList])
       it(`records the runtime part's message when ${method} fails while the catalog loads`, async () => {
         context.fail(method, `${method} failed`);
@@ -7663,16 +7672,16 @@ describe("ChatStoreService", () => {
       context.refuse(MethodName.MessageSend, ErrorCode.Unavailable, "Work is disabled.", "alice", "a1");
       await store.initialize();
 
-      expect(await store.send("hi", settings, "c1")).toBe(false);
+      expect(await store.send("hi", "c1")).toBe(false);
       expect(context.shownNotices(Resources.messageNotSentNotice).map(t => [t.key, t.title, t.text, t.open, t.actions]))
         .toEqual([["c1", Resources.messageNotSentTitle, "Work is disabled.", openChat("c1"), [enable("a1"), manage]]]);
 
       context.refuse(MethodName.MessageSend, ErrorCode.Unavailable, "Home is signed out.", "a2");
-      expect(await store.send("hi", settings, "c1")).toBe(false);
+      expect(await store.send("hi", "c1")).toBe(false);
       expect(context.shownNotices(Resources.messageNotSentNotice).map(t => [t.key, t.text, t.actions])).toEqual([["c1", "Home is signed out.", [manage]]]);
 
       context.fail(MethodName.MessageSend, "Disconnected");
-      expect(await store.send("hi", settings, "c1")).toBe(false);
+      expect(await store.send("hi", "c1")).toBe(false);
       expect(context.shownNotices(Resources.messageNotSentNotice).map(t => [t.key, t.text, t.actions])).toEqual([["c1", "Disconnected", []]]);
       expect(context.shownNotices(Resources.chatActionFailedNotice)).toEqual([]);
     });
@@ -7680,7 +7689,7 @@ describe("ChatStoreService", () => {
     it("keeps the notice of a message the runtime refused when a held message's notice is dismissed", async () => {
       context.fail(MethodName.MessageSend, "Disconnected");
       await store.initialize();
-      await store.send("hi", settings, "c1");
+      await store.send("hi", "c1");
       store.reportHeldBack("several", Resources.heldMessageStopped);
 
       store.dismissHeldBack("c1");
@@ -7704,7 +7713,7 @@ describe("ChatStoreService", () => {
       context.refuse(MethodName.MessageSend, ErrorCode.InvalidParams, "Provider settings are required. (Parameter 'requested')", "requested");
       await store.initialize();
 
-      expect(await store.send("hi", settings, "c1")).toBe(false);
+      expect(await store.send("hi", "c1")).toBe(false);
       expect(context.shownNotices(Resources.messageNotSentNotice).map(t => [t.key, t.title, t.text]))
         .toEqual([["c1", Resources.messageNotSentTitle, Resources.messageRefusedByTeamRun]]);
     });
@@ -7727,9 +7736,9 @@ describe("ChatStoreService", () => {
       context.answer(MethodName.ProviderList, () => [work(AuthStatus.LoggedIn, false).toJson(), home("Home").toJson()]);
       context.refuse(MethodName.MessageSend, ErrorCode.Unavailable, "Work is disabled.", "a1");
       await store.initialize();
-      await store.send("hi", settings, "c1");
+      await store.send("hi", "c1");
       context.fail(MethodName.MessageSend, "Disconnected");
-      await store.send("hi", settings, "c2");
+      await store.send("hi", "c2");
 
       context.emit(EventName.ProviderUpdated, home("Renamed").toJson());
       context.emit(EventName.ProviderUpdated, work(AuthStatus.LoggedIn, false, "Still off").toJson());
@@ -7739,7 +7748,7 @@ describe("ChatStoreService", () => {
       await Wait.until(() => expect(keys(Resources.messageNotSentNotice)).toEqual(["c2"]));
 
       context.refuse(MethodName.MessageSend, ErrorCode.Unavailable, "Work is signed out.", "a1");
-      await store.send("hi", settings, "c1");
+      await store.send("hi", "c1");
       context.emit(EventName.ProviderUpdated, work(AuthStatus.LoggedOut, true, "Signing in").toJson());
       expect(keys(Resources.messageNotSentNotice)).toEqual(["c2", "c1"]);
       context.emit(EventName.ProviderUpdated, work(AuthStatus.LoggedIn, true).toJson());
@@ -7751,7 +7760,7 @@ describe("ChatStoreService", () => {
       context.answer(MethodName.ProviderSetEnabled, t => work(AuthStatus.LoggedIn, ProviderEnabledParams.fromJson(t).enabled).toJson());
       context.refuse(MethodName.MessageSend, ErrorCode.Unavailable, "Work is disabled.", "alice", "a1");
       await store.initialize();
-      await store.send("hi", settings, "c1");
+      await store.send("hi", "c1");
 
       await store.setProviderEnabled("a1", true);
 
@@ -7762,9 +7771,9 @@ describe("ChatStoreService", () => {
       new TeammateFixture(context);
       context.refuse(MethodName.MessageSend, ErrorCode.Unavailable, "Work is disabled.", "alice", "a1");
       await store.initialize();
-      await store.send("hi", settings, "c1");
+      await store.send("hi", "c1");
       context.fail(MethodName.MessageSend, "Disconnected");
-      await store.send("hi", settings, "c2");
+      await store.send("hi", "c2");
 
       await store.saveTeammate(new TeammateUpdateParams("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high"));
       expect(keys(Resources.messageNotSentNotice)).toEqual(["c1", "c2"]);
@@ -7773,7 +7782,7 @@ describe("ChatStoreService", () => {
 
       context.answer(MethodName.MessageSend, () => new MessageSendResult(new Message("m1", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [],
         null, SampleData.timestamp, null, SampleData.timestamp), []).toJson());
-      expect(await store.send("hi", settings, "c2")).toBe(true);
+      expect(await store.send("hi", "c2")).toBe(true);
       await Wait.until(() => expect(keys(Resources.messageNotSentNotice)).toEqual([]));
     });
 
@@ -7790,7 +7799,7 @@ describe("ChatStoreService", () => {
     it("dismisses a deleted chat's Message not sent and failed chat actions, and keeps another chat's", async () => {
       context.fail(MethodName.MessageSend, "Disconnected");
       await store.initialize();
-      await store.send("hi", settings, "c1");
+      await store.send("hi", "c1");
       store.reportFailure(ChatAction.RenameChat, "c1", "The title is taken.", "c1");
       store.reportFailure(ChatAction.RenameChat, "c2", "The title is taken.", "c2");
       store.reportFailure(ChatAction.OpenProject, "D:\\work", "The folder is gone.", null);
@@ -7808,7 +7817,7 @@ describe("ChatStoreService", () => {
     it("dismisses Message not sent once a message is sent in its chat from another window, and keeps it through another chat's", async () => {
       context.fail(MethodName.MessageSend, "Disconnected");
       await store.initialize();
-      await store.send("hi", settings, "c1");
+      await store.send("hi", "c1");
       const sent = (conversationId: string): Message => new Message("m9", conversationId, 4, MessageAuthor.User, null, MessageStatus.Completed, [], null,
         SampleData.timestamp, null, SampleData.timestamp);
 

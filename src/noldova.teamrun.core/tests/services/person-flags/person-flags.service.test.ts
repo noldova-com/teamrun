@@ -304,7 +304,6 @@ export class PersonFlagsServiceTests {
     const [first, second, third] = [await host.personFlags.addAsync(reply, "First"), await host.personFlags.addAsync(reply, "Second"),
       await host.personFlags.addAsync(reply, "Third")];
     const open: string[] = [];
-    const requested = new RequestedSettings("fake", null, null);
 
     for (const answer of [new MessageSendParams(chat.id, "Yes", null, null, [], [], alice.id, null, false, [first.id]),
       new MessageSendParams(chat.id, "@Alice yes", null, null, [], [alice.id], alice.id, null, false, [second.id]),
@@ -386,7 +385,6 @@ export class PersonFlagsServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const [alice, bob] = [await PersonFlagsServiceTests.teammateAsync(host, "Alice"), await PersonFlagsServiceTests.teammateAsync(host, "Bob")];
-    const providerId = (await host.providerOfAsync()).id;
     await PersonFlagsServiceTests.askDefaultAsync(host, chat, "Look");
     await PersonFlagsServiceTests.askAsync(host, chat, "@Bob look", bob);
     const [mine, his] = [await host.personFlags.addAsync(await PersonFlagsServiceTests.replyAsync(host, chat, 0), "Default's"),

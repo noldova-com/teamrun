@@ -51,7 +51,6 @@ import { BackgroundTaskStoreService } from "../../src/app/services/background-ta
 import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ClippedContentService } from "../../src/app/services/clipped-content.service";
-import { ComposerDefaultService } from "../../src/app/services/composer-default.service";
 import { PlanUsageStatus } from "../../src/app/services/plan-usage-status";
 import { ChatPages } from "../../src/app/services/pages/chat-pages";
 import { ChatPagesResources } from "../../src/app/services/pages/chat-pages-resources";
@@ -258,7 +257,6 @@ describe("TeamRun's window part", () => {
       ["teamrun.nextConversation", "Next recent chat", "arrow_downward", "Alt+ArrowDown"],
       ["teamrun.moveRowUp", "Move row up", "arrow_upward", "Mod+Shift+ArrowUp"],
       ["teamrun.moveRowDown", "Move row down", "arrow_downward", "Mod+Shift+ArrowDown"],
-      ["teamrun.chooseDefaultTeammate", "Choose default teammate", "group", undefined],
       ["teamrun.showDataFolder", "Show data folder", "folder_open", undefined],
       ["teamrun.showBackupsFolder", "Show backups folder", "folder_open", undefined],
       ["teamrun.letBackupsGo", "Let kept backups go", "delete", undefined],
@@ -270,7 +268,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(19, 23), ...context.commands.slice(33)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(19, 23), ...context.commands.slice(32)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });
@@ -489,19 +487,6 @@ describe("TeamRun's window part", () => {
     expect(context.commands.map(t => t.name)).toContain("teamrun.showBackupsFolder");
   });
 
-  it("declares the Default teammate row on the TeamRun page, a button that runs a command TeamRun registers", async () => {
-    const context = new RecordingWindowPartContext();
-    await createPart().activateAsync(context);
-    const row = settings.settings.find(t => t.name === "teamrun.defaultTeammate");
-
-    expect([row?.title, row?.description, row?.type, row?.default, row?.locality, row?.page, row?.group]).toEqual(["Default teammate",
-      "The provider, model and effort a new chat starts with. Until you choose one, a new chat starts from the last message you sent.",
-      { kind: "Action", command: "teamrun.chooseDefaultTeammate", label: "Choose default teammate" }, null, "Shared", "TeamRun", "Default teammate"]);
-    expect(settings.settings.findIndex(t => t.name === "teamrun.defaultTeammate"))
-      .toBe(settings.settings.findIndex(t => t.name === "teamrun.manageTeammates") - 1);
-    expect(context.commands.map(t => t.name)).toContain("teamrun.chooseDefaultTeammate");
-  });
-
   it("declares the Title model on the TeamRun page's Chats, a dynamic choice defaulting to the chat's own, saying where first messages then go", () => {
     const title = settings.settings.find(t => t.name === "teamrun.titleModel");
 
@@ -660,6 +645,7 @@ describe("TeamRun's window part", () => {
       const context = SampleData.createContext()
         .answer(MethodName.ProviderKindList, () => [])
         .answer(MethodName.ProviderList, () => [])
+        .answer(MethodName.TeammateList, () => [])
         .answer(MethodName.ChatList, () => [])
         .answer(MethodName.ChatCreate, () => created.toJson())
         .answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
@@ -783,22 +769,20 @@ describe("TeamRun's window part", () => {
     ChatStoreService.release(context);
   });
 
-  it("reads the projects' layout, the composer's default and a watched chat's pages again when the runtime starts again", async () => {
+  it("reads the projects' layout and a watched chat's pages again when the runtime starts again", async () => {
     const part = createPart();
     const context = SampleData.createContext().answerModule(ChatPagesResources.listName, () => []);
     await part.activateAsync(context);
     ProjectsLayoutService.of(context);
-    ComposerDefaultService.of(context);
     ChatPages.of(context).watch(SampleData.conversation.id);
-    const reads = (): number[] => [context.count(MethodName.ProjectsLayoutRead), context.count(MethodName.ComposerDefaultRead),
+    const reads = (): number[] => [context.count(MethodName.ProjectsLayoutRead),
       context.requests.filter(t => t.method === ChatPagesResources.listName).length];
-    await Wait.until(() => expect(reads()).toEqual([1, 1, 1]));
+    await Wait.until(() => expect(reads()).toEqual([1, 1]));
 
     await part.reconnectAsync();
 
-    await Wait.until(() => expect(reads()).toEqual([2, 2, 2]));
+    await Wait.until(() => expect(reads()).toEqual([2, 2]));
     ProjectsLayoutService.release(context);
-    ComposerDefaultService.release(context);
     ChatPages.release(context);
     ChatStoreService.release(context);
   });
@@ -884,7 +868,6 @@ describe("TeamRun's window part", () => {
     const layout = ProjectsLayoutService.of(context);
     const organizationLayout = OrganizationLayoutState.of(context, "my-organization");
     const organizations = OrganizationCatalog.of(context);
-    const choice = ComposerDefaultService.of(context);
     const pages = ChatPages.of(context);
 
     await part.deactivateAsync();
@@ -898,7 +881,6 @@ describe("TeamRun's window part", () => {
     expect(ProjectsLayoutService.of(context)).not.toBe(layout);
     expect(OrganizationLayoutState.of(context, "my-organization")).not.toBe(organizationLayout);
     expect(OrganizationCatalog.of(context)).not.toBe(organizations);
-    expect(ComposerDefaultService.of(context)).not.toBe(choice);
     expect(ChatPages.of(context)).not.toBe(pages);
     ChatStoreService.release(context);
     BackgroundTaskStoreService.release(context);
@@ -906,7 +888,6 @@ describe("TeamRun's window part", () => {
     ProjectsLayoutService.release(context);
     OrganizationLayoutState.release(context);
     OrganizationCatalog.release(context);
-    ComposerDefaultService.release(context);
     ChatPages.release(context);
   });
 

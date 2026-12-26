@@ -21,11 +21,12 @@ import {
   AttachmentReadParams,
   AuthStatus,
   ChatMemberModeParams,
+  ChatMemberParams,
   ChatMemberSettings,
   ChatPlanFirstParams,
-  ComposerDefaultSaveParams,
   Chat,
   ChatIdParams,
+  ChatInheritance,
   ChatListParams,
   ChatMember,
   ChatResponder,
@@ -37,8 +38,6 @@ import {
   DraftSaveParams,
   DraftState,
   ErrorCode,
-  DefaultTeammate,
-  DefaultTeammateSetParams,
   DiscoveredProfile,
   EventName,
   Harness,
@@ -101,15 +100,11 @@ import { SendKey } from "../../../../src/app/enums/send-key";
 import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ComposerAttachment } from "../../../../src/app/models/composer-attachment";
 import { ComposerBar } from "../../../../src/app/models/composer-bar";
-import { ComposerChoices } from "../../../../src/app/models/composer-choices";
-import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { KeyringWait } from "../../../../src/app/models/keyring-wait";
 import { TeammateModelSettings } from "../../../../src/app/models/teammate-model-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
-import { ComposerChoicesService } from "../../../../src/app/services/composer-choices.service";
-import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
 import { ComposerDraftService } from "../../../../src/app/services/composer-draft.service";
 import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
@@ -136,6 +131,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { FlagAnswerDraftCase } from "../../../fixtures/flag-answer-draft-case.fixture";
 import { FoldCase } from "../../../fixtures/fold-case.fixture";
 import { GeometryCase } from "../../../fixtures/geometry-case.fixture";
+import { HeldAnswer } from "../../../fixtures/held-answer.fixture";
 import { HeldResponderCase } from "../../../fixtures/held-responder-case.fixture";
 import { HintCase } from "../../../fixtures/hint-case.fixture";
 import { PaintedSelection } from "../../../fixtures/painted-selection.fixture";
@@ -168,6 +164,7 @@ import { WidthBand } from "../../../fixtures/width-band.fixture";
 
 describe("ComposerComponent", () => {
   let context: FakeWindowPartContext;
+  let people: TeammateFixture;
   let fixture: ComponentFixture<ComposerComponent>;
   const attachmentOf = (found: unknown): ComposerAttachment => {
     if (!(found instanceof ComposerAttachment))
@@ -193,8 +190,30 @@ describe("ComposerComponent", () => {
     fixture.componentRef.setInput("conversationId", conversationId);
     await fixture.whenStable();
   };
-  const remember = (settings: ComposerSettings, conversationId: string = "c1"): void => TestBed.inject(ComposerChoicesService).remember(conversationId, settings);
-  const choice = (conversationId: string = "c1"): ComposerSettings | null => TestBed.inject(ComposerChoicesService).choiceOf(conversationId);
+  const answering = (model: string | null, effort: string | null = null, providerId: string = "a1", speed: string | null = null, mode: string | null = null): void => {
+    people.teammates = [new Teammate("alice", "Alice", null, providerId, Harness.Provider, model, effort, "t", "t", speed, mode)];
+  };
+  const answeringInChat = (settings: ChatMemberSettings): void => {
+    people.members = [new ChatMember("c1", "alice", "t", null, false, null, settings)];
+  };
+  const listAnsweredBy = (first: string, second: string): void => {
+    const chats = [SampleData.conversation.withResponder(new ChatResponder(first)),
+      new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder(second))];
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? chats.map(u => u.toJson()) : [])
+      .answer(MethodName.ChatListMembers, t => {
+        const { chatId } = ChatIdParams.fromJson(t);
+        return ["alice", "bob"].map(u => new ChatMember(chatId, u, "t", null, false).toJson());
+      });
+  };
+  const answerBy = async (teammateId: string, conversationId: string = "c1"): Promise<void> => {
+    await ChatStoreService.of(context).chooseResponder(conversationId, teammateId);
+  };
+  const answerer = (conversationId: string = "c1"): string | null => ChatStoreService.of(context).answererOf(conversationId)?.id ?? null;
+  const chosen = (conversationId: string = "c1"): ChatMemberSettings | null => {
+    const store = ChatStoreService.of(context);
+    const teammate = store.answererOf(conversationId);
+    return teammate?.settingsWith(store.membersOf(conversationId).find(t => t.teammateId === teammate.id)?.settings ?? null) ?? null;
+  };
   const root = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const box = (): HTMLTextAreaElement => Required.of(root().querySelector("textarea"));
   const expectSameRect = (after: DOMRect, before: DOMRect): void => {
@@ -208,6 +227,11 @@ describe("ComposerComponent", () => {
   const summary = (): string | null => picker().getAttribute("aria-label");
   const reason = (): string | undefined => root().querySelector(".nol-teamrun-composer-unavailable nol-field-message")?.textContent?.trim();
   const holds = (): string | null => Required.of(root().querySelector(".nol-teamrun-composer-card")).getAttribute("data-send-holds");
+  const unanswered = SampleData.conversation.withResponder(null);
+  const listUnanswered = (chat: Chat = unanswered): void => {
+    people.members = [];
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [chat.toJson()] : []);
+  };
   const askPanel = (requestId: string): void =>
     context.emit(EventName.PanelRequested, new PanelRequestedPayload(requestId, ChatStoreService.of(context).windowId, PanelName.Activity, null, true).toJson());
   const panelAnswers = (): (readonly [string, PanelOutcome])[] => context.allParametersOf(MethodName.PanelAnswered).map(t => PanelAnsweredParams.fromJson(t))
@@ -269,12 +293,6 @@ describe("ComposerComponent", () => {
     for (const label of path)
       await click(item(label));
   };
-  const chooseKind = async (...path: string[]): Promise<void> => {
-    await chooseProvider();
-    await click(Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-kind")));
-    for (const label of path)
-      await click(item(label));
-  };
   const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
   const movedTo = (providerId: string, model: string | null, effort: string | null): object =>
     ({ chatId: "c1", teammateId: "alice", settings: { model, effort, speed: null, providerId } });
@@ -284,7 +302,6 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["medium", "high"], true, null, true)]));
     const store = await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
     return store;
   };
@@ -409,14 +426,15 @@ describe("ComposerComponent", () => {
   };
   const keptChoices = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
     .map(t => JSON.stringify(ChatResponderParams.fromJson(t.parameters).toJson()));
-  const choiceParams = (responder: ChatResponder, conversationId: string = "c1", chosen: boolean = false, start: boolean = false): string =>
-    JSON.stringify(new ChatResponderParams(conversationId, responder, chosen, start).toJson());
+  const choiceParams = (responder: ChatResponder, conversationId: string = "c1"): string =>
+    JSON.stringify(new ChatResponderParams(conversationId, responder, true).toJson());
 
   beforeEach(() => {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
     context = SampleData.createContext().answer(MethodName.MessagePage, () =>
       SampleData.page([SampleData.userMessage, SampleData.withStatus(SampleData.reply, MessageStatus.Completed)], false, false).toJson());
+    people = new TeammateFixture(context);
+    people.teammates = [SampleData.teammate];
   });
 
   afterEach(() => {
@@ -425,15 +443,12 @@ describe("ComposerComponent", () => {
     ImageViewerService.release(context);
     PlanUsageStatus.release(context);
     ChatStoreService.release(context);
-    ComposerDefaultService.release(context);
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 
-  it("opens one picker with the Model and Effort columns side by side and the provider below while no teammate answers, with no responder rows", async () => {
+  it("opens one picker with the Model and Effort columns side by side, and the teammate's own rows and the provider below", async () => {
     new TeammateFixture(context);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
 
     await choose();
@@ -443,10 +458,12 @@ describe("ComposerComponent", () => {
       .toEqual([Resources.modelLabel, Resources.effortLabel]);
     expect(Required.of(groups[0]).getBoundingClientRect().right).toBeLessThanOrEqual(Required.of(groups[1]).getBoundingClientRect().left + 0.5);
     expect(Required.of(groups[0]).getBoundingClientRect().top).toBeCloseTo(Required.of(groups[1]).getBoundingClientRect().top, 1);
-    expect(labels()).toEqual([Resources.formatProviderDefault("Codex", "gpt-5"), "gpt-5", "gpt-5-mini", "Medium", "High", "Work · Codex"]);
-    expect(items().map(t => t.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false", "true", null]);
-    expect(items().map(t => t.getAttribute("aria-haspopup"))).toEqual([null, null, null, null, null, "menu"]);
-    expect([document.querySelectorAll("nol-menu").length, document.querySelector(".nol-teamrun-composer-scope")]).toEqual([1, null]);
+    expect(labels()).toEqual(["gpt-5", "gpt-5-mini", "Medium", "High", Resources.formatMakeDefault("Alice"), "Work · Codex", Resources.formatEditTeammate("@Alice"),
+      Resources.chooseResponderLabel]);
+    expect(items().map(t => t.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "true", null, null, null, null]);
+    expect(items().map(t => t.getAttribute("aria-haspopup"))).toEqual([null, null, null, null, null, "menu", null, "menu"]);
+    expect([document.querySelectorAll("nol-menu").length, document.querySelector(".nol-teamrun-composer-scope")?.textContent?.trim()])
+      .toEqual([1, Resources.formatAppliesInChat("Alice")]);
     await close();
   });
 
@@ -458,7 +475,6 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.ProviderKindList, () => [new ProviderKind(kind, kind, true).toJson()])
         .answer(MethodName.ProviderList, () => [providerOf(kind, "a1").toJson()]);
       const store = await prepare();
-      remember(new ComposerSettings(kind, null, null, null, "alice"));
       await render();
       await choose();
 
@@ -488,7 +504,6 @@ describe("ComposerComponent", () => {
       data.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, own, null, "t", "t")];
       data.members = [new ChatMember("c1", "alice", "t", null, false, null, settings)];
       const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, null, "alice"));
       await render();
 
       await choose(own ?? Resources.formatProviderDefault("Codex", "gpt-5"));
@@ -508,7 +523,6 @@ describe("ComposerComponent", () => {
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("default", "Opus", "", null, true, "claude-opus", true),
         new ProviderModel("opus", "Opus", "", null, false, "claude-opus", true), new ProviderModel("sonnet", "Sonnet", "", null, false, "claude-sonnet", true)]));
     await prepare();
-    remember(new ComposerSettings("claude", null, null, null, "alice"));
     await render();
 
     const first = Resources.formatProviderDefault("Claude", "Opus");
@@ -532,7 +546,6 @@ describe("ComposerComponent", () => {
     const data = new TeammateFixture(context);
     data.members = [new ChatMember("c1", "alice", "t", null, false, null, new ChatMemberSettings("gpt-5", null))];
     await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
     await choose("gpt-5");
@@ -540,30 +553,15 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(data.members[0]?.settings).toBeNull());
   });
 
-  it("moves a choice kept under a name that can move to the exact model it shows, with one row checked", async () => {
-    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("default", "Opus 5.5", "", null, true, "claude-opus-5-5", true),
-      new ProviderModel("claude-opus-5-5", "Opus 5.5", "", null, false, "claude-opus-5-5", true, null, {}, [], null, null, null, null, {}, ["opus"])]));
-    await prepare();
-    remember(new ComposerSettings("codex", "opus", null, "a1"));
-    await render();
-
-    await choose();
-
-    expect(items().slice(0, 2).map(t => t.getAttribute("aria-checked"))).toEqual(["false", "true"]);
-    expect(keptChoices().at(-1)).toContain("\"model\":\"claude-opus-5-5\"");
-    await close();
-  });
-
-  it("names a teammate's model and effort for this chat, offers to make them its default, and edits it or answers without it from the footer", async () => {
+  it("names a teammate's model and effort for this chat, offers to make them its default, and edits it or chooses another from the footer", async () => {
     new TeammateFixture(context);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
 
     await choose();
 
     expect(labels()).toEqual(["gpt-5", "gpt-5-mini", "Medium", "High", Resources.formatMakeDefault("Alice"),
-      "Work · Codex", Resources.formatEditTeammate("@Alice"), Resources.answerWithoutTeammateLabel]);
+      "Work · Codex", Resources.formatEditTeammate("@Alice"), Resources.chooseResponderLabel]);
     expect(items().map(t => t.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "true", null, null, null, null]);
     expect([document.querySelector(".nol-teamrun-composer-scope")?.textContent?.trim(), item(Resources.formatMakeDefault("Alice")).getAttribute("aria-disabled")])
       .toEqual([Resources.formatAppliesInChat("Alice"), "true"]);
@@ -581,7 +579,6 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson(), old.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
     const store = await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
     await chooseProvider();
@@ -628,7 +625,6 @@ describe("ComposerComponent", () => {
       .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog([ProviderListModelsParams.fromJson(t).kind === "claude"
         ? new ProviderModel("opus", "Opus 5.6", "", ["high"], true, null, true) : new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
     const store = await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
     await choose("Work · Claude Code");
@@ -672,7 +668,6 @@ describe("ComposerComponent", () => {
       .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog([ProviderListModelsParams.fromJson(t).providerId === "a3"
         ? new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["low"], true, null, true) : new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
     await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
     await chooseProvider("Personal · This computer");
@@ -704,7 +699,6 @@ describe("ComposerComponent", () => {
         return SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]);
       });
     await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
     await chooseProvider("Personal · This computer");
@@ -726,7 +720,6 @@ describe("ComposerComponent", () => {
 
     const pickPersonal = async (): Promise<ChatStoreService> => {
       const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, null, "alice"));
       await render();
       await chooseProvider("Personal · This computer");
       await Wait.until(() => expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderModelCatalog))
@@ -748,7 +741,7 @@ describe("ComposerComponent", () => {
     it("saves the move for the chat it was picked in, also when the person picks another responder meanwhile", async () => {
       const store = await pickPersonal();
 
-      await choose(Resources.answerWithoutTeammateLabel);
+      await choose(Resources.chooseResponderLabel, "Bob");
       await settle(store);
 
       await Wait.until(() => expect(chatSettings()).toEqual([movedTo("a3", "gpt-5", "high")]));
@@ -803,7 +796,6 @@ describe("ComposerComponent", () => {
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]))
       .refuse(MethodName.ChatSetMemberSettings, ErrorCode.Conflict, refusal, "c1");
     await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
     await chooseProvider("Personal · This computer");
@@ -819,7 +811,6 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderModelCatalog, () => ++calls === 1
       ? SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", [], true, null, true)]) : refreshed.promise);
     await prepare();
-    remember(new ComposerSettings("codex", null, null, null));
     await render();
 
     await choose();
@@ -838,7 +829,6 @@ describe("ComposerComponent", () => {
 
   it("names its model column's default row for the model the catalog marks as its default, and checks only that row while no model is chosen", async () => {
     await prepare();
-    remember(new ComposerSettings("codex", null, null, "a1"));
     await render();
 
     const rows = (): HTMLElement[] => rowsOf("models");
@@ -846,7 +836,7 @@ describe("ComposerComponent", () => {
 
     await choose();
 
-    expect(summary()).toContain("Codex · Work · This computer · gpt-5");
+    expect(summary()).toContain("Alice · gpt-5 · Codex · Work · This computer");
     expect(rows().map(labelOf)).toEqual([Resources.formatProviderDefault("Codex", "gpt-5"), "gpt-5", "gpt-5-mini"]);
     expect(checked()).toEqual([Resources.formatProviderDefault("Codex", "gpt-5")]);
     await close();
@@ -859,8 +849,8 @@ describe("ComposerComponent", () => {
   it("lists one default row, named after the model it resolves to, and not the provider's own default row that stands for a listed model, checking it for a chat on that row", async () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("default", "Opus 5.5", "", null, true, "claude-opus-5-5", true),
       new ProviderModel("opus", "Opus 5.5", "", null, false, "claude-opus-5-5", true), new ProviderModel("sonnet", "Sonnet 5.5", "", null, false, "claude-sonnet-5-5", true)]));
+    answering("default");
     await prepare();
-    remember(new ComposerSettings("codex", "default", null, "a1"));
     await render();
 
     const rows = (): HTMLElement[] => rowsOf("models");
@@ -871,23 +861,21 @@ describe("ComposerComponent", () => {
     await close();
   });
 
-  it("shows the provider type, the model and the effort on the button while no teammate answers, and the provider beside it", async () => {
+  it("follows the chosen effort on the button, keeping the teammate's name as its short text", async () => {
     new TeammateFixture(context);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
     await ready();
 
-    expect([buttonLabel(), providerLine()]).toEqual(["Codex · gpt-5 · High", "Work"]);
+    expect([buttonLabel(), providerLine()]).toEqual(["@Alice · gpt-5 · High", "Work · Codex"]);
     await choose("Medium");
-    await Wait.until(() => expect(buttonLabel()).toBe("Codex · gpt-5 · Medium"));
-    expect(root().querySelector(".nol-teamrun-composer-short")?.textContent?.trim()).toBe("Codex");
+    await Wait.until(() => expect(buttonLabel()).toBe("@Alice · gpt-5 · Medium"));
+    expect(root().querySelector(".nol-teamrun-composer-short")?.textContent?.trim()).toBe("@Alice");
   });
 
   it("names a teammate on the button by @ and its name, with its model and effort, and its provider beside it", async () => {
     new TeammateFixture(context);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
 
@@ -900,7 +888,6 @@ describe("ComposerComponent", () => {
     data.members = [new ChatMember("c1", "alice", "t", null, false, "full-access")];
     withModes();
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, null, "alice"));
     await render();
     await ready();
     const remembered = buttonLabel();
@@ -938,7 +925,7 @@ describe("ComposerComponent", () => {
     expect(several).toEqual([Resources.formatPicker("@Bob, @Alice"), undefined, null, Resources.unrestrictedModeGlyph]);
     expect([permissions, locked, recipients, providers])
       .toEqual([[Resources.recipientPermissionsLabel, ["@Bob", "@Alice"]], "true", [Resources.recipientsLabel, ["@Bob", "@Alice"]], ["true"]]);
-    expect([box().value, choice()?.responderTeammateId, chatSettings()]).toEqual(["have a look", "alice", []]);
+    expect([box().value, answerer(), chatSettings()]).toEqual(["have a look", "alice", []]);
   });
 
   it("names each recipient's own mode, Plan first only where the chat asks it and the mode isn't read-only, with no chat-wide Plan first in their own menus",
@@ -952,7 +939,6 @@ describe("ComposerComponent", () => {
       listPlanFirst(() => planFirst);
       answerPlanFirst();
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await type("@Bob and @Alice, have a look");
       await Wait.until(() => expect(buttonLabel()).toBe("@Bob, @Alice"));
@@ -991,7 +977,6 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? later.promise : catalog);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
     await render();
     await ready();
     await type("@Alice and @Bob, have a look");
@@ -1017,7 +1002,6 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? Promise.reject(new Error("offline")) : catalog);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
     await render();
     await ready();
     await type("@Alice and @Bob, have a look");
@@ -1034,31 +1018,31 @@ describe("ComposerComponent", () => {
     const plain = new Provider("a4", "codex", "Codex", "D:/codex", AuthStatus.LoggedIn, null, null, null, null, "t");
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson(), plain.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "gpt-5", "", ["high"], true, null, true)]));
+    answering("gpt-5", "high", "a3");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a3"));
     await render();
     await ready();
 
-    expect(providerLine()).toBe("Personal");
+    expect(providerLine()).toBe("Personal · Codex");
     await choose();
     expect(providerRowLabel()).toBe("Personal · Codex");
     await close();
     await chooseProvider("Codex · This computer");
     await ready();
-    expect(providerLine()).toBeUndefined();
+    expect(providerLine()).toBe("Codex");
   });
 
   it("names the model on the button as its provider's catalog does, showing the stored id only until that catalog loads", async () => {
     const models = new DeferredResponse();
     context.answer(MethodName.ProviderModelCatalog, () => models.promise);
+    answering("gpt-5-mini", "high");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5-mini", "high", "a1"));
     await render();
 
-    await Wait.until(() => expect(buttonLabel()).toBe("Codex · gpt-5-mini · High"));
+    await Wait.until(() => expect(buttonLabel()).toBe("@Alice · gpt-5-mini · High"));
     models.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5 Astra", "", ["high"], true, null, true),
       new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["high"], false, null, true)]));
-    await Wait.until(() => expect(buttonLabel()).toBe("Codex · GPT-5 Mini · High"));
+    await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT-5 Mini · High"));
   });
 
   const resyncs = [
@@ -1072,16 +1056,16 @@ describe("ComposerComponent", () => {
   it.each(resyncs)("asks the provider for its models again after $cause, and names the model as the new list does", async ({ resync }) => {
     let name = "GPT-5 Mini";
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5-mini", name, "", ["high"], true, null, true)]));
+    answering("gpt-5-mini", "high");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5-mini", "high", "a1"));
     await render();
-    await Wait.until(() => expect(buttonLabel()).toBe("Codex · GPT-5 Mini · High"));
+    await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT-5 Mini · High"));
     const asked = context.count(MethodName.ProviderModelCatalog);
     name = "GPT-5 Mini Next";
 
     resync();
 
-    await Wait.until(() => expect(buttonLabel()).toBe("Codex · GPT-5 Mini Next · High"));
+    await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT-5 Mini Next · High"));
     expect(context.count(MethodName.ProviderModelCatalog)).toBeGreaterThan(asked);
   });
 
@@ -1093,8 +1077,8 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
     const personalReads = (): number => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderModelCatalog)
       && ProviderListModelsParams.fromJson(t.parameters).providerId === "a3").length;
+    answering("gpt-5", "high");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
     await Wait.until(() => expect(personalReads()).toBe(1));
     const providers = new DeferredResponse();
@@ -1108,8 +1092,8 @@ describe("ComposerComponent", () => {
   });
 
   it("asks no provider for its models at a resync once the composer is gone", async () => {
+    answering("gpt-5", "high");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
     await ready();
     const asked = context.count(MethodName.ProviderModelCatalog);
@@ -1154,14 +1138,14 @@ describe("ComposerComponent", () => {
     const provider = (id: string, label: string): Provider => new Provider(id, "codex", label, `D:/${id}`, AuthStatus.LoggedIn, null, null, null, null, "t");
     context.answer(MethodName.ProviderList, () => [provider("a1", "work"), provider("a2", "Émile"), provider("a3", "alpha")].map(t => t.toJson()));
     await prepare();
-    remember(new ComposerSettings("codex", null, null, "a1"));
+    await answerBy("Alice");
     await render();
 
     await type("@");
     await Wait.until(() => expect(names()).toEqual(["Alice", "bob", "Émile", "zoe", "dora", "edgar", "Élise"]));
     await key("Escape");
     await chooseProvider();
-    expect(menuLabels()).toEqual([Resources.kindLabel, "alpha · This computer", "Émile · This computer", "work · This computer"]);
+    expect(menuLabels()).toEqual(["alpha · This computer", "Émile · This computer", "work · This computer"]);
     await close();
   });
 
@@ -1169,7 +1153,6 @@ describe("ComposerComponent", () => {
     it(`paints the picker above the composer low in the window, at the size and place it settles at, in the first frame after it opens by ${way}`, async () => {
       new TeammateFixture(context);
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
       await ready();
       root().style.marginTop = `${window.innerHeight - root().getBoundingClientRect().bottom}px`;
@@ -1199,7 +1182,6 @@ describe("ComposerComponent", () => {
   it("reaches every row of the picker from the keyboard, opening at its checked model, Right opening the provider's submenu at its checked row and Left closing it back to its row", async () => {
     new TeammateFixture(context);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
     await ready();
     const press = async (name: string): Promise<void> => {
@@ -1216,33 +1198,35 @@ describe("ComposerComponent", () => {
       await press("ArrowDown");
       reached.push(focused());
     }
-    expect(reached).toEqual(["gpt-5", "gpt-5-mini", "Medium", "High", "Work · Codex"]);
+    expect(reached).toEqual(["gpt-5", "gpt-5-mini", "Medium", "High", Resources.formatMakeDefault("Alice")]);
+    await press("ArrowDown");
+    await Wait.until(() => expect(focused()).toBe("Work · Codex"));
     await press("ArrowRight");
     await Wait.until(() => expect(focused()).toBe("Work · This computer"));
     expect(document.querySelectorAll("nol-menu")).toHaveLength(2);
     await press("ArrowLeft");
     await Wait.until(() => expect(focused()).toBe("Work · Codex"));
     expect(document.querySelectorAll("nol-menu")).toHaveLength(1);
-    for (let step = 0; step < 3; step++)
+    for (let step = 0; step < 4; step++)
       await press("ArrowUp");
     await Wait.until(() => expect(focused()).toBe("gpt-5-mini"));
     await press("Enter");
-    await Wait.until(() => expect(choice()?.model).toBe("gpt-5-mini"));
+    await Wait.until(() => expect(chosen()?.model).toBe("gpt-5-mini"));
     expect(document.querySelectorAll("nol-menu")).toHaveLength(0);
   });
 
   it("keeps the model and its effort when another provider's catalog still offers them", async () => {
     const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
+    answering("gpt-5", "high");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
     await render();
     await ready();
 
     await chooseProvider("Personal · This computer");
     await ready();
 
-    expect(summary()).toContain("Personal · This computer · gpt-5 · High");
+    expect(summary()).toContain("Alice · gpt-5 · High · Codex · Personal · This computer");
   });
 
   it("names the effort levels as the provider does, tags and checks the model's default while none is chosen and sends none, keeps a level when the same model is chosen again, and starts another model at its default", async () => {
@@ -1250,8 +1234,8 @@ describe("ComposerComponent", () => {
       new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], true, null, true, "high", { high: "Deep" }),
       new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["low", "medium"], false, null, true)
     ])).answer(MethodName.MessageSend, answered);
+    answeringInChat(new ChatMemberSettings("gpt-5-mini", "low"));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5-mini", "low", "a1"));
     await render();
     const effortMenu = (): HTMLElement[] => rowsOf("efforts");
     const tags = (): (string | null)[] => effortMenu().map(t => t.querySelector(".nol-menu-item-tag")?.textContent?.trim() ?? null);
@@ -1259,9 +1243,9 @@ describe("ComposerComponent", () => {
 
     await choose("GPT-5");
     await ready();
-    expect(choice()?.effort).toBeNull();
+    expect(chosen()?.effort).toBeNull();
     await choose();
-    expect(buttonLabel()).toBe("Codex · GPT-5 · Deep");
+    expect(buttonLabel()).toBe("@Alice · GPT-5 · Deep");
     expect(effortMenu().map(t => Required.of(Required.of(t.querySelector(".nol-menu-item-label")).textContent).trim())).toEqual(["Low", "Deep"]);
     expect(checked()).toEqual(["Deep"]);
     expect(tags()).toEqual([null, Resources.recommendedEffortTag]);
@@ -1270,16 +1254,16 @@ describe("ComposerComponent", () => {
     await type("hello");
     Required.of(root().querySelector("form")).dispatchEvent(new Event("submit", { cancelable: true }));
     await Wait.until(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]?.requested?.effort).toBeNull();
+    expect(chosen()?.effort ?? null).toBeNull();
     await choose("Low");
     await choose("GPT-5");
     await ready();
-    expect(choice()?.effort).toBe("low");
+    expect(chosen()?.effort).toBe("low");
 
     await choose("GPT-5 Mini");
     await ready();
     await choose();
-    expect(buttonLabel()).toBe(`Codex · GPT-5 Mini · ${Resources.modelDefaultEffort}`);
+    expect(buttonLabel()).toBe(`@Alice · GPT-5 Mini · ${Resources.modelDefaultEffort}`);
     expect(checked()).toEqual([]);
     expect(tags()).toEqual([null, null]);
   });
@@ -1289,18 +1273,18 @@ describe("ComposerComponent", () => {
       new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true, null, {}, [new ProviderSpeed("priority", "Fast")], null),
       new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", null, false, null, true)
     ])).answer(MethodName.MessageSend, answered);
+    answeringInChat(new ChatMemberSettings("gpt-5", null, "priority"));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1", null, "priority"));
     await render();
     await ready();
 
     await type("hello");
     Required.of(root().querySelector("form")).dispatchEvent(new Event("submit", { cancelable: true }));
     await Wait.until(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]?.requested?.speed).toBe("priority");
+    expect(chosen()?.speed ?? null).toBe("priority");
     await choose("GPT-5 Mini");
     await ready();
-    expect([choice()?.model, choice()?.speed]).toEqual(["gpt-5-mini", null]);
+    expect([chosen()?.model, chosen()?.speed]).toEqual(["gpt-5-mini", null]);
   });
 
   it("offers Claude's fast mode as a speed column under Effort beside Standard, keeps it with the chat, and says why it can't serve with the provider's reason", async () => {
@@ -1308,8 +1292,8 @@ describe("ComposerComponent", () => {
       new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true, null, {}, [new ProviderSpeed("standard", "Standard"), new ProviderSpeed("fast", "Fast")], "standard"),
       new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", null, false, null, true)
     ]));
+    answering("gpt-5");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
     await render();
     const rows = (): string[][] => rowsOf("speeds").map(t => [labelOf(t), String(t.getAttribute("aria-checked"))]);
     const note = (): string | undefined => document.querySelector(".nol-teamrun-speed-note .nol-menu-item-label")?.textContent?.trim();
@@ -1321,12 +1305,12 @@ describe("ComposerComponent", () => {
     expect([effort, speed?.parentElement?.classList.contains("nol-teamrun-composer-column")]).toEqual([null, true]);
     await click(item("Fast"));
     await ready();
-    expect(choice()?.speed).toBe("fast");
+    expect(chosen()?.speed).toBe("fast");
     if (!Object.isNull(document.querySelector("nol-menu")))
       await close();
     const reply = new Message("r9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [], new Provenance("a1",
       new RequestedSettings("codex", "gpt-5", null, "fast"), new ObservedSettings("codex", "gpt-5", null, null, false, null, "extra_usage_disabled"), "s1", false),
-      SampleData.timestamp, SampleData.timestamp, null);
+      SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice");
     context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
     await reopen();
     expect(rows())
@@ -1335,7 +1319,7 @@ describe("ComposerComponent", () => {
     await close();
     await choose("Standard");
     await ready();
-    expect(choice()?.speed).toBe("standard");
+    expect(chosen()?.speed).toBe("standard");
     if (!Object.isNull(document.querySelector("nol-menu")))
       await close();
     await choose("GPT-5 Mini");
@@ -1349,8 +1333,8 @@ describe("ComposerComponent", () => {
       new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true, null, {}, tiers, null),
       new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", null, false, null, true, null, {}, tiers, "priority")
     ]));
+    answering("gpt-5");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
     await render();
     const rows = (): string[][] => rowsOf("speeds").map(t => [labelOf(t), t.querySelector(".nol-menu-item-description")?.textContent?.trim() ?? "",
       String(t.getAttribute("aria-checked"))]);
@@ -1360,12 +1344,12 @@ describe("ComposerComponent", () => {
       .toEqual([[Resources.modelDefaultSpeed, "", "true"], ["Fast", "Faster replies at a higher cost.", "false"], ["Flex", "Slower replies at a lower cost.", "false"]]);
     await click(item("Flex"));
     await ready();
-    expect(choice()?.speed).toBe("flex");
+    expect(chosen()?.speed).toBe("flex");
     if (!Object.isNull(document.querySelector("nol-menu")))
       await close();
     const reply = new Message("r9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [], new Provenance("a1",
       new RequestedSettings("codex", "gpt-5", null, "flex"), new ObservedSettings("codex", "gpt-5", null, null, false, "priority", "tier_not_served"), "s1", false),
-      SampleData.timestamp, SampleData.timestamp, null);
+      SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice");
     context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
     await reopen();
     expect(document.querySelector(".nol-teamrun-speed-note .nol-menu-item-label")?.textContent?.trim())
@@ -1376,263 +1360,20 @@ describe("ComposerComponent", () => {
     expect(rows().map(t => t[2])).toEqual(["true", "false"]);
   });
 
-  it("offers each kind's own providers and sends with the chosen local provider", async () => {
-    const home = new Provider("a2", "claude", "Home", "D:/home", AuthStatus.LoggedIn, null, null, null, null, "t");
-    const studio = new Provider("a5", "claude", "Studio", "D:/studio", AuthStatus.LoggedIn, null, null, null, null, "t");
-    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), home.toJson(), studio.toJson()])
-      .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a2"
-        ? SampleData.catalog([new ProviderModel("other", "Other model", "", ["low"], true, null, true)])
-        : SampleData.catalog([new ProviderModel("gpt-5", "GPT5", "", ["high"], true, null, true)]))
-      .answer(MethodName.MessageSend, answered);
-    await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-    await render();
-
-    await chooseKind("Codex");
-    await chooseProvider();
-    expect(labels()).toContain("Work · This computer");
-    expect(labels()).not.toContain("Home · This computer");
-    await click(item("Work · This computer"));
-    expect(context.count(MethodName.ProviderModelCatalog)).toBe(1);
-    await chooseKind("Claude Code");
-    await Wait.until(() => expect(summary()).toContain("Claude Code · Home · This computer"));
-    await ready();
-    await choose("Other model");
-    expect(summary()).toContain("Other model");
-    await chooseProvider();
-    expect(menuLabels()).toEqual([Resources.kindLabel, "Home · This computer", "Studio · This computer"]);
-    await click(item("Studio · This computer"));
-    await ready();
-    expect(summary()).toContain("Claude Code · Studio · This computer");
-    expect(summary()).not.toContain("Other model");
-
-    await type("hello");
-    Required.of(root().querySelector("form")).dispatchEvent(new Event("submit", { cancelable: true }));
-
-    await Wait.until(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]?.providerId).toBe("a5");
-    expect(sent()[0]?.requested?.kind).toBe("claude");
-    expect(sent()[0]?.requested?.model).toBeNull();
-    expect(sent()[0]?.requested?.effort).toBeNull();
-  });
-
-  it("lists exactly the added providers of the chosen kind, and starts a kind on the one in its usual folder, else on its first", async () => {
-    const home = new Provider("a2", "codex", "Home", "D:/codex-home", AuthStatus.LoggedIn, null, null, null, null, "t");
-    const desk = new Provider("a3", "claude", "Desk", "D:/claude-desk", AuthStatus.LoggedIn, null, null, null, null, "t");
-    const studio = new Provider("a4", "claude", "Studio", "D:/claude-studio", AuthStatus.LoggedIn, null, null, null, null, "t");
-    context.answer(MethodName.ProviderList, () => [home.toJson(), SampleData.provider.toJson(), desk.toJson(), studio.toJson()]);
-    await prepare();
-    remember(new ComposerSettings("claude", null, null, "a4"));
-    await render();
-    await ready();
-
-    await chooseProvider();
-    expect(menuLabels()).toEqual([Resources.kindLabel, "Desk · This computer", "Studio · This computer"]);
-    await close();
-    await chooseKind("Codex");
-    await ready();
-    expect(summary()).toContain("Codex · Work · This computer");
-    await chooseProvider();
-    expect(menuLabels()).toEqual([Resources.kindLabel, "Home · This computer", "Work · This computer"]);
-    await close();
-    await chooseKind("Claude Code");
-    await ready();
-    expect(summary()).toContain("Claude Code · Desk · This computer");
-    expect(choice()?.providerId).toBe("a3");
-  });
-
-  it("starts a kind on its first enabled provider when the one in its usual folder is disabled, and on none when all are", async () => {
-    const work = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedIn, null, null, null, null, "t", false);
-    const home = new Provider("a2", "codex", "Home", "D:/codex-home", AuthStatus.LoggedIn, null, null, null, null, "t");
-    const desk = new Provider("a3", "claude", "Desk", "D:/claude-desk", AuthStatus.LoggedIn, null, null, null, null, "t", false);
-    context.answer(MethodName.ProviderList, () => [work.toJson(), home.toJson(), desk.toJson()]);
-    await prepare();
-    remember(new ComposerSettings("codex", null, null, "a2"));
-    await render();
-    await ready();
-
-    await chooseKind("Claude Code");
-    expect(choice()?.providerId).toBeNull();
-    await chooseKind("Codex");
-    await ready();
-    expect(summary()).toContain("Codex · Home · This computer");
-    expect(choice()?.providerId).toBe("a2");
-  });
-
-  describe("opening a chat on a provider type the person has", () => {
-    const copilot = new ProviderKind("copilot", "GitHub Copilot", true);
-    const pilot = new Teammate("pilot", "Pilot", null, "copilot-1", Harness.Provider, null, null, "t", "t");
-    const open = async (providers: readonly Provider[], teammates: readonly Teammate[] = []): Promise<void> => {
-      context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), copilot.toJson()])
-        .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
-        .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
-        .answer(MethodName.ChatListMembers, () => teammates.map(t => new ChatMember("c1", t.id, "t", null, false).toJson()));
-      await prepare();
-      await render();
-      await ready();
-    };
-    const opened = async (kind: string, providerId: string): Promise<void> => {
-      expect([choice()?.kind, choice()?.providerId]).toEqual([kind, providerId]);
-      expect(reason()).toBeUndefined();
-      await type("Hello");
-      await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
-    };
-
-    it("opens on the chat's teammate's type when only a Copilot provider is found, with Send enabled", async () => {
-      await open([providerOf("copilot")], [pilot]);
-
-      await opened("copilot", "copilot-1");
-    });
-
-    it("opens on the only type found when the chat has no teammate", async () => {
-      await open([providerOf("copilot")]);
-
-      await opened("copilot", "copilot-1");
-    });
-
-    it("opens on the only type found when it is neither the first type nor Copilot", async () => {
-      await open([providerOf("claude")]);
-
-      await opened("claude", "claude-1");
-    });
-
-    it("opens on the chat's teammate's type over the first type and the default teammate's when several types are found", async () => {
-      context.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("claude", null, null), "claude-1").toJson());
-      await open([SampleData.provider, providerOf("claude"), providerOf("copilot")], [pilot]);
-
-      await opened("copilot", "copilot-1");
-    });
-
-    it("keeps the default teammate's model and effort when the chat's teammate is on the same type", async () => {
-      context.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("copilot", "gpt-5", "high"), "copilot-1").toJson());
-      await open([SampleData.provider, providerOf("copilot")], [pilot]);
-
-      expect([choice()?.model, choice()?.effort]).toEqual(["gpt-5", "high"]);
-      await opened("copilot", "copilot-1");
-    });
-
-    it("takes the chat's teammate's provider when the default teammate on the same type names none, keeping its model and effort", async () => {
-      context.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("copilot", "gpt-5", "high")).toJson());
-      await open([SampleData.provider, providerOf("copilot")], [pilot]);
-
-      expect([choice()?.model, choice()?.effort]).toEqual(["gpt-5", "high"]);
-      await opened("copilot", "copilot-1");
-    });
-
-    it("takes its type's first enabled provider when the starting choice names a disabled one", async () => {
-      const off = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedIn, null, null, null, null, "t", false);
-      context.answer(MethodName.ComposerDefaultRead, () => new ComposerSettings("codex", "gpt-5", null, "a1").toJson());
-      context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), copilot.toJson()])
-        .answer(MethodName.ProviderList, () => [off.toJson(), providerOf("codex", "a2").toJson(), providerOf("copilot").toJson()]);
-      await prepare();
-      await Wait.until(() => expect(ComposerDefaultService.of(context).defaultChoice()?.kind).toBe("codex"));
-      await render();
-      await ready();
-
-      expect(choice()?.model).toBe("gpt-5");
-      await opened("codex", "a2");
-    });
-
-    it("opens on the first type with a provider when several types are found and the first has none", async () => {
-      await open([providerOf("claude"), providerOf("copilot")]);
-
-      await opened("claude", "claude-1");
-    });
-
-    const solo = async (providers: readonly Provider[], teammates: readonly Teammate[]): Promise<void> => {
-      context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), copilot.toJson()])
-        .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
-        .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
-        .answer(MethodName.ChatListMembers, () => []);
-      await prepare();
-      await render();
-      await ready();
-    };
-
-    it("opens a chat with no teammate on the only teammate's type and provider when no default teammate is set", async () => {
-      await solo([SampleData.provider, providerOf("claude"), providerOf("copilot")], [pilot]);
-
-      await opened("copilot", "copilot-1");
-    });
-
-    it("opens a chat made in the window after a chat on Codex on the only teammate's type and provider when no default teammate is set", async () => {
-      const claudePilot = new Teammate("pilot", "Pilot", null, "claude-1", Harness.Provider, null, null, "t", "t");
-      context.answer(MethodName.ChatCreate, () => new Chat("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp).toJson());
-      context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), copilot.toJson()])
-        .answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
-        .answer(MethodName.TeammateList, () => [claudePilot.toJson()])
-        .answer(MethodName.ChatListMembers, () => []);
-      const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
-      await render();
-      await ready();
-      expect(summary()).toContain("Codex · Work · This computer");
-
-      expect((await store.createConversation(null, "p1"))?.id).toBe("c2");
-      fixture.componentRef.setInput("conversationId", "c2");
-      await fixture.whenStable();
-      await ready();
-
-      expect(summary()).toContain("Claude Code · Work · This computer");
-      expect([choice("c2")?.kind, choice("c2")?.providerId]).toEqual(["claude", "claude-1"]);
-    });
-
-    it("opens a chat with no teammate on the default teammate over the only teammate", async () => {
-      context.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("claude", null, null), "claude-1").toJson());
-      await solo([SampleData.provider, providerOf("claude"), providerOf("copilot")], [pilot]);
-
-      await opened("claude", "claude-1");
-    });
-
-    it("opens a chat with no teammate on the first type when the person has two teammates", async () => {
-      const second = new Teammate("second", "Second", null, "claude-1", Harness.Provider, null, null, "t", "t");
-      await solo([SampleData.provider, providerOf("claude"), providerOf("copilot")], [pilot, second]);
-
-      await opened("codex", "a1");
-    });
-
-    it("opens a chat with no teammate on the first type when the only teammate's provider is off", async () => {
-      const off = new Provider("copilot-1", "copilot", "Work", "D:/profiles/copilot", AuthStatus.LoggedIn, null, null, null, null, "t", false);
-      await solo([SampleData.provider, off], [pilot]);
-
-      await opened("codex", "a1");
-    });
-
-    it("opens on a type with a provider when the default teammate's type has none", async () => {
-      context.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("claude", null, null)).toJson());
-      await open([providerOf("copilot")]);
-
-      await opened("copilot", "copilot-1");
-    });
-
-    it("opens on a type with a provider when the last sent choice's type has none left", async () => {
-      context.answer(MethodName.ComposerDefaultRead, () => new ComposerSettings("codex", null, null, "a1").toJson());
-      context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), copilot.toJson()])
-        .answer(MethodName.ProviderList, () => [providerOf("copilot").toJson()]);
-      await prepare();
-      await Wait.until(() => expect(ComposerDefaultService.of(context).defaultChoice()?.kind).toBe("codex"));
-      await render();
-      await ready();
-
-      await opened("copilot", "copilot-1");
-    });
-  });
-
   it("sets the named teammate's model and effort for this chat only, keeping its effort when the same model is chosen again, and makes them its default on request", async () => {
     const data = new TeammateFixture(context);
     const store = await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
-    const chosen = (model: string, effort: string | null): object => ({ chatId: "c1", teammateId: "alice", settings: { model, effort, speed: null } });
+    const picked = (model: string, effort: string | null): object => ({ chatId: "c1", teammateId: "alice", settings: { model, effort, speed: null } });
 
     await choose("gpt-5-mini");
-    await Wait.until(() => expect(chatSettings()).toEqual([chosen("gpt-5-mini", null)]));
+    await Wait.until(() => expect(chatSettings()).toEqual([picked("gpt-5-mini", null)]));
     await choose("Medium");
-    await Wait.until(() => expect(chatSettings()).toEqual([chosen("gpt-5-mini", null), chosen("gpt-5-mini", "medium")]));
+    await Wait.until(() => expect(chatSettings()).toEqual([picked("gpt-5-mini", null), picked("gpt-5-mini", "medium")]));
     await Wait.until(() => expect(summary()).toContain("Alice · gpt-5-mini · Medium · Codex · Work · This computer"));
 
-    expect([choice()?.model, context.count(MethodName.TeammateUpdate), store.teammate("alice")?.model, store.teammate("alice")?.effort])
-      .toEqual(["gpt-5", 0, "gpt-5", "high"]);
+    expect([context.count(MethodName.TeammateUpdate), store.teammate("alice")?.model, store.teammate("alice")?.effort])
+      .toEqual([0, "gpt-5", "high"]);
     await choose("gpt-5-mini");
     await choose("Medium");
     expect(chatSettings()).toHaveLength(2);
@@ -1645,31 +1386,14 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(store.teammate("alice")?.effort).toBe("medium"));
     expect(summary()).toContain("Alice · gpt-5-mini · Medium");
     await store.removeMember("c1", "alice");
-    await Wait.until(() => expect(choice()?.responderTeammateId).toBeNull());
-    expect(summary()).toContain("gpt-5 · Medium");
+    await Wait.until(() => expect(answerer()).toBeNull());
+    await Wait.until(() => expect(summary()).toContain(Resources.chooseResponderLabel));
     expect(data.members).toEqual([]);
-  });
-
-  it("lets go of a teammate who isn't in the chat while it has no provider, remembering no choice and keeping no responder", async () => {
-    context.answer(MethodName.ProviderKindList, () => []);
-    new TeammateFixture(context);
-    const store = await prepare();
-    fixture = TestBed.createComponent(ComposerComponent);
-    fixture.componentRef.setInput("conversationId", "c1");
-    fixture.componentRef.setInput("teammateId", "bob");
-    await fixture.whenStable();
-    const responder = store.conversation("c1")?.responder;
-
-    fixture.componentRef.setInput("teammateId", null);
-    await fixture.whenStable();
-
-    expect([choice(), store.conversation("c1")?.responder, context.count(MethodName.ChatResponderSet)]).toEqual([null, responder, 0]);
   });
 
   it("keeps the chat's own model for its teammate when making them its default fails", async () => {
     new TeammateFixture(context);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await choose("gpt-5-mini");
     await Wait.until(() => expect(chatSettings()).toHaveLength(1));
@@ -1688,7 +1412,6 @@ describe("ComposerComponent", () => {
     const data = new TeammateFixture(context);
     data.members = [new ChatMember("c1", "alice", "t", null, false, null, new ChatMemberSettings("gpt-5-mini", null))];
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
     expect(buttonLabel()).toBe("@Alice · gpt-5-mini · High");
@@ -1704,7 +1427,6 @@ describe("ComposerComponent", () => {
     const data = new TeammateFixture(context);
     data.members = [new ChatMember("c1", "alice", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
     const store = await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
     expect(buttonLabel()).toBe("@Alice · gpt-5 · High");
@@ -1727,7 +1449,6 @@ describe("ComposerComponent", () => {
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
     const store = await prepare();
     await store.conversationInView("c1");
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
     expect(summary()).toContain("Alice");
@@ -1735,11 +1456,11 @@ describe("ComposerComponent", () => {
     await store.openProject(SampleData.otherProject.rootPath);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c3"));
     await store.removeMember("c1", "alice");
-    await Wait.until(() => expect(choice()?.responderTeammateId).toBeNull());
+    await Wait.until(() => expect(answerer()).toBeNull());
     await ready();
 
     expect(store.screenConversationId()).toBe("c1");
-    expect(summary()).not.toContain("Alice");
+    await Wait.until(() => expect(summary()).not.toContain("Alice"));
     expect(data.members.map(t => t.teammateId)).toEqual(["bob"]);
   });
 
@@ -1750,7 +1471,6 @@ describe("ComposerComponent", () => {
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1"
         ? [SampleData.conversation.toJson(), new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()] : []);
     const store = await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
     await store.selectConversation("c2");
@@ -1760,19 +1480,19 @@ describe("ComposerComponent", () => {
     const selected = store.selectConversation("c1");
     await Wait.until(() => expect(store.screenConversationId()).toBe("c1"));
     await fixture.whenStable();
-    const during = [store.areMembersLoaded("c1"), choice()?.responderTeammateId];
+    const during = [store.areMembersLoaded("c1"), answerer()];
     held.resolve(data.members.map(t => t.toJson()));
     await selected;
     await fixture.whenStable();
 
-    expect([during, [store.areMembersLoaded("c1"), choice()?.responderTeammateId]]).toEqual([[false, "alice"], [true, "alice"]]);
+    expect([during, [store.areMembersLoaded("c1"), answerer()]]).toEqual([[false, "alice"], [true, "alice"]]);
   });
 
   it("names a chosen or served speed the provider gives no name by its id", async () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true, null, {}, [new ProviderSpeed("priority", "Fast"), new ProviderSpeed("flex")], null)]));
+    answering("gpt-5", null, "a1", "flex");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1", null, "flex"));
     await render();
     await ready();
 
@@ -1781,7 +1501,7 @@ describe("ComposerComponent", () => {
     expect(rowsOf("speeds").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual([Resources.formatEffort("flex")]);
     const reply = new Message("r9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [], new Provenance("a1",
       new RequestedSettings("codex", "gpt-5", null, "flex"), new ObservedSettings("codex", "gpt-5", null, null, false, "turbo", "tier_not_served"), "s1", false),
-      SampleData.timestamp, SampleData.timestamp, null);
+      SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice");
     context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
     await reopen();
     expect(document.querySelector(".nol-teamrun-speed-note .nol-menu-item-label")?.textContent?.trim())
@@ -1794,7 +1514,6 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true, null, {}, [new ProviderSpeed("priority", "Fast")], null)]));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
 
@@ -1809,13 +1528,12 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true, null, {}, [new ProviderSpeed("standard", "Standard"), new ProviderSpeed("fast", "Fast")], "standard")]));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
 
     await choose("Fast");
 
     await Wait.until(() => expect(chatSettings()).toEqual([{ chatId: "c1", teammateId: "alice", settings: { model: "gpt-5", effort: "high", speed: "fast" } }]));
-    expect([choice()?.speed, context.count(MethodName.TeammateUpdate)]).toEqual([null, 0]);
+    expect([chosen()?.speed, context.count(MethodName.TeammateUpdate)]).toEqual(["fast", 0]);
   });
 
   it("keeps the named teammate's chosen mode in the chat when its speed changes there", async () => {
@@ -1824,7 +1542,6 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true, null, {}, [new ProviderSpeed("standard", "Standard"), new ProviderSpeed("fast", "Fast")], "standard")]));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
 
     await choose("Fast");
@@ -1835,8 +1552,8 @@ describe("ComposerComponent", () => {
 
   it("opens the provider's permission modes from the permission button, under the provider's name, by their names and descriptions, with the default tagged and checked", async () => {
     withModes();
+    answering("gpt-5");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
     await render();
     await ready();
 
@@ -1847,9 +1564,8 @@ describe("ComposerComponent", () => {
     expect([menu.getAttribute("aria-label"), menu.querySelector(".nol-menu-label")?.textContent?.trim()])
       .toEqual([Resources.chatPermissionsLabel, Resources.formatChatPermissionsOf("Codex")]);
     expect(modeRows())
-      .toEqual([["Default", Required.of(modes[0]).description, Resources.defaultModeTag, "", "true"], ["Read Only", Required.of(modes[1]).description, "", "", "false"],
-      ["Full Access", Required.of(modes[2]).description, "", Resources.unrestrictedModeGlyph, "false"], [Resources.toolsFollowMode, "", "", "", "null"]]);
-    expect(item(Resources.toolsFollowMode).getAttribute("aria-disabled")).toBe("true");
+      .toEqual([["Default", Required.of(modes[0]).description, Resources.formatOwnDefaultMode("Alice"), "", "true"], ["Read Only", Required.of(modes[1]).description, "", "", "false"],
+      ["Full Access", Required.of(modes[2]).description, "", Resources.unrestrictedModeGlyph, "false"], [Resources.formatChangeDefaultMode("Alice"), Resources.toolsFollowMode, "", "", "null"]]);
     await click(access());
 
     await choose();
@@ -1862,13 +1578,12 @@ describe("ComposerComponent", () => {
     const failure = (): string | undefined => root().querySelector(".nol-teamrun-composer-sign-out-failure")?.textContent?.trim();
     const inTerminal = new ProviderKind("codex", "Codex", true, false, null, new ProviderProfile("CODEX_HOME", null, "D:\\profiles\\codex", "codex"),
       false, "/logout");
-    const start = async (configure: () => void = () => undefined, settings: ComposerSettings = new ComposerSettings("codex", "gpt-5", null, "a1")): Promise<void> => {
+    const start = async (configure: () => void = () => undefined): Promise<void> => {
       context.answer(MethodName.ProviderKindList, () => [signingOut.toJson(), SampleData.claude.toJson()])
         .answer(MethodName.ProviderSignOut, () => SampleData.provider.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson())
         .answer(MethodName.MessageSend, answered);
       configure();
       await prepare();
-      remember(settings);
       await render();
     };
     const byCommand = new ProviderKind("codex", "Codex", true, false, null, new ProviderProfile("CODEX_HOME", null, "D:\\profiles\\codex"),
@@ -1877,8 +1592,8 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.ProviderKindList, () => [kind.toJson(), SampleData.claude.toJson()])
         .answer(MethodName.ProviderCheck, () => SampleData.provider.withCheck(checked, null, "1.0", SampleData.timestamp, null).toJson())
         .answer(MethodName.MessageSend, answered);
+      answering("gpt-5");
       const store = await prepare(terminals);
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       return store;
     };
@@ -1949,11 +1664,10 @@ describe("ComposerComponent", () => {
       expect([confirmTitle(), context.count(MethodName.ProviderSignOut)]).toEqual([undefined, 0]);
     });
 
-    it("signs out the provider of the teammate who answers the chat, not the chat's own", async () => {
+    it("signs out the provider of the teammate who answers the chat, not the first one", async () => {
       const studio = new Provider("a2", "codex", "Studio", "D:\\profiles\\studio", AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
       new TeammateFixture(context).teammates = [new Teammate("alice", "Alice", null, "a2", Harness.Provider, null, null, "t", "t")];
-      await start(() => context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), studio.toJson()]),
-        new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
+      await start(() => context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), studio.toJson()]));
 
       await type("/logout");
       await send();
@@ -2071,8 +1785,8 @@ describe("ComposerComponent", () => {
 
     it("says nothing was signed out, and sends nothing, when the chat's provider can't sign out from TeamRun", async () => {
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()]).answer(MethodName.MessageSend, answered);
+      answering("gpt-5");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
 
       await type("/logout");
@@ -2104,6 +1818,7 @@ describe("ComposerComponent", () => {
 
     beforeEach(() => {
       new TeammateFixture(context);
+      listAnsweredBy("bob", "bob");
       SampleFlags.listIn(context, price, branch);
       context.answer(MethodName.MessageSend, answered);
     });
@@ -2744,7 +2459,7 @@ describe("ComposerComponent", () => {
           "@Alice\n\n> Release today?\n\nYes.\n\n```\nnpm test"),
         new SuggestedAnswerReachCase("the line has a lone backtick", "Use `npm test?", "Yes.", "", "> Use `npm test?\n\n@Alice\n\nYes."),
         new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes.")
-      ])("still goes to the teammate who raised the flag when the default teammate answers the chat and $kind", async ({ line: asked, answer, draft, text }) => {
+      ])("still goes to the teammate who raised the flag when another one answers the chat and $kind", async ({ line: asked, answer, draft, text }) => {
         SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
         await fixture.whenStable();
         await type(draft);
@@ -2843,30 +2558,17 @@ describe("ComposerComponent", () => {
       await prepare();
     });
 
-    it("resets the session of the teammate who answers the chat for /reset alone, the default one here, and sends nothing", async () => {
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+    it("resets the session of the teammate who answers the chat for /reset alone, whatever its case and spaces, and sends nothing", async () => {
       await render();
 
       await type(" /Reset ");
       await send();
 
-      await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual([null]));
+      await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual(["alice"]));
       expect([sent(), box().value]).toEqual([[], ""]);
     });
 
-    it("resets the chosen teammate's session for a bare /reset in a chat that teammate answers", async () => {
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
-      await render();
-
-      await type("/reset");
-      await send();
-
-      await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual(["alice"]));
-      expect(sent()).toEqual([]);
-    });
-
     it("resets each teammate a /reset names once, and sends nothing", async () => {
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
 
       await type("@Alice @Bob @Alice /reset");
@@ -2877,7 +2579,6 @@ describe("ComposerComponent", () => {
     });
 
     it("sends /reset with other text or an attachment as a message, resetting nothing", async () => {
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
 
       await type("/reset now");
@@ -2893,8 +2594,8 @@ describe("ComposerComponent", () => {
   });
 
   it("disables the permission button and names no mode for a provider that lists no modes", async () => {
+    answering("gpt-5");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
     await render();
     await ready();
 
@@ -2905,8 +2606,8 @@ describe("ComposerComponent", () => {
   it("offers Plan first as a checkbox under the modes of a provider that names a plan mode, turns it on and off for the chat, and names it on the permission button", async () => {
     withPlanMode();
     answerPlanFirst();
+    answering("gpt-5");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
     await render();
     await ready();
     await click(access());
@@ -2915,8 +2616,8 @@ describe("ComposerComponent", () => {
       planFirstRow()?.querySelector(".nol-menu-item-description")?.textContent?.trim()]).toEqual(["menuitemcheckbox", "false", Resources.planFirstLabel, Resources.planFirstDescription]);
     await click(shownPlanFirstRow());
     await Wait.until(() => expect(modeLabel()).toBe(Resources.planFirstLabel));
-    expect([plansFirst(), access().querySelector(".nol-teamrun-composer-glyph")?.textContent?.trim(), access().getAttribute("aria-label"), choice()?.mode ?? null])
-      .toEqual([[["c1", true]], Resources.planFirstGlyph, Resources.formatChatPermissions(Resources.planFirstLabel), null]);
+    expect([plansFirst(), access().querySelector(".nol-teamrun-composer-glyph")?.textContent?.trim(), access().getAttribute("aria-label"), memberModes()])
+      .toEqual([[["c1", true]], Resources.planFirstGlyph, Resources.formatChatPermissions(Resources.planFirstLabel), []]);
     await ready();
     await click(access());
     expect(planFirstRow()?.getAttribute("aria-checked")).toBe("true");
@@ -2927,13 +2628,13 @@ describe("ComposerComponent", () => {
   });
 
   it.each([
-    new PlanModeCase("names no plan mode", new ComposerSettings("codex", "gpt-5", null, "a1"), null, "Default"),
-    new PlanModeCase("runs in a read-only mode", new ComposerSettings("codex", "gpt-5", null, "a1", null, null, "plan"), "plan", "Plan")
-  ])("offers no Plan first and names the chat's mode while its provider $kind, even with the chat's Plan first on", async ({ settings, planMode, mode }) => {
+    new PlanModeCase("names no plan mode", null, null, "Default"),
+    new PlanModeCase("runs in a read-only mode", "plan", "plan", "Plan")
+  ])("offers no Plan first and names the chat's mode while its provider $kind, even with the chat's Plan first on", async ({ chosenMode, planMode, mode }) => {
     withPlanMode(planMode);
     listPlanFirst(() => true);
+    answering("gpt-5", null, "a1", null, chosenMode);
     await prepare();
-    remember(settings);
     await render();
     await ready();
     await click(access());
@@ -2943,12 +2644,12 @@ describe("ComposerComponent", () => {
   });
 
   describe("with a provider whose cells say it can't", () => {
-    const start = async (settings: ComposerSettings = new ComposerSettings("codex", "gpt-5", null, "a1")): Promise<void> => {
+    const start = async (mode: string | null = null): Promise<void> => {
       context.answer(MethodName.ProviderKindList, () => [refusing.toJson(), SampleData.claude.toJson()]);
       withPlanMode();
       answerPlanFirst();
+      answering("gpt-5", null, "a1", null, mode);
       await prepare();
-      remember(settings);
       await render();
       await ready();
     };
@@ -2975,7 +2676,7 @@ describe("ComposerComponent", () => {
       expect([effort.map(labelOf), speed.map(labelOf), effort[0]?.getAttribute("aria-disabled"), speed[0]?.getAttribute("aria-disabled")])
         .toEqual([["Codex can't change effort: its models each have one fixed setting."], ["Codex can't change speed: TeamRun doesn't support this for it yet."], "true", "true"]);
       await click(Required.of(effort[0]));
-      expect([document.querySelectorAll("nol-menu").length, choice()?.effort]).toEqual([1, null]);
+      expect([document.querySelectorAll("nol-menu").length, chosen()?.effort]).toEqual([1, null]);
       await close();
     });
 
@@ -3014,7 +2715,7 @@ describe("ComposerComponent", () => {
     });
 
     it("leaves out Plan first in a read-only mode, as for a provider that can plan", async () => {
-      await start(new ComposerSettings("codex", "gpt-5", null, "a1", null, null, "plan"));
+      await start("plan");
       await click(access());
 
       expect([planFirstRow(), modeLabel()]).toEqual([null, "Plan"]);
@@ -3030,8 +2731,8 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.ProviderKindList, () => [refusingModes.toJson(), SampleData.claude.toJson()]);
       context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false,
         modes.slice(0, 1), "auto"));
+      answering("gpt-5");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await ready();
       await open();
@@ -3041,7 +2742,7 @@ describe("ComposerComponent", () => {
     it("lists each refused mode disabled after the modes, the unrestricted one with its mark, and chooses nothing", async () => {
       await start();
 
-      expect(modeRows().slice(0, 3)).toEqual([["Default", "Edits files in the workspace, and asks before anything else.", Resources.defaultModeTag, "", "true"],
+      expect(modeRows().slice(0, 3)).toEqual([["Default", "Edits files in the workspace, and asks before anything else.", Resources.formatOwnDefaultMode("Alice"), "", "true"],
         ["Read-only", "", "", "", "null"], ["Unrestricted", "", "", Resources.unrestrictedModeGlyph, "null"]]);
       expect(refusedRows().map(t => t.getAttribute("aria-disabled"))).toEqual(["true", "true"]);
       await click(Required.of(refusedRows()[1]));
@@ -3090,15 +2791,21 @@ describe("ComposerComponent", () => {
     });
 
     it("gives a refused mode the offered mode's start, end and name start, and the plain row's height and name top, in rem", async () => {
-      await start();
       const rem = (pixels: number): number => pixels / AppearanceFixture.toPixels(1);
-      const offered = Required.of(document.querySelector<HTMLElement>(".nol-teamrun-composer-permissions button[nol-menu-item]"));
-      const plain = item(Resources.toolsFollowMode);
       const label = (row: HTMLElement): DOMRect => Required.of(row.querySelector(".nol-menu-item-label")).getBoundingClientRect();
+      let plainBox = new DOMRect();
+      let plainLabel = new DOMRect();
+      await start(async () => {
+        await choose();
+        const plain = item(Resources.formatMakeDefault("Alice"));
+        plainBox = plain.getBoundingClientRect();
+        plainLabel = label(plain);
+        await close();
+        await click(access());
+      });
+      const offered = Required.of(document.querySelector<HTMLElement>(".nol-teamrun-composer-permissions button[nol-menu-item]"));
       const offeredBox = offered.getBoundingClientRect();
       const offeredLabel = label(offered);
-      const plainBox = plain.getBoundingClientRect();
-      const plainLabel = label(plain);
 
       expect(rem(plainBox.height)).toBeGreaterThan(0);
       expect(refusedRows().map(t => {
@@ -3114,8 +2821,8 @@ describe("ComposerComponent", () => {
     let planFirst = true;
     withPlanMode();
     listPlanFirst(() => planFirst);
+    answering("gpt-5");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
     await render();
     await ready();
     await Wait.until(() => expect(modeLabel()).toBe(Resources.planFirstLabel));
@@ -3132,13 +2839,13 @@ describe("ComposerComponent", () => {
     withPlanMode();
     answerPlanFirst();
     context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [chat.toJson()] : []);
+    answering("gpt-5");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
     await render();
     await ready();
     await Wait.until(() => expect(modeLabel()).toBe(Resources.planFirstLabel));
 
-    chat = chat.withPlanApproved(null);
+    chat = chat.withPlanApproved("alice");
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(modeLabel()).toBe("Default"));
     await click(access());
@@ -3149,87 +2856,13 @@ describe("ComposerComponent", () => {
     expect(plansFirst()).toEqual([["c1", true]]);
   });
 
-  it("sends the chat's chosen restricted mode with its turn without asking, keeps it as the chat's responder, and no mode once the default is chosen again", async () => {
-    withModes();
-    context.answer(MethodName.MessageSend, answered);
-    const store = await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
-    await render();
-
-    await chooseMode("Read Only");
-    await ready();
-
-    expect([confirmTitle(), choice()?.mode, risky()]).toEqual([undefined, "read-only", null]);
-    await Wait.until(() => expect(store.conversation("c1")?.responder?.requested?.mode).toBe("read-only"));
-    await type("hello");
-    Required.of(root().querySelector("form")).dispatchEvent(new Event("submit", { cancelable: true }));
-    await Wait.until(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]?.requested?.mode).toBe("read-only");
-    await chooseMode("Default");
-    await ready();
-    expect(choice()?.mode).toBeNull();
-    await Wait.until(() => expect(store.conversation("c1")?.responder?.requested?.mode).toBeNull());
-  });
-
-  describe("when a new chat opens after another chat chose Plan", () => {
-    const listTwoChats = (): void => {
-      context.answer(MethodName.ChatList, () =>
-        [SampleData.conversation.toJson(), new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
-    };
-    const moveTo = async (conversationId: string): Promise<void> => {
-      fixture.componentRef.setInput("conversationId", conversationId);
-      await fixture.whenStable();
-      await ready();
-    };
-
-    it("starts it in the default mode when its composer moves to it, keeping the other chat's model, effort and provider", async () => {
-      withPlanMode();
-      listTwoChats();
-      const store = await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-      await render();
-      await chooseMode("Plan");
-      await Wait.until(() => expect(store.conversation("c1")?.responder?.requested?.mode).toBe("plan"));
-
-      await moveTo("c2");
-
-      expect(modeLabel()).toBe("Default");
-      await Wait.until(() => expect(store.conversation("c2")?.responder?.toJson()).toEqual(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "a1").toJson()));
-      expect([choice("c2")?.mode ?? null, store.conversation("c1")?.responder?.requested?.mode]).toEqual([null, "plan"]);
-      await moveTo("c1");
-      expect(modeLabel()).toBe("Plan");
-    });
-
-    it("starts it in the default mode when a composer opens on it after a turn sent in Plan", async () => {
-      withPlanMode();
-      listTwoChats();
-      context.answer(MethodName.MessageSend, answered);
-      const store = await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-      await render();
-      await chooseMode("Plan");
-      await type("hello");
-      await send();
-      await Wait.until(() => expect(sent()).toHaveLength(1));
-      expect(sent()[0]?.requested?.mode).toBe("plan");
-      await Wait.until(() => expect(ComposerDefaultService.of(context).defaultChoice()?.mode).toBe("plan"));
-
-      fixture.destroy();
-      await render("c2");
-      await ready();
-
-      expect(modeLabel()).toBe("Default");
-      await Wait.until(() => expect(store.conversation("c2")?.responder?.toJson()).toEqual(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "a1").toJson()));
-    });
-  });
-
   it.each([
     new ConfirmCase("Cancel", ".nol-teamrun-cancel", null),
     new ConfirmCase("Use Full Access", ".nol-teamrun-confirm", "full-access")
   ])("asks before the chat takes an unrestricted mode, and $answer keeps $kept", async ({ button, kept }) => {
     withModes();
+    answering("gpt-5");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
     await render();
 
     await chooseMode("Full Access");
@@ -3237,16 +2870,17 @@ describe("ComposerComponent", () => {
     expect(confirmTitle()).toBe(Resources.formatUnrestrictedModeTitle("Full Access"));
     expect(document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim())
       .toBe(Resources.formatUnrestrictedModeText("Codex", Required.of(modes[2]).description));
-    expect(choice()?.mode ?? null).toBeNull();
+    expect(memberModes()).toEqual([]);
     await answerConfirm(button);
 
-    expect([confirmTitle(), choice()?.mode ?? null, Object.isNull(risky())]).toEqual([undefined, kept, Object.isNull(kept)]);
+    await Wait.until(() => expect(Object.isNull(risky())).toBe(Object.isNull(kept)));
+    expect([confirmTitle(), memberModes()]).toEqual([undefined, Object.isNull(kept) ? [] : [["c1", "alice", kept]]]);
   });
 
   it("marks the permission button while the chat runs in an unrestricted mode, names the mode in the picker's accessible name, and asks nothing when it is chosen again", async () => {
     withModes();
+    answering("gpt-5", null, "a1", null, "full-access");
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1", null, null, "full-access"));
     await render();
     await ready();
 
@@ -3256,9 +2890,9 @@ describe("ComposerComponent", () => {
       .toEqual([Resources.unrestrictedModeGlyph, "Full Access", Resources.formatChatPermissions("Full Access")]);
     expect(summary()?.endsWith(`${Resources.titleSeparator}Full Access`)).toBe(true);
     await chooseMode("Full Access");
-    expect([confirmTitle(), choice()?.mode]).toEqual([undefined, "full-access"]);
-    await chooseMode("Default");
-    await fixture.whenStable();
+    expect([confirmTitle(), memberModes()]).toEqual([undefined, []]);
+    await chooseMode("Read Only");
+    await Wait.until(() => expect(risky()).toBeNull());
     expect([risky(), access().querySelector(".nol-teamrun-composer-glyph")?.textContent?.trim(), summary()?.includes("Full Access")])
       .toEqual([null, Resources.permissionsGlyph, false]);
   });
@@ -3267,7 +2901,6 @@ describe("ComposerComponent", () => {
     const data = new TeammateFixture(context);
     withModes();
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
 
     await chooseMode("Full Access");
@@ -3275,8 +2908,8 @@ describe("ComposerComponent", () => {
     await answerConfirm(".nol-teamrun-confirm");
 
     await Wait.until(() => expect(risky()).not.toBeNull());
-    expect([memberModes(), context.count(MethodName.TeammateUpdate), data.teammates.find(t => t.id === "alice")?.mode, modeLabel(), risky()?.textContent?.trim(), choice()?.mode])
-      .toEqual([[["c1", "alice", "full-access"]], 0, null, "Full Access", Resources.unrestrictedModeGlyph, null]);
+    expect([memberModes(), context.count(MethodName.TeammateUpdate), data.teammates.find(t => t.id === "alice")?.mode, modeLabel(), risky()?.textContent?.trim()])
+      .toEqual([[["c1", "alice", "full-access"]], 0, null, "Full Access", Resources.unrestrictedModeGlyph]);
     await chooseMode("Default");
     await Wait.until(() => expect(risky()).toBeNull());
     expect([memberModes().at(-1), modeLabel(), risky()]).toEqual([["c1", "alice", null], "Default", null]);
@@ -3289,7 +2922,6 @@ describe("ComposerComponent", () => {
       : t);
     withModes();
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
 
@@ -3312,7 +2944,6 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.MessageSend, answered);
     withModes();
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
 
@@ -3333,7 +2964,6 @@ describe("ComposerComponent", () => {
       : t);
     withModes();
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
 
@@ -3350,7 +2980,6 @@ describe("ComposerComponent", () => {
     new TeammateFixture(context);
     context.fail(MethodName.ChatSetMemberSettings, "Chat refused");
     const store = await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
 
     await choose("gpt-5-mini");
@@ -3360,7 +2989,7 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(context.count(MethodName.ChatSetMemberSettings)).toBe(2));
     expect([store.teammate("alice")?.model, store.teammate("alice")?.effort, store.membersOf("c1").find(t => t.teammateId === "alice")?.settings])
       .toEqual(["gpt-5", "high", null]);
-    expect([choice()?.model, context.count(MethodName.TeammateUpdate)]).toEqual(["gpt-5", 0]);
+    expect([chosen()?.model, context.count(MethodName.TeammateUpdate)]).toEqual(["gpt-5", 0]);
     expect(summary()).toContain("Alice · gpt-5 · High");
   });
 
@@ -3371,7 +3000,6 @@ describe("ComposerComponent", () => {
       return answered();
     });
     await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
     expect(summary()).toContain("Alice");
 
@@ -3390,17 +3018,17 @@ describe("ComposerComponent", () => {
     expect(sent()[0]?.responderTeammateId).toBe("alice");
     expect(sent()[0]?.requested).toBeNull();
     await Wait.until(() => expect(box().value).toBe(""));
-    expect(choice()?.responderTeammateId).toBe("bob");
+    expect(answerer()).toBe("bob");
 
     fixture.destroy();
     await render();
     expect(summary()).toContain("Bob");
   });
 
-  it("answers with its fixed teammate, whatever the chat chose, with no mentions and no way to answer without it", async () => {
+  it("answers with its fixed teammate, whatever the chat chose, with no mentions and no way to choose another", async () => {
     new TeammateFixture(context);
     await prepare();
-    remember(new ComposerSettings("codex", null, null, null, null));
+    await answerBy("bob");
     fixture = TestBed.createComponent(ComposerComponent);
     fixture.componentRef.setInput("conversationId", "c1");
     fixture.componentRef.setInput("teammateId", "alice");
@@ -3417,7 +3045,191 @@ describe("ComposerComponent", () => {
     expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds, sent()[0]?.responderTeammateId]).toEqual(["@Bob, look", [], "alice"]);
 
     await choose();
-    expect([labels().includes(Resources.formatEditTeammate("@Alice")), labels().includes(Resources.answerWithoutTeammateLabel)]).toEqual([true, false]);
+    expect([labels().includes(Resources.formatEditTeammate("@Alice")), labels().includes(Resources.chooseResponderLabel)]).toEqual([true, false]);
+  });
+
+  describe("in a chat nobody answers yet", () => {
+    const newRow = (): HTMLButtonElement => item(Resources.newTeammateLabel);
+    const checked = (): string[] => items().filter(t => t.getAttribute("aria-checked") === "true").map(labelOf);
+    const added = (): readonly JsonValue[] => context.allParametersOf(MethodName.ChatAddMember);
+    const start = async (chat: Chat = unanswered): Promise<ChatStoreService> => {
+      listUnanswered(chat);
+      const store = await prepare();
+      await render(chat.id);
+      await ready();
+      return store;
+    };
+
+    it("says Choose who answers in place of a model, with permissions and Send off, and offers every teammate and New teammate…", async () => {
+      people.teammates = [people.bob, people.alice, people.unavailable];
+      await start();
+      await type("hello");
+      await click(picker());
+
+      expect([buttonLabel(), summary(), providerLine()]).toEqual([Resources.chooseResponderLabel, Resources.formatPicker(Resources.chooseResponderLabel), undefined]);
+      expect(root().classList.contains("nol-teamrun-composer-unanswered")).toBe(true);
+      expect([access().disabled, getComputedStyle(access()).display]).toEqual([true, "none"]);
+      expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.NoTeammate]);
+      expect([labels(), checked()]).toEqual([["Alice", "Bob", Resources.formatUnavailable("Offline"), Resources.newTeammateLabel], []]);
+      expect(items().slice(0, 3).map(t => t.querySelector("nol-avatar")?.textContent?.trim())).toEqual(["A", "B", "O"]);
+      expect(context.count(MethodName.ChatResponderSet)).toBe(0);
+    });
+
+    it("adds the chosen teammate to the chat and has it answer there, with Send on for the text already written", async () => {
+      people.teammates = [people.bob, people.alice];
+      context.answer(MethodName.MessageSend, answered);
+      await start();
+      await type("hello");
+      await click(picker());
+
+      await click(item("Alice"));
+      await Wait.until(() => expect(answerer()).toBe("alice"));
+      await ready();
+      await send();
+
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      expect([added(), keptChoices()]).toEqual([[new ChatMemberParams("c1", "alice").toJson()], [choiceParams(new ChatResponder("alice"))]]);
+      expect([sent()[0]?.text, sent()[0]?.responderTeammateId, buttonLabel()?.startsWith("@Alice")]).toEqual(["hello", "alice", true]);
+    });
+
+    it("sends a message that names a teammate, who answers there from then on", async () => {
+      people.teammates = [people.bob, people.alice];
+      context.answer(MethodName.MessageSend, answered);
+      await start();
+      await type("@Bob, look");
+
+      await send();
+
+      await Wait.until(() => expect(answerer()).toBe("bob"));
+      expect([sent()[0]?.mentionedTeammateIds, sent()[0]?.responderTeammateId, added(), keptChoices()])
+        .toEqual([["bob"], null, [new ChatMemberParams("c1", "bob").toJson()], [choiceParams(new ChatResponder("bob"))]]);
+    });
+
+    it("chooses another teammate from the picker's last row, which marks the one that answers, and changes nothing when that one is chosen again", async () => {
+      people.teammates = [people.bob, people.alice];
+      await prepare();
+      await render();
+      await choose(Resources.chooseResponderLabel);
+      const marked = checked().filter(t => ["Alice", "Bob"].includes(t));
+      await click(item("Alice"));
+      const kept = keptChoices().length;
+
+      await choose(Resources.chooseResponderLabel, "Bob");
+
+      await Wait.until(() => expect(answerer()).toBe("bob"));
+      expect([marked, kept, keptChoices()]).toEqual([["Alice"], 0, [choiceParams(new ChatResponder("bob"))]]);
+    });
+
+    it("has a teammate made from New teammate… answer the chat", async () => {
+      await start();
+      await click(picker());
+
+      await click(newRow());
+      const name = Required.of(document.querySelector<HTMLInputElement>(".nol-teamrun-teammate-name"));
+      name.value = "Carol";
+      name.dispatchEvent(new Event("input"));
+      await fixture.whenStable();
+      Required.of(name.closest("form")).requestSubmit();
+
+      await Wait.until(() => expect(answerer()).toBe("created"));
+      await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
+      expect(added()).toEqual([new ChatMemberParams("c1", "created").toJson()]);
+    });
+
+    it("starts the words New teammate… exactly under the names above them", async () => {
+      people.teammates = [people.bob, people.alice];
+      await start();
+      await click(picker());
+      const startOf = (row: HTMLElement): number => Required.of(row.querySelector(".nol-menu-item-label")).getBoundingClientRect().left;
+
+      const [first, second, last] = items().map(startOf);
+
+      AppearanceFixture.expectPixels(Required.of(second), Required.of(first));
+      AppearanceFixture.expectPixels(Required.of(last), Required.of(first));
+    });
+
+    describe("from before teammates answered", () => {
+      const inheritance = new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1");
+      const old = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null, [], [], [],
+        null, null, [], inheritance);
+
+      it("keeps Send off and shows no name while it looks for who goes on, then shows that teammate, asking once", async () => {
+        const heir = new HeldAnswer();
+        context.answer(MethodName.ChatGoOn, () => heir.promise);
+        await start(old);
+        await type("hello");
+        await Wait.until(() => expect(context.count(MethodName.ChatGoOn)).toBe(1));
+        const during = [holds(), sendButton()?.disabled, buttonLabel(), getComputedStyle(picker()).visibility, picker().disabled];
+
+        people.members = [new ChatMember("c1", "alice", "t", null, false)];
+        heir.resolve(SampleData.conversation.toJson());
+        await Wait.until(() => expect(answerer()).toBe("alice"));
+        await ready();
+
+        expect(during).toEqual([SendHold.GoesOn, true, "", "hidden", true]);
+        await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
+        expect([buttonLabel()?.startsWith("@Alice"), context.count(MethodName.ChatGoOn), context.count(MethodName.ChatResponderSet)]).toEqual([true, 1, 0]);
+      });
+
+      it("asks the person to choose when nobody can go on, and starts a new teammate with the chat's own model", async () => {
+        context.answer(MethodName.ChatGoOn, () => old.toJson());
+        await start(old);
+        await Wait.until(() => expect(buttonLabel()).toBe(Resources.chooseResponderLabel));
+        await type("hello");
+        expect(holds()).toBe(SendHold.NoTeammate);
+
+        await click(picker());
+        await click(newRow());
+
+        const dialog = document.querySelector("nol-teamrun-teammate-dialog, .nol-dialog");
+        await Wait.until(() => expect(Required.of(dialog).querySelector("nol-select.nol-teamrun-model .nol-select-value")?.textContent?.trim()).toBe("gpt-5-mini"));
+      });
+    });
+
+    describe("while the person has no teammate", () => {
+      const step = (): HTMLElement | null => root().querySelector<HTMLElement>("nol-teamrun-first-teammate");
+
+      beforeEach(() => {
+        people.teammates = [];
+      });
+
+      it("makes the first teammate above the message box, who then answers the chat, and offers only New teammate… in the menu", async () => {
+        await start();
+        await click(picker());
+        const offered = labels();
+        await close();
+        expect(Required.of(step()).getBoundingClientRect().bottom).toBeLessThanOrEqual(box().getBoundingClientRect().top);
+
+        Required.of(step()?.querySelector("form")).requestSubmit();
+
+        await Wait.until(() => expect(answerer()).toBe("created"));
+        await Wait.until(() => expect(step()).toBeNull());
+        expect([offered, added()]).toEqual([[Resources.newTeammateLabel], [new ChatMemberParams("c1", "created").toJson()]]);
+      });
+
+      it("leaves the step for the chat it was put off in, and shows it again in another", async () => {
+        const other = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
+        listUnanswered();
+        context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1" ? [unanswered.toJson(), other.toJson()] : []);
+        await prepare();
+        await render();
+        await ready();
+
+        await click(Required.of(step()?.querySelector<HTMLButtonElement>(".nol-teamrun-not-now")));
+        const putOff = step();
+        fixture.componentRef.setInput("conversationId", "c2");
+        await fixture.whenStable();
+
+        expect([putOff, Object.isNull(step())]).toEqual([null, false]);
+      });
+
+      it("shows no step without a provider that is on", async () => {
+        context.answer(MethodName.ProviderList, () => []);
+        await start();
+
+        expect([step(), summary(), picker().disabled]).toEqual([null, Resources.formatPicker(Resources.noProviderAddedLabel), true]);
+      });
+    });
   });
 
   describe("in a teammate's Organization chat", () => {
@@ -3433,16 +3245,15 @@ describe("ComposerComponent", () => {
 
     it.each([
       new HeldResponderCase("its teammate", new ChatResponder("alice")),
-      new HeldResponderCase("the default teammate", new ChatResponder(null, new RequestedSettings("codex", null, null), "a1")),
       new HeldResponderCase("another teammate", new ChatResponder("bob")),
       new HeldResponderCase("no one", null)
-    ])("starts on and answers with the chat's teammate, with no mentions and no way to answer without it, when the chat holds $held", async ({ responder }) => {
+    ])("starts on and answers with the chat's teammate, with no mentions and no way to choose another, when the chat holds $held", async ({ responder }) => {
       await open(responder);
 
       expect(summary()).toContain("Alice");
       await choose();
       expect(labels()).toContain(Resources.formatEditTeammate("@Alice"));
-      expect(labels()).not.toContain(Resources.answerWithoutTeammateLabel);
+      expect(labels()).not.toContain(Resources.chooseResponderLabel);
       expect(document.querySelectorAll(".nol-teamrun-other-provider")).toHaveLength(0);
       await userEvent.keyboard("{Escape}");
       await type("@");
@@ -3475,7 +3286,7 @@ describe("ComposerComponent", () => {
     data.members.push(new ChatMember("c1", "reviewer", "t", null, false));
     context.answer(MethodName.MessageSend, answered);
     await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "reviewer"));
+    await answerBy("reviewer");
     await render();
     expect(summary()).toContain("Code Reviewer");
     expect(buttonLabel()?.startsWith("@Code Reviewer")).toBe(true);
@@ -3727,7 +3538,6 @@ describe("ComposerComponent", () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await type("hello");
       const before = [holds(), sendButton()?.disabled];
@@ -3745,7 +3555,6 @@ describe("ComposerComponent", () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await type("hello");
       const waits = async (ids: readonly string[]): Promise<string | undefined> => {
@@ -3772,7 +3581,6 @@ describe("ComposerComponent", () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await type("hello");
       await submitBy("Enter");
@@ -3823,8 +3631,8 @@ describe("ComposerComponent", () => {
     it("sends nothing and gives the box back when the read says the model takes no images", async () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      answering("gpt-5");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await pick([imageFile("image.png")]);
       await type("what is this?");
@@ -3842,8 +3650,6 @@ describe("ComposerComponent", () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
-      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
       await render();
       await type("hello");
       await key("Enter");
@@ -3864,7 +3670,6 @@ describe("ComposerComponent", () => {
       new StoredDrafts(context);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       const first = fixture;
       document.body.append(root());
@@ -3901,7 +3706,6 @@ describe("ComposerComponent", () => {
       const stored = new StoredDrafts(context);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       const first = fixture;
       await type("hello");
@@ -3923,7 +3727,6 @@ describe("ComposerComponent", () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await type("hello");
       await key("Enter");
@@ -3942,8 +3745,8 @@ describe("ComposerComponent", () => {
       const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
         .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? reading.promise : models());
+      answering("gpt-5", "high");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
       await ready();
       await chooseProvider();
@@ -3958,14 +3761,13 @@ describe("ComposerComponent", () => {
       await key("Enter");
       await Wait.until(() => expect(sent()).toHaveLength(1));
 
-      expect([during, back, sent()[0]?.requested?.model]).toEqual([[true, 0], ["hello", 0, "", [Resources.heldMessageChanged]], null]);
+      expect([during, back, chosen()?.providerId, chosen()?.model, sent()[0]?.requested]).toEqual([[true, 0], ["hello", 0, "", [Resources.heldMessageChanged]], "a3", null, null]);
     });
 
     it("gives the message back when a list that failed before fails again during the wait, and sends it at the next Enter", async () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.MessageSend, answered).fail(MethodName.ProviderModelCatalog, "offline");
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await ready();
       context.answer(MethodName.ProviderModelCatalog, () => reading.promise);
@@ -3997,7 +3799,6 @@ describe("ComposerComponent", () => {
           return reading.promise;
         });
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await type("@Zoe hello");
       await ready();
@@ -4030,7 +3831,6 @@ describe("ComposerComponent", () => {
           return provider === "a3" ? reading.promise : models();
         });
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await type("@Zoe hello");
       await ready();
@@ -4050,7 +3850,6 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
         .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).kind === "codex" ? reading.promise : models());
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await type("hello");
       await key("Enter");
@@ -4064,22 +3863,22 @@ describe("ComposerComponent", () => {
       await key("Enter");
       await Wait.until(() => expect(sent()).toHaveLength(1));
 
-      expect([back, sent()[0]?.requested?.kind]).toEqual([["hello", 0, [Resources.heldMessageChanged]], "claude"]);
+      expect([back, chosen()?.providerId]).toEqual([["hello", 0, [Resources.heldMessageChanged]], "claude-1"]);
     });
 
-    it("gives the message back when the chat is set to answer without its teammate during the read, and sends it that way at the next Enter", async () => {
+    it("gives the message back when another teammate is chosen during the read, and sends it to that one at the next Enter", async () => {
       const reading = new DeferredResponse();
       new TeammateFixture(context);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
       await render();
       await type("hello");
       await key("Enter");
       const during = box().readOnly;
 
       await click(picker());
-      await click(item(Resources.answerWithoutTeammateLabel));
+      await click(item(Resources.chooseResponderLabel));
+      await click(item("Bob"));
       await Wait.until(() => expect(box().readOnly).toBe(false));
       reading.resolve(models());
       await ready();
@@ -4087,7 +3886,7 @@ describe("ComposerComponent", () => {
       await key("Enter");
       await Wait.until(() => expect(sent()).toHaveLength(1));
 
-      expect([during, back, sent()[0]?.responderTeammateId]).toEqual([true, ["hello", 0, [Resources.heldMessageChanged]], null]);
+      expect([during, back, sent()[0]?.responderTeammateId]).toEqual([true, ["hello", 0, [Resources.heldMessageChanged]], "bob"]);
     });
 
     it.each(["arrives", "fails"])("keeps a message it held until a read of the chat's teammates that starts meanwhile ends, when that read %s after the models", async end => {
@@ -4096,7 +3895,6 @@ describe("ComposerComponent", () => {
       const data = new TeammateFixture(context);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
       await render();
       await type("hello");
       await key("Enter");
@@ -4126,7 +3924,6 @@ describe("ComposerComponent", () => {
       const data = new TeammateFixture(context);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
       await render();
       await type("hello");
       await key("Enter");
@@ -4162,7 +3959,6 @@ describe("ComposerComponent", () => {
         new TeammateFixture(context);
         context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
         await prepare();
-        remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
         await render();
         await type("hello");
         await key("Enter");
@@ -4187,7 +3983,6 @@ describe("ComposerComponent", () => {
       const data = new TeammateFixture(context);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       const store = await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
       await render();
       await type("hello");
       await key("Enter");
@@ -4198,7 +3993,7 @@ describe("ComposerComponent", () => {
       reading.resolve(models());
       await Wait.until(() => expect(holds()?.split(",").includes(SendHold.ReadsModels)).toBe(false));
       await fixture.whenStable();
-      const other = store.send("@Bob hi", new ComposerSettings("codex", null, null, "a1"), "c1", [], ["bob"]);
+      const other = store.send("@Bob hi", "c1", [], ["bob"], "alice");
       await Wait.until(() => expect(context.count(MethodName.ChatListMembers)).toBe(reads + 2));
 
       const list = data.members.map(t => t.toJson());
@@ -4218,7 +4013,6 @@ describe("ComposerComponent", () => {
       listTwoChats(new TeammateFixture(context).members);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       const store = await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
       await render();
       await type("hello");
       await key("Enter");
@@ -4244,7 +4038,6 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       const store = await prepare();
       await store.selectConversation("c2");
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
       await render();
       await type("hello");
       await key("Enter");
@@ -4261,7 +4054,6 @@ describe("ComposerComponent", () => {
       listTwoChats(new TeammateFixture(context).members);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       const store = await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
       await render();
       await type("hello");
       await key("Enter");
@@ -4286,7 +4078,6 @@ describe("ComposerComponent", () => {
       new TeammateFixture(context);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
       await render();
       await type("hello");
       await key("Enter");
@@ -4307,7 +4098,6 @@ describe("ComposerComponent", () => {
       const stored = new StoredDrafts(context);
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
       await render();
       await type("hello");
       await key("Enter");
@@ -4330,7 +4120,7 @@ describe("ComposerComponent", () => {
       expect([sent().length, unsentReasons()]).toEqual([0, [Resources.heldMessageLeft]]);
     });
 
-    it.each(["the chosen provider", "the default teammate", "the one teammate it names"])("keeps the message until the next Enter when the read shows that %s may work without asking", async who => {
+    it.each(["the teammate who answers", "the one teammate it names"])("keeps the message until the next Enter when the read shows that %s may work without asking", async who => {
       const reading = new DeferredResponse();
       const data = new TeammateFixture(context);
       const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
@@ -4338,10 +4128,10 @@ describe("ComposerComponent", () => {
       data.teammates = [new Teammate("bob", "Bob", null, "a3", Harness.Provider, null, null, "t", "t", null, "full-access"), data.alice];
       data.members.push(new ChatMember("c1", "bob", "t", null, false));
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
-        .answer(MethodName.ProviderModelCatalog, t => who === "the chosen provider" || ProviderListModelsParams.fromJson(t).providerId === "a3" ? reading.promise : catalog);
+        .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? reading.promise : catalog);
       await prepare();
-      remember(who === "the chosen provider" ? new ComposerSettings("codex", "gpt-5", null, "a1", null, null, "full-access")
-        : new ComposerSettings("codex", "gpt-5", null, "a1", who === "the default teammate" ? "bob" : "alice"));
+      if (who === "the teammate who answers")
+        await answerBy("bob");
       await render();
       const text = who === "the one teammate it names" ? "@Bob hello" : "hello";
       await type(text);
@@ -4367,7 +4157,6 @@ describe("ComposerComponent", () => {
         const store = ChatStoreService.of(context);
         await Wait.until(() => expect(store.loaded()).toBe(true));
         void store.selectConversation("c1");
-        remember(new ComposerSettings("codex", null, null, "a1"));
         await render();
         await type("hello");
       };
@@ -4406,21 +4195,6 @@ describe("ComposerComponent", () => {
         await Wait.until(() => expect(box().value).toBe(""));
 
         expect([held, sent().map(t => t.text)]).toEqual([["hello", 0], ["hello"]]);
-      });
-
-      it("sends a message it held when the chat can't be read", async () => {
-        const chat = new DeferredResponse();
-        const list = new DeferredResponse();
-        await open(chat, list);
-        list.resolve(models());
-        await ready();
-        await key("Enter");
-        const held = sent().length;
-
-        chat.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
-        await Wait.until(() => expect(sent()).toHaveLength(1));
-
-        expect([held, sent()[0]?.text]).toEqual([0, "hello"]);
       });
 
       it("gives a message it held back when a reply in the chat is stopped before the chat is read", async () => {
@@ -4477,18 +4251,19 @@ describe("ComposerComponent", () => {
         new ProviderMode("read-only", "Read Only", null, false, true), new ProviderMode("full-access", "Full Access", null, true)];
       const listed = (): JsonValue => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true),
         new ProviderModel("gpt-5-mini", "GPT-5 mini", "", ["high"], false, null, true)], true, false, null, false, levels, "auto");
-      const hold = async (who: string, own: string | null, chat: DeferredResponse, list: DeferredResponse, members: DeferredResponse): Promise<void> => {
+      const hold = async (who: string, own: string | null, chat: DeferredResponse, list: DeferredResponse, members: DeferredResponse, plansFirst: boolean = false): Promise<void> => {
         const data = new TeammateFixture(context);
         data.teammates.push(new Teammate("zoe", "Zoe", null, "a1", Harness.Provider, null, null, "t", "t", null, own));
         context.answer(MethodName.ChatListMembers, () => members.promise);
-        await open(chat, list);
         if (who === "the chosen teammate")
-          remember(new ComposerSettings("codex", "gpt-5", null, "a1", "zoe"));
-        else
+          context.answer(MethodName.ChatList, () => [SampleData.conversation.withResponder(new ChatResponder("zoe")).withPlanFirst(plansFirst).toJson()]);
+        await open(chat, list);
+        if (who !== "the chosen teammate")
           await type("@Zoe hello");
         await fixture.whenStable();
       };
-      const zoe = (mode: string | null, settings: ChatMemberSettings | null = null): JsonValue => [new ChatMember("c1", "zoe", "t", null, false, mode, settings).toJson()];
+      const zoe = (mode: string | null, settings: ChatMemberSettings | null = null): JsonValue =>
+        [new ChatMember("c1", "alice", "t", null, false).toJson(), new ChatMember("c1", "zoe", "t", null, false, mode, settings).toJson()];
 
       it.each(people.flatMap(who => [{ who, name: "model", mode: null, settings: new ChatMemberSettings("gpt-5-mini", null) },
         { who, name: "effort", mode: null, settings: new ChatMemberSettings(null, "high") },
@@ -4565,7 +4340,7 @@ describe("ComposerComponent", () => {
         const list = new DeferredResponse();
         const members = new DeferredResponse();
         listTwoChats([]);
-        await hold("the chosen teammate", null, chat, list, members);
+        await hold("a teammate the message names", null, chat, list, members);
         list.resolve(listed());
         await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
         await key("Enter");
@@ -4576,7 +4351,7 @@ describe("ComposerComponent", () => {
         chat.resolve(page());
         await Wait.until(() => expect(box().readOnly).toBe(false));
 
-        expect([held, box().value, sent().length, unsentReasons()]).toEqual([true, "hello", 0, [Resources.heldMessageLeft]]);
+        expect([held, box().value, sent().length, unsentReasons()]).toEqual([true, "@Zoe hello", 0, [Resources.heldMessageLeft]]);
       });
 
       it.each(people)("gives a message it held back when another model is chosen for %s after the first load", async who => {
@@ -4620,7 +4395,7 @@ describe("ComposerComponent", () => {
         waiting.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
         await ready();
         const between = [box().readOnly, holds()?.split(",").includes(SendHold.ReadsChat), sent().length];
-        members.resolve([new ChatMember("c1", "zoe", "t", null, false, "full-access").toJson()]);
+        members.resolve(zoe("full-access"));
         await Wait.until(() => expect(box().readOnly).toBe(false));
 
         expect([between, box().value, sent().length, risky()?.textContent?.trim()])
@@ -4669,13 +4444,13 @@ describe("ComposerComponent", () => {
           context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, listed);
           const store = await prepare();
           if (who === "the chosen teammate")
-            remember(new ComposerSettings("codex", "gpt-5", null, "a1", "zoe"));
+            await answerBy("zoe");
           await render();
           await ready();
           await type(who === "the chosen teammate" ? "again" : "@Zoe again");
           const text = box().value;
           context.answer(MethodName.ChatListMembers, () => members.promise);
-          const first = store.send("@Zoe hello", new ComposerSettings("codex", null, null, "a1"), "c1", [], ["zoe"]);
+          const first = store.send("@Zoe hello", "c1", [], ["zoe"], "alice");
           await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
           await key("Enter");
           const held = [box().readOnly, sent().length];
@@ -4696,7 +4471,7 @@ describe("ComposerComponent", () => {
         const list = new DeferredResponse();
         const members = new DeferredResponse();
         listPlanFirst(() => true);
-        await hold(who, "ask", chat, list, members);
+        await hold(who, "ask", chat, list, members, true);
         list.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)], true, false, null, false,
           [...levels, new ProviderMode("plan", "Plan", null, false, true)], "auto", false, "plan"));
         chat.resolve(page());
@@ -4788,7 +4563,7 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([empty, free, during, holds()]).toEqual([SendHold.Empty, ["", false], [SendHold.Acting, true], ""]);
-      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "SignedOut", "TeammateStopped", "Empty"]);
+      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "GoesOn", "NoTeammate", "ReadsModels", "ImagesUnsupported", "SignedOut", "TeammateStopped", "Empty"]);
     });
   });
 
@@ -4855,24 +4630,24 @@ describe("ComposerComponent", () => {
 
     await sendText("@Alice and @Bob, please review", 1);
     expect(sent()[0]?.mentionedTeammateIds).toEqual(["alice", "bob"]);
-    await Wait.until(() => expect(choice()?.responderTeammateId).toBe("bob"));
+    await Wait.until(() => expect(answerer()).toBe("bob"));
     expect(summary()).toContain("Bob");
 
     context.fail(MethodName.MessageSend, "Disconnected");
     await sendText("@Alice, once more", 2);
     await Wait.until(() => expect(context.noticeText()).toBe("Disconnected"));
-    expect(choice()?.responderTeammateId).toBe("bob");
+    expect(answerer()).toBe("bob");
     expect(box().value).toBe("@Alice, once more");
 
     context.answer(MethodName.MessageSend, reply);
     await store.selectConversation("c2");
     await fixture.whenStable();
-    expect(choice()?.responderTeammateId).toBe("bob");
+    expect(answerer()).toBe("bob");
     await sendText("@Alice, back to you", 3);
     expect(sent()[2]?.chatId).toBe("c1");
     expect(sent()[2]?.responderTeammateId).toBe("bob");
-    await Wait.until(() => expect(choice()?.responderTeammateId).toBe("alice"));
-    expect(choice("c2")).toBeNull();
+    await Wait.until(() => expect(answerer()).toBe("alice"));
+    expect(context.allParametersOf(MethodName.ChatResponderSet).map(t => ChatResponderParams.fromJson(t).chatId)).not.toContain("c2");
   });
 
   it("offers no disabled provider, and keeps a chosen member whose provider is disabled", async () => {
@@ -4882,7 +4657,7 @@ describe("ComposerComponent", () => {
     data.members.push(new ChatMember("c1", "carol", "t", null, false));
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", null, "carol"));
+    await answerBy("carol");
     await render();
 
     expect([summary()?.includes("Carol"), buttonLabel()?.startsWith(Resources.formatMention("Carol"))]).toEqual([true, true]);
@@ -4891,14 +4666,14 @@ describe("ComposerComponent", () => {
     expect(labels()).not.toContain("Off · This computer");
   });
 
-  it("names the default responder's provider as disabled in the summary, beside the button and on the picker's provider row", async () => {
+  it("names the teammate's provider as disabled in the summary, beside the button and on the picker's provider row", async () => {
     const off = new Provider("a2", "codex", "Off", "D:/off", AuthStatus.LoggedIn, null, null, null, null, "t", false);
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);
+    answering("gpt-5", null, "a2");
     await prepare();
-    remember(new ComposerSettings("codex", null, null, "a2"));
     await render();
 
-    expect(summary()).toContain(Resources.formatDisabledProviderOption("Codex · Off · This computer"));
+    expect(summary()).toBe(Resources.formatPicker("Alice · gpt-5"));
     await ready();
     expect(providerLine()).toBe(Resources.formatDisabledProviderOption("Off · Codex"));
     await choose();
@@ -4916,22 +4691,21 @@ describe("ComposerComponent", () => {
     data.members.push(new ChatMember("c1", "zoe", "t", null, false));
     context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => providers.map(t => t.toJson()));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await answerBy("zoe");
     await render();
     await type("Any news?");
     await Wait.until(() => expect(holds()).toBe(SendHold.TeammateStopped));
     await key("Enter");
     const held = [reason(), providerLine(), summary()?.includes("Zoe"), sendButton()?.disabled,
-      box().value, sent().length, choice()?.responderTeammateId];
+      box().value, sent().length, answerer()];
 
-    await choose();
-    await click(item(Resources.answerWithoutTeammateLabel));
+    await choose(Resources.chooseResponderLabel, "Alice");
     await Wait.until(() => expect(holds()).toBe(""));
     await key("Enter");
     await Wait.until(() => expect(sent()).toHaveLength(1));
 
     expect(held).toEqual([Resources.formatTeammateCannotAnswer("Zoe", why), line, true, true, "Any news?", 0, "zoe"]);
-    expect([sent()[0]?.text, sent()[0]?.responderTeammateId, sent()[0]?.requested?.kind]).toEqual(["Any news?", null, "codex"]);
+    expect([sent()[0]?.text, sent()[0]?.responderTeammateId, sent()[0]?.requested ?? null]).toEqual(["Any news?", "alice", null]);
   });
 
   it.each([
@@ -4946,7 +4720,7 @@ describe("ComposerComponent", () => {
       .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("model", "Model", "", null, true, null, takes)]));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await answerBy("zoe");
     await render();
     await ready();
 
@@ -4970,7 +4744,7 @@ describe("ComposerComponent", () => {
     data.members = [new ChatMember("c1", "zoe", "t", null, false)];
     context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson()).answer(MethodName.ProviderList, () => providers.map(t => t.toJson()));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await answerBy("zoe");
     await render();
     await pick([imageFile("image.png")]);
     await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
@@ -4986,7 +4760,7 @@ describe("ComposerComponent", () => {
     expect([held, resets, sent()]).toEqual([[SendHold.TeammateStopped, false], "", []]);
   });
 
-  it("sends a kept message to the chosen teammate once its provider is signed in again, never to the default teammate", async () => {
+  it("sends a kept message to the chosen teammate once its provider is signed in again, never to another", async () => {
     const data = new TeammateFixture(context);
     const loggedOut = providerOf("claude").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);
     data.teammates.push(new Teammate("zoe", "Zoe", null, loggedOut.id, Harness.Provider, null, null, "t", "t"));
@@ -4996,7 +4770,7 @@ describe("ComposerComponent", () => {
       .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
       .answer(MethodName.ProviderModelCatalog, t => list(ProviderListModelsParams.fromJson(t).providerId !== loggedOut.id));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1", "zoe"));
+    await answerBy("zoe");
     await render();
     await type("Any news?");
     await Wait.until(() => expect(holds()).toBe(SendHold.SignedOut));
@@ -5012,61 +4786,10 @@ describe("ComposerComponent", () => {
     expect([held, sent()[0]?.text, sent()[0]?.responderTeammateId]).toEqual([["Any news?", 0, true], "Any news?", "zoe"]);
   });
 
-  it("keeps its chat's choice in the runtime, a teammate or the default teammate's settings and provider, as the person picks it, mentions and sends, saying which picks are the person's", async () => {
-    const data = new TeammateFixture(context);
-    data.members.push(new ChatMember("c1", "alice", "t", null, false));
-    context.answer(MethodName.MessageSend, answered);
-    const store = await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-    await render();
-    const fallback = (model: string, chosen: boolean = false, start: boolean = false): string =>
-      choiceParams(new ChatResponder(null, new RequestedSettings("codex", model, model === "gpt-5" ? "high" : null), "a1"), "c1", chosen, start);
-    const alice = (chosen: boolean): string => choiceParams(new ChatResponder("alice"), "c1", chosen);
-
-    await Wait.until(() => expect(keptChoices()).toEqual([fallback("gpt-5", false, true)]));
-    await choose("gpt-5-mini");
-    expect(keptChoices()).toEqual([fallback("gpt-5", false, true), fallback("gpt-5-mini", true)]);
-    await type("Any news?");
-    await send();
-    await Wait.until(() => expect(sent()).toHaveLength(1));
-    expect(keptChoices()).toHaveLength(2);
-    await type("@Alice, have a look");
-    await send();
-    await Wait.until(() => expect(keptChoices()).toEqual([fallback("gpt-5", false, true), fallback("gpt-5-mini", true), alice(false)]));
-    expect(store.conversation("c1")?.responder?.teammateId).toBe("alice");
-    await choose(Resources.answerWithoutTeammateLabel);
-    await Wait.until(() => expect(keptChoices()).toEqual([fallback("gpt-5", false, true), fallback("gpt-5-mini", true), alice(false), fallback("gpt-5-mini", true)]));
-    expect(store.conversation("c1")?.responder?.teammateId ?? null).toBeNull();
-  });
-
-  it("keeps a pick made while a send is on its way, which writes nothing back", async () => {
-    const reply = new DeferredResponse();
-    context.answer(MethodName.MessageSend, () => reply.promise);
-    const store = await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-    await render();
-    const fallback = (model: string, chosen: boolean = false, start: boolean = false): string =>
-      choiceParams(new ChatResponder(null, new RequestedSettings("codex", model, model === "gpt-5" ? "high" : null), "a1"), "c1", chosen, start);
-    await Wait.until(() => expect(keptChoices()).toEqual([fallback("gpt-5", false, true)]));
-
-    await type("Any news?");
-    await send();
-    await Wait.until(() => expect(sent()).toHaveLength(1));
-    await choose("gpt-5-mini");
-    await close();
-    reply.resolve(answered());
-    await Wait.until(() => expect(box().value).toBe(""));
-    await fixture.whenStable();
-
-    expect(keptChoices()).toEqual([fallback("gpt-5", false, true), fallback("gpt-5-mini", true)]);
-    expect(summary()).toContain("gpt-5-mini");
-    expect([choice()?.model, store.conversation("c1")?.responder?.requested?.model]).toEqual(["gpt-5-mini", "gpt-5-mini"]);
-  });
-
   it("follows each chat's kept choice when its composer moves from one chat to another and back", async () => {
-    new TeammateFixture(context).members.push(new ChatMember("c2", "alice", "t", null, false));
+    new TeammateFixture(context).members = [new ChatMember("c1", "bob", "t", null, false), new ChatMember("c2", "alice", "t", null, false)];
     context.answer(MethodName.ChatList, () => [
-      SampleData.conversation.withResponder(new ChatResponder(null, new RequestedSettings("claude", null, null))).toJson(),
+      SampleData.conversation.withResponder(new ChatResponder("bob")).toJson(),
       new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice")).toJson()
     ]);
     await prepare();
@@ -5078,73 +4801,13 @@ describe("ComposerComponent", () => {
       await ready();
     };
 
-    expect(summary()).toContain("Claude Code");
-    expect(reason()).toBe(Resources.formatProviderNeeded("Claude Code"));
+    expect(summary()).toContain("Bob");
     await move("c2");
     expect(summary()).toContain("Alice");
     await move("c1");
-    expect(summary()).toContain("Claude Code");
+    expect(summary()).toContain("Bob");
     expect(summary()).not.toContain("Alice");
     expect(context.count(MethodName.ChatResponderSet)).toBe(0);
-  });
-
-  it("keeps an older chat's first choice free of the teammate chosen in the chat its composer moves from", async () => {
-    new TeammateFixture(context).members.push(new ChatMember("c1", "alice", "t", null, false));
-    context.answer(MethodName.ChatList, () => [
-      SampleData.conversation.withResponder(new ChatResponder("alice")).toJson(),
-      new Chat("c3", "p1", "Older", SampleData.timestamp, SampleData.timestamp).toJson()
-    ]);
-    const store = await prepare();
-    await render();
-    await ready();
-    expect(summary()).toContain("Alice");
-
-    fixture.componentRef.setInput("conversationId", "c3");
-    await fixture.whenStable();
-    await ready();
-
-    expect(summary()).toContain("Codex");
-    expect(summary()).not.toContain("Alice");
-    const written = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
-      .map(t => ChatResponderParams.fromJson(t.parameters));
-    expect(written.length).toBeGreaterThan(0);
-    expect(written.map(t => [t.chatId, t.responder?.teammateId, t.responder?.requested?.kind].join())).toEqual(written.map(() => "c3,,codex"));
-    expect([store.conversation("c3")?.responder?.teammateId, store.conversation("c1")?.responder?.teammateId]).toEqual([null, "alice"]);
-  });
-
-  it("takes its chat's kept choice when it opens, over the window's own copy, which then follows it", async () => {
-    new TeammateFixture(context).members.push(new ChatMember("c2", "alice", "t", null, false));
-    context.answer(MethodName.ChatList, () => [
-      SampleData.conversation.withResponder(new ChatResponder(null, new RequestedSettings("claude", null, null))).toJson(),
-      new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice")).toJson()
-    ]);
-    await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"), "c2");
-    await render();
-    await ready();
-
-    expect(summary()).toContain("Claude Code");
-    expect(choice()?.equals(new ComposerSettings("claude", null, null, null))).toBe(true);
-    fixture.destroy();
-    await render("c2");
-    await ready();
-    expect(summary()).toContain("Alice");
-    expect(choice("c2")?.equals(new ComposerSettings("codex", "gpt-5", "high", "a1", "alice"))).toBe(true);
-    expect(context.count(MethodName.ChatResponderSet)).toBe(0);
-  });
-
-  it("writes its starting choice only if the chat holds no responder in the runtime, and shows the teammate the runtime holds when one does", async () => {
-    new TeammateFixture(context);
-    context.answer(MethodName.ChatResponderSet, () => SampleData.conversation.withResponder(new ChatResponder("alice")).toJson());
-    const store = await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-    await render();
-
-    await Wait.until(() => expect(store.conversation("c1")?.responder?.teammateId).toBe("alice"));
-    await ready();
-    expect(summary()).toContain("Alice");
-    expect(keptChoices()).toEqual([choiceParams(new ChatResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "a1"), "c1", false, true)]);
   });
 
   it("opens a chat answered by its teammate while the chat's members still load, writing nothing over the teammate", async () => {
@@ -5156,7 +4819,6 @@ describe("ComposerComponent", () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     const selected = store.selectConversation("c1");
-    remember(new ComposerSettings("gone", null, null, null));
     await render();
     await ready();
 
@@ -5169,111 +4831,11 @@ describe("ComposerComponent", () => {
     expect([store.conversation("c1")?.responder?.teammateId, context.count(MethodName.ChatResponderSet)]).toEqual(["alice", 0]);
   });
 
-  describe("when the window's copy of a chat and its kept choice lack the teammate a mention made it answered by", () => {
-    const second = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
-    let held: ChatResponder | null = null;
-    const runtime = (): void => {
-      held = null;
-      context.answer(MethodName.ChatResponderSet, t => {
-        const params = ChatResponderParams.fromJson(t);
-        if (params.chatId !== "c1")
-          return second.withResponder(params.responder).toJson();
-        const keeps = params.start ? !Object.isNull(held) : !params.chosen && Object.isNull(params.responder?.teammateId ?? null) && !Object.isNull(held?.teammateId ?? null);
-        if (!keeps)
-          held = params.responder;
-        return SampleData.conversation.withResponder(held).toJson();
-      }).answer(MethodName.MessageSend, answered);
-    };
-    const mention = async (): Promise<ChatStoreService> => {
-      new TeammateFixture(context);
-      runtime();
-      context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
-      const store = await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-      await render();
-      await ready();
-      await type("@Alice, have a look");
-      await send();
-      await Wait.until(() => expect(held?.teammateId).toBe("alice"));
-      localStorage.setItem(Resources.composerChoicesStorageKey, JSON.stringify(new ComposerChoices().toJson()));
-      window.dispatchEvent(new StorageEvent("storage", { key: Resources.composerChoicesStorageKey }));
-      context.answer(MethodName.ProjectOpen, () => SampleData.project.toJson());
-      await store.openProject(SampleData.project.rootPath);
-      expect([store.conversation("c1")?.responder ?? null, choice()]).toEqual([null, null]);
-      return store;
-    };
-    const unmentioned = async (): Promise<void> => {
-      await ready();
-      await Wait.until(() => expect(summary()).toContain("Alice"));
-      await type("Any news?");
-      await send();
-      await Wait.until(() => expect(sent()).toHaveLength(2));
-      expect([sent()[1]?.mentionedTeammateIds.length, sent()[1]?.responderTeammateId, held?.teammateId]).toEqual([0, "alice", "alice"]);
-    };
-
-    it("answers the next message without a mention by that teammate after switching to another chat and back", async () => {
-      const store = await mention();
-      fixture.componentRef.setInput("conversationId", "c2");
-      await fixture.whenStable();
-      fixture.componentRef.setInput("conversationId", "c1");
-      await fixture.whenStable();
-
-      await unmentioned();
-      expect(store.conversation("c1")?.responder?.teammateId).toBe("alice");
-    });
-
-    it("answers the next message without a mention by that teammate after a reload", async () => {
-      const store = await mention();
-      fixture.destroy();
-      await render();
-
-      await unmentioned();
-      expect(store.conversation("c1")?.responder?.teammateId).toBe("alice");
-    });
-  });
-
-  it("sets the teammate a mention names after the chat's opening write failed in the window while the runtime kept it", async () => {
-    new TeammateFixture(context);
-    const opening = new DeferredResponse();
-    const reply = new DeferredResponse();
-    let held: ChatResponder | null = null;
-    context.answer(MethodName.ChatResponderSet, t => {
-      const params = ChatResponderParams.fromJson(t);
-      if (params.chatId !== "c1")
-        return new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).withResponder(params.responder).toJson();
-      const first = Object.isNull(held);
-      if (!(params.start && !first))
-        held = params.responder;
-      return first ? opening.promise : SampleData.conversation.withResponder(held).toJson();
-    }).answer(MethodName.MessageSend, () => reply.promise)
-      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(),
-        new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
-    const store = await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-    await render();
-    await ready();
-    await Wait.until(() => expect(held?.requested?.kind).toBe("codex"));
-    await type("@Alice, have a look");
-    await send();
-    await Wait.until(() => expect(sent()).toHaveLength(1));
-    fixture.componentRef.setInput("conversationId", "c2");
-    await fixture.whenStable();
-
-    opening.reject(new Error("The answer was lost."));
-    await Wait.until(() => expect(store.conversation("c1")?.responder ?? null).toBeNull());
-    reply.resolve(answered());
-
-    await Wait.until(() => expect(held?.teammateId).toBe("alice"));
-    await Wait.until(() => expect(store.conversation("c1")?.responder?.teammateId).toBe("alice"));
-    expect(keptChoices().filter(t => t.includes("alice"))).toEqual([choiceParams(new ChatResponder("alice"))]);
-  });
-
   it("never writes a choice the person didn't make over a teammate of the chat, and sets that teammate's mode when the person picks one", async () => {
     new TeammateFixture(context);
     withModes();
     context.answer(MethodName.ChatList, () => [SampleData.conversation.withResponder(new ChatResponder("alice")).toJson()]);
     const store = await prepare();
-    remember(new ComposerSettings("gone", null, null, null));
     await render();
     await ready();
 
@@ -5282,20 +4844,6 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(memberModes()).toEqual([["c1", "alice", "read-only"]]));
     expect(context.count(MethodName.ChatResponderSet)).toBe(0);
     expect(store.conversation("c1")?.responder?.teammateId).toBe("alice");
-  });
-
-  it("keeps the first provider's choice in place of a kept choice whose provider is gone", async () => {
-    context.answer(MethodName.ChatList, () => [
-      SampleData.conversation.withResponder(new ChatResponder(null, new RequestedSettings("gone", "m1", null))).toJson()
-    ]);
-    const store = await prepare();
-    await render();
-    await ready();
-
-    expect(summary()).toContain("Codex · Work · This computer");
-    const kept = store.conversation("c1")?.responder;
-    expect([kept?.teammateId, kept?.requested?.kind, kept?.providerId].join()).toBe(",codex,a1");
-    expect(ChatResponderParams.fromJson(Required.of(context.parametersOf(MethodName.ChatResponderSet))).responder?.requested?.kind).toBe("codex");
   });
 
   it("attaches nothing when a pick gives no file list", async () => {
@@ -5353,6 +4901,7 @@ describe("ComposerComponent", () => {
     ]));
     context.answer(MethodName.MessageSend, () => answered());
     await prepare();
+    await answerBy("bob");
     await render();
 
     await pick([imageFile("image.png"), sized("notes.txt", 4, "text/plain")]);
@@ -5592,8 +5141,6 @@ describe("ComposerComponent", () => {
 
     await Wait.until(() => expect(context.noticeText()).toBe("Disconnected"));
     expect(box().value).toBe("Keep this draft");
-    expect(ComposerDefaultService.of(context).defaultChoice()).toBeNull();
-    expect(context.count(MethodName.ComposerDefaultSave)).toBe(0);
     expect(context.keptDocuments).toEqual([]);
   });
 
@@ -5605,7 +5152,7 @@ describe("ComposerComponent", () => {
     configure();
     await render();
     expect(picker().disabled).toBe(true);
-    expect(summary()).toContain("TeamRun");
+    expect([summary(), getComputedStyle(picker()).visibility]).toEqual([Resources.formatPicker(String.empty), "hidden"]);
     await type("  ship it  ");
     expect(sendButton()?.disabled).toBe(true);
 
@@ -5620,7 +5167,7 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]?.chatId).toBe("c1");
     expect(sent()[0]?.text).toBe("ship it");
-    expect(sent()[0]?.requested?.kind).toBe("codex");
+    expect(sent()[0]?.responderTeammateId).toBe("alice");
     await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).not.toBeNull());
     expect(context.keptDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c1" }]);
     expect(getComputedStyle(Required.of(root().querySelector(".nol-teamrun-composer-card"))).opacity).toBe("1");
@@ -5700,9 +5247,9 @@ describe("ComposerComponent", () => {
     it("sends another chat's message while one waits for the disk, from the other chat's own box", async () => {
       const waiting = new DeferredResponse();
       context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "c1" ? waiting.promise : answered());
+      listAnsweredBy("alice", "alice");
       const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
-      const first = store.send("ship it", new ComposerSettings("codex", null, null, "a1"), "c1");
+      const first = store.send("ship it", "c1", [], [], "alice");
       await render("c2");
       await ready();
       await type("and this");
@@ -5718,8 +5265,8 @@ describe("ComposerComponent", () => {
     it("sends from a box that moved to another chat while the first chat's message waits, and holds it until its own message went", async () => {
       const [first, second] = [new DeferredResponse(), new DeferredResponse()];
       context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "c1" ? first.promise : second.promise);
+      listAnsweredBy("alice", "alice");
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
       await render();
       await type("ship it");
       await send();
@@ -5744,12 +5291,10 @@ describe("ComposerComponent", () => {
 
     it("asks the chat's own teammate when its box moves to another chat while the message's file is prepared", async () => {
       const preparation = new DeferredResponse();
-      const team = new TeammateFixture(context);
-      team.members.push(new ChatMember("c2", "bob", "t", null, false));
+      new TeammateFixture(context);
+      listAnsweredBy("alice", "bob");
       context.answer(MethodName.AttachmentPrepare, () => preparation.promise).answer(MethodName.MessageSend, answered);
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1", "alice"));
-      remember(new ComposerSettings("codex", null, null, "a1", "bob"), "c2");
       await render();
       await ready();
       await Wait.until(() => expect(summary()).toContain("Alice"));
@@ -5872,7 +5417,7 @@ describe("ComposerComponent", () => {
       new DeliveryKeyCase("Stop and send", MessageDelivery.StopAndSend, { ctrlKey: true })
     ])("sends a message that names the teammate of an Organization chat to that teammate as $way", async ({ delivery, options }) => {
       const chat = new Chat("c1", null, "Organization · Alice", SampleData.timestamp, SampleData.timestamp, false, null,
-        new ChatResponder(null, new RequestedSettings("codex", null, null), "a1"), false, null, false, [], false, false, null,
+        new ChatResponder("alice"), false, null, false, [], false, false, null,
         new OrganizationChat("mine", "alice"));
       new TeammateFixture(context);
       context.answer(MethodName.ChatList, () => [chat.toJson()]);
@@ -6961,21 +6506,12 @@ describe("ComposerComponent", () => {
     expect([chips, [...states, targets.isFresh("c1")]]).toEqual([1, [true, false, true, false, false, true, false]]);
   });
 
-  it("falls back to the first provider when the remembered one is gone", async () => {
-    await prepare();
-    remember(new ComposerSettings("gone", null, null, null));
-
-    await render();
-
-    expect(summary()).toContain("Codex · Work · This computer");
-  });
-
   it("offers the default model every level a listed model offers when the provider says its unlisted default takes them, as Copilot's Auto, with a remembered one checked", async () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("claude-opus", "Claude Opus", "", ["high", "max"], false, null, true),
       new ProviderModel("gpt-5-mini", "GPT-5 mini", "", ["low", "medium"], false, null, true)], true, false, null, false, [], null, true));
+    answering(null, "medium");
     await prepare();
-    remember(new ComposerSettings("codex", null, "medium", null));
     await render();
     await ready();
 
@@ -6991,8 +6527,8 @@ describe("ComposerComponent", () => {
       new ProviderModel("muse", "Muse", "", ["low", "medium", "high", "xhigh"], false, null, true, null, { xhigh: "Extra high" }),
       new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], false, null, true, "high")
     ]));
+    answeringInChat(new ChatMemberSettings("gpt-5", "low"));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "low", "a1"));
     await render();
     const checked = (): string[] => rowsOf("efforts").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf);
     const tags = (): (string | null)[] => rowsOf("efforts").map(t => t.querySelector(".nol-menu-item-tag")?.textContent?.trim() ?? null);
@@ -7002,7 +6538,7 @@ describe("ComposerComponent", () => {
       await choose(name);
       await ready();
       await choose();
-      seen.push([choice()?.effort ?? null, rowsOf("efforts").map(labelOf), checked(), tags()]);
+      seen.push([chosen()?.effort ?? null, rowsOf("efforts").map(labelOf), checked(), tags()]);
       await close();
     }
 
@@ -7017,8 +6553,8 @@ describe("ComposerComponent", () => {
         { xhigh: "Runs for hours." }),
       new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["low", "medium"], false, null, true, "medium", { xhigh: "Extra high" }, [], null, null, null, "xhigh")
     ]));
+    answeringInChat(new ChatMemberSettings("gpt-5-mini", "low"));
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5-mini", "low", "a1"));
     await render();
     const labels = (): string[] => rowsOf("efforts").map(labelOf);
     const checked = (): string[] => rowsOf("efforts").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf);
@@ -7027,7 +6563,7 @@ describe("ComposerComponent", () => {
     await choose("GPT-5");
     await ready();
     await choose();
-    expect([choice()?.effort ?? null, buttonLabel()]).toEqual([null, "Codex · GPT-5 · Extra high"]);
+    expect([chosen()?.effort ?? null, buttonLabel()]).toEqual([null, "@Alice · GPT-5 · Extra high"]);
     expect([labels(), checked(), tags()]).toEqual([["Low", "High", "Extra high"], ["Extra high"], [null, Resources.recommendedEffortTag, null]]);
     expect(rowsOf("efforts").map(t => t.querySelector(".nol-menu-item-description")?.textContent?.trim() ?? null)).toEqual([null, null, "Runs for hours."]);
     await close();
@@ -7035,7 +6571,7 @@ describe("ComposerComponent", () => {
     await choose("GPT-5 Mini");
     await ready();
     await choose();
-    expect([choice()?.effort ?? null, buttonLabel()]).toEqual([null, "Codex · GPT-5 Mini · Extra high"]);
+    expect([chosen()?.effort ?? null, buttonLabel()]).toEqual([null, "@Alice · GPT-5 Mini · Extra high"]);
     expect([labels(), checked(), tags()])
       .toEqual([[Resources.formatUnlisted("Extra high"), "Low", "Medium"], [Resources.formatUnlisted("Extra high")], [null, null, Resources.recommendedEffortTag]]);
     await close();
@@ -7045,8 +6581,8 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5-mini", "GPT-5 mini", "", ["low", "medium"], false, null, true),
       new ProviderModel("gpt-5.5", "GPT-5.5", "", ["medium", "high"], false, null, true)]));
+    answering(null, "medium");
     await prepare();
-    remember(new ComposerSettings("codex", null, "medium", null));
     await render();
     await ready();
 
@@ -7056,15 +6592,12 @@ describe("ComposerComponent", () => {
   });
 
   it("keeps remembered choices the catalogs no longer offer, marked unavailable, checks the model's, and refreshes the models", async () => {
+    answering("old-model", "max");
     await prepare();
-    remember(new ComposerSettings("codex", "old-model", "max", "missing"));
     await render();
     await ready();
-    expect(summary()).toContain("Codex · gpt-5, old-model not available · Max");
+    expect(summary()).toContain("Alice · gpt-5, old-model not available · Max · Codex · Work · This computer");
 
-    await chooseProvider();
-    expect(labels()).toContain("Saved provider unavailable");
-    await close();
     await choose();
     expect(rowsOf("models").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual(["old-model (not in the current catalog)"]);
     await close();
@@ -7085,8 +6618,8 @@ describe("ComposerComponent", () => {
     const path = "/models/Qwen3-4B-Q4_K_M.gguf";
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true),
       new ProviderModel(path, ProviderModel.nameOf(path), "", null, false, null, true)]));
+    answering("/models/gone.gguf", null, SampleData.provider.id);
     await prepare();
-    remember(new ComposerSettings("codex", "/models/gone.gguf", null, SampleData.provider.id));
     await render();
     await ready();
     expect(summary()).toContain("gone not available");
@@ -7109,9 +6642,7 @@ describe("ComposerComponent", () => {
     await render();
 
     await click(picker());
-    await click(providerRow());
-    await click(Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-kind")));
-    await click(item("Claude Code"));
+    await click(item("Work · Claude Code"));
     codexModels.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", [], true, null, true)]));
 
     await choose();
@@ -7194,9 +6725,9 @@ describe("ComposerComponent", () => {
       await press("ArrowDown");
     const reached = focused();
     await press("Enter");
-    await Wait.until(() => expect(choice()?.kind).toBe("claude"));
+    await Wait.until(() => expect(chosen()?.providerId).toBe("claude-1"));
 
-    expect([reached, choice()?.providerId, document.querySelectorAll("nol-menu").length, document.activeElement === picker()])
+    expect([reached, chosen()?.providerId, document.querySelectorAll("nol-menu").length, document.activeElement === picker()])
       .toEqual(["Work · Claude Code", "claude-1", 0, true]);
   });
 
@@ -7204,7 +6735,6 @@ describe("ComposerComponent", () => {
     new TeammateFixture(context);
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()]);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
     await render();
     await ready();
 
@@ -7217,12 +6747,12 @@ describe("ComposerComponent", () => {
 
   it("turns the model off with a reason for a provider that lists no models, and offers no effort levels of its own", async () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true);
-    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("copilot").toJson()]).answer(MethodName.TeammateList, () => [])
-      .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), copilot.toJson()])
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("copilot").toJson()])
+      .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), copilot.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog(ProviderListModelsParams.fromJson(t).kind === "copilot" ? []
         : [new ProviderModel("gpt-5", "GPT-5", "", [], true, null, true)], true));
+    answering(null, null, "copilot-1");
     await prepare();
-    remember(new ComposerSettings("copilot", null, null, "copilot-1"));
     await render();
 
     await choose();
@@ -7233,7 +6763,7 @@ describe("ComposerComponent", () => {
     expect(document.querySelector(".nol-teamrun-composer-efforts")).toBeNull();
     await close();
 
-    await chooseKind("Codex");
+    await choose("Work · Codex");
     await choose();
     expect(labels()).not.toContain(Resources.formatModelsNotListed("Codex"));
     await close();
@@ -7244,12 +6774,12 @@ describe("ComposerComponent", () => {
   it("says Copilot's model list came back empty first under the Model label, with Refresh models on the label's line, and lists again on Refresh", async () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true, false, "Auto");
     let calls = 0;
-    context.answer(MethodName.ProviderList, () => [providerOf("copilot").toJson()]).answer(MethodName.TeammateList, () => [])
-      .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [copilot.toJson()])
+    context.answer(MethodName.ProviderList, () => [providerOf("copilot").toJson()])
+      .answer(MethodName.ProviderKindList, () => [copilot.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => ++calls === 1 ? SampleData.catalog([], true, true)
         : SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", [], true, null, true)]));
+    answering(null, null, "copilot-1");
     await prepare();
-    remember(new ComposerSettings("copilot", null, null, "copilot-1"));
     await render();
 
     const empty = `${Resources.formatModelsCameBackEmpty("GitHub Copilot")} ${Resources.formatCopilotPlanChange("D:\\profiles\\copilot")}`;
@@ -7277,27 +6807,15 @@ describe("ComposerComponent", () => {
     expect(refreshes()).toBe(1);
   });
 
-  it("names no folder in Copilot's plan-change hint while its saved provider is gone", async () => {
-    const copilot = new ProviderKind("copilot", "GitHub Copilot", true, false, "Auto");
-    context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
-      .answer(MethodName.ProviderKindList, () => [copilot.toJson()]).answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([], true, true));
-    await prepare();
-    remember(new ComposerSettings("copilot", null, null, "gone"));
-    await render();
-
-    await choose();
-    expect(labels()).toContain(`${Resources.formatModelsCameBackEmpty("GitHub Copilot")} ${Resources.formatCopilotPlanChange(null)}`);
-  });
-
   it("says Antigravity's models aren't listed yet before the provider's first reply, with Refresh, and lists them on Refresh", async () => {
     const antigravity = new ProviderKind("antigravity", "Antigravity", true, true);
     let calls = 0;
-    context.answer(MethodName.ProviderList, () => [providerOf("antigravity", "g1").toJson()]).answer(MethodName.TeammateList, () => [])
-      .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [antigravity.toJson()])
+    context.answer(MethodName.ProviderList, () => [providerOf("antigravity", "g1").toJson()])
+      .answer(MethodName.ProviderKindList, () => [antigravity.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => ++calls === 1 ? SampleData.catalog([], true, false, null, true)
         : SampleData.catalog([new ProviderModel("gemini-pro", "Gemini Pro", "", [], true, null, true)]));
+    answering(null, null, "g1");
     await prepare();
-    remember(new ComposerSettings("antigravity", null, null, "g1"));
     await render();
 
     await choose();
@@ -7316,12 +6834,12 @@ describe("ComposerComponent", () => {
   it("lists Antigravity's models without Refresh once a reply on its provider ends, and not after a reply on another provider or provider", async () => {
     const antigravity = new ProviderKind("antigravity", "Antigravity", true, true);
     let calls = 0;
-    context.answer(MethodName.ProviderList, () => [providerOf("antigravity", "g1").toJson()]).answer(MethodName.TeammateList, () => [])
-      .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [antigravity.toJson()])
+    context.answer(MethodName.ProviderList, () => [providerOf("antigravity", "g1").toJson()])
+      .answer(MethodName.ProviderKindList, () => [antigravity.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => ++calls === 1 ? SampleData.catalog([], true, false, null, true)
         : SampleData.catalog([new ProviderModel("gemini-pro", "Gemini Pro", "", [], true, null, true)]));
+    answering(null, null, "g1");
     await prepare();
-    remember(new ComposerSettings("antigravity", null, null, "g1"));
     await render();
     const end = (id: string, provenance: Provenance): void => {
       const reply = new Message(id, "c1", 3, MessageAuthor.Provider, "m1", MessageStatus.Running, [], provenance, SampleData.timestamp, SampleData.timestamp, null);
@@ -7353,7 +6871,6 @@ describe("ComposerComponent", () => {
     context.answer(MethodName.ProviderModelCatalog, () => ++calls === 1 ? SampleData.catalog([])
       : SampleData.catalog([new ProviderModel("gpt-5", "GPT-5 Astra", "", ["high"], true, null, true)]));
     await prepare();
-    remember(new ComposerSettings("codex", null, null, "a1", "alice"));
     await render();
 
     await Wait.until(() => expect(buttonLabel()?.startsWith(["@Alice", "gpt-5"].join(Resources.titleSeparator))).toBe(true));
@@ -7367,12 +6884,12 @@ describe("ComposerComponent", () => {
   it("says Copilot Free includes only Auto, right above Auto, and drops the note when Refresh lists models", async () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true, false, "Auto");
     let calls = 0;
-    context.answer(MethodName.ProviderList, () => [providerOf("copilot").toJson()]).answer(MethodName.TeammateList, () => [])
-      .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [copilot.toJson()])
+    context.answer(MethodName.ProviderList, () => [providerOf("copilot").toJson()])
+      .answer(MethodName.ProviderKindList, () => [copilot.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => ++calls === 1 ? SampleData.catalog([], true, false, "Copilot Free")
         : SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", [], true, null, true)]));
+    answering(null, null, "copilot-1");
     await prepare();
-    remember(new ComposerSettings("copilot", null, null, "copilot-1"));
     await render();
 
     const free = `${Resources.formatPlanIncludesOnly("Copilot Free", "Auto")} ${Resources.formatCopilotPlanChange("D:\\profiles\\copilot")}`;
@@ -7400,11 +6917,11 @@ describe("ComposerComponent", () => {
   it("names a Copilot provider's own folder in its plan-change hint, so the sign-in it asks for renews that provider's", async () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true, false, "Auto");
     const work = new Provider("c1", "copilot", "Work", "D:/copilot-work", AuthStatus.LoggedIn, null, null, null, null, "t");
-    context.answer(MethodName.ProviderList, () => [work.toJson()]).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
+    context.answer(MethodName.ProviderList, () => [work.toJson()])
       .answer(MethodName.ProviderKindList, () => [copilot.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([], true, false, "Copilot Free"));
+    answering(null, null, work.id);
     await prepare();
-    remember(new ComposerSettings("copilot", null, null, work.id));
     await render();
 
     const free = `${Resources.formatPlanIncludesOnly("Copilot Free", "Auto")} ${Resources.formatCopilotPlanChange(work.profileDir)}`;
@@ -7418,25 +6935,27 @@ describe("ComposerComponent", () => {
     const work = new Provider("c1", "copilot", "Work", "D:/copilot-work", AuthStatus.LoggedIn, null, null, null, null, "t");
     const home = new Provider("c2", "copilot", "Home", "D:/copilot-home", AuthStatus.LoggedIn, null, null, null, null, "t");
     const other = new Provider("c3", "copilot", "Other", "D:/copilot-other", AuthStatus.LoggedIn, null, null, null, null, "t");
-    context.answer(MethodName.ProviderList, () => [work.toJson(), home.toJson(), other.toJson()]).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
+    context.answer(MethodName.ProviderList, () => [work.toJson(), home.toJson(), other.toJson()])
       .answer(MethodName.ProviderKindList, () => [copilot.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => {
         const providerId = ProviderListModelsParams.fromJson(t).providerId;
         return providerId === work.id ? SampleData.catalog([], true, false, "Copilot Free")
           : SampleData.catalog(providerId === home.id ? [new ProviderModel("kimi-k3", "Kimi K3", "", [], false, null, true)] : []);
       });
+    people.teammates = [work, home, other].map(t => new Teammate(t.id, t.label, null, t.id, Harness.Provider, "kimi-k3", "max", "t", "t"));
+    people.members = [work, home, other].map(t => new ChatMember("c1", t.id, "t", null, false));
     await prepare();
-    remember(new ComposerSettings("copilot", "kimi-k3", "max", work.id));
+    await answerBy(work.id);
     await render();
     await ready();
 
     expect(summary()).toContain("Auto, kimi-k3 not available · Max");
-    remember(new ComposerSettings("copilot", "kimi-k3", "max", home.id));
-    await render();
+    await answerBy(home.id);
+    await fixture.whenStable();
     await ready();
     expect(summary()).toContain("Kimi K3 · Max");
-    remember(new ComposerSettings("copilot", "kimi-k3", "max", other.id));
-    await render();
+    await answerBy(other.id);
+    await fixture.whenStable();
     await ready();
     expect(summary()).toContain("kimi-k3 · Max");
     expect(summary()).not.toContain("not available");
@@ -7444,12 +6963,12 @@ describe("ComposerComponent", () => {
 
   it("names the default model row after its provider and the model the provider names, and the settings after that model", async () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true, false, "Auto");
-    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("copilot").toJson()]).answer(MethodName.TeammateList, () => [])
-      .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), copilot.toJson()])
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("copilot").toJson()])
+      .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), copilot.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog(ProviderListModelsParams.fromJson(t).kind === "copilot" ? []
         : [new ProviderModel("gpt-5", "GPT-5", "", [], false, null, true)], true));
+    answering(null, "max", "copilot-1");
     await prepare();
-    remember(new ComposerSettings("copilot", null, "max", null));
     await render();
     await ready();
 
@@ -7459,7 +6978,7 @@ describe("ComposerComponent", () => {
     expect(labels()).not.toContain(Resources.providerDefaultModel);
     await close();
 
-    await chooseKind("Codex");
+    await choose("Work · Codex");
     await ready();
     expect(summary()).not.toContain("Auto");
     await choose();
@@ -7471,11 +6990,11 @@ describe("ComposerComponent", () => {
     const copilot = new ProviderKind("copilot", "GitHub Copilot", true);
     const work = new Provider("c1", "copilot", "Work", "D:/copilot-work", AuthStatus.LoggedIn, null, null, null, null, "t");
     const home = new Provider("c2", "copilot", "Home", "D:/copilot-home", AuthStatus.LoggedIn, null, null, null, null, "t");
-    context.answer(MethodName.ProviderList, () => [work.toJson(), home.toJson()]).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
+    context.answer(MethodName.ProviderList, () => [work.toJson(), home.toJson()])
       .answer(MethodName.ProviderKindList, () => [copilot.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([]));
+    answering(null, "ultra", "c1");
     await prepare();
-    remember(new ComposerSettings("copilot", null, "ultra", "c1"));
     await render();
     await ready();
     expect(summary()).toContain("Ultra");
@@ -7507,87 +7026,6 @@ describe("ComposerComponent", () => {
 
     await Wait.until(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]?.mentionedTeammateIds).toEqual(["alice", "zoe", "bob"]);
-  });
-
-  it("restores its conversation's stored choice, starts another from the last sent one, and keeps unsent picks while stored choices change", async () => {
-    const key = Resources.composerChoicesStorageKey;
-    const storeElsewhere = (value: unknown): void => {
-      localStorage.setItem(key, JSON.stringify(value));
-      window.dispatchEvent(new StorageEvent("storage", { key }));
-    };
-    const claude = new ComposerSettings("claude", null, null, "claude-1");
-    context.answer(MethodName.MessageSend, answered).answer(MethodName.ComposerDefaultRead, () => claude.toJson())
-      .answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()]);
-    localStorage.setItem(key, JSON.stringify(new ComposerChoices(new Map([["c1", new ComposerSettings("codex", "gpt-5-mini", "high", "a1")]])).toJson()));
-    await prepare();
-    await render();
-    await ready();
-    expect(summary()).toContain("Codex · Work · This computer · gpt-5-mini · High");
-
-    fixture.destroy();
-    await render("c2");
-    await ready();
-    expect(summary()).toContain("Claude Code · Work · This computer");
-    await choose("gpt-5");
-    remember(new ComposerSettings("codex", null, null, null));
-    await fixture.whenStable();
-    expect(summary()).toContain("Claude Code · Work · This computer · gpt-5");
-    await type("hello");
-    await send();
-    await Wait.until(() => expect(sent()).toHaveLength(1));
-    const sentChoice = new ComposerSettings("claude", "gpt-5", null, "claude-1");
-    expect(JSON.parse(Required.of(localStorage.getItem(key)))).toEqual(new ComposerChoices(
-      new Map([["c1", new ComposerSettings("codex", null, null, null)], ["c2", sentChoice]])).toJson());
-    await Wait.until(() => expect(ComposerDefaultSaveParams.fromJson(context.parametersOf(MethodName.ComposerDefaultSave)).toJson())
-      .toEqual(new ComposerDefaultSaveParams(sentChoice.toJson()).toJson()));
-
-    await choose("gpt-5-mini");
-    storeElsewhere(JSON.parse(Required.of(localStorage.getItem(key))));
-    await fixture.whenStable();
-    expect(summary()).toContain("gpt-5-mini");
-    storeElsewhere(new ComposerChoices(new Map([["c2", new ComposerSettings("codex", null, null, null)]])).toJson());
-    await Wait.until(() => expect(summary()).toContain("Codex · Work · This computer"));
-    storeElsewhere(new ComposerChoices().toJson());
-    await fixture.whenStable();
-    expect(summary()).toContain("Codex · Work · This computer");
-  });
-
-  it("starts a chat with no choice of its own from the default teammate, keeps a chat's kept choice when the default changes, and starts from the last sent one, moved from local storage, once it's cleared", async () => {
-    const key = Resources.composerChoicesStorageKey;
-    const moved = new ComposerSettings("codex", "gpt-5-mini", null, null);
-    localStorage.setItem(key, JSON.stringify({ defaultChoice: moved.toJson(), chats: {} }));
-    context.answer(MethodName.DefaultTeammateSet, t => DefaultTeammateSetParams.fromJson(t).defaultTeammate?.toJson() ?? null)
-      .answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()]);
-    const store = await prepare();
-    const work = new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "high"), "a1");
-    expect(await store.setDefaultTeammate(work)).toBe(true);
-    await render();
-    await ready();
-    expect(summary()).toContain("Codex · Work · This computer · gpt-5 · High");
-    await Wait.until(() => expect(keptChoices()).toEqual([choiceParams(new ChatResponder(null, work.requested, "a1"), "c1", false, true)]));
-
-    expect(await store.setDefaultTeammate(new DefaultTeammate(new RequestedSettings("claude", null, null)))).toBe(true);
-    await fixture.whenStable();
-    expect(summary()).toContain("Codex · Work · This computer · gpt-5 · High");
-    expect(keptChoices()).toHaveLength(1);
-    fixture.destroy();
-    await render("c2");
-    await ready();
-    expect(summary()).toContain("Claude Code · Work · This computer");
-    expect(reason()).toBeUndefined();
-    await type("Hello");
-    await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
-    await type(String.empty);
-
-    expect(await store.setDefaultTeammate(null)).toBe(true);
-    expect(store.defaultTeammate()).toBeNull();
-    fixture.destroy();
-    await render("c3");
-    await ready();
-    expect(summary()).toContain("Codex · Work · This computer · gpt-5-mini");
-    expect(ComposerDefaultSaveParams.fromJson(context.parametersOf(MethodName.ComposerDefaultSave)).toJson())
-      .toEqual(new ComposerDefaultSaveParams(moved.toJson(), true).toJson());
-    expect(JSON.parse(Required.of(localStorage.getItem(key)))).not.toHaveProperty(Resources.defaultChoiceField);
   });
 
   it("offers a new tab, Copy Image and Download in an attached image's context menu, puts the image's bytes on the clipboard, and says so when it can't", async () => {
@@ -9355,7 +8793,7 @@ describe("ComposerComponent", () => {
       new ProviderModel("gpt-other", "Other", "", ["high", "low"], false, null, true, "high")];
     const reply = (id: string, sequence: number, model: string, effort: string, provider: string | null = "a1"): Message =>
       new Message(id, "c1", sequence, MessageAuthor.Provider, "m1", MessageStatus.Running, [], new Provenance(provider,
-        new RequestedSettings("codex", null, null), new ObservedSettings("codex", model, effort, null), "s1", false), SampleData.timestamp, SampleData.timestamp, null);
+        new RequestedSettings("codex", null, null), new ObservedSettings("codex", model, effort, null), "s1", false), SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice");
     const end = (message: Message): void => {
       context.emit(EventName.MessageCreated, message.toJson());
       context.emit(EventName.MessageUpdated, SampleData.withStatus(message, MessageStatus.Completed).toJson());
@@ -9364,11 +8802,10 @@ describe("ComposerComponent", () => {
       .map(t => ProviderListModelsParams.fromJson(t.parameters));
     const start = async (): Promise<ChatStoreService> => {
       context.answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson())
-        .answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.TeammateList, () => [])
-        .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [following.toJson()])
+        .answer(MethodName.ProviderList, () => [SampleData.provider.toJson()])
+        .answer(MethodName.ProviderKindList, () => [following.toJson()])
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(listedAs("Config")));
       const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await ready();
       return store;
@@ -9391,7 +8828,6 @@ describe("ComposerComponent", () => {
         .answer(MethodName.ProviderKindList, () => [following.toJson(), SampleData.claude.toJson()]).answer(MethodName.MessageSend, answered)
         .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "claude-1" ? reading.promise : SampleData.catalog(listedAs("Config")));
       const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await ready();
       const folder = store.folderOf("c1");
@@ -9413,7 +8849,6 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.ProviderKindList, () => [following.toJson()]).answer(MethodName.MessageSend, answered)
         .answer(MethodName.ProviderModelCatalog, t => Object.isNull(ProviderListModelsParams.fromJson(t).workingDirectory) ? SampleData.catalog(listedAs("Config")) : reading.promise);
       const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await fixture.whenStable();
       await type("@Bob hello");
@@ -9450,15 +8885,14 @@ describe("ComposerComponent", () => {
       await shows("Config", "High");
     });
 
-    it("names a teammate's thread's pair on the button once it answers, and the configuration's while no teammate answers and the chat has no thread", async () => {
+    it("names each teammate's thread's pair on the button, and the configuration's for one with no thread in the chat", async () => {
       const teammates = new TeammateFixture(context);
-      teammates.teammates = [teammates.bob];
-      teammates.members = [new ChatMember("c1", "bob", "t", null, false)];
+      teammates.teammates = [SampleData.teammate, teammates.bob];
+      teammates.members.push(new ChatMember("c1", "bob", "t", null, false));
       context.answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson())
         .answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.ProviderKindList, () => [following.toJson()])
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(listedAs("Config"))).answer(MethodName.MessageSend, answered);
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await ready();
       const bobsReply = new Message("r1", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [], reply("r1", 1, "gpt-other", "high").provenance, SampleData.timestamp,
@@ -9471,11 +8905,12 @@ describe("ComposerComponent", () => {
     });
 
     it("shows the configuration's in a chat whose session was reset, whatever an earlier reply reported", async () => {
-      context.answer(MethodName.ChatList, () => [new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, true).toJson()]);
       await start();
-
       end(reply("r1", 1, "gpt-other", "high"));
-      await fixture.whenStable();
+      await shows("Other", "High");
+
+      context.emit(EventName.MessageCreated, new Message("n1", "c1", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+        [SessionResets.note(SessionResets.payload({ teammateId: "alice", teammateName: "Alice", byName: null }))], null, SampleData.timestamp, null, SampleData.timestamp).toJson());
 
       await shows("Config", "Low");
     });
@@ -9519,8 +8954,8 @@ describe("ComposerComponent", () => {
     it("says the chosen provider isn't signed in, opens the Providers tab from its Providers button, and clears once the provider signs in", async () => {
       context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
+      answering("gpt-5", "high");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
       await ready();
 
@@ -9538,8 +8973,8 @@ describe("ComposerComponent", () => {
     it("keeps a message to a signed-out provider in the box, looks again as the window comes back, and sends it once the provider is signed in", async () => {
       context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson()).answer(MethodName.MessageSend, () => null)
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
+      answering("gpt-5", "high");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
       await ready();
       await Wait.until(() => expect(context.count(MethodName.ProviderCheck)).toBe(1));
@@ -9561,8 +8996,8 @@ describe("ComposerComponent", () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      answering("gpt-5", "high");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
       await type("hello");
       await key("Enter");
@@ -9581,8 +9016,8 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.ProviderList, () => [loggedOut.toJson(), providerOf("claude").toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.TeammateList, () => [bob.toJson(), zoe.toJson()])
         .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog(gpt, ProviderListModelsParams.fromJson(t).providerId !== "a1"));
+      answering(null, null, "claude-1");
       await prepare();
-      remember(new ComposerSettings("claude", null, null, "claude-1"));
       await render();
       await ready();
       const before = hint();
@@ -9600,8 +9035,8 @@ describe("ComposerComponent", () => {
       "leaves Send on for a provider marked signed out whose own list $title", async ({ list }) => {
         context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
           .answer(MethodName.ProviderModelCatalog, () => list);
+        answering("gpt-5", "high");
         await prepare();
-        remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
         await render();
         await ready();
         await type("hello");
@@ -9614,8 +9049,8 @@ describe("ComposerComponent", () => {
       const check = new DeferredResponse();
       context.answer(MethodName.ProviderList, () => [unchecked.toJson()]).answer(MethodName.ProviderCheck, () => check.promise)
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
+      answering("gpt-5", "high");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
       await ready();
       await type("hello");
@@ -9636,8 +9071,8 @@ describe("ComposerComponent", () => {
     it("still takes /reset while the provider is signed out", async () => {
       context.answer(MethodName.ProviderList, () => [loggedOut.toJson()]).answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(gpt, false));
+      answering("gpt-5", "high");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
       await render();
       await ready();
       await type("hello");
@@ -9663,11 +9098,11 @@ describe("ComposerComponent", () => {
       { title: "asks for one after it when there is none", providers: [], notice: Resources.formatNoProviderYet([]) }])(
       "asks for no provider while the providers load, with Send off, and $title", async ({ providers, notice }) => {
         const answer = new DeferredResponse();
-        context.answer(MethodName.ProviderList, () => answer.promise).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
+        context.answer(MethodName.ProviderList, () => answer.promise);
         configure();
         const store = ChatStoreService.of(context);
         await render();
-        await Wait.until(() => expect(holds()).toContain(SendHold.NoKind));
+        await Wait.until(() => expect(holds()).toContain(SendHold.NoTeammate));
 
         expect([store.loaded(), hint()]).toEqual([false, undefined]);
 
@@ -9677,63 +9112,15 @@ describe("ComposerComponent", () => {
         expect(hint()).toBe(notice);
       });
 
-    it("asks for no provider while the providers load in a chat whose kind is chosen, and for one of that kind once they show it has none", async () => {
-      const answer = new DeferredResponse();
-      context.answer(MethodName.ProviderList, () => answer.promise).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
-      configure();
-      const store = ChatStoreService.of(context);
-      remember(new ComposerSettings("codex", null, null, null));
-      await render();
-      await Wait.until(() => expect(holds()).toContain(SendHold.NeedsProvider));
-
-      expect([store.loaded(), hint()]).toEqual([false, undefined]);
-
-      answer.resolve([providerOf("claude").toJson()]);
-      await Wait.until(() => expect(store.loaded()).toBe(true));
-      await ready();
-      expect(hint()).toBe(Resources.formatProviderNeeded("Codex"));
-    });
-
-    it("asks for a provider, with Send off and no model list asked for, while the chat's chosen kind has none, and offers Add provider in its place", async () => {
-      context.answer(MethodName.ProviderList, () => [providerOf("claude").toJson()]).answer(MethodName.TeammateList, () => [])
-        .answer(MethodName.DefaultTeammateRead, () => null);
-      await prepare();
-      remember(new ComposerSettings("codex", null, null, null));
-      await render();
-      await ready();
-      await type("hello");
-
-      expect(hint()).toBe(Resources.formatProviderNeeded("Codex"));
-      expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.NeedsProvider]);
-      expect(picker().disabled).toBe(false);
-      expect(context.count(MethodName.ProviderModelCatalog)).toBe(0);
-      await chooseProvider();
-      expect(menuLabels()).toEqual([Resources.kindLabel, Resources.addProviderLabel]);
-      await click(item(Resources.addProviderLabel));
-      await Wait.until(() => expect(document.querySelector(".nol-teamrun-provider-name")).not.toBeNull());
-      expect(document.querySelector(".nol-dialog-title")?.textContent).toBe(Resources.addProviderLabel);
-      Required.of(document.querySelector<HTMLInputElement>(".nol-teamrun-existing-folder input[type=radio]")).click();
-      await fixture.whenStable();
-      Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-choose-folder")).click();
-      await Wait.until(() => expect(context.folderChoices).toBe(1));
-      document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
-      await fixture.whenStable();
-
-      context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
-      await Wait.until(() => expect(hinted()).toBeNull());
-      expect(summary()).toContain("Codex · Work · This computer");
-      await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
-    });
-
     it.each([SampleData.codex, SampleData.claude, grok])(
       "says $displayName on its provider isn't signed in before a send when its model list says so, and clears once it says signed in", async kind => {
         const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
-        context.answer(MethodName.ProviderList, () => [providerOf(kind.id).toJson()]).answer(MethodName.TeammateList, () => [])
-          .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
+        context.answer(MethodName.ProviderList, () => [providerOf(kind.id).toJson()])
+          .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
           .answer(MethodName.ProviderCheck, () => providerOf(kind.id).withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson())
           .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, false));
+        answering(null, null, `${kind.id}-1`);
         await prepare();
-        remember(new ComposerSettings(kind.id, null, null, `${kind.id}-1`));
         await render();
         await ready();
 
@@ -9748,17 +9135,16 @@ describe("ComposerComponent", () => {
       });
 
     describe("with no provider added", () => {
-      const gone = new ComposerSettings("codex", "gpt-5", null, "gone");
-
       afterEach(() => AppearanceFixture.reset());
 
       const start = async (installed: readonly string[], found: readonly string[]): Promise<void> => {
-        context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
+        context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => [])
           .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
           .answer(MethodName.ProviderKindInstallationList, () => ["codex", "claude", "grok"].map(t =>
             new ProviderKindInstallation(t, installed.includes(t) ? ProviderKindInstallState.Installed : ProviderKindInstallState.NotInstalled).toJson()))
           .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery(found.map(t =>
             new DiscoveredProfile(t, `/home/me/.${t}`, t, true, AuthStatus.Unknown))).toJson());
+        listUnanswered();
         await prepare();
         await render();
         await ready();
@@ -9776,84 +9162,17 @@ describe("ComposerComponent", () => {
         await type("hello");
 
         await Wait.until(() => expect(hint()).toBe(text));
-        expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.NoKind]);
+        expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.NoTeammate]);
         expect(quiet()?.getAttribute("role")).toBe("status");
         expect(root().querySelector("nol-field-message")).toBeNull();
         expect(getComputedStyle(Required.of(quiet())).color).toBe(TokenColor.read("--nol-text-muted", root()));
         expect(root().textContent).not.toContain("Codex");
         expect(summary()).toBe("Model and effort: No provider");
         expect([picker().textContent?.includes("No provider"), picker().disabled]).toEqual([true, true]);
-        expect([choice(), context.count(MethodName.ChatResponderSet)]).toEqual([null, 0]);
+        expect([answerer(), context.count(MethodName.ChatResponderSet)]).toEqual([null, 0]);
         expect(context.parametersOf(MethodName.ProviderProfileDiscover)).toEqual({ kinds: ["codex", "claude", "grok"], checksSignIns: false });
         await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-add-provider")));
         expect(context.openedDocuments.map(t => t.name)).toEqual([Resources.providersDocumentName]);
-      });
-
-      it("starts the open chat with the first provider added", async () => {
-        await start(["grok"], []);
-
-        context.emit(EventName.ProviderUpdated, providerOf("grok").toJson());
-        await Wait.until(() => expect(hinted()).toBeNull());
-        await ready();
-
-        expect(summary()).toContain("Grok");
-        expect(ChatResponderParams.fromJson(context.parametersOf(MethodName.ChatResponderSet)).responder?.providerId).toBe("grok-1");
-      });
-
-      it.each([{ title: "another account of the same kind", kind: "codex", id: "codex-2" }, { title: "a provider of another kind", kind: "grok", id: "grok-1" }])(
-        "leaves out the last-used provider once it's deleted, and starts the open chat with $title that replaces it", async ({ kind, id }) => {
-          context.answer(MethodName.ComposerDefaultRead, () => gone.toJson());
-          await start([], []);
-          expect([summary(), holds(), hint()]).toEqual(["Model and effort: No provider", expect.stringContaining(SendHold.NoKind), Resources.formatNoProviderYet([])]);
-          expect([Object.isNull(quiet()), context.count(MethodName.ChatResponderSet)]).toEqual([false, 0]);
-
-          context.emit(EventName.ProviderUpdated, providerOf(kind, id).toJson());
-          await Wait.until(() => expect(hinted()).toBeNull());
-          await ready();
-
-          const written = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
-            .map(t => ChatResponderParams.fromJson(t.parameters).responder?.providerId);
-          expect(new Set(written)).toEqual(new Set([id]));
-        });
-
-      it("waits for the providers before it takes the last-used one, and leaves it out once they show it's deleted", async () => {
-        const answer = new DeferredResponse();
-        context.answer(MethodName.ComposerDefaultRead, () => gone.toJson()).answer(MethodName.ProviderList, () => answer.promise)
-          .answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
-        configure();
-        const store = ChatStoreService.of(context);
-        await render();
-        await Wait.until(() => expect(ComposerDefaultService.of(context).defaultChoice()?.providerId).toBe("gone"));
-        await Wait.until(() => expect(store.kinds().length).toBeGreaterThan(0));
-        await fixture.whenStable();
-        expect([store.loaded(), holds()]).toEqual([false, expect.stringContaining(SendHold.NoKind)]);
-
-        const disabled = new Provider("claude-1", "claude", "Work", "/profiles/claude", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, false);
-        answer.resolve([disabled.toJson()]);
-        await Wait.until(() => expect(store.loaded()).toBe(true));
-        await ready();
-        expect(hint()).toBe(Resources.formatProviderNeeded("Claude Code"));
-        expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
-          .map(t => ChatResponderParams.fromJson(t.parameters).responder?.providerId)).not.toContain("gone");
-      });
-
-      it("carries no deleted provider from the chat shown before into a new one", async () => {
-        context.answer(MethodName.ChatCreate, () => new Chat("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp).toJson())
-          .answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
-          .answer(MethodName.ChatListMembers, () => []);
-        const store = await prepare();
-        remember(gone);
-        await render();
-        await ready();
-        expect([summary()?.includes("Codex"), quiet()]).toEqual([true, null]);
-
-        expect((await store.createConversation(null, "p1"))?.id).toBe("c2");
-        fixture.componentRef.setInput("conversationId", "c2");
-        await fixture.whenStable();
-        await ready();
-
-        expect(summary()).toBe("Model and effort: No provider");
-        expect([Object.isNull(quiet()), choice("c2")]).toEqual([false, null]);
       });
 
       it("names only the installed kinds once a later search of this computer fails", async () => {
@@ -9890,7 +9209,7 @@ describe("ComposerComponent", () => {
 
       it("still says a provider is needed when the search of this computer fails", async () => {
         context.fail(MethodName.ProviderProfileDiscover, "The folder can't be read.");
-        context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
+        context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []);
         await prepare();
         await render();
         await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(1));
@@ -9899,7 +9218,7 @@ describe("ComposerComponent", () => {
         expect(hint()).toBe(Resources.formatNoProviderYet([]));
       });
 
-      it("names no provider for a chat's teammate whose provider is gone, and the teammate again once it's back", async () => {
+      it("names a chat's teammate whose provider is gone without one, and with it again once it's back", async () => {
         const alice = new TeammateFixture(context).alice;
         context.answer(MethodName.ProviderList, () => [])
           .answer(MethodName.ChatList, () => [SampleData.conversation.withResponder(new ChatResponder("alice")).toJson()]);
@@ -9907,34 +9226,22 @@ describe("ComposerComponent", () => {
         await render();
         await ready();
 
-        expect(summary()).toBe("Model and effort: No provider");
+        expect(summary()).toBe(Resources.formatPicker("Alice · gpt-5 · High"));
         expect(hint()).toBe(Resources.formatNoProviderYet([]));
         expect(quiet()).toBeNull();
 
         context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
-        await Wait.until(() => expect(summary()).toContain(alice.name));
+        await Wait.until(() => expect(summary()).toContain(`${alice.name} · gpt-5 · High · Codex · Work`));
         expect(hinted()).toBeNull();
       });
     });
 
-    it("asks for the kind of the person's own provider, not for Codex, while their only provider is disabled", async () => {
-      const disabled = new Provider("claude-1", "claude", "Work", "/profiles/claude", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, false);
-      context.answer(MethodName.ProviderList, () => [disabled.toJson()]).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null);
-      await prepare();
-      await render();
-      await ready();
-
-      expect(hint()).toBe(Resources.formatProviderNeeded("Claude Code"));
-      expect(summary()).not.toContain("Codex");
-    });
-
     it("offers Add a provider instead of Providers when no provider is added yet, which opens the Providers tab with no dialog", async () => {
-      context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
+      context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => [])
         .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("model", "Model", "", null, true, null, true)], false))
         .answer(MethodName.ProviderToolList, () => [new ProviderTool("codex", false, null, "curl -fsSL https://chatgpt.com/codex/install.sh | sh").toJson()]);
       await prepare();
-      remember(new ComposerSettings(SampleData.codex.id, null, null, null));
       await render();
       await ready();
 
@@ -9948,12 +9255,11 @@ describe("ComposerComponent", () => {
 
     it("reloads a signed-out model list when the window regains focus, and only while it says signed out", async () => {
       const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
-      context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.TeammateList, () => [])
-        .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
+      context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson()])
+        .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
         .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, false));
       await prepare();
-      remember(new ComposerSettings(SampleData.codex.id, null, null, null));
       await render();
       await ready();
       const loads = context.count(MethodName.ProviderModelCatalog);
@@ -9973,12 +9279,11 @@ describe("ComposerComponent", () => {
 
     it("keeps the settings idle while a focus reload of a signed-out model list runs, with Send off until it says signed in", async () => {
       const models = [new ProviderModel("model", "Model", "", null, true, null, true)];
-      context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson()]).answer(MethodName.TeammateList, () => [])
-        .answer(MethodName.DefaultTeammateRead, () => null).answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
+      context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson()])
+        .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()])
         .answer(MethodName.ProviderCheck, () => loggedOut.toJson())
         .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models, false));
       await prepare();
-      remember(new ComposerSettings(SampleData.codex.id, null, null, null));
       await render();
       await ready();
       await type("hello");
@@ -10144,8 +9449,8 @@ describe("ComposerComponent", () => {
     const wideFrom = 34;
     const boxSide = (width: number): number => width < AppearanceFixture.toPixels(wideFrom) ? avatarGap() : columnSide();
     const centred = (width: number): number => Math.max(boxSide(width), (width - AppearanceFixture.toPixels(Resources.columnWidth)) / 2);
-    const usage = (id: string, teammateId: string | null, teammateName: string | null, used: number): Message => new Message(id, "c1", Number(id.slice(1)), MessageAuthor.Provider,
-      "m1", MessageStatus.Completed, [], new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null,
+    const usage = (id: string, teammateId: string | null, teammateName: string | null, used: number, providerId: string = "a1"): Message => new Message(id, "c1", Number(id.slice(1)), MessageAuthor.Provider,
+      "m1", MessageStatus.Completed, [], new Provenance(providerId, SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null,
         new ReplyUsage(1, 2, null, new ContextUsage(used, 100, null))), SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, teammateName);
     const border = (): number => AppearanceFixture.measureLook("border-width");
     const box = (target: Element): DOMRect => target.getBoundingClientRect();
@@ -10278,8 +9583,8 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.ProviderKindList, () => [refusing.toJson(), SampleData.claude.toJson()]);
       withPlanMode();
       answerPlanFirst();
+      answering("gpt-5");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await ready();
     };
@@ -10309,8 +9614,8 @@ describe("ComposerComponent", () => {
     it("shows the check mark of a configured level the model doesn't list, on its disabled row, at the listed rows' check column and centred in its row", async () => {
       context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
         new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["low", "medium"], true, null, true, "medium", { xhigh: "Extra high" }, [], null, null, null, "xhigh")]));
+      answering("gpt-5-mini");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5-mini", null, "a1"));
       await render();
       await ready();
       await click(picker());
@@ -10499,7 +9804,8 @@ describe("ComposerComponent", () => {
       context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage,
         new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [],
           new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null,
-            new ReplyUsage(1, 2, null, new ContextUsage(50, 100, null))), SampleData.timestamp, SampleData.timestamp, SampleData.timestamp)], false, false).toJson());
+            new ReplyUsage(1, 2, null, new ContextUsage(50, 100, null))), SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], "alice", "Alice")], false, false)
+        .toJson());
       await show();
       const gauge = box(part(".nol-teamrun-composer-context"));
       const access = box(part(".nol-teamrun-composer-access"));
@@ -10512,11 +9818,11 @@ describe("ComposerComponent", () => {
     });
 
     it("keeps the whole context gauge as the model, the effort or the responder changes", async () => {
-      context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, usage("m2", null, null, 5), usage("m3", "alice", "Alice", 40)], false, false).toJson())
+      context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, usage("m2", "bob", "Bob", 5), usage("m3", "alice", "Alice", 40)], false, false).toJson())
         .answer(MethodName.MessageSend, answered);
       new TeammateFixture(context);
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "high", null, null));
+      await answerBy("bob");
       await render();
       root().style.display = "block";
       root().style.width = "28rem";
@@ -10531,31 +9837,31 @@ describe("ComposerComponent", () => {
         expect(box(picker()).left).toBeGreaterThanOrEqual(box(gauge).right + space(1) - 0.5);
       };
 
-      await whole("default", "Context 5%");
+      await whole("Bob", "Context 5%");
       await choose("gpt-5-mini");
-      await whole("default's model", "Context 5%");
+      await Wait.until(() => expect(chatSettings()).toHaveLength(1));
+      await whole("Bob's model", "Context 5%");
       await choose("Medium");
-      await whole("default's effort", "Context 5%");
+      await Wait.until(() => expect(chatSettings()).toHaveLength(2));
+      await whole("Bob's effort", "Context 5%");
       await answerAs("Alice");
       await whole("Alice", "Context 40%");
       await choose("gpt-5-mini");
-      await Wait.until(() => expect(chatSettings()).toHaveLength(1));
+      await Wait.until(() => expect(chatSettings()).toHaveLength(3));
       await whole("Alice's model", "Context 40%");
       await choose("Medium");
-      await Wait.until(() => expect(chatSettings()).toHaveLength(2));
+      await Wait.until(() => expect(chatSettings()).toHaveLength(4));
       await whole("Alice's effort", "Context 40%");
-      await choose(Resources.answerWithoutTeammateLabel);
-      await whole("default again", "Context 5%");
     });
 
     const geometries = [new GeometryCase("the fixture theme's", FixtureTheme.theme), new GeometryCase("the default theme's", DefaultTheme.theme)];
 
     describe.each(geometries)("the picker with $geometry geometry", ({ theme }) => {
       const look = (name: string): number => AppearanceFixture.measureLook(name);
-      const open = async (teammates: TeammateFixture, teammateId: string | null = null): Promise<void> => {
+      const open = async (teammates: TeammateFixture, teammateId: string = "alice"): Promise<void> => {
         teammates.members = teammates.teammates.map(t => new ChatMember("c1", t.id, "t", null, false));
         await prepare();
-        remember(new ComposerSettings("codex", "gpt-5", "high", "a1", teammateId));
+        await answerBy(teammateId);
         await render();
         await choose();
       };
@@ -10589,7 +9895,7 @@ describe("ComposerComponent", () => {
           await close();
         const reply = new Message("r9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [], new Provenance("a1",
           new RequestedSettings("codex", "gpt-5", "high", "fast"), new ObservedSettings("codex", "gpt-5", "high", null, false, null, "cooldown"), "s1", false),
-          SampleData.timestamp, SampleData.timestamp, null);
+          SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice");
         context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
         await reopen();
         const efforts = part(".nol-teamrun-composer-efforts", document);
@@ -10618,17 +9924,17 @@ describe("ComposerComponent", () => {
         AppearanceFixture.expectPixels(textStart(terra), textStart(sol));
         AppearanceFixture.expectPixels(box(terra).height, box(sol).height);
         await click(terra);
-        expect([choice()?.model, document.querySelectorAll("nol-menu").length]).toEqual(["gpt-5", 1]);
+        expect([chosen()?.model, document.querySelectorAll("nol-menu").length]).toEqual(["gpt-5", 1]);
       });
 
-      it("puts a named teammate's scope line under the columns at their text start, then Make it its default, then the provider, Edit and Answer without a teammate rows", async () => {
+      it("puts a named teammate's scope line under the columns at their text start, then Make it its default, then the provider, Edit and Choose who answers rows", async () => {
         await open(new TeammateFixture(context), "alice");
         const model = Required.of(rowsOf("models").at(-1));
         const scope = part(".nol-teamrun-composer-scope", document);
         const make = item(Resources.formatMakeDefault("Alice"));
         const provider = providerRow();
         const edit = item(Resources.formatEditTeammate("@Alice"));
-        const without = item(Resources.answerWithoutTeammateLabel);
+        const without = item(Resources.chooseResponderLabel);
 
         expect(box(scope).top).toBeGreaterThanOrEqual(Math.max(box(model).bottom, box(Required.of(rowsOf("efforts").at(-1))).bottom) - 0.5);
         AppearanceFixture.expectPixels(box(scope).left + Number.parseFloat(getComputedStyle(scope).paddingInlineStart), box(part(".nol-menu-item-label", model)).left);
@@ -10670,15 +9976,15 @@ describe("ComposerComponent", () => {
       const inside = (inner: Element, outer: Element): boolean => box(inner).left >= box(outer).left - 0.5 && box(inner).right <= box(outer).right + 0.5;
       const edges = (element: Element): number => Number.parseFloat(getComputedStyle(element).paddingInlineStart) + Number.parseFloat(getComputedStyle(element).paddingInlineEnd)
         + Number.parseFloat(getComputedStyle(element).borderInlineStartWidth) + Number.parseFloat(getComputedStyle(element).borderInlineEndWidth);
-      const open = async (used: number = 100, mode: string | null = null, planFirst: boolean = false, providerId: string | null = null): Promise<ChatStoreService> => {
-        context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, usage("m2", null, null, used)], false, false).toJson());
+      const open = async (used: number = 100, mode: string | null = null, planFirst: boolean = false, providerId: string = "a1"): Promise<ChatStoreService> => {
+        context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, usage("m2", "alice", "Alice", used, providerId)], false, false).toJson());
         context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(["gpt-5", "gpt-5-mini"].map((id, index) => new ProviderModel(id, id, "Fixture", ["medium", "high"],
           index === 0, null, true)), true, false, null, false, planFirst ? [...modes, new ProviderMode("plan", "Plan", "Reads files and plans, and changes nothing.", false, true)] : modes,
           "auto", false, planFirst ? "plan" : null));
         if (planFirst)
           listPlanFirst(() => true);
+        answering("gpt-5", "high", providerId, null, mode);
         const store = await prepare();
-        remember(new ComposerSettings("codex", "gpt-5", "high", providerId, null, null, mode));
         await render();
         root().style.display = "block";
         await ready();
@@ -10729,7 +10035,7 @@ describe("ComposerComponent", () => {
         await settled();
         const running = [levelOf() > ComposerBar.lineHidden, ...fits(), root().scrollWidth <= root().clientWidth];
         const folded = box(card());
-        context.emit(EventName.MessageUpdated, SampleData.withStatus(usage("m2", null, null, 7), MessageStatus.Running).toJson());
+        context.emit(EventName.MessageUpdated, SampleData.withStatus(usage("m2", "alice", "Alice", 7), MessageStatus.Running).toJson());
         await Wait.until(() => expect(part(".nol-teamrun-composer-context").textContent).toContain("7%"));
         await settled();
         const refolded = [...fits(), root().scrollWidth <= root().clientWidth, root().querySelector(".nol-teamrun-composer-stop") !== null];
@@ -10914,7 +10220,7 @@ describe("ComposerComponent", () => {
           const start = Number.parseFloat(getComputedStyle(button).paddingInlineStart) + Number.parseFloat(getComputedStyle(button).borderInlineStartWidth);
 
           expect([picker(), short.textContent?.trim(), getComputedStyle(short).visibility, getComputedStyle(part(".nol-teamrun-composer-label", button)).visibility,
-            button.getAttribute("aria-label")]).toEqual([button, "Codex", "visible", "hidden", name]);
+            button.getAttribute("aria-label")]).toEqual([button, "@Alice", "visible", "hidden", name]);
           AppearanceFixture.expectPixels(box(short).left - box(button).left, start);
           AppearanceFixture.expectPixels(box(glyph).left - box(short).right, space(1));
           AppearanceFixture.expectPixels(box(button).right - box(glyph).right, edges(button) - start);
@@ -11027,9 +10333,9 @@ describe("ComposerComponent", () => {
             part(".nol-menu-item-icon", row).textContent?.trim()]).toEqual([Resources.permissionsAndPickerLabel, Resources.chatPermissionsLabel, "Default", Resources.permissionsGlyph]);
           await click(row);
           expect([...document.querySelectorAll("nol-menu")].at(-1)?.getAttribute("aria-label")).toBe(Resources.chatPermissionsLabel);
-          expect(modeRows().map(t => t[0])).toEqual(["Default", "Read Only", "Full Access", Resources.toolsFollowMode]);
+          expect(modeRows().map(t => t[0])).toEqual(["Default", "Read Only", "Full Access", Resources.formatChangeDefaultMode("Alice")]);
           await click(item("Read Only"));
-          await Wait.until(() => expect(choice()?.mode).toBe("read-only"));
+          await Wait.until(() => expect(memberModes().at(-1)?.at(-1)).toBe("read-only"));
           await resize(64);
           await click(picker());
           expect([getComputedStyle(access()).display === "none", labels().includes(Resources.chatPermissionsLabel), document.querySelector("nol-menu")?.getAttribute("aria-label"),
@@ -11157,12 +10463,12 @@ describe("ComposerComponent", () => {
         .toEqual(forcedColors === "active" ? ["50%", system("ButtonText"), system("ButtonText")] : ["50%", colorOf("button"), colorOf("button-text")]);
     });
 
-    it("sizes the provider and kind submenus 15.75rem wide while their rows are narrower, and the permissions menu at least that, 252px like the 18rem of a 14px root", async () => {
+    it("sizes the provider submenu 15.75rem wide while its rows are narrower, and the permissions menu at least that, 252px like the 18rem of a 14px root", async () => {
       context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], true, null, true, null, {},
         [new ProviderSpeed("standard", "Standard"), new ProviderSpeed("fast", "Fast")], "standard")], true, false, null, false,
         [new ProviderMode("auto", "Default", "Asks first."), new ProviderMode("read-only", "Read Only", "Reads only.")], "auto"));
+      answering("gpt-5");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await ready();
       const width = Math.round(AppearanceFixture.toPixels(Resources.settingsMenuWidth));
@@ -11174,11 +10480,9 @@ describe("ComposerComponent", () => {
       await choose();
       await click(providerRow());
       const provider = Math.round(last());
-      await click(Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-kind")));
-      const kind = Math.round(last());
       await close();
 
-      expect([provider, kind, document.querySelectorAll("nol-menu").length]).toEqual([width, width, 0]);
+      expect([provider, document.querySelectorAll("nol-menu").length]).toEqual([width, 0]);
       expect(permissions).toBeGreaterThanOrEqual(width - 0.5);
     });
 
@@ -11204,8 +10508,8 @@ describe("ComposerComponent", () => {
 
     it("shows an unrestricted mode's warning glyph on the permission button in the error color, where its shield was, without moving the name", async () => {
       withModes();
+      answering("gpt-5");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await ready();
       const access = part(".nol-teamrun-composer-access");
@@ -11225,8 +10529,8 @@ describe("ComposerComponent", () => {
     it("shows Plan first's glyph on the permission button where its shield was, muted like it, and its name where the mode's was, inside the button", async () => {
       withPlanMode();
       answerPlanFirst();
+      answering("gpt-5");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await ready();
       const access = part(".nol-teamrun-composer-access");
@@ -11270,7 +10574,6 @@ describe("ComposerComponent", () => {
       new TeammateFixture(context);
       withModes();
       await prepare();
-      remember(new ComposerSettings("codex", null, null, null, "alice"));
       await render();
       await ready();
       const button = box(picker());
@@ -11325,7 +10628,7 @@ describe("ComposerComponent", () => {
 
     it.each(["Enter", "Send"])("keeps the focus and its ring on the field after a send by %s, while the send and its reply run, the chat is renamed and moves up, "
       + "and after the reply ends", async way => {
-      const fresh = new Chat("c1", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp);
+      const fresh = new Chat("c1", "p1", Resources.newConversationTitle, SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice"));
       const other = new Chat("c2", "p1", "Second", "2026-09-15T08:00:00.000Z", "2026-09-15T08:00:00.000Z");
       const answer = new DeferredResponse();
       context.answer(MethodName.ChatList, () => [fresh.toJson(), other.toJson()])
@@ -11467,7 +10770,7 @@ describe("ComposerComponent", () => {
     const withContext = (id: string, startedAt: string, used: number, compactAt: number | null = 180_000): Message =>
       new Message(id, "c1", Number(id.slice(1)), MessageAuthor.Provider, "m1", MessageStatus.Completed, [],
         new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null,
-          new ReplyUsage(1, 2, null, new ContextUsage(used, 200_000, compactAt))), SampleData.timestamp, startedAt, startedAt);
+          new ReplyUsage(1, 2, null, new ContextUsage(used, 200_000, compactAt))), SampleData.timestamp, startedAt, startedAt, [], "alice", "Alice");
     const plan = (percent: number, readAt: string = "2026-10-22T09:00:00.000Z", providerId: string | null = "a1"): PlanUsage =>
       new PlanUsage("codex", providerId, [new PlanWindow(PlanWindowName.FiveHour, percent, null), new PlanWindow(PlanWindowName.Weekly, 20, null)], readAt);
     const gauge = (): HTMLElement | null => root().querySelector<HTMLElement>(".nol-teamrun-composer-context [role='meter']");
@@ -11480,19 +10783,18 @@ describe("ComposerComponent", () => {
       await render();
 
       expect(gauge()?.textContent?.trim()).toBe("Context 86%");
-      expect(gauge()?.getAttribute("aria-label")).toBe("Codex's session holds 172,000 of 200,000 tokens. It compacts at 90%.");
+      expect(gauge()?.getAttribute("aria-label")).toBe("Alice's session holds 172,000 of 200,000 tokens. It compacts at 90%.");
       context.emit(EventName.MessageCreated, withContext("m3", "2026-10-22T09:00:00.000Z", 20_000, null).toJson());
       await fixture.whenStable();
       expect(gauge()?.textContent?.trim()).toBe("Context 10%");
-      expect(store.contextOf("c1", null)?.messageId).toBe("m3");
+      expect(store.contextOf("c1", "alice")?.messageId).toBe("m3");
     });
 
-    it("names the chosen teammate in the gauge's detail, and TeamRun when no provider is chosen", async () => {
+    it("names the teammate who answers in the gauge's detail", async () => {
       context
         .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, withContext("m2", "2026-10-22T08:00:00.000Z", 50_000, null)], false, false).toJson());
       new TeammateFixture(context);
       const store = await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
       await render();
       await Wait.until(() => expect(store.teammate("alice")).not.toBeNull());
       context.emit(EventName.MessageCreated, new Message("m3", "c1", 3, MessageAuthor.Provider, "m1", MessageStatus.Completed, [],
@@ -11500,14 +10802,6 @@ describe("ComposerComponent", () => {
           new ReplyUsage(1, 2, null, new ContextUsage(30_000, 200_000, null))), SampleData.timestamp, "2026-10-22T09:00:00.000Z", "2026-10-22T09:00:00.000Z", [],
         "alice", "Alice").toJson());
       await Wait.until(() => expect(gauge()?.getAttribute("aria-label")).toBe("Alice's session holds 30,000 of 200,000 tokens."));
-      TestBed.resetTestingModule();
-      ChatStoreService.release(context);
-
-      context = SampleData.createContext().answer(MethodName.ProviderKindList, () => [])
-        .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, withContext("m2", "2026-10-22T08:00:00.000Z", 50_000, null)], false, false).toJson());
-      await prepare();
-      await render();
-      await Wait.until(() => expect(gauge()?.getAttribute("aria-label")).toBe("TeamRun's session holds 50,000 of 200,000 tokens."));
     });
 
     it("shows no gauge when no reply in the chat sent its context", async () => {
@@ -11523,7 +10817,6 @@ describe("ComposerComponent", () => {
         teammates.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, null, null, "t", "t")];
         teammates.members = [new ChatMember("c1", "alice", "t", null, false)];
         await prepare();
-        remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
         await render();
         await ready();
         const notes = (): string[] => [...root().querySelectorAll(".nol-teamrun-composer-note")].map(t => (t.textContent ?? String.empty).trim());
@@ -11649,8 +10942,8 @@ describe("ComposerComponent", () => {
 
     it("keeps the chat's permissions menu visible under forced colours, with the chosen mode's state and each focus ring, and whole at 200% zoom", async () => {
       withModes();
+      answering("gpt-5");
       await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
       await ready();
       const opened = async (): Promise<HTMLElement> => {
@@ -11673,7 +10966,6 @@ describe("ComposerComponent", () => {
       teammates.teammates = ["alice", "bob", "carol"].map(t => new Teammate(t, t, null, "a1", Harness.Provider, null, null, "t", "t"));
       teammates.members = ["alice", "bob"].map(t => new ChatMember("c1", t, "t", null, false));
       await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       const open = async (): Promise<HTMLElement> => {
         await type("@");

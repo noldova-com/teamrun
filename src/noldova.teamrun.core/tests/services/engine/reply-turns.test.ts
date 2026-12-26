@@ -11,7 +11,7 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, Resources, SharedMcpSelection, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnWake } from "@noldova/teamrun.core";
-import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AttachmentInput, AuthStatus, type BackgroundTask, BackgroundTaskIdParams, type Chat, type ChatMember, ChatMemberModeParams,
+import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AttachmentInput, AuthStatus, type BackgroundTask, BackgroundTaskIdParams, type ChatMember, ChatMemberModeParams,
   ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, CommandStartParams, DetailKind, EventName, Harness, InstructionKey, MentionToken,
   Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
   ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, ReplyAction, ReplyPlan, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams,
@@ -89,14 +89,14 @@ export class ReplyTurnsTests {
     const other = await host.createProviderAsync("other", "Other");
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
 
-    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "go", null, null), new RequestedSettings("fake", null, null), home.id));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "go", null, null), new RequestedSettings("fake", null, null), home.id));
     await host.engine.waitForIdle();
     follows = false;
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]));
     await host.engine.waitForIdle();
 
     const memory = join(host.context.dataDirectory, "memory");
-    Assert.areEqual(JSON.stringify([[join(memory, "default"), true], [join(memory, bob.id), false]]),
+    Assert.areEqual(JSON.stringify([[join(memory, Listed.at(sent.replies, 0).teammateId ?? "none"), true], [join(memory, bob.id), false]]),
       JSON.stringify(host.adapter.requests.map(t => [t.memory?.ownFolder, t.memory?.followsTeammate])));
     Assert.areEqual(JSON.stringify([work.profileDir, home.profileDir].sort()), JSON.stringify([...host.adapter.requests.at(1)?.memory?.profileFolders ?? []].sort()));
     Assert.isFalse(host.adapter.requests.some(t => t.memory?.profileFolders.includes(other.profileDir) ?? true));
@@ -116,13 +116,13 @@ export class ReplyTurnsTests {
     host.adapter.failBeforeStart = true;
     await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "failed attempt", null, null), settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
-    Assert.isTrue((await ReplyTurnsTests.chatAsync(host, chat.id)).sessionReset);
+    Assert.isNull((await host.chats.listMembersAsync(new ChatIdParams(chat.id)))[0]?.nativeSessionId ?? null);
     host.adapter.failBeforeStart = false;
     await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "retry", null, null), settings, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     Assert.isNull(Listed.at(host.adapter.requests, 3).resumeNativeSessionId);
     Assert.isTrue(Listed.at(host.adapter.requests, 3).prompt.includes("User: kept"));
-    Assert.isFalse((await ReplyTurnsTests.chatAsync(host, chat.id)).sessionReset);
+    Assert.isNotNull((await host.chats.listMembersAsync(new ChatIdParams(chat.id)))[0]?.nativeSessionId ?? null);
   }
 
   @TestMethod
@@ -790,12 +790,6 @@ export class ReplyTurnsTests {
 
   private static async messageAsync(host: CoreHost, id: string): Promise<Message> {
     const found = await host.messages.findAsync(id);
-    Assert.isNotNull(found);
-    return found;
-  }
-
-  private static async chatAsync(host: CoreHost, id: string): Promise<Chat> {
-    const found = await host.chats.findAsync(id);
     Assert.isNotNull(found);
     return found;
   }

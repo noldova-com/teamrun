@@ -344,6 +344,15 @@ export class MessagesService implements IMessagesService {
     return Object.isUndefined(record) ? null : record.readString(Resources.nativeSessionIdColumn);
   }
 
+  public async findLastMentionedAsync(chatId: string): Promise<string | null> {
+    for (let before = await this.nextSequenceAsync(chatId); before > 0; before -= Resources.mentionsSearched) {
+      const [found] = await this.table.queryAsync(new MessageQuery(Resources.selectLastMentioned, [chatId, before, before - Resources.mentionsSearched], MessageReach.none));
+      if (!Object.isUndefined(found))
+        return found.readString(Resources.idColumn);
+    }
+    return null;
+  }
+
   public async findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null> {
     const [provider] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectProviderKind, [providerId]));
     return Object.isUndefined(provider) ? null : this.table.windows.findAsync(provider.readString(Resources.kindColumn), model);

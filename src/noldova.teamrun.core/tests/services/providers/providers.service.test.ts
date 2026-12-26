@@ -19,6 +19,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ChangeEntity, ProfileSearch, ProviderKindRegistry, ProvidersService, Resources, SignInCheck } from "@noldova/teamrun.core";
 import {
   AuthStatus,
+  ChatIdParams,
   ChatMemberParams,
   type DiscoveredProfile,
   ErrorCode,
@@ -782,14 +783,16 @@ export class ProvidersServiceTests {
       Assert.isDefined(request);
       return request.resumeNativeSessionId;
     };
+    const sessionOf = async (providerId: string): Promise<string | null> =>
+      (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).find(t => t.sessionProviderId === providerId)?.nativeSessionId ?? null;
     await reply(moved.id);
     await reply(kept.id);
-    const keptSession = await host.messages.findResumableSessionAsync(chat.id, "fake", kept.id);
+    const keptSession = await sessionOf(kept.id);
 
     await host.providers.updateAsync(new ProviderUpdateParams(moved.id, "Work", join(host.directory.path, "profiles", "moved")));
     const afterMoveOnKept = await reply(kept.id);
     const afterMoveOnMoved = await reply(moved.id);
-    const freshOnMoved = await host.messages.findResumableSessionAsync(chat.id, "fake", moved.id);
+    const freshOnMoved = await sessionOf(moved.id);
     const againOnMoved = await reply(moved.id);
 
     Assert.isFalse(Object.isNull(keptSession));
@@ -797,9 +800,6 @@ export class ProvidersServiceTests {
     Assert.isNull(afterMoveOnMoved);
     Assert.isFalse(Object.isNull(freshOnMoved));
     Assert.areEqual(freshOnMoved, againOnMoved);
-    const stored = await host.chats.findAsync(chat.id);
-    Assert.isNotNull(stored);
-    Assert.isFalse(stored.sessionReset);
   }
 
   @TestMethod

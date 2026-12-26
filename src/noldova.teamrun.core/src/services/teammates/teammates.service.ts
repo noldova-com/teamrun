@@ -47,7 +47,9 @@ export class TeammatesService implements ITeammatesService {
     return NameOrder.sort(records.map(t => TeammatesService.read(t)), t => t.name);
   }
 
-  public async findAsync(teammateId: string, transaction?: SqlTransaction): Promise<Teammate | null> {
+  public async findAsync(teammateId: string | null, transaction?: SqlTransaction): Promise<Teammate | null> {
+    if (Object.isNull(teammateId))
+      return null;
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectTeammateById, [teammateId]));
     return Object.isUndefined(record) ? null : TeammatesService.read(record);
   }

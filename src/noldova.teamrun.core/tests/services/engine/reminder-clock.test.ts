@@ -347,20 +347,15 @@ export class ReminderClockTests {
   }
 
   @TestMethod
-  @TestData("reset")
   @TestData("replaced")
   @TestData("ended")
   public async startsARepeatingRemindersMissedRunItselfWhenItsSessionIsNoLongerTheTeammates(how: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const alice = how === "reset" ? null : await ReminderClockTests.teammateAsync(host, "Alice");
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
     const reminder = new TurnReminder("c0ffee01", "0 * * * *", true, "Check the runs", true, ReminderClockTests.due);
     await ReminderClockTests.setAsync(host, chat, alice, reminder);
-    if (Object.isNull(alice))
-      await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chats SET json = json_set(json, '$.sessionReset', json('true')) WHERE id = ?",
-        [chat.id]));
-    else
-      await host.chats.setMemberSessionAsync(new ChatMemberParams(chat.id, alice.id), how === "ended" ? null : "another", false, null);
+    await host.chats.setMemberSessionAsync(new ChatMemberParams(chat.id, alice.id), how === "ended" ? null : "another", false, null);
 
     await ReminderClockTests.passAsync(host, 20);
     await host.engine.waitForIdle();
