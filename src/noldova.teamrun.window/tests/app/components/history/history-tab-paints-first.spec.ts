@@ -22,6 +22,12 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
   const rows = (): number => feed.all("[data-nol-row]").length;
   const isRead = (): boolean => TestBed.inject(ChatStoreService).isHistoryLoaded("c1");
 
+  const showOtherAsync = async (): Promise<number> => {
+    await feed.view.showAsync("c2");
+    Required.of(paints.held.at(-1))();
+    return paints.held.length;
+  };
+
   beforeEach(() => {
     feed = new OtherChatsFeed();
     for (let index = 0; index < 3; index++)
@@ -46,11 +52,11 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
 
   it("draws the messages once the empty tab is painted too when the chat was read before its tab was drawn", async () => {
     const store = TestBed.inject(ChatStoreService);
-    await Wait.until(() => expect(store.loaded()).toBe(true));
+    const waits = await showOtherAsync();
     store.conversationOpening("c1");
     await Wait.until(() => expect(isRead()).toBe(true));
     await feed.view.showAsync("c1");
-    const before = [paints.held.length, rows()];
+    const before = [paints.held.length - waits, rows()];
     Required.of(paints.held.at(-1))();
     await feed.view.settleAsync();
 
@@ -60,13 +66,13 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
 
   it("draws a chat that was already read when the person opened it with its tab", async () => {
     const store = TestBed.inject(ChatStoreService);
-    await Wait.until(() => expect(store.loaded()).toBe(true));
+    const waits = await showOtherAsync();
     await store.conversationInView("c1");
     store.conversationOpening("c1");
     await feed.view.showAsync("c1");
     await feed.view.settleAsync();
 
-    expect(paints.held).toHaveLength(0);
+    expect(paints.held).toHaveLength(waits);
     expect(rows()).toBe(3);
   });
 
