@@ -144,7 +144,7 @@ export class ReminderClock {
     }
     if (!Object.isNull(refusal)) {
       if (reminder.reminder.repeats)
-        await this.reminders.moveOnAsync(reminder, now);
+        await this.reminders.passOverAsync(reminder, now);
       else
         await this.deliverAsync(reminder, source.id, refusal, now);
       return false;
@@ -190,8 +190,8 @@ export class ReminderClock {
     const text = ReminderClock.textOf(reminder, refusal, now);
     const waiting = ReminderClock.wakeOf(reminder, sourceId, refusal, now);
     const ready = waiting.settled(ChatWakeState.Ready, text, reminder.hop, reminder.turns);
-    const isWaiting = await this.services.context.database.connection.runInTransactionAsync(async transaction => {
-      if (!await this.reminders.isWaitingAsync(reminder, transaction))
+    const isUnchanged = await this.services.context.database.connection.runInTransactionAsync(async transaction => {
+      if (!await this.reminders.isUnchangedAsync(reminder, transaction))
         return false;
       await this.reminders.moveOnAsync(reminder, now, transaction);
       await this.wakes.addAsync(waiting, transaction);
@@ -199,7 +199,7 @@ export class ReminderClock {
         await this.wakes.updateAsync(ready, transaction);
       return true;
     });
-    if (!isWaiting)
+    if (!isUnchanged)
       return false;
     await this.reminders.tellAsync(reminder.chatId);
     await this.callbacks.settleSafelyAsync(reminder.chatId, () => Object.isNull(refusal) ? this.callbacks.sendWakesAsync(reminder.chatId)

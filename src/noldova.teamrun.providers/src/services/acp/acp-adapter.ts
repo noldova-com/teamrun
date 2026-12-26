@@ -123,6 +123,10 @@ export class AcpAdapter implements IProviderAdapter {
     this.idleTimer = idleTimer;
   }
 
+  public get takesNotes(): boolean {
+    return this.agent.steering?.takesNotes === true;
+  }
+
   public get modes(): readonly ProviderMode[] {
     return this.agent.modes;
   }
@@ -414,6 +418,8 @@ export class AcpAdapter implements IProviderAdapter {
       if (signal.aborted)
         return AcpAdapter.unsent(null, observed);
       const command = request.compacts ? null : request.command;
+      if (!Object.isNull(command))
+        listener.onCommandAlone?.();
       if (!Object.isNull(command) && request.attachments.length > 0) {
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatCommandWithFiles(this.descriptor.displayName, AcpCommands.shownOf(command)), null, null));
         return new TurnResult(TurnOutcome.Completed, request.resumeNativeSessionId, observed, null);

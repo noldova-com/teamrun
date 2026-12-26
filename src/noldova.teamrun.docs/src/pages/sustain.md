@@ -134,7 +134,11 @@ Long tool results are cut to their start and end.
 What doesn't fit is named by message number at the end of the handover, and the teammate reads those messages from the chat when it needs them.
 An entry with no room even for that is skipped, and the next one is tried.
 
-Moving to another provider and back is a handover each way.
+**An earlier session.**
+Back on a provider it used in this chat before, the teammate goes on in its session there and is told what was said since.
+If that is too much, it starts a new session with a handover.
+The same counts when you choose another provider yourself.
+
 No memories are copied, either way.
 
 ## What the chat shows
@@ -145,6 +149,7 @@ The reply that moves starts with a muted note, such as:
 - "Moved to Codex, Team, GPT-5.5 because Personal reached its usage limit; new session with a handover"
 - "…; new session with a handover, since the session was still running a task"
 - "Moved to Codex, Team, GPT-5.5 because Personal is turned off; new session with a handover", or "is signed out", when that account can't reply.
+- "…; its earlier session there, with what was said since"
 - "Moved to Codex, Work, GPT-5.5 because its usage reset", for a return to the first entry.
 
 A note with a handover ends with **Show handover**, which opens what the new session was sent and what was left out.

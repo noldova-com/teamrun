@@ -21,6 +21,13 @@ export class SessionReminderTests {
   }
 
   @TestMethod
+  public startsRepliesAgainOnceReleasedAndKeepsTheRest(): void {
+    const reminder = SessionReminderTests.reminder(true).missed().left();
+
+    Assert.areEqual(JSON.stringify(reminder), JSON.stringify(reminder.held().released()));
+  }
+
+  @TestMethod
   public staysCancelledThroughReportsAndRunsAndReadsOneStoredBeforeItCouldBeCancelled(): void {
     const cancelled = SessionReminderTests.reminder(true).cancelled();
     const { cancelled: _, ...earlier } = SessionReminderTests.reminder().toJson();

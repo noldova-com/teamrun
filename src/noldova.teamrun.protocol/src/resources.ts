@@ -47,6 +47,7 @@ export class Resources {
   public static readonly onlyIfNoneField: string = "onlyIfNone";
   public static readonly invalidChatResponder: string = "A chat's responder is either a teammate or the default teammate's settings, with a provider only for the default teammate.";
   public static readonly roleAppliedField: string = "roleApplied";
+  public static readonly commandAloneField: string = "commandAlone";
   public static readonly actionField: string = "action";
   public static readonly teammateIdField: string = "teammateId";
   public static readonly outsideField: string = "outside";
@@ -543,6 +544,7 @@ export class Resources {
   public static readonly nativeSessionIdField: string = "nativeSessionId";
   public static readonly resumedNativeSessionField: string = "resumedNativeSession";
   public static readonly sessionProviderIdField: string = "sessionProviderId";
+  public static readonly keptSessionsField: string = "keptSessions";
   public static readonly nativeTurnIdField: string = "nativeTurnId";
   public static readonly resumeAtField: string = "resumeAt";
   public static readonly originField: string = "origin";
@@ -796,6 +798,9 @@ export class Resources {
   public static readonly commandCutField: string = "commandCut";
   public static readonly endReasonField: string = "endReason";
   public static readonly leftField: string = "left";
+  public static readonly fromField: string = "from";
+  public static readonly fromPersonField: string = "fromPerson";
+  public static readonly fromOthersField: string = "fromOthers";
   public static readonly afterTaskIdField: string = "afterTaskId";
   public static readonly tasksField: string = "tasks";
 

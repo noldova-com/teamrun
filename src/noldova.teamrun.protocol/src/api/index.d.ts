@@ -1447,6 +1447,17 @@ export declare enum MethodName {
    */
   ReminderCancel = "ReminderCancel",
   /**
+   * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session, the one that is due
+   * first on top. Parameters: `OwnReminderListParams`. Result: `ChatRemindersPayload`; an ended turn is `Unauthorized`.
+   */
+  OwnReminderList = "OwnReminderList",
+  /**
+   * Cancels a reminder the running turn's teammate has waiting in the turn's chat, so that it never starts a reply, and publishes
+   * `RemindersChanged`. Parameters: `OwnReminderCancelParams`. Result: `ChatRemindersPayload`, with those of the teammate that still wait; an
+   * ended turn is `Unauthorized`, and a reminder that doesn't wait there or is another teammate's is `NotFound`.
+   */
+  OwnReminderCancel = "OwnReminderCancel",
+  /**
    * Hides a chat's finished plans from its Plan panel: every reply whose plan is approved or whose
    * reply has ended, keeping a plan still running or waiting for approval, and the replies themselves.
    * A hidden reply's plan shows again once the reply has a newer plan. Publishes `PlansCleared`.
@@ -1489,6 +1500,11 @@ export declare enum MethodName {
    * `PersonAnswerParams`. Result: `null`; an ended turn is `Unauthorized`, and `Conflict` when no such message waits for its answer.
    */
   PersonAnswer = "PersonAnswer",
+  /**
+   * Takes the messages that wait for the end of the running turn's reply into it, the person's first. Parameters: `WaitingMessagesTakeParams`.
+   * Result: `WaitingMessagesTaken`; an ended turn is `Unauthorized`, and `Conflict` when the reply can't take a message in.
+   */
+  WaitingMessagesTake = "WaitingMessagesTake",
   /**
    * Raises a flag for the person from the running turn: something to decide or look at that can wait. It belongs to the turn's
    * chat, teammate and reply, and publishes `PersonFlagsChanged`. Parameters: `PersonFlagAddParams`. Result: the `PersonFlag`; an
@@ -2051,6 +2067,8 @@ export declare class Resources {
    * Participant send protocol literal.
    */
   public static readonly roleAppliedField: string;
+  /** Name of a reply's provenance field that says its command went without the chat: `commandAlone`. */
+  public static readonly commandAloneField: string;
   /**
    * The field of a failed reply's error detail payload that names the action that fixes the failure, a `ReplyAction`.
    */
@@ -2235,6 +2253,8 @@ export declare class Resources {
   public static readonly settingsField: string;
   /** Name of the field naming the account a chat member's session runs on: `sessionProviderId`. */
   public static readonly sessionProviderIdField: string;
+  /** The wire field of a member's kept sessions. */
+  public static readonly keptSessionsField: string;
   /** Name of the field saying a chat or a turn plans first: `planFirst`. */
   public static readonly planFirstField: string;
   /** Name of a chat's field for the teammates whose plan was approved since Plan first turned on: `approvedPlanTeammates`. */
@@ -5755,7 +5775,7 @@ export declare class ChatReminder {
 }
 
 /**
- * The result of `ReminderList` and `ReminderCancel` and the payload of `RemindersChanged`: the reminders that wait in a chat.
+ * The result of `ReminderList`, `ReminderCancel`, `OwnReminderList` and `OwnReminderCancel` and the payload of `RemindersChanged`: the reminders that wait in a chat.
  * @remarks
  * Instances are immutable.
  */
@@ -5797,6 +5817,49 @@ export declare class ReminderCancelParams {
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ReminderCancelParams;
   /** Returns the wire representation, with `chatId` and `reminderId`. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `OwnReminderList`: the running turn whose teammate's reminders to list.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class OwnReminderListParams {
+  /** The running turn's sender token. */
+  public readonly senderToken: string;
+  /**
+   * Initializes the parameters.
+   * @param senderToken The running turn's sender token.
+   * @throws ArgumentException when the token is blank.
+   */
+  public constructor(senderToken: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): OwnReminderListParams;
+  /** Returns the wire representation, with `senderToken`. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `OwnReminderCancel`: a running turn and a waiting reminder of its teammate.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class OwnReminderCancelParams {
+  /** The running turn's sender token. */
+  public readonly senderToken: string;
+  /** The `ChatReminder` id. */
+  public readonly reminderId: string;
+  /**
+   * Initializes the parameters.
+   * @param senderToken The running turn's sender token.
+   * @param reminderId The `ChatReminder` id.
+   * @throws ArgumentException when one of them is blank.
+   */
+  public constructor(senderToken: string, reminderId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): OwnReminderCancelParams;
+  /** Returns the wire representation, with `senderToken` and `reminderId`. */
   public toJson(): JsonObject;
 }
 
@@ -7960,6 +8023,16 @@ export declare class Provenance {
    * @returns The copy.
    */
   public withUsage(usage: ReplyUsage): Provenance;
+  /**
+   * `true` when the reply answers a command that went to the provider alone or was answered in its place, so its session read nothing of the
+   * chat's other messages with it. Omitted from JSON when `false`, as in replies an earlier TeamRun wrote.
+   */
+  public readonly commandAlone: boolean;
+  /**
+   * Returns a copy that says the reply's command went alone.
+   * @returns The copy.
+   */
+  public withCommandAlone(): Provenance;
 
   /**
    * Initializes the provenance.
@@ -7982,7 +8055,8 @@ export declare class Provenance {
     resumedNativeSession: boolean,
     nativeTurnId?: string | null,
     roleApplied?: RoleApplication | null,
-    usage?: ReplyUsage | null);
+    usage?: ReplyUsage | null,
+    commandAlone?: boolean);
 
   /**
    * Reads the provenance from untrusted JSON.
@@ -19162,6 +19236,25 @@ export declare class ChatPlanFirstParams {
   public toJson(): JsonObject;
 }
 
+/** A session a teammate left on a provider in one chat, to go on with when it answers there again. */
+export declare class KeptSession {
+  /** The provider the session belongs to. */
+  public readonly providerId: string;
+  /** The provider's own id of the session. */
+  public readonly nativeSessionId: string;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when an id is blank.
+   */
+  public constructor(providerId: string, nativeSessionId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): KeptSession;
+  /** Reads the value a reader stands on and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): KeptSession;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 /** A teammate membership, its native session, and its own permission mode, model, effort and speed in one chat. */
 export declare class ChatMember {
   /** chat Id. */
@@ -19192,7 +19285,12 @@ export declare class ChatMember {
    */
   public readonly forkedSession: ForkedSession | null;
   /**
-   * Creates a validated immutable value; the mode, the settings, the session's account and the fork are `null` by default.
+   * The sessions the teammate left on other providers in this chat, at most one for each provider and never the current one; empty by default.
+   */
+  public readonly keptSessions: readonly KeptSession[];
+  /**
+   * Creates a validated immutable value; the mode, the settings, the session's account and the fork are `null` by default. Of several kept sessions on one
+   * provider the last is taken, and one on the current session's provider, or with its id, is left out.
    * @throws ArgumentException when an id or the join time is blank, the native session, mode or session's account is blank rather than null, a
    * resumed session has none, or a session's account is given without a session.
    */
@@ -19205,21 +19303,38 @@ export declare class ChatMember {
     mode?: string | null,
     settings?: ChatMemberSettings | null,
     sessionProviderId?: string | null,
-    forkedSession?: ForkedSession | null);
+    forkedSession?: ForkedSession | null,
+    keptSessions?: readonly KeptSession[]);
   /**
-   * Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId` or `forkedSession` as `null`, and reports malformed fields at
-   * their JSON path.
+   * Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId` or `forkedSession` as `null` and one without `keptSessions` as none,
+   * and reports malformed fields at their JSON path.
    */
   public static fromJson(value: unknown, path?: string): ChatMember;
-  /** Returns the wire representation. */
+  /** Returns the wire representation, with `keptSessions` only when there are any. */
   public toJson(): JsonObject;
   /**
-   * Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by
-   * default, and leaves a fork behind.
+   * Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by default, and
+   * leaves a fork behind. With an account, the current session of another account is put into the kept ones, and the one kept for this account leaves them,
+   * also when the session is `null`; without one, the kept ones stay as they are.
    */
   public withSession(nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null): ChatMember;
-  /** Keeps the membership identity, join time, mode and settings while the teammate goes on in a fork of its session. */
+  /** Keeps everything else while the teammate goes on in a fork of its session. */
   public withForkedSession(fork: ForkedSession): ChatMember;
+  /**
+   * Keeps everything else while putting the current session into the kept ones, so that there is no current one; a session without an account and a fork
+   * no reply has used yet are dropped.
+   */
+  public withSessionPutAside(): ChatMember;
+  /** Keeps everything else while taking the current session, its fork and the kept ones of another value of the same membership. */
+  public withSessionsOf(other: ChatMember): ChatMember;
+  /** Keeps everything else while dropping the current session and every kept one. */
+  public withoutSessions(): ChatMember;
+  /** Keeps everything else, the current session too, while dropping the one kept for a provider. */
+  public withoutKeptSession(providerId: string): ChatMember;
+  /** Keeps everything else, the current session too, while dropping the kept ones with these ids. */
+  public withoutSessionsIn(nativeSessionIds: ReadonlySet<string>): ChatMember;
+  /** The session kept for a provider, or `null`. */
+  public keptSessionOn(providerId: string): string | null;
   /** Keeps everything else while replacing the chat's mode for the teammate. */
   public withMode(mode: string | null): ChatMember;
   /** Keeps everything else while replacing the chat's model, effort and speed for the teammate. */
@@ -20976,6 +21091,122 @@ export declare class PersonFlagList {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `WaitingMessagesTake`.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class WaitingMessagesTakeParams {
+  /**
+   * The sender token of the running turn.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * Initializes the value.
+   * @param senderToken The sender token of the running turn.
+   * @throws ArgumentException when the token is blank.
+   */
+  public constructor(senderToken: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): WaitingMessagesTakeParams;
+
+  /**
+   * Renders the value as JSON.
+   * @returns The canonical wire shape.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A waiting message that stays until the running reply ends, and why.
+ */
+export declare class LeftMessage {
+  /**
+   * The name of the teammate that sent it, or `null` for the person.
+   */
+  public readonly from: string | null;
+
+  /**
+   * Why it stays.
+   */
+  public readonly reason: string;
+
+  /**
+   * Initializes the value.
+   * @param from The name of the teammate that sent it, or `null` for the person.
+   * @param reason Why it stays.
+   * @throws ArgumentException when the reason is blank.
+   */
+  public constructor(from: string | null, reason: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param reader The object's reader.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromReader(reader: JsonReader): LeftMessage;
+
+  /**
+   * Renders the value as JSON.
+   * @returns The canonical wire shape.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of `WaitingMessagesTake`.
+ */
+export declare class WaitingMessagesTaken {
+  /**
+   * How many of the person's messages come into the reply.
+   */
+  public readonly fromPerson: number;
+
+  /**
+   * How many of teammates' messages come into the reply.
+   */
+  public readonly fromOthers: number;
+
+  /**
+   * The messages that stay, the person's first.
+   */
+  public readonly left: readonly LeftMessage[];
+
+  /**
+   * Initializes the value.
+   * @param fromPerson How many of the person's messages come into the reply.
+   * @param fromOthers How many of teammates' messages come into the reply.
+   * @param left The messages that stay, the person's first.
+   */
+  public constructor(fromPerson: number, fromOthers: number, left: readonly LeftMessage[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): WaitingMessagesTaken;
+
+  /**
+   * Renders the value as JSON.
+   * @returns The canonical wire shape.
    */
   public toJson(): JsonObject;
 }

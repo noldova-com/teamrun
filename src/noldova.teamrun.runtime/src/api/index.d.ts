@@ -127,6 +127,7 @@ import type {
   ServedCall,
   SharedMcpAccount,
   UrgentDelivery,
+  WaitingMessagesTaken,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
 import type { ExecutableLocator, IProcessStarter, ProcessCommand, ProcessOrigin, StartedProcess } from "@noldova/teamrun.providers";
@@ -1101,6 +1102,16 @@ export declare class Resources {
   public static readonly answerPersonShown: string;
   /** The refusal of `teamrun_answer_person` when its turn has ended. */
   public static readonly answerPersonNoRunningTurn: string;
+  /** The title of `teamrun_take_waiting_messages`. */
+  public static readonly takeWaitingTitle: string;
+  /** The description of `teamrun_take_waiting_messages`, which says that a long reply should take in what waits. */
+  public static readonly takeWaitingDescription: string;
+  /** The refusal of `teamrun_take_waiting_messages` when its turn has ended. */
+  public static readonly takeWaitingNoRunningTurn: string;
+  /** What `teamrun_take_waiting_messages` answers when nothing waits. */
+  public static readonly takeWaitingNone: string;
+  /** How the taken messages come, and that their work keeps the order the person asked for. */
+  public static readonly takeWaitingOrder: string;
   /** The `_meta` of a tool that Claude Code puts into a session's first request instead of loading it on demand. */
   public static readonly alwaysLoadedMeta: JsonObject;
   /** The name of the tool that raises a flag for the person. */
@@ -1129,6 +1140,24 @@ export declare class Resources {
   public static readonly flagIdDescription: string;
   /** The refusal of a flag tool from a call whose turn has ended. */
   public static readonly flagNoRunningTurn: string;
+  /** The name of the tool that lists the caller's waiting reminders. */
+  public static readonly listRemindersTool: string;
+  /** The title of `teamrun_list_reminders`. */
+  public static readonly listRemindersTitle: string;
+  /** The description of `teamrun_list_reminders`. */
+  public static readonly listRemindersDescription: string;
+  /** The name of the tool that cancels one of the caller's waiting reminders. */
+  public static readonly cancelReminderTool: string;
+  /** The title of `teamrun_cancel_reminder`. */
+  public static readonly cancelReminderTitle: string;
+  /** The description of `teamrun_cancel_reminder`. */
+  public static readonly cancelReminderDescription: string;
+  /** The argument with a reminder's id: `reminder_id`. */
+  public static readonly reminderIdArgument: string;
+  /** The description of `teamrun_cancel_reminder`'s `reminder_id`. */
+  public static readonly reminderIdDescription: string;
+  /** The refusal of a reminder tool from a call whose turn has ended. */
+  public static readonly remindersNoRunningTurn: string;
   /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
   public static readonly resetDefaultTeammate: string;
   /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
@@ -1959,6 +1988,12 @@ export declare class Resources {
   public static formatPageNotOpened(failure: string, reason: string): string;
 
   /**
+   * What `teamrun_take_waiting_messages` answers: how many messages come in, and which stay, with why.
+   * @param taken The method's result.
+   */
+  public static formatWaitingTaken(taken: WaitingMessagesTaken): string;
+
+  /**
    * The origin of a tool's answer, which marks the answer untrusted: it holds what people and teammates wrote.
    * @param tool The tool's name.
    * @returns `teamrun:<tool>`.
@@ -2328,6 +2363,8 @@ export declare class TeamRunTools {
    * `teamrun_own_settings`, which reads what the caller's running reply runs with.
    */
   public static readonly ownSettings: IToolDescriptor;
+  /** `teamrun_list_reminders`, which lists the caller's waiting reminders in its chat. */
+  public static readonly listReminders: IToolDescriptor;
 
   /**
    * `teamrun_organization_place`: reads the calling teammate's place in each organization, as `MethodName.OrganizationPlaceRead` gives it;
@@ -2339,6 +2376,11 @@ export declare class TeamRunTools {
    * only into that reply, so it also works in a read-only mode, and listed only to a turn whose adapter `answersPersonByTool`.
    */
   public static readonly answerPerson: IToolDescriptor;
+  /**
+   * `teamrun_take_waiting_messages`: takes the messages that wait for the calling turn's reply into it; read-only, since it writes only into that reply,
+   * with no arguments, and listed only to a turn whose adapter `takesNotes`.
+   */
+  public static readonly takeWaitingMessages: IToolDescriptor;
 
   /**
    * `teamrun_read_organization`: reads the whole of each organization the calling teammate is placed in, or of the one `organization_id` names;
@@ -2619,6 +2661,8 @@ export declare class TeamRunChanges {
   public static readonly flag: IToolDescriptor;
   /** `teamrun_remove_flag`: takes back one of the caller's flags, without asking. */
   public static readonly removeFlag: IToolDescriptor;
+  /** `teamrun_cancel_reminder`: cancels one of the caller's waiting reminders in its chat, without asking. */
+  public static readonly cancelReminder: IToolDescriptor;
   /**
    * `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, asking the person
    * first for another's.
@@ -2949,6 +2993,29 @@ export declare class AnswerPersonTool implements IToolHandler {
 }
 
 /**
+ * Handles `teamrun_take_waiting_messages`: takes the messages that wait for the calling turn's reply into it, through
+ * `MethodName.WaitingMessagesTake` with the calling turn's token.
+ */
+export declare class TakeWaitingMessagesTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.WaitingMessagesTake`.
+   * @param senders The source of the calling turn's token.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens);
+
+  /**
+   * Takes the waiting messages in.
+   * @param call The call.
+   * @returns How many come in and which stay, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` once the calling turn has ended; the method's failure as `MethodFailures.ofRefusable` gives it when the
+   * reply can't take a message in.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
  * Handles `teamrun_flag_for_person` and `teamrun_remove_flag`: raises or takes back a flag for the person, through `MethodName.PersonFlagAdd` or
  * `MethodName.PersonFlagRemove` with the calling turn's token.
  */
@@ -2972,6 +3039,31 @@ export declare class PersonFlagTool implements IToolHandler {
    * @returns The method's answer as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
    * `MethodFailures.ofRefusable` gives it, such as a sixth flag.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_list_reminders` and `teamrun_cancel_reminder`: lists the calling teammate's waiting reminders in its chat or cancels one, through
+ * `MethodName.OwnReminderList` or `MethodName.OwnReminderCancel` with the calling turn's token, and asks no one.
+ */
+export declare class OwnRemindersTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param descriptor The tool's descriptor.
+   * @param handler The method's handler.
+   * @param senders The source of the calling turn's token.
+   * @param cancels Whether the tool cancels the reminder its `reminder_id` names, rather than listing them.
+   */
+  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, cancels: boolean);
+
+  /**
+   * Calls the method.
+   * @param call The call.
+   * @returns The method's answer as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
+   * `MethodFailures.ofRefusable` gives it, such as a reminder that no longer waits.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

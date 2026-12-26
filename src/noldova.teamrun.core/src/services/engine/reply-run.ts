@@ -120,6 +120,7 @@ import { ParticipantContext } from "./participant-context.js";
 import type { OwedWakes } from "./owed-wakes.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import type { ModeGate } from "./mode-gate.js";
+import { RunningTools } from "./running-tools.js";
 import { ShownReply } from "./shown-reply.js";
 import { ToolPaths } from "./tool-paths.js";
 import { ToolWindows } from "./tool-windows.js";
@@ -172,6 +173,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private extraFolders: readonly string[] = [];
   private turnStarted: number = 0;
   private readonly windows: ToolWindows = new ToolWindows();
+  private readonly runningTools: RunningTools = new RunningTools();
+  private toolStarted: (() => void) | null = null;
   private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
   private heldFor: SteerHold | null = null;
   private failedTurn: TurnResult | null = null;
@@ -340,6 +343,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public get isSteerable(): boolean {
     return !Object.isNull(this.steerTo);
+  }
+
+  public get usesTool(): boolean {
+    return this.isTurnOpen && this.runningTools.isAny;
+  }
+
+  public watchTools(started: () => void): void {
+    this.toolStarted = started;
   }
 
   public async executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes: readonly string[] = [], moved: string | null = null,
@@ -588,6 +599,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.notedServers.add(note);
       await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
     }
+  }
+
+  public onCommandAlone(): void {
+    this.provenance = this.provenance.withCommandAlone();
   }
 
   public onPlanReturned(): void {
@@ -1717,9 +1732,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account || !Object.isNull(current.forkedSession) && Object.isNull(current.forkedSession.resumeAt))
-      await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
+      await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, this.provenance.providerId);
     if (await ParticipantContext.isResetSinceAsync(this.messages, opened))
-      await this.chats.setMemberSessionAsync(params, null, false, null);
+      await this.chats.forgetMemberSessionsAsync(params);
   }
 
   private async restoreMemberSessionAsync(started: string | null): Promise<void> {
@@ -2029,6 +2044,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (reported.kind === DetailKind.SubAgent && !Object.isNull(reported.providerItemId))
       this.savedHelpers.delete(reported.providerItemId);
     this.windows.note(reported, Date.now());
+    if (this.runningTools.note(reported))
+      this.toolStarted?.();
     const id = reported.providerItemId;
     const known = Object.isNull(id) ? undefined : this.detailsByItem.get(id);
     const prepared = this.stampScratch(this.storeImage(reported));

@@ -36,6 +36,7 @@ export class GrokSteeringTests {
       const late = await offered?.(new TurnSteer("Too late", []));
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.isTrue(adapter.takesNotes);
       Assert.areEqual("true|false", [taken, late].join("|"));
       Assert.areEqual("function|null", offers.map(t => Object.isNull(t) ? "null" : typeof t).join("|"));
       Assert.isTrue(listener.texts.join("").endsWith(JSON.stringify({ text: "Look again", content: [{ type: "text", text: "Look again" },

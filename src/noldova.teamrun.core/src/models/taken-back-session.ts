@@ -19,9 +19,10 @@ export class TakenBackSession {
   public readonly request: ForkRequest | null;
   public readonly obstacle: string | null;
   public readonly left: ReadonlyMap<string, string>;
+  public readonly isResumed: boolean;
 
   public constructor(teammateId: string | null, name: string | null, last: Message | null, isUntouched: boolean, request: ForkRequest | null,
-    obstacle: string | null, left: ReadonlyMap<string, string>) {
+    obstacle: string | null, left: ReadonlyMap<string, string>, isResumed: boolean) {
     this.teammateId = teammateId;
     this.name = name;
     this.last = last;
@@ -29,6 +30,7 @@ export class TakenBackSession {
     this.request = request;
     this.obstacle = obstacle;
     this.left = left;
+    this.isResumed = isResumed;
   }
 
   public get isLost(): boolean {

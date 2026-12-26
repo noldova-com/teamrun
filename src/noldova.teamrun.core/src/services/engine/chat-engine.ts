@@ -35,6 +35,8 @@ import {
   type RunningSettings,
   type RunningSettingsParams,
   type ChatRemindersPayload,
+  type OwnReminderCancelParams,
+  type OwnReminderListParams,
   type ReminderCancelParams,
   type ChatRewindParams,
   ChatRewindResult,
@@ -92,12 +94,15 @@ import {
   SubAgentStatus,
   type SubAgentStopParams,
   type SubAgentWaitParams,
+  SteerHold,
   type BackgroundTask,
   WaitingMessage,
   WaitingMessageAddParams,
   type WaitingMessageEditParams,
   type WaitingMessageIdParams,
   WaitingMessagesPayload,
+  WaitingMessagesTaken,
+  type WaitingMessagesTakeParams,
   type CommandStartParams,
   SubAgentWaitResult,
   InstructionKey,
@@ -186,6 +191,7 @@ import { RunKeeper } from "./run-keeper.js";
 import { RunningWork } from "./running-work.js";
 import { UnreachedLines } from "./unreached-lines.js";
 import { UrgentSends } from "./urgent-sends.js";
+import { WaitingNotes } from "./waiting-notes.js";
 import { UsageHandOffs } from "./usage-hand-offs.js";
 import { SavingSends } from "./saving-sends.js";
 import { SendPlanner } from "./send-planner.js";
@@ -314,6 +320,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly teammateHandOffs: TeammateHandOffs;
   private readonly teammateReplies: TeammateReplies;
   private readonly urgentSends: UrgentSends;
+  private readonly waitingNotes: WaitingNotes;
   private readonly usageHandOffs: UsageHandOffs;
   private readonly wakeTurns: WakeTurns;
   private readonly workFolders: WorkFolders;
@@ -492,10 +499,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     };
     this.urgentSends = new UrgentSends(services, this.state, callbacks, urgent, this.wakes);
     this.state.watchReplies(t => this.urgentSends.tellSteerable(t));
+    this.waitingNotes = new WaitingNotes(services, this.state, callbacks, this.waitingSends, this.urgentSends, timer);
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
-    this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
+    this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain,
+      this.keptSessions, callbacks);
     this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, this.wakes, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = {
@@ -504,7 +513,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     };
     this.ownCompactions = new OwnCompactions(context, messages, chats, registry, this.summaries, this.places, timer, log);
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
-      this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions);
+      this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions, this.reminders);
     this.timer = timer;
     this.reminderClock = new ReminderClock(services, this.state, callbacks, this.reminders, this.wakes, this.replyHops, timer, {
       openSessionAsync: (item, folder, requested, reminder) => this.replyTurns.openSessionAsync(item, folder, requested, reminder),
@@ -677,6 +686,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.reminders.cancelAsync(params);
   }
 
+  public async listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload> {
+    const { chatId, teammateId } = this.runningReplyOf(params.senderToken);
+    return await this.reminders.readOfAsync(chatId, teammateId);
+  }
+
+  public async cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload> {
+    const { chatId, teammateId } = this.runningReplyOf(params.senderToken);
+    return await this.reminders.cancelOfAsync(chatId, teammateId, params.reminderId);
+  }
+
   public listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload> {
     return this.waitingSends.listWaitingAsync(params);
   }
@@ -757,7 +776,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, teammate.id]);
         left = joined.nativeSessionId;
         await this.refuseStaleResetAsync(chat, teammate.id, params.nativeSessionId, transaction);
-        await this.chats.setMemberSessionAsync(member, null, false, null, transaction);
+        await this.chats.forgetMemberSessionsAsync(member, transaction);
       }
       await this.reminders.forgetAsync(chat.id, params.teammateId, transaction);
       const now = new Date().toISOString();
@@ -1156,6 +1175,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const run = this.state.replyRuns.get(this.requireTurn(params.senderToken));
     if (Object.isUndefined(run) || !await run.answerPersonAsync(params.text))
       throw new ServiceException(ErrorCode.Conflict, Resources.noMessageToAnswer, []);
+  }
+
+  public async takeWaitingAsync(params: WaitingMessagesTakeParams): Promise<WaitingMessagesTaken> {
+    const reader = this.requireTurn(params.senderToken);
+    const run = this.state.replyRuns.get(reader);
+    if (Object.isUndefined(run) || this.registry.get(run.requested.kind).takesNotes !== true || run.steerHold === SteerHold.ReplyEnd)
+      throw new ServiceException(ErrorCode.Conflict, Resources.takesNoWaiting, []);
+    const persons = await this.waitingSends.takeQueuedAsync(reader.message);
+    const others = await this.urgentSends.takeAllAsync(reader, persons.left.length > 0);
+    return new WaitingMessagesTaken(persons.fromPerson, others.fromOthers, [...persons.left, ...others.left]);
   }
 
   private async checkMoverAsync(token: string, turn: ReplyWork, reportId: string): Promise<void> {
@@ -2030,6 +2059,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     finally {
       this.urgentSends.follow(chatId);
       this.urgentSends.tellSteerable(chatId);
+      for (const reader of [...this.state.replyRuns.keys()].filter(t => t.message.chatId === chatId))
+        this.waitingNotes.offer(reader);
     }
   }
 
@@ -2110,6 +2141,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     run.timeWith(this.timer);
     run.guardMode(this.modeGate);
     run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
+    run.watchTools(() => this.waitingNotes.offer(item));
     run.countUses(this.registry.uses);
     run.followUpdates(this.state.agentStops, item);
     run.keepWith(new RunKeeper(() => this.keepAgain(item), repair => this.noteUnsaved(item, repair)));

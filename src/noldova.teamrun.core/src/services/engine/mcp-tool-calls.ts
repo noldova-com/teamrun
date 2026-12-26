@@ -113,7 +113,8 @@ export class McpToolCalls {
     const tools = new TurnTools(host, this.tools.approvedTools, endpoint);
     this.sessionTokens.open(session.id, token);
     this.sessions.push(new TurnToolSession(scope, token, session, tools, run, sender, reply, this.modeIn(requested),
-      this.registry.has(requested.kind) && this.registry.get(requested.kind).answersPersonByTool === true));
+      this.registry.has(requested.kind) && this.registry.get(requested.kind).answersPersonByTool === true,
+      this.registry.has(requested.kind) && this.registry.get(requested.kind).takesNotes === true));
     return tools;
   }
 
@@ -175,7 +176,8 @@ export class McpToolCalls {
   }
 
   private async offeredAsync(open: TurnToolSession, all: readonly JsonObject[]): Promise<readonly JsonObject[]> {
-    const listed = open.answersPerson ? all : all.filter(t => t["name"] !== Resources.answerPersonTool);
+    const listed = all.filter(t => (open.answersPerson || t["name"] !== Resources.answerPersonTool)
+      && (open.takesNotes || t["name"] !== Resources.takeWaitingTool));
     if ((await this.toolModeOfAsync(open))?.readOnly !== true)
       return listed;
     const reads = open.session.readTools();

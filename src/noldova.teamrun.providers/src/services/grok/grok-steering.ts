@@ -14,6 +14,7 @@ import { Resources } from "../../resources.js";
 
 export class GrokSteering implements IAcpSteering {
   public readonly methods: readonly string[] = Resources.xaiInterjectMethods;
+  public readonly takesNotes: boolean = true;
 
   public paramsOf(sessionId: string, steer: TurnSteer, blocks: readonly JsonValue[]): JsonObject {
     return { sessionId, text: steer.text, content: [...blocks] };

@@ -82,6 +82,8 @@ If the teammate has its own model, choose that model again to follow the teammat
 You can also let the teammate use another provider in this chat, for example one with usage left.
 Its other chats stay on its own provider.
 The teammate starts a new session there and first gets a handover of the chat.
+Back on a provider it used in this chat before, it goes on in its session there and is told what was said since.
+If that is too much, it starts a new session with a handover.
 **Use @Reviewer's own settings**, with the teammate's name, goes back to its own provider, model and effort; it's there only while this chat differs from them.
 You can't change the provider while the teammate's reply runs.
 The teammate's permissions come along at the same level, never with more freedom.
@@ -413,6 +415,12 @@ A steered message that can't go into the running reply gets the same place.
 A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
 While a reply waits for your answer, your message to another teammate goes ahead.
 
+A teammate that works for a long time learns that messages wait for it.
+Once one has waited for five minutes, TeamRun tells the teammate how many wait, from whom and since when, but not what they say.
+The teammate can then take them into its reply, yours first, or go on and leave them for the end.
+A queued message of yours that it takes in is still one for later: the teammate answers or notes it, and does its work in the order you asked for.
+This works with Claude Code, Codex, Pi and Grok, and never makes a reply longer or stops anything.
+
 Background tasks and sub-agents that ended while the teammate was busy go to it together, in one turn, and the chat shows them in one line, such as **2 tasks finished · 1 sub-agent · 1 failed**.
 Open the line for a row for each of them, and open a row for what that one left.
 When the provider names a task but gives no result, its row says **Finished** above the answer.
@@ -446,6 +454,7 @@ When it's due, the teammate starts a new reply, also after a long pause.
 A reminder that came due while TeamRun was closed or the computer slept starts its reply afterwards, once, and tells the teammate the time it was due.
 
 **Background tasks** lists the reminders that wait, and you can [cancel one](approving.md#reminders-that-wait) there.
+You can also ask the teammate to cancel one: it finds all its reminders in the chat, also those it set before its session was renewed.
 
 When you stopped the teammate's last reply or turned its provider off, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
 A repeating reminder ends by itself, 7 or 30 days after it was set, depending on the version of Claude Code that set it.

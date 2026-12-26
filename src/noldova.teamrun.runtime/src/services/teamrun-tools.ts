@@ -77,6 +77,9 @@ export class TeamRunTools {
   public static readonly ownSettings: IToolDescriptor = TeamRunTools.reading(Resources.ownSettingsTool, Resources.ownSettingsTitle,
     Resources.ownSettingsDescription, {});
 
+  public static readonly listReminders: IToolDescriptor = TeamRunTools.reading(Resources.listRemindersTool, Resources.listRemindersTitle,
+    Resources.listRemindersDescription, {});
+
   public static readonly organizationPlace: IToolDescriptor = TeamRunTools.reading(Resources.organizationPlaceTool, Resources.organizationPlaceTitle,
     Resources.organizationPlaceDescription, {});
 
@@ -85,6 +88,9 @@ export class TeamRunTools {
 
   public static readonly answerPerson: IToolDescriptor = TeamRunTools.reading(CoreResources.answerPersonTool, Resources.answerPersonTitle,
     Resources.answerPersonDescription, { [Resources.textArgument]: TeamRunTools.text(Resources.answerPersonTextDescription) }, [Resources.textArgument]);
+
+  public static readonly takeWaitingMessages: IToolDescriptor = TeamRunTools.reading(CoreResources.takeWaitingTool, Resources.takeWaitingTitle,
+    Resources.takeWaitingDescription, {});
 
   private static reading(name: string, title: string, description: string, properties: JsonObject, required: readonly string[] = []): IToolDescriptor {
     return {

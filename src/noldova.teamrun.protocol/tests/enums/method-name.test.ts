@@ -81,6 +81,7 @@ export class MethodNameTests {
     Assert.areEqual("TeammatePullRequestList", MethodName.TeammatePullRequestList);
     Assert.areEqual("PersonFlagList", MethodName.PersonFlagList);
     Assert.areEqual("PersonAnswer", MethodName.PersonAnswer);
+    Assert.areEqual("WaitingMessagesTake", MethodName.WaitingMessagesTake);
     Assert.areEqual("PersonFlagAdd", MethodName.PersonFlagAdd);
     Assert.areEqual("PersonFlagRemove", MethodName.PersonFlagRemove);
     Assert.areEqual("PersonFlagDone", MethodName.PersonFlagDone);
@@ -140,6 +141,8 @@ export class MethodNameTests {
     Assert.areEqual("WaitingMessageAdd", MethodName.WaitingMessageAdd);
     Assert.areEqual("ReminderList", MethodName.ReminderList);
     Assert.areEqual("ReminderCancel", MethodName.ReminderCancel);
+    Assert.areEqual("OwnReminderList", MethodName.OwnReminderList);
+    Assert.areEqual("OwnReminderCancel", MethodName.OwnReminderCancel);
     Assert.areEqual("WaitingMessageList", MethodName.WaitingMessageList);
     Assert.areEqual("WaitingMessageEdit", MethodName.WaitingMessageEdit);
     Assert.areEqual("WaitingMessageRemove", MethodName.WaitingMessageRemove);

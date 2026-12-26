@@ -519,6 +519,7 @@ export class FxAdapterTests {
     Assert.areEqual(Resources.formatForkUnavailable("fx"), fork.message);
     Assert.isNull(adapter.backgroundSubAgentsNote);
     Assert.isFalse("answersPersonByTool" in adapter);
+    Assert.isFalse(adapter.takesNotes);
   }
 
   @TestMethod

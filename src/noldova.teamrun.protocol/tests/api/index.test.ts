@@ -19,6 +19,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatReminder);
     Assert.isDefined(api.ChatRemindersPayload);
     Assert.isDefined(api.ReminderCancelParams);
+    Assert.isDefined(api.OwnReminderListParams);
+    Assert.isDefined(api.OwnReminderCancelParams);
     Assert.isDefined(api.WrittenTime);
     Assert.isDefined(api.ShortDatePattern);
     Assert.isDefined(api.CommandMoveParams);
@@ -222,6 +224,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PersonFlagsPayload);
     Assert.isDefined(api.PersonFlagList);
     Assert.isDefined(api.PersonAnswerParams);
+    Assert.isDefined(api.WaitingMessagesTakeParams);
+    Assert.isDefined(api.WaitingMessagesTaken);
+    Assert.isDefined(api.LeftMessage);
     Assert.isDefined(api.PersonFlagAddParams);
     Assert.isDefined(api.PersonFlagRemoveParams);
     Assert.isDefined(api.PersonFlagIdParams);

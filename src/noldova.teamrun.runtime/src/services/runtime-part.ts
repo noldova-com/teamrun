@@ -88,6 +88,7 @@ import type { IProviderKindRegistryFactory } from "../interfaces/i-provider-kind
 import { Resources } from "../resources.js";
 import { AfterFirstAnswerMethod } from "./after-first-answer-method.js";
 import { AnswerPersonTool } from "./answer-person-tool.js";
+import { TakeWaitingMessagesTool } from "./take-waiting-messages-tool.js";
 import { AppDatabaseFiles } from "./app-database-files.js";
 import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
@@ -116,6 +117,7 @@ import { HostedMigrations } from "./hosted-migrations.js";
 import { InProcessCliContext } from "./in-process-cli-context.js";
 import { MainProcessMethod } from "./main-process-method.js";
 import { MethodTool } from "./method-tool.js";
+import { OwnRemindersTool } from "./own-reminders-tool.js";
 import { OwnSettingsTool } from "./own-settings-tool.js";
 import { PanelTool } from "./panel-tool.js";
 import { DiskWaitNotice } from "./disk-wait-notice.js";
@@ -402,8 +404,8 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings,
-      TeamRunTools.answerPerson, TeamRunTools.ownSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.cancelReminder, TeamRunChanges.setChatSettings,
+      TeamRunTools.answerPerson, TeamRunTools.takeWaitingMessages, TeamRunTools.ownSettings, TeamRunTools.listReminders, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
@@ -555,6 +557,7 @@ export class RuntimePart implements IRuntimePart {
       teammates));
     tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
     tools.register(TeamRunTools.answerPerson, new AnswerPersonTool(context.moduleId, handlerOf(MethodName.PersonAnswer), engine));
+    tools.register(TeamRunTools.takeWaitingMessages, new TakeWaitingMessagesTool(context.moduleId, handlerOf(MethodName.WaitingMessagesTake), engine));
     tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
       Resources.lineArgument, ProtocolResources.lineField, new Map([[Resources.suggestedAnswerArgument, ProtocolResources.suggestedAnswerField]])));
     tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),
@@ -562,6 +565,10 @@ export class RuntimePart implements IRuntimePart {
     tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
     tools.register(TeamRunTools.ownSettings, new OwnSettingsTool(context.moduleId, handlerOf(MethodName.RunningSettingsRead), engine));
+    tools.register(TeamRunTools.listReminders, new OwnRemindersTool(context.moduleId, TeamRunTools.listReminders, handlerOf(MethodName.OwnReminderList), engine,
+      false));
+    tools.register(TeamRunChanges.cancelReminder, new OwnRemindersTool(context.moduleId, TeamRunChanges.cancelReminder, handlerOf(MethodName.OwnReminderCancel),
+      engine, true));
     tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
     tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)

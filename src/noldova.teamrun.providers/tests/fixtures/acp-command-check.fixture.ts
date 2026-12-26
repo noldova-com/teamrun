@@ -26,11 +26,12 @@ export class AcpCommandCheck {
     const prompts = (): readonly string[] => existsSync(join(directory, "prompts.txt"))
       ? readFileSync(join(directory, "prompts.txt"), "utf8").split("\n").filter(t => t.length > 0).map(t => JsonReader.parse(t).readString("text")) : [];
     const run = async (text: string, resume: string | null, command: string | null,
-      attachments: readonly MessageAttachment[] = [], freshPrompt: string | null = null): Promise<{ result: TurnResult; texts: readonly string[] }> => {
+      attachments: readonly MessageAttachment[] = [], freshPrompt: string | null = null):
+      Promise<{ result: TurnResult; texts: readonly string[]; alone: number }> => {
       const listener = new RecordingTurnListener();
       const result = await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, text, request.requested, resume, attachments, "Review carefully",
         freshPrompt, request.environment, false, null, [], null, () => false, SharedMcpValues.none, null, false, command), listener, new AbortController().signal);
-      return { result, texts: listener.texts };
+      return { result, texts: listener.texts, alone: listener.commandsAlone };
     };
 
     const listed = await run("Task: /review src", null, "/review src");
@@ -44,6 +45,7 @@ export class AcpCommandCheck {
     Assert.areEqual(TurnOutcome.Completed, listed.result.outcome);
     Assert.isNotNull(session);
     Assert.isTrue(listed.texts.includes("/review src"));
+    Assert.areEqual("1,1,1,1,0,0", [listed, unlistedFresh, unlisted, filed, next, after].map(t => t.alone).join());
     for (const refused of [unlistedFresh, unlisted])
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, [Resources.formatCommandUnlisted(kind, "/deploy", ["review", "init"])]]),
         JSON.stringify([refused.result.outcome, refused.texts]));
