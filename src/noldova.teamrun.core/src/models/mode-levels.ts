@@ -46,6 +46,12 @@ export class ModeLevels {
     return (best.find(t => t.id === adapter.defaultMode) ?? best[0])?.id ?? null;
   }
 
+  public static lowestOf(adapter: IProviderAdapter): string | null {
+    const modes = adapter.modes.filter(t => t.id !== adapter.planMode);
+    const levels = modes.map(t => ModeLevels.of(t, Resources.handOffUnrestrictedLevel));
+    return modes[levels.indexOf(Math.min(...levels))]?.id ?? null;
+  }
+
   public static allows(adapter: IProviderAdapter, id: string | null, ceiling: number): boolean {
     const chosen = id ?? adapter.defaultMode;
     const mode = adapter.modes.find(t => t.id === chosen && t.id !== adapter.planMode);

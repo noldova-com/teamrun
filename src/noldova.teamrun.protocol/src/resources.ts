@@ -545,6 +545,7 @@ export class Resources {
   public static readonly sessionProviderIdField: string = "sessionProviderId";
   public static readonly nativeTurnIdField: string = "nativeTurnId";
   public static readonly resumeAtField: string = "resumeAt";
+  public static readonly originField: string = "origin";
   public static readonly startedAtField: string = "startedAt";
   public static readonly endedAtField: string = "endedAt";
   public static readonly summaryField: string = "summary";

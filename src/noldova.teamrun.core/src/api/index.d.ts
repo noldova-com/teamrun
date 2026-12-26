@@ -2068,6 +2068,26 @@ export interface IChatsService extends IGitHubAccountAnswers {
   teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate>;
 
   /**
+   * Lets a member go on in a fork a rewind made of its session, or of the one the default teammate left it, and records the change.
+   * @param params The chat and the teammate.
+   * @param fork The fork.
+   * @param transaction The transaction to write in, or left out to write in an own one.
+   * @returns The changed membership.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  setMemberForkAsync(params: ChatMemberParams, fork: ForkedSession, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Makes a teammate the one who answers in a chat the default teammate left, and clears what it left there; the chat's update time stays.
+   * @param chatId The chat's id.
+   * @param teammateId The teammate, already a member.
+   * @param transaction The transaction to write in.
+   * @returns The changed chat.
+   * @throws ServiceException with `teamrun.notFound` when the chat doesn't exist.
+   */
+  setHeirAsync(chatId: string, teammateId: string, transaction: SqlTransaction): Promise<Chat>;
+
+  /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    */
   setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null,
@@ -2754,7 +2774,7 @@ export interface IMessagesService {
    * @param teammateId The teammate, or null for the chat's default one.
    * @returns The provenance of its latest reply there that completed or reports usage, or null without one.
    */
-  findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+  findLastProvenanceAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Provenance | null>;
 
   /**
    * Lists each teammate's latest completed reply that has text, in any chat.
@@ -5832,6 +5852,18 @@ export declare class Resources {
   public static readonly giveDefaultsRemindersToTeammates: string;
   /** Keeps the teammates in the order of their last use: by the chats they answer in, then by their last reply, then the newest first. */
   public static readonly keepUsedTeammates: string;
+  /** Selects the teammates' ids, the one the person used last first, then those not used yet, the newest first. */
+  public static readonly selectUsedTeammateIds: string;
+  /** Selects the ids of the teammates that were removed from a chat and aren't back in it. */
+  public static readonly selectRemovedMemberIds: string;
+  /** How many messages one step of the search for a chat's last mention looks at. */
+  public static readonly mentionsSearched: number;
+  /** Selects the member of a chat the person mentioned last within a range of its messages. */
+  public static readonly selectLastMentioned: string;
+  /** Gives the default teammate's flags in a chat to the teammate who goes on there. */
+  public static readonly giveChatFlagsToHeir: string;
+  /** Gives the default teammate's reminders in a chat to the teammate who goes on there. */
+  public static readonly giveChatRemindersToHeir: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -14650,6 +14682,26 @@ export declare class ChatsService implements IChatsService {
   public teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate>;
 
   /**
+   * Lets a member go on in a fork a rewind made of its session, or of the one the default teammate left it, and records the change.
+   * @param params The chat and the teammate.
+   * @param fork The fork.
+   * @param transaction The transaction to write in, or left out to write in an own one.
+   * @returns The changed membership.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  public setMemberForkAsync(params: ChatMemberParams, fork: ForkedSession, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Makes a teammate the one who answers in a chat the default teammate left, and clears what it left there; the chat's update time stays.
+   * @param chatId The chat's id.
+   * @param teammateId The teammate, already a member.
+   * @param transaction The transaction to write in.
+   * @returns The changed chat.
+   * @throws ServiceException with `teamrun.notFound` when the chat doesn't exist.
+   */
+  public setHeirAsync(chatId: string, teammateId: string, transaction: SqlTransaction): Promise<Chat>;
+
+  /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    */
   public setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean,
@@ -15113,7 +15165,7 @@ export declare class MessagesService implements IMessagesService {
   /**
    * See {@link IMessagesService.findLastProvenanceAsync}.
    */
-  public findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+  public findLastProvenanceAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Provenance | null>;
 
   /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
@@ -21626,6 +21678,54 @@ export declare class PersonFlagsMigration extends SqlMigration {
 }
 
 /**
+ * The teammates in the order the person used them, kept as the `usedTeammates` preference.
+ */
+export declare class UsedTeammates {
+  /**
+   * Initializes the store.
+   * @param context The database.
+   */
+  public constructor(context: DatabaseContext);
+
+  /**
+   * Lists every teammate's id: the one used last first, then those not used yet, the newest first. A deleted teammate isn't in it.
+   */
+  public listAsync(transaction?: SqlTransaction): Promise<readonly string[]>;
+
+  /**
+   * Moves a teammate to the front, and records the change.
+   * @returns Whether the order changed.
+   */
+  public noteAsync(teammateId: string, transaction: SqlTransaction): Promise<boolean>;
+}
+
+/**
+ * Gives a chat the default teammate left to the teammate who goes on there: the member the person mentioned last, else the teammate used last that
+ * wasn't removed from the chat. The heir gets the chat's provider, model, effort and speed, the mode when it allows no more than the person gave the heir,
+ * the session or its fork, the default's flags and its reminders.
+ */
+export declare class ChatHeirs {
+  /**
+   * Initializes the heirs.
+   * @param context The database.
+   * @param chats The chats.
+   * @param messages Their messages.
+   * @param providers The providers.
+   * @param teammates The teammates.
+   * @param registry The provider kinds, for their modes.
+   */
+  public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, providers: IProvidersService, teammates: ITeammatesService,
+    registry: ProviderKindRegistry);
+
+  /**
+   * Finds a chat, and gives it to its heir first when the default teammate left it. Calls for the same chat share one search.
+   * @param chatId The chat's id.
+   * @returns The chat, still without a teammate when there is none to go on, or `null` when it doesn't exist.
+   */
+  public goOnAsync(chatId: string): Promise<Chat | null>;
+}
+
+/**
  * Leaves what the default teammate had in each chat as the chat's inheritance, for the teammate who goes on there, gives its flags and reminders to
  * the teammate who answers in their chat, and keeps the teammates in the order of their last use.
  */
@@ -23776,6 +23876,13 @@ export declare class ModeLevels {
   public static translate(adapter: IProviderAdapter, ceiling: number): string | null;
 
   /**
+   * Finds the adapter's mode that allows the least, other than its plan mode.
+   * @param adapter The adapter.
+   * @returns The mode's id, or `null` when it lists none.
+   */
+  public static lowestOf(adapter: IProviderAdapter): string | null;
+
+  /**
    * Whether a mode is one the adapter lists, isn't its plan mode, and stays within a ceiling.
    * @param adapter The adapter whose modes the id names.
    * @param id The mode, or `null` for the adapter's default.
@@ -23873,7 +23980,7 @@ export declare class ParticipantContext {
    * @param handOffs The other teammates' replies that handed work to this reply's teammate before it started, each closing the
    * prompt in the same way.
    */
-  public createAsync(reply: Message, sent: Message, nativeSessionId: string | null, forked?: boolean, handOffs?: readonly Message[]): Promise<string>;
+  public createAsync(reply: Message, sent: Message, nativeSessionId: string | null, fork?: ForkedSession | null, handOffs?: readonly Message[]): Promise<string>;
 
   /**
    * Returns what a reply that stopped at a usage limit wrote, in paragraphs and with each message sent into it where it came in, as the

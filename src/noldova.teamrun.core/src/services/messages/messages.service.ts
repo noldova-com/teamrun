@@ -377,8 +377,9 @@ export class MessagesService implements IMessagesService {
       ReplyUsage.fromJson(JsonReader.parse(t.readString(Resources.usageColumn)).toJson())));
   }
 
-  public async findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null> {
-    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastProvenance, [chatId, teammateId, chatId, teammateId], MessageReach.none));
+  public async findLastProvenanceAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Provenance | null> {
+    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectLastProvenance, [chatId, teammateId, chatId, teammateId], MessageReach.none),
+      transaction);
     return Object.isUndefined(record) ? null : Provenance.fromJson(JsonReader.parse(record.readString(Resources.provenanceColumn)).toJson());
   }
 

@@ -142,7 +142,7 @@ export class ReplyTurns {
       return Object.isNull(refusal);
     });
     let requested = settled;
-    const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : null;
+    const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : member?.forkedSession ?? null;
     const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
     const resume = Object.isNull(reply.teammateId)
       ? (chat.sessionReset ? null : useFork ? fork.nativeSessionId
@@ -150,10 +150,10 @@ export class ReplyTurns {
       : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
     const edits = await this.context.instructionEdits.readTextsAsync();
     const continued = Object.isNull(item.continued) ? null : await context.createContinuedAsync(item.continued);
-    const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, false, item.handOffs);
+    const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, null, item.handOffs);
     const freshPrompt = Object.isNull(continued) ? fresh : fresh + Resources.transcriptSeparator + continued;
     const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
-      : continued ?? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs);
+      : continued ?? await context.createAsync(reply, item.trigger, resume, useFork ? fork : null, item.handOffs);
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const environment = { ...command?.environment, ...SenderEnvironment.of(token) };

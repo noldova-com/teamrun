@@ -1105,6 +1105,23 @@ export class Resources {
     + "LEFT JOIN (SELECT json_extract(json, '$.responder.teammateId') AS teammateId, max(updatedAt) AS usedAt FROM chats GROUP BY 1) c ON c.teammateId = t.id "
     + "ORDER BY c.usedAt DESC NULLS LAST, (SELECT max(f.endedAt) FROM messageFacts f WHERE f.isFinished = 1 AND f.teammateId = t.id) DESC NULLS LAST, "
     + "t.createdAt DESC, t.id)";
+  public static readonly selectUsedTeammateIds: string = "SELECT t.id AS id FROM teammates t LEFT JOIN "
+    + "json_each(COALESCE((SELECT json FROM preferences WHERE name = 'usedTeammates'), '[]')) u ON u.value = t.id "
+    + "ORDER BY u.key IS NULL, u.key, t.createdAt DESC, t.rowid DESC";
+  public static readonly selectRemovedMemberIds: string = "SELECT t.id AS id FROM teammates t JOIN __changes c ON c.entity = 'ChatMember' "
+    + `AND c.operation = '${ChangeOperation.Delete}' AND c.entityId = json_array(?, t.id) `
+    + "WHERE NOT EXISTS (SELECT 1 FROM chatTeammates m WHERE m.chatId = ? AND m.teammateId = t.id)";
+  public static readonly mentionsSearched: number = 1000;
+  public static readonly selectLastMentioned: string = `SELECT json_extract(t.value, '$.teammateId') AS id FROM messages m JOIN messageFacts f ON f.messageId = m.id `
+    + `JOIN json_each(json_extract(${Resources.formatStoredJson("m")}, '$.mentions')) t WHERE m.chatId = ? AND m.sequence < ? AND m.sequence >= ? `
+    + `AND f.isFinished = 0 AND f.hasUsage = 0 AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.User}' `
+    + `AND json_extract(${Resources.formatStoredJson("m")}, '$.sender') IS NULL `
+    + "AND EXISTS (SELECT 1 FROM chatTeammates c WHERE c.chatId = m.chatId AND c.teammateId = json_extract(t.value, '$.teammateId')) "
+    + "ORDER BY m.sequence DESC, t.key DESC LIMIT 1";
+  public static readonly giveChatFlagsToHeir: string =
+    "UPDATE personFlags SET json = json_set(json, '$.teammateId', ?) WHERE chatId = ? AND json_extract(json, '$.teammateId') IS NULL";
+  public static readonly giveChatRemindersToHeir: string =
+    "UPDATE sessionReminders SET json = json_set(json, '$.teammateId', ?), teammateId = ? WHERE chatId = ? AND teammateId IS NULL";
   public static readonly selectTeammateOrganizationChatIds: string = "SELECT id FROM chats WHERE json_extract(json, '$.organizationChat.teammateId') = ? "
     + "ORDER BY createdAt, rowid";
   public static readonly apiKeysTable: string = "apiKeys";

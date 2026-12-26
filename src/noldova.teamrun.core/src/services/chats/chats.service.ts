@@ -676,16 +676,24 @@ export class ChatsService implements IChatsService {
     return true;
   }
 
+  public async setMemberForkAsync(params: ChatMemberParams, fork: ForkedSession, transaction?: SqlTransaction): Promise<ChatMember> {
+    return this.updateMemberAsync(params, t => t.withForkedSession(fork), transaction);
+  }
+
+  public async setHeirAsync(chatId: string, teammateId: string, transaction: SqlTransaction): Promise<Chat> {
+    return this.changeChatAsync(chatId, t => t.withHeir(teammateId), transaction);
+  }
+
   public async setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Chat> {
-    return this.changePlanFirstAsync(params.chatId, t => t.withPlanFirst(params.planFirst), transaction);
+    return this.changeChatAsync(params.chatId, t => t.withPlanFirst(params.planFirst), transaction);
   }
 
   public async approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent: () => boolean = () => true): Promise<Chat> {
-    return this.changePlanFirstAsync(chatId, t => isCurrent() ? t.withPlanApproved(teammateId) : t, transaction);
+    return this.changeChatAsync(chatId, t => isCurrent() ? t.withPlanApproved(teammateId) : t, transaction);
   }
 
   public async reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat> {
-    return this.changePlanFirstAsync(chatId, t => t.withPlanReopened(teammateId), transaction);
+    return this.changeChatAsync(chatId, t => t.withPlanReopened(teammateId), transaction);
   }
 
   public async setMemberModeAsync(params: ChatMemberModeParams, transaction?: SqlTransaction): Promise<ChatMember> {
@@ -710,9 +718,9 @@ export class ChatsService implements IChatsService {
     return this.updateMemberAsync(params, t => t.withSession(null, false).withMode(mode).withSettings(null), transaction);
   }
 
-  private async changePlanFirstAsync(chatId: string, change: (chat: Chat) => Chat, transaction?: SqlTransaction): Promise<Chat> {
+  private async changeChatAsync(chatId: string, change: (chat: Chat) => Chat, transaction?: SqlTransaction): Promise<Chat> {
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.changePlanFirstAsync(chatId, change, t));
+      return this.context.database.connection.runInTransactionAsync(t => this.changeChatAsync(chatId, change, t));
     const chat = await this.requireAsync(chatId, transaction);
     const changed = change(chat);
     const json = JSON.stringify(changed.toJson());

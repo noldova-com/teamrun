@@ -1,0 +1,247 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { ChatHeirs, ParticipantContext, Resources, UsedTeammates } from "@noldova/teamrun.core";
+import {
+  type Chat, ChatIdParams, ChatInheritance, type ChatMember, ChatMemberModeParams, ChatMemberParams, DetailKind, ForkedSession, Harness, Message, MessageAuthor, MessageDetail,
+  MessageSender, MessageStatus, ObservedSettings, type Provider, Provenance, RequestedSettings, type Teammate, TeammateCreateParams, TeammateIdParams, TeammateMention
+} from "@noldova/teamrun.protocol";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+
+@TestClass
+export class ChatHeirsTests {
+  @TestMethod
+  public async goesOnWithTheMemberThePersonMentionedLast(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync();
+    const [alice, ben, cleo] = [await ChatHeirsTests.teammateAsync(host, "Alice", work), await ChatHeirsTests.teammateAsync(host, "Ben", work),
+      await ChatHeirsTests.teammateAsync(host, "Cleo", work)];
+    const chat = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null));
+    for (const teammate of [alice, ben, cleo])
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+    await host.messages.insertAsync(ChatHeirsTests.asked(chat, 0, [cleo]));
+    await host.messages.insertAsync(ChatHeirsTests.asked(chat, 1, [ben, alice]));
+    await host.messages.insertAsync(ChatHeirsTests.asked(chat, 2, [ben], new MessageSender("another", cleo.id, "Cleo")));
+    await host.messages.insertAsync(ChatHeirsTests.asked(chat, Resources.mentionsSearched * 2, []));
+
+    const [first, second] = await Promise.all([ChatHeirsTests.heirs(host).goOnAsync(chat.id), ChatHeirsTests.heirs(host).goOnAsync(chat.id)]);
+    await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, alice.id));
+
+    Assert.areEqual(`${alice.id} ${alice.id}`, `${first?.responder?.teammateId} ${second?.responder?.teammateId}`);
+    Assert.isNull(first?.inheritance ?? null);
+    Assert.areEqual(chat.updatedAt, first?.updatedAt);
+    await ChatHeirsTests.leaveAsync(host, chat, new ChatInheritance(null, null));
+    Assert.areEqual(ben.id, (await ChatHeirsTests.heirs(host).goOnAsync(chat.id))?.responder?.teammateId);
+  }
+
+  @TestMethod
+  public async goesOnWithTheTeammateUsedLastWhoWasNotRemovedFromTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync();
+    const [alice, ben, cleo] = [await ChatHeirsTests.teammateAsync(host, "Alice", work), await ChatHeirsTests.teammateAsync(host, "Ben", work),
+      await ChatHeirsTests.teammateAsync(host, "Cleo", work)];
+    const used = new UsedTeammates(host.context);
+    Assert.areEqual([cleo.id, ben.id, alice.id].join(), (await used.listAsync()).join());
+    const noted = [alice, ben, cleo, cleo].map(t => host.context.database.connection.runInTransactionAsync(u => used.noteAsync(t.id, u)));
+    Assert.areEqual("true,true,true,false", (await Promise.all(noted)).join());
+    await host.teammates.deleteAsync(new TeammateIdParams(cleo.id));
+    Assert.areEqual([ben.id, alice.id].join(), (await used.listAsync()).join());
+    const chats = [await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null)), await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null)),
+      await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null))];
+    for (const [index, chat] of chats.entries())
+      for (const teammate of [ben, alice].slice(0, index)) {
+        await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+        await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+      }
+
+    const heirs: (string | null)[] = [];
+    for (const chat of chats)
+      heirs.push((await ChatHeirsTests.heirs(host).goOnAsync(chat.id))?.responder?.teammateId ?? null);
+
+    Assert.areEqual([ben.id, alice.id, "none"].join(), heirs.map(t => t ?? "none").join());
+    Assert.isNotNull((await host.chats.findAsync(chats[2]?.id ?? String.empty))?.inheritance ?? null);
+    Assert.areEqual(1, (await host.chats.listMembersAsync(new ChatIdParams(chats[0]?.id ?? String.empty))).length);
+  }
+
+  @TestMethod
+  public async leavesEveryOtherChatAsItIs(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await ChatHeirsTests.teammateAsync(host, "Alice", await host.createProviderAsync());
+    const chat = await host.createChatAsync();
+
+    Assert.areEqual(JSON.stringify(chat.toJson()), JSON.stringify((await ChatHeirsTests.heirs(host).goOnAsync(chat.id))?.toJson()));
+    Assert.isNull(await ChatHeirsTests.heirs(host).goOnAsync("missing"));
+  }
+
+  @TestMethod
+  public async givesTheChatsProviderSettingsAndSessionToTheHeirInThisChatOnly(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const requested = new RequestedSettings("fake", "fake-large", "high");
+    const there = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, spare.id));
+    const own = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, work.id));
+    const unchosen = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null));
+    const gone = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, "missing"));
+    await host.messages.insertAsync(ChatHeirsTests.answered(there, 1, requested, spare.id, "session-1"));
+    await host.messages.insertAsync(ChatHeirsTests.answered(unchosen, 1, requested, spare.id, "session-2"));
+
+    const members: string[] = [];
+    for (const chat of [there, own, unchosen, gone])
+      members.push(ChatHeirsTests.describe(await ChatHeirsTests.memberAfterAsync(host, chat, alice)));
+
+    Assert.areEqual([`fake-large high ${spare.id} session-1 ${spare.id}`, "fake-large high null null null", `fake-large high ${spare.id} session-2 ${spare.id}`,
+      "null"].join("|"), members.join("|"));
+    Assert.areEqual(work.id, (await host.teammates.findAsync(alice.id))?.providerId);
+  }
+
+  @TestMethod
+  public async takesOverAResetAndAForkOfARewind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const requested = new RequestedSettings("fake", null, null);
+    const fork = new ForkedSession("fake", work.id, "fork-1", "turn-1");
+    const reset = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, work.id, true));
+    const forked = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, work.id, false, fork));
+    const elsewhere = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(requested, work.id, false, new ForkedSession("fake", "missing", "fork-2")));
+    for (const chat of [reset, forked, elsewhere])
+      await host.messages.insertAsync(ChatHeirsTests.answered(chat, 1, requested, work.id, "session-1"));
+
+    const members = [await ChatHeirsTests.memberAfterAsync(host, reset, alice), await ChatHeirsTests.memberAfterAsync(host, forked, alice),
+      await ChatHeirsTests.memberAfterAsync(host, elsewhere, alice)];
+
+    Assert.areEqual("null,fork-1,session-1", members.map(t => String(t?.nativeSessionId)).join());
+    Assert.areEqual([null, fork.withOrigin("session-1"), null].map(t => JSON.stringify(t?.toJson() ?? null)).join(),
+      members.map(t => JSON.stringify(t?.forkedSession?.toJson() ?? null)).join());
+  }
+
+  @TestMethod
+  @TestData(null, null, "all", "all")
+  @TestData(null, null, null, "ask")
+  @TestData("look", null, "all", "look")
+  @TestData("all", null, "ask", "ask")
+  @TestData("all", "look", "all", "look")
+  @TestData("look", "all", "all", "all")
+  @TestData("look", null, "gone", "gone")
+  public async neverAllowsTheHeirMoreThanThePersonGaveIt(own: string | null, inChat: string | null, inherited: string | null, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    ChatHeirsTests.giveModes(host.adapter, "ask", "look", "all");
+    const work = await host.createProviderAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work, own);
+    const chat = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(new RequestedSettings("fake", null, null, null, inherited), work.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, inChat));
+
+    Assert.areEqual(expected, (await ChatHeirsTests.memberAfterAsync(host, chat, alice))?.mode);
+  }
+
+  @TestMethod
+  public async takesTheModeThatAllowsTheLeastWhereNoneIsAsNarrow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    ChatHeirsTests.giveModes(host.adapter, "ask", "look", "all");
+    const cloud = new FakeProviderAdapter("cloud");
+    cloud.modeIds = ["free", "check"];
+    cloud.unrestrictedModes = ["free"];
+    cloud.asksBeforeEditsModes = ["check"];
+    host.registry.register(cloud);
+    const [work, far] = [await host.createProviderAsync(), await host.createProviderAsync("cloud", "Far")];
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work, "look");
+    const chat = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(new RequestedSettings("cloud", null, null, null, "free"), far.id));
+
+    Assert.areEqual("check", (await ChatHeirsTests.memberAfterAsync(host, chat, alice))?.mode);
+  }
+
+  @TestMethod
+  public async countsTheDefaultsRepliesOfTheSessionAsRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const chat = await host.createChatAsync();
+    const requested = new RequestedSettings("fake", null, null);
+    const sent = ChatHeirsTests.asked(chat, 4, []);
+    for (const message of [ChatHeirsTests.asked(chat, 0, []), ChatHeirsTests.answered(chat, 1, requested, work.id, "session-1"), ChatHeirsTests.asked(chat, 2, []),
+      ChatHeirsTests.answered(chat, 3, requested, work.id, "session-2"), sent])
+      await host.messages.insertAsync(message);
+    const context = new ParticipantContext(host.messages, host.teammates, host.chats);
+    const reply = new Message("next", chat.id, 5, MessageAuthor.Provider, sent.id, MessageStatus.Pending, [], ChatHeirsTests.provenance(requested, work.id, null),
+      ChatHeirsTests.at(5), null, null, [], alice.id, "Alice");
+
+    const prompts = [await context.createAsync(reply, sent, "session-2"), await context.createAsync(reply, sent, "session-1"),
+      await context.createAsync(reply, sent, "fork-1", new ForkedSession("fake", work.id, "fork-1", null, "session-2")),
+      await context.createAsync(reply, sent, "fork-1", new ForkedSession("fake", work.id, "fork-1"))];
+
+    Assert.areEqual("4|2,3,4|4|0,1,2,3,4", prompts.map(t => [0, 1, 2, 3, 4].filter(n => t.includes(`Text ${n}.`)).join()).join("|"), prompts.join("\n---\n"));
+  }
+
+  private static heirs(host: CoreHost): ChatHeirs {
+    return new ChatHeirs(host.context, host.chats, host.messages, host.providers, host.teammates, host.registry);
+  }
+
+  private static teammateAsync(host: CoreHost, name: string, provider: Provider, mode: string | null = null): Promise<Teammate> {
+    return host.teammates.createAsync(new TeammateCreateParams(name, "Helps.", provider.id, Harness.Provider, null, null, null, mode));
+  }
+
+  private static async oldChatAsync(host: CoreHost, left: ChatInheritance): Promise<Chat> {
+    const chat = await host.createChatAsync();
+    await ChatHeirsTests.leaveAsync(host, chat, left);
+    return chat;
+  }
+
+  private static async leaveAsync(host: CoreHost, chat: Chat, left: ChatInheritance): Promise<void> {
+    await host.context.database.connection.executeAsync(new SqlQuery(Resources.updateChat,
+      [JSON.stringify({ ...chat.toJson(), inheritance: left.toJson() }), chat.updatedAt, chat.id]));
+  }
+
+  private static async memberAfterAsync(host: CoreHost, chat: Chat, teammate: Teammate): Promise<ChatMember | null> {
+    await ChatHeirsTests.heirs(host).goOnAsync(chat.id);
+    return host.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+  }
+
+  private static describe(member: ChatMember | null): string {
+    const settings = member?.settings ?? null;
+    return Object.isNull(settings) ? "null"
+      : [settings.model, settings.effort, settings.providerId, member?.nativeSessionId, member?.sessionProviderId].map(String).join(" ");
+  }
+
+  private static giveModes(adapter: FakeProviderAdapter, asks: string, readOnly: string, unrestricted: string): void {
+    adapter.modeIds = [asks, readOnly, unrestricted];
+    adapter.asksBeforeEditsModes = [asks];
+    adapter.readOnlyModes = [readOnly];
+    adapter.unrestrictedModes = [unrestricted];
+  }
+
+  private static at(sequence: number): string {
+    return new Date(Date.UTC(2026, 11, 1, 9, 0, sequence)).toISOString();
+  }
+
+  private static text(sequence: number): MessageDetail {
+    return new MessageDetail(0, DetailKind.Text, `Text ${sequence}.`, null, ChatHeirsTests.at(sequence));
+  }
+
+  private static asked(chat: Chat, sequence: number, mentioned: readonly Teammate[], sender: MessageSender | null = null): Message {
+    const time = ChatHeirsTests.at(sequence);
+    return new Message(`${chat.id}-${sequence}`, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed, [ChatHeirsTests.text(sequence)], null,
+      time, null, time, [], null, null, mentioned.map(t => new TeammateMention(t.id, t.name)), sender);
+  }
+
+  private static answered(chat: Chat, sequence: number, requested: RequestedSettings, providerId: string, session: string): Message {
+    const time = ChatHeirsTests.at(sequence);
+    return new Message(`${chat.id}-${sequence}`, chat.id, sequence, MessageAuthor.Provider, `${chat.id}-${sequence - 1}`, MessageStatus.Completed,
+      [ChatHeirsTests.text(sequence)], ChatHeirsTests.provenance(requested, providerId, session), time, time, time);
+  }
+
+  private static provenance(requested: RequestedSettings, providerId: string, session: string | null): Provenance {
+    return new Provenance(providerId, requested, new ObservedSettings(null, null, null, null), session, false);
+  }
+}

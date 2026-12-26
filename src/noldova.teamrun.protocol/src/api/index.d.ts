@@ -3817,6 +3817,10 @@ export declare class Resources {
    */
   public static readonly resumeAtField: string;
   /**
+   * Name of a forked session's origin, the session it was forked from: `origin`.
+   */
+  public static readonly originField: string;
+  /**
    * Name of a status field: `status`.
    */
   public static readonly statusField: string;
@@ -6711,6 +6715,10 @@ export declare class ForkedSession {
    * that forks when it resumes; `null` when the session is already forked.
    */
   public readonly resumeAt: string | null;
+  /**
+   * The provider's own id of the session it was forked from, whose replies it holds, or `null` when that isn't known.
+   */
+  public readonly origin: string | null;
 
   /**
    * Initializes the forked session.
@@ -6718,14 +6726,15 @@ export declare class ForkedSession {
    * @param providerId The provider id, or `null`.
    * @param nativeSessionId The forked session id; must not be blank.
    * @param resumeAt The turn to resume at and fork from, or `null`; `null` by default; must not be blank.
+   * @param origin The session it was forked from, or `null`; `null` by default; must not be blank.
    * @throws ArgumentException when a text is blank.
    */
-  public constructor(kind: string, providerId: string | null, nativeSessionId: string, resumeAt?: string | null);
+  public constructor(kind: string, providerId: string | null, nativeSessionId: string, resumeAt?: string | null, origin?: string | null);
 
   /**
    * Reads the forked session from untrusted JSON.
    * @param value The untrusted value, expected to carry `kind`, the nullable `providerId`,
-   * `nativeSessionId`, and the optional, nullable `resumeAt`.
+   * `nativeSessionId`, and the optional, nullable `resumeAt` and `origin`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The forked session.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -6734,9 +6743,16 @@ export declare class ForkedSession {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `kind`, `providerId`, `nativeSessionId`, `resumeAt`.
+   * @returns The object with `kind`, `providerId`, `nativeSessionId`, `resumeAt`, and `origin` when it is known.
    */
   public toJson(): JsonObject;
+
+  /**
+   * Returns a copy that names the session it was forked from.
+   * @param origin The session, or `null`.
+   * @returns The copy.
+   */
+  public withOrigin(origin: string | null): ForkedSession;
 
   /**
    * Returns whether a send on the given kind and provider continues this session.
@@ -19064,7 +19080,11 @@ export declare class ChatMember {
    */
   public readonly sessionProviderId: string | null;
   /**
-   * Creates a validated immutable value; the mode, the settings and the session's account are `null` by default.
+   * The fork a rewind made of the teammate's session, until its next reply runs in it, or `null`; its session is the native session.
+   */
+  public readonly forkedSession: ForkedSession | null;
+  /**
+   * Creates a validated immutable value; the mode, the settings, the session's account and the fork are `null` by default.
    * @throws ArgumentException when an id or the join time is blank, the native session, mode or session's account is blank rather than null, a
    * resumed session has none, or a session's account is given without a session.
    */
@@ -19076,13 +19096,16 @@ export declare class ChatMember {
     resumedNativeSession: boolean,
     mode?: string | null,
     settings?: ChatMemberSettings | null,
-    sessionProviderId?: string | null);
-  /** Reads a wire value, a stored one without `mode`, `settings` or `sessionProviderId` as `null`, and reports malformed fields at their JSON path. */
+    sessionProviderId?: string | null,
+    forkedSession?: ForkedSession | null);
+  /** Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId` or `forkedSession` as `null`, and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMember;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
-  /** Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by default. */
+  /** Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by default, and leaves a fork behind. */
   public withSession(nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null): ChatMember;
+  /** Keeps the membership identity, join time, mode and settings while the teammate goes on in a fork of its session. */
+  public withForkedSession(fork: ForkedSession): ChatMember;
   /** Keeps everything else while replacing the chat's mode for the teammate. */
   public withMode(mode: string | null): ChatMember;
   /** Keeps everything else while replacing the chat's model, effort and speed for the teammate. */
