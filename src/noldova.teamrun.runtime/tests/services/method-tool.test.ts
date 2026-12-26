@@ -65,13 +65,13 @@ export class MethodToolTests {
     const services = new ChangeServices();
     const handler = new RecordingMethod(() => Promise.resolve({ id: "c9", title: "Plans" }));
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
-    const call = MethodToolTests.callOf("c1/t1", { project_id: "p1" }, permissions);
+    const call = MethodToolTests.callOf("c1/t1", { project_id: "p1", teammate_id: "t2" }, permissions);
 
     const created = await MethodToolTests.toolOf("teamrun_create_chat", services, handler).handleAsync(call);
     const renamed = await MethodToolTests.toolOf("teamrun_rename_chat", services, new RecordingMethod(() => Promise.resolve(null)))
       .handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c2", title: "Known bugs" }, permissions));
 
-    Assert.areEqual(JSON.stringify([{ title: null, projectId: "p1" }]), JSON.stringify(handler.payloads));
+    Assert.areEqual(JSON.stringify([{ title: null, projectId: "p1", teammateId: "t2" }]), JSON.stringify(handler.payloads));
     const [context] = handler.requests;
     Assert.isDefined(context);
     Assert.areEqual(JSON.stringify(["teamrun.tools", 0]), JSON.stringify([context.client, context.connection]));
@@ -95,10 +95,10 @@ export class MethodToolTests {
     Assert.isDefined(change);
     const schema = JSON.stringify(change.descriptor.inputSchema);
 
-    await tool.handleAsync(MethodToolTests.callOf("c1/t1", {}, permissions));
-    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { title: "Scratch" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { teammate_id: "t1" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { title: "Scratch", teammate_id: "t2" }, permissions));
 
-    Assert.areEqual(JSON.stringify([{ title: null, projectId: null }, { title: "Scratch", projectId: null }]), JSON.stringify(handler.payloads));
+    Assert.areEqual(JSON.stringify([{ title: null, projectId: null, teammateId: "t1" }, { title: "Scratch", projectId: null, teammateId: "t2" }]), JSON.stringify(handler.payloads));
     Assert.isTrue(schema.includes("\"required\":[]"), schema);
     Assert.areEqual(0, permissions.requests.length);
   }
@@ -113,27 +113,33 @@ export class MethodToolTests {
 
     await tool.handleAsync(MethodToolTests.callOf("c1/t1", { title: "Plan", organization_id: "o1", unit_id: "d1" }, permissions));
     await tool.handleAsync(MethodToolTests.callOf("c1/t1", { organization_id: "o1", teammate_id: "t2" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { organization_id: "o1", unit_id: "d2", teammate_id: "t2" }, permissions));
 
     Assert.areEqual(JSON.stringify([
       { title: "Plan", projectId: null, place: { organizationId: "o1", parent: { kind: "Department", id: "d1" } } },
-      { title: null, projectId: null, place: { organizationId: "o1", parent: { kind: "Teammate", id: "t2" } } }
+      { title: null, projectId: null, teammateId: "t2", place: { organizationId: "o1", parent: { kind: "Teammate", id: "t2" } } },
+      { title: null, projectId: null, teammateId: "t2", place: { organizationId: "o1", parent: { kind: "Department", id: "d2" } } }
     ]), JSON.stringify(handler.payloads));
     Assert.areEqual(0, permissions.requests.length);
   }
 
   @TestMethod
-  public async refusesAnIncompletePlaceOrOneOutsideTheCallersOrganizationsWithoutCallingItsMethod(): Promise<void> {
+  public async refusesAChatWhereNobodyWouldAnswerAnIncompletePlaceOrOneOutsideTheCallersOrganizationsWithoutCallingItsMethod(): Promise<void> {
     const services = new ChangeServices();
     services.organizations.push(MethodToolTests.studio());
     const handler = new RecordingMethod(() => Promise.resolve(null));
     const tool = MethodToolTests.toolOf("teamrun_create_chat", services, handler);
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
-    const incomplete = "Name organization_id with exactly one of unit_id or teammate_id to place a chat.";
+    const incomplete = "Name organization_id with unit_id or teammate_id to place a chat.";
+    const nobody = "Name the teammate who answers in this chat.";
     const outside = "A chat can be placed only in an organization you belong to.";
     const cases: readonly MethodCase[] = [
       new MethodCase("c1/t1", { unit_id: "d1" }, incomplete),
       new MethodCase("c1/t1", { organization_id: "o1" }, incomplete),
-      new MethodCase("c1/t1", { organization_id: "o1", unit_id: "d1", teammate_id: "t2" }, incomplete),
+      new MethodCase("c1/t1", { unit_id: "d1", teammate_id: "t2" }, incomplete),
+      new MethodCase("c1/t1", {}, nobody),
+      new MethodCase("c1/t1", { title: "Plan", project_id: "p1" }, nobody),
+      new MethodCase("c1/t1", { organization_id: "o1", unit_id: "d2" }, nobody),
       new MethodCase("c1/t2", { organization_id: "o1", unit_id: "d1" }, outside),
       new MethodCase("c1/default", { organization_id: "o1", unit_id: "d1" }, outside),
       new MethodCase("c1/t1", { organization_id: "o9", unit_id: "d1" }, outside)
@@ -997,7 +1003,7 @@ export class MethodToolTests {
     const refusing = new RecordingMethod(() => Promise.reject(new MethodFailureException(new Failure(FailureCode.InvalidParams, "Bo doesn't report to you."))));
     const failing = new RecordingMethod(() => Promise.reject(new Error("The database is closed.")));
     const cases: readonly [string, RecordingMethod, string][] = [
-      ["c1/default", refusing, "Refused Only a teammate can use this; the default teammate has no place in an organization."],
+      ["c1/default", refusing, "Refused Only a teammate can use this."],
       ["c1/t1", refusing, "Refused Bo doesn't report to you."],
       ["c1/t1", failing, "OutcomeUncertain The database is closed."]
     ];
@@ -1309,7 +1315,10 @@ export class MethodToolTests {
   }
 
   private static studio(): Organization {
-    return new Organization("o1", "Studio", null, 0, "2026-11-28T10:00:00.000Z", "2026-11-28T10:00:00.000Z", [], [],
+    const at = "2026-11-28T10:00:00.000Z";
+    const units = [new Department("d1", "Design", "y1", OrganizationParent.person, "t2", 0, at, at),
+      new Department("d2", "Web", "y1", OrganizationParent.person, null, 1, at, at)];
+    return new Organization("o1", "Studio", null, 0, at, at, [new NodeType("y1", "Team", null, null, at, at)], units,
       [new TeammatePlacement("t1", OrganizationParent.person, 0)]);
   }
 

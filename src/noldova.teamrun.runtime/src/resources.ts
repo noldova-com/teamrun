@@ -513,9 +513,9 @@ export class Resources {
   public static readonly removeTeammateFromOrganizationTitle: string = "Remove a teammate from an organization";
   public static readonly openProjectDescription: string = "Opens a folder as a TeamRun project and gives the project.";
   public static readonly forgetProjectDescription: string = "Forgets a project and deletes its chats, after the person allows it; the folder's files stay.";
-  public static readonly createChatDescription: string = "Starts an empty chat in a project, or without one in a folder of its own, and gives the chat; "
-    + "with organization_id and unit_id or teammate_id, the chat sits under that unit or teammate of one of your organizations, "
-    + "a unit's chat starting with its lead and members and its lead answering by default.";
+  public static readonly createChatDescription: string = "Starts an empty chat in a project, or without one in a folder of its own, and gives the chat. "
+    + "The teammate named with teammate_id answers there. With organization_id and unit_id or teammate_id, the chat sits under that unit or teammate "
+    + "of one of your organizations; a unit's chat starts with its lead and members, and its lead answers unless teammate_id names another.";
   public static readonly organizationPlaceDescription: string = "Gives your place in each organization you belong to: your manager, "
     + "the units you are in, lead or have under you, each with its type and its leader (null when it has none), "
     + "your direct reports, each with the unit without a leader it reports to you through (null when it reports to you directly), "
@@ -606,7 +606,8 @@ export class Resources {
   public static readonly teammateIdDescription: string = "The id of the teammate.";
   public static readonly newChatOrganizationIdDescription: string = "The id of one of your organizations to place the chat in, with unit_id or teammate_id.";
   public static readonly newChatUnitIdDescription: string = "The id of the unit in that organization to place the chat under.";
-  public static readonly newChatTeammateIdDescription: string = "The id of the teammate in that organization to place the chat under.";
+  public static readonly newChatTeammateIdDescription: string = "The id of the teammate who answers in the chat; needed unless unit_id names a unit with a lead. "
+    + "With organization_id and no unit_id, the chat sits under this teammate.";
   public static readonly reportIdDescription: string = "The id of your direct report.";
   public static readonly moveCommandDescription: string = "Moves every command that one of your direct reports' running reply in a chat waits on "
     + "to the background, as the person's Move to background does: the reply carries on, the command shows in Background tasks and wakes the report "
@@ -645,10 +646,8 @@ export class Resources {
   public static readonly resetTeammateIdDescription: string = "The id of the teammate in this chat whose session to reset; leave it out to reset your own.";
   public static readonly resetSessionDescription: string = "Resets a teammate's session in this chat, or yours: its next turn starts a new session that carries "
     + "nothing from before, neither the chat's messages nor a summary, and the chat shows a divider there. Use it between unrelated tasks; resetting "
-    + "another teammate asks the person first. The chat's default teammate's session is reset only by the person, from the window.";
+    + "another teammate asks the person first.";
   public static readonly resetNoRunningTurn: string = "This call's turn has ended, so it can't reset a session.";
-  public static readonly resetDefaultTeammate: string = "The chat's default teammate's session is reset by the person, from the window; "
-    + "name a teammate_id of a teammate in this chat.";
   public static readonly settingsTeammateIdDescription: string = "The id of the teammate in this chat whose model and effort to set; leave it out to set your own.";
   public static readonly chatModelDescription: string = "The model the teammate uses in this chat; its own model when left out.";
   public static readonly chatEffortDescription: string = "The effort the teammate uses in this chat; its own effort when left out.";
@@ -658,8 +657,6 @@ export class Resources {
     + "for it in this chat before; clear removes them. A value the teammate's provider doesn't offer is refused with the ones it does. Its next turn uses them, "
     + "and the chat shows who set what. Setting another teammate's asks the person first.";
   public static readonly settingsNoRunningTurn: string = "This call's turn has ended, so it can't set a model or effort.";
-  public static readonly settingsDefaultTeammate: string = "The chat's default teammate takes its model and effort from the composer's picker; "
-    + "name a teammate_id of a teammate in this chat.";
   public static readonly settingsNothingToSet: string = "Name a model, effort or speed to set, or set clear to true.";
   public static readonly settingsClearWithValues: string = "Either clear the settings or name a model, effort or speed, not both.";
   public static readonly folderChatIdDescription: string = "The id of the chat; leave it out to name teammate_id instead.";
@@ -795,8 +792,9 @@ export class Resources {
   public static readonly noRunningTurn: string = "This call's turn has ended, so it can't send as its teammate.";
   public static readonly organizationSubjectMissing: string = "The organization, unit, unit type or teammate this change names doesn't exist, so nothing changed.";
   public static readonly unscopedCallRefused: string = "The call names no chat and teammate, so nothing changed.";
-  public static readonly teammateOnlyRefused: string = "Only a teammate can use this; the default teammate has no place in an organization.";
-  public static readonly placeIncomplete: string = "Name organization_id with exactly one of unit_id or teammate_id to place a chat.";
+  public static readonly teammateOnlyRefused: string = "Only a teammate can use this.";
+  public static readonly placeIncomplete: string = "Name organization_id with unit_id or teammate_id to place a chat.";
+  public static readonly chatTeammateRequired: string = "Name the teammate who answers in this chat.";
   public static readonly placeOutsideRefused: string = "A chat can be placed only in an organization you belong to.";
   public static readonly folderChatIncomplete: string = "Name exactly one of chat_id or teammate_id, with organization_id only beside teammate_id.";
   public static readonly organizationOutsideRefused: string = "A teammate can change only an organization it belongs to.";

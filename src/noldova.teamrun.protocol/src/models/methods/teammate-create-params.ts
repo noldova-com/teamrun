@@ -32,6 +32,7 @@ export class TeammateCreateParams {
   public readonly sustain: boolean;
   public readonly fallbacks: readonly TeammateFallback[];
   public readonly resetsSoonestFirst: boolean;
+  public readonly temporary: boolean;
 
   public constructor(
     name: string,
@@ -46,7 +47,8 @@ export class TeammateCreateParams {
     usageHandOffs: readonly string[] = [],
     sustain: boolean = false,
     fallbacks: readonly TeammateFallback[] = [],
-    resetsSoonestFirst: boolean = true) {
+    resetsSoonestFirst: boolean = true,
+    temporary: boolean = false) {
     TeammateName.validate(name);
     if (!Object.isNull(role))
       ArgumentException.throwIfNullOrWhitespace(role, Resources.roleField);
@@ -77,6 +79,7 @@ export class TeammateCreateParams {
     this.sustain = sustain;
     this.fallbacks = [...fallbacks];
     this.resetsSoonestFirst = resetsSoonestFirst;
+    this.temporary = temporary;
   }
 
   public static fromJson(value: unknown, path?: string): TeammateCreateParams {
@@ -94,7 +97,8 @@ export class TeammateCreateParams {
       reader.hasField(Resources.usageHandOffsField) ? reader.readStringArray(Resources.usageHandOffsField) : [],
       reader.hasField(Resources.sustainField) && reader.readBoolean(Resources.sustainField),
       reader.hasField(Resources.fallbacksField) ? TeammateFallback.readList(reader) : [],
-      !reader.hasField(Resources.resetsSoonestFirstField) || reader.readBoolean(Resources.resetsSoonestFirstField));
+      !reader.hasField(Resources.resetsSoonestFirstField) || reader.readBoolean(Resources.resetsSoonestFirstField),
+      reader.hasField(Resources.temporaryField) && reader.readBoolean(Resources.temporaryField));
   }
 
   public toJson(): JsonObject {
@@ -109,7 +113,8 @@ export class TeammateCreateParams {
       [Resources.modeField]: this.mode,
       ...Object.isNull(this.contextWindow) ? {} : { [Resources.contextWindowField]: this.contextWindow },
       ...this.usageHandOffs.length === 0 ? {} : { [Resources.usageHandOffsField]: [...this.usageHandOffs] },
-      ...Teammate.sustainJson(this.sustain, this.fallbacks, this.resetsSoonestFirst)
+      ...Teammate.sustainJson(this.sustain, this.fallbacks, this.resetsSoonestFirst),
+      ...this.temporary ? { [Resources.temporaryField]: true } : {}
     };
   }
 }

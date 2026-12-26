@@ -134,6 +134,7 @@ export class Resources {
   public static readonly sustainField: string = "sustain";
   public static readonly fallbacksField: string = "fallbacks";
   public static readonly resetsSoonestFirstField: string = "resetsSoonestFirst";
+  public static readonly temporaryField: string = "temporary";
   public static readonly contextWindowsField: string = "contextWindows";
   public static readonly unavailableReasonField: string = "unavailableReason";
   public static readonly configuredEffortField: string = "configuredEffort";

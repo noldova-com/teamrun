@@ -45,13 +45,12 @@ export class OrganizationChats {
 
   public async createChatAsync(params: ChatCreateParams): Promise<Chat> {
     const place = params.place;
-    if (Object.isNull(place))
-      return await this.chats.createAsync(params);
     return await UnflushedTransaction.runFollowedAsync(this.context.database.connection, async transaction => {
-      const people = await this.peopleOfAsync(place, transaction);
-      const chat = await this.chats.createAsync(params, transaction, null, people.members);
-      return Object.isNull(people.lead) ? chat
-        : await this.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(people.lead)), transaction);
+      const people = Object.isNull(place) ? null : await this.peopleOfAsync(place, transaction);
+      const chat = await this.chats.createAsync(params, transaction, null, people?.members);
+      const answering = params.teammateId ?? people?.lead ?? null;
+      return Object.isNull(answering) ? chat
+        : await this.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(answering)), transaction);
     });
   }
 

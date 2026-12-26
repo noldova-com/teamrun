@@ -4018,10 +4018,10 @@ export interface IChatEngine {
 
   /**
    * Creates a chat; with a place, in one transaction with its people: a unit's lead and direct members with the lead as responder, or the
-   * placed teammate as member and responder. It settles before the chat is on the disk, as `IChatsService.createAsync` does.
+   * placed teammate as member and responder. The teammate the parameters name joins it and answers there, also under a place. It settles before the chat is on the disk, as `IChatsService.createAsync` does.
    * @param params The chat's project, title, teammate and place.
    * @returns The chat.
-   * @throws ServiceException `NotFound` when the place's organization or unit doesn't exist, or its teammate isn't placed there.
+   * @throws ServiceException `NotFound` when the teammate, or the place's organization or unit doesn't exist, or its teammate isn't placed there.
    */
   createChatAsync(params: ChatCreateParams): Promise<Chat>;
 
@@ -4767,10 +4767,6 @@ export declare class Resources {
    * The text a lead's wake keeps when the report's later reply it followed sent its own message to the lead's chat, so the wake starts no turn.
    */
   public static readonly wakeSentByItself: string;
-  /**
-   * The refusal of a teammate's send that asks for one of its kind's unrestricted modes, which only the person chooses.
-   */
-  public static readonly unrestrictedModeRefused: string;
   /**
    * The agent a turn names to start a Helper sub-agent: `helper`.
    */

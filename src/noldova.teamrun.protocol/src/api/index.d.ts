@@ -3992,6 +3992,10 @@ export declare class Resources {
    * Name of a teammate's option that the entry whose usage resets soonest goes first: `resetsSoonestFirst`.
    */
   public static readonly resetsSoonestFirstField: string;
+  /**
+   * Name of the field that marks a teammate made for one check: `temporary`.
+   */
+  public static readonly temporaryField: string;
   public static readonly defaultModelNameField: string;
   /**
    * Name of a provider descriptor's flag that its own configuration names its defaults: `followsOwnConfig`.
@@ -8865,12 +8869,6 @@ export declare enum InstructionKey {
   CatchingUp = "CatchingUp",
   /** The labels before each message of a transcript; locked. */
   TranscriptLabels = "TranscriptLabels",
-  /** The opening of a transcript that stands in for a lost session. */
-  Resumed = "Resumed",
-  /** The line before the person's message after that transcript. */
-  ResumedPerson = "ResumedPerson",
-  /** The line before a message from another chat after that transcript; locked. */
-  ResumedChat = "ResumedChat",
   /** The note on a background command the person stopped; its first words are locked. */
   Stopped = "Stopped",
   /** The note on several background commands the person stopped; its first words are locked. */
@@ -8891,8 +8889,6 @@ export declare enum InstructionKey {
   TeamRunSender = "TeamRunSender",
   /** The refusal of a changing tool in a read-only mode; locked. */
   ReadOnlyRefused = "ReadOnlyRefused",
-  /** The refusal of a teammate's message that asks for an unrestricted mode; locked. */
-  UnrestrictedRefused = "UnrestrictedRefused",
   /** The refusal of an MCP tool TeamRun doesn't let Claude use; locked. */
   ClaudeMcpRefused = "ClaudeMcpRefused",
   /** The refusal of a send as a teammate whose turn has ended; locked. */
@@ -9696,7 +9692,7 @@ export declare class ChatCreateParams {
    */
   public readonly title: string | null;
   /**
-   * The id of the teammate the chat starts with, as New chat with a teammate makes it, or `null` for none; joining it
+   * The id of the teammate the chat starts with and who answers there, as New chat with a teammate makes it, or `null` for none; joining it
    * this way doesn't count as the person's change. Requests without it read as `null`.
    */
   public readonly teammateId: string | null;
@@ -17901,6 +17897,11 @@ export declare class Teammate {
   public readonly resetsSoonestFirst: boolean;
   /** The account, model and effort the teammate has as saved, on a copy `inChat` moved to the chat's provider; `null` otherwise, and never on the wire. */
   public readonly ownEntry: TeammateFallback | null;
+  /**
+   * Whether the teammate was made for one check, such as the command line's `live-check`: it never goes on in a chat the default teammate left;
+   * false by default.
+   */
+  public readonly temporary: boolean;
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -17923,13 +17924,14 @@ export declare class Teammate {
     sustain?: boolean,
     fallbacks?: readonly TeammateFallback[],
     resetsSoonestFirst?: boolean,
-    ownEntry?: TeammateFallback | null);
+    ownEntry?: TeammateFallback | null,
+    temporary?: boolean);
   /**
    * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
    * while `fallbacks` is empty.
    */
   public get takeOvers(): readonly TeammateFallback[];
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks` or `resetsSoonestFirst` takes its default. */
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst` or `temporary` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
   /**
    * The wire fields of Sustain's settings, each only when it differs from its default: `sustain` when true, `fallbacks` when not empty and
@@ -18007,6 +18009,8 @@ export declare class TeammateCreateParams {
   public readonly fallbacks: readonly TeammateFallback[];
   /** Whether, after the teammate's own entry, the entry whose usage resets soonest goes first rather than the list's order; true by default. */
   public readonly resetsSoonestFirst: boolean;
+  /** Whether the teammate is made for one check, as `Teammate.temporary`; false by default. */
+  public readonly temporary: boolean;
   /** Creates a validated immutable value. */
   public constructor(
     name: string,
@@ -18021,8 +18025,9 @@ export declare class TeammateCreateParams {
     usageHandOffs?: readonly string[],
     sustain?: boolean,
     fallbacks?: readonly TeammateFallback[],
-    resetsSoonestFirst?: boolean);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks` or `resetsSoonestFirst` takes its default. */
+    resetsSoonestFirst?: boolean,
+    temporary?: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst` or `temporary` takes its default. */
   public static fromJson(value: unknown, path?: string): TeammateCreateParams;
   /** Returns the wire representation, with Sustain's fields as `Teammate.sustainJson` gives them. */
   public toJson(): JsonObject;

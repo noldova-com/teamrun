@@ -288,7 +288,7 @@ export class SendPlanner {
             joined.push(await this.chats.addMemberAsync(member, transaction));
         }
         const chosen = Object.isNull(sender ?? outside) && Object.isNull(prompt) ? participants.at(-1) : undefined;
-        if (!Object.isUndefined(chosen))
+        if (chosen?.temporary === false)
           await this.used.noteAsync(chosen.id, transaction);
         const moved = await this.places.makeRoomAsync(room, pending.length + 1, transaction);
         await this.messages.insertAsync(message, transaction);

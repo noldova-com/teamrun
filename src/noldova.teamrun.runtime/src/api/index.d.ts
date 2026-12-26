@@ -1118,8 +1118,6 @@ export declare class Resources {
   public static readonly flagIdDescription: string;
   /** The refusal of a flag tool from a call whose turn has ended. */
   public static readonly flagNoRunningTurn: string;
-  /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
-  public static readonly resetDefaultTeammate: string;
   /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
   public static readonly settingsTeammateIdDescription: string;
   /** The description of `teamrun_set_chat_settings`'s `model`. */
@@ -1134,8 +1132,6 @@ export declare class Resources {
   public static readonly setChatSettingsDescription: string;
   /** The refusal of `teamrun_set_chat_settings` from a call whose turn has ended. */
   public static readonly settingsNoRunningTurn: string;
-  /** The refusal of `teamrun_set_chat_settings` for the chat's default teammate, which isn't a member with settings of its own. */
-  public static readonly settingsDefaultTeammate: string;
   /** The refusal of `teamrun_set_chat_settings` that names neither a value nor `clear`. */
   public static readonly settingsNothingToSet: string;
   /** The refusal of `teamrun_set_chat_settings` that names values and `clear` together. */
@@ -1478,15 +1474,17 @@ export declare class Resources {
   public static readonly organizationSubjectMissing: string;
   /** The refusal of a change whose call's scope names no chat and teammate: "The call names no chat and teammate, so nothing changed." */
   public static readonly unscopedCallRefused: string;
-  /** The refusal of an organization tool from the default teammate, which has no place in an organization. */
+  /** The refusal of an organization tool from a call that names no teammate. */
   public static readonly teammateOnlyRefused: string;
-  /** The refusal of `teamrun_create_chat` naming a place without `organization_id`, or with neither or both of `unit_id` and `teammate_id`. */
+  /** The refusal of `teamrun_create_chat` naming a unit without `organization_id`, or an organization with neither `unit_id` nor `teammate_id`. */
   public static readonly placeIncomplete: string;
+  /** The refusal of `teamrun_create_chat` for a chat where nobody would answer: "Name the teammate who answers in this chat." */
+  public static readonly chatTeammateRequired: string;
   /** The refusal of `teamrun_create_chat` placing a chat in an organization the caller isn't placed in. */
   public static readonly placeOutsideRefused: string;
   /** The refusal of a chat folder change naming neither or both of `chat_id` and `teammate_id`, or `organization_id` beside `chat_id`. */
   public static readonly folderChatIncomplete: string;
-  /** The refusal of an organization change in an organization the caller isn't placed in, or from the default teammate. */
+  /** The refusal of an organization change in an organization the caller isn't placed in, or from a call that names no teammate. */
   public static readonly organizationOutsideRefused: string;
   /** The refusal of a call naming both `under_unit_id` and `under_teammate_id`. */
   public static readonly underIncomplete: string;
@@ -1874,7 +1872,7 @@ export declare class Resources {
 
   /**
    * The title of a failed reply's notice.
-   * @param name The teammate's name, or null for the default teammate.
+   * @param name The teammate's name, or null for a reply from before every reply had a teammate.
    * @returns The title, such as "Alice's reply failed".
    */
   public static formatReplyFailed(name: string | null): string;
@@ -2320,7 +2318,7 @@ export declare class TeamRunTools {
 
   /**
    * `teamrun_organization_place`: reads the calling teammate's place in each organization, as `MethodName.OrganizationPlaceRead` gives it;
-   * read-only, with no arguments, and refused to the default teammate.
+   * read-only, with no arguments, and refused to a call that names no teammate.
    */
   public static readonly organizationPlace: IToolDescriptor;
   /**
@@ -2331,7 +2329,7 @@ export declare class TeamRunTools {
 
   /**
    * `teamrun_read_organization`: reads the whole of each organization the calling teammate is placed in, or of the one `organization_id` names;
-   * read-only, and refused to the default teammate.
+   * read-only, and refused to a call that names no teammate.
    */
   public static readonly readOrganization: IToolDescriptor;
 }
@@ -2414,7 +2412,7 @@ export declare class StoppedReplies {
   /**
    * The short answer for what a cancel stopped.
    * @param result The `ChatStoppedReply` of each stopped reply and of each ended one whose helpers were stopped, as `MethodName.ChatCancel` gives them.
-   * @returns `stopped`, with each stopped reply's `id`, `teammateId` and `teammateName`, both `null` for the chat's default teammate, and
+   * @returns `stopped`, with each stopped reply's `id`, `teammateId` and `teammateName`, both `null` for a reply without a teammate, and
    * `helpersStopped`, with the same of each ended reply whose helpers were stopped.
    */
   public static answerOf(result: JsonValue): JsonObject;
@@ -2635,12 +2633,13 @@ export declare class ChangeSubjects {
     organization: IOrganizationService, platform?: string, realPathOfAsync?: (path: string) => Promise<string>);
 
   /**
-   * Turns a new chat's place fields into its `place`, or drops them when the call names none.
+   * Turns a new chat's place fields into the teammate who answers there and its `place`, when the call names one.
    * @param payload The method's payload, with the place's organization, unit and teammate fields as the call named them.
-   * @param teammateId The calling teammate, or `null` for the default teammate.
-   * @returns The payload without those fields, and with `place` when the call named one.
-   * @throws {ToolFailureException} `Refused` with `Resources.placeIncomplete` when the place lacks the organization or names neither or both
-   * of a unit and a teammate, and with `Resources.placeOutsideRefused` when the caller isn't placed in that organization.
+   * @param teammateId The calling teammate, or `null` for a call that names none.
+   * @returns The payload without those fields, with `teammateId` when the call named a teammate, and with `place` when it named an organization:
+   * under the unit, or else under the teammate.
+   * @throws {ToolFailureException} `Refused` with `Resources.chatTeammateRequired` when the call names neither a teammate nor a unit with a lead,
+   * with `Resources.placeIncomplete` when the place lacks the organization or names neither a unit nor a teammate, and with `Resources.placeOutsideRefused` when the caller isn't placed in that organization.
    */
   public placedAsync(payload: Readonly<Record<string, JsonValue>>, teammateId: string | null): Promise<Record<string, JsonValue>>;
 
@@ -2650,10 +2649,10 @@ export declare class ChangeSubjects {
    * with its current place among its siblings, or the last, when the call names no order; a new unit without a type takes the organization's first.
    * @param change The change.
    * @param payload The method's payload, with the under fields as the call named them.
-   * @param teammateId The calling teammate, or `null` for the default teammate.
+   * @param teammateId The calling teammate, or `null` for a call that names none.
    * @returns The payload without the under fields, and with the parent and order where the change places something.
    * @throws {ToolFailureException} `Refused` with `Resources.organizationOutsideRefused` when the caller isn't placed in the organization
-   * or is the default teammate, and with `Resources.underIncomplete` when the call names both under fields.
+   * or the call names no teammate, and with `Resources.underIncomplete` when the call names both under fields.
    */
   public organizedAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>, teammateId: string | null): Promise<Record<string, JsonValue>>;
 
@@ -2832,7 +2831,7 @@ export declare class OrganizationPlaceTool implements IToolHandler {
    * The calling teammate its scope names.
    * @param call The call.
    * @returns The teammate's id.
-   * @throws ToolFailureException `Refused` with `Resources.teammateOnlyRefused` for the default teammate.
+   * @throws ToolFailureException `Refused` with `Resources.teammateOnlyRefused` for a call that names no teammate.
    */
   public static callerOf(call: ToolCall): string;
 
@@ -2840,7 +2839,7 @@ export declare class OrganizationPlaceTool implements IToolHandler {
    * Reads the place.
    * @param call The call.
    * @returns The places as JSON, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` for the default teammate, and the method's failure as `MethodFailures.ofRefusable` gives it.
+   * @throws ToolFailureException `Refused` for a call that names no teammate, and the method's failure as `MethodFailures.ofRefusable` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
@@ -2861,7 +2860,7 @@ export declare class OrganizationReadTool implements IToolHandler {
    * their unit and manager, both depth-first in placement order, as the left menu shows them.
    * @param call The call, whose `organization_id`, when given, picks one organization.
    * @returns The organizations as JSON, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` with `Resources.teammateOnlyRefused` for the default teammate, and with
+   * @throws ToolFailureException `Refused` with `Resources.teammateOnlyRefused` for a call that names no teammate, and with
    * `Resources.organizationReadOutsideRefused` when `organization_id` names an organization the caller isn't placed in.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
@@ -2883,7 +2882,7 @@ export declare class ReportTool implements IToolHandler {
    * Opens the report's chat and sends to it, always waking the calling turn once the replies end.
    * @param call The call.
    * @returns The `organizationId`, `chatId` and `made` of the chat and the send's result as `sent`, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` for the default teammate, and for a blank `teammate_id`, `text` or given `organization_id`; the method's
+   * @throws ToolFailureException `Refused` for a call that names no teammate, and for a blank `teammate_id`, `text` or given `organization_id`; the method's
    * failure as `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report; and the send's failures as `SendTool.sendToAsync`
    * gives them.
    */
@@ -3006,7 +3005,7 @@ export declare class SessionResetTool implements IToolHandler {
    * teammate and the chat.
    * @param call The call.
    * @returns The divider the reset posted, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` without a running turn, for a blank `teammate_id`, for the chat's default teammate, or for a teammate that
+   * @throws ToolFailureException `Refused` without a running turn or a teammate, for a blank `teammate_id`, or for a teammate that
    * isn't in the chat; the person's refusal; and the method's failure as `MethodFailures.ofRefusable` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
@@ -3032,8 +3031,8 @@ export declare class ChatSettingsTool implements IToolHandler {
    * before, or clears them with `clear`; another teammate's only after the person allows it, in an ask that names the teammate, the chat and the values.
    * @param call The call.
    * @returns The changed member, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` for a blank argument, for values with `clear` or neither, without a running turn, for the chat's
-   * default teammate, or for a teammate that isn't in the chat; the person's refusal; and the method's failure, such as a value the provider doesn't
+   * @throws ToolFailureException `Refused` for a blank argument, for values with `clear` or neither, without a running turn or a
+   * teammate, or for a teammate that isn't in the chat; the person's refusal; and the method's failure, such as a value the provider doesn't
    * offer, as `MethodFailures.ofRefusable` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
@@ -3179,7 +3178,7 @@ export interface ICreatedPullRequestStore {
   /**
    * Keeps the pull request once per chat and page.
    * @param pullRequest The pull request.
-   * @param teammateId The teammate that opened it, or `null` for the default teammate.
+   * @param teammateId The teammate that opened it, or `null` for one from before every reply had a teammate.
    * @returns `true` when it is new, `false` when it was already kept.
    */
   recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
@@ -3204,7 +3203,7 @@ export declare class CreatedPullRequests {
    * address, its repository's owner and name, its number and its head branch. An answer it can't read, and a failure to keep it, are written to
    * the log and never fail the call; one the chat already kept sends no event.
    * @param chatId The chat whose session called the tool.
-   * @param teammateId The teammate whose session called it, or `null` for the default teammate.
+   * @param teammateId The teammate whose session called it, or `null` for a session without one.
    * @param result The tool's answer.
    */
   public keepAsync(chatId: string, teammateId: string | null, result: ToolResult): Promise<void>;
@@ -3558,7 +3557,7 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * tools to the same folder, and the Browser's tools to the chat's own page, in the chat's project's workspace, as the teammate.
    * @param scope The session's scope.
    * @param chatId The chat whose turn the session serves.
-   * @param teammateId The teammate the turn runs as, or null for the default teammate.
+   * @param teammateId The teammate the turn runs as, or null for none.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null outside projects.
    * @param agentName The teammate's name.

@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatMemberSettings, Teammate, TeammateFallback, Harness } from "@noldova/teamrun.protocol";
+import { ChatMemberSettings, Teammate, TeammateFallback, TeammateUpdateParams, Harness } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class TeammateTests {
@@ -252,5 +252,19 @@ export class TeammateTests {
     Assert.areEqual("$.fallbacks.0.providerId", Assert.throws(() => Teammate.fromJson({ ...own.toJson(), fallbacks: [{ providerId: " ", model: null, effort: null }] }),
       JsonException).path);
     Assert.areEqual("$.sustain", Assert.throws(() => Teammate.fromJson({ ...own.toJson(), sustain: "on" }), JsonException).path);
+  }
+
+  @TestMethod
+  public staysTemporaryThroughTheWireAChatAndAnUpdateAndIsNotByDefault(): void {
+    const check = new Teammate("id-1", "Live check", null, "own", Harness.Provider, null, null, "t", "u", null, null, null, [], false, [], true, null, true);
+    const kept = new Teammate("id-2", "Alice", null, "own", Harness.Provider, null, null, "t", "u");
+
+    const renamed = new TeammateUpdateParams("id-1", "Check", undefined, undefined, undefined, undefined, undefined).applyTo(check, "v");
+
+    Assert.areEqual("true,true,true", [Teammate.fromJson(check.toJson()), check.inChat(new ChatMemberSettings(null, null, null, "other")), renamed]
+      .map(t => t.temporary).join(","));
+    Assert.areEqual("false,false", [kept, Teammate.fromJson(kept.toJson())].map(t => t.temporary).join(","));
+    Assert.isFalse(Object.hasOwn(kept.toJson(), "temporary"));
+    Assert.areEqual("$.temporary", Assert.throws(() => Teammate.fromJson({ ...kept.toJson(), temporary: 1 }), JsonException).path);
   }
 }

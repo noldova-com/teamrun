@@ -114,10 +114,9 @@ export class Resources {
   public static readonly emptyInput: string = "The message read from standard input is empty.";
   public static readonly terminalInput: string = "- reads the message from standard input, which is a terminal here: "
     + "pipe the message in, such as from a quoted here-document (<<'EOF', the message, then EOF).";
-  public static readonly changeEffortAction: string = "change effort";
-  public static readonly kindNeedsProvider: string = "--kind needs --provider: name one of that kind's providers, which list-providers lists.";
-  public static readonly defaultNeedsProvider: string = "The default teammate has no provider: choose its provider in Settings › TeamRun, or pass --provider.";
-  public static readonly noResponder: string = "Name a teammate with @name or --teammate, a kind with --kind and one of its providers with --provider, or set a default teammate in Settings › TeamRun.";
+  public static readonly retiredReplyValues: readonly string[] = [Resources.kindValue, Resources.providerValue, Resources.modelValue, Resources.effortValue];
+  public static readonly replyValuesRetired: string = "A teammate answers with its own provider, model and effort: "
+    + "name one with @name or --teammate, without --kind, --provider, --model and --effort.";
   public static readonly methodFailureName: string = "MethodFailureException";
   public static readonly failureField: string = "failure";
   public static readonly conflictCode: string = "Conflict";
@@ -197,6 +196,7 @@ export class Resources {
   public static readonly sessionKept: string = "The provider's session continues from there.";
   public static readonly sessionRestarted: string = "The next reply starts a fresh provider session.";
   public static readonly liveCheckTitle: string = "Live check";
+  public static readonly liveCheckIdLength: number = 8;
   public static readonly liveCheckPollMilliseconds: number = 500;
   public static readonly liveCheckFailedCode: string = "LiveCheckFailed";
   public static readonly liveCheckNoReply: string = "The runtime started no reply for the live check's message.";
@@ -313,8 +313,13 @@ export class Resources {
     return error instanceof Error ? error.message : String(error);
   }
 
-  public static formatLiveCheckChatLeft(text: string, chatId: string): string {
-    return `${text}${Resources.lineSeparator}The live check's chat ${chatId} stays; delete-chat ${chatId} removes it.`;
+  public static formatLiveCheckTeammate(id: string): string {
+    return `${Resources.liveCheckTitle} ${id.slice(0, Resources.liveCheckIdLength)}`;
+  }
+
+  public static formatLiveCheckLeft(text: string, chatId: string | null, teammate: string): string {
+    return [text, ...Object.isNull(chatId) ? [] : [`The live check's chat ${chatId} stays; delete-chat ${chatId} removes it.`],
+      `Its teammate ${teammate} stays; delete it in TeamRun, under Teammates.`].join(Resources.lineSeparator);
   }
 
   public static formatMessage(message: Message, status: string, author: string, period: string, text: string): string {

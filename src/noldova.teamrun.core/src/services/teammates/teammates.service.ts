@@ -60,7 +60,7 @@ export class TeammatesService implements ITeammatesService {
       const now = new Date().toISOString();
       const teammate = new Teammate(Guid.createVersion7().toString(), params.name, params.role, params.providerId,
         params.harness, params.model, params.effort, now, now, params.speed, params.mode, params.contextWindow, params.usageHandOffs, params.sustain,
-        params.fallbacks, params.resetsSoonestFirst);
+        params.fallbacks, params.resetsSoonestFirst, null, params.temporary);
       const json = JSON.stringify(teammate.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.insertTeammate,
         [teammate.id, TeammateName.key(teammate.name), json, now, now]));
@@ -120,7 +120,8 @@ export class TeammatesService implements ITeammatesService {
       for (const u of (await this.listAsync(transaction)).filter(t => t.providerId === providerId
         && (unlisted(t.model, t.speed, t.mode) || windowOf(t.model, t.contextWindow) !== t.contextWindow)))
         cleared.push(await this.saveAsync(new Teammate(u.id, u.name, u.role, u.providerId, u.harness, u.model, u.effort, u.createdAt, new Date().toISOString(),
-          speedOf(u.model, u.speed), modeOf(u.mode), windowOf(u.model, u.contextWindow), u.usageHandOffs, u.sustain, u.fallbacks, u.resetsSoonestFirst), transaction));
+          speedOf(u.model, u.speed), modeOf(u.mode), windowOf(u.model, u.contextWindow), u.usageHandOffs, u.sustain, u.fallbacks, u.resetsSoonestFirst,
+          null, u.temporary), transaction));
       return cleared;
     });
   }

@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import { CliCommandException, type ICliPartContext } from "@noldova/desktop.cli";
-import { MethodName, Provider, ProviderListModelsParams, ProviderModelList } from "@noldova/teamrun.protocol";
+import { MethodName, Provider, ProviderListModelsParams, ProviderModelList, Teammate, TeammateName } from "@noldova/teamrun.protocol";
 
 import { CliPartException } from "../exceptions/cli-part.exception.js";
 import { Resources } from "../resources.js";
@@ -46,6 +46,18 @@ export class RuntimeClient {
     const found = providers.find(t => t.id === id);
     if (Object.isUndefined(found))
       throw new CliCommandException(Resources.notFoundCode, Resources.formatProviderNotFound(id));
+
+    return found;
+  }
+
+  public listTeammatesAsync(signal: AbortSignal): Promise<readonly Teammate[]> {
+    return this.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
+  }
+
+  public static findTeammate(teammates: readonly Teammate[], name: string): Teammate {
+    const found = teammates.find(t => TeammateName.key(t.name) === TeammateName.key(name));
+    if (Object.isUndefined(found))
+      throw new CliCommandException(Resources.notFoundCode, Resources.formatTeammateNotFound(name));
 
     return found;
   }

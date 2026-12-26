@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatsService, Resources, UnflushedTransaction } from "@noldova/teamrun.core";
+import { ServiceException } from "@noldova/teamrun.services";
 import {
   ChatPlace, ChatPlaceParams, Chat, ChatCreateParams, ChatIdParams, type Department, DepartmentCreateParams, DepartmentIdParams,
   DepartmentMemberSetParams, ErrorCode, EventName, Harness, MessageSendParams, MethodName, OrganizationChat, OrganizationCreateParams, OrganizationIdParams,
@@ -74,6 +75,22 @@ export class OrganizationChatsTests {
     Assert.areEqual(tree.grok.id, await OrganizationChatsTests.membersAsync(host, own.id));
     Assert.areEqual(tree.grok.id, own.responder?.teammateId);
     Assert.areEqual(tree.grok.id, own.place?.parent.id);
+  }
+
+  @TestMethod
+  public async letsTheNamedTeammateAnswerInAChatUnderAUnitOrWithoutAPlaceAndRefusesAMissingOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const tree = await OrganizationChatsTests.treeAsync(host);
+    const place = new ChatPlace(OrganizationChatsTests.mine, OrganizationParent.department(tree.devs.id));
+
+    const placed = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan", tree.eve.id, place));
+    const plain = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan", tree.eve.id));
+    const nobody = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan"));
+
+    Assert.areEqual([tree.eve.id, tree.eve.id, "none"].join(","), [placed, plain, nobody].map(t => t.responder?.teammateId ?? "none").join(","));
+    Assert.areEqual([tree.copilot.id, tree.eve.id, tree.grok.id].sort().join(","), await OrganizationChatsTests.membersAsync(host, placed.id));
+    Assert.areEqual(tree.eve.id, await OrganizationChatsTests.membersAsync(host, plain.id));
+    await Assert.throwsAsync(() => host.engine.createChatAsync(new ChatCreateParams(null, "Plan", "missing")), ServiceException);
   }
 
   @TestMethod

@@ -157,13 +157,13 @@ export class ChangeSubjectsTests {
   }
 
   @TestMethod
-  public async leavesAPayloadWithoutAPlaceAsItIsAndRefusesAnIncompletePlace(): Promise<void> {
+  public async namesTheTeammateOfAChatWithoutAPlaceAndRefusesAnIncompletePlace(): Promise<void> {
     const subjects = new ChangeServices().createSubjects();
 
-    const unplaced = await subjects.placedAsync({ [Resources.titleField]: "Plans" }, "t1");
+    const unplaced = await subjects.placedAsync({ [Resources.titleField]: "Plans", [Resources.placeTeammateIdField]: "t2" }, "t1");
     const incomplete = await Assert.throwsAsync(() => subjects.placedAsync({ [Resources.departmentIdField]: "d1" }, "t1"), ToolFailureException);
 
-    Assert.areEqual(JSON.stringify({ [Resources.titleField]: "Plans" }), JSON.stringify(unplaced));
+    Assert.areEqual(JSON.stringify({ [Resources.titleField]: "Plans", [Resources.teammateIdField]: "t2" }), JSON.stringify(unplaced));
     Assert.areEqual(JSON.stringify([ToolFailureCode.Refused, Resources.placeIncomplete]), JSON.stringify([incomplete.failure.code, incomplete.failure.message]));
   }
 

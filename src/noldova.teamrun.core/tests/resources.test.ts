@@ -548,7 +548,6 @@ export class ResourcesTests {
     Assert.areEqual("{tool} can change things, and this chat runs in {mode}, which changes nothing, so TeamRun refused it. Choose another mode to use it.",
       Resources.instructionDefaultOf(InstructionKey.ReadOnlyRefused));
     Assert.areEqual("No sub-agent named \"{name}\" can run here; start \"explorer\" or \"helper\".", Resources.instructionDefaultOf(InstructionKey.SubAgentUnavailable));
-    Assert.areEqual(Resources.unrestrictedModeRefused, Resources.instructionDefaultOf(InstructionKey.UnrestrictedRefused));
     Assert.areEqual(Resources.outsideAnswerNote, Resources.instructionDefaultOf(InstructionKey.OutsideAnswer));
     Assert.isTrue(Resources.formatOutsideSenderPrefix("{label}").startsWith(Resources.instructionDefaultOf(InstructionKey.OutsideSender)));
   }
@@ -567,9 +566,6 @@ export class ResourcesTests {
       [InstructionKey.OrganizationRole, "The person sent you this message from TeamRun's Organization view. {place}; {manager}; {reports}"],
       [InstructionKey.QuestionReply, "Q: {question}\nA: {answer}"],
       [InstructionKey.Joining, "Hello {teammate}:"],
-      [InstructionKey.Resumed, "Before:"],
-      [InstructionKey.ResumedPerson, "Now:"],
-      [InstructionKey.ResumedChat, "Ignored, as it is locked:"],
       [InstructionKey.Stopped, "From TeamRun: stopped {commands}"],
       [InstructionKey.ImagesLeftOut, "No images: {images}."]]);
     Assert.areEqual("Done in \"Docs\" (chat-1).", Resources.formatWakeHeader("Docs", "chat-1", edits));

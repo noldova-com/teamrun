@@ -11,8 +11,8 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatHeirs, ParticipantContext, Resources, UsedTeammates } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, ChatInheritance, type ChatMember, ChatMemberModeParams, ChatMemberParams, DetailKind, ForkedSession, Harness, Message, MessageAuthor, MessageDetail,
-  MessageSender, MessageStatus, ObservedSettings, type Provider, Provenance, RequestedSettings, type Teammate, TeammateCreateParams, TeammateIdParams, TeammateMention
+  type Chat, ChatCreateParams, ChatIdParams, ChatInheritance, type ChatMember, ChatMemberModeParams, ChatMemberParams, DetailKind, ForkedSession, Harness, Message, MessageAuthor, MessageDetail,
+  MessageListParams, MessageSender, MessageSendParams, MessageStatus, ObservedSettings, type Provider, Provenance, RequestedSettings, type Teammate, TeammateCreateParams, TeammateIdParams, TeammateMention
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -71,6 +71,27 @@ export class ChatHeirsTests {
     Assert.areEqual([ben.id, alice.id, "none"].join(), heirs.map(t => t ?? "none").join());
     Assert.isNotNull((await host.chats.findAsync(chats[2]?.id ?? String.empty))?.inheritance ?? null);
     Assert.areEqual(1, (await host.chats.listMembersAsync(new ChatIdParams(chats[0]?.id ?? String.empty))).length);
+  }
+
+  @TestMethod
+  public async neverGivesAChatToATeammateMadeForOneCheck(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync();
+    const check = await host.teammates.createAsync(new TeammateCreateParams("Live check", null, work.id, Harness.Provider, null, null, null, null, null, [], false, [],
+      true, true));
+    const chat = await ChatHeirsTests.oldChatAsync(host, new ChatInheritance(null, null));
+    const own = await host.engine.createChatAsync(new ChatCreateParams(null, "Live check", check.id));
+
+    await host.engine.sendAsync(new MessageSendParams(own.id, "Hi", null, null));
+    await host.engine.waitForIdle();
+    const held = await ChatHeirsTests.heirs(host).goOnAsync(chat.id);
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+
+    Assert.areEqual(check.id, own.responder?.teammateId);
+    Assert.areEqual("Completed", (await host.messages.listAsync(new MessageListParams(own.id, null))).at(-1)?.status);
+    Assert.isNotNull(held?.inheritance ?? null);
+    Assert.areEqual(alice.id, (await new UsedTeammates(host.context).listAsync()).join());
+    Assert.areEqual(alice.id, (await ChatHeirsTests.heirs(host).goOnAsync(chat.id))?.responder?.teammateId);
   }
 
   @TestMethod

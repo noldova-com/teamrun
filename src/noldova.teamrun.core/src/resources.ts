@@ -176,7 +176,6 @@ export class Resources {
   public static readonly replyEndedWhileSent: string = "The reply this message was joining ended while it was sent, so nothing was sent. Send it again.";
   public static readonly wakeNotNeeded: string = "The sender didn't ask to be woken, so this wakes no one.";
   public static readonly wakeSentByItself: string = "The reply sent its own message to this chat, so it wakes no one.";
-  public static readonly unrestrictedModeRefused: string = "A teammate's message can't start a turn in an unrestricted mode; only the person can choose one.";
   public static readonly helperAgent: string = "helper";
   public static readonly helperType: string = "Helper";
   public static readonly explorerAgent: string = "explorer";
@@ -589,8 +588,8 @@ export class Resources {
     InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.CommandMessages,
     InstructionKey.CommandFromOther, InstructionKey.CommandFromDefault,
     InstructionKey.HandOffIn, InstructionKey.FromTeammate, InstructionKey.FromCommandLine, InstructionKey.SummaryNoTools, InstructionKey.Title,
-    InstructionKey.ResumedChat, InstructionKey.Attachments, InstructionKey.DefaultSender, InstructionKey.OutsideSender, InstructionKey.OutsideAnswer,
-    InstructionKey.OutsideEnd, InstructionKey.TeamRunSender, InstructionKey.ReadOnlyRefused, InstructionKey.UnrestrictedRefused,
+    InstructionKey.Attachments, InstructionKey.DefaultSender, InstructionKey.OutsideSender, InstructionKey.OutsideAnswer,
+    InstructionKey.OutsideEnd, InstructionKey.TeamRunSender, InstructionKey.ReadOnlyRefused,
     InstructionKey.ClaudeMcpRefused, InstructionKey.SubAgentUnavailable, InstructionKey.SubAgentLimit, InstructionKey.CommandLimit,
     InstructionKey.TranscriptLabels, InstructionKey.SenderTurnEnded, InstructionKey.SendNotAllowed, InstructionKey.NotYourReport,
     InstructionKey.ReportThrough, InstructionKey.MemberSettingsRefused, InstructionKey.SessionResetRefused, InstructionKey.PanelRefused,
@@ -673,9 +672,6 @@ export class Resources {
     [InstructionKey.Joining]: "Joining a chat",
     [InstructionKey.CatchingUp]: "Catching up",
     [InstructionKey.TranscriptLabels]: "Who said what in a transcript",
-    [InstructionKey.Resumed]: "A chat without its session",
-    [InstructionKey.ResumedPerson]: "The person's message after the transcript",
-    [InstructionKey.ResumedChat]: "A message from another chat after the transcript",
     [InstructionKey.Stopped]: "A stopped background task",
     [InstructionKey.StoppedMany]: "Stopped background tasks",
     [InstructionKey.Attachments]: "Attached files",
@@ -686,7 +682,6 @@ export class Resources {
     [InstructionKey.OutsideEnd]: "Where an outside message ends",
     [InstructionKey.TeamRunSender]: "A message from TeamRun",
     [InstructionKey.ReadOnlyRefused]: "A changing tool in a read-only mode",
-    [InstructionKey.UnrestrictedRefused]: "A teammate asking for an unrestricted mode",
     [InstructionKey.ClaudeMcpRefused]: "Claude calling another MCP tool",
     [InstructionKey.SenderTurnEnded]: "A send from a turn that ended",
     [InstructionKey.SendNotAllowed]: "A send the person didn't allow",
@@ -785,9 +780,6 @@ export class Resources {
     [InstructionKey.Joining]: "When a teammate joins a chat with messages",
     [InstructionKey.CatchingUp]: "When a teammate's turn brings messages since its last reply",
     [InstructionKey.TranscriptLabels]: "Before each message of a transcript",
-    [InstructionKey.Resumed]: "When a session is no longer available and the transcript stands in",
-    [InstructionKey.ResumedPerson]: "When a session is no longer available and the transcript stands in",
-    [InstructionKey.ResumedChat]: "When a session is no longer available and the transcript stands in",
     [InstructionKey.Stopped]: "When the person stopped a teammate's background task",
     [InstructionKey.StoppedMany]: "When the person stopped several of a teammate's background tasks",
     [InstructionKey.Attachments]: "When a message has attached files",
@@ -798,7 +790,6 @@ export class Resources {
     [InstructionKey.OutsideEnd]: "Around a message from a session outside TeamRun",
     [InstructionKey.TeamRunSender]: "Before a message TeamRun itself sends",
     [InstructionKey.ReadOnlyRefused]: "When a teammate in a read-only mode calls a tool that changes things",
-    [InstructionKey.UnrestrictedRefused]: "When a teammate's message asks for an unrestricted mode",
     [InstructionKey.ClaudeMcpRefused]: "When Claude calls an MCP tool TeamRun doesn't let it use",
     [InstructionKey.SenderTurnEnded]: "When a send names a teammate's turn that has ended",
     [InstructionKey.SendNotAllowed]: "When the person refuses a teammate's send",
@@ -1104,7 +1095,7 @@ export class Resources {
     + "ORDER BY c.usedAt DESC NULLS LAST, (SELECT max(f.endedAt) FROM messageFacts f WHERE f.isFinished = 1 AND f.teammateId = t.id) DESC NULLS LAST, "
     + "t.createdAt DESC, t.id)";
   public static readonly selectUsedTeammateIds: string = "SELECT t.id AS id FROM teammates t LEFT JOIN "
-    + "json_each(COALESCE((SELECT json FROM preferences WHERE name = 'usedTeammates'), '[]')) u ON u.value = t.id "
+    + "json_each(COALESCE((SELECT json FROM preferences WHERE name = 'usedTeammates'), '[]')) u ON u.value = t.id WHERE COALESCE(json_extract(t.json, '$.temporary'), 0) = 0 "
     + "ORDER BY u.key IS NULL, u.key, t.createdAt DESC, t.rowid DESC";
   public static readonly selectRemovedMemberIds: string = "SELECT t.id AS id FROM teammates t JOIN __changes c ON c.entity = 'ChatMember' "
     + `AND c.operation = '${ChangeOperation.Delete}' AND c.entityId = json_array(?, t.id) `
@@ -1541,7 +1532,7 @@ export class Resources {
   public static readonly unreachedIdsField: string = "unreachedIds";
   public static readonly startedByIdsField: string = "startedByIds";
   public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
-  public static readonly teammateRequired: string = "Name the teammate who answers in this chat.";
+  public static readonly teammateRequired: string = "Name the teammate who answers in this chat, with @name or, on the command line, --teammate.";
   public static readonly organizationChatHoldsOneTeammate: string = "Only its own teammate answers in an Organization chat, so no other teammate can be added to it.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
@@ -5147,12 +5138,6 @@ export class Resources {
         return `You are ${token(Resources.teammateVariable)}, a teammate in this TeamRun chat. What was said before:`;
       case InstructionKey.CatchingUp:
         return `New messages for ${token(Resources.teammateVariable)} since your last reply:`;
-      case InstructionKey.Resumed:
-        return "This chat continues from an earlier session that is no longer available. What was said before:";
-      case InstructionKey.ResumedPerson:
-        return "Now the user says:";
-      case InstructionKey.ResumedChat:
-        return "Now a message comes from another chat:";
       case InstructionKey.Stopped:
         return `${Resources.wakeSenderPrefix}since your last turn here, the person stopped this background command of yours, so it no longer runs `
           + `and won't wake this chat:${Resources.lineSeparator}${token(Resources.commandsVariable)}`;
@@ -5179,8 +5164,6 @@ export class Resources {
         return Resources.wakeSenderPrefix;
       case InstructionKey.ReadOnlyRefused:
         return Resources.formatReadOnlyModeRefused(token(Resources.toolVariable), token(Resources.modeVariable));
-      case InstructionKey.UnrestrictedRefused:
-        return Resources.unrestrictedModeRefused;
       case InstructionKey.ClaudeMcpRefused:
         return Resources.claudeOtherMcpToolDenied;
       case InstructionKey.SubAgentUnavailable:
