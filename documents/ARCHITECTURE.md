@@ -692,6 +692,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   With Show finished tasks off only Running shows, and the view says No background tasks are running when the chat has only finished ones.
   The view opens at its start, and its rows stay where they are as tasks start, end or print: `ListPlace` keeps the row under the pointer in place, or the first row in view once the person scrolled, by scrolling by as much as the rows moved, with room under the list when the scroll has none left.
   As the person scrolls, the list releases the extra room it no longer needs.
+  A resize can arrive before the scroll event, so the list adds only the change in the row's position within the content to the current scroll position.
+  When the dock reopens or a shorter list forces the view back to its new end, the list uses the position it saved before the change.
   **Show more** moves down with the end of the list so new tasks appear below the rows already in view.
   A task that ends by itself while the pointer is over the view stays at its place under an open Running, its result in Stop's place, until the pointer leaves, so no other task's Stop moves under the pointer; one the person stops moves at once.
   The rows of an open Reminders keep their places in the same way: one that was cancelled or has started stays, its cross off, until the pointer leaves, so pressing a cross twice never cancels the next reminder.
