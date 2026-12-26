@@ -54,14 +54,16 @@ describe("EndToEndTimesCommand", () => {
     for (const spec of ["long.spec.ts", "mac.spec.ts", "new.spec.ts", "docs-shots/page.spec.ts"])
       await writeFile(path.join(folder, spec), "");
     runner = new LogRunner();
-    runner.jobs.set("11", `1 Build and test / Linux x64\n2 ${target} (Windows x64, 1 of 2)\n3 ${target} (Windows x64, 2 of 2)\n4 ${target} (macOS arm64)\n`);
-    runner.jobs.set("12", `5 ${target} (Windows x64, 1 of 2)\n6 ${target} (macOS arm64)\n`);
+    const others = ["Linux x64", "Linux arm64", "Windows arm64", "macOS x64"].map(t => `8 ${target} (${t})\n`).join("");
+    runner.jobs.set("11", `1 Build and test / Linux x64\n2 ${target} (Windows x64, 1 of 2)\n3 ${target} (Windows x64, 2 of 2)\n4 ${target} (macOS arm64)\n${others}`);
+    runner.jobs.set("12", `5 ${target} (Windows x64)\n6 ${target} (macOS arm64)\n${others}`);
     runner.logs.set("2", ["Running 3 tests", line("ok", `${windows}\\long.spec.ts`, " (1.5m)"), line("ok", `${windows}\\long.spec.ts`, " (9.6s)"),
       line("-", `${windows}\\mac.spec.ts`, "")].join("\n"));
     runner.logs.set("3", line("ok", `${windows}\\docs-shots\\page.spec.ts`, " (600ms)"));
     runner.logs.set("4", [line("✓", `${posix}/long.spec.ts`, " (40.0s)"), line("✓", `${posix}/mac.spec.ts`, " (7.0s)"), line("✓", `${posix}/gone.spec.ts`, " (7.0s)")].join("\n"));
     runner.logs.set("5", line("ok", `${windows}\\long.spec.ts`, " (50.0s)"));
     runner.logs.set("6", line("✓", `${posix}/long.spec.ts`, " (20.0s)"));
+    runner.logs.set("8", line("✓", `${posix}/gone.spec.ts`, " (7.0s)"));
     output = new PassThrough({ encoding: "utf8" });
     command = new EndToEndTimesCommand(root, output, runner);
   });
@@ -75,7 +77,24 @@ describe("EndToEndTimesCommand", () => {
       + "  \"long.spec.ts\": { \"darwin-arm64\": 30, \"win32-x64\": 75 },\n  \"mac.spec.ts\": { \"darwin-arm64\": 7, \"win32-x64\": 0 }\n}\n");
     assert.equal(output.read(), "spec-times.json holds each target's times from the runs 11, 12.\n");
     assert.match(runner.commands[0] ?? "", /^gh run list --workflow build-and-test\.yml --branch main --status success --limit 3 /u);
-    assert.equal(runner.commands.length, 8);
+    assert.equal(runner.commands.length, 16);
+  });
+
+  it("fails and leaves the times as they are when a run lacks a target or a part, or has a part twice", async () => {
+    const file = path.join(folder, EndToEndSpecs.TIMES_FILE);
+    const jobs = runner.jobs.get("12") ?? "";
+    await writeFile(file, "{}\n");
+
+    runner.jobs.set("12", jobs.replace("(Windows x64)", "(Windows x64, 1 of 2)"));
+    await assert.rejects(command.runAsync(), /The run 12 needs each of win32-x64's end-to-end parts once, 1, 2, and has 1\.$/u);
+    runner.jobs.set("12", jobs.replace("(Windows x64)", `(Windows x64, 1 of 2)\n5 ${target} (Windows x64, 1 of 2)`));
+    await assert.rejects(command.runAsync(), /The run 12 needs each of win32-x64's end-to-end parts once, 1, 2, and has 1, 1\.$/u);
+    runner.jobs.set("12", jobs.replace(`6 ${target} (macOS arm64)\n`, ""));
+    await assert.rejects(command.runAsync(), /The run 12 needs each of darwin-arm64's end-to-end parts once, 1, and has none\.$/u);
+    runner.jobs.set("12", "9 Versions / Versions\n");
+    await assert.rejects(command.runAsync(), /The run 12 needs each of linux-x64's end-to-end parts once, 1, and has none\.$/u);
+
+    assert.equal(await readFile(file, "utf8"), "{}\n");
   });
 
   it("fails and leaves the times as they are when a log is gone or lists no test, a target is unknown or main has no successful run", async () => {

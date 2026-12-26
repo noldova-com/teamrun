@@ -42,7 +42,9 @@ export class EndToEndTimesCommand {
     const folder = path.join(this.root, EndToEndSpecs.FOLDER);
     const times = new EndToEndLogTimes();
     for (const run of runs) {
-      for (const job of await this.readLinesAsync(["run", "view", run, ...EndToEndTimesCommand.JOBS])) {
+      const jobs = await this.readLinesAsync(["run", "view", run, ...EndToEndTimesCommand.JOBS]);
+      EndToEndLogTimes.checkComplete(run, jobs);
+      for (const job of jobs) {
         const target = EndToEndLogTimes.targetOf(job);
         if (!Object.isNull(target))
           times.add(target, run, await this.readAsync(["run", "view", "--job", job.slice(0, job.indexOf(" ")), "--log"]));
