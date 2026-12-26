@@ -242,15 +242,7 @@ export class WakeTurns {
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
         now, null, null, [], teammate.id, teammate.name, [], null, false, null, false, source.isChatStarted);
-      let isAwaited = false;
-      if (!wake.precedesReply)
-        isAwaited = await this.followLeadsAsync(source, created, wake.compaction, now, transaction);
-      else
-        for (const id of this.owedWakes.ownersOf(source.chatId, wake.taskId)) {
-          const owner = await this.messages.findAsync(id, transaction);
-          if (!Object.isNull(owner) && await this.followLeadsAsync(owner, created, wake.compaction, now, transaction))
-            isAwaited = true;
-        }
+      const isAwaited = await this.followLeadsAsync(this.continuedIdsOf(source, wake), created, wake.compaction, now, transaction);
       const stored = isAwaited ? created.withAwaited() : created;
       const moved = await this.places.makeRoomAsync(place, 1, transaction);
       await this.messages.insertAsync(stored, transaction);
@@ -399,29 +391,58 @@ export class WakeTurns {
     });
   }
 
-  private async followLeadsAsync(source: Message, reply: Message, compaction: boolean, now: string, transaction: SqlTransaction): Promise<boolean> {
+  private continuedIdsOf(source: Message, wake: TurnWake): readonly string[] {
+    if (wake.compaction && !wake.precedesReply)
+      return [source.id];
+    const owners = this.owedWakes.ownersOf(source.chatId, wake.taskId);
+    const endsUnowed = owners.length === 0 || wake.endedTaskIds.some(t => this.owedWakes.ownersOf(source.chatId, t).length === 0);
+    return endsUnowed && !wake.precedesReply ? [...new Set([...owners, source.id])] : owners;
+  }
+
+  private async followLeadsAsync(sourceIds: readonly string[], reply: Message, compaction: boolean, now: string,
+    transaction: SqlTransaction): Promise<boolean> {
     let isAwaited = false;
     const watching: ChatWake[] = [];
     for (const state of [ChatWakeState.Waiting, ChatWakeState.Ready, ChatWakeState.Delivered, ChatWakeState.Undeliverable])
-      watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.chatId));
-    const newest: Map<string, ChatWake> = new Map();
-    for (const wake of watching.toSorted((t, u) => t.createdAt.localeCompare(u.createdAt)))
-      newest.set(`${wake.chatId}:${wake.isQuiet}`, wake);
-    for (const wake of newest.values()) {
-      if (!wake.isContinuedFrom(source.id) || (wake.state !== ChatWakeState.Waiting && wake.turnsSoFar > this.readTurnLimit()))
+      watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === reply.chatId));
+    for (const wake of await this.followedOfEachLeadAsync(watching, sourceIds, transaction)) {
+      const continuedIds = sourceIds.filter(t => wake.isContinuedFrom(t));
+      if (wake.state !== ChatWakeState.Waiting && wake.turnsSoFar > this.readTurnLimit())
         continue;
       if (compaction) {
-        await this.wakes.updateAsync(wake.compactedAfter(source.id, reply.id), transaction);
+        await this.wakes.updateAsync(continuedIds.reduce((t, u) => t.compactedAfter(u, reply.id), wake), transaction);
         continue;
       }
       await (wake.state === ChatWakeState.Waiting
-        ? this.wakes.updateAsync(wake.continuedBy(source.id, reply.id), transaction)
+        ? this.wakes.updateAsync(continuedIds.reduce((t, u) => t.continuedBy(u, reply.id), wake), transaction)
         : this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, wake.chatId, wake.sourceMessageId, wake.watchedChatId,
           [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, wake.isQuiet ? wake.turnsSoFar : wake.turnsSoFar + 1,
-          [new WakeLink(source.id, reply.id)], null, null, wake.isQuiet, wake.recipientId, wake.askedId), transaction));
+          continuedIds.map(t => new WakeLink(t, reply.id)), null, null, wake.isQuiet, wake.recipientId, wake.askedId), transaction));
       isAwaited ||= !wake.isQuiet && wake.chatId !== reply.chatId;
     }
     return isAwaited;
+  }
+
+  private async followedOfEachLeadAsync(watching: readonly ChatWake[], replyIds: readonly string[], transaction: SqlTransaction): Promise<readonly ChatWake[]> {
+    const continued = new Set(watching.filter(t => replyIds.some(u => t.isContinuedFrom(u))));
+    const chatIds = new Set([...continued].map(t => t.chatId));
+    const waiting: Map<ChatWake, string> = new Map();
+    const newest: Map<string, ChatWake> = new Map();
+    for (const wake of watching.filter(t => chatIds.has(t.chatId)).toSorted((t, u) => t.createdAt.localeCompare(u.createdAt)))
+      if (newest.size > 0 || continued.has(wake)) {
+        const lead = `${wake.chatId}:${wake.isQuiet}:${await this.leadOfAsync(wake, transaction)}`;
+        newest.set(lead, wake);
+        if (wake.state === ChatWakeState.Waiting && continued.has(wake))
+          waiting.set(wake, lead);
+      }
+    const held = new Set(waiting.values());
+    return [...waiting.keys(), ...[...newest].filter(([lead, wake]) => continued.has(wake) && !held.has(lead)).map(([, wake]) => wake)];
+  }
+
+  private async leadOfAsync(wake: ChatWake, transaction: SqlTransaction): Promise<string | null> {
+    const chat = await this.chats.findAsync(wake.chatId, transaction);
+    const known = chat?.organizationChat?.teammateId ?? wake.recipientId;
+    return known ?? (await this.messages.findAsync(wake.sourceMessageId, transaction))?.teammateId ?? null;
   }
 
   private static isUnexplained(wake: TurnWake): boolean {
