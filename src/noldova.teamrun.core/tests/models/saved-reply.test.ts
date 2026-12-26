@@ -94,9 +94,10 @@ export class SavedReplyTests {
   }
 
   private static savesAlone(before: readonly MessageDetail[], after: readonly MessageDetail[], status: MessageStatus): boolean {
-    const saved = new SavedReply(SavedReplyTests.replyOf(before).message.withStatus(status, "t"));
+    const endedAt = status === MessageStatus.Running ? null : "t";
+    const saved = new SavedReply(SavedReplyTests.replyOf(before).message.withStatus(status, endedAt));
     saved.markStored();
-    const next = new SavedReply(SavedReplyTests.replyOf(after).message.withStatus(status, "t"));
+    const next = new SavedReply(SavedReplyTests.replyOf(after).message.withStatus(status, endedAt));
     const step = saved.stepTo(next, "now");
     Assert.isNotNull(step);
     return saved.savesStepAlone(next, step);
