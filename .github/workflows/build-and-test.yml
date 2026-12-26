@@ -34,7 +34,7 @@ jobs:
 
   build-and-test:
     name: Build and test
-    uses: noldova-com/.github/.github/workflows/build-and-test.yml@6aa193b5125dc457282bda7d5d4b4a4d348e9160 # v2.70.0
+    uses: noldova-com/.github/.github/workflows/build-and-test.yml@41d7e1843a0ba3236555712f9fe4d97280784852 # noldova-com/.github#134
     permissions:
       contents: read
       packages: read
@@ -43,12 +43,7 @@ jobs:
       shards: ${{ github.event_name == 'push' && 'macos-x64=2' || '' }}
       shard-outputs: ${{ github.event_name == 'push' && '_build/package-part' || '' }}
       separate-test: angular
-      separate-test-report: |
-        node_modules/.vite
-        _build/angular-tests.log
-        _build/angular-pre-bundle.json
-        _build/angular-spec-transforms
-        src/.vitest/attachments
+      separate-test-elsewhere: true
       end-to-end: e2e
       end-to-end-targets: *targets
       end-to-end-shards: ${{ github.event_name == 'push' && 'linux-x64=3 linux-arm64=3 windows-x64=5 windows-arm64=6 macos-x64=7 macos-arm64=4' || 'linux-x64=3 windows-x64=5 macos-arm64=3' }}
@@ -62,14 +57,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"target":"Linux arm64","parts":"[1,2]"},{"target":"Windows x64","parts":"[1,2]"},{"target":"Windows arm64","parts":"[1,2,3]"},{"target":"macOS x64","parts":"[1,2,3,4]"},{"target":"macOS arm64","parts":"[1,2,3]"}]' || '[{"target":"Windows x64","parts":"[1,2]"},{"target":"macOS arm64","parts":"[1,2,3]"}]') }}
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"target":"Linux x64","parts":"[1,2]"},{"target":"Linux arm64","parts":"[1,2]"},{"target":"Windows x64","parts":"[1,2]"},{"target":"Windows arm64","parts":"[1,2,3]"},{"target":"macOS x64","parts":"[1,2,3,4]"},{"target":"macOS arm64","parts":"[1,2,3]"}]' || '[{"target":"Linux x64","parts":"[1,2]"},{"target":"Windows x64","parts":"[1,2]"},{"target":"macOS arm64","parts":"[1,2,3]"}]') }}
     uses: ./.github/workflows/angular-tests.yml
     permissions:
       contents: read
     with:
       target: ${{ matrix.target }}
       parts: ${{ matrix.parts }}
-      runs-on: ${{ matrix.target == 'Linux arm64' && needs.versions.outputs.runs-on-linux-arm64 || matrix.target == 'Windows x64' && needs.versions.outputs.runs-on-windows-x64 || matrix.target == 'Windows arm64' && needs.versions.outputs.runs-on-windows-arm64 || matrix.target == 'macOS x64' && needs.versions.outputs.runs-on-macos-x64 || needs.versions.outputs.runs-on-macos-arm64 }}
+      runs-on: ${{ matrix.target == 'Linux x64' && needs.versions.outputs.runs-on-linux-x64 || matrix.target == 'Linux arm64' && needs.versions.outputs.runs-on-linux-arm64 || matrix.target == 'Windows x64' && needs.versions.outputs.runs-on-windows-x64 || matrix.target == 'Windows arm64' && needs.versions.outputs.runs-on-windows-arm64 || matrix.target == 'macOS x64' && needs.versions.outputs.runs-on-macos-x64 || needs.versions.outputs.runs-on-macos-arm64 }}
       merge-runs-on: ${{ startsWith(matrix.target, 'macOS') && needs.versions.outputs.runs-on-macos-arm64 || '' }}
       checkout: ${{ matrix.target == 'Windows arm64' && needs.versions.outputs.checkout-windows-arm64 || '' }}
 
@@ -142,7 +137,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require the shared build and test, the Angular tests and app on every other target with their parts merged, the docs site's tests and the package to pass
+      - name: Require the shared build and test, the Angular tests and app on every target with their parts merged, the docs site's tests and the package to pass
         env:
           RESULT: ${{ needs.build-and-test.result }}
           ANGULAR_RESULT: ${{ needs.angular.result }}

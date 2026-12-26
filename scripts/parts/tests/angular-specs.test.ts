@@ -50,7 +50,7 @@ describe("AngularSpecs", () => {
 
     assert.ok(everySpec.length > 0);
     assert.deepEqual(targets.map(t => t.groups?.["target"]),
-      ["Linux arm64", "Windows x64", "Windows arm64", "macOS x64", "macOS arm64", "Windows x64", "macOS arm64"]);
+      ["Linux x64", "Linux arm64", "Windows x64", "Windows arm64", "macOS x64", "macOS arm64", "Linux x64", "Windows x64", "macOS arm64"]);
   });
 
   it("leaves part 1, which installs and builds the app too, 260 seconds fewer of the spec files", async () => {
