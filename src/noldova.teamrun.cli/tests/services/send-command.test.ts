@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -130,12 +130,14 @@ export class SendCommandTests {
   @TestData("effort", "high")
   public async refusesSettingsOfItsOwnSinceATeammateAnswersWithItsOwn(name: string, value: string): Promise<void> {
     for (const environment of [{}, { TEAMRUN_SENDER_TOKEN: "token" }]) {
-      const context = SendCommandTests.answering(await RecordingCliContext.activateAsync(environment));
+      const input = new PassThrough();
+      const context = SendCommandTests.answering(await RecordingCliContext.activateAsync(environment, input));
 
-      const error = await Assert.throwsAsync(() => context.runAsync("teamrun.send", { chatId: "c1", text: ["Hi"], teammate: "Alice", [name]: value }), UsageException);
+      const error = await Assert.throwsAsync(() => context.runAsync("teamrun.send", { chatId: "c1", text: ["-"], teammate: "Alice", [name]: value }), UsageException);
 
-      Assert.areEqual("A teammate answers with its own provider, model and effort: name one with @name or --teammate, without --kind, --provider, --model and --effort.",
-        error.message);
+      Assert.areEqual("A teammate answers with its own provider, model and effort, without --kind, --provider, --model and --effort: "
+        + "write @name in the message, which also adds the teammate to the chat, or choose one who is already in it with --teammate.", error.message);
+      Assert.isNull(input.readableFlowing);
       Assert.areEqual(0, context.requests.length);
     }
   }

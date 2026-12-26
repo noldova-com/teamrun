@@ -8,9 +8,9 @@
 
 import { setImmediate as nextTurnAsync } from "node:timers/promises";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
-import type { ICliCommandConsole } from "@noldova/desktop.cli";
+import { type ICliCommandConsole, UsageException } from "@noldova/desktop.cli";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
@@ -152,6 +152,21 @@ export class ChatCommandTests {
     Assert.areEqual("Chat ended after 0 messages.", result.text);
     Assert.areEqual("[]", JSON.stringify(result.value));
     Assert.areEqual(0, context.payloadsOf("teamrun.messageSend").length);
+  }
+
+  @TestMethod
+  @TestData("kind", "codex")
+  @TestData("provider", "a1")
+  @TestData("model", "gpt-5")
+  @TestData("effort", "high")
+  public async refusesSettingsOfItsOwnBeforeAskingForAnything(name: string, value: string): Promise<void> {
+    const console = new ScriptedConsole([null]);
+    const context = await RecordingCliContext.activateAsync();
+
+    const error = await Assert.throwsAsync(() => context.runAsync("teamrun.chat", { chatId: "c1", [name]: value }, undefined, console), UsageException);
+
+    Assert.isTrue(error.message.startsWith("A teammate answers with its own provider, model and effort"), error.message);
+    Assert.areEqual("0,0", [console.prompts.length, context.requests.length].join());
   }
 
   @TestMethod

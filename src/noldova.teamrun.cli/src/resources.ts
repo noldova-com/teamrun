@@ -115,8 +115,8 @@ export class Resources {
   public static readonly terminalInput: string = "- reads the message from standard input, which is a terminal here: "
     + "pipe the message in, such as from a quoted here-document (<<'EOF', the message, then EOF).";
   public static readonly retiredReplyValues: readonly string[] = [Resources.kindValue, Resources.providerValue, Resources.modelValue, Resources.effortValue];
-  public static readonly replyValuesRetired: string = "A teammate answers with its own provider, model and effort: "
-    + "name one with @name or --teammate, without --kind, --provider, --model and --effort.";
+  public static readonly replyValuesRetired: string = "A teammate answers with its own provider, model and effort, without --kind, --provider, --model and --effort: "
+    + "write @name in the message, which also adds the teammate to the chat, or choose one who is already in it with --teammate.";
   public static readonly methodFailureName: string = "MethodFailureException";
   public static readonly failureField: string = "failure";
   public static readonly conflictCode: string = "Conflict";

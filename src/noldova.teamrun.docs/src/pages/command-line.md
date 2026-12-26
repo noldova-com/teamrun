@@ -102,7 +102,7 @@ teamrun teamrun send c41a @Reviewer please check the release notes
 teamrun teamrun send c41a --teammate Reviewer Check the release notes
 ```
 
-- Name the teammate with `@` in the text, or with `--teammate`.
+- Name the teammate with `@` in the text, which also adds it to the chat, or choose one who is already in the chat with `--teammate`.
 - With no teammate named, the one who answers in that chat answers.
   In a chat where no one does, the command says how to name one.
 - In a teammate's Organization chat, every message goes to that teammate, also with another name or `--teammate`.

@@ -201,10 +201,10 @@
       ],
       "options": [
         { "name": "teammate", "description": "The teammate who answers, by name.", "type": "Text" },
-        { "name": "kind", "description": "Refused: a teammate answers with its own provider, model and effort; name one with --teammate.", "type": "Text" },
-        { "name": "model", "description": "Refused: a teammate answers with its own provider, model and effort; name one with --teammate.", "type": "Text" },
-        { "name": "effort", "description": "Refused: a teammate answers with its own provider, model and effort; name one with --teammate.", "type": "Text" },
-        { "name": "provider", "description": "Refused: a teammate answers with its own provider, model and effort; name one with --teammate.", "type": "Text" }
+        { "name": "kind", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "model", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "effort", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "provider", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" }
       ],
       "examples": [
         { "arguments": "c41a @Reviewer please check the release notes", "description": "Asks the teammate Reviewer in chat c41a." },
@@ -221,10 +221,10 @@
       ],
       "options": [
         { "name": "teammate", "description": "The teammate who answers each message, by name.", "type": "Text" },
-        { "name": "kind", "description": "Refused: a teammate answers with its own provider, model and effort; name one with --teammate.", "type": "Text" },
-        { "name": "model", "description": "Refused: a teammate answers with its own provider, model and effort; name one with --teammate.", "type": "Text" },
-        { "name": "effort", "description": "Refused: a teammate answers with its own provider, model and effort; name one with --teammate.", "type": "Text" },
-        { "name": "provider", "description": "Refused: a teammate answers with its own provider, model and effort; name one with --teammate.", "type": "Text" }
+        { "name": "kind", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "model", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "effort", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "provider", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" }
       ],
       "examples": [
         { "arguments": "c41a", "description": "Chats in chat c41a with the teammates each line names, or the one who answers there." },

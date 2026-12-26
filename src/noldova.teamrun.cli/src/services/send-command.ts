@@ -30,6 +30,7 @@ export class SendCommand extends TeamRunCommand {
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
+    SendCommand.refuseRetired(values);
     const words = values.readWords(Resources.textValue);
     const text = words === Resources.inputArgument ? await this.readInputAsync() : words;
     const params = await this.paramsAsync(values, text, signal);
@@ -37,9 +38,12 @@ export class SendCommand extends TeamRunCommand {
     return new CliCommandResult(outcome.toJson(), Resources.formatOutcome(outcome));
   }
 
-  public async paramsAsync(values: CommandValues, text: string, signal: AbortSignal): Promise<MessageSendParams> {
+  public static refuseRetired(values: CommandValues): void {
     if (Resources.retiredReplyValues.some(t => !Object.isNull(values.readOptionalText(t))))
       throw new UsageException(Resources.replyValuesRetired);
+  }
+
+  public async paramsAsync(values: CommandValues, text: string, signal: AbortSignal): Promise<MessageSendParams> {
     const token = SenderEnvironment.read(this.environment);
     const teammates = await this.client.listTeammatesAsync(signal);
     const available = teammates.map(t => new TeammateMention(t.id, t.name));

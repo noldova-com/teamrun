@@ -16,7 +16,7 @@ import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
 import { ReplyPrinter } from "./reply-printer.js";
 import { RuntimeClient } from "./runtime-client.js";
-import type { SendCommand } from "./send-command.js";
+import { SendCommand } from "./send-command.js";
 import { TeamRunCommand } from "./teamrun-command.js";
 
 export class ChatCommand extends TeamRunCommand {
@@ -31,6 +31,7 @@ export class ChatCommand extends TeamRunCommand {
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
+    SendCommand.refuseRetired(values);
     const chatId = values.readText(Resources.chatIdValue);
     await this.client.requestAsync(MethodName.ChatListMembers, new ChatIdParams(chatId).toJson(), signal);
     const printer = new ReplyPrinter(console, chatId, t => this.readRestAsync(t, signal), this.powerShell);
