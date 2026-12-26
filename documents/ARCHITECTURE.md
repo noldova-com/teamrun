@@ -846,7 +846,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Only where the rows below end too soon, near the chat's end, it brings more above, until the view is full.
   One request is enough for either opening, and the chat's approvals are asked for at the same time, so a busy runtime is waited for once.
   The window asks as soon as the person clicks the chat, while its tab is drawn (`ChatStoreService.conversationOpening`), and the tab waits for that same read; when it fails first, the tab asks again.
-  A tab whose chat isn't read yet is painted once without messages, and `HistoryComponent` draws them after that paint (`PaintPacerService`), so the tab and the messages don't share one long frame; a window that isn't shown paints nothing, so it draws them at once.
+  A tab whose chat wasn't read yet when the person opened it is painted once without messages, also when the read ends before the tab is drawn (`ChatStoreService.takeUnreadOpening`), and `HistoryComponent` draws them after that paint (`PaintPacerService`), so the tab and the messages don't share one long frame; a window that isn't shown paints nothing, so it draws them at once.
   The core parses each stored message of such a page once (`ExpandedRecord.value`), and writes it as JSON again only for the reply that brings it.
   A read of the rows just before or after the ones held is such a page too.
   The window reads no earlier steps of a reply that stays in a closed line (`SentMessage.staysInLine`), only once the person opens the line or the reply shows as a row of its own (`ChatStoreService.completeShown`), and after a failed read again when the person opens the line again or the chat is read again.

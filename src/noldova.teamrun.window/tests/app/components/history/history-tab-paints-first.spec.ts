@@ -11,6 +11,7 @@ import { TestBed } from "@angular/core/testing";
 import { HeldPaints } from "../../../fixtures/held-paints.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PaintPacerService } from "../../../../src/app/services/paint-pacer.service";
 
@@ -40,6 +41,32 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
     await feed.view.settleAsync();
 
     expect(before).toEqual([true, 0]);
+    expect(rows()).toBe(3);
+  });
+
+  it("draws the messages once the empty tab is painted too when the chat was read before its tab was drawn", async () => {
+    const store = TestBed.inject(ChatStoreService);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    store.conversationOpening("c1");
+    await Wait.until(() => expect(isRead()).toBe(true));
+    await feed.view.showAsync("c1");
+    const before = [paints.held.length, rows()];
+    Required.of(paints.held.at(-1))();
+    await feed.view.settleAsync();
+
+    expect(before).toEqual([1, 0]);
+    expect(rows()).toBe(3);
+  });
+
+  it("draws a chat that was already read when the person opened it with its tab", async () => {
+    const store = TestBed.inject(ChatStoreService);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    await store.conversationInView("c1");
+    store.conversationOpening("c1");
+    await feed.view.showAsync("c1");
+    await feed.view.settleAsync();
+
+    expect(paints.held).toHaveLength(0);
     expect(rows()).toBe(3);
   });
 

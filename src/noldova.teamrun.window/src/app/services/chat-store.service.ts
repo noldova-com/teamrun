@@ -412,6 +412,7 @@ export class ChatStoreService {
   private requestedWindow: ConversationWindow | null = null;
   private selectedWindow: ConversationWindow | null = null;
   private openingWindow: ConversationWindow | null = null;
+  private unreadOpeningId: string | null = null;
   private selecting: Promise<unknown> = Promise.resolve();
   private catalogReload: Promise<boolean> | null = null;
   private kindLoad: Promise<void> | null = null;
@@ -626,6 +627,7 @@ export class ChatStoreService {
     this.requestedWindow = null;
     this.selectedWindow = null;
     this.openingWindow = null;
+    this.unreadOpeningId = null;
     this.windowsSignal.set(new Map());
     this.memberMovesSignal.set(new Map());
     this.unwatch();
@@ -1689,9 +1691,17 @@ export class ChatStoreService {
 
   public conversationOpening(conversationId: string): void {
     const inView = this.conversationsInViewSignal().includes(conversationId);
+    this.unreadOpeningId = inView || this.isHistoryLoaded(conversationId) ? null : conversationId;
     this.markOpening(inView ? null : conversationId);
     if (inView)
       void this.selectConversation(conversationId);
+  }
+
+  public takeUnreadOpening(conversationId: string | null): boolean {
+    const isUnread = !Object.isNull(conversationId) && this.unreadOpeningId === conversationId;
+    if (isUnread)
+      this.unreadOpeningId = null;
+    return isUnread;
   }
 
   public conversationInView(conversationId: string): Promise<void> {
