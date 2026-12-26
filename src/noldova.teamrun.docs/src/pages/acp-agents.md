@@ -72,7 +72,7 @@ It can:
 - offer the models, efforts and modes the agent lists, including a mode that asks for nothing;
 - ask your approval through permission cards, and ask you questions;
 - show a plan checklist, generated images, and the tokens and cost of a reply where the agent reports them;
-- use TeamRun's tools; TeamRun's read-only tools run without asking only for an agent that names them as Gemini CLI does, and ask on the others;
+- use TeamRun's tools; TeamRun's read-only tools run without asking only for an agent that names them when it asks, as Gemini CLI and Claude's own ACP adapter do, and ask on the others;
 - run a command in TeamRun's terminal during a reply once you approve it, and follow and stop it in the background: a permission card you approved for that command in that folder covers one run, a command that sets its own environment variables or any other command gets its own card, which shows those variables, and a read-only chat runs none;
 - run the `/` commands it lists, and sign in and out from TeamRun.
 

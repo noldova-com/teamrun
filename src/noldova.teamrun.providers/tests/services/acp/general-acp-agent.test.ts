@@ -10,11 +10,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome } from "@noldova/teamrun.core";
-import { InstructionKey, AuthStatus, Provider, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { CommandSource, ExecutableNotFoundException, GeneralAcpAgent, ProcessCommand, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
+import { InstructionKey, AuthStatus, ObservedSettings, Provider, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { AcpTurn, CommandSource, ExecutableNotFoundException, GeneralAcpAgent, ProcessCommand, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
 
+import { AcpToolNameRecording } from "../../fixtures/acp-tool-names.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -412,10 +413,60 @@ export class GeneralAcpAgentTests {
       JSON.stringify(agent.mcpToolOf(JsonReader.fromValue(Object.isUndefined(meta) ? { toolCallId: "t" } : { toolCallId: "t", _meta: meta })));
     const mcp = (value: JsonValue): JsonObject => ({ "gemini-cli": { mcp: value } });
 
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats", input: null }),
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats", input: null, dispatcher: null }),
       of(mcp({ server_name: "teamrun", tool_name: "teamrun_list_chats" })));
     for (const meta of [undefined, [], {}, { "gemini-cli": [] }, mcp("teamrun"), mcp({ server_name: 1, tool_name: "teamrun_list_chats" })])
       Assert.areEqual("null", of(meta), JSON.stringify(meta));
+  }
+
+  @TestMethod
+  public readsTheServerAndToolFromTheFieldsOfClaudesGoosesAndCodexsCallsAndNothingFromAnyOtherValue(): void {
+    const agent = new GeneralAcpAgent("agent", "Agent", COMMAND, {}, {}, LAUNCH);
+    const of = (call: JsonObject): string => {
+      const read = agent.mcpToolOf(JsonReader.fromValue(call));
+      return Object.isNull(read) ? "null" : [read.server, read.tool, JSON.stringify(read.input), read.dispatcher].join("|");
+    };
+    const claude = (toolName: JsonValue): string => of({ _meta: { claudeCode: { toolName } } });
+    const goose = (extensionName: JsonValue, toolName: JsonValue): string => of({ _meta: { goose: { toolCall: { extensionName, toolName } } } });
+    const codex = (rawInput: JsonValue, marked: JsonValue): string => of({ title: "notes: search", rawInput, _meta: { is_mcp_tool_call: marked } });
+    const input = { server: "notes", tool: "search", arguments: { text: "a" } };
+
+    Assert.areEqual("teamrun|teamrun_list_chats|null|", claude("mcp__teamrun__teamrun_list_chats"));
+    Assert.areEqual("notes|a__b|null|", claude("mcp__notes__a__b"));
+    Assert.areEqual("teamrun|teamrun_list_chats|null|", goose("teamrun", "teamrun__teamrun_list_chats"));
+    Assert.areEqual("notes|search|{\"text\":\"a\"}|codex_mcp_tool_call", codex(input, true));
+    Assert.areEqual(Array.from({ length: 13 }, () => "null").join(","), [claude("Bash"), claude("mcp__teamrun"), claude("mcp__ __a"), claude(1), claude(null),
+      goose("teamrun", "notes__search"), goose("teamrun", "teamrun__"), goose("teamrun", "teamrun"), goose(1, "teamrun__a"),
+      codex(input, false), codex(input, "true"), codex({ server: "notes" }, true), codex("search", true)].join(","));
+  }
+
+  @TestMethod
+  @TestData("claude")
+  @TestData("codex")
+  @TestData("goose")
+  @TestData("kimi")
+  @TestData("kilo")
+  public async namesTheTeamRunToolAndKeepsNoTypedTextOfTheCallsEachAgentWasRecordedToSend(name: string): Promise<void> {
+    const agent = new GeneralAcpAgent(name, name, COMMAND, {}, {}, LAUNCH);
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn(name, name, `${name} tool`, listener, new AbortController().signal, 1, undefined, null, undefined, undefined,
+      undefined, null, null, undefined, [], t => agent.mcpToolOf(t));
+    await turn.beginAsync("s", false, new ObservedSettings(name, null, null, null));
+    for (const message of (AcpToolNameRecording.messages.get(name) ?? []).map(t => JsonReader.fromValue(t))) {
+      const params = JsonReader.fromValue({ sessionId: "s", ...message.readObject("params").toJson() });
+      if (message.hasField("id"))
+        await turn.onRequest(message.readNonBlankString("id"), message.readNonBlankString("method"), params);
+      else
+        await turn.onNotificationAsync(message.readNonBlankString("method"), params);
+    }
+    const lastOf = (id: string): JsonValue => {
+      const step = JsonReader.fromValue(listener.details.filter(t => t.providerItemId?.endsWith(id) === true).at(-1)?.payload ?? {}).toJson();
+      return [step["title"] ?? null, step[ProtocolResources.servedToolField] ?? null, step[ProtocolResources.servedInputField] ?? null];
+    };
+
+    Assert.areEqual(JSON.stringify([["Used terminal_write", "terminal_write", { terminal_id: "t-1", keys: CoreResources.maskedSecret }],
+      ["Used browser_type", "browser_type", { reference: "e1", text: CoreResources.maskedSecret }]]), JSON.stringify([lastOf("-1"), lastOf("-2")]));
+    Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.payload])).includes("made-up"));
   }
 
   @TestMethod

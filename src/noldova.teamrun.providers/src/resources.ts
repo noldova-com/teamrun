@@ -1164,6 +1164,19 @@ export class Resources {
   public static readonly geminiCliMcpField: string = "mcp";
   public static readonly geminiCliServerNameField: string = "server_name";
   public static readonly geminiCliToolNameField: string = "tool_name";
+  public static readonly claudeAcpMetaField: string = "claudeCode";
+  public static readonly claudeAcpToolNameField: string = "toolName";
+  public static readonly claudeAcpToolPattern: RegExp = /^mcp__(.+?)__(.+)$/u;
+  public static readonly gooseMetaField: string = "goose";
+  public static readonly gooseToolCallField: string = "toolCall";
+  public static readonly gooseServerField: string = "extensionName";
+  public static readonly gooseToolField: string = "toolName";
+  public static readonly gooseToolSeparator: string = "__";
+  public static readonly codexAcpMcpCallField: string = "is_mcp_tool_call";
+  public static readonly codexAcpDispatcher: string = "codex_mcp_tool_call";
+  public static readonly codexAcpServerField: string = "server";
+  public static readonly codexAcpToolField: string = "tool";
+  public static readonly codexAcpArgumentsField: string = "arguments";
   public static readonly geminiCliTrustWorkspaceVariable: string = "GEMINI_CLI_TRUST_WORKSPACE";
   public static readonly geminiRestrictedModeVariable: string = "GEMINI_RESTRICTED_MODE";
   public static readonly geminiCliHomeVariable: string = "GEMINI_CLI_HOME";
@@ -2108,7 +2121,8 @@ export class Resources {
   public static readonly useToolFields: readonly string[] = ["tool_name", "tool_input", "tool_input_file", "variant"];
   public static readonly useToolFileFormField: string = "file";
   public static readonly routedTeamRunToolPrefix: string = "teamrun__";
-  public static readonly acpTeamRunToolPattern: RegExp = /^teamrun(?:__|-)([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
+  public static readonly acpTeamRunToolPattern: RegExp =
+    /^(?:(?:mcp__)?teamrun__|teamrun-|teamrun_(?=(?:browser|computer|git|teamrun|terminal)_))([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
   public static readonly teamRunToolNamePattern: RegExp = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u;
   public static readonly approvedToolNamePattern: RegExp = /^[A-Za-z0-9_-]+$/;
   public static readonly terminalEscapes: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;
@@ -2727,6 +2741,7 @@ export class Resources {
     new TypedDispatcher(Resources.grokRoutedMcpTool, null, Resources.useToolNameField, Resources.useToolInputField),
     new TypedDispatcher(Resources.antigravityMcpToolName, Resources.antigravityMcpServerField, Resources.antigravityMcpToolField,
       Resources.antigravityMcpArgumentsField),
+    new TypedDispatcher(Resources.codexAcpDispatcher, Resources.codexAcpServerField, Resources.codexAcpToolField, Resources.codexAcpArgumentsField),
     new TypedDispatcher("mcp", "server", "tool", "args")
   ];
   public static readonly typedCallFields: readonly string[] = [...new Set(ProtocolResources.hiddenInputFields.values()), Resources.typedBatchTool.list];
@@ -2738,7 +2753,8 @@ export class Resources {
     [Resources.kindField, ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]]
   ]);
   public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
-    Resources.geminiCliMcpField, Resources.geminiCliServerNameField, Resources.geminiCliToolNameField];
+    Resources.geminiCliMcpField, Resources.geminiCliServerNameField, Resources.geminiCliToolNameField, Resources.claudeAcpMetaField,
+    Resources.claudeAcpToolNameField, Resources.gooseMetaField, Resources.gooseToolCallField, Resources.gooseServerField, Resources.codexAcpMcpCallField];
   public static readonly acpAllowOnceLabel: string = "Allow once";
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
@@ -3347,7 +3363,8 @@ export class Resources {
   public static readonly antigravityApprovedToolsAbility: string = "Read-only tools only, named by its call_mcp_tool call's ServerName and ToolName";
   public static readonly fxApprovedToolsAbility: string = "it names a tool in a way another server's tool could copy, so it asks";
   public static readonly museApprovedToolsAbility: string = "TeamRun's read-only tools may run without asking, but this hasn't been seen yet";
-  public static readonly acpAgentApprovedToolsAbility: string = "Read-only tools only, for an agent that names them in _meta[\"gemini-cli\"].mcp as Gemini CLI does";
+  public static readonly acpAgentApprovedToolsAbility: string =
+    "Read-only tools only, for an agent whose permission request names them in _meta, as Gemini CLI and Claude's ACP adapter do";
   public static readonly piApprovedToolsAbility: string = "TeamRun answers its extension's question for them";
   public static readonly copilotQuestionsAbility: string = "it gives its model no question tool; asked to use one, it says it has none";
   public static readonly grokQuestionsAbility: string = "x.ai/ask_user_question";

@@ -6761,7 +6761,11 @@ export declare class Resources {
   public static readonly useToolFileFormField: string;
   /** The start of a TeamRun tool's name as an agent that routes MCP calls through one tool names it: `teamrun__`. */
   public static readonly routedTeamRunToolPrefix: string;
-  /** An ACP title or routed tool name that names one of TeamRun's tools, in the recorded forms `teamrun__<tool>` (Grok) and `teamrun-<tool>` (Copilot), with the tool's name in its group. */
+  /**
+   * An ACP title or routed tool name that names one of TeamRun's tools, in the recorded forms `teamrun__<tool>` (Grok), `teamrun-<tool>` (Copilot),
+   * `mcp__teamrun__<tool>` (Kimi Code) and `teamrun_<tool>` (Kilo), with the tool's name in its group. The last form counts only for a tool whose own
+   * name starts with `browser_`, `computer_`, `git_`, `teamrun_` or `terminal_`, so that a bare `teamrun_list_chats` isn't read as `list_chats`.
+   */
   public static readonly acpTeamRunToolPattern: RegExp;
   /** A TeamRun tool's name: letters and digits joined by single `_`. */
   public static readonly teamRunToolNamePattern: RegExp;
@@ -6893,11 +6897,11 @@ export declare class Resources {
   public static readonly unnamedTypedCall: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
-  /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
+  /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool`, a Codex ACP call and the `mcp` tool of Pi's MCP adapter. */
   public static readonly typedDispatchers: readonly TypedDispatcher[];
   /** The values a typing ACP call keeps of its `sessionUpdate`, `status` and `kind`: ACP's own. Any other is left out. */
   public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]>;
-  /** The fields of such a call's `_meta` that may name its tool, kept only when they hold a name TeamRun knows. */
+  /** The fields of such a call's `_meta` that may name its tool, kept only when they hold a name TeamRun knows or `true`. */
   public static readonly acpTypedMetaFields: readonly string[];
   /** TeamRun's words for an agent's option that allows such a call once, since the agent's own name for it may repeat the text. */
   public static readonly acpAllowOnceLabel: string;
@@ -18006,11 +18010,13 @@ export declare class AcpMcpTool {
   public readonly tool: string;
   /** The call's arguments when the agent wraps them beside the server and tool, as Antigravity's `Arguments`; `null` when the call's raw input is them. */
   public readonly input: JsonValue | null;
+  /** The entry of `Resources.typedDispatchers`, by its `tool`, that says how the agent wraps the arguments; `null` when it doesn't. */
+  public readonly dispatcher: string | null;
 
   /**
    * @throws ArgumentException when a part is blank.
    */
-  public constructor(server: string, tool: string, input?: JsonValue | null);
+  public constructor(server: string, tool: string, input?: JsonValue | null, dispatcher?: string | null);
 
   /**
    * Returns the server and tool, or `null` unless both are strings that aren't blank.
@@ -18020,9 +18026,10 @@ export declare class AcpMcpTool {
   /**
    * Reads the server and tool from the object found by following `path`'s fields from a permission request's tool call, or `null`
    * when a field on the way is missing, `null` or not an object, or when either part isn't a string that isn't blank. With `input`, the
-   * arguments are that field of the same object, `{}` when it is missing.
+   * arguments are that field of the same object, `{}` when it is missing, and `dispatcher` says how the agent wraps them.
    */
-  public static read(call: JsonReader, path: readonly string[], server: string, tool: string, input?: string | null): AcpMcpTool | null;
+  public static read(call: JsonReader, path: readonly string[], server: string, tool: string, input?: string | null,
+    dispatcher?: string | null): AcpMcpTool | null;
 }
 
 /**
@@ -18664,8 +18671,11 @@ export declare class GeneralAcpAgent implements IAcpAgent {
   public readSignInMethod(initialized: JsonReader): string | null;
   public readEffort(session: JsonReader): string | null;
   /**
-   * Reads the server and tool from the tool call's `_meta["gemini-cli"].mcp`, `server_name` and `tool_name`, as an agent built on Gemini CLI
-   * sends with a permission request for an MCP tool; `null` when the call has no such field.
+   * Reads the server and tool from the fields in which an agent was recorded to name them, and `null` when the call has none of them:
+   * - Gemini CLI and agents built on it: `_meta["gemini-cli"].mcp`, `server_name` and `tool_name`.
+   * - Claude's ACP adapter: `_meta.claudeCode.toolName`, as `mcp__<server>__<tool>`.
+   * - Goose: `_meta.goose.toolCall`, `extensionName` and `toolName`, the latter as `<extension>__<tool>`.
+   * - Codex's ACP adapter: `rawInput`, `server`, `tool` and `arguments`, only when `_meta.is_mcp_tool_call` is `true`.
    */
   public mcpToolOf(tool: JsonReader): AcpMcpTool | null;
   /**

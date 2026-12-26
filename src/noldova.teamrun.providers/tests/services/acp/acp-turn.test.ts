@@ -302,16 +302,22 @@ export class AcpTurnTests {
     await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
     await update({ sessionUpdate: "tool_call", toolCallId: "c", title: "teamrun-terminal_run", kind: "execute", rawInput: { command: "echo hi > out.txt" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "g", title: "teamrun__teamrun_list_pages" });
+    for (const title of ["mcp__teamrun__teamrun_show_page", "teamrun_teamrun_show_page", "teamrun_browser_click"])
+      await update({ sessionUpdate: "tool_call", toolCallId: title, title, kind: "read", rawInput: { path: "a" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "r", title: "use_tool", kind: "execute", rawInput: { tool_name: "teamrun__teamrun_edit_page", command: "echo hi > out.txt" } });
-    for (const title of ["teamrun-notes-search", "teamrun-notes__search", "mcp__teamrun__teamrun_show_page", "teamrun/documents", "teamrun.json", "teamrun_show_page"])
+    for (const title of ["teamrun-notes-search", "teamrun-notes__search", "mcp__notes__teamrun_show_page", "teamrun/documents", "teamrun.json",
+      "teamrun_show_page", "teamrun_notes_search"])
       await update({ sessionUpdate: "tool_call", toolCallId: title, title, kind: "read", rawInput: { path: "a" } });
     await turn.finishAsync();
 
     Assert.areEqual(JSON.stringify([
       [DetailKind.Note, "mcp__teamrun__terminal_run", { command: "echo hi > out.txt" }, "terminal_run", { command: "echo hi > out.txt" }, false],
       [DetailKind.Note, "mcp__teamrun__teamrun_list_pages", {}, "teamrun_list_pages", {}, false],
+      [DetailKind.Note, "mcp__teamrun__teamrun_show_page", { path: "a" }, "teamrun_show_page", { path: "a" }, false],
+      [DetailKind.Note, "mcp__teamrun__teamrun_show_page", { path: "a" }, "teamrun_show_page", { path: "a" }, false],
+      [DetailKind.Note, "mcp__teamrun__browser_click", { path: "a" }, "browser_click", { path: "a" }, false],
       [DetailKind.Command, "execute", null, null, null, true],
-      ...Array.from({ length: 6 }, () => [DetailKind.Note, "read", null, null, null, false])
+      ...Array.from({ length: 7 }, () => [DetailKind.Note, "read", null, null, null, false])
     ]), JSON.stringify(listener.details.map(t => AcpTurnTests.servedOf(t.kind, t.payload))));
   }
 

@@ -81,7 +81,8 @@ export class AcpTypedCall {
     if (!TypedCallReader.isJsonObject(value))
       return null;
     const names = Object.entries(value).filter(([field]) => Resources.acpTypedMetaFields.includes(field))
-      .map(([field, entry]) => ({ field, value: Object.isString(entry) ? AcpTypedCall.isToolName(entry) ? entry : null : AcpTypedCall.namesIn(entry) }))
+      .map(([field, entry]) => ({ field, value: entry === true || Object.isString(entry) && AcpTypedCall.isToolName(entry) ? entry
+        : AcpTypedCall.namesIn(entry) }))
       .filter(t => !Object.isNull(t.value));
     return names.length === 0 ? null : Object.fromEntries(names.map(t => [t.field, t.value]));
   }
@@ -92,7 +93,7 @@ export class AcpTypedCall {
 
   private static dispatcherOf(tool: JsonObject, mcp: AcpMcpTool | null, named: string | null): string | null {
     if (!Object.isNull(mcp))
-      return Object.isNull(mcp.input) ? null : Resources.antigravityMcpToolName;
+      return mcp.dispatcher;
     const own = UsageValues.fieldOf(tool, Resources.acpMetaField, Resources.xaiToolMetaField, Resources.nameField);
     if (Object.isString(own))
       return own;

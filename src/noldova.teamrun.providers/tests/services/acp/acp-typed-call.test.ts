@@ -118,7 +118,7 @@ export class AcpTypedCallTests {
       rawInput: { ServerName: "teamrun", ToolName: "browser_type", Arguments: { reference: "e1", text: "Ada", also: 1 } } };
     const routed = AcpTypedCall.read(grok, null, undefined);
     const refused = AcpTypedCall.read({ ...antigravity, status: "failed", rawOutput: "Bad input: Ada" },
-      new AcpMcpTool("teamrun", "browser_type", {}), undefined);
+      new AcpMcpTool("teamrun", "browser_type", {}, "call_mcp_tool"), undefined);
 
     Assert.areEqual(JSON.stringify({ title: "teamrun__terminal_write", rawInput: { tool_name: "teamrun__terminal_write",
       tool_input: AcpTypedCallTests.HIDDEN } }), JSON.stringify(routed.tool));
