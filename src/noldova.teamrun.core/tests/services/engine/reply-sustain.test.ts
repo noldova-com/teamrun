@@ -1303,6 +1303,7 @@ export class ReplySustainTests {
     reads.length = 0;
     await host.providers.deleteAsync(new ProviderIdParams(spare.id));
     host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.dropKeptAsync(host, work);
 
     await ReplySustainTests.ask(host, chat, bob, "two");
 
