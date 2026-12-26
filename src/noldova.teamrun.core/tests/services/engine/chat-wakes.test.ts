@@ -366,13 +366,15 @@ export class ChatWakesTests {
     await host.chats.removeFromAsync(first.id, 0);
     const wake = await ChatWakesTests.wakeAsync(listener, new TurnWake("agent-1", "Explore"));
     await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The parser is fixed.", null, "w-1"));
-    const followUp = Listed.at((await ChatWakesTests.chatAsync(host, second.id)).filter(t => ChatWakesTests.lastTextOf(t) === "The parser is fixed."), 0);
+    const followUp = Listed.at((await ChatWakesTests.chatAsync(host, second.id)).slice(-1), 0);
     const waits = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM chatWakes"));
     wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([true]), JSON.stringify(waits.map(t => t.readString("json").includes(followUp.id))));
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(followUp.id))?.status);
+    const ended = Listed.at((await ChatWakesTests.chatAsync(host, second.id)).slice(-1), 0);
+    Assert.areEqual(JSON.stringify([followUp.id, MessageStatus.Completed, "The parser is fixed."]),
+      JSON.stringify([ended.id, ended.status, ChatWakesTests.lastTextOf(ended)]));
   }
 
   @TestMethod
