@@ -59,7 +59,6 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
-import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 
@@ -598,66 +597,6 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
-  public async asksTheNextRequestOnceTheChatsOwnSettingsSwitchToAModeThatAsksMidTurnAndNotForAnotherProviderKind(): Promise<void> {
-    await using host = await PermissionAsksTests.hostAsync();
-    host.adapter.modeIds = ["ask", "bypass"];
-    host.adapter.unrestrictedModes = ["bypass"];
-    const other = new FakeProviderAdapter("other");
-    other.modeIds = ["ask", "bypass"];
-    other.unrestrictedModes = ["bypass"];
-    host.registry.register(other);
-    const chat = await host.createChatAsync();
-    const choose = (kind: string, mode: string): Promise<void> =>
-      PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(null, new RequestedSettings(kind, null, null, null, mode)));
-    await choose("fake", "bypass");
-    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
-    const signal = new AbortController().signal;
-
-    const before = await host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
-    await choose("other", "ask");
-    const otherKind = await PermissionAsksTests.askDenyingAsync(host, chat.id, "session-1");
-    await choose("fake", "ask");
-    const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
-    await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, chat.id)).id, "deny"));
-    const after = await asking;
-    await host.engine.cancelAsync(new MessageIdParams(reply));
-    await host.engine.waitForIdle();
-
-    Assert.areEqual("bypass", host.adapter.requests[0]?.requested.mode);
-    Assert.areEqual(PermissionAnswer.AllowedOnce, before);
-    Assert.areEqual(PermissionAnswer.AllowedOnce, otherKind);
-    Assert.areEqual(PermissionAnswer.Denied, after);
-  }
-
-  @TestMethod
-  public async keepsAskingWhenATeammateIsChosenAfterTheChatsOwnSettingsSwitchToAModeThatAsksMidTurn(): Promise<void> {
-    await using host = await PermissionAsksTests.hostAsync();
-    host.adapter.modeIds = ["ask", "bypass"];
-    host.adapter.unrestrictedModes = ["bypass"];
-    const chat = await host.createChatAsync();
-    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
-    const choose = (mode: string): Promise<void> =>
-      PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode)));
-    await choose("bypass");
-    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
-    const signal = new AbortController().signal;
-
-    await choose("ask");
-    await PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(ada.id));
-    const asking = host.engine.askPermissionAsync("session-1", "notes", PermissionAsksTests.lowAsk, signal);
-    const pending = await PermissionAsksTests.pendingAsync(host, chat.id);
-    if (!Object.isUndefined(pending))
-      await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "deny"));
-    const answer = await asking;
-    await host.engine.cancelAsync(new MessageIdParams(reply));
-    await host.engine.waitForIdle();
-
-    Assert.areEqual(ada.id, (await host.chats.findAsync(chat.id))?.responder?.teammateId);
-    Assert.isNotNull(pending ?? null);
-    Assert.areEqual(PermissionAnswer.Denied, answer);
-  }
-
-  @TestMethod
   public async asksInAWakeOfATurnWhoseChatsOwnSettingsSwitchedToAModeThatAsksBeforeATeammateWasChosen(): Promise<void> {
     const tools = new FakeTurnToolSessions();
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, tools);
@@ -715,26 +654,6 @@ export class PermissionAsksTests {
 
     Assert.areEqual(ada.id, reply.teammateId);
     Assert.areEqual("bypass", host.adapter.requests[0]?.requested.mode);
-    Assert.areEqual(PermissionAnswer.AllowedOnce, answer);
-  }
-
-  @TestMethod
-  public async followsTheModeATurnStartedInOnceTheModesKeptForItsChatAreForgotten(): Promise<void> {
-    await using host = await PermissionAsksTests.hostAsync();
-    host.adapter.modeIds = ["ask", "bypass"];
-    host.adapter.unrestrictedModes = ["bypass"];
-    const chat = await host.createChatAsync();
-    const choose = (mode: string): Promise<void> =>
-      PermissionAsksTests.chooseAsync(host, chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode)));
-    await choose("bypass");
-    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, "bypass");
-
-    await choose("ask");
-    await host.engine.forgetAsync([chat.id]);
-    const answer = await PermissionAsksTests.askDenyingAsync(host, chat.id, "session-1");
-    await host.engine.cancelAsync(new MessageIdParams(reply));
-    await host.engine.waitForIdle();
-
     Assert.areEqual(PermissionAnswer.AllowedOnce, answer);
   }
 
@@ -1036,7 +955,7 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
-  public async stopsAskingForASendWhoseDefaultTeammatesPlanFirstKeepsChangingBeforeEachAllowAndSendsNothing(): Promise<void> {
+  public async stopsAskingForASendWhoseTeammatesPlanFirstKeepsChangingBeforeEachAllowAndSendsNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.allowsSends = false;
     host.adapter.planMode = "plan";
@@ -1060,7 +979,7 @@ export class PermissionAsksTests {
     const cards = PermissionAsksTests.cards(host);
     await PermissionAsksTests.endAsync(host, turn);
 
-    const plain = "The chat's default teammate: fake · Fake provider, auto";
+    const plain = "Helper: fake · Fake provider, auto";
     Assert.areEqual(JSON.stringify([plain, `${plain}, Plan first`, plain]), JSON.stringify(shown));
     Assert.areEqual(JSON.stringify([ErrorCode.Conflict, Resources.sendChangedBeforeAllowed]), JSON.stringify([stale.info.name, stale.info.message]));
     Assert.areEqual(Resources.sendAskRounds, cards);
@@ -1162,25 +1081,24 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
-  public async namesTheDefaultTeammatesProviderByItsKindAloneWhenItHasNoneOfItsOwnOrIsLabelledAsItsKindAndBindsItsAccount(): Promise<void> {
+  public async namesATeammatesProviderByItsKindAloneWhenItIsLabelledAsItsKindAndBindsItsAccount(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project, "Bugs");
     await PermissionAsksTests.startTurnAsync(host, first.id);
     const token = PermissionAsksTests.from(host, second.id, "Look", []).senderToken;
-    const describe = async (providerId: string | null): Promise<SendAsk | null> => host.engine.describeSendAsync(
-      await host.askAsync(new MessageSendParams(second.id, "Look", null, null, [], [], null, token), new RequestedSettings("fake", null, null), providerId));
-
-    const unnamed = await describe(null);
     const named = await host.createProviderAsync("fake", "Fake provider");
-    const labelled = await describe(named.id);
-    await host.providers.checkAsync(new ProviderIdParams(named.id));
-    const signedIn = await describe(named.id);
+    const describe = async (): Promise<SendAsk | null> => host.engine.describeSendAsync(
+      await host.askAsync(new MessageSendParams(second.id, "Look", null, null, [], [], null, token), new RequestedSettings("fake", null, null), named.id));
 
-    Assert.areEqual(JSON.stringify(Array.from({ length: 3 }, () => "The chat's default teammate: Fake provider, its default mode")),
-      JSON.stringify([unnamed?.responders, labelled?.responders, signedIn?.responders]));
-    Assert.areEqual(3, new Set([unnamed?.binding, labelled?.binding, signedIn?.binding]).size);
+    const labelled = await describe();
+    await host.providers.checkAsync(new ProviderIdParams(named.id));
+    const signedIn = await describe();
+
+    Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => "Helper 2: Fake provider, its default mode")),
+      JSON.stringify([labelled?.responders, signedIn?.responders]));
+    Assert.areNotEqual(labelled?.binding, signedIn?.binding);
   }
 
   @TestMethod

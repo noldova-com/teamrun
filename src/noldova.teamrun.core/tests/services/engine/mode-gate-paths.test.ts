@@ -794,7 +794,7 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
-  public async leavesTheCardsANewCallWouldStillAskWaitingOnceItsSessionReturnedToPlanForPlanFirstAndAllowsAReadOne(): Promise<void> {
+  public async leavesOnlyAQuestionWaitingOnceItsSessionReturnedToPlanForPlanFirstAndDeniesEveryAsk(): Promise<void> {
     const sessions = new FakeTurnToolSessions();
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, sessions);
     const { chat, reply } = await ModeGatePathsTests.holdOwnAsync(host);
@@ -811,14 +811,15 @@ export class ModeGatePathsTests {
 
     await ModeGatePathsTests.turnPlanFirstOnAsync(host, chat);
     const cards = await host.approvals.listAsync(new ChatIdParams(chat.id));
-    await host.engine.decideAsync(new ApprovalDecideParams(cards.find(t => t.nativeKind === "git.read")?.id ?? "", Resources.allowOnceOptionId));
-    const read = await reading;
+    const asks = await Promise.all([reading, account]);
+    const status = (await host.messages.findAsync(reply))?.status;
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
-    await Promise.all([account, edit, question]);
+    await Promise.all([edit, question]);
 
-    Assert.areEqual("Pending,Pending,Pending,Pending", cards.map(t => t.status).join(","));
-    Assert.areEqual(PermissionAnswer.AllowedOnce, read);
+    Assert.areEqual("AskUserQuestion Pending", cards.map(t => `${t.nativeKind} ${t.status}`).join(","));
+    Assert.areEqual(`${PermissionAnswer.Denied},${PermissionAnswer.Denied}`, asks.join(","));
+    Assert.areEqual(MessageStatus.AwaitingApproval, status);
   }
 
   @TestMethod

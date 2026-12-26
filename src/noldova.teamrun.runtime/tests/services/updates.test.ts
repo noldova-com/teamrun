@@ -35,7 +35,8 @@ export class UpdatesTests {
     ["a reply's link", "UPDATE messages SET json = json_set(json, '$.inReplyTo', NULL) WHERE status = 'Cancelled'"],
     ["a message's mentions", "UPDATE messages SET json = json_remove(json, '$.mentions') WHERE json_type(json, '$.mentions') = 'array'"],
     ["a reply's teammate", "UPDATE messages SET json = json_remove(json, '$.teammateId', '$.teammateName') WHERE json_type(json, '$.teammateId') = 'text'"],
-    ["a reply's provider", "UPDATE messages SET json = json_set(json, '$.provenance.providerId', NULL) WHERE json_type(json, '$.provenance') = 'object'"],
+    ["a teammate's reply's provider", "UPDATE messages SET json = json_set(json, '$.provenance.providerId', NULL) WHERE json_type(json, '$.provenance') = 'object' "
+      + "AND json_type(json, '$.teammateId') = 'text'"],
     ["a reply's model", "UPDATE messages SET json = json_set(json, '$.provenance.requested.model', 'other') WHERE json_type(json, '$.provenance') = 'object'"],
     ["a waiting message's text", "UPDATE waitingMessages SET json = json_set(json, '$.message.text', 'other')"],
     ["a reading position's message", "UPDATE readingPositions SET json = json_set(json, '$.messageId', (SELECT id FROM messages WHERE status = 'Failed'))"]
@@ -75,7 +76,7 @@ export class UpdatesTests {
       const data = UpdateData.copy(version, directory.path);
       Assert.isTrue(data.run(loss) > 0, link);
 
-      const updated = await UpdatesTests.readAsync(version, data, started);
+      const updated = await UpdatesTests.readAsync(`${version} without ${link}`, data, started);
 
       const held = ResumedContents.of(data.contents);
       Assert.isTrue(Object.keys(held).some(t => JSON.stringify(held[t]) !== JSON.stringify(updated[t])), link);
