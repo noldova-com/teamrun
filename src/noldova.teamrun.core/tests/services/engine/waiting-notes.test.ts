@@ -19,7 +19,7 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { SteeredChat } from "../../fixtures/steered-chat.fixture.js";
 
-interface MarkedMessages {
+interface IMarkedMessages {
   readonly ids: readonly string[];
   restore(): void;
 }
@@ -482,7 +482,7 @@ export class WaitingNotesTests {
     return await SteeredChat.createAsync(host);
   }
 
-  private static onceMarked(host: CoreHost, messageId: string | null, actAsync: () => Promise<void>): MarkedMessages {
+  private static onceMarked(host: CoreHost, messageId: string | null, actAsync: () => Promise<void>): IMarkedMessages {
     const updateAsync = host.messages.updateAsync.bind(host.messages);
     const { connection } = host.context.database;
     const runAsync = connection.runInTransactionAsync.bind(connection);
