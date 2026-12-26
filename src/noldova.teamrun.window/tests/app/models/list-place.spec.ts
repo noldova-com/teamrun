@@ -34,6 +34,42 @@ describe("ListPlace", () => {
 
   afterEach(() => host.remove());
 
+  it("keeps a scroll to the new end when resize runs before the scroll event", () => {
+    host.scrollTop = host.scrollHeight;
+    place.see();
+    content.append(partOf(260));
+    place.hold();
+    expect(host.scrollTop).toBe(400);
+
+    host.scrollTop = host.scrollHeight;
+    place.hold();
+
+    expect(host.scrollTop).toBe(660);
+    expect(host.scrollHeight).toBe(760);
+  });
+
+  it("adds only the height inserted above a row to a scroll that has yet to be reported", () => {
+    host.scrollTop = 100;
+    place.see();
+    host.scrollTop = 90;
+    content.prepend(partOf(30));
+
+    place.hold();
+
+    expect(host.scrollTop).toBe(120);
+  });
+
+  it("keeps a scroll above the new end when the list also gets shorter", () => {
+    host.scrollTop = 400;
+    place.see();
+    host.scrollTop = 300;
+    content.lastElementChild?.remove();
+
+    place.hold();
+
+    expect(host.scrollTop).toBe(300);
+  });
+
   const holdShortList = (): HTMLElement => {
     host.style.height = "384px";
     const pointed = partOf(30);
@@ -44,6 +80,13 @@ describe("ListPlace", () => {
     expect([topOf(pointed), host.scrollTop]).toEqual([90, 180]);
     return pointed;
   };
+
+  it("releases the remaining room when a scroll reaches the start", () => {
+    holdShortList();
+    host.scrollTop = 0;
+    place.see();
+    expect(host.style.getPropertyValue(room)).toBe("0px");
+  });
 
   it("releases only the room a small scroll no longer needs, then lets the list end at its last row", () => {
     const pointed = holdShortList();
@@ -106,6 +149,20 @@ describe("ListPlace", () => {
 
       expect(host.scrollTop).toBe(top);
     }
+  });
+
+  it("restores the scroll after the dock returns and accepts the next scroll before its event", () => {
+    host.scrollTop = 200;
+    place.see();
+    host.remove();
+    place.hold();
+    document.body.append(host);
+    place.hold();
+    expect(host.scrollTop).toBe(200);
+
+    host.scrollTop = 0;
+    place.hold();
+    expect(host.scrollTop).toBe(0);
   });
 
   it("keeps the place it had while its list isn't drawn", () => {
