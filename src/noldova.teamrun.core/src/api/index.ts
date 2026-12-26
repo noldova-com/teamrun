@@ -227,6 +227,7 @@ export { DiffRun } from "../models/diff-run.js";
 export { MemberSettingsLine } from "../models/member-settings-line.js";
 export { OfferedChoice } from "../models/offered-choice.js";
 export { DiffHunk } from "../models/diff-hunk.js";
+export { LineDiff } from "../services/line-diff.js";
 export { ReplyEvidence } from "../models/reply-evidence.js";
 export { IgnoredPaths } from "../models/ignored-paths.js";
 export { QuestionAsk } from "../models/question-ask.js";

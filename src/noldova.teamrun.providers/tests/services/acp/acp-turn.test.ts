@@ -411,17 +411,64 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async showsOnlyTheChangedLinesOfAnEditThatCarriesTheWholeFileAndKeepsNoCopyOfIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    const before = Array.from({ length: 1_000 }, (_, index) => `line ${index + 1}\n`).join(String.empty);
+    const after = before.replace("line 500\n", "changed\n");
+    const update = (status: string): Promise<void> => turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s",
+      update: { sessionUpdate: "tool_call", toolCallId: "e", kind: "edit", title: "Edit", status, content: [
+        { type: "diff", path: "/w/a.ts", oldText: before, newText: after }, { type: "content", content: { type: "text", text: "Applied." } }] } }));
+    await update("in_progress");
+    await update("completed");
+    await turn.finishAsync();
+
+    const running = AcpTurnTests.payloadOf(listener.details[0]);
+    const completed = AcpTurnTests.payloadOf(listener.details.at(-1));
+    Assert.areEqual(after, running.readObjectArray("content")[0]?.readString("newText"));
+    Assert.areEqual(["@@ -497,7 +497,7 @@", " line 497", " line 498", " line 499", "-line 500", "+changed", " line 501", " line 502", " line 503"].join("\n"),
+      completed.readObjectArray("changes")[0]?.readString("diff"));
+    Assert.areEqual(JSON.stringify([{ type: "diff", path: "/w/a.ts" }, { type: "content", content: { type: "text", text: "Applied." } }]),
+      JSON.stringify(completed.readValue("content")));
+  }
+
+  @TestMethod
+  public async keepsWhatItKnowsOfAStepWhoseUpdateSendsEmptyFieldsAndAsksForOneWithEmptyFields(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const update = (value: JsonObject): Promise<void> => turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: value }));
+    const empty = { title: null, kind: null, status: null, content: null, locations: null };
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    listener.decisions.push("yes");
+    await update({ sessionUpdate: "tool_call", toolCallId: "e", kind: "edit", title: "Edit a.ts", status: "in_progress", locations: [{ path: "/w/a.ts" }] });
+    await update({ sessionUpdate: "tool_call_update", toolCallId: "e", ...empty });
+    await update({ sessionUpdate: "tool_call", toolCallId: "n", ...empty });
+    const answer = await turn.onRequest("p", Resources.acpRequestPermission, JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "x", ...empty },
+      options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
+    await turn.finishAsync();
+
+    const [first, again, bare] = listener.details;
+    Assert.areEqual("Edit a.ts", first?.text);
+    Assert.areEqual(JSON.stringify([first?.kind, first?.text, first?.payload]), JSON.stringify([again?.kind, again?.text, again?.payload]).replace("tool_call_update", "tool_call"));
+    Assert.areEqual(JSON.stringify(["Agent tool", "pending"]), JSON.stringify([bare?.text, AcpTurnTests.payloadOf(bare).readString("status")]));
+    Assert.areEqual(JSON.stringify({ outcome: { outcome: "selected", optionId: "yes" } }), JSON.stringify(answer));
+  }
+
+  @TestMethod
   public async countsTheLinesOfAnEditWhetherItsTextsEndWithALineBreakOrNot(): Promise<void> {
     const cases: readonly (readonly [string, string, string, string])[] = [
       ["-- old", "++ new", "--- old\n+++ new", "1:1"],
       ["-- old\n", "++ new", "--- old\n+++ new", "1:1"],
       ["-- old", "++ new\n", "--- old\n+++ new", "1:1"],
       ["-- old\n", "++ new\n", "--- old\n+++ new", "1:1"],
-      ["a\n\n", "\nb\n\n\n", "-a\n-\n+\n+b\n+\n+", "4:2"],
+      ["a\n\n", "\nb\n\n\n", "-a\n+\n+b\n+\n ", "3:1"],
       ["\n", "a\n", "-\n+a", "1:1"],
       ["a\n", "", "-a", "0:1"],
       ["", "a\n", "+a", "1:0"],
-      ["", "", "", "0:0"]
+      ["", "", "", "0:0"],
+      ["a\r\nb\n", "a\nc\n", " a\n-b\n+c", "1:1"],
+      ["a\r\n", "a\n", "", "0:0"]
     ];
     const listener = new RecordingTurnListener();
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
@@ -1990,7 +2037,7 @@ export class AcpTurnTests {
     Assert.isTrue(JSON.stringify(output.toJson()).length < 25_000);
     Assert.areEqual("[7]", JSON.stringify(plain.readValue("content")));
     Assert.areEqual("text", text.readString("content"));
-    Assert.areEqual(long, edit.readObjectArray("content")[0]?.readString("newText"));
+    Assert.areEqual(JSON.stringify([{ type: "diff", path: "D:/repo/a.cs" }]), JSON.stringify(edit.readValue("content")));
     Assert.areEqual(`+${long}`, edit.readObjectArray("changes")[0]?.readString("diff"));
     Assert.areEqual(6000, edit.readObject("rawOutput").readString("text").length);
     Assert.isFalse(read.hasField("imageData") || output.hasField("imageData"));

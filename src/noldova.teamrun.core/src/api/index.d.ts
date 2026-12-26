@@ -17130,6 +17130,31 @@ export declare class FileSnapshot {
 }
 
 /**
+ * What changed between two texts, line by line, with `Resources.diffContextLines` unchanged lines around each change. A carriage return at a line's
+ * end and the last line break don't count.
+ */
+export declare class LineDiff {
+  /**
+   * Compares two texts. Texts whose changed part is over `Resources.maximumDiffCells` are compared line by line in place when both have as many
+   * lines, and otherwise that part counts as replaced.
+   * @param before The text before.
+   * @param after The text after.
+   * @returns What changed.
+   */
+  public static of(before: string, after: string): LineDiff;
+
+  /**
+   * The lines of a unified diff, each hunk under its `@@` head.
+   */
+  public get lines(): readonly string[];
+  /**
+   * The same lines without the head when they show the whole text before, so a changed piece of a file names no line numbers of its own; none when
+   * no line changed.
+   */
+  public get changedLines(): readonly string[];
+}
+
+/**
  * The runs of one hunk of a file's diff, close enough to share their context lines.
  */
 export declare class DiffHunk {

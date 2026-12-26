@@ -741,8 +741,6 @@ export class Resources {
   public static readonly otherChangeVerb: string = "Changed";
   public static readonly noFileChangesTitle: string = "Changed files";
   public static readonly changeGroupSeparator: string = "; ";
-  public static readonly diffRemovedPrefix: string = "-";
-  public static readonly diffAddedPrefix: string = "+";
   public static readonly acpAllowOnce: string = "allow_once";
   public static readonly acpRejectOnce: string = "reject_once";
   public static readonly acpSelected: string = "selected";
@@ -2098,6 +2096,7 @@ export class Resources {
   public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly acpPermissionFields: readonly string[] = ["sessionId", "toolCall", "options"];
   public static readonly acpCommandCallFields: readonly string[] = ["toolCallId", "title", "kind", "status", "rawInput"];
+  public static readonly acpNullableCallFields: readonly string[] = ["title", "kind", "status", "content", "locations"];
   public static readonly acpAskedCallFields: readonly string[] = ["title", "kind", "rawInput", "content", "locations"];
   public static readonly codexRequestFields: readonly string[] = ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "availableDecisions"];
   public static readonly codexCommandRequestFields: readonly string[] = [...Resources.codexRequestFields, "command", "commandActions"];
