@@ -9,7 +9,7 @@
 import { basename, delimiter, dirname } from "node:path";
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import type { ProfileSearch, SharedMcpRefusal } from "@noldova/teamrun.core";
 import { InstructionKey, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderSignInCommand, type RequestedSettings, type SharedMcpTransport } from "@noldova/teamrun.protocol";
 
