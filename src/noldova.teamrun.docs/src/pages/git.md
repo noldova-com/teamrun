@@ -8,12 +8,16 @@ The Git view also shows a repository's pull request and checks from GitHub or Az
 The **Git** view, a tab beside **Explorer** on the left, shows the repositories that the chat on screen works in.
 Its picker lists the chat's folder, its extra folders, and each folder whose files its replies changed, with the repositories inside it.
 The repository you pick stays for each chat, after a restart too.
-**Add repositories** doesn't look inside protected folders such as Desktop, Documents and Downloads on macOS, and Git never watches a worktree that is your home folder or holds it.
+When a chat works in your home folder, the picker doesn't look for repositories inside protected folders such as Desktop, Documents and Downloads on macOS.
+Git never watches a worktree that is your home folder or holds it.
 
 ## Sign in to GitHub
 
 Sign in from Settings › Accounts and hosts, on the GitHub card, or from the Git view's GitHub row.
 GitHub's sign-in page opens in your own browser, where you're already signed in to GitHub, and so does **Manage access on GitHub**.
+TeamRun shows a code and copies it for you; paste it on GitHub's page.
+
+For a GitHub Enterprise server, choose **Connect** on the **GitHub Enterprise** card there, and give the server's address and a personal access token.
 
 ## Sign in to Azure DevOps
 
@@ -24,11 +28,11 @@ Type the organization, as in `dev.azure.com/organization`, then either:
 - choose **Sign in with Microsoft**, which opens Microsoft's sign-in page in your own browser.
   Your organization's admin may need to approve the app.
 
-The token or sign-in is kept in your computer's secret store.
+TeamRun saves the token or sign-in encrypted, protected by your system's secret store.
 
 ## Waiting for the Keychain
 
-Your sign-ins to GitHub and Azure DevOps are kept in your system's secret store.
+Your system's secret store protects your sign-ins to GitHub and Azure DevOps.
 On a Mac, that's the Keychain, and on Linux your system's keyring.
 Such a store may ask for your password before it answers.
 Until then, TeamRun says **Waiting for the macOS Keychain** or **Waiting for the system's keyring** where your account goes.
@@ -40,7 +44,8 @@ Windows doesn't ask for a password, so there you may only see **Reading your sig
 ## Azure DevOps in the Git view
 
 For a repository on Azure DevOps, the Git view's Azure DevOps row shows your branch's pull request: its state, number and title, with **Open in Azure DevOps**, and its builds and policies.
-Choose the pull request to open it in TeamRun, with its files, comments and votes.
+Choose the pull request to open its page on Azure DevOps.
+A link to it in a chat, or its number in **My work items**, opens it in TeamRun, with its files, comments and votes.
 Under it, **My work items** opens your work items.
 Signed out of the remote's organization, the row names that organization and says to sign in to it in Settings › Accounts and hosts.
 
@@ -71,7 +76,8 @@ Choose **Show 12 unchanged lines**, for example, to see the lines between two ch
   A discard keeps a checkpoint, so **Recent actions** can undo it.
 - A long stage counts the files Git has added so far, with **Cancel**, which keeps what was already staged.
 
-The branch card above the lists names the branch, with **Open history**, **Pull**, **Push** and **Publish**; point at a button for its name, or, for **Pull**, what it runs.
+The branch card above the lists names the branch, with **Open history**, **Pull** and **Push**, or **Publish branch** for a branch that isn't on the remote yet.
+Point at a button for its name, or, for **Pull**, what it runs.
 In the history, choose a commit to open it with its files.
 **Recent actions** lists what you did in the Git view, and undoes it.
 
@@ -90,9 +96,9 @@ Choose another job, or another step, to read its log.
 - While the run goes, TeamRun reads the page again every 20 seconds.
   GitHub gives a step's log once the step has ended.
 - Of a very long log, the page shows the end.
-- **Open on GitHub** opens the run in your browser.
-- A check that isn't a GitHub Actions job opens in your browser.
-- On a GitHub Enterprise server, the page shows the jobs and steps, and you read the logs in your browser.
+- **Open on GitHub** opens the run's page on GitHub, in TeamRun's browser unless [Settings](settings.md) opens links in your own.
+- A check that isn't a GitHub Actions job opens its own web page the same way.
+- On a GitHub Enterprise server, the page shows the jobs and steps, and **Open on GitHub** opens the server's page with the logs.
 
 ### Run it again, or cancel it
 
@@ -128,7 +134,7 @@ TeamRun asks GitHub for these pull requests right after a push, and again after 
 For a repository with 100 or more open pull requests, it asks at most every 30 minutes after replies, so one opened later on an earlier push can take that long to show.
 
 The **Work** view in the right dock lists open pull requests with their checks, review and lines added and removed; choose a title to open one.
-**This chat** shows the shown chat's, a group for each of its teammates, and **All chats** shows every teammate's and every chat's.
+**This chat** shows the shown chat's, in a group for each teammate when they belong to more than one, and **All chats** shows every teammate's and every chat's.
 A teammate's group shows its avatar, and a chat's own group a chat sign.
 In **All chats** a group stays folded with its counts, unless one of its pull requests has a failing check; choose a group's name to fold or open it.
 Under the pull requests, each of the shown chat's repositories shows its uncommitted files and lines.
@@ -150,7 +156,7 @@ Otherwise TeamRun reads each open pull request again about every 3 minutes, and 
 With many open ones on a GitHub Enterprise server it reads each less often, with 30 about every 12 minutes.
 Opening a card reads that teammate's pull requests again when they are over a minute old.
 While TeamRun's window isn't in front, it reads them less often, and while the window is hidden, not until it shows again.
-The card shows five at first and **Show more** for the rest, and **Work** opens the Work view.
+The card shows five at first, and a button such as **Show 3 more pull requests** shows the rest; **Work** opens the Work view.
 
 ![Three teammates above a chat: Builder has 4 open pull requests, one failing, and its card is open with the failing one first; Reviewer has 2, one with checks running](/screenshots/git-teammate-pull-requests.png)
 

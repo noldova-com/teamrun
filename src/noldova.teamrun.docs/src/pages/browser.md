@@ -21,8 +21,8 @@ Chosen in the chat's Browser page, it opens there, so the chat's teammates can r
 
 ![The word trail typed in the address field, and the list under it: a search for it with DuckDuckGo, two open tabs, Trail closures and Trail news, and the visited page Trail maps](/screenshots/browser-address-list.png)
 
-A search from the chat's Browser page, or from a tab a teammate is using, opens in a new tab of your own.
-Teammates can't see that tab unless you share it, and a search adds no site to those they may open.
+A search from the chat's Browser page opens in a new tab of your own.
+Teammates can't see that tab, and a search adds no site to those they may open.
 A site you open from the results can receive your words in its address, so a teammate who may read that site later can see them there.
 
 **Suggestions from the search engine**, on the same Settings page, adds the engine's own suggestions to the list.
@@ -50,7 +50,13 @@ The list belongs to its window and is gone once the window closes.
 If you quit while a file downloads, TeamRun asks first.
 
 Teammates never download files, and the chat's Browser page doesn't either.
-In a tab you share, downloads stop working once a teammate acts there, for you too, until you take over the tab.
+
+### Pop-ups and sound
+
+A pop-up a site opens without your click is blocked, and the address field offers to open it.
+**Allow pop-ups** in Settings, on the **Browser** page, lists the sites that may always open them.
+
+A page plays no sound before you press or type something on its site.
 
 ### Give a page a file
 
@@ -144,6 +150,7 @@ A page you zoomed yourself keeps its own size.
 ### Find a page you visited
 
 TeamRun keeps the pages you visit in tabs of your own for 90 days, on your computer only.
+Once a day it deletes older ones and, beyond 50,000 visits, the oldest ones.
 **History**, in the tab's **More** menu, or **Show history** in the command search, lists them by day, with a search over their titles and addresses.
 Choose one to open it in a new tab of your own.
 
@@ -164,7 +171,7 @@ It deletes their cookies, sign-ins and other data, and your answers about the ca
 Your bookmarks and open tabs stay too, and an open page shows you signed out once it loads again.
 
 To keep no new pages, turn off **Save history** in Settings, on the **Browser** page.
-What is already kept stays until you remove it or it's 90 days old.
+What is already kept stays until you remove it or TeamRun deletes it as too old.
 
 ### Follow a link yourself
 
@@ -197,7 +204,7 @@ While a page may use the camera or the microphone, its tab shows a camera or a m
 On a Mac, the system also asks you once whether TeamRun may use them.
 
 No teammate can answer the question or use any of the three, and none can act in a page that may use your camera or microphone until the page has loaded again.
-In a tab a teammate has used, an earlier **Allow** doesn't count, and you're asked again until you open a page from the address field yourself.
+In a chat's Browser page a teammate has used, an earlier **Allow** doesn't count, and you're asked again until you open a page from the address field yourself.
 
 ### Sign in to a site
 
@@ -209,12 +216,18 @@ If a sign-in inside the page itself doesn't work, turn off **Stop cross-site tra
 ### What teammates may do
 
 - **Read a page, take a screenshot, and open a page on a site the workspace allows:** no card.
-- **Open a site the workspace doesn't allow yet:** a card asks you; you can allow it once, or allow the site for the workspace.
+- **Open a site the workspace doesn't allow yet:** a card asks you.
+  **Allow this site for the workspace** lets every chat of the workspace open it from then on.
+- **Open a site on your computer or network, such as `http://localhost:3000`:** only once you name it under **Sites on this computer or network** in Settings, on the **Browser** page.
+  The same holds when you open one yourself.
 - **Click and type:** a card asks you, unless you allowed it earlier for the chat.
   In an unrestricted mode, only a high-risk one asks, such as typing into a password field or sending a form that has one.
   A card can offer **I'll type it myself**: you type into the field yourself, for example a password, and the teammate never sees it.
+  What a teammate types or presses in a page never pastes, copies or cuts what you copied or selected.
 
-Each step shows in the reply in plain words, such as `Opened docs.example.com/pricing` or `Clicked "Choose Team"`, with how it was decided: `you allowed it`, `allowed earlier`, `low risk, allowed`, `allowed by this chat's mode` or `you typed it yourself`.
+To keep teammates out of the browser, turn off **Let agents use the browser** in Settings, on the **Browser** page.
+
+Each step shows in the reply in plain words, such as `Opened docs.example.com/pricing` or `Clicked "Choose Team"`, with how it was decided: `you allowed it`, `you allowed it from now on`, `allowed earlier`, `low risk, allowed`, `allowed by this chat's mode` or `you typed it yourself`.
 Open a step to see the page and a screenshot.
 
 ## Ads and trackers
@@ -309,7 +322,7 @@ The page's toolbar has:
 
 - **Reload**;
 - its title, with its version, who made it and who edited it last;
-- **Open in the system browser**, **Save as file** and **Print or save as PDF**;
+- **Open in the system browser**, **Save as file** and **Print or save as PDF**, which opens the page in the system browser to print it there;
 - **More**: **Copy the file's path**, **Show the file in its folder**, **Versions**, **Zoom in**, **Zoom out**, **Actual size** and **Close the page**.
 
 A page keeps its last 50 versions.

@@ -79,7 +79,8 @@ Settings' **Check for updates** chooses when it looks:
 
 Before installing an update, TeamRun checks the file's size and SHA-512 hash, and offers only a newer version.
 On Windows it also checks that the update is signed by TeamRun's publisher, and on Linux that the AppImage or `.deb` is signed with TeamRun's own key.
-A copy installed from the `.deb` asks for an administrator's password to install each update.
+A copy installed from the `.deb` asks for an administrator's password to install each update, for which it needs `pkexec`.
+macOS asks for one too when TeamRun was installed for the whole Mac and your account can't replace it.
 
 ### Quitting or updating while work runs
 

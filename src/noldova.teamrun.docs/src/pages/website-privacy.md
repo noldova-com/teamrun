@@ -22,7 +22,7 @@ Its script loads from Cloudflare's address, static.cloudflareinsights.com, and C
 
 Fonts and icons are served from this website.
 Links to teamrun.noldova.com open TeamRun's website, which has [its own privacy page](https://teamrun.noldova.com/privacy/).
-Source-code, issue and download links open GitHub, and the X link opens X; each site's own privacy practices apply when you visit it.
+Source-code, issue and release links open GitHub, and the X link opens X; each site's own privacy practices apply when you visit it.
 Other external links, such as providers' sites, are identified by their destination.
 
 ## The TeamRun app

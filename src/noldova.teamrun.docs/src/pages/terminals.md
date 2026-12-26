@@ -10,14 +10,15 @@ It opens in the bottom dock, in the folder of the chat on screen.
 
 A chat's terminals show only while that chat is on screen.
 Switch to another chat and they hide, while their shells keep running; come back and they're there.
-Deleting the chat closes them, and quitting TeamRun stops them.
+Deleting the chat closes them, and quitting TeamRun stops them, unless **Keep terminals on quit** is on in Settings, on the **Notifications** page.
 
 Move a chat terminal to another dock and it stays there when you switch away and back.
 A collapsed dock stays collapsed, and a terminal tab you close stays closed.
 
 On macOS and Linux, the shell menu offers the installed shells TeamRun integrates with, including Bash, Zsh, fish and PowerShell (`pwsh`).
 On Windows, Ctrl+V pastes in every shell, including Git Bash and Command Prompt.
-As you type, a terminal shows the rest of an earlier command in gray, colors the command and offers a list when you press Tab.
+As you type, a terminal shows the rest of an earlier command in gray, and offers a list when you press Tab.
+**Color typed commands**, off by default, colors the command too; it's in Settings, on the **Terminal** page.
 Command Prompt does so with its default prompt; if you set a `PROMPT` of your own, it stays as it is, without suggestions.
 Press Esc in the terminal to restore a maximized dock when no full-screen program is running.
 
@@ -60,5 +61,5 @@ Ctrl+click a link in a terminal (Cmd+click on macOS) to open it.
 A teammate can also run a command unseen, in the background, such as a build or a server.
 Its step in the reply names the command by the teammate's description, such as **Started in the background: Build the guide**.
 It shows in the **Background tasks** panel, with its output and a Stop, and wakes the chat when it ends.
-It's high risk, so it asks you first, except in an unrestricted mode, which asks for nothing, and it's refused in a read-only mode.
+It's high risk, so it asks you first, except in an unrestricted mode, and it's refused in a read-only mode.
 More is on [Following and approving the work](approving.md#background-tasks).

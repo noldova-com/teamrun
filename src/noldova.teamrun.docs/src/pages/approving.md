@@ -19,6 +19,7 @@ It follows the teammate's name and the reply's time, with **Stop** at its end wh
 - **Thinking…** and **Working for** *1m 3s* while it works;
 - **Saving a checkpoint…** while TeamRun saves the folder before the reply changes anything;
 - **Compacting context…** while the teammate's provider compacts its context, automatically or after `/compact`, if the provider reports it;
+- **Retrying (2 of 10)…** and why, while the provider tries again after an error;
 - **Waiting**, in place of the time, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
 - **Worked for** *2m 10s* once it's done, also while a background task it started still runs, or **Did not start** for one that ended before it began, such as one stopped while it waited.
@@ -78,7 +79,7 @@ A tool can be called with lists inside lists, many levels deep.
 TeamRun keeps the first 48 levels of such a step and says under its **Input** or **Output** that the rest was left out.
 The tool itself gets everything, and the reply goes on.
 
-A saved step that TeamRun can't read, for example after a disk error, shows the line "TeamRun can't read this step."
+A saved step that TeamRun can't read, for example after a disk error, shows a line that says TeamRun can't read it and kept its saved data.
 A whole message it can't read shows a line of its own in the message's place.
 The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
 When part of a step's saved data is gone, the line is "Some of this step's saved data is missing."
@@ -194,15 +195,14 @@ A provider's own sub-agents that run in the background:
 - **GitHub Copilot**: holds the reply open until they end, so no one can send it a message until then.
 - **OpenCode**, **Cursor** and **Antigravity**: end with the reply.
 
-A reply such a wake starts runs in the chat's mode at that moment, and plans first when Plan first is on.
-If **Grok** was started to approve its own tools and the chat's mode or Plan first now asks for less, or Grok can't switch to the chat's mode, TeamRun stops that reply before it runs a tool and says so on it.
+A reply such a wake starts runs in the mode the teammate has in this chat at that moment, and plans first when Plan first is on.
+If **Grok** was started to approve its own tools and the teammate's mode or Plan first now asks for less, or Grok can't switch to the teammate's mode, TeamRun stops that reply before it runs a tool and says so on it.
 TeamRun also stops it in two more cases, and the note on the reply gives the reason:
 
-- **A mode that only reads without Grok's tool hook:** the chat's mode only reads, such as **Ask**, and that Grok session offers TeamRun no hook to check each tool, so nothing could keep its tools to reading.
-- **Plan first can't be read:** once Grok has switched the reply to the chat's mode, TeamRun checks Plan first again, and that check fails.
+- **A mode that only reads without Grok's tool hook:** the teammate's mode only reads, such as **Ask**, and that Grok session offers TeamRun no hook to check each tool, so nothing could keep its tools to reading.
+- **Plan first can't be read:** once Grok has switched the reply to the teammate's mode, TeamRun checks Plan first again, and that check fails.
 
-Your next message starts Grok again in the chat's current mode.
-A screenshot of such a stopped reply follows with #1142.
+Your next message starts Grok again in the mode the teammate has then.
 
 ### A teammate as a sub-agent
 
@@ -235,7 +235,7 @@ Once you approve its plan and its provider confirms that the reply left its plan
 If the provider refuses that switch or doesn't confirm it in time, the reply notes that it stayed in plan mode, and its sub-agents keep running read-only until the reply ends.
 Sub-agents that Plan first stopped stay stopped.
 
-![Sol's row, cancelled, with the note that Plan first was turned on for this reply and TeamRun stopped the sub-agent](/screenshots/sub-agent-plan-first-stopped.png)
+![Sol's row, stopped, with the note that Plan first was turned on for this reply and TeamRun stopped the sub-agent](/screenshots/sub-agent-plan-first-stopped.png)
 
 When a background task won't stop, the reply warns which one still runs and may still change files.
 TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Background tasks**, or turn Plan first off and on again to try once more.
@@ -244,7 +244,7 @@ TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Backg
 
 A teammate can leave a command running in the background, such as a build or a server.
 Before each one starts, a high-risk card asks you and names the command, the folder it runs in and what it's for.
-In an unrestricted mode, which asks for nothing, the command starts without a card.
+In an unrestricted mode, the command starts without a card.
 When you change that mode to one that asks before the command has started, the command doesn't start.
 A read-only mode, and Plan first before you approve the plan, start none.
 
@@ -299,12 +299,12 @@ Once that work ends, the reply's **Show stats** lists under **Time in background
 ![A finished reply's stats, with Time in background 8m 25s](/screenshots/approving-background-ended.png)
 
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
-That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
-When Claude Code won't switch out of a mode that allows more, TeamRun stops that reply, ends that Claude Code and says why in the reply's steps; your next message restarts it in the chat's mode and goes on with the same conversation.
+That reply runs in the mode the teammate has in this chat when it starts, not in the mode the task started in.
+When Claude Code won't switch out of a mode that allows more, TeamRun stops that reply, ends that Claude Code and says why in the reply's steps; your next message restarts it in the teammate's mode and goes on with the same conversation.
 
 ![A stopped reply with its step open, saying TeamRun stopped it because Claude Code couldn't switch to its Accept edits mode](/screenshots/approving-wake-mode-stopped.png)
 
-When a message of yours finds Claude Code in a mode it won't switch out of, TeamRun ends that Claude Code and restarts it in the chat's mode for your message, going on with the same conversation.
+When a message of yours finds Claude Code in a mode it won't switch out of, TeamRun ends that Claude Code and restarts it in the teammate's mode for your message, going on with the same conversation.
 Background tasks it still ran, such as a dev server, end with it, and the reply's steps say so; ask the teammate to start them again if you still need them.
 
 ![A reply whose step says Claude Code couldn't switch to its Accept edits mode, so TeamRun ended it, and its background tasks with it, then restarted it](/screenshots/approving-mode-restart-tasks-ended.png)
@@ -439,14 +439,16 @@ While a request waits, its chat in the Explorer says **Waiting for permission**;
 
 If you lower a mode while a request waits, each waiting request the new mode refuses closes at once, so a late **Allow once** can't grant it.
 It closes as denied, or as cancelled when the new mode stops the reply first.
-That happens when you turn a teammate's mode down, turn **Plan first** on, or make the chat's own mode read-only.
-In a chat whose own mode turns read-only, the requests of TeamRun's tools that change something close, such as adding a folder to another chat, a click in the Browser or typing in a terminal; a request the provider itself asks keeps waiting, since the running reply keeps the provider's mode it started in.
-The card that asks before a teammate's message starts a reply there in a mode that allows more closes too, and that reply doesn't start.
+That happens when you turn a teammate's mode down, in its dialog or in this chat, or turn **Plan first** on.
+It holds for the provider's own requests and for those of TeamRun's tools, such as adding a folder to another chat, a click in the Browser or typing in a terminal.
+The card that asks before a teammate's message starts a reply in a mode that allows more closes too, and that reply doesn't start.
 When the new mode stops the reply as well, its note says why.
 
-A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which waits for you.
-Starting a background task and using a terminal it opened itself don't ask there; see [Unrestricted modes](permissions.md#unrestricted-modes).
-Computer use's access to the screen or an app also always comes from you.
+A provider can still ask for something in a mode that only reads, such as Codex in Read Only.
+TeamRun then refuses it, also when you choose **Allow once**, and says that the permission mode doesn't allow it.
+
+A teammate in an unrestricted mode mostly doesn't ask, also not to start a background task or to use a terminal it opened itself.
+Some requests still wait for you, such as one whose answer would stay for the whole chat, and computer use's access to the screen or an app: [Unrestricted modes](permissions.md#unrestricted-modes) lists them.
 
 Only you answer a request, in the window.
 No command answers one.
@@ -540,7 +542,7 @@ The new reply then starts with a row that says what came back; open it to see mo
   A sub-agent or task that didn't succeed says how it ended after its name, such as **Background task "Build" · Failed (exit code 1) ›** or **· Stopped**.
 
 A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.
-When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or a shared server it used was taken away, signed out, lost a value it needs or was edited, such as a new address under the same name, the new reply stops at once with a note that says so, and runs no tool.
+When the teammate's mode turned read-only since then, the chat moved it to another account, API key, profile or server address, or a shared server it used was taken away, signed out, lost a value it needs or was edited, such as a new address under the same name, the new reply stops at once with a note that says so, and runs no tool.
 If TeamRun can't read what the teammate may still reach, the new reply stops the same way, with a note that says it couldn't check.
 The teammate's session ends with it, and your next message starts the teammate again with only what it may use now.
 

@@ -3,17 +3,20 @@
 ## What is TeamRun?
 
 A desktop app where AI teammates work together in your chats.
-Each teammate answers through a provider you already use, such as Claude Code or Codex, on your own account.
+Each teammate answers through a provider you already use, such as Claude Code or Codex, in most cases on your own account.
 Start with [Getting started](getting-started.md).
 
 ## Do I need an AI subscription?
 
-Yes.
-TeamRun doesn't include one: it runs each provider's own tool, signed in to your account, so plans, usage limits and charges are your provider's.
+For most providers, yes.
+With [local models](providers.md#local-models), or with Claude Code or Codex on a **Server address**, you use a model on your own computer or server instead.
+OpenCode's free models need no account either.
+[Providers and sign-in](providers.md) says what each provider needs.
+TeamRun doesn't include a subscription: plans, usage limits and charges are your provider's.
 
 ## Which providers can I use?
 
-Claude Code, Codex, GitHub Copilot, Grok, OpenCode, Cursor, fx, Antigravity, Pi and Muse Code, plus agents from the ACP registry or an ACP command of your own.
+Claude Code, Codex, GitHub Copilot, Grok, OpenCode, Cursor, fx, Antigravity, Pi and Muse Code, local models, and agents from the ACP registry or an ACP command of your own.
 Not every provider can do everything in TeamRun: see [What each provider can do](provider-features.md).
 
 ## Can teammates on different providers work in one chat?
@@ -26,7 +29,7 @@ See [Write to your teammates](messages.md).
 
 Not your providers'.
 Each provider's own tool keeps its sign-in, and TeamRun stores no provider sign-in.
-The secrets you give TeamRun yourself, such as a shared MCP server's token or a local ACP command's values, and an MCP server's sign-in tokens, are kept in your system's secret store, never in TeamRun's database.
+The secrets you give TeamRun yourself, such as a shared MCP server's token or a local ACP command's values, and an MCP server's sign-in tokens, are saved encrypted on your computer, and your system's secret store protects the key to them.
 See [Providers and sign-in](providers.md).
 
 ## What does TeamRun send to Noldova?
@@ -43,7 +46,8 @@ See [Privacy and network](privacy.md#where-its-kept).
 
 ## Can a teammate change my files without asking?
 
-That's up to the chat's permission mode: a teammate asks before a command, a file change or a new site whenever the mode says so, and a high-risk step always asks.
+That's up to the teammate's permission mode: it asks before a command, a file change or a new site whenever the mode says so.
+In an unrestricted mode, such as Codex's Full Access, it does most things without asking.
 With **Plan first**, nothing changes until you approve the plan.
 See [Permissions and plans](permissions.md).
 
@@ -60,7 +64,7 @@ See [Several accounts of one provider](providers.md#several-accounts-of-one-prov
 
 ## What happens when my usage runs out?
 
-With Claude Code and Codex, a teammate can carry on with another account or model, or hand the work to another teammate.
+With Claude Code, Codex and Antigravity, a teammate can carry on with another account or model, or hand the work to another teammate.
 See [When usage runs out](sustain.md).
 
 ## Which systems does TeamRun run on?

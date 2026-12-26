@@ -3,12 +3,13 @@
 This page takes you from a fresh install to your first answer from a teammate.
 If TeamRun isn't on your computer yet, start with [Install](install.md).
 
-You need an account with at least one AI provider, such as Claude Code, Codex or GitHub Copilot.
-TeamRun doesn't include an AI subscription: it runs each provider's own tool on your own account, so plans, usage limits and charges stay the provider's.
+Most providers, such as Claude Code, Codex and GitHub Copilot, use your own account with them.
+Without an account, you can use a model on your own computer or server: see [Local models](providers.md#local-models), or give Claude Code or Codex a **Server address**.
+TeamRun doesn't include an AI subscription: plans, usage limits and charges stay the provider's.
 
 ## 1. Add a provider
 
-A provider is one AI service TeamRun runs for you, signed in to your own account.
+A provider is one AI service TeamRun runs for you, most often signed in to your own account.
 
 The first time you open TeamRun, it opens **Welcome to TeamRun** on the **Providers** tab, and it already looks for providers you use on this computer.
 
@@ -37,11 +38,12 @@ Each provider's install and sign-in are on [Providers and sign-in](providers.md)
 
 ## 2. Sign in
 
-A provider you add starts its sign-in as soon as it's saved.
+Most providers start their sign-in as soon as you add them.
+Local models and a provider with a **Server address** need none.
 Depending on the provider, the sign-in opens in your browser, or runs the provider's own login command in a terminal, and the provider's row says which.
 
 - **In your browser:** finish signing in on the provider's page.
-  If the page didn't open, choose **Didn't open?**, then **Open sign-in page** or **Copy link**.
+  If the page didn't open, choose **Open sign-in page** or **Copy link** beside **Didn't open?** on the provider's row.
 - **In a terminal:** follow the provider's prompts in the terminal under Your providers.
   TeamRun checks the sign-in when the command ends.
 
@@ -67,6 +69,7 @@ Once a provider is signed in, **Continue** at the bottom of the tab turns on.
 
 Its model, effort and permissions start at the provider's defaults.
 **Choose now** opens the full teammate dialog if you want to set them; **Not now** makes no teammate.
+You can make it later: a new chat shows **Your first teammate** while you have none.
 
 Choose **Start chatting**: TeamRun makes the teammate and opens your first chat with it.
 
@@ -94,7 +97,7 @@ Type `@` and the start of a teammate's name: TeamRun offers the names as you typ
 The teammate you mention is the one who answers, and if you mention none, the one shown in the composer's picker answers.
 
 The picker, the button that reads like `@Codex · <model> · <effort>`, also lets you choose the **Model** and **Effort**, and **Speed** when the model has speeds.
-For a named teammate, what you choose there applies in this chat only; **Make it @Codex's default** saves it to the teammate.
+What you choose there applies in this chat only; **Make it @Codex's default** saves it to the teammate.
 
 A good first message is a question that changes nothing, in a project you know well:
 
