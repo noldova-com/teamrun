@@ -9,6 +9,8 @@
 import { expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
+import { DocsScene } from "./fixtures/docs-scene.ts";
+import { DocsTeam } from "./fixtures/docs-team.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 type ComposerErrors = string[];
@@ -22,7 +24,6 @@ const LINES: number = 12;
 const SENDS: number = 3;
 const QUESTION: string = "Release 1.2 today?";
 const ANSWER: string = "Yes, release it today.";
-const TEAMMATE: string = "Codex";
 const DRAFT: string = "Fix the link in the notes first.";
 const MISSPELLED: string = "wrold";
 const SPELLED: string = "world";
@@ -100,24 +101,25 @@ test.describe("the composer", () => {
     expect(app.unexpectedFailures).toEqual([]);
   });
 
-  test("gives an answer that names a teammate to the default teammate who raised the flag too, also while the named one answers the chat", async ({ app }) => {
-    const page = await app.openChatAsync();
-    const field = page.getByRole("combobox", { name: "Message", exact: true });
-    const picker = page.locator(".nol-teamrun-composer-picker").filter({ visible: true });
-    await picker.click({ timeout: 60_000 });
-    await page.getByRole("menuitem", { name: "Answer without a teammate", exact: true }).click({ timeout: 60_000 });
-    await expect(picker).not.toContainText(`@${TEAMMATE}`);
-    await app.sendAsync(`${CodexDouble.SUGGESTION_PREFIX}${QUESTION}${CodexDouble.SUGGESTION_SEPARATOR}${CodexDouble.ESCAPED_MENTION}${TEAMMATE} can do it.`);
+  test("gives an answer that names a teammate to the one who raised the flag too, also while the named one answers the chat", async ({ app }) => {
+    const scene = new DocsScene();
+    const page = await app.openChatAsync(scene.variablesIn(app.work));
+    const team = await DocsTeam.seedAsync(app, page, scene);
+    const field = team.panel.getByRole("combobox", { name: "Message", exact: true });
+    const picker = team.panel.locator(".nol-teamrun-composer-picker").filter({ visible: true });
+    await app.sendAsync(`@${DocsTeam.BUILDER} say hello.`);
+    await expect(picker).toContainText(`@${DocsTeam.BUILDER}`);
+    await app.sendAsync(`${CodexDouble.SUGGESTION_PREFIX}${QUESTION}${CodexDouble.SUGGESTION_SEPARATOR}${CodexDouble.ESCAPED_MENTION}${DocsTeam.REVIEWER} can do it.`);
     const answer = page.locator("nol-teamrun-person-flags").getByRole("button", { name: "Answer", exact: true });
     await expect(page.getByText(`${CodexDouble.SUGGESTION_PREFIX}raised`, { exact: true })).toBeVisible({ timeout: 60_000 });
-    const chatId = /"id":"([0-9a-f-]{36})"/.exec(app.run(["teamrun", "list-chats", "--json"]))?.[1] ?? "";
     const replies = (): readonly number[] => {
-      const messages = app.run(["teamrun", "list-messages", chatId, "--json"]);
-      return [/"author":"Provider"/g, new RegExp(`"teammateName":"${TEAMMATE}"`, "g"), /"status":"(Pending|Running)"/g].map(t => [...messages.matchAll(t)].length);
+      const messages = app.run(["teamrun", "list-messages", team.chatId, "--json"]);
+      return [`"teammateName":"${DocsTeam.BUILDER}"`, `"teammateName":"${DocsTeam.REVIEWER}"`, "\"status\":\"(Pending|Running)\""]
+        .map(t => [...messages.matchAll(new RegExp(t, "g"))].length);
     };
-    await app.sendAsync(`@${TEAMMATE} say hello.`);
+    await app.sendAsync(`@${DocsTeam.REVIEWER} say hello.`);
     await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([2, 1, 0]);
-    await expect(picker).toContainText(`@${TEAMMATE}`);
+    await expect(picker).toContainText(`@${DocsTeam.REVIEWER}`);
 
     await page.evaluate(() => {
       const record = (event: KeyboardEvent, phase: string): void => {
@@ -141,13 +143,13 @@ test.describe("the composer", () => {
       window.addEventListener("keydown", event => record(event, "after"));
     });
     await answer.click();
-    await expect(field).toHaveValue(`> ${QUESTION}\n\n@${TEAMMATE} can do it.`);
+    await expect(field).toHaveValue(`> ${QUESTION}\n\n@${DocsTeam.REVIEWER} can do it.`);
     await page.keyboard.press("Enter");
 
     const seen = await page.evaluate(() => document.body.dataset["enter"] ?? "no Enter reached the window");
     await expect(field, `the box after Enter, which the window saw as:\n${seen}`).toHaveValue("");
     await expect(answer).toBeHidden({ timeout: 60_000 });
-    await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([4, 2, 0]);
+    await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([3, 2, 0]);
     expect(app.unexpectedFailures).toEqual([]);
   });
 });
