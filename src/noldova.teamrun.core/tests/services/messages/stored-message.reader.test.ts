@@ -143,7 +143,7 @@ export class StoredMessageReaderTests {
     Assert.areEqual("reply-1,other", removed.map(t => t.id).join());
     Assert.areEqual(0, left);
     Assert.areEqual(0, flags.length);
-    Assert.isTrue(error.message.includes(reply.id));
+    Assert.isTrue(error.info.arguments.includes(reply.id));
     Assert.areEqual(0, await StoredMessageReaderTests.countAsync(host));
   }
 

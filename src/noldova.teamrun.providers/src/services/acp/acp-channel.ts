@@ -122,6 +122,15 @@ export class AcpChannel implements IAcpClientListener {
   }
 
   public async onNotificationAsync(method: string, params: JsonReader): Promise<void> {
+    try {
+      await this.reportAsync(method, params);
+    }
+    finally {
+      this.tasks?.noteReported(method, params);
+    }
+  }
+
+  private async reportAsync(method: string, params: JsonReader): Promise<void> {
     this.commands.note(method, params);
     await this.terminals?.noteAsync(method, params);
     if (await this.tasks?.handleAsync(method, params) === true) {

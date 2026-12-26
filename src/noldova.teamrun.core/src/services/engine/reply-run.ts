@@ -2284,18 +2284,24 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         continue;
       const unmarked = Object.fromEntries(Object.entries(payload).filter(t => t[0] !== ProtocolResources.movableField));
       const itemId = this.detailsByItem.get(toolUseId)?.sequence === step.sequence ? toolUseId : null;
-      await this.replaceDetailAsync(step, this.withMarkOf(new TurnDetail(step.kind, step.text, unmarked, itemId)));
+      const marked = this.withMarkOf(new TurnDetail(step.kind, step.text, unmarked, itemId));
+      if (ReplyRun.isMarked(marked.payload) !== ReplyRun.isMarked(payload))
+        await this.replaceDetailAsync(step, marked);
     }
   }
 
   private withMarkOf(detail: TurnDetail): TurnDetail {
     const payload = detail.payload;
-    if (detail.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload))
+    if (detail.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload) || !Object.isNull(ReplyRun.endOf(detail.kind, payload)))
       return detail;
     const callId = ReplyRun.namedCallOf(payload) ?? detail.providerItemId;
     if (Object.isNull(callId) || !this.movableCommands.has(callId))
       return detail;
     return new TurnDetail(detail.kind, detail.text, { ...payload, [ProtocolResources.movableField]: true }, detail.providerItemId, detail.parentItemId);
+  }
+
+  private static isMarked(payload: JsonValue): boolean {
+    return ReplyRun.isJsonObject(payload) && payload[ProtocolResources.movableField] === true;
   }
 
   private async appendDetailAsync(kind: DetailKind, text: string, payload: JsonValue, parentSequence: number | null = null,

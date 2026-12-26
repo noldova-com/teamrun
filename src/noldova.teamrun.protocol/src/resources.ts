@@ -532,6 +532,8 @@ export class Resources {
   public static readonly commitIdsField: string = "commitIds";
   public static readonly isWholeField: string = "isWhole";
   public static readonly afterBranchField: string = "afterBranch";
+  public static readonly forkPathField: string = "forkPath";
+  public static readonly forkBranchSeparator: string = ":";
   public static readonly requestedField: string = "requested";
   public static readonly observedField: string = "observed";
   public static readonly modelField: string = "model";
@@ -701,6 +703,7 @@ export class Resources {
   public static readonly keepsSessionField: string = "keepsSession";
   public static readonly chatField: string = "chat";
   public static readonly sentField: string = "sent";
+  public static readonly waitingField: string = "waiting";
   public static readonly approvalIdField: string = "approvalId";
   public static readonly optionIdField: string = "optionId";
   public static readonly usageField: string = "usage";

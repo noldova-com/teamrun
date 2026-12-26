@@ -26,7 +26,7 @@ export class PullRequestReads {
 
   public async readBranchAsync(branch: PullRequestBranch): Promise<ChatPullRequest | null> {
     if (branch.isBatched)
-      return this.batchAsync(branch, null);
+      return this.batchAsync(branch, branch.number);
     return ChatPullRequest.of(BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
       new BranchQuery(branch.host, branch.path, branch.branch, null).toJson())));
   }

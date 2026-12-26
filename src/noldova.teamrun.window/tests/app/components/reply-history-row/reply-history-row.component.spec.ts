@@ -47,6 +47,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { TooLargeNoteCase } from "../../../fixtures/too-large-note-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -628,6 +629,31 @@ describe("ReplyHistoryRowComponent", () => {
     expect(look).toEqual([Resources.retryLabel, true]);
     expect([whileLoading[0], whenFailed[0]]).toEqual([whileLoading[1], whenFailed[1]]);
     expect([...cut, CopiedLine.isCut(fixture)]).toEqual([true, true, false]);
+    expect(element().querySelector(".clipped-note")).toBeNull();
+  });
+
+  it("loads the rest of a sent message only once it is opened in the Activity panel, says when that failed, and shows it whole after Retry", async () => {
+    const asked = SendSteps.codex(0, { chat_id: "c2", text: "Please check\n\nthe start." }, JSON.stringify(SendSteps.result("c2", [], ["Dan"]).toJson()));
+    const sent = new MessageDetail(0, asked.kind, asked.text, asked.payload, SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["payload", "servedInput", "text"]), 300_000)]);
+    const reply = SampleData.withStatus(running(0), MessageStatus.Completed, [sent]);
+    const content = pending();
+    const contents = [content.promise];
+    context.answer(MethodName.MessageContentRead, () => contents.shift() ?? new ContentRange("Please check\n\nthe end.", 22, true).toJson());
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(element().querySelector("button.call-row")).not.toBeNull());
+    const closed = [context.count(MethodName.MessageContentRead), element().querySelectorAll(".clipped-note").length];
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".clipped-note")?.textContent?.trim()).toBe(Resources.loadingRestLabel));
+
+    content.reject(new Error("Gone."));
+    await Wait.until(() => expect(element().querySelector(".clipped-note .nol-teamrun-note-line-text")?.textContent).toBe(Resources.formatOutputShown(24, 300_000)));
+    const failed = context.count(MethodName.MessageContentRead);
+    await click(".clipped-retry");
+
+    await Wait.until(() => expect(element().querySelector(".call-body")?.textContent).toContain("the end."), MarkdownWait.coldImport);
+    expect([closed, failed, context.count(MethodName.MessageContentRead)]).toEqual([[0, 0], 1, 2]);
     expect(element().querySelector(".clipped-note")).toBeNull();
   });
 

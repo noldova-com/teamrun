@@ -16,7 +16,8 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
   AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, Department, DetailKind, EventName, Harness,
-  Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendParams, MessageSendResult, MessageStatus,
+  Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
+  MessageStatus,
   MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
@@ -877,6 +878,36 @@ describe("OrganizationChatComponent", () => {
 
       expect([removed, order().at(0), cancelled().sort(), sent().map(t => t.chatId), ChatStoreService.of(context).waitingOf("org-alice")])
         .toEqual([["w1"], FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove), ["org-alice", "org-bob"], ["org-bob"], []]);
+    });
+
+    it("removes a message that Core queued behind a reply the window didn't know yet, so no new reply starts there after Stop", async () => {
+      await create(OrganizationTarget.department("d1"));
+      answerReplies();
+      context.answer(MethodName.MessageSend, t => {
+        const params = MessageSendParams.fromJson(t);
+        const started = reply(params.chatId, MessageStatus.Running);
+        if (params.chatId !== "org-alice")
+          return new MessageSendResult(SampleData.userMessage, [started]).toJson();
+        const waiting = new WaitingMessage("w1", MessageDelivery.Queue, params, SampleData.timestamp);
+        context.emit(EventName.MessageCreated, started.toJson());
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload(params.chatId, [waiting]).toJson());
+        return MessageSendOutcome.ofWaiting(waiting).toJson();
+      }).answer(MethodName.WaitingMessageRemove, () => {
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", []).toJson());
+        return null;
+      });
+      await type("Status?");
+      await sendNow();
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+      const text = box()?.value;
+
+      await stop();
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
+      await Wait.until(() => expect(stopButton()).toBeNull());
+      const removed = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove))
+        .map(t => WaitingMessageIdParams.fromJson(t.parameters).id);
+
+      expect([text, removed, queued(), sent().map(t => t.chatId)]).toEqual(["", ["w1"], [], ["org-alice", "org-bob"]]);
     });
 
     it("stops the replies while the removal of the message it queued still waits for the disk", async () => {

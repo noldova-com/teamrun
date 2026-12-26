@@ -59,10 +59,11 @@ export class BranchPushStore {
     const created: CreatedPullRequest[] = [];
     const undecided: string[] = [];
     let isGiven = false;
-    const pushed = Map.groupBy(await transaction.queryAsync(new SqlQuery(Resources.selectBranchPushers, [found.host, found.path])),
+    const pushed = Map.groupBy(await transaction.queryAsync(new SqlQuery(Resources.selectBranchPushers, [found.host, found.pushedPath])),
       t => t.readString(Resources.branchColumn));
     for (const pullRequest of found.pullRequests) {
-      const pushes = pushed.get(pullRequest.head.branch) ?? [];
+      const branch = found.pushedBranchOf(pullRequest);
+      const pushes = pushed.get(branch) ?? [];
       const giving = pushes.filter(t => pullRequest.commitIds.includes(t.readString(Resources.commitIdColumn)));
       for (const push of giving)
         await transaction.executeAsync(new SqlQuery(Resources.insertPullRequestPush, [pullRequest.head.url, push.readString(Resources.idColumn)]));
@@ -72,7 +73,7 @@ export class BranchPushStore {
         created.push(...await BranchPushStore.addCreatedAsync(push, found, pullRequest.head, createdAt, transaction));
       }
       if (!pullRequest.isWhole && giving.length < pushes.length && (await transaction.queryAsync(new SqlQuery(Resources.selectUntiedPush,
-        [found.host, found.path, pullRequest.head.branch, pullRequest.head.url]))).length > 0)
+        [found.host, found.pushedPath, branch, pullRequest.head.url]))).length > 0)
         undecided.push(pullRequest.head.url);
     }
     return new PullRequestClaims(created, undecided, isGiven);

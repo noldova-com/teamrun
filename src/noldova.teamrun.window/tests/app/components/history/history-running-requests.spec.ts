@@ -40,7 +40,7 @@ describe("HistoryComponent with requests answered while a reply runs", () => {
     .map(t => /looking into|From Bob|From Cleo|tests come next|Ran a command|Running a command/u.exec(t.textContent)?.[0]).filter(t => !Object.isUndefined(t));
 
   beforeEach(context => {
-    requests = new AnsweredRequests(context.task.name.includes("narrow") ? "300px" : "900px");
+    requests = new AnsweredRequests(context.task.name.includes("narrow") ? "280px" : "900px");
     requests.feed.own("Build it.", 0);
   });
 

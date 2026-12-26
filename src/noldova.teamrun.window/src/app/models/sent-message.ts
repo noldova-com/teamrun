@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonException, type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   DetailKind, MentionResolver, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus,
   Resources as ProtocolResources, type Teammate, TeammateMention
@@ -119,12 +119,14 @@ export class SentMessage {
   }
 
   public static of(entry: ActivityEntry): SentMessage | null {
-    const fields = SentMessage.readerOf(entry.detail.payload);
-    if (Object.isNull(fields))
+    const payload = entry.detail.payload;
+    if (!SentMessage.isJsonObject(payload))
       return null;
-    const tool = SentMessage.fieldOf(fields, ProtocolResources.servedToolField);
-    const input = SentMessage.readerOf(SentMessage.fieldOf(fields, ProtocolResources.servedInputField));
-    if ((tool !== Resources.sentSendTool && tool !== Resources.sentReportTool) || Object.isNull(input))
+    const tool = payload[ProtocolResources.servedToolField];
+    if (tool !== Resources.sentSendTool && tool !== Resources.sentReportTool)
+      return null;
+    const input = SentMessage.readerOf(payload[ProtocolResources.servedInputField] ?? null);
+    if (Object.isNull(input))
       return null;
     const text = SentMessage.fieldOf(input, Resources.sentTextField);
     if (!Object.isString(text))
@@ -190,8 +192,12 @@ export class SentMessage {
     }
   }
 
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return Object.isPlainObject(value);
+  }
+
   private static readerOf(value: JsonValue): JsonReader | null {
-    return Object.isPlainObject(value) ? JsonReader.fromValue(value) : null;
+    return SentMessage.isJsonObject(value) ? JsonReader.fromValue(value) : null;
   }
 
   private static fieldOf(reader: JsonReader, name: string): JsonValue {

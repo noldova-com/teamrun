@@ -19,6 +19,7 @@ import type { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { EngineServices } from "./engine-services.js";
 import { KeptReplies } from "./kept-replies.js";
+import { ReplyOrder } from "./reply-order.js";
 import type { SavingSends } from "./saving-sends.js";
 import type { TurnState } from "./turn-state.js";
 
@@ -77,7 +78,7 @@ export class ReplyStops {
       if (kept.length === 0 && isReached)
         return [];
       if (kept.length === 0)
-        throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReplyInProgress(params.chatId), [params.chatId]);
+        throw new ServiceException(ErrorCode.Conflict, Resources.noReplyInProgress, [params.chatId]);
       await Promise.all(kept.map(t => this.stopAsync(t)));
       return this.readStoppedAsync(kept, true);
     }
@@ -114,7 +115,7 @@ export class ReplyStops {
     const kept = group.filter(t => t.run.isKept || this.state.unsaved.has(t));
     for (const item of kept)
       follow(this.stopHelpersAsync(item).then(() => undefined));
-    await Promise.all(group.filter(t => !kept.includes(t)).map(t => this.stopAsync(t)));
+    await Promise.all(group.filter(t => !kept.includes(t) && ReplyOrder.staysNext(t)).map(t => this.stopAsync(t)));
   }
 
   public async stopAsync(item: ReplyWork): Promise<void> {

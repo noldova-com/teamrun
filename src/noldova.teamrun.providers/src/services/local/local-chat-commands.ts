@@ -27,6 +27,7 @@ export class LocalChatCommands {
   private readonly search: LocalModuleSearch;
   private readonly wakes: LocalWakes;
   private readonly commands: Map<string, LocalCommand> = new Map<string, LocalCommand>();
+  private readonly unreported: Map<string, LocalCommand> = new Map<string, LocalCommand>();
   private ends: readonly LocalCommand[] = [];
   private refused: readonly LocalCommand[] = [];
   private telling: readonly LocalCommand[] = [];
@@ -92,6 +93,12 @@ export class LocalChatCommands {
     catch (error) {
       return LocalToolResult.failed(FailureDescriber.describe(error));
     }
+  }
+
+  public noteReported(toolUseId: string): void {
+    const command = this.unreported.get(toolUseId);
+    this.unreported.delete(toolUseId);
+    command?.listener.onCommandSettled?.(toolUseId);
   }
 
   public takeEnds(length: number): string | null {
@@ -177,7 +184,10 @@ export class LocalChatCommands {
       await this.waitAsync(command, limit, [moved.promise], signal);
     }
     finally {
-      command.listener.onCommandSettled?.(toolUseId);
+      if (command.hasEnded)
+        this.unreported.set(toolUseId, command);
+      else
+        command.listener.onCommandSettled?.(toolUseId);
     }
   }
 

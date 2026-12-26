@@ -26,6 +26,7 @@ import { TeammateActivity } from "../../../src/app/models/teammate-activity";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { TeammateStatusStoreService } from "../../../src/app/services/teammate-status-store.service";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { OrganizationChats } from "../../fixtures/organization-chats.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../fixtures/sample-flags.fixture";
 import { TeammateFixture } from "../../fixtures/teammate.fixture";
@@ -169,6 +170,34 @@ describe("TeammateStatusStoreService", () => {
     context.emit(EventName.MessageUpdated, reply("r1", "c1", "alice", MessageStatus.Running).toJson());
     context.emit(EventName.ApprovalUpdated, approval("r2", ApprovalStatus.Approved).toJson());
     expect(statuses()).toEqual([TeammateStatus.Working, TeammateStatus.Working]);
+  });
+
+  it("waits for you while the default teammate's reply in its Organization chat asks, also after a reload and over a later reply of its own, as the chat's tab does", async () => {
+    pending = [approval("m9", ApprovalStatus.Pending)];
+    summaries = new Map([["m9", reply("m9", OrganizationChats.bob.id, null, MessageStatus.Completed)]]);
+    await create(() => OrganizationChats.answer(context));
+    const chats = ChatStoreService.of(context);
+    const tabs = (): readonly boolean[] => [OrganizationChats.alice, OrganizationChats.bob].map(t => chats.isAwaitingApproval(t.id));
+    await Wait.until(() => expect([statuses(), tabs()]).toEqual([[TeammateStatus.Idle, TeammateStatus.WaitingForYou], [false, true]]));
+
+    context.emit(EventName.MessageCreated, reply("r1", OrganizationChats.alice.id, null, MessageStatus.AwaitingApproval).toJson());
+    context.emit(EventName.MessageCreated, reply("r2", OrganizationChats.alice.id, "alice", MessageStatus.Running).toJson());
+    const asking = [statuses(), tabs()];
+    context.emit(EventName.MessageUpdated, reply("r1", OrganizationChats.alice.id, null, MessageStatus.Running).toJson());
+    context.emit(EventName.ApprovalUpdated, approval("m9", ApprovalStatus.Approved).toJson());
+
+    expect(asking).toEqual([[TeammateStatus.WaitingForYou, TeammateStatus.WaitingForYou], [true, true]]);
+    expect([statuses(), tabs()]).toEqual([[TeammateStatus.Working, TeammateStatus.Idle], [false, false]]);
+  });
+
+  it("marks no teammate while the default teammate's reply asks in a chat that is nobody's Organization chat", async () => {
+    await create(() => OrganizationChats.answer(context));
+    const chats = ChatStoreService.of(context);
+    await Wait.until(() => expect(chats.loaded()).toBe(true));
+
+    context.emit(EventName.MessageCreated, reply("r1", SampleData.conversation.id, null, MessageStatus.AwaitingApproval).toJson());
+
+    expect([statuses(), chats.isAwaitingApproval(SampleData.conversation.id)]).toEqual([[TeammateStatus.Idle, TeammateStatus.Idle], true]);
   });
 
   it("keeps waiting for you while a question outlives its reply or was left pending before a reload, until its chat is deleted", async () => {

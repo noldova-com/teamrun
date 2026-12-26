@@ -5,6 +5,80 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.43
+
+*December 25, 2026*
+
+Changed files open in color sooner, and a waiting permission is easier to notice.
+
+- **Changed files open in color.**
+  In the Git view, the first file you open has its colors sooner.
+  Going from one file to the next hardly flickers, and both sides get their colors together.
+- **A waiting permission shows everywhere.**
+  When a teammate's chat waits for your answer, its row in the left menu, its card and its folded department turn amber too, as its tab does.
+- **The right teammate answers.**
+  When another teammate writes to a teammate's own chat without a name, that teammate answers.
+  Before, the default teammate could answer and do the same work twice.
+- **Writing to a teammate while it works.**
+  A message with the teammate's name, such as "@Alice hi", is sent now.
+  Before, it could be refused with "Provider settings are required".
+- **Less work for your computer.**
+  A long answer with its steps open takes less work to draw while it's being written.
+- **A message sent at just the wrong moment.**
+  When you send a message while a teammate starts to answer something else, it waits and goes out by itself.
+  Before, you got the notification "Message not sent".
+
+## 0.0.42
+
+*December 25, 2026*
+
+A small update: your commit message stays while you look at files, and long replies open more smoothly.
+
+- **Your commit message stays.**
+  Opening a file in the Git view no longer clears a message you typed.
+  Each repository keeps its own message until you commit it or clear the field, also after a restart.
+- **The list of changes stays open.**
+  It no longer folds when you open a file from it.
+- **Long lists of commands open smoothly.**
+  When you open a line with hundreds of commands, the ones in view are there at once, and the rest follow within a moment.
+- **Less work for your computer.**
+  With Codex, Grok or a local model, the window updates once instead of twice when a command ends.
+  A chat with many work steps opens with a little less delay.
+- **Safer Stop.**
+  Right before TeamRun ends a program, it checks again that it's the right one.
+
+## 0.0.41
+
+*December 25, 2026*
+
+Choose how the browser starts, see pull requests from a fork, and read long replies in peace while a teammate works on them.
+
+- **Choose how the browser starts.**
+  Settings has four new choices on the **Browser** page.
+  The browser can open your tabs from last time, a new tab, an empty tab or a page of your own.
+  You also choose what happens when the last tab closes, and the size every page opens at.
+  Ctrl+0, on a Mac Cmd+0, brings a page back to that size.
+- **Pull requests from a fork.**
+  When a teammate pushes to a fork, the pull request in the original repository shows like any other: in the teammate's card, in the Explorer and in the Work view.
+- **A calmer place to read.**
+  A reply with hundreds of steps opens at once.
+  When a line comes in above the text you're reading, your text stays where it is.
+  Chats stay smoother while a teammate adds to a long reply.
+- **Your answers are counted in the reply's top line.**
+  When you allow or deny a request while a reply runs, its top line says so, such as "1 request allowed".
+  Open the reply to see each one at its place in time.
+- **A clearer question before a teammate controls an app.**
+  It says in plain words which app the teammate wants to use, who it's from and what the teammate can do in it.
+  Well-known password managers and apps that show one-time codes can never be allowed.
+- **Nothing is missing without a word.**
+  When a long message, thought, file change or result is still loading, or couldn't be loaded, TeamRun says so and offers **Retry**.
+- **TeamRun quits faster on Windows.**
+  With a project folder open, it takes about a second instead of more than three.
+- **Smaller fixes.**
+  A local command with a saved value answers again after a restart.
+  The browser's history no longer misses a page when the computer is busy.
+  Diffs load again by themselves when TeamRun's background process restarted.
+
 ## 0.0.40
 
 *December 25, 2026*

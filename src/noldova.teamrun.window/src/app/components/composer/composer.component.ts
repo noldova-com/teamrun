@@ -362,6 +362,7 @@ export class ComposerComponent {
   protected readonly effortRefusal: Signal<string | null>;
   protected readonly speedRefusal: Signal<string | null>;
   protected readonly modelName: Signal<string | null>;
+  protected readonly fixedTeammateId: Signal<string | null>;
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map());
   private readonly defaultLabel: Signal<string>;
 
@@ -377,7 +378,10 @@ export class ComposerComponent {
 
   public constructor() {
     const store = this.store;
-    this.teammateMentions = computed(() => Object.isNull(this.teammateId()) && !this.isFanOut() ? store.teammates().map(t => new TeammateMention(t.id, t.name)) : []);
+    this.fixedTeammateId = computed(() => this.teammateId()
+      ?? store.teammate(store.conversation(this.conversationId())?.organizationChat?.teammateId ?? null)?.id ?? null);
+    this.teammateMentions = computed(() => Object.isNull(this.fixedTeammateId()) && !this.isFanOut()
+      ? store.teammates().map(t => new TeammateMention(t.id, t.name)) : []);
     this.ownChoice = computed(() => this.choices.choiceOf(this.conversationId()), { equal: (a, b) => a === b || (!Object.isNull(a) && a.equals(b)) });
     this.hasNoProvider = computed(() => store.loaded() && store.providers().length === 0);
     this.keptChoice = computed(() => store.conversation(this.conversationId())?.responder, { equal: ComposerComponent.sameResponder });
@@ -418,7 +422,7 @@ export class ComposerComponent {
     this.memberTeammates = computed(() => NameOrder.sort(store.membersOf(this.conversationId())
       .map(t => store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
     this.candidates = computed(() => {
-      if (!Object.isNull(this.teammateId()) || this.isFanOut())
+      if (!Object.isNull(this.fixedTeammateId()) || this.isFanOut())
         return [];
       const members = this.memberTeammates();
       const candidates = new TeammateCandidates();
@@ -842,12 +846,12 @@ export class ComposerComponent {
     });
     effect(() => {
       const id = this.responderId();
-      if (Object.isNull(this.teammateId()) && !Object.isNull(id) && store.screenConversationId() === this.conversationId() && store.areMembersLoaded(this.conversationId())
-        && !this.memberTeammates().some(t => t.id === id))
+      if (Object.isNull(this.fixedTeammateId()) && !Object.isNull(id) && store.screenConversationId() === this.conversationId()
+        && store.areMembersLoaded(this.conversationId()) && !this.memberTeammates().some(t => t.id === id))
         untracked(() => this.selectResponder(null, false));
     });
     effect(() => {
-      const fixed = this.teammateId();
+      const fixed = this.fixedTeammateId();
       if (!Object.isNull(fixed) && this.responderId() !== fixed)
         untracked(() => this.responderId.set(fixed));
     });
@@ -1677,7 +1681,7 @@ export class ComposerComponent {
 
   private keepChoice(conversationId: string = this.conversationId(), settings: ComposerSettings | null = this.currentSettings(), chosen: boolean = false): void {
     const conversation = this.store.conversation(conversationId);
-    if (Object.isNull(settings) || Object.isNull(conversation))
+    if (Object.isNull(settings) || Object.isNull(conversation) || !Object.isNull(conversation.organizationChat))
       return;
     const responder = settings.toResponder();
     if (!ComposerComponent.sameResponder(responder, conversation.responder))

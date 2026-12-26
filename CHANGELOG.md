@@ -7,6 +7,93 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.43
+
+### Changed
+
+- **Changed files open in color:** the first file of each language you open from the Git view has its colors sooner, since TeamRun gets the languages of the changed files ready while the window is idle (#2631).
+- **Going from one changed file to the next hardly flickers:** the last file's changes stay in view while the next ones are being drawn, and both sides get their colors together (#2631).
+- **Long replies:** a long reply with its steps open takes less work to draw while it's being written (#2682).
+
+### Fixed
+
+- **A new note in a long reply takes less work:** while a note was the newest part of a running reply, the window looked through all of the reply's steps again for each step, which took longer the more steps it had (#2660).
+- **A teammate's marks agree while a permission waits:** a teammate's row in the left menu, its card and its folded department turn amber too when a permission or a question of another teammate's reply waits in its Organization chat, as the chat's tab does (#2670).
+  Until now they stayed green or grey.
+- **Naming the teammate in its own Organization chat while it replies:** a message such as "@Alice hi" is sent with Steer, Queue, and Stop and send, where it was refused with "Provider settings are required" before (#2671).
+  An Organization chat that was left with the default teammate goes back to its own teammate, and its message box offers no one else.
+- **An Organization chat answers with its own teammate:** a message another teammate sends there without naming anyone goes to the teammate the chat belongs to (#2671).
+  Before, the default teammate could answer it and do the same work a second time in the same folder.
+- **Chats by their title:** messages that refuse something in a chat name it by its title, no longer by its id (#2681).
+- **A message sent just as a reply starts:** it waits in the queue and goes once that reply ends, instead of being refused with "already has a reply in progress" (#2681).
+  A waiting message, an answer to a question and an approved plan's go-ahead that meet such a reply wait for it too, and `teamrun send` prints the id of the message that waits.
+
+## 0.0.42
+
+### Changed
+
+- **Chats:** A chat with many work steps opens with less delay (#2456).
+- **Replies that run many commands:** a finished command with Codex, Grok or a local model updates the window once instead of twice (#2654).
+  This saves work while a long reply runs.
+- **A line of many commands opens without a pause:** when you open a line with hundreds of commands, the ones in view are there at once, and the rest follows below them within a moment (#2655).
+
+### Fixed
+
+- **Stopping a command ends only its own programs:** right before TeamRun ends a program, it checks again that it is the one it means, and not another program that got the same number since (#2658).
+- **A typed commit message stays:** opening a file in the Git view no longer deletes the commit message you typed, nor folds the opened list of changes (#2658).
+  The message is kept for each repository until you commit it or remove it, also when you switch to another chat or start TeamRun again.
+
+## 0.0.41
+
+### Added
+
+- **Pull requests from a fork:** when a teammate pushes to a fork, its open pull request in the original repository counts like any other: in the teammate's card, in the Explorer's icons and in the Work view (#1509).
+  A chat with the fork's branch checked out shows it too, also when another chat pushed it (#2638).
+- **Choose how the browser starts:** Settings has four new choices on the **Browser** page (#2644).
+  **When the app starts** opens your tabs from last time, a new tab, an empty tab or a page of your own, whose address you give in **Page to start with**.
+  **When the last tab closes** can open a new tab, and **Zoom** sets the size every page opens at.
+  Ctrl+0, on macOS Cmd+0, brings a page back to that size.
+
+### Changed
+
+- **A long reply opens without a pause:** when you open a reply with hundreds of steps, the part you see is there at once, and the rest follows below it within a moment (#1374).
+- **Asking to control an app:** the card now says in plain words which app a teammate wants to use, who it's from and what the teammate can do in it (#2576).
+  A long path or reason stays beside its label.
+- **Requests you answer while a reply runs:** they're now counted in that reply's top line, such as **1 request allowed**, instead of standing below it (#2593).
+  Open the reply to see each one at its place in time.
+- **Replacing thousands of places at once stays quick:** a comparison no longer stops the window for seconds after it (#2644).
+
+### Fixed
+
+- **Diffs load again after a restart:** when TeamRun's background process restarted while a long diff was loading, "Couldn't load the rest of some diffs." stayed until you pressed Retry.
+  The diff now loads by itself once the process is back (#1267).
+- **Smoother chats when a teammate adds a note to a long reply:** in a reply with hundreds of steps, the browser spends less time on styles while notes come in, about 30% less on Linux and 40% less on a Mac (#1374).
+- **Smoother while you read an open step:** new words in a long reply's open step no longer make the window lay out the whole text above them again, so the window has less to do and draws more smoothly on a slower computer (#2399).
+- **The app's databases stay locked:** on Linux and macOS, a teammate, a picture or a link that names one of TeamRun's own database files no longer makes TeamRun open it, which could drop the lock that protects the database from other programs (#2578).
+- **Your place while you read:** when you've scrolled up in a long reply and a line comes in above the text you're reading, that text now stays where it is (#2593).
+- **The whole result of what woke a teammate:** opening a long result of a sub-agent, or a long output of a command, in the row of the reply it woke now loads the rest; while it loads, or if that fails, the row says so and offers **Retry** (#2597).
+- **Work on a line says when something is missing:** when the rest of a long file change or a long thought couldn't be loaded, only its start showed, and nothing said so.
+  TeamRun now says that the rest is loading or couldn't be loaded, and offers Retry (#2602).
+  A long thought in a reply's own steps says it too.
+- **The names of files TeamRun couldn't put back can be read with the keyboard:** Tab now reaches the sentence above the message box, and its tooltip names the files (#2609).
+- **A long message a teammate sent shows whole:** when you open such a message among a reply's steps, TeamRun loads the rest of it (#2616).
+  While it loads, and when it couldn't be loaded, a line under it says so, with Retry.
+  Before, only its start showed, and nothing said that the rest was missing.
+- **A chat with many folded replies opens full:** its first frame could leave part of the view empty for a moment, with the missing rows a frame later.
+  The view is now full from the first frame on (#2623).
+- **The browser's history misses no page on a busy computer:** a page you opened by typing its address in a new tab could be missing from **History** when the computer was busy (#2625).
+- **"Done" ends only the line you saw:** choosing **Done** on a line about files that couldn't be put back could also end a newer line for the same folder, when both came within the same millisecond or the computer's clock was set back in between (#2627).
+- **No thin line under the buttons of an Azure DevOps pull request:** on a screen scaled to 125% or 150%, a line of the scrolled page no longer shows below them (#2633).
+- **Local ACP commands with a saved value:** they answer again after TeamRun is restarted (#2639).
+  Before, every reply failed with "Open TeamRun to use secrets on this machine", until the command was removed and added again.
+- **Checkpoints leave the app's databases alone:** on Linux and macOS, a checkpoint, a comparison or a restore of a folder that holds TeamRun's own database files no longer opens them, which could drop the lock that protects them from other programs (#2644).
+- **TeamRun quits faster on Windows:** with a project folder open, quitting takes about a second instead of more than three (#2644).
+
+### Security
+
+- **Password managers:** computer use can never be allowed to control well-known password managers and authenticator apps that show one-time codes (#2576).
+  The list can't be complete.
+
 ## 0.0.40
 
 ### Added

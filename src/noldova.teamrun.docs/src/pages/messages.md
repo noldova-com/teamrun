@@ -127,6 +127,7 @@ To message a whole team at once, with each teammate answering in its own chat, u
 A teammate can pass work to another teammate by addressing it at the start of its reply, or at the start of a line, such as `@Reviewer, please check this.` or `@Bob, @Carol: please check`.
 A name in the middle of a sentence, in quotation marks or in code hands nothing off.
 The teammate handed to answers in the same chat.
+In a teammate's [Organization chat](organization-messages.md#organization-chats) only that teammate answers, so there such a line starts no one.
 
 A chain of hand-offs stops at the **Teammate hand-offs** limit in [Settings](settings.md#replies), 4 by default; your own messages are never limited.
 At the limit, the chat says the chain stopped; mention a teammate to go on.
@@ -181,7 +182,7 @@ The person's own messages, and the replies written in this chat, always show in 
 For a long message, you may see a preview and **Loading the rest…** underneath it.
 If loading fails, TeamRun shows how many characters you can read.
 Choose **Retry** beside that count to load the rest of that part.
-A long file change, a long thought and the text of what woke a teammate show the same line.
+A long file change, a long thought, a long message a teammate sent and the text of what woke a teammate show the same line.
 
 ![An opened message from another chat showing the first 4,096 of 300,000 characters and the Retry button](/screenshots/messages-retry.png)
 
@@ -339,7 +340,10 @@ These keys hold while you send with Enter.
 With **Send a message with** set to Ctrl+Enter, Enter's way takes Ctrl+Enter (Cmd+Enter on macOS), and **Stop and send** takes Ctrl+Shift+Enter (Cmd+Shift+Enter); Alt+Enter stays **Queue**.
 While a reply runs, the Send button turns into a button that names Enter's way, such as **Steer**, next to **Stop**.
 Its arrow opens **Other ways to send**, which lists each way with its key.
+**Stop and send**, and **Send now** for a waiting message, end the running replies and what is left of the same work, such as a second teammate's reply to the same message of yours.
+Other messages that wait for their turn, such as those from other chats, stay in their order and are answered after yours.
 **Stop** stops the reply without sending what you wrote.
+When a reply starts by itself just as you choose **Send**, your message waits as **Queue** does.
 
 Codex, Claude Code, Grok and Pi take a steered message into the running reply.
 The teammate is told to answer it first, in a short message of its own before its next step and not only in its thinking, and then to go on with the work.
@@ -481,6 +485,7 @@ The line shows above the message box:
   An answer you send without naming anyone while the default teammate answers the chat carries the settings and permissions chosen then, and keeps them while it [waits](#waiting-messages), also when you change them meanwhile.
   An answer sent while a named teammate answers the chat, or one that names someone, carries none, so the default teammate answers it with the settings and permissions chosen for it in the chat when it gets it.
   When the chat has none for it, its flag stays until you choose **Answer without a teammate** and answer it.
+  An Organization chat has no **Answer without a teammate**, so there **Done** ends such a flag.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
   While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
   A teammate can suggest the answer: **Answer** then puts the quote and that answer under what you already wrote, with the answer selected.

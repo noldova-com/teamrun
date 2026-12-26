@@ -58,10 +58,12 @@ If a group message reached some teammates and failed for others, sending the sam
 ## Talk to one teammate
 
 Choose a teammate under **To**, or click its name on its card: the panel shows that teammate's Organization chat, with its history and its composer, and only that teammate answers.
+That chat's own tab works the same way.
 
 An `@name` you type there is plain text: it calls no one else.
 To bring another teammate in, message it, or a unit, from **To**.
-A teammate's own reply can still hand work on by addressing another teammate, as in a chat; see [Hand-offs](messages.md#hand-offs).
+The same goes for the teammate's own replies: a line such as `@Reviewer, please check this.` starts no one there.
+TeamRun tells the teammate once, in a new turn, so it can send the work to the other teammate's own chat instead; see [Messages to other chats](messages.md#messages-to-other-chats).
 
 ![The panel beside the tree showing the chat with Reviewer](/screenshots/organization-one-teammate.png)
 
@@ -135,6 +137,7 @@ Rest the pointer on the tab to see where the teammate sits: the organization, ea
 When two open tabs would have the same name because teammates of two organizations share it, each also shows its organization's name.
 Search and the lists of chats show the chat's whole title.
 Everything you send it from the Organization view goes there, as your own message.
+Only that teammate answers in it, whoever a message comes from and whomever it names, so its members bar shows no default teammate and no **Add chat member**.
 
 - **Open one:** in the Explorer, under **Organizations**, choose the teammate's row.
   Or choose it under **To**.

@@ -12,8 +12,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { CliCommandException, UsageException } from "@noldova/desktop.cli";
 import {
-  AbilityCell, AbilitySource, AuthStatus, DefaultTeammate, DetailKind, MessageSendParams, MessageSendResult, MessageStatus, Provider, ProviderAbilities, ProviderAbility,
-  ProviderKind, ProviderListModelsParams, ProviderModel, ProviderModelList, ProviderSpeed, RequestedSettings
+  AbilityCell, AbilitySource, AuthStatus, DefaultTeammate, DetailKind, MessageDelivery, MessageSendOutcome, MessageSendParams, MessageSendResult, MessageStatus, Provider, ProviderAbilities, ProviderAbility,
+  ProviderKind, ProviderListModelsParams, ProviderModel, ProviderModelList, ProviderSpeed, RequestedSettings, WaitingMessage
 } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -34,6 +34,18 @@ export class SendCommandTests {
     Assert.isNull(params.requested);
     Assert.isNull(params.providerId);
     Assert.isNull(params.responderTeammateId);
+  }
+
+  @TestMethod
+  public async printsThatAMessageWaitsForTheRunningReplyWithItsId(): Promise<void> {
+    const context = SendCommandTests.answering(await RecordingCliContext.activateAsync());
+    context.answer("teamrun.messageSend", payload => MessageSendOutcome.ofWaiting(
+      new WaitingMessage("w1", MessageDelivery.Queue, MessageSendParams.fromJson(payload), SampleData.time)).toJson());
+
+    const result = await context.runAsync("teamrun.send", { chatId: "c1", text: ["Later"], teammate: "Alice" });
+
+    Assert.areEqual("Message w1 waits; it goes once the running reply ends.", result.text);
+    Assert.areEqual("w1 Later", `${MessageSendOutcome.fromJson(result.value).waiting?.id} ${MessageSendOutcome.fromJson(result.value).waiting?.message.text}`);
   }
 
   @TestMethod

@@ -57,6 +57,7 @@ import {
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { FolderState } from "../../enums/folder-state.js";
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
+import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -210,6 +211,9 @@ export class ChatsService implements IChatsService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.setResponderAsync(params, t));
     const chat = await this.requireAsync(params.chatId, transaction);
+    const owner = chat.organizationChat?.teammateId ?? null;
+    if (!Object.isNull(owner))
+      return chat.responder?.teammateId === owner ? chat : this.storeResponderAsync(chat.withResponder(new ChatResponder(owner)), transaction);
     if (params.start && !Object.isNull(chat.responder))
       return chat;
     const held = chat.responder?.teammateId ?? null;
@@ -232,7 +236,10 @@ export class ChatsService implements IChatsService {
       if (Provider.fromJson(ChatsService.parse(record)).kind !== kind)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProviderMismatch(providerId, kind), [providerId, kind]);
     }
-    const chosen = params.chosen ? chat.withResponder(params.responder).asEdited() : chat.withResponder(params.responder);
+    return this.storeResponderAsync(params.chosen ? chat.withResponder(params.responder).asEdited() : chat.withResponder(params.responder), transaction);
+  }
+
+  private async storeResponderAsync(chosen: Chat, transaction: SqlTransaction): Promise<Chat> {
     const json = JSON.stringify(chosen.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chosen.updatedAt, chosen.id]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chosen.id, ChangeOperation.Update, json, transaction);
@@ -414,7 +421,7 @@ export class ChatsService implements IChatsService {
 
   private static requireProjectless(chat: Chat): Chat {
     if (!Object.isNull(chat.projectId))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatChatInProject(chat.id), [chat.id]);
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatChatInProject(chat.title), [chat.id]);
     return chat;
   }
 
@@ -488,7 +495,7 @@ export class ChatsService implements IChatsService {
     await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, AttachmentNames.ofChat(chat.id, sent), transaction);
     for (const kind of [OwedRemovalKind.ChatFolder, OwedRemovalKind.Scratch, OwedRemovalKind.Pages])
       await this.context.owedRemovals.addAsync(kind, [chat.id], transaction);
-    for (const member of await this.listMembersAsync(params, transaction))
+    for (const member of await this.storedMembersAsync(chat.id, transaction))
       await this.removeMemberAsync(new ChatMemberParams(chat.id, member.teammateId), transaction);
     for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectApprovalsByChat, [chat.id], MessageReach.none), transaction))
       await this.context.recordDeletionAsync(ChangeEntity.Approval, record.readString(Resources.idColumn), transaction);
@@ -579,8 +586,13 @@ export class ChatsService implements IChatsService {
   }
 
   public async listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]> {
-    await this.requireAsync(params.chatId, transaction);
-    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMembersByChat, [params.chatId])))
+    const { organizationChat } = await this.requireAsync(params.chatId, transaction);
+    const members = await this.storedMembersAsync(params.chatId, transaction);
+    return Object.isNull(organizationChat) ? members : members.filter(t => t.teammateId === organizationChat.teammateId);
+  }
+
+  private async storedMembersAsync(chatId: string, transaction?: SqlTransaction): Promise<readonly ChatMember[]> {
+    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMembersByChat, [chatId])))
       .map(t => ChatMember.fromJson(ChatsService.parse(t)));
   }
 
@@ -604,7 +616,7 @@ export class ChatsService implements IChatsService {
   public async removeMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.removeMemberAsync(params, t));
-    await this.requireAsync(params.chatId, transaction);
+    const chat = await this.requireAsync(params.chatId, transaction);
     const member = await this.findMemberAsync(params, transaction);
     if (Object.isNull(member))
       return;
@@ -612,7 +624,7 @@ export class ChatsService implements IChatsService {
     if (!Object.isUndefined(open)) {
       await this.requireReadableAsync(open, params.chatId, transaction);
       const reply = open.readString(Resources.idColumn);
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatMemberReplyInProgress(params.chatId, params.teammateId, reply),
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatMemberReplyInProgress(chat.title),
         [params.chatId, params.teammateId, reply]);
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteMember, [params.chatId, params.teammateId]));
@@ -622,10 +634,12 @@ export class ChatsService implements IChatsService {
   }
 
   private async insertMemberAsync(params: ChatMemberParams, transaction: SqlTransaction): Promise<ChatMember> {
-    await this.requireAsync(params.chatId, transaction);
+    const { organizationChat } = await this.requireAsync(params.chatId, transaction);
     const [teammate] = await transaction.queryAsync(new SqlQuery(Resources.selectTeammateById, [params.teammateId]));
     if (Object.isUndefined(teammate))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(params.teammateId), [params.teammateId]);
+    if (!Object.isNull(organizationChat) && organizationChat.teammateId !== params.teammateId)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.organizationChatHoldsOneTeammate, [params.chatId, params.teammateId]);
     const existing = await this.findMemberAsync(params, transaction);
     if (!Object.isNull(existing))
       return existing;
@@ -696,7 +710,7 @@ export class ChatsService implements IChatsService {
       return this.context.database.connection.runInTransactionAsync(t => this.updateMemberAsync(params, change, t));
     const member = await this.findMemberAsync(params, transaction);
     if (Object.isNull(member))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatMemberNotFound(params.chatId, params.teammateId),
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMemberNotFound((await this.requireAsync(params.chatId, transaction)).title),
         [params.chatId, params.teammateId]);
     const updated = change(member);
     const json = JSON.stringify(updated.toJson());
@@ -961,7 +975,7 @@ export class ChatsService implements IChatsService {
   private async requireAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat> {
     const chat = await this.findAsync(chatId, transaction);
     if (Object.isNull(chat))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
 
     return chat;
   }
@@ -987,7 +1001,7 @@ export class ChatsService implements IChatsService {
   private async requireNoOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<void> {
     const [open] = await this.table.queryAsync(new MessageQuery(Resources.selectOpenReplyByChat, [chatId], MessageReach.ofChat(chatId)), transaction);
     if (!Object.isUndefined(open))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chatId), [chatId]);
+      throw new ReplyInProgressException(await this.requireAsync(chatId, transaction));
   }
 
   private static parse(record: DataRecord): unknown {

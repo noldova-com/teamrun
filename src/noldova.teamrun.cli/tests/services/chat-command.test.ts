@@ -14,7 +14,8 @@ import type { ICliCommandConsole } from "@noldova/desktop.cli";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
-  ContentClip, ChatIdParams, DetailKind, Message, MessageDetail, MessageDetailsPageParams, MessageSendParams, MessageSendResult, MessageStatus
+  ContentClip, ChatIdParams, DetailKind, Message, MessageDetail, MessageDelivery, MessageDetailsPageParams, MessageSendOutcome,
+  MessageSendParams, MessageSendResult, MessageStatus, WaitingMessage
 } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -285,6 +286,20 @@ export class ChatCommandTests {
 
     const sent = (result.value as JsonValue[]).map(t => MessageSendResult.fromJson(t));
     Assert.areEqual("w1 t1", sent.map(t => `${t.wakeId} ${t.addressedTeammateIds?.join(",")}`).join("|"));
+  }
+
+  @TestMethod
+  public async saysThatAMessageWaitsForARunningReplyAndAsksForTheNextOne(): Promise<void> {
+    const console = new ScriptedConsole(["Wait", ""]);
+    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, []);
+    context.answer("teamrun.messageSend", payload => MessageSendOutcome.ofWaiting(
+      new WaitingMessage("w1", MessageDelivery.Queue, MessageSendParams.fromJson(payload), SampleData.time)).toJson());
+
+    const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
+
+    Assert.areEqual(2, console.prompts.length);
+    Assert.isTrue(console.lines.includes("Message w1 waits; it goes once the running reply ends."), console.lines.join("|"));
+    Assert.areEqual("Wait", (result.value as JsonValue[]).map(t => MessageSendOutcome.fromJson(t).waiting?.message.text).join("|"));
   }
 
   private static answering(context: RecordingCliContext, console: ScriptedConsole, events: readonly (readonly (readonly [string, Message])[])[],

@@ -446,7 +446,7 @@ export class ReplyStopsTests {
     const nothing = await Assert.throwsAsync(() => host.engine.cancelChatAsync(new ChatIdParams(chat.id)), ServiceException);
 
     Assert.areEqual(ErrorCode.Conflict, nothing.info.name);
-    Assert.areEqual(`No reply or helper was working in the chat "${chat.id}".`, nothing.info.message);
+    Assert.areEqual("No reply or helper was working in the chat.", nothing.info.message);
     Assert.areEqual("", stops.join());
   }
 

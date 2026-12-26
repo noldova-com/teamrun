@@ -170,9 +170,12 @@ export class ReminderClock {
   }
 
   private async sessionOfAsync(reminder: SessionReminder, source: Message): Promise<string | null> {
+    const { organizationChat, sessionReset } = await this.callbacks.requireChatAsync(reminder.chatId);
+    if (!Object.isNull(organizationChat) && organizationChat.teammateId !== reminder.teammateId)
+      return null;
     if (!Object.isNull(reminder.teammateId))
       return (await this.services.chats.findMemberAsync(new ChatMemberParams(reminder.chatId, reminder.teammateId)))?.nativeSessionId ?? null;
-    return (await this.callbacks.requireChatAsync(reminder.chatId)).sessionReset ? null
+    return sessionReset ? null
       : await this.services.messages.findResumableSessionAsync(reminder.chatId, reminder.kind, ReplyProvenance.of(source).providerId);
   }
 

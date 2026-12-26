@@ -12,7 +12,7 @@ import type { ReadStream } from "node:tty";
 
 import { CliCommandException, CliCommandResult, UsageException } from "@noldova/desktop.cli";
 import {
-  DefaultTeammate, MentionResolver, MessageSendParams, MessageSendResult, MethodName, ProviderAbility, ProviderKind, ProviderKindListParams, ProviderModel,
+  DefaultTeammate, MentionResolver, MessageSendOutcome, MessageSendParams, MethodName, ProviderAbility, ProviderKind, ProviderKindListParams, ProviderModel,
   Resources as ProtocolResources, RequestedSettings, SenderEnvironment, Teammate, TeammateMention, TeammateName
 } from "@noldova/teamrun.protocol";
 
@@ -36,8 +36,8 @@ export class SendCommand extends TeamRunCommand {
     const words = values.readWords(Resources.textValue);
     const text = words === Resources.inputArgument ? await this.readInputAsync() : words;
     const params = await this.paramsAsync(values, text, signal);
-    const result = MessageSendResult.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
-    return new CliCommandResult(result.toJson(), Resources.formatSent(result));
+    const outcome = MessageSendOutcome.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
+    return new CliCommandResult(outcome.toJson(), Resources.formatOutcome(outcome));
   }
 
   public async paramsAsync(values: CommandValues, text: string, signal: AbortSignal): Promise<MessageSendParams> {

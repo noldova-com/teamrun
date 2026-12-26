@@ -25,13 +25,27 @@ export class OpeningFrames {
 
   public async recordAsync(open: () => Promise<void>): Promise<readonly OpeningFrame[]> {
     const frames: OpeningFrame[] = [];
-    let isOpen = false;
-    const opened = open().finally(() => isOpen = true);
-    while (!isOpen) {
+    const watch = (): ResizeObserver => {
+      const observer = new ResizeObserver(() => frames.push(...this.frame()));
+      observer.observe(document.body);
+      return observer;
+    };
+    let drawn = watch();
+    let next = 0;
+    const observeFrame = (): void => {
+      drawn.disconnect();
+      drawn = watch();
+      next = requestAnimationFrame(observeFrame);
+    };
+    next = requestAnimationFrame(observeFrame);
+    try {
+      await open();
       await HistoryView.renderedFrameAsync();
-      frames.push(...this.frame());
     }
-    await opened;
+    finally {
+      cancelAnimationFrame(next);
+      drawn.disconnect();
+    }
     return frames;
   }
 

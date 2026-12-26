@@ -33,17 +33,17 @@
     "@angular/cdk": "22.3.5",
     "@angular/common": "22.3.4",
     "@angular/core": "22.3.4",
-    "@noldova/context.core": ">=0.0.21 <0.1.0",
-    "@noldova/context.exceptions": ">=0.0.21 <0.1.0",
-    "@noldova/context.json": ">=0.0.21 <0.1.0",
-    "@noldova/desktop.window": ">=0.0.81 <0.1.0",
-    "@noldova/git.github.protocol": "0.0.71",
-    "@noldova/git.github.window": "0.0.71",
-    "@noldova/git.hosting.protocol": "0.0.71",
-    "@noldova/git.protocol": "0.0.71",
-    "@noldova/git.window": "0.0.71",
+    "@noldova/context.core": ">=0.0.24 <0.1.0",
+    "@noldova/context.exceptions": ">=0.0.24 <0.1.0",
+    "@noldova/context.json": ">=0.0.24 <0.1.0",
+    "@noldova/desktop.window": ">=0.0.84 <0.1.0",
+    "@noldova/git.github.protocol": "0.0.76",
+    "@noldova/git.github.window": "0.0.76",
+    "@noldova/git.hosting.protocol": "0.0.76",
+    "@noldova/git.protocol": "0.0.76",
+    "@noldova/git.window": "0.0.76",
     "@noldova/terminal.window": "0.0.29",
-    "@noldova/ui.components.angular": ">=0.0.123 <0.1.0"
+    "@noldova/ui.components.angular": ">=0.0.126 <0.1.0"
   },
   "peerDependenciesMeta": {
     "@angular/cdk": {

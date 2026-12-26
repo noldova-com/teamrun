@@ -57,14 +57,11 @@ export class CodexMoves implements INotificationHandler {
   }
 
   public handleNotificationAsync(method: string, params: JsonReader): Promise<void> {
-    if (this.isClosed || !params.hasField(Resources.threadIdField) || params.readValue(Resources.threadIdField) !== this.turn.threadId)
+    if (!this.follows(params))
       return Promise.resolve();
     switch (method) {
       case Resources.itemStartedNotification:
         this.start(params.readObject(Resources.itemField));
-        break;
-      case Resources.itemCompletedNotification:
-        this.end(params.readObject(Resources.itemField).readNonBlankString(Resources.idField));
         break;
       case Resources.terminalInteractionNotification:
         this.notePoll(params.readNonBlankString(Resources.itemIdField));
@@ -78,11 +75,20 @@ export class CodexMoves implements INotificationHandler {
     return Promise.resolve();
   }
 
+  public noteReported(method: string, params: JsonReader): void {
+    if (method === Resources.itemCompletedNotification && this.follows(params))
+      this.end(params.readObject(Resources.itemField).readNonBlankString(Resources.idField));
+  }
+
   public close(): void {
     this.isClosed = true;
     this.quiet.end();
     this.offer([]);
     this.changed.resolve();
+  }
+
+  private follows(params: JsonReader): boolean {
+    return !this.isClosed && params.hasField(Resources.threadIdField) && params.readValue(Resources.threadIdField) === this.turn.threadId;
   }
 
   private get running(): readonly string[] {

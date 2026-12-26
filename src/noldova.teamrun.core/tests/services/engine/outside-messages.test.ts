@@ -36,6 +36,7 @@ import {
   MessageSendParams,
   MessageStatus,
   ProviderIdParams,
+  RequestedSettings,
   SenderEnvironment,
   type Teammate,
   TeammateCreateParams
@@ -43,6 +44,7 @@ import {
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { EarlierOrganizationChat } from "../../fixtures/earlier-organization-chat.fixture.js";
 
 @TestClass
 export class OutsideMessagesTests {
@@ -395,6 +397,31 @@ export class OutsideMessagesTests {
   }
 
   @TestMethod
+  public async postsIntoAnOrganizationChatToItsTeammateWhoeverElseIsInItOrChosenThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
+    const bob = await OutsideMessagesTests.teammateAsync(host, null, "Bob");
+    const chat = await host.createChatAsync();
+    await EarlierOrganizationChat.takeAsync(host, chat, alice, bob);
+    const chosen = [new ChatResponder(bob.id), new ChatResponder(null, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)];
+
+    const refused = await host.engine.sendOutsideAsync(bob.id, "What is left?", "Codex", chat.id).then(() => null, (error: unknown) => error);
+    const listed: string[] = [];
+    for (const responder of chosen) {
+      await host.chats.setResponderAsync(new ChatResponderParams(chat.id, responder, true));
+      await host.engine.sendOutsideAsync(null, "What is left?", "Codex", chat.id);
+      await host.engine.waitForIdle();
+      for (const shown of await host.engine.listOutsideChatsAsync())
+        listed.push(JsonReader.fromValue(shown).readObject(Resources.outsideTeammateField).readString(Resources.outsideIdField));
+    }
+    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual(`${alice.id},${alice.id}`, replies.map(t => t.teammateId ?? "default").join());
+    Assert.areEqual(`${alice.id},${alice.id}`, listed.join());
+    Assert.areEqual(Resources.formatMemberNotFound(chat.title), refused instanceof ServiceException ? refused.message : String(refused));
+  }
+
+  @TestMethod
   public async refusesByNameAPostIntoAnUnknownOrDeletedChatToATeammateNotInItOrIntoAChatWithNoTeammateToAnswerIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
@@ -413,9 +440,9 @@ export class OutsideMessagesTests {
     for (const [chatId, teammateId] of cases)
       refused.push(await Assert.throwsAsync(() => host.engine.sendOutsideAsync(teammateId, "Hello", "Codex", chatId), ServiceException));
 
-    Assert.areEqual(JSON.stringify([[ErrorCode.NotFound, Resources.formatChatNotFound("missing")], [ErrorCode.NotFound, Resources.formatChatNotFound(gone.id)],
+    Assert.areEqual(JSON.stringify([[ErrorCode.NotFound, Resources.chatNotFound], [ErrorCode.NotFound, Resources.chatNotFound],
       [ErrorCode.InvalidParams, Resources.formatOutsideNoTeammate(pair.id)], [ErrorCode.InvalidParams, Resources.formatOutsideNoTeammate(empty.id)],
-      [ErrorCode.InvalidParams, Resources.formatMemberNotFound(empty.id, alice.id)], [ErrorCode.NotFound, Resources.formatTeammateNotFound("nobody")],
+      [ErrorCode.InvalidParams, Resources.formatMemberNotFound(empty.title)], [ErrorCode.NotFound, Resources.formatTeammateNotFound("nobody")],
       [ErrorCode.InvalidParams, Resources.outsideTeammateOrChatRequired]]),
     JSON.stringify(refused.map(t => [t.info.name, t.info.message])));
     Assert.areEqual(0, host.adapter.requests.length);

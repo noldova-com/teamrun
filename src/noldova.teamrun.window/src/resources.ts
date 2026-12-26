@@ -389,6 +389,7 @@ export class Resources {
   public static readonly computerUseModuleId: string = "computer-use";
   public static readonly computerUseBorderColorSetMethod: string = "computer-use.borderColorSet";
   public static readonly gitHubReferenceHost: string = "github.com";
+  public static readonly forkBranchSeparator: string = ":";
   public static readonly gitHubUnavailable: string = "GitHub gave no usable answer.";
   public static readonly gitHubRateLimited: string = "GitHub's rate limit is used up.";
   public static readonly gitHubSignedOut: string = "Sign in to GitHub to see it.";
@@ -420,6 +421,10 @@ export class Resources {
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly liveStepCardSelector: string = ".live-step-card";
   public static readonly liveToggleSelector: string = ".step-live-toggle";
+  public static readonly ownPartSelector: string = ":scope > nol-message .nol-message-content:not(.nol-message-part *) > .nol-message-part";
+  public static readonly lowestPartHeight: number = 20;
+  public static readonly partsPerFrame: number = 20;
+  public static readonly rowsDrawnAtOnce: number = 100;
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
   public static readonly terminalLauncherToken: string = "teamrun.terminalLauncher";
@@ -668,6 +673,7 @@ export class Resources {
   public static readonly writtenFailureSource: string = "written";
   public static readonly folderFailureSource: string = "folder";
   public static readonly headFailureSource: string = "head";
+  public static readonly originFailureSource: string = "origin";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -2164,6 +2170,9 @@ export class Resources {
   public static readonly loadFailedNotice: string = "teamrun.loadFailed";
   public static readonly noticeKeySeparator: string = "/";
   public static readonly messageNotSentTitle: string = "Message not sent";
+  public static readonly namedParameter: RegExp = /\(Parameter '[^']+'\)$/;
+  public static readonly messageRefusedByTeamRun: string =
+    "TeamRun couldn't send the message because of a fault of its own. Your text is still in the message box.";
   public static readonly heldMessageLeft: string = "You left the chat before the message went out, so it's still in its message box.";
   public static readonly heldMessageStopped: string = "A reply was stopped before the message went out, so it's back in the message box.";
   public static readonly heldMessageTeammatesUnread: string =
@@ -3069,6 +3078,10 @@ export class Resources {
     return `Couldn't read the Git repository of ${folder}: ${reason}`;
   }
 
+  public static formatForkOriginUnread(path: string, reason: string): string {
+    return `Couldn't read which repository ${path} was forked from: ${reason}`;
+  }
+
   public static formatChatBranchUnread(repository: string, reason: string): string {
     return `Couldn't read the branch of ${repository}: ${reason}`;
   }
@@ -3120,6 +3133,14 @@ export class Resources {
 
   public static formatPullRequestRepositoryKey(host: string, path: string): string {
     return `${host}/${path}`;
+  }
+
+  public static formatForkBranchPrefix(path: string): string {
+    return `${path}${Resources.forkBranchSeparator}`;
+  }
+
+  public static formatNumberedBranchKey(branch: string, number: number): string {
+    return `${branch}#${number}`;
   }
 
   public static formatPullRequestBranchKey(repository: string, branch: string): string {

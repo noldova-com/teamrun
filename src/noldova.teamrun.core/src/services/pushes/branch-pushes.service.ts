@@ -35,10 +35,10 @@ export class BranchPushesService implements IBranchPushesService {
 
   public async matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch> {
     const store = this.context.branchPushes;
-    const found = new Set(params.pullRequests.map(t => t.head.branch));
+    const found = new Set(params.pullRequests.map(t => params.pushedBranchOf(t)));
     const unmatched: string[] = [];
     const claims = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const branches = (await store.listBranchesAsync(params.host, params.path, transaction)).filter(t => !found.has(t)).toSorted();
+      const branches = (await store.listBranchesAsync(params.host, params.pushedPath, transaction)).filter(t => !found.has(t)).toSorted();
       const after = params.afterBranch ?? String.empty;
       unmatched.push(...branches.filter(t => t > after), ...branches.filter(t => t <= after));
       return await store.matchAsync(params, new Date().toISOString(), transaction);

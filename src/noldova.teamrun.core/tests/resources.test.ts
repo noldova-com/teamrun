@@ -178,7 +178,7 @@ export class ResourcesTests {
     Assert.areEqual("The computer-use grant \"g\" does not exist or was already revoked.", Resources.formatComputerUseGrantNotFound("g"));
     Assert.areEqual("The task could not be stopped: gone", Resources.formatBackgroundTaskStopFailed("gone"));
     Assert.areEqual("The background task t of a teammate who left could not be stopped: Error.", Resources.formatTeammateTaskStopFailed("t", "Error"));
-    Assert.areEqual("The chat \"c\" does not exist.", Resources.formatChatNotFound("c"));
+    Assert.areEqual("The chat does not exist.", Resources.chatNotFound);
     Assert.areEqual("The draft's file \"a.txt\" does not exist.", Resources.formatDraftFileNotFound("a.txt"));
     Assert.areEqual(12, Resources.loggedIdLength);
     Assert.areEqual("The draft files of the chat ending in \"23456789abcd\" were not removed: EBUSY.",
@@ -238,8 +238,8 @@ export class ResourcesTests {
     Assert.areEqual("The provider \"codex\" is already registered.", Resources.formatKindAlreadyRegistered("codex"));
     Assert.areEqual("The provider \"codex\" is not registered.", Resources.formatKindNotRegistered("codex"));
     Assert.areEqual("The chat \"c\" already has a reply in progress.", Resources.formatReplyInProgress("c"));
-    Assert.areEqual("The teammate \"t\" can't leave the chat \"c\" while its reply \"m\" is in progress.",
-      Resources.formatMemberReplyInProgress("c", "t", "m"));
+    Assert.areEqual("The teammate can't leave the chat \"c\" while its reply is in progress.", Resources.formatMemberReplyInProgress("c"));
+    Assert.areEqual("The teammate is not a member of the chat \"c\".", Resources.formatMemberNotFound("c"));
     Assert.areEqual("The root path \"x\" is not absolute.", Resources.formatRootPathNotAbsolute("x"));
     Assert.areEqual("The provider's turn failed: boom", Resources.formatTurnFailed("boom"));
     Assert.areEqual("The approval \"a\" offers no option \"o\".", Resources.formatUnknownDecisionOption("a", "o"));
@@ -285,7 +285,8 @@ export class ResourcesTests {
       + "a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.\n"));
     Assert.isTrue(note.includes("\n`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
       + "which comes back to this chat as a new message: each teammate it addresses with `@<name>` at its start or at the start of a line "
-      + "answers it, and when it addresses none, that chat's chosen teammate does; a name inside a sentence only mentions the teammate and starts no one.\n"
+      + "answers it, and when it addresses none, that chat's chosen teammate does; in an Organization chat always the teammate it belongs to answers; "
+      + "a name inside a sentence only mentions the teammate and starts no one.\n"
       + "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, so end your turn instead of waiting for them.\n"));
     Assert.isTrue(note.includes("\n`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes "
       + "you with a new turn and its last lines once it ends, so end your turn instead of waiting for it.\n"));
@@ -407,7 +408,8 @@ export class ResourcesTests {
     Assert.isTrue(note.startsWith(`${Resources.planToolInstructions}\n`));
     Assert.isTrue(note.includes("\nTo hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
       + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one. "
-      + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat.\nTeamRun's command line"));
+      + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat. "
+      + "In an Organization chat only its own teammate answers, so there such a line starts no one: send a message to the other teammate's chat.\nTeamRun's command line"));
     Assert.isTrue(note.includes("`acme teamrun list-chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
       + "each of its teammates uses there, which can differ from the teammate's own, and `acme teamrun list-teammates` "
       + "lists every teammate with its own provider, model, chats, usage, and its department and manager in each organization.\n"

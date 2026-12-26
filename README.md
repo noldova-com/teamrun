@@ -369,6 +369,7 @@ A default teammate's message shows under its provider's name, such as "Codex", a
 Such a message starts only the teammates it addresses, by the rule of a reply's hand-off: `@` and the name at the start of the message or of a line, as in `@Alice and @Bob, please check this`.
 A name inside a sentence only mentions its teammate, a name inside quotation marks, code or a line that begins with `>` names no one, and the teammate's own name starts no one.
 When it addresses no one else, the teammate given with `--teammate` answers, or else the responder chosen in that chat's composer: a teammate, or in a chat with no teammates the default teammate, with its kind, provider, model and effort.
+In a teammate's Organization chat, that teammate stands in for the chosen responder, also when the message gives a `--kind`.
 When that choice is the sender, or none is chosen, the message is posted and no one starts.
 The composer keeps a chat's choice when it opens the chat, so a chat from an earlier version, not opened since, has none chosen.
 The teammate reads such a message as from the sender in that chat, named by the chat's current title and its id, and its instructions say to name a chat to the person by its title and keep the id for the command.
@@ -680,9 +681,12 @@ A common word selects checks that read too: `names`, `files` or `values` runs Bu
 `--repeat <count>` runs the selection that many times and stops at the first failure, and `--rerun-failed` runs failed tests once more and records those that pass in `_build/flaky-tests.json`.
 `--skip-test-details` leaves passing tests out of the package tests' report, and `--skip-coverage-details` leaves fully covered files out of their coverage table; failures, skips, incomplete files and the totals stay, and the shared build-and-test workflow passes both.
 On GitHub's hosted Windows x64 runner the package tests also start a small PowerShell every 15 seconds while they run, to find why one there sometimes doesn't start (#1385).
-One that isn't ready after 10 seconds gets one record in the job's log: the time since those tests started and the UTC time, its threads' stacks as module and function names only, the busiest processes by name, and whether Defender scans; a second record says when it came back, with the load read at that moment.
+One that isn't ready after 10 seconds gets a record in the job's log: the time since those tests started and the UTC time, its threads' stacks as module and function names only, the busiest processes by name, and whether Defender scans; a second record says when it came back, with the load read at that moment.
+Every 5 seconds the watch also asks a lasting PowerShell of its own for the PowerShells the tests started, and records each that has been running for 15 seconds or more once: its age, its processor time and its threads' stacks.
+It leaves out TeamRun's lasting sessions, which read their commands from standard input, and says when Windows doesn't list the PowerShells within 10 seconds.
+At the end one line says how many of the watch's own got ready, and their median and longest time.
 A reading that a tool couldn't take says so, and never shows as zero.
-The watch makes no dump, downloads nothing, writes one such record a run at most, also when `--rerun-failed` runs the failed tests again, and ends with the tests.
+The watch makes no dump, downloads nothing, reads the stacks of three of its own and four of the tests' PowerShells a run at most, names 40 of the tests' at most, and ends with the tests.
 
 ### End-to-end test
 
@@ -931,6 +935,8 @@ These component spec files' median test is over 100 milliseconds, measured on th
 | `src/noldova.teamrun.window/tests/app/components/history/history-copied-selection.spec.ts` | 525 ms, the mean of its six tests, in a run on Linux x64 beside other files, and 1.0 s in one on a slower machine; 313 ms on macOS arm64 | The maintainer accepted it. Four of its six tests open a chat of 600 messages and select from its start to its end, since the rows between must be neither drawn nor all loaded. |
 | `src/noldova.teamrun.window/tests/app/components/history/history-pressed-line.spec.ts` | 307 ms, the mean of its first sixteen tests, in a run on Linux x64 beside five other files; 284 ms on macOS arm64 | The maintainer accepted it. Each test opens a chat with a running reply, one of the seventeen three of them, presses the live step's line and reads its place in the next five painted frames and once the view has settled, since only real painted frames show whether the line moved. |
 | `src/noldova.teamrun.window/tests/app/components/history/history-line-first-opening.spec.ts` | 217 ms, the mean of its three tests, in a run of the file alone on Linux x64 | The maintainer accepted it. Each of its three tests opens a chat of 50 to 80 messages, reads its earlier page and opens it again, since the space it checks was wrong only until the chat was opened again. |
+| `src/noldova.teamrun.window/tests/app/components/history/history-opens-in-frames.spec.ts` | 442 ms, the mean of its eight tests, in a run on Linux x64 beside one other file; 260 ms on macOS arm64 | The maintainer accepted it. Each test opens a chat with a long reply and follows the painted frames in which the reply's parts come in, since only those show whether anything in view moves. |
+| `src/noldova.teamrun.window/tests/app/components/history/history-line-opens-in-frames.spec.ts` | 224 ms, the mean of its twelve tests, in a run on Linux x64 beside one other file; 218 ms on macOS arm64 | The maintainer accepted it. Each test opens a chat with a line of 120 commands and follows the painted frames in which the commands come in, since only those show whether anything in view moves. |
 
 These Window tests take over 1 second:
 

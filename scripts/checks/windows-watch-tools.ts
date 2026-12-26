@@ -11,11 +11,13 @@ import path from "node:path";
 
 import "@noldova/context.core";
 
+import type { IShellListing } from "./interfaces/i-shell-listing.ts";
 import type { IWatchTools } from "./interfaces/i-watch-tools.ts";
 import type { IWatchedShell } from "./interfaces/i-watched-shell.ts";
 import { ToolReading } from "./tool-reading.ts";
 import { WatchEnvironment } from "./watch-environment.ts";
 import { WatchedShell } from "./watched-shell.ts";
+import { WindowsShellListing } from "./windows-shell-listing.ts";
 
 export class WindowsWatchTools implements IWatchTools {
   private static readonly SHELL: readonly string[] = ["WindowsPowerShell", "v1.0", "powershell.exe"];
@@ -44,6 +46,10 @@ export class WindowsWatchTools implements IWatchTools {
       child.once("close", () => resolve(false));
     });
     return new WatchedShell(child.pid, readyAsync, () => void child.kill());
+  }
+
+  public startListing(): IShellListing {
+    return WindowsShellListing.start(path.join(this.system, ...WindowsWatchTools.SHELL), this.environment);
   }
 
   public readStacksAsync(pid: number, signal: AbortSignal): Promise<ToolReading> {

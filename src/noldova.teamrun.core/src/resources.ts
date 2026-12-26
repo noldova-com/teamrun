@@ -356,8 +356,10 @@ export class Resources {
     "SELECT id, branch, chatId, teammateId, commitId FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
   public static readonly selectPushedBranches: string = "SELECT DISTINCT branch FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
   public static readonly selectLostChatPullRequests: string =
-    "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
-    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
+    "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? "
+    + "AND (json_extract(json, '$.path') = ? OR instr(json_extract(json, '$.branch'), ':') > 0) "
+    + "AND substr(json_extract(json, '$.branch'), instr(json_extract(json, '$.branch'), ':') + 1) = ? "
+    + "AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
     + "WHERE m.url = createdPullRequests.url AND p.chatId = createdPullRequests.chatId AND p.isShared = 0)";
   public static readonly selectUntiedPush: string =
     "SELECT id FROM branchPushes WHERE host = ? AND path = ? AND branch = ? AND isShared = 0 "
@@ -365,8 +367,10 @@ export class Resources {
   public static readonly insertPullRequestPush: string = "INSERT OR IGNORE INTO pullRequestPushes (url, pushId) VALUES (?, ?)";
   public static readonly deleteCreatedPullRequest: string = "DELETE FROM createdPullRequests WHERE chatId = ? AND url = ?";
   public static readonly deleteLostTeammatePullRequests: string =
-    "DELETE FROM teammatePullRequests WHERE teammateId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
-    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
+    "DELETE FROM teammatePullRequests WHERE teammateId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? "
+    + "AND (json_extract(json, '$.path') = ? OR instr(json_extract(json, '$.branch'), ':') > 0) "
+    + "AND substr(json_extract(json, '$.branch'), instr(json_extract(json, '$.branch'), ':') + 1) = ? "
+    + "AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
     + "WHERE m.url = teammatePullRequests.url AND p.teammateId = teammatePullRequests.teammateId AND p.isShared = 0)";
   public static readonly insertTeammatePullRequest: string =
     "INSERT INTO teammatePullRequests (teammateId, url, json, createdAt, isMatched) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teammates WHERE id = ?) "
@@ -499,6 +503,7 @@ export class Resources {
   public static readonly deleteMessagePersonFlags: string = "DELETE FROM personFlags WHERE messageId = ?";
   public static readonly deleteChatPersonFlags: string = "DELETE FROM personFlags WHERE chatId = ?";
   public static readonly notPutBackMigrationId: string = "20261225040000_NotPutBack";
+  public static readonly organizationChatRespondersMigrationId: string = "20261225190000_OrganizationChatResponders";
   public static readonly notPutBackTable: string = "notPutBack";
   public static readonly saveNotPutBack: string =
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
@@ -1060,6 +1065,20 @@ export class Resources {
     + "WHERE teammates.id = json_extract(__changes.payload, '$.organizationChat.teammateId'))) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IN (SELECT id FROM teammates) "
     + "AND json_extract(payload, '$.titleChosen') IS NOT 1";
+  public static readonly giveOrganizationChatsTheirTeammate: string = "UPDATE chats SET json = json_set("
+    + "CASE WHEN json_type(json, '$.responder') = 'object' "
+    + "AND json_extract(json, '$.responder.teammateId') IS NULL "
+    + "THEN json_set(json, '$.defaultResponder', json_extract(json, '$.responder')) ELSE json END, '$.responder', "
+    + "json_object('teammateId', json_extract(json, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
+    + "WHERE json_extract(json, '$.organizationChat.teammateId') IS NOT NULL "
+    + "AND json_extract(json, '$.responder.teammateId') IS NOT json_extract(json, '$.organizationChat.teammateId')";
+  public static readonly giveOrganizationChatsTheirTeammateInChanges: string = "UPDATE __changes SET payload = json_set("
+    + "CASE WHEN json_type(payload, '$.responder') = 'object' "
+    + "AND json_extract(payload, '$.responder.teammateId') IS NULL "
+    + "THEN json_set(payload, '$.defaultResponder', json_extract(payload, '$.responder')) ELSE payload END, '$.responder', "
+    + "json_object('teammateId', json_extract(payload, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
+    + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IS NOT NULL "
+    + "AND json_extract(payload, '$.responder.teammateId') IS NOT json_extract(payload, '$.organizationChat.teammateId')";
   public static readonly selectTeammateOrganizationChatIds: string = "SELECT id FROM chats WHERE json_extract(json, '$.organizationChat.teammateId') = ? "
     + "ORDER BY createdAt, rowid";
   public static readonly apiKeysTable: string = "apiKeys";
@@ -1481,6 +1500,7 @@ export class Resources {
   public static readonly unreachedIdsField: string = "unreachedIds";
   public static readonly startedByIdsField: string = "startedByIds";
   public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
+  public static readonly organizationChatHoldsOneTeammate: string = "Only its own teammate answers in an Organization chat, so no other teammate can be added to it.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
   public static readonly unopenedSessions: ReadonlyMap<SessionOpening, string> = new Map([
@@ -2146,6 +2166,9 @@ export class Resources {
   public static readonly replyMaybeNotSent: string = "TeamRun stopped before this reply started, and it isn't known whether anyone got the message. Check the chat, then send it again if you still want an answer.";
   public static readonly sendUndoPause: number = 1_000;
   public static readonly slowSendDelay: number = 1_000;
+  public static readonly chatNotFound: string = "The chat does not exist.";
+  public static readonly draftStale: string = "The chat's draft changed since this write read it.";
+  public static readonly noReplyInProgress: string = "No reply or helper was working in the chat.";
   public static readonly messageTakenBack: string = "The message was stopped before it was sent.";
   public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
@@ -2969,10 +2992,6 @@ export class Resources {
     return `The draft's file "${name}" does not exist.`;
   }
 
-  public static formatDraftStale(chatId: string): string {
-    return `The draft of the chat "${chatId}" changed since this write read it.`;
-  }
-
   public static formatDraftFilesNotRemoved(chatId: string, reason: string): string {
     return `The draft files of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" were not removed: ${reason}.`;
   }
@@ -3216,10 +3235,6 @@ export class Resources {
     return `The image file is ${size} bytes, and at most ${maximum} bytes can be read.`;
   }
 
-  public static formatChatNotFound(chatId: string): string {
-    return `The chat "${chatId}" does not exist.`;
-  }
-
   public static formatAttachmentPrompt(text: string, files: readonly string[]): string {
     return `${text}\n\n${Resources.instructionDefaultOf(InstructionKey.Attachments)}\n${files.join("\n")}`;
   }
@@ -3314,8 +3329,8 @@ export class Resources {
     return `A provider of "${kind}" takes no server address.`;
   }
 
-  public static formatMessageNotInChat(messageId: string, chatId: string): string {
-    return `The message "${messageId}" does not belong to the chat "${chatId}".`;
+  public static formatMessageNotInChat(messageId: string, title: string): string {
+    return `The message "${messageId}" does not belong to the chat "${title}".`;
   }
 
   public static formatCheckpointLabel(replyId: string): string {
@@ -4078,8 +4093,8 @@ export class Resources {
     return `The waiting message ${waitingId} doesn't exist.`;
   }
 
-  public static formatWaitingMessageOtherChat(waitingId: string, chatId: string): string {
-    return `The waiting message ${waitingId} waits in another chat than ${chatId}.`;
+  public static formatWaitingMessageOtherChat(waitingId: string): string {
+    return `The waiting message ${waitingId} waits in another chat.`;
   }
 
   public static formatWaitingFilesNotRemoved(waitingId: string, reason: string): string {
@@ -4223,7 +4238,7 @@ export class Resources {
 
   public static formatUnreachedWake(unreached: readonly UnreachedTeammate[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     return Resources.formatInstruction(InstructionKey.WakeUnreached, edits, new Map([[Resources.teammatesVariable, Resources.formatNames(unreached.map(t => t.name))],
-      [Resources.chatsVariable, unreached.map(t => `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator)]]));
+      [Resources.chatsVariable, unreached.map(t => Object.isNull(t.chatId) ? `@${t.name} has no chat in this organization` : `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator)]]));
   }
 
   public static formatHandOffStopped(names: readonly string[]): string {
@@ -4369,8 +4384,8 @@ export class Resources {
     return `the helper "${description}"`;
   }
 
-  public static formatChatInProject(chatId: string): string {
-    return `The chat "${chatId}" is in a project, which gives it its folder.`;
+  public static formatChatInProject(title: string): string {
+    return `The chat "${title}" is in a project, which gives it its folder.`;
   }
 
   public static formatWorkFolderMissing(path: string): string {
@@ -4409,20 +4424,16 @@ export class Resources {
     return label === kind ? kind : `${label}${Resources.providerSenderSeparator}${kind}`;
   }
 
-  public static formatReplyInProgress(chatId: string): string {
-    return `The chat "${chatId}" already has a reply in progress.`;
+  public static formatReplyInProgress(title: string): string {
+    return `The chat "${title}" already has a reply in progress.`;
   }
 
-  public static formatMemberReplyInProgress(chatId: string, teammateId: string, messageId: string): string {
-    return `The teammate "${teammateId}" can't leave the chat "${chatId}" while its reply "${messageId}" is in progress.`;
+  public static formatMemberReplyInProgress(title: string): string {
+    return `The teammate can't leave the chat "${title}" while its reply is in progress.`;
   }
 
   public static formatPlanNotAwaitingApproval(messageId: string): string {
     return `The reply "${messageId}" has no plan waiting for approval, or a later message follows it.`;
-  }
-
-  public static formatNoReplyInProgress(chatId: string): string {
-    return `No reply or helper was working in the chat "${chatId}".`;
   }
 
   public static formatUnreadReplyInProgress(chatTitle: string): string {
@@ -4791,16 +4802,16 @@ export class Resources {
     return offered.length === 0 ? `${model} has no speeds, so not ${own ? named : speed}.` : `${model} doesn't offer ${named}; it offers ${offered.join(", ")}.`;
   }
 
-  public static formatSessionResetStale(chatId: string, nativeSessionId: string): string {
-    return `The session ${nativeSessionId} is no longer this teammate's current session in chat ${chatId}, so TeamRun kept the newer one.`;
+  public static formatSessionResetStale(title: string, nativeSessionId: string): string {
+    return `The session ${nativeSessionId} is no longer this teammate's current session in the chat "${title}", so TeamRun kept the newer one.`;
   }
 
   public static formatSessionResetOutsideChat(chatId: string): string {
     return `A teammate can reset sessions only in the chat its turn runs in, not in chat ${chatId}.`;
   }
 
-  public static formatMemberNotFound(chatId: string, teammateId: string): string {
-    return `Teammate ${teammateId} is not a member of chat ${chatId}.`;
+  public static formatMemberNotFound(title: string): string {
+    return `The teammate is not a member of the chat "${title}".`;
   }
 
   public static memberEntityId(chatId: string, teammateId: string): string {
@@ -4892,7 +4903,8 @@ export class Resources {
       case InstructionKey.HandOff:
         return "To hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
           + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one. "
-          + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat.";
+          + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat. "
+          + "In an Organization chat only its own teammate answers, so there such a line starts no one: send a message to the other teammate's chat.";
       case InstructionKey.ReadTools:
         return "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
           + "each of its teammates uses there, which can differ from the teammate's own, "
@@ -4907,7 +4919,8 @@ export class Resources {
           + "list the projects, a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.",
         "`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
           + "which comes back to this chat as a new message: each teammate it addresses with `@<name>` at its start or at the start of a line "
-          + "answers it, and when it addresses none, that chat's chosen teammate does; a name inside a sentence only mentions the teammate and starts no one.",
+          + "answers it, and when it addresses none, that chat's chosen teammate does; in an Organization chat always the teammate it belongs to answers; "
+          + "a name inside a sentence only mentions the teammate and starts no one.",
         "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, "
           + "so end your turn instead of waiting for them."].join("\n");
       case InstructionKey.Organization:
@@ -5044,7 +5057,7 @@ export class Resources {
         return `${ProtocolResources.wakeSubAgentLostOpening}${token(Resources.subAgentVariable)} ended, so no result came back and this chat wasn't woken.`;
       case InstructionKey.WakeUnreached:
         return [`Your last reply had a line for ${token(Resources.teammatesVariable)}, and it reached no one: a line that starts with \`@<name>\` `
-            + "never reaches a teammate that wrote to you from another chat.",
+            + "never reaches a teammate that wrote to you from another chat, and in an Organization chat it starts no one.",
           "TeamRun sent nothing. If it should arrive, send it with `teamrun_send_message`, or with `teamrun_message_report` to one of your direct reports: "
             + `${token(Resources.chatsVariable)}. If your mode refuses that, say so to the person. If nothing needs to arrive, end your turn.`]
           .join(Resources.transcriptSeparator);

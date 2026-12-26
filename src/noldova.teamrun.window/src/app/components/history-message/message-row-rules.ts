@@ -269,7 +269,7 @@ export abstract class MessageRowRules {
   });
   private readonly allowsLiveLine: Signal<boolean> = computed(() => {
     const running = this.runningMember();
-    return !this.isInLine() && !Object.isNull(running) && this.active().includes(running) && ChatDetails.liveStep();
+    return !this.isInLine() && !Object.isNull(running) && this.active().some(t => t.id === running.id) && ChatDetails.liveStep();
   });
   private readonly hasLiveLine: Signal<boolean> = computed(() => this.allowsLiveLine()
     && (this.isFolded() || !(this.runningMember() === this.message() && this.isLiveRunOpen())));
@@ -624,7 +624,7 @@ export abstract class MessageRowRules {
       && (place.isWorking || !Object.isUndefined(previous) && previous.value && place.continues(previous.source))
   });
   protected readonly liveCardMessage: Signal<Message> = computed(() =>
-    this.isActive() && !this.isFolded() ? this.message() : this.work().running() ?? this.message());
+    this.isActive() && !this.isFolded() ? this.message() : this.clipped.withLoaded(this.work().running() ?? this.message()));
   protected readonly isLiveOwn: Signal<boolean> = computed(() => this.liveCardMessage() === this.message());
   protected readonly isLiveAsking: Signal<boolean> = computed(() => this.isLiveOwn() && this.isAsking());
   protected readonly liveAskers: Signal<ReadonlySet<string | null> | null> = computed(() => this.isLiveOwn() ? this.askers() : null);
@@ -1069,7 +1069,7 @@ export abstract class MessageRowRules {
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
-      return [new MessageText(this.linkedText(segment.key, segment.detail.text), this.textsHiddenClosed().has(segment.key), null, written.has(segment.key)),
+      return [new MessageText(this.linkedText(segment.key, segment.detail.text), this.textsHiddenClosed().has(segment.key), String(segment.key), written.has(segment.key)),
         ...this.clippedBlocks(segment.detail)];
     if (segment.kind === SegmentKind.Plan)
       return this.planBlocks(segment.key);

@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads,
-  HostReference, HostSignIn, PullRequestHeadsQuery, ReferenceState } from "@noldova/git.hosting.protocol";
+  HostReference, HostRepositoryOrigin, HostSignIn, PullRequestHeadsQuery, ReferenceState, RepositoryQuery } from "@noldova/git.hosting.protocol";
 import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
@@ -27,9 +28,11 @@ describe("PushedPullRequests", () => {
   const heads = "git-github.readPullRequestHeads";
   const branch = "git-github.readBranchPullRequest";
   const commits = "git-github.readPullRequestCommitIds";
+  const origin = "git-github.readRepositoryOrigin";
   const [older, newer] = ["a".repeat(40), "b".repeat(40)];
   const app = new PushedRepository("github.com", "noldova-com/app");
   const site = new PushedRepository("github.com", "noldova-com/site");
+  const fork = new PushedRepository("github.com", "dev/app");
   let context: FakeWindowPartContext;
   let timer: ManualPullRequestTimer;
   let pushed: PushedPullRequests;
@@ -39,6 +42,7 @@ describe("PushedPullRequests", () => {
   let later: readonly HostPullRequestHeads[];
   let sent: PullRequestsMatchParams[];
   let undecided: readonly number[];
+  let origins: Map<string, HostRepositoryOrigin>;
 
   const headOf = (number: number, name: string, headCommit: string | null = newer): HostPullRequestHead => new HostPullRequestHead(
     new HostReference("git-github", "noldova-com", "app", number),
@@ -49,6 +53,13 @@ describe("PushedPullRequests", () => {
     answer = fullList(1);
     later = Array.from({ length: 9 }, (_, index) => fullList(index + 2));
   };
+  const matches = (): readonly string[] => sent.map(t => `${t.path} ${t.forkPath} ${t.pullRequests.map(p => p.head.number).join("+")}`);
+  const listFork = (): void => {
+    repositories = [fork];
+    origins.set(fork.path, new HostRepositoryOrigin("dev/app-today", app.path));
+    context.answerModule(heads, t => (PullRequestHeadsQuery.fromJson(t).path === app.path ? answer : new HostPullRequestHeads([], false)).toJson());
+    answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "dev/app-today:one"), headOf(3, "dev/app:one"), headOf(4, "eve/app:one")], false);
+  };
   const signIn = (value: HostSignIn): void => context.emitModule("git-github.signInChanged", value.toJson());
 
   beforeEach(() => {
@@ -56,6 +67,7 @@ describe("PushedPullRequests", () => {
     failure = null;
     sent = [];
     undecided = [];
+    origins = new Map();
     answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "two")], false);
     later = [];
     timer = new ManualPullRequestTimer();
@@ -72,6 +84,10 @@ describe("PushedPullRequests", () => {
           throw failure;
         const page = PullRequestHeadsQuery.fromJson(parameters).page;
         return (page === 1 ? answer : later[page - 2] ?? new HostPullRequestHeads([], false)).toJson();
+      })
+      .answerModule(origin, (parameters: JsonValue) => {
+        const { path } = RepositoryQuery.fromJson(parameters);
+        return (origins.get(path) ?? new HostRepositoryOrigin(path, null)).toJson();
       })
       .answerModule(branch, (parameters: JsonValue) => {
         const asked = BranchQuery.fromJson(parameters).branch;
@@ -96,6 +112,120 @@ describe("PushedPullRequests", () => {
     expect(context.requests.filter(t => t.method === heads).map(t => PullRequestHeadsQuery.fromJson(t.parameters).path))
       .toEqual(["noldova-com/app", "noldova-com/site"]);
     expect(context.requestCount(branch)).toBe(0);
+  });
+
+  it("sends a fork's pull requests in the repository it was made from with the fork's pushes, told by the fork's name today", async () => {
+    listFork();
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(matches()).toEqual(["dev/app null ", "noldova-com/app null 1+2+3+4", "noldova-com/app dev/app 2"]));
+    expect([...pushed.readsOf(app).open ?? []]).toEqual([1, 2, 3, 4]);
+  });
+
+  it("reads the original too after a push to its fork, asks each only once where it comes from, and keeps it as long as the fork is named", async () => {
+    listFork();
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.requestCount(origin)).toBe(2));
+
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(context.requestCount("teamrun.pushedRepositoryList")).toBe(2));
+    context.emit(EventName.BranchPushed, fork.toJson());
+    await Wait.until(() => expect(sent.length).toBe(6));
+    const known = pushed.readsOf(app);
+    repositories = [];
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(known.forks.size).toBe(0));
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(known.isForgotten).toBe(true));
+
+    expect([context.requestCount(origin), context.requestCount(heads)]).toEqual([2, 4]);
+  });
+
+  it("asks again where a repository comes from when GitHub didn't tell, and says when that can't be read", async () => {
+    listFork();
+    origins.set(fork.path, HostRepositoryOrigin.unknown());
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.requestCount(origin)).toBe(1));
+    context.answerModule(origin, () => {
+      throw PullRequestSamples.failure("offline");
+    });
+    pushed.readAgain(fork);
+    await Wait.until(() => expect(pushed.readsOf(fork).failure).toContain("offline"));
+    context.answerModule(origin, () => new HostRepositoryOrigin(fork.path, null).toJson());
+    pushed.readAgain(fork);
+    await Wait.until(() => expect(pushed.readsOf(fork).failure).toBeNull());
+
+    expect([context.requestCount(origin), pushed.readsOf(fork).original]).toEqual([3, null]);
+  });
+
+  it("asks for a fork's branches by the fork's name past ten pages, each repository going on after its own last branch", async () => {
+    listFork();
+    context.answerModule(heads, t => (PullRequestHeadsQuery.fromJson(t).path === app.path ? fullList(PullRequestHeadsQuery.fromJson(t).page)
+      : new HostPullRequestHeads([], false)).toJson());
+    const asked: string[] = [];
+    context.answerModule(branch, (parameters: JsonValue) => {
+      const query = BranchQuery.fromJson(parameters);
+      asked.push(`${query.path} ${query.branch}`);
+      return new BranchPullRequest(PullRequestSamples.item("app", 300, ReferenceState.Open), []).toJson();
+    });
+    context.answer(MethodName.PullRequestsMatch, (parameters: JsonValue) => {
+      const match = PullRequestsMatchParams.fromJson(parameters);
+      sent.push(match);
+      const left = Object.isNull(match.forkPath) ? "own" : "late";
+      return new PullRequestsMatch(match.path !== app.path || match.pullRequests.length === 1 ? [] : [left], []).toJson();
+    });
+
+    await pushed.startAsync();
+    await Wait.until(() => expect(asked).toEqual(["noldova-com/app own", "noldova-com/app dev/app-today:late"]));
+    await Wait.until(() => expect(sent.length).toBe(5));
+    pushed.readAgain(app);
+    await Wait.until(() => expect(sent.length).toBe(9));
+
+    expect(sent.slice(1).map(t => `${t.forkPath} ${t.afterBranch} ${t.pullRequests.map(p => p.head.branch).slice(0, 1).join("")}`)).toEqual([
+      "null null b1", "null null own", "dev/app null ", "dev/app null dev/app-today:late",
+      "null own b1", "null own own", "dev/app late ", "dev/app late dev/app-today:late"]);
+  });
+
+  it("sends nothing for the next fork once it is let go while it sends another's pushes", async () => {
+    listFork();
+    const second = new PushedRepository("github.com", "eve/app");
+    repositories = [fork, second];
+    origins.set(second.path, new HostRepositoryOrigin(second.path, app.path));
+    await pushed.startAsync();
+    const known = pushed.readsOf(app);
+    await Wait.until(() => expect([known.forks.size, known.isReading, known.isOwed]).toEqual([2, false, false]));
+    sent = [];
+    const held = new DeferredResponse();
+    context.answer(MethodName.PullRequestsMatch, (parameters: JsonValue) => {
+      const match = PullRequestsMatchParams.fromJson(parameters);
+      sent.push(match);
+      return Object.isNull(match.forkPath) ? new PullRequestsMatch([], []).toJson() : held.promise;
+    });
+
+    pushed.readAgain(app);
+    await Wait.until(() => expect(sent.length).toBe(2));
+    pushed.stop();
+    held.resolve(new PullRequestsMatch([], []).toJson());
+    await Wait.until(() => expect(known.isReading).toBe(false));
+
+    expect(sent.map(t => Object.isNull(t.forkPath))).toEqual([true, false]);
+  });
+
+  it("drops a fork's origin that comes after the fork was forgotten", async () => {
+    listFork();
+    const late = new DeferredResponse();
+    context.answerModule(origin, () => late.promise);
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.requestCount(origin)).toBe(1));
+    const known = pushed.readsOf(fork);
+    repositories = [];
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(known.isForgotten).toBe(true));
+    late.resolve(new HostRepositoryOrigin(fork.path, app.path).toJson());
+    await Wait.until(() => expect(known.isReading).toBe(false));
+
+    expect([known.original, context.requestCount(heads)]).toEqual([null, 1]);
   });
 
   it("reads every page of a repository's open pull requests and asks no branch when the last page ends the list", async () => {

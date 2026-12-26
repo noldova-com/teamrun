@@ -757,7 +757,7 @@ export class RequestDispatcher {
           && (t.sequence > params.afterSequence || changed.has(t.sequence)))).toJson();
       }
       case MethodName.MessageSend:
-        return (await this.engine.sendAsync(MessageSendParams.fromJson(payload), signal)).toJson();
+        return (await this.engine.sendOrQueueAsync(MessageSendParams.fromJson(payload), signal)).toJson();
       case MethodName.MessageCommandMove:
         return (await this.engine.moveCommandAsync(CommandMoveParams.fromJson(payload))).toJson();
       case MethodName.MessageCancel:
@@ -833,7 +833,7 @@ export class RequestDispatcher {
         const chatId = ChatIdParams.fromJson(payload).chatId;
         const chat = await this.chats.findAsync(chatId);
         if (Object.isNull(chat))
-          throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+          throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
         const cleared = await this.messages.clearFinishedPlansAsync(chat);
         if (cleared.messageIds.length > 0)
           this.publish(new Event(EventName.PlansCleared, cleared.toJson()));

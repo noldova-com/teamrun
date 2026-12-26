@@ -32,6 +32,7 @@ import { CopiedPart } from "../../models/copied-part";
 import type { ActivityStep } from "../../models/activity-step";
 import { KeptRows } from "../../models/kept-rows";
 import type { ModelCatalog } from "../../models/model-catalog";
+import { OpeningPace } from "../../models/opening-pace";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { RowBody } from "../../models/row-body";
 import { ScrollReveal } from "../../models/scroll-reveal";
@@ -44,6 +45,7 @@ import { ClippedContentService } from "../../services/clipped-content.service";
 import { WorkLines } from "../../models/work-lines";
 import { FormatterService } from "../../services/formatter.service";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
+import { PaintPacerService } from "../../services/paint-pacer.service";
 import { Resources } from "../../../resources";
 import { ImagePreviewComponent } from "../image-preview/image-preview.component";
 import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.component";
@@ -58,6 +60,9 @@ import { RowWords } from "../row-words";
   styleUrls: ["../note-line.css", "../raw-output.css", "../running-dot.css", "../thought-text.css", "./activity-block.component.css"]
 })
 export class ActivityBlockComponent implements OnInit, ICopiedLine {
+  private static readonly textPath: string = ContentClip.pathOf([ProtocolResources.textField]);
+  private static readonly sentTextPath: string = ContentClip.pathOf([ProtocolResources.payloadField, ProtocolResources.servedInputField, Resources.sentTextField]);
+
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly motion: MotionPreferenceService = inject(MotionPreferenceService);
@@ -77,6 +82,7 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
     false, false, null, undefined, [], null, this.roster())
     .flatMap(t => ActivityBlockComponent.treeOf(t)).map(t => [t.id, t.title] as const)));
   private readonly keptRows: KeptRows = new KeptRows();
+  private readonly pace: OpeningPace = new OpeningPace(inject(PaintPacerService));
   private readonly roster: Signal<StepRoster> = computed(() => this.formatter.rosterOf(this.message(), this.teammates()));
   private initial: ReadonlySet<number> = new Set();
   private initialTitles: ReadonlySet<string> = new Set();
@@ -120,6 +126,7 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
   public readonly headline: InputSignal<string | null> = input<string | null>(null);
   public readonly movingSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
   public readonly commandMove: OutputEmitterRef<number> = output<number>();
+  public readonly openingHeight: InputSignal<number | null> = input<number | null>(null);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
@@ -175,6 +182,7 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
         : new ActivityRow(key, call, t.detail.text, t.detail.isUnreadable, this.viewsOf(call), ActivityBlockComponent.titlesIn(call, titles));
     }));
   });
+  protected readonly drawnRows: Signal<readonly ActivityRow[]> = computed(() => this.rows().slice(0, this.pace.limit()));
   protected readonly steps: Signal<readonly ActivityStep[]> = computed(() =>
     this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath(), this.roster())));
 
@@ -191,16 +199,19 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
   private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly cutTitles: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly measuredRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
-    : this.rows().filter(t => !Object.isNull(t.call) && (this.saysWhole(t, t.call) || this.isBareThought(t) || this.isThought(t) && t.views.isExpanded(t.call))));
+    : this.drawnRows().filter(t => !Object.isNull(t.call) && (this.saysWhole(t, t.call) || this.isBareThought(t) || this.isThought(t) && t.views.isExpanded(t.call))));
   private readonly openedRows: Signal<readonly ActivityRow[]> = computed(() => Object.isNull(this.beforeExpand()) || this.partial() || this.bodyOnly() ? []
-    : this.rows().filter(t => !Object.isNull(t.call) && t.views.isExpanded(t.call)));
+    : this.drawnRows().filter(t => !Object.isNull(t.call) && t.views.isExpanded(t.call)));
   private readonly hasMeasuredRows: Signal<boolean> = computed(() => this.measuredRows().length > 0);
   private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
   protected readonly clippedNotes: Signal<ReadonlyMap<string, ClippedNote>> = computed(() => {
-    const path = ContentClip.pathOf([ProtocolResources.textField]);
-    return new Map(this.entries().flatMap(({ detail }) => detail.clips.filter(t => t.path === path)
-      .map(t => [String(detail.sequence), new ClippedNote(detail.sequence, Resources.formatOutputShown(detail.text.length, t.length))] as const)));
+    const sent = this.sentRows();
+    return new Map(this.entries().flatMap(({ detail }) => {
+      const key = String(detail.sequence);
+      const note = ClippedNote.of(detail, sent.has(key) ? ActivityBlockComponent.sentTextPath : ActivityBlockComponent.textPath);
+      return Object.isNull(note) ? [] : [[key, note] as const];
+    }));
   });
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() =>
     [...this.hasSummary() ? [CopiedPart.words(this.summary())] : [], ...this.rows().flatMap(t => this.copiedStep(t))]);
@@ -213,10 +224,19 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
       untracked(() => calls.filter(t => t.hasEnded && before.get(t.id) === false).forEach(t => this.announcer.announce(Resources.formatStepEnded(t.title, t.status),
         AnnouncementPoliteness.Polite, { key: Resources.formatStepEndedKey(t.id, t.status) })));
     });
+    effect(() => {
+      const message = this.message();
+      const opened = this.rows().filter(t => this.sentRows().has(t.key) && !Object.isNull(t.call) && this.isShown(t, t.call)).map(t => this.sequenceOf(t.key));
+      untracked(() => this.clipped.loadNew(message, opened));
+    });
     effect(() => this.follow(this.entries(), this.streaming(), !this.motion.reduced()));
     effect(() => {
       this.titleReveal.follow(this.titles(), this.initialTitles, this.streaming(), !this.motion.reduced());
       this.frame.update(t => t + 1);
+    });
+    effect(() => {
+      if (!Object.isNull(this.revealStart()))
+        this.pace.finish();
     });
     effect(onCleanup => {
       const step = this.revealStep();
@@ -250,6 +270,7 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
       onCleanup(() => sizes.disconnect());
     });
     inject(DestroyRef).onDestroy(() => {
+      this.pace.finish();
       this.reveals.forEach(t => t.dispose());
       this.titleReveal.dispose();
     });
@@ -259,6 +280,18 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
     this.initial = this.entering() ? new Set() : new Set(this.entries().map(t => t.detail.sequence));
     this.initialTitles = new Set(this.titles().keys());
     this.openedCalls.set(this.expansion().takeOpenings(this.entries().map(t => t.detail.sequence)));
+    const height = this.openingHeight();
+    if (Object.isNull(height) || !Object.isNull(this.revealStart()) || this.rows().length <= Resources.rowsDrawnAtOnce)
+      return;
+    this.pace.begin(height, () => this.rows().length, () => this.holdNext());
+    this.pace.finishOnInput(this.host.ownerDocument, () => this.holdNext());
+  }
+
+  private holdNext(): void {
+    const viewport = this.host.closest(Resources.listViewportSelector);
+    const next = this.host.closest(Resources.runRoomSelector)?.nextElementSibling;
+    if (!Object.isNull(viewport) && !Object.isNullOrUndefined(next) && next.getBoundingClientRect().top < viewport.getBoundingClientRect().bottom)
+      this.rowReveal?.holdPart(this.message().sequence, next);
   }
 
   protected sequenceOf(id: string): number {
@@ -341,12 +374,16 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
     row.focus({ preventScroll: true });
   }
 
+  private isShown(row: ActivityRow, call: ToolCall): boolean {
+    return this.bodyOnly() || !this.partial() && this.opensBody(call, row) && row.views.isExpanded(call);
+  }
+
   private copiedStep(row: ActivityRow): readonly CopiedPart[] {
     const { call } = row;
     if (Object.isNull(call))
       return [row.isUnreadable ? CopiedPart.block(row.text) : CopiedPart.markdown(row.text), ...this.missingIn(row)];
     const sent = this.sentRows().get(row.key);
-    const isShown = this.bodyOnly() || !this.partial() && this.opensBody(call, row) && row.views.isExpanded(call);
+    const isShown = this.isShown(row, call);
     const words = Object.isUndefined(sent)
       ? [row.titles.get(call.id) ?? call.title, call.note ?? String.empty, Resources.formatStepEnding(call.status, call.error)].filter(t => t.length > 0)
       : [sent.lead, ...isShown ? [] : [sent.words]];

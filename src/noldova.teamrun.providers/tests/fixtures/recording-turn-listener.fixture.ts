@@ -51,6 +51,7 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly sharedFailures: SharedMcpFailure[] = [];
   public readonly movables: MovableCommand[] = [];
   public readonly settledCommands: string[] = [];
+  public readonly settledAfter: (TurnDetail | undefined)[] = [];
   public wakeTurn: WakeTurn | null = null;
   public readonly wakeTurns: WakeTurn[] = [];
   public heldWake: Promise<WakeTurn | null> | null = null;
@@ -231,6 +232,7 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onCommandSettled(toolUseId: string): void {
     this.settledCommands.push(toolUseId);
+    this.settledAfter.push(this.details.at(-1));
   }
 
   public onWakeOwed(taskId: string | null): void {

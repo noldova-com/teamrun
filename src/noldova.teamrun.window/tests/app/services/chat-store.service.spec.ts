@@ -78,6 +78,7 @@ import {
   MessageDetailsPageParams,
   MessagePageParams,
   MessageDelivery,
+  MessageSendOutcome,
   MessageSendParams,
   MessageSendResult,
   MessagesMovedPayload,
@@ -4159,6 +4160,29 @@ describe("ChatStoreService", () => {
     expect(store.workingReplies()).toHaveLength(0);
   });
 
+  it("counts a message Core left waiting as sent, and removes it when it was taken back just too late", async () => {
+    const params = new MessageSendParams("c1", "Hello", settings.toRequested(), settings.providerId);
+    const waiting = new WaitingMessage("w1", MessageDelivery.Queue, params, SampleData.timestamp);
+    const saving = new DeferredResponse();
+    const removed: string[] = [];
+    context.answer(MethodName.MessageSend, () => MessageSendOutcome.ofWaiting(waiting).toJson()).answer(MethodName.ChatCancel, () => [])
+      .answer(MethodName.WaitingMessageRemove, t => {
+        removed.push(WaitingMessageIdParams.fromJson(t).id);
+        return null;
+      });
+    await store.initialize();
+    const isSent = await store.send("Hello", settings, "c1");
+    const before = [...removed];
+    context.answer(MethodName.MessageSend, () => saving.promise);
+    const sending = store.send("Hello", settings, "c1");
+    await store.takeBack("c1");
+    saving.resolve(MessageSendOutcome.ofWaiting(waiting).toJson());
+    const isSentLate = await sending;
+
+    expect([isSent, before, isSentLate, removed]).toEqual([true, [], true, ["w1"]]);
+    expect([context.count(MethodName.MessageCancel), context.shownNotices(Resources.messageNotSentNotice)]).toEqual([0, []]);
+  });
+
   it("offers Stop for a queued message that waits long to go out, takes only that message back, and offers none once it went", async () => {
     context.answer(MethodName.ChatCancel, () => []);
     await store.initialize();
@@ -7598,6 +7622,15 @@ describe("ChatStoreService", () => {
       store.reportHeldBack("several", Resources.heldMessageLeft);
 
       expect(keys(Resources.messageNotSentNotice)).toEqual(["several"]);
+    });
+
+    it("says in plain words that a message wasn't sent when the refusal is one for programs, with a parameter's name", async () => {
+      context.refuse(MethodName.MessageSend, ErrorCode.InvalidParams, "Provider settings are required. (Parameter 'requested')", "requested");
+      await store.initialize();
+
+      expect(await store.send("hi", settings, "c1")).toBe(false);
+      expect(context.shownNotices(Resources.messageNotSentNotice).map(t => [t.key, t.title, t.text]))
+        .toEqual([["c1", Resources.messageNotSentTitle, Resources.messageRefusedByTeamRun]]);
     });
 
     it("posts a held message that can't go as Message not sent, with Open chat only for a chat it knows, and dismisses it by its chat", async () => {

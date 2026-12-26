@@ -212,6 +212,7 @@ export { CodexSessionFile } from "../services/codex/codex-session-file.js";
 export { JsonlTail } from "../services/jsonl-tail.js";
 export { SessionFileCarry } from "../services/session-file-carry.js";
 export { CodexLogin } from "../services/codex/codex-login.js";
+export { CodexMoveEnds } from "../services/codex/codex-move-ends.js";
 export { CodexMoves } from "../services/codex/codex-moves.js";
 export { CodexSteers } from "../services/codex/codex-steers.js";
 export { CodexRateLimits } from "../services/codex/codex-rate-limits.js";

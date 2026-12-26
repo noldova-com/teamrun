@@ -16,6 +16,8 @@ import { FileChangeReader } from "./file-change.reader.js";
 
 export class WrittenImageReader {
   public pathsOf(message: Message, rootPath: string): readonly string[] {
+    if (!WrittenImageReader.changesImage(message))
+      return [];
     const found = new Map<string, string>();
     const edits = new FileChangeReader().editsOf(message);
     const excluded = new Set([...this.excludedOf(message, rootPath),
@@ -31,6 +33,9 @@ export class WrittenImageReader {
   }
 
   public shownPathsOf(message: Message, rootPath: string): readonly string[] {
+    const written = this.pathsOf(message, rootPath);
+    if (written.length === 0)
+      return [];
     const failed = new Set(message.details.filter(t => WrittenImageReader.isFailed(t)).map(t => WrittenImageReader.toolUseIdOf(t)).filter(t => !Object.isNull(t)));
     const answered = new Set(message.details.filter(t => WrittenImageReader.isSucceeded(t)).map(t => WrittenImageReader.toolUseIdOf(t)).filter(t => !Object.isNull(t)));
     const own = message.details.filter(t => {
@@ -40,7 +45,7 @@ export class WrittenImageReader {
     });
     const keys = new Set([...new FileChangeReader().editsIn(own).map(t => t.path), ...own.flatMap(t => WrittenImageReader.filesOf(t))]
       .map(t => WrittenImageReader.normalize(t, rootPath)));
-    return this.pathsOf(message, rootPath).filter(t => keys.has(WrittenImageReader.normalize(t, rootPath)));
+    return written.filter(t => keys.has(WrittenImageReader.normalize(t, rootPath)));
   }
 
   public unconfirmedPathsOf(message: Message, rootPath: string): readonly string[] {
@@ -144,6 +149,10 @@ export class WrittenImageReader {
     const generated = message.details.flatMap(t => [Resources.savedPathField, Resources.storedPathField].map(u => WrittenImageReader.pathFieldOf(t, u)))
       .filter((t): t is string => !Object.isNull(t));
     return new Set([...generated, ...this.markdownImagePathsIn(message, rootPath, [])].map(t => WrittenImageReader.normalize(t, rootPath)));
+  }
+
+  private static changesImage(message: Message): boolean {
+    return new FileChangeReader().pathsIn(message.details).some(t => Resources.writtenImagePathPattern.test(t));
   }
 
   private static isWorkingTree(detail: MessageDetail): boolean {
