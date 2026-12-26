@@ -3,12 +3,13 @@
 This page takes you from a fresh install to your first answer from a teammate.
 If TeamRun isn't on your computer yet, start with [Install](install.md).
 
-You need an account with at least one AI provider, such as Claude Code, Codex or GitHub Copilot.
-TeamRun doesn't include an AI subscription: it runs each provider's own tool on your own account, so plans, usage limits and charges stay the provider's.
+Most providers, such as Claude Code, Codex and GitHub Copilot, use your own account with them.
+Without an account, you can use a model on your own computer or server: see [Local models](providers.md#local-models), or give Claude Code or Codex a **Server address**.
+TeamRun doesn't include an AI subscription: plans, usage limits and charges stay the provider's.
 
 ## 1. Add a provider
 
-A provider is one AI service TeamRun runs for you, signed in to your own account, or your own [local models](providers.md#local-models), which need none.
+A provider is one AI service TeamRun runs for you, most often signed in to your own account.
 
 The first time you open TeamRun, it opens **Welcome to TeamRun** on the **Providers** tab, and it already looks for providers you use on this computer.
 

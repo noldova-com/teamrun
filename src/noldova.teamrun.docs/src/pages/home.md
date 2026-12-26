@@ -13,7 +13,7 @@ TeamRun runs on macOS, Windows and Linux, and is open source under the MIT licen
 Your first hour, in four steps:
 
 1. [Install TeamRun](install.md) for your system.
-2. [Add a provider and sign in](getting-started.md#1-add-a-provider), with an AI subscription you already have, or [local models](providers.md#local-models), which need no sign-in.
+2. [Add a provider and sign in](getting-started.md#1-add-a-provider), with an AI subscription you already have, or [local models](providers.md#local-models).
 3. [Make your first teammate](getting-started.md#3-make-your-first-teammate) and [start a chat](getting-started.md#4-start-a-chat).
 4. [Approve its first step](getting-started.md#6-approve-its-first-step).
 
@@ -23,7 +23,7 @@ Your first hour, in four steps:
 
 - **Chat with agents from many providers in one window.**
   Claude Code, Codex, GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx and Muse Code, agents from the ACP Registry, and local models.
-  Each provider's agent runs through its own tool, on your own account; local models need no account.
+  Most run through their provider's own tool, on your own account.
   [Providers and sign-in](providers.md)
 - **Give them names and roles.**
   A teammate is an agent with a name, a role, a model and its settings, which you call with `@` in any chat.
@@ -68,7 +68,8 @@ Your first hour, in four steps:
 ## What you need
 
 - A Mac (Apple silicon or Intel), or a Windows or Linux computer (x64 or ARM64); see [Install](install.md).
-- An account with at least one AI provider, such as a Claude, ChatGPT or GitHub Copilot plan, or [models of your own](providers.md#local-models): a model server, such as Ollama, or a GGUF file with llama-server installed.
+- For most providers, an account, such as a Claude, ChatGPT or GitHub Copilot plan.
+  Without one, you can use [models of your own](providers.md#local-models): a model server, such as Ollama, or a GGUF file with llama-server installed.
   TeamRun doesn't include an AI subscription: plans, usage limits and charges are your provider's.
 
 ## For developers

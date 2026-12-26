@@ -3,14 +3,16 @@
 ## What is TeamRun?
 
 A desktop app where AI teammates work together in your chats.
-Each teammate answers through a provider you already use, such as Claude Code or Codex, on your own account, or with a local model, which needs none.
+Each teammate answers through a provider you already use, such as Claude Code or Codex, in most cases on your own account.
 Start with [Getting started](getting-started.md).
 
 ## Do I need an AI subscription?
 
 For most providers, yes.
-With [local models](providers.md#local-models), you use a model on your own computer or server instead.
-TeamRun doesn't include a subscription: apart from local models, it runs each provider's own tool, signed in to your account, so plans, usage limits and charges are your provider's.
+With [local models](providers.md#local-models), or with Claude Code or Codex on a **Server address**, you use a model on your own computer or server instead.
+OpenCode's free models need no account either.
+[Providers and sign-in](providers.md) says what each provider needs.
+TeamRun doesn't include a subscription: plans, usage limits and charges are your provider's.
 
 ## Which providers can I use?
 
