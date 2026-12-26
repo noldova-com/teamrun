@@ -500,7 +500,7 @@ describe("EditedFilesComponent", () => {
       }
     });
 
-    it("outlines the row whose name takes the focus from the keyboard, and Show more files, inside their edges", async () => {
+    it("outlines the row whose name takes the focus from the keyboard, and Show more files, inside their edges, also under the pointer", async () => {
       const files = EditedFilesFixture.render(["a.ts", "b.ts", "c.ts", "d.ts"].map(t => EditedFilesFixture.edit(t, [new DiffLine(DiffLineKind.Added, "x")])), null,
         new ReplyExpansion(), true);
       files.button("button.header").focus();
@@ -517,9 +517,23 @@ describe("EditedFilesComponent", () => {
 
       expect(seen).toEqual([[true, false, false], [false, true, false], [false, false, true]]);
       expect(getComputedStyle(files.one("button.name")).outlineStyle).toBe("none");
-      const shown = getComputedStyle(files.one(".more"));
-      AppearanceFixture.expectPixels(Number.parseFloat(shown.outlineWidth), width);
-      AppearanceFixture.expectPixels(Number.parseFloat(shown.outlineOffset), -width);
+      try {
+        for (const [index, focused] of [files.button("button.header"), files.button("button.name"), files.button("button.more")].entries()) {
+          focused.focus();
+          const part = Required.of(parts[index]);
+          for (const isHovered of [false, true]) {
+            if (isHovered)
+              await PointerFixture.hoverAsync(focused);
+            const shown = getComputedStyle(part);
+            expect([part.matches(":hover"), focused.matches(":focus-visible")]).toEqual([isHovered, true]);
+            AppearanceFixture.expectPixels(Number.parseFloat(shown.outlineWidth), width);
+            AppearanceFixture.expectPixels(Number.parseFloat(shown.outlineOffset), -width);
+          }
+          (await AppearanceFixture.parkPointerAsync()).remove();
+        }
+      } finally {
+        (await AppearanceFixture.parkPointerAsync()).remove();
+      }
     });
 
     it("sets an opened file and its diff off from the card's other rows as one block of its own background, outlined in forced colors", async () => {

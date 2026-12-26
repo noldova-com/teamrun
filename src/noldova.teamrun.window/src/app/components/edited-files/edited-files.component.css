@@ -309,7 +309,7 @@ button.header:is(:hover, [data-nol-state="Hover"]),
     outline-offset: calc(var(--nol-border-width) * -1);
   }
 
-  .header:focus-visible,
+  button.header:focus-visible,
   .file:has(> .name:focus-visible),
   .more:focus-visible {
     outline: calc(var(--nol-border-width) * 2) solid Highlight;
