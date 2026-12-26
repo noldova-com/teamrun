@@ -51,16 +51,22 @@ On a link to a file in the selected text, the menu also has the file's own rows:
   A full name, or a first word that starts only one teammate's name, is enough.
 - **Mention no one:** the teammate shown in the picker answers.
   After a message that mentions a teammate, that teammate stays the one who answers next, also when you come back to the chat later.
-- **No one chosen:** when you took the chat's last teammate out, the picker says **Choose who answers**, and your message waits in the box until you choose one.
+- **Someone else:** choose **Choose who answers** at the end of the picker's menu, then a teammate, or **New teammate…**.
+- **No one chosen:** when you take out the teammate who answers, the picker says **Choose who answers**.
+  Your message waits in the box until you choose one there or mention a teammate.
+
+A new chat starts with the teammate you used last.
+While you have no teammate yet, **Your first teammate** above the box helps you make one.
 
 A chat from an earlier version, where a provider answered without a teammate, goes on with the teammate you mentioned last there, or else the one you used last.
 It keeps the provider, model, effort and session it had, and the earlier replies keep the names they show.
+If the permission button there says **Choose permissions**, choose them once; you can send after that.
 
 A name inside code doesn't count as a mention, and neither does something like `@angular/core`.
 A name in a quote, a line that begins with `>`, asks no one either; mention the teammate under the quote if you want its answer.
 
 A teammate you mention joins the chat.
-The members bar above the box shows who's in; see [Teammates in a chat](teammates.md#teammates-in-a-chat).
+The members bar at the top of the chat shows who's in; see [Teammates in a chat](teammates.md#teammates-in-a-chat).
 
 ## Choose the model, effort and speed
 
@@ -75,10 +81,11 @@ Choose it to change them:
 - **Provider:** any provider you're signed in to.
 
 The picker follows what you write: once you mention a teammate, it shows that teammate, and when you take the mention out, it shows the one before.
-With two or more teammates mentioned, it names them all, such as `@Bob, @Carol`, and its menu lists them, so you can open each one's model and permissions on its own.
-The permissions button then shows the permissions they share, or **Mixed permissions**, and warns while any of them can act without asking.
+With two or more teammates mentioned, it names them all, such as `@Bob, @Carol`, and its menu lists them, so you can open each one's model on its own.
+The permissions button's menu lists them too, for each one's permissions.
+The button shows the permissions they share, or **Mixed permissions**, and warns while any of them can act without asking.
 
-For a named teammate, what you choose applies to that teammate in this chat only.
+What you choose applies to that teammate in this chat only.
 If the teammate follows the provider's default, you can choose that default in the list.
 If the teammate has its own model, choose that model again to follow the teammate, including later changes in **Edit teammate**.
 
@@ -113,14 +120,16 @@ In a teammate's dialog, **Context window** chooses when a long chat is summarise
 - **Codex:** 128K, 256K or 500K, the model's own window once a reply has reported it, or any size from 64K.
   Codex names no limit to TeamRun, so Codex decides: it lowers a size above the model's maximum when it knows that maximum.
   Otherwise it keeps the size, and a reply can fail once the chat grows past what the model takes.
-- **Local models:** any size the model server reports it can take, or any size from 2.048K when it reports none.
+- **Local models:** for a model file, any size from 2.048K up to what the model takes.
+  A model on a server runs with the size the server set; when it names none, any size from 2.048K.
 - **Default** uses the model's own window.
 
 When the provider doesn't name a limit, TeamRun takes any size you type from the provider's minimum, and the hint under the size says so.
 
 ![A custom context window, with a hint that names only the smallest size](/screenshots/messages-context-window.png)
 
-Other providers, such as GitHub Copilot, Grok and ACP agents, have no setting TeamRun could pass a window to, so their teammates' dialogs show no **Context window**.
+With other providers, such as GitHub Copilot, Grok and ACP agents, you can't choose a window in TeamRun.
+Their teammates' dialogs show **Context window** turned off, with the reason under it.
 If the provider refuses the size when the teammate replies, the reply shows the provider's own error.
 
 For Claude Code, a window you choose here takes precedence over `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in your Claude Code settings.
@@ -204,7 +213,7 @@ A long file change, a long thought, a long message a teammate sent and the text 
 
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent is a step that says who got it and its first words, such as **To Bob · Please check it**, and opens to the whole message when the row can't show all of it.
-Several messages sent in a row share one row, such as **Sent 2 messages to Bob and Ana**, that opens to each of them.
+Several messages sent in a row share one row, such as **Sent 2 messages to Bob, Ana**, that opens to each of them.
 A send that hasn't finished shows as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
 A finished reply also shows **Couldn't send a message to Bob** above its text, unless a later step in the same reply sent a message to the same chat or report.
 When the failed step named no chat or teammate, a later message has to reach the teammates its text was addressed to, by the same tool and in the same organization.
@@ -287,7 +296,8 @@ Select it to open the **Background tasks** or **Sub-agents** panel at that work.
 
 Once the reply has something for you, it gets rows of its own under the line, and stays there.
 That is a text that doesn't count as empty, a question or a permission, an error, a page or an image it shows you, a plan, an attachment, a message you send into it, or a message to another chat that wasn't sent, which shows as an error that names whom it was for.
-A reply whose texts all count as empty, such as a period, stays in the line.
+A reply whose texts all count as empty stays in the line.
+A text counts as empty when you list it, such as a period, under **Settings › TeamRun › Treat as an empty reply**; the list has nothing in it at first.
 One that said something before it ended on such a text stays in the line too, unless **Show only a reply's last text** is on: then it gets rows of its own, which show what it said.
 An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
 A reply that only changed files stays in the line too, wherever the files are, and so does a reply you stopped, or one with only notes.
@@ -309,7 +319,7 @@ When the line has no room left for a count of running work, what the reply does,
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
-A finished reply in a line is empty when it has no last text, or its last text is listed under **Settings › TeamRun › Treat as an empty reply**, such as `.`.
+A finished reply in a line is empty when it has no last text, or its last text is one you listed there.
 It doesn't matter whether it ran steps, thought or sent messages before that.
 A reply that failed, was stopped or still works doesn't count.
 The opened line shows the messages, the steps and what a teammate thought, and has no row for a reply that was empty.
@@ -365,7 +375,7 @@ Codex, Claude Code, Grok and Pi take a steered message into the running reply.
 The teammate is told to answer it first, in a short message of its own before its next step and not only in its thinking, and then to go on with the work.
 The teammate's name appears again below your message.
 Each arrow opens the steps for just that part of the reply.
-**Copy** copies that part's text.
+**Copy message** copies that part's text.
 With **Show only a reply's last text** on, the last text of each finished part stays visible.
 A task that started above your message stays there while it runs.
 Use **Stop** on the last part to stop the reply.
@@ -588,8 +598,8 @@ On **Resume**, the waiting messages go in their order, and each teammate hears w
 
 ## A reply's name row
 
-A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy** and **Show stats** beside them when you point at or focus the reply, as [When a reply ends](approving.md#when-a-reply-ends) tells.
-**Copy** copies the reply's text, so a reply with no text, such as one that failed before it wrote anything, has no **Copy**.
+A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy message** and **Show stats** beside them when you point at or focus the reply, as [When a reply ends](approving.md#when-a-reply-ends) tells.
+**Copy message** copies the reply's text, so a reply with no text, such as one that failed before it wrote anything, has none.
 Its **Show stats** takes Copy's place.
 A reply still being written has neither until it ends.
 
@@ -645,7 +655,7 @@ Nothing moves as it comes and goes, and it stays away while the chat scrolls.
 With **Show only a reply's last text** on, as it is by default under **Settings › TeamRun › Chat details**, everything of one teammate under one name is one answer, also when lines from other chats or background tasks stand between its replies.
 A line that holds another teammate's reply doesn't fold.
 Every finished reply under the name shows its last text, and its steps and earlier texts fold under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 tasks finished**.
-A text that counts as empty, such as a period, is skipped, however many of them it ended with, and the one before it shows.
+A text you listed as empty, such as a period, is skipped, however many of them it ended with, and the one before it shows.
 A reply whose texts all count as empty shows none, whichever message it answers.
 Whatever folds can always be opened: the name row opens as soon as anything under it is folded, also earlier texts of a reply that ran no steps.
 In a narrow chat the row shortens its words first, such as to **21s · 8 tasks finished**, and leaves out the count where that doesn't fit either.
@@ -741,7 +751,8 @@ Three commands are TeamRun's own:
 - **`/compact`** summarises the teammate's context, so a long chat can go on.
   `@Codex /compact` compacts only Codex.
   Not every provider can; see [What each provider can do](provider-features.md).
-- **`/logout`**, alone, signs the chat's provider out, after you confirm, where TeamRun can sign it out.
+- **`/logout`** signs out the provider of the teammate your message would go to, after you confirm, where TeamRun can sign it out.
+  `@Codex /logout` signs out Codex's provider.
 - **`/reset`** starts a teammate's session in the chat afresh, as [Reset session](teammates.md#teammates-in-a-chat) does.
   Alone, it resets the teammate your message would go to; `/reset @Codex @Reviewer` resets each one named.
   In an organization's panel that sends to several teammates at once, `/reset` isn't sent; open a teammate's chat to reset its session.

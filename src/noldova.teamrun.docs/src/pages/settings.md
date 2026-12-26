@@ -156,7 +156,7 @@ Under **Add an API key**, choose the **Vendor**, give the key a **Name** you'll 
 For [Claude Code](providers.md#claude-code), choose Anthropic; for [Codex](providers.md#codex), OpenAI; [Pi](providers.md#pi) takes either.
 
 Above the form, the page lists each key by name with its value hidden and shows which providers use it.
-TeamRun keeps the value in your system's secret store.
+TeamRun saves the value encrypted, protected by your system's secret store.
 You can rename a key or remove it.
 A key saved under a vendor TeamRun no longer offers, such as Google, stays in the list as "Not used: TeamRun no longer offers this vendor", with only **Remove**, and no provider can use it.
 
@@ -192,7 +192,8 @@ What TeamRun keeps there is on [Privacy and network](privacy.md).
 Once a day, while TeamRun runs, it copies its database, checks the copy and then removes the older daily backup, so one good backup is always there.
 The line under it says when the last backup was made and how large it is, or why the last try made none.
 When the database lost part of a message since the older backup, TeamRun brings it back from there, and the older backup stays until a new one has everything it has.
-The line then says how many older backups are kept and how large they are together, and **Let it go** deletes them after a question that names their dates.
+The line then says how many older backups are kept and how large they are together.
+**Let them go**, or **Let it go** for a single one, deletes them after a question that names their dates.
 With three kept backups and one more needed, no new backup is made until you let them go, and a notification says so.
 A backup is about as large as the database; when the disk has no room for it, the older one stays.
 **Backups folder** shows the newest daily backup in your system's file manager.
@@ -205,7 +206,7 @@ If the database is ever damaged, [TeamRun offers to restore a backup](troublesho
 Settings has a page **Instructions**: the texts TeamRun adds to what each teammate receives.
 They include its notes after a teammate's role, the lines around a message, the wakes when work a teammate started ends, the handover and compaction texts, the messages TeamRun sends as you, and the prompts of its own summary and title turns.
 The texts a provider's own code sends, such as the role wrapper of providers that take the role inside the message, or Codex's and Claude's wake prompts, are there too.
-A teammate's role isn't here, since you edit it in **Teams**, and neither are the descriptions of TeamRun's own tools.
+A teammate's role isn't here, since you edit it in **Teammates**, and neither are the descriptions of TeamRun's own tools.
 
 ![Settings › Instructions: the table of texts with when each is sent and its status, and an edited text opened beside the new default](/screenshots/settings-instructions.png)
 
@@ -286,7 +287,10 @@ See [What each provider can do](provider-features.md).
   Ctrl+click (Cmd+click on macOS) opens them in the other place.
   **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
   Inside a [Browser page](browser.md#follow-a-link-yourself), those shortcuts open links in a background tab.
+  **Always open in your browser** lists sites whose links always open there.
   A provider's sign-in page always opens in your own browser.
+- **Sites on this computer or network** names the addresses, such as `http://localhost:3000`, that the app's browser may open there; **Allow pop-ups** names the sites that may open pop-ups; and **Let agents use the browser**, on by default, lets your teammates use it.
+  See [What teammates may do](browser.md#what-teammates-may-do) and [Pop-ups and sound](browser.md#pop-ups-and-sound).
 - **Search engine** is where the browser's address field searches: DuckDuckGo by default, Bing, Google or Brave Search.
   **Suggestions from the search engine**, off by default, sends what you type there to that engine while you type.
   See [Search from the address field](browser.md#search-from-the-address-field).
@@ -307,8 +311,11 @@ See [What each provider can do](provider-features.md).
   See [Ads and trackers](browser.md#ads-and-trackers).
 - **Stop cross-site tracking**, on by default, makes it harder for sites to follow you from one site to the next; **Don't stop tracking on these sites** lists the sites it's off on.
   See [Cross-site tracking](browser.md#cross-site-tracking).
+- **Keep terminals on quit**, on the **Notifications** page and off by default, keeps terminals running after you quit TeamRun; an update always ends them.
+- **Keyboard shortcuts** is where you change the keys.
+  The keys as they come are on [Keyboard shortcuts](shortcuts.md).
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).
-- Light and dark mode, and the accent colour, follow the app's appearance settings.
+- **Mode**, on the **Appearance** page, chooses light or dark, or follows your system, as it does by default.
 - **Message text size**, on the **Appearance** page, sets the size of a whole chat: its messages, steps, cards, icons, buttons and the gaps between them, and the message box.
   Code inside a sentence starts from **Code text size** and grows with the message; code blocks, diffs and a command's output follow **Code text size** alone; the row above the messages, menus, tooltips and the rest of the window follow **Interface text size**.

@@ -9,13 +9,13 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 | Part | Where | What's in it |
 |---|---|---|
 | **Explorer** | Left | **New chat**, **Open folder** and, when the Browser module is active, **Open browser**, then your **Pinned** chats, your **Organizations**, your **Projects** and your **Chats** without a project. **Git** is the tab beside it. |
-| **The chat** | Middle | The chat's history, the members bar and the message box. Teammates, Providers, an organization and other pages open here as tabs too. |
+| **The chat** | Middle | The members bar, the chat's history and the message box. Teammates, Providers, an organization and other pages open here as tabs too. |
 | **Right dock** | Right | **Background tasks**, **Pages** and **Work** on top; **Plans** and **Sub-agents** below. |
 | **Bottom dock** | Bottom | **Activity** and **Edited files**, and your terminals once you open one. It starts collapsed to their icons; choose one to open the dock. |
-| **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. |
+| **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. The folder's Git branch and the notifications are there too. |
 
 A layout you changed stays as you left it.
-The **View** menu lists every dock and panel, with a check on each open one.
+The **View** menu lists every dock, and its **Panels** menu every panel, with a check on each open one.
 On Windows and Linux, the **Layout** button in the top bar lists them too.
 **Reset the layout**, in the same menus, puts every tab back where it started.
 
@@ -109,16 +109,16 @@ Previous and next recent chat move through your five most recent chats, and stop
 
 ### Commands without a menu
 
-The base app's command search finds every command, including some with no menu item:
+The command search, Ctrl+Shift+P (Cmd+Shift+P on macOS), finds every command you can use now, including some with no menu item:
 
 - **Open the chat's Browser page**, also the Browser button in the top bar;
 - **Move row up** and **Move row down** in the Explorer, Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS);
 - **Show data folder**;
 - **Connect outside agents**;
 - **Show organization chat** and **Hide organization chat**, in an open organization;
-- **Load TeamRun's data again**.
+- **Load TeamRun's data again**, only after some of it couldn't be loaded.
 
-All the keys are on [Keyboard shortcuts](shortcuts.md).
+The keys are on [Keyboard shortcuts](shortcuts.md).
 
 ## Settings
 

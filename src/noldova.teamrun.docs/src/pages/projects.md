@@ -14,13 +14,14 @@ The Explorer lists:
 - **Pinned** chats first;
 - your organizations, covered on [Organization](organization.md);
 - **Projects**, each with its chats;
-- **Chats**, the chats without a project, newest first, ten until **Show more**.
+- **Chats**, the chats without a project, newest first, ten until you choose to show more.
 
 You can drag every row into the order you want: pinned chats, organizations, units, teammates, projects and chats.
+Only the chats under an organization's units and teammates keep their place.
 A row goes to any place in its own list, and the Explorer scrolls while you hold it at the top or bottom edge.
 A teammate stays in its unit, and whom it reports to doesn't change; a project's chat can also go to another project.
 **Move row up** and **Move row down**, Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS), move the selected row the same way.
-The order survives a restart and shows in every window.
+The order survives a restart.
 
 Forgetting a project removes that project and every chat under it from TeamRun, and deletes its checkpoints from disk.
 A checkpoint is a saved state of the project's files that a rewind can put back.
@@ -48,7 +49,7 @@ Its menu offers:
 
 - **Move to project…**, to move it into an open project.
   When its folder holds files, TeamRun first says how many it copies into the project's folder, and that the chat's own Git history isn't copied.
-- **Move to a folder…**, to open a folder as a project and move the chat there.
+  Its menu also has **Move to a folder…**, to open a folder as a project and move the chat there.
 - **Attach a folder…**, to work in an existing folder in place, with nothing copied.
   Then **Replace the folder…** and **Detach the folder**, which takes the chat back to its own folder; both ask first, and nothing in the folder is deleted.
 
@@ -74,7 +75,7 @@ The folder button at the end of the chat's members row says how much its scratch
 ![The folder menu of a chat: its project's folder, its scratch folder with 22.3 GB in 7 items, and Add a folder…](/screenshots/projects-scratch-menu.png)
 
 Choose **Scratch folder** there, or **Show contents…** at its end, to list what is in it, biggest first; **Show in Finder** (**Show in File Explorer** on Windows, **Open containing folder** on Linux) opens its place.
-Choose items, with a click anywhere in their rows, and then **Move to Trash…**, or **Move all to Trash…** (**Recycle Bin** on Windows); TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
+Choose items, with a click anywhere in their rows, and then the button that moves them, such as **Move 3 items to Trash…**, or **Move all to Trash…** (**Recycle Bin** on Windows); TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
 A shortcut's row says where the shortcut goes, such as **Shortcut to …/trail-site/website**, and that moving it leaves that folder alone.
 Point to that line to see the whole path.
 When the folder or file is gone, the row says that it isn't there any more.
@@ -127,13 +128,14 @@ After the reply, it compares the folder with that checkpoint, and the reply list
 The **Edited files** panel shows them for the whole chat.
 
 - Files Git ignores, such as build output in `node_modules`, are left out of the list.
-  While **Follow .gitignore files** is on, as it is by default, they stay out of checkpoints too; with it off, the checkpoint keeps every file.
+  While **Follow .gitignore files** is on, as it is by default, they stay out of checkpoints too; with it off, the checkpoint keeps them too.
+- A checkpoint leaves out a file over 10 MiB, so a rewind doesn't bring back what a reply changed in one.
 - When a reply clones a repository into the chat's folder, the comparison skips the new clone's files if Git confirms its history predates the reply.
   Edits to the chat's own files and files in a project the reply starts with `git init` still appear.
 - A reply lists at most 1,000 changed files and 4 MiB of diffs.
   Past that, it says the list is incomplete.
 - Files that changed while none of the reply's tools ran, such as by a pull or another program, get their own note on the reply, not the Edited files panel.
-- A command that ran in a folder outside the chat's folder gets a note that changes made there aren't listed.
+- A command that ran in a folder outside the chat's folder gets a note that files it changed there without naming them aren't listed.
 - On Windows, TeamRun doesn't look at a file that a tool names on a network share, unless the share also holds one of the chat's folders.
   That also holds for a file that a link or a mapped drive leads to there.
   When a command names such a file, the reply says the list is incomplete.
@@ -146,8 +148,8 @@ A reply there says no checkpoint was taken and lists only the changes its tools 
 
 ### A folder too large to checkpoint
 
-A checkpoint holds up to 1 GiB of the folder.
-When the folder is larger, the reply shows a card, **This folder is too large to checkpoint**:
+A checkpoint takes in up to 1 GiB of new and changed files.
+When there is more than that, the reply shows a card, **This folder is too large to checkpoint**:
 
 - only the changes the teammate's own tools made are listed;
 - rewinding to this reply won't restore its files;
@@ -188,7 +190,7 @@ Click the folder's name to see it on your computer; the names of the files show 
 If the folder stops responding for 60 seconds, the checkpoint or rewind fails.
 Check that the drive is available before trying again.
 
-Each teammate whose reply you remove remembers the chat up to its last reply that stays, when its provider can go back in a session: Claude Code, Codex, Grok and Pi can.
+Each teammate whose reply you remove remembers the chat up to its last reply that stays, when its provider can go back in a session: Claude Code, Codex, Grok, Pi and Local models can.
 The teammates whose replies all stay go on as before.
 With another provider, or when the session can't be found any more, the teammate forgets the chat: it starts again and is told what was said before; in a long chat, only the latest part.
 The rewind dialog then says who will forget the chat, and why, before you choose **Rewind**.

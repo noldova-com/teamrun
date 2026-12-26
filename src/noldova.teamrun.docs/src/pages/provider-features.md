@@ -4,6 +4,7 @@ Each provider runs through its own tool, and not every tool offers TeamRun the s
 This page shows which features each provider has in TeamRun, and why some can't.
 
 Settings' page **What each provider can do** shows the same answers for one provider at a time, with the reason beside each one, and covers each ACP agent you added.
+Local models have their own answers there; what they do is on [Providers and sign-in](providers.md#what-a-local-models-teammate-does).
 Where a provider can't do something, TeamRun keeps the control in place but turned off, with the reason as its note or tooltip.
 
 Each answer is one of four:
@@ -16,7 +17,8 @@ Each answer is one of four:
 Where an answer differs on one platform, the cell adds that platform's answer, such as "Works; macOS: Can't", and Settings shows it as a line of its own with the reason.
 
 The **Added ACP agent** column is any agent you add from the ACP Registry or as your own command; see [ACP agents](acp-agents.md).
-For OpenCode, fx and Pi, **Install** works by running the tool's own installer in a terminal, and you update the tool yourself, as [Providers and sign-in](providers.md) says for each.
+For OpenCode, fx and Pi, **Install** works by running the tool's own installer in a terminal.
+You update the tool yourself, unless npm installed your OpenCode or Pi, as [Providers and sign-in](providers.md) says for each.
 
 ## At a glance
 
@@ -105,7 +107,8 @@ Commands you type in the composer starting with `/`.
 
 **GitHub Copilot**
 
-- No rewind, no questions to you, no stopping one sub-agent or a background task, and no generated images: Copilot's connection with TeamRun doesn't offer them.
+- No rewind, and no stopping one sub-agent or a background task: Copilot's connection with TeamRun doesn't offer them.
+- No questions to you and no generated images: Copilot gives its model no tool for them.
 - A background sub-agent doesn't outlive its turn: Copilot holds the turn open until each sub-agent ends.
 - Shared MCP servers that run on your computer: Copilot refuses each one.
 - Context size: Copilot offers a longer context only for some models, for the whole program, and TeamRun hasn't been able to check one yet.
@@ -178,4 +181,4 @@ Commands you type in the composer starting with `/`.
 - **Compact the context** works only for an agent that lists `/compact` and reports that it compacted.
 - Extra folders aren't checked yet: TeamRun gives them only to an agent that says it takes them, and none has said so yet.
 
-GitHub Copilot, OpenCode, Cursor, Antigravity and added ACP agents can't take a message into a running turn: their connection has no way to add a message to a turn that is already running.
+GitHub Copilot, OpenCode, Cursor, Antigravity, Muse Code and added ACP agents can't take a message into a running turn: their connection has no way to add a message to a turn that is already running.

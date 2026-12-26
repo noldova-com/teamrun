@@ -1,17 +1,28 @@
 # Keyboard shortcuts
 
 On macOS, use Cmd where this page says Ctrl, and Option where it says Alt, except where a row says otherwise.
+You can change most keys in Settings, on the **Keyboard shortcuts** page.
 
 ## Anywhere
 
 | Key | What it does |
 |---|---|
+| Ctrl+K | Search |
+| Ctrl+Shift+P | Find a command |
 | Ctrl+N | New chat |
 | Ctrl+O | Open folder |
-| Ctrl+L | Go to the message box |
+| Ctrl+L | Go to the message box. In a page of the browser, go to the address field. |
 | Ctrl+. | Stop the running reply |
 | Ctrl+Shift+. | [Stop agents](messages.md#stop-agents): end every running reply in every chat, from any app while an agent works. Until you choose **Resume**, only a message you send starts a reply, and its teammate can't use TeamRun's tools yet. Ended commands and sub-agents, and work this chat waits for in another chat, wait above the message box, each marked **Waits for Resume**. A message from another chat or app shows in its chat, and its reply waits for Resume. The stopped replies don't start again. Ctrl on macOS too. |
 | Alt+↑ / Alt+↓ | Previous / next of your five most recent chats |
+| Alt+← / Alt+→ | Back / forward. Cmd+[ / Cmd+] on macOS. |
+| Ctrl+W | Close the tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab. Ctrl on macOS too. |
+| Ctrl+B / Ctrl+J / Ctrl+Alt+B | Show or hide the left / bottom / right dock |
+| Ctrl+, | Open Settings |
+| Ctrl+/ | Show the app's own list of shortcuts |
+| Ctrl+\` | Show or hide the terminal. Ctrl on macOS too. |
+| Ctrl+Shift+\` | New terminal. Ctrl on macOS too. |
 | Ctrl+Alt+\` | New chat terminal, in the chat's folder |
 | Ctrl+Q | Quit TeamRun, on Linux. It's Cmd+Q on macOS. Windows has no key for it: choose **File › Exit**. |
 
@@ -41,7 +52,7 @@ Both settings are in [Settings](settings.md#composer); more on sending is on [Wr
 | Enter | Open the row; a chat or a teammate opens in a preview tab. |
 | Ctrl+Enter | Open the chat or the teammate and keep its tab open. Cmd+Enter on macOS. |
 | Typing a name | Jump to it. |
-| F2 | Rename the row. |
+| F2 | Rename the chat. |
 | Ctrl+Shift+↑ / ↓ | Move the row up or down. Cmd+Shift on macOS. |
 
 ## In the Git view
@@ -65,6 +76,9 @@ Each works while a Git view is open and Git isn't busy there: Push when there's 
 
 | Key | What it does |
 |---|---|
+| Ctrl+T | New tab. Cmd+T on macOS. |
+| Ctrl+F | Find on the page. Cmd+F on macOS. |
+| Ctrl+R, or F5 on Windows and Linux | Reload. Cmd+R on macOS. |
 | Ctrl+Shift+T | Open the tab you closed last again. Cmd+Shift+T on macOS. |
 | Ctrl+= / Ctrl+- | Zoom in / zoom out. Cmd on macOS. |
 | Ctrl+0 | Back to the zoom from Settings. Cmd+0 on macOS. |

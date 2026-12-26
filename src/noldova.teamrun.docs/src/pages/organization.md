@@ -38,7 +38,7 @@ Choose **+** (**New organization**) on the **Organizations** header in the Explo
 The tree starts with **You** at the top.
 Under you are your direct reports and your top-level units; under each unit, its leader's card, then its members' cards, and any units inside it, nested as deep as you like.
 
-The header above the tree shows the organization's name, a **Status key**, and a headcount such as `4 teammates · 3 units`.
+The header above the tree shows the **Status key**, what each colour means, and a headcount such as `4 teammates · 3 units`.
 
 You move around the tree like a map:
 
@@ -83,6 +83,7 @@ Choose **Cards show** in the header to choose the fields for every card, under *
   Only providers that report plan usage show it; see [What each provider can do](provider-features.md).
 - **Last message:** the start of its latest finished reply, up to two lines, as plain text without its Markdown marks.
 - **Model and effort**, by the provider's own ids, such as `gpt-5.5 · high`.
+  A teammate on **Default model** has no such line.
 - **Git branch** of the folder it works in, or **No Git repository** when the folder isn't one, and **Pull requests** of the folders it works in.
   A line too long for the card ends in `…`; point at it to read all of it.
 - **Documents:** the Markdown and text files (`.md`, `.markdown` and `.txt`) its finished replies changed and left in place, newest first, up to 20, or **None**.
@@ -103,7 +104,7 @@ TeamRun keeps the fields you chose across a restart.
 Point at a card, or reach it with Tab, to see its details:
 
 - **Status**, and **Reports to**: the teammate or leader above it, or **You**.
-- **Model**, and **Usage**, such as `42% used · 5-hour`, or **Not reported**.
+- **Model**, and **Usage**, such as `42% used · 5h`, or **Not reported**.
 - **Works in:** its Organization chat's project or attached folder, or **Its own folder**, also when the chat works in the organization's default folder.
 - **Last said:** its last words, up to three lines, and how long ago.
 - **Now:** every reply it's running, with how long.

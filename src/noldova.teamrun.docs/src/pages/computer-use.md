@@ -22,7 +22,7 @@ Linux has no computer use.
 - **It always asks.**
   Even in an unrestricted mode, access to the screen or an app always waits for you.
 - **You can see it working.**
-  While a teammate controls the screen, a border in your accent colour goes around every display.
+  While a teammate controls the screen, a border in TeamRun's accent colour goes around every display.
   **Show a border while an agent uses the computer**, in Settings, on by default, turns it off.
 
 ![A teammate asks to control TextEdit, with its risk and reason, and Allow in this chat or Deny](/screenshots/computer-use-card.png)
@@ -37,7 +37,8 @@ Some programs can never be allowed, so a teammate can't use them even if you'd l
 - The system's own questions for permission or a password, and the lock screen.
 - On-screen keyboards and emoji panels.
 - Well-known clipboard managers, launchers, and programs that type or click for you.
-- On Windows, a program that runs as administrator, unless TeamRun does too.
+
+On Windows, a teammate can't click or type in a program that runs as administrator either, even one you allowed, unless TeamRun runs as administrator too.
 
 Others can be allowed only in part:
 
@@ -48,6 +49,7 @@ Others can be allowed only in part:
 
 TeamRun knows the well-known programs of each kind, not every one.
 For any other program a teammate asks as usual, so read the card before you allow it.
+The card of a terminal, of Finder and of File Explorer says **High risk**, since such an app reaches files and other apps beyond its own windows.
 
 ## See and revoke access
 

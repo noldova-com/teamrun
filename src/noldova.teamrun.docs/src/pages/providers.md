@@ -15,7 +15,7 @@ What each provider can do once it runs is on [What each provider can do](provide
    Each card says whether it's installed, and whether TeamRun installs it or you do.
 3. Keep the **Name** TeamRun fills in, such as Personal or Work, or type your own.
    It shows as, for example, "Personal · Codex".
-4. Choose **Add and sign in**.
+4. Choose **Add and sign in**, or **Add** for a provider that signs in through a terminal, such as Claude Code.
    If TeamRun needs to install the tool, you can follow the progress or choose **Cancel**.
    See [Sign in](#sign-in) for what happens next.
 
@@ -28,7 +28,7 @@ It shows at once, and its sign-in follows; you can add it before that.
 
 The arrow after its title folds the section away, and TeamRun keeps it folded, as it does the sidebar's sections.
 
-In the Add provider dialog, which the composer and a provider's **Edit…** open, a kind with no provider yet and nothing found on this computer also offers **Get a subscription**; Pi and Antigravity don't.
+In the Add provider dialog, which the message box's provider menu opens, a kind with no provider yet also offers **Get a subscription**; Pi, Antigravity, Local models and ACP agents don't.
 While a provider installs there, **Close** closes the dialog and the install goes on; only the install's own **Cancel** stops it.
 
 ### When you install it yourself
@@ -37,7 +37,7 @@ TeamRun installs Claude Code, Codex, GitHub Copilot, Grok, Cursor, Antigravity a
 For OpenCode, Pi, fx and Muse Code, the panel shows the tool's own install command, and **Add** runs it in a terminal below; TeamRun adds the provider once it finds the tool.
 If you install it another way, choose **Try again**.
 
-A card says, for example, **Needs unzip first** when your computer lacks a program the install needs, and **Can't install here** when the tool can't install on this computer for another reason.
+A card says, for example, **Needs tar first** when your computer lacks a program the install needs, and **Can't install here** when the tool can't install on this computer for another reason.
 
 ## Sign in
 
@@ -64,7 +64,7 @@ Each provider's row shows:
 
 - a status: **Connected**, **Not checked**, **Sign-in required**, **Sign-in expired**, **Connection error**, **Not installed** or **Disabled**;
 - the account and the plan, such as Max or Pro, where the tool reports them;
-- up to two meters of the plan's usage, such as "58% left", amber from 75% used and red from 90%;
+- up to two meters of the plan's usage, or four on Antigravity, such as "58% left", amber from 75% used and red from 90%;
 - the free resets a Codex account has and when to use them by, such as "1 free reset, use it by Dec 25" (see [Using a free reset](#using-a-free-reset));
 - **Same sign-in as** another provider, when two are signed in to one account.
 
@@ -188,7 +188,7 @@ When a newer version is out, the provider's heading says which, with **Update to
 After TeamRun has updated a provider, its heading says to which version and when.
 Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm (`npm install -g`) shows a newer version from the npm registry the same way, and **Update to** runs npm's global install of it in the same place.
 OpenCode stays within version 1, as its install command `opencode-ai@1` does.
-Otherwise the heading says how the tool you have is updated, such as with `brew upgrade`, `winget upgrade`, npm, or the tool's own update command, or that it updates on its own, as Muse Code does.
+Otherwise the heading says how the tool you have is updated, such as with `brew upgrade`, `winget upgrade` or the tool's own update command, or that it updates on its own, as Muse Code does.
 Refreshing **Your providers** checks for newer versions too.
 TeamRun never offers an older version than the one you have.
 
@@ -226,12 +226,11 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
   Once you've added Claude Code and finished or cancelled sign-in, open its **⋯** menu in **Providers** and choose **Edit…**.
   Under **Signs in with**, select the key and choose **Save**.
   Choose **Its own sign-in** to switch back.
-  Claude Code requests the key through a helper.
   The key stays out of the process environment, so commands, hooks and MCP servers that Claude Code starts don't inherit it.
 - **Your own Claude Code:** a provider in your usual Claude Code folder shares its sign-in with the Claude Code you use outside TeamRun, so its **Sign out** warns that it signs your own Claude Code out too.
   A provider in a folder of its own keeps a sign-in of its own.
-- **Update:** TeamRun updates the Claude Code it installs.
-  One installed by npm, Homebrew or winget updates by its own means.
+- **Update:** TeamRun updates the Claude Code it installed, and one npm installed.
+  One installed by Homebrew or winget updates by its own means.
 - **API key:** a provider whose **Signs in with** names an Anthropic key from **Settings › API keys** runs on that key, and its row says "Runs on the API key" and the key's name.
   On Linux and macOS, with Claude Code 2.1.300 or later, TeamRun hands the key to each Claude Code it starts once, as it starts, so a command or hook Claude Code runs later can't read it.
   On Windows, and with an older Claude Code, Claude Code asks TeamRun's key helper for the key instead, and the row says so; outside Windows it also says to update Claude Code.
@@ -272,7 +271,7 @@ When TeamRun doesn't hand Claude Code the key, the reply or the sign-in check sa
 - **Install:** TeamRun installs Codex from OpenAI's releases, in the layout Codex's own installers make, and checks the download first.
   When another Codex comes first on your computer's path, the install says which one TeamRun runs.
 - **Sign in:** TeamRun starts Codex's own sign-in.
-- **Update:** TeamRun updates a Codex it installed; one installed by npm or Homebrew updates by its own means.
+- **Update:** TeamRun updates a Codex it installed, and one npm installed; one installed by Homebrew updates by its own means.
   When Codex is updated while TeamRun runs, TeamRun starts using the new version once the work running on the old one ends.
 - **Your Codex app's recent chats:** to keep TeamRun's Codex chats out of them, TeamRun downloads the app server Codex publishes for your Codex version, from GitHub, when it looks for updates.
   Until then, TeamRun's Codex chats show among the Codex app's recent chats.
@@ -327,7 +326,7 @@ GitHub Copilot needs a GitHub Copilot subscription.
   On Copilot Free, whose plan includes only Auto, TeamRun says so.
   **Refresh models**, in the composer's menu and the teammate dialog, lists them again, so a model you turned on or off in Copilot's settings shows without a restart.
 - **A changed plan:** Copilot keeps answering with the plan of its sign-in, so after a plan change, run `copilot login` again and then **Refresh models**.
-- **Update:** TeamRun updates the Copilot it installed; one installed by npm, Homebrew or winget updates by its own means.
+- **Update:** TeamRun updates the Copilot it installed, and one npm installed; one installed by Homebrew or winget updates by its own means.
 
 If you set a default model in Copilot's own settings, Copilot uses that model rather than Auto, and doesn't say which.
 
@@ -392,7 +391,7 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 
 ![Pi's Edit provider dialog: its type, name and profile folder, then Signs in with set to the Anthropic API key Work, with the note about Pi's own sign-in](/screenshots/providers-pi-key.png)
 
-- **Update:** updates are yours, with `pi update`.
+- **Update:** TeamRun updates a Pi npm installed; otherwise updates are yours, with `pi update`.
 
 ## Grok
 
@@ -415,7 +414,7 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 - **Sign in:** **Sign in** runs `opencode auth login` in a terminal.
   OpenCode's free models answer with no account, so it can still read as signed in after you sign out.
 - **Effort:** comes from each model's own variants; a model with none shows no Effort.
-- **Update:** updates are yours.
+- **Update:** TeamRun updates an OpenCode npm installed, within version 1; otherwise updates are yours, with `opencode upgrade`.
   A version TeamRun doesn't support is refused, with the reason.
 
 ## Muse Code
@@ -440,7 +439,7 @@ With no server, it runs model files on this computer with llama-server.
 - **Models:** TeamRun lists the server's models, up to 200, each described as **On** and the server's address.
   It asks LM Studio, Ollama and llama.cpp's server what context each model runs with and whether it can see images, and a model the server doesn't say can see images gets no image.
 - **Context:** a server's model runs with the context the server set for it.
-  When the server names none, you can give any size from 2,048 to 10,000,000 tokens in the teammate's **Context window**.
+  When the server names none, you can give any size from 2,048 tokens up in the teammate's **Context window**.
 - **Thinking:** a model whose server names its thinking levels offers exactly those as its effort, such as **Low**, **Medium**, **High** and **Extra high**, and the chosen one goes with each request.
   llama-server, Ollama and LM Studio name them.
   **Thinking off** is among them only when the model can turn its thinking off.

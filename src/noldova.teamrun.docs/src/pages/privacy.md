@@ -13,14 +13,17 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   When a saved message lost part of its data, the older daily backup stays until that is brought back or you let the backup go in Settings.
 - **Provider accounts.**
   Each provider's own tool keeps its sign-in.
-  If you choose a [saved key for Claude Code](providers.md#claude-code), TeamRun supplies it to Claude Code on request.
+  If you choose a [saved key for Claude Code](providers.md#claude-code), TeamRun hands it to Claude Code.
   Antigravity's CLI keeps its sign-in in your computer's keychain, which TeamRun never reads; TeamRun asks the CLI whether it is signed in.
 - **What a sign-in check answers:** whether a provider is signed in, and the email or user name, plan, organization and sign-in method where the provider's tool gives them.
   For OpenCode, Antigravity, Pi, fx and Muse Code it keeps only whether the provider is signed in.
 - **Each reply** keeps which provider, model, effort and speed answered it, but not your email, plan, organization or sign-in method, so signing out or removing a provider leaves none of them in a chat.
-- **Secrets you give TeamRun:** [API keys](settings.md#api-keys), a local ACP command's values, an MCP server's saved secrets and its sign-in tokens are kept in your system's secret store, never in TeamRun's database.
+- **Secrets you give TeamRun:** [API keys](settings.md#api-keys), a local ACP command's values, an MCP server's saved secrets and its sign-in tokens, and your sign-ins to GitHub and Azure DevOps, are saved encrypted in TeamRun's data folder.
+  Your system's secret store protects the key that opens them.
   When you remove an API key, TeamRun's database keeps its length and two one-way fingerprints of the whole key, on this computer only and for good, so the key stays hidden where Claude Code quoted it; [API keys](settings.md#api-keys) says what that covers.
 - **Your own MCP servers:** TeamRun reads your providers' MCP settings to list them, and keeps only the servers' names.
+- **What sites keep in the browser:** the cookies, sign-ins and other data of the sites you and your teammates open, and a cache of their files, so pages load faster.
+  **Delete what sites saved…** in Settings deletes what the sites in your own tabs keep.
 - **The browser's bookmarks:** the pages you keep with the star, with their names, folders and icons, are in the browser's own database on your computer.
   A bookmark you removed can stay in that database's free space until it's written over, and in its daily backup until a newer one replaces it.
 - **The browser's history:** the addresses and titles of the pages you visit in tabs of your own are kept for 90 days, on your computer only, in a file of their own that is in no backup of TeamRun's.
@@ -34,6 +37,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **What you answered to sites:** for each site, the browser keeps whether you allowed or blocked the camera, the microphone or reading what you copied, on your computer only and also after a restart.
   **Delete what sites saved…** in Settings and **Clear browsing data…** in a tab's **More** menu delete these answers; [Site details](browser.md#when-a-site-asks-for-your-camera-microphone-or-what-you-copied) changes a single one.
 - **The tabs you closed last:** the browser remembers the last 25 tabs of your own that you closed, with their addresses, titles and icons, in memory only, so the list is gone once TeamRun ends.
+  When the browser [starts with one tab only](browser.md#choose-what-opens-at-the-start), your own tabs from last time are in that list too, so it can then hold more than 25.
 - **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
   Files the database has no record of, such as a chat's after an older copy of the database is put back, stay in TeamRun's data folder until you remove them.
   Settings lists them under [Files without a chat](settings.md#files-without-a-chat).
@@ -45,7 +49,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 TeamRun's data folder, `.noldova/teamrun` in your home folder, holds the database, attachments, the folders of chats without a project, the pages teammates show you, the providers' profile folders, and the tools TeamRun installed.
 Its `backups` folder holds the database's backups: the last daily one with any older ones that are kept, the last one taken before an update and the last one taken before a change to the database's layout.
 Older ones are removed once TeamRun has started successfully, and the backup a start still needs is never removed.
-Secrets are in your system's secret store, as above.
+The secrets you give TeamRun are there too, encrypted, as above.
 
 What belongs to this computer is in a device folder of its own, in your system's local application data: `Noldova/TeamRun` on Windows and macOS, `noldova/teamrun` on Linux.
 It holds this computer's random identity and last appearance, the tray and update settings, the date of the last update check marked `daily`, and each installation's record.
@@ -135,7 +139,12 @@ For the log of a step you open, GitHub names an address, and TeamRun downloads t
 | add GitHub's MCP server | `api.githubcopilot.com` |
 | add another MCP server | that server, and its sign-in page if it has one |
 | open a page a teammate shows that loads scripts, styles or fonts | the sources pages may load them from: `cdnjs.cloudflare.com`, `cdn.jsdelivr.net`, `unpkg.com`, `fonts.googleapis.com` and `fonts.gstatic.com` |
-| push or pull in a chat's folder | that folder's Git remotes |
+| push, pull or fetch in a chat's folder | that folder's Git remotes |
+| look at commits in the Git view while **Show Gravatar pictures** is on, as it is by default | `www.gravatar.com`, with a hash of the email of each author who has no picture on the repository's host |
+| look at people's GitHub pictures there | `avatars.githubusercontent.com` |
+| sign in to a GitHub Enterprise server, and use its repositories | that server, and `avatars.` before its name for pictures |
+| sign in to Azure DevOps, and use its repositories and work items | `dev.azure.com` and `vssps.dev.azure.com`, and `login.microsoftonline.com` when you sign in with Microsoft |
+| write to a teammate on a [local model](providers.md#local-models), or list its models | the model server at the address you gave |
 | open a page in the browser | that page |
 | search from the browser's address field | the search engine chosen in Settings: `duckduckgo.com` unless you change it, or `www.bing.com`, `www.google.com` or `search.brave.com` |
 | type in that field while **Suggestions from the search engine** is on; it's off until you turn it on | the same engine, for its suggestions: `duckduckgo.com`, `api.bing.com`, `suggestqueries.google.com` or `search.brave.com` |
