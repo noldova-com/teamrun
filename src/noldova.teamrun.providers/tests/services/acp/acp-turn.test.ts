@@ -315,6 +315,7 @@ export class AcpTurnTests {
       [DetailKind.Note, "mcp__teamrun__teamrun_list_pages", {}, "teamrun_list_pages", {}, false],
       [DetailKind.Note, "mcp__teamrun__teamrun_show_page", { path: "a" }, "teamrun_show_page", { path: "a" }, false],
       [DetailKind.Note, "mcp__teamrun__teamrun_show_page", { path: "a" }, "teamrun_show_page", { path: "a" }, false],
+      [DetailKind.Note, "mcp__teamrun__teamrun_show_page", { path: "a" }, "teamrun_show_page", { path: "a" }, false],
       [DetailKind.Note, "mcp__teamrun__browser_click", { path: "a" }, "browser_click", { path: "a" }, false],
       [DetailKind.Command, "execute", null, null, null, true],
       ...Array.from({ length: 7 }, () => [DetailKind.Note, "read", null, null, null, false])
