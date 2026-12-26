@@ -406,9 +406,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     catch (error) {
       await this.toolCalls;
       try {
-        await this.oweCutComparisonAsync();
+        const compared = await this.compareCutAsync();
         await this.reportCommandWritesAsync();
-        await this.reportCommandNotesAsync(false);
+        await this.reportCommandNotesAsync(compared);
       }
       finally {
         if (this.run.isCancelled)
@@ -458,9 +458,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     catch (error) {
       await this.toolCalls;
       try {
-        await this.oweCutComparisonAsync();
+        const compared = await this.compareCutAsync();
         await this.reportCommandWritesAsync();
-        await this.reportCommandNotesAsync(false);
+        await this.reportCommandNotesAsync(compared);
       }
       finally {
         if (this.run.isCancelled)
@@ -1303,9 +1303,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async captureAsync(): Promise<string | null> {
     if (Object.isNull(this.checkpoints) || Object.isNull(this.folder))
       return null;
-    await this.owed?.untilComparedAsync([this.folder.path, ...this.extraFolders], this.run.signal);
     this.events.publish(new Event(EventName.ReplyCheckpointStarted, new MessageIdParams(this.message.id).toJson()));
     try {
+      await this.owed?.untilComparedAsync([this.folder.path, ...this.extraFolders], this.run.signal);
       const captured = await this.checkpoints.captureAsync(this.folder, this.message.id, this.run.signal);
       if (Object.isNull(captured.checkpoint)) {
         this.log?.write(Resources.formatCheckpointNotTaken(this.message.id, captured.outcome.value));
@@ -1397,9 +1397,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return isOwed;
   }
 
-  private async oweCutComparisonAsync(): Promise<void> {
-    if (!Object.isNull(this.checkpoint) && !Object.isNull(this.folder) && !this.isCompared && this.message.details.some(t => t.kind !== DetailKind.Note))
-      await this.oweComparisonAsync(this.checkpoint, this.folder);
+  private async compareCutAsync(): Promise<boolean> {
+    if (Object.isNull(this.checkpoint) || Object.isNull(this.folder) || this.isCompared || this.message.details.every(t => t.kind === DetailKind.Note))
+      return false;
+    if (!this.run.isCancelled && this.hasRefusedProgram())
+      return await this.reportChangesAsync(this.checkpoint, this.run.signal);
+    await this.oweComparisonAsync(this.checkpoint, this.folder);
+    return false;
+  }
+
+  private hasRefusedProgram(): boolean {
+    return this.updates?.hasRefusedSince(this.lastUpdate, this.provenance.requested.kind, this.provenance.providerId) === true;
   }
 
   private async notComparedAsync(reason: string): Promise<false> {
@@ -1584,7 +1592,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const updates = this.updates;
     const isStopped = this.run.isStoppedByUpdate;
     if (Object.isNull(updates) || this.run.isCancelled && !isStopped
-      || !isStopped && !updates.hasRefusedSince(this.lastUpdate, this.provenance.requested.kind, this.provenance.providerId))
+      || !isStopped && !this.hasRefusedProgram())
       return false;
     if (!this.followsWake && this.work?.continuesWork !== true && this.message.details.every(t => t.kind === DetailKind.Note)) {
       this.log?.write(Resources.formatReplyEndedByUpdate(this.provenance.requested.kind, kind));

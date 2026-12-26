@@ -133,6 +133,39 @@ export class OwedComparisonsTests {
   }
 
   @TestMethod
+  @TestData("given up")
+  @TestData("given up at once")
+  @TestData("restarted")
+  public async keepsAnOwedComparisonThatTheNextUpdateRefusesUntilThatUpdateIsOver(end: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const stopped = await OwedComparisonsTests.stopAsync(host, await host.createChatAsync(), { "made.txt": "one\n" });
+    const refused = Promise.withResolvers<void>();
+    host.checkpoints.compareGate = refused.promise;
+    const engine = await OwedComparisonsTests.startAgainAsync(host);
+    await host.until("the comparison", () => host.checkpoints.compares.length === 2);
+    host.checkpoints.compareGate = null;
+
+    engine.prepareUpdate();
+    if (end === "given up at once")
+      await engine.giveUpUpdateAsync();
+    refused.reject(new Error(OwedComparisonsTests.REFUSED));
+    await new Promise(resolve => setImmediate(resolve));
+    if (end === "given up")
+      await engine.giveUpUpdateAsync();
+    if (end === "restarted")
+      await engine.shutdown();
+    await engine.waitForIdle();
+    const files = OwedComparisonsTests.filesOf(await OwedComparisonsTests.replyAsync(host, stopped));
+    const owed = await OwedComparisonsTests.rowsAsync(host);
+    await (await OwedComparisonsTests.startAgainAsync(host)).waitForIdle();
+
+    Assert.areEqual(end === "restarted" ? "" : "made.txt", files);
+    Assert.areEqual(end === "restarted" ? 1 : 0, owed);
+    Assert.areEqual("made.txt", OwedComparisonsTests.filesOf(await OwedComparisonsTests.replyAsync(host, stopped)));
+    Assert.areEqual(0, await OwedComparisonsTests.rowsAsync(host));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async holdsANewReplyInTheFolderUntilTheComparisonIsDoneAndNoneElsewhere(isInside: boolean): Promise<void> {
@@ -149,16 +182,19 @@ export class OwedComparisonsTests {
     host.adapter.writeFiles = { "next.txt": "two\n" };
     const near = isInside ? await host.createChatAsync(await host.openProjectAsync(join("alpha", "inner"))) : chat;
     const waiting = await OwedComparisonsTests.askAsync(host, near, engine);
-    await host.until("the new reply's start", async () => (await OwedComparisonsTests.replyAsync(host, waiting)).status === MessageStatus.Running);
+    await host.until("the new reply's checkpoint", () => OwedComparisonsTests.checkpointEventsOf(host, waiting) === EventName.ReplyCheckpointStarted);
     const elsewhere = await OwedComparisonsTests.askAsync(host, await host.createChatAsync(await host.openProjectAsync("beta")), engine);
     await host.until("the reply elsewhere", async () => (await OwedComparisonsTests.replyAsync(host, elsewhere)).status === MessageStatus.Completed);
     const captures = host.checkpoints.captures.length;
+    const shown = OwedComparisonsTests.checkpointEventsOf(host, waiting);
 
     gate.resolve();
     await engine.waitForIdle();
 
     Assert.areEqual(2, captures);
     Assert.areEqual(3, host.checkpoints.captures.length);
+    Assert.areEqual(EventName.ReplyCheckpointStarted, shown);
+    Assert.areEqual([EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded].join(), OwedComparisonsTests.checkpointEventsOf(host, waiting));
     Assert.areEqual("made.txt", OwedComparisonsTests.filesOf(await OwedComparisonsTests.replyAsync(host, stopped)));
     Assert.isTrue(OwedComparisonsTests.filesOf(await OwedComparisonsTests.replyAsync(host, waiting)).endsWith("next.txt"));
   }
@@ -171,7 +207,7 @@ export class OwedComparisonsTests {
     host.checkpoints.holds = "compare";
     const engine = await OwedComparisonsTests.startAgainAsync(host);
     const waiting = await OwedComparisonsTests.askAsync(host, chat, engine);
-    await host.until("the new reply's start", async () => (await OwedComparisonsTests.replyAsync(host, waiting)).status === MessageStatus.Running);
+    await host.until("the new reply's checkpoint", () => OwedComparisonsTests.checkpointEventsOf(host, waiting) === EventName.ReplyCheckpointStarted);
 
     await engine.cancelAsync(new MessageIdParams(waiting));
     const ended = await OwedComparisonsTests.replyAsync(host, waiting);
@@ -179,6 +215,7 @@ export class OwedComparisonsTests {
 
     Assert.areEqual(MessageStatus.Cancelled, ended.status);
     Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual([EventName.ReplyCheckpointStarted, EventName.ReplyCheckpointEnded].join(), OwedComparisonsTests.checkpointEventsOf(host, waiting));
   }
 
   @TestMethod
@@ -271,6 +308,45 @@ export class OwedComparisonsTests {
     Assert.areEqual(isWorked ? 1 : 0, owed);
     Assert.areEqual(isWorked ? MessageStatus.Interrupted : MessageStatus.Completed, after.status);
     Assert.areEqual(isWorked, OwedComparisonsTests.hasNote(after, Resources.formatOutsideChanges(["made.txt"])));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async comparesAReplyWhoseTurnFailedOverARefusedProgramBeforeTheUpdateStoppedIt(isGivenUp: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const providerId = (await host.providerOfAsync()).id;
+    host.adapter.steps = [new TurnDetail(DetailKind.Reasoning, "Thinking", null, "r1"), () => {
+      writeFileSync(join(project.rootPath, "made.txt"), "one\n");
+      host.engine.prepareUpdate();
+      host.engine.noteProgramRefused("fake", providerId);
+      host.checkpoints.compareError = new Error(OwedComparisonsTests.REFUSED);
+      throw new Error("The connection closed.");
+    }];
+    const reply = await OwedComparisonsTests.askAsync(host, chat, host.engine);
+    await host.until("the refused comparison", () => host.checkpoints.compares.length === 1);
+    await new Promise(resolve => setImmediate(resolve));
+    if (isGivenUp) {
+      host.checkpoints.compareError = null;
+      await host.engine.giveUpUpdateAsync();
+    }
+    else
+      await host.engine.shutdown();
+    await host.engine.waitForIdle();
+    const ended = await OwedComparisonsTests.replyAsync(host, reply);
+    const owed = await OwedComparisonsTests.rowsAsync(host);
+    host.checkpoints.compareError = null;
+    host.adapter.steps = [];
+    await (await OwedComparisonsTests.startAgainAsync(host)).waitForIdle();
+    const after = await OwedComparisonsTests.replyAsync(host, reply);
+
+    Assert.areEqual(MessageStatus.Interrupted, ended.status);
+    Assert.isTrue(OwedComparisonsTests.hasNote(ended, Resources.replyInterruptedByUpdate));
+    Assert.areEqual(isGivenUp ? 0 : 1, owed);
+    Assert.areEqual(isGivenUp, OwedComparisonsTests.hasNote(ended, Resources.formatOutsideChanges(["made.txt"])));
+    Assert.isTrue(OwedComparisonsTests.hasNote(after, Resources.formatOutsideChanges(["made.txt"])));
   }
 
   @TestMethod
@@ -389,6 +465,11 @@ export class OwedComparisonsTests {
 
   private static updatesOf(host: CoreHost, id: string): number {
     return host.listener.events.filter(t => t.name === EventName.MessageUpdated && JSON.stringify(t.payload).includes(id)).length;
+  }
+
+  private static checkpointEventsOf(host: CoreHost, id: string): string {
+    return host.listener.events.filter(t => (t.name === EventName.ReplyCheckpointStarted || t.name === EventName.ReplyCheckpointEnded)
+      && JSON.stringify(t.payload).includes(id)).map(t => t.name).join();
   }
 
   private static hasNote(reply: Message, text: string): boolean {

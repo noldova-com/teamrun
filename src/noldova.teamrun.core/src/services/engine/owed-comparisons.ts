@@ -14,6 +14,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IOwedComparisons } from "../../interfaces/i-owed-comparisons.js";
+import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
 import type { EvidenceDetail } from "../../models/evidence-detail.js";
 import { OpenComparison } from "../../models/open-comparison.js";
 import { OwedComparison } from "../../models/owed-comparison.js";
@@ -36,14 +37,16 @@ export class OwedComparisons implements IOwedComparisons {
   private readonly events: IEventSink;
   private readonly log: ILog | null;
   private readonly checkpoints: ReplyCheckpoints | null;
+  private readonly updates: IPreparedUpdates;
   private reading: Promise<readonly OpenComparison[]> = Promise.resolve([]);
 
-  public constructor(services: EngineServices) {
+  public constructor(services: EngineServices, updates: IPreparedUpdates) {
     this.context = services.context;
     this.messages = services.messages;
     this.events = services.events;
     this.log = services.log;
     this.checkpoints = services.checkpoints;
+    this.updates = updates;
   }
 
   public async oweAsync(owed: OwedComparison): Promise<boolean> {
@@ -128,6 +131,7 @@ export class OwedComparisons implements IOwedComparisons {
   private async compareAsync(reply: Message, owed: OwedComparison, paths: ToolPaths, signal: AbortSignal): Promise<ReplyEvidence | null> {
     if (Object.isNull(this.checkpoints))
       return null;
+    const update = this.updates.lastUpdate;
     const reported = new Set(ReplyRun.reportedFiles(reply.details).map(t => CommandWrites.pathKey(t, paths)));
     try {
       const evidence = await this.checkpoints.changesSinceAsync(owed.folder, owed.checkpoint, t => reported.has(CommandWrites.pathKey(t, paths)), signal,
@@ -137,10 +141,19 @@ export class OwedComparisons implements IOwedComparisons {
       this.log?.write(Resources.formatChangesNotCompared(owed.replyId, evidence.refusal));
     }
     catch (error) {
+      if (await this.outlastsUpdateAsync(update, signal))
+        return await this.compareAsync(reply, owed, paths, signal);
       if (!signal.aborted)
         this.log?.write(Resources.formatChangesNotCompared(owed.replyId, Resources.formatFailureKind(error)));
     }
     return null;
+  }
+
+  private async outlastsUpdateAsync(update: number, signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted || !this.updates.isUpdating && this.updates.lastUpdate === update)
+      return false;
+    await AbortableWait.untilAsync(this.updates.untilUpdateEndsAsync(), signal);
+    return !signal.aborted;
   }
 
   private static overlaps(folder: string, other: string): boolean {
