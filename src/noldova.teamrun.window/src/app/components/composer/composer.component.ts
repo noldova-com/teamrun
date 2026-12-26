@@ -322,7 +322,7 @@ export class ComposerComponent {
   protected readonly selectedMode: Signal<ProviderMode | undefined>;
   protected readonly modeName: Signal<string>;
   protected readonly defaultModeId: Signal<string | null>;
-  protected readonly defaultModeTag: Signal<string | null>;
+  protected readonly defaultModeTag: Signal<string>;
   protected readonly unrestricted: Signal<boolean>;
   protected readonly planFirstOffered: Signal<boolean>;
   protected readonly planFirstRefusal: Signal<string | null>;
@@ -334,7 +334,7 @@ export class ComposerComponent {
   protected readonly otherProviders: Signal<readonly ProviderChoice[]>;
   protected readonly selectedProvider: Signal<ProviderChoice | undefined>;
   protected readonly pickedProvider: Signal<ProviderChoice | undefined>;
-  private readonly chosenProfileDir: Signal<string | null>;
+  private readonly chosenProfileDir: Signal<string>;
   protected readonly chatContext: Signal<ChatContext | null>;
   protected readonly contextTeammate: Signal<string>;
   protected readonly imagesUnsupported: Signal<boolean>;
@@ -475,19 +475,15 @@ export class ComposerComponent {
     this.providers = computed(() => ProviderChoice.saved(store.enabledProviders(), store.kinds()).filter(t => t.kind === this.chosenKind()));
     this.otherProviders = computed(() => ProviderChoice.saved(store.enabledProviders().filter(t => t.kind !== this.chosenKind() && ![AuthStatus.LoggedOut, AuthStatus.Expired].includes(t.authStatus)), store.kinds()));
     this.selectedProvider = computed(() => this.providers().find(t => t.providerId === this.chosenProvider()));
-    this.pickedProvider = computed(() => {
-      const responder = this.responder();
-      const move = Object.isNull(responder) ? undefined : store.memberMoves().get(Resources.formatNoticeKey(this.conversationId(), responder.id));
-      return move ?? this.selectedProvider();
-    });
-    this.chosenProfileDir = computed(() => store.providers().find(t => t.id === this.chosenProvider())?.profileDir ?? null);
+    this.pickedProvider = computed(() => store.memberMoves().get(Resources.formatNoticeKey(this.conversationId(), String(this.responder()?.id))) ?? this.selectedProvider());
+    this.chosenProfileDir = computed(() => String(this.responderProvider()?.profileDir));
     this.planLabel = computed(() => {
       const disabled = store.providers().find(t => t.id === this.chosenProvider() && !t.enabled);
       return Object.isUndefined(disabled) ? this.selectedProvider()?.fullLabel ?? String.empty
         : Resources.formatDisabledProviderOption(ProviderChoice.ofProvider(disabled, store.kinds()).fullLabel);
     });
     this.chatContext = computed(() => this.several() || this.isUnanswered() ? null : store.contextOf(this.conversationId(), this.settingsId()));
-    this.contextTeammate = computed(() => this.responder()?.name ?? String.empty);
+    this.contextTeammate = computed(() => String(this.responder()?.name));
     const hasImages = computed(() => this.attachments().some(t => t.isImage));
     const recipients = computed(() => {
       const mentioned = MentionResolver.resolve(this.text(), this.teammateMentions()).map(t => store.teammateIn(this.conversationId(), t.teammateId))
@@ -590,7 +586,7 @@ export class ComposerComponent {
     this.chosenSpeed = computed(() => this.responderSettings()?.speed ?? null);
     this.defaultSpeed = computed(() => this.catalog().defaultSpeedOf(this.thread()?.model ?? this.chosenModel()));
     this.speedNote = computed(() => {
-      const speed = this.store.chatSpeedOf(this.conversationId(), this.responder()?.id ?? null);
+      const speed = this.store.chatSpeedOf(this.conversationId(), String(this.responder()?.id));
       if (Object.isNull(speed) || Object.isNull(speed.unavailable) || Object.isNull(this.chosenSpeed()))
         return null;
       const served = speed.served;
@@ -610,16 +606,13 @@ export class ComposerComponent {
       return this.selectedMode()?.name ?? (Object.isNull(chosen) ? Resources.permissionsLabel : Resources.formatUnlisted(chosen));
     });
     this.defaultModeId = computed(() => this.responder()?.mode ?? this.catalog().defaultMode);
-    this.defaultModeTag = computed(() => {
-      const responder = this.responder();
-      return Object.isNull(responder) ? null : Resources.formatOwnDefaultMode(responder.name);
-    });
+    this.defaultModeTag = computed(() => Resources.formatOwnDefaultMode(String(this.responder()?.name)));
     this.unrestricted = computed(() => this.selectedMode()?.unrestricted === true);
     this.planFirstOffered = computed(() => !this.several() && !Object.isNull(this.catalog().planMode) && this.selectedMode()?.readOnly !== true);
     this.refusedModes = computed(() => RefusedMode.of(this.chosenDescriptor(), this.catalog().modes));
     this.planFirstRefusal = computed(() => this.several() || this.selectedMode()?.readOnly === true ? null
       : AbilityRefusal.of(this.chosenDescriptor(), ProviderAbility.PlanMode, Resources.planFirstAction));
-    this.planFirst = computed(() => this.planFirstOffered() && store.conversation(this.conversationId())?.plansFirst(this.responder()?.id ?? null) === true);
+    this.planFirst = computed(() => this.planFirstOffered() && store.conversation(this.conversationId())?.plansFirst(String(this.responder()?.id)) === true);
     this.recipientModes = computed(() => {
       const modes = new Map<string, RecipientMode>();
       for (const teammate of this.addressed())

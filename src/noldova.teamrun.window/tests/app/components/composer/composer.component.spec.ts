@@ -662,6 +662,17 @@ describe("ComposerComponent", () => {
     expect(shown).not.toContain("Personal");
   });
 
+  it("changes nothing when the provider the teammate answers on is chosen again", async () => {
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
+    await prepare();
+    await render();
+
+    await chooseProvider("Work · This computer");
+    await fixture.whenStable();
+
+    expect([chatSettings(), providerLine()]).toEqual([[], "Work · Codex"]);
+  });
+
   it("starts a named teammate moved to a provider that doesn't offer its model at that provider's default model", async () => {
     new TeammateFixture(context);
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
@@ -10890,6 +10901,19 @@ describe("ComposerComponent", () => {
 
       fixture.destroy();
       expect(statusItem().state()).toBe(UsageFormatterService.hidden);
+    });
+
+    it("names a provider that is turned off as disabled in the status bar's tooltip", async () => {
+      PlanUsageStatus.register(context);
+      context.answer(MethodName.ProviderList, () => [SampleData.provider.withEnabled(false).toJson()]);
+      const store = await prepare();
+      await render();
+      await store.conversationInView("c1");
+
+      context.emit(EventName.PlanUsageUpdated, plan(64).toJson());
+
+      await Wait.until(() => expect(statusItem().state().text).toBe("5h 64% · Week 20%"));
+      expect(statusItem().state().tooltip?.startsWith(Resources.formatDisabledProviderOption("Codex · Work · This computer"))).toBe(true);
     });
 
     it("redraws the status bar's tooltip in the new time format when the setting changes while it shows", async () => {

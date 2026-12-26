@@ -1322,7 +1322,7 @@ export class ChatStoreService {
     return Object.isUndefined(steer) ? null : FormatterService.steeredIntoOf(steer);
   }
 
-  public chatThreadOf(conversationId: string, teammateId: string, kind: string, providerId: string | null): ChatThread | null {
+  public chatThreadOf(conversationId: string, teammateId: string, kind: string, providerId: string): ChatThread | null {
     const thread = this.chatThreadsSignal()
       .find(t => t.conversationId === conversationId && t.teammateId === teammateId && t.kind === kind && t.providerId === providerId) ?? null;
     const reset = this.sessionResetOf(conversationId, teammateId);
@@ -1341,8 +1341,8 @@ export class ChatStoreService {
 
   public followedThreadOf(conversationId: string, teammateId: string | null, kind: string | null, providerId: string | null, model: string | null,
     effort: string | null): ChatThread | null {
-    return Object.isNull(teammateId) || Object.isNull(kind) || this.kinds().find(t => t.id === kind)?.followsOwnConfig !== true || !Object.isNull(model) || !Object.isNull(effort) ? null
-      : this.chatThreadOf(conversationId, teammateId, kind, providerId ?? this.usualProviderOf(kind));
+    return Object.isNull(teammateId) || Object.isNull(kind) || Object.isNull(providerId) || this.kinds().find(t => t.id === kind)?.followsOwnConfig !== true || !Object.isNull(model) || !Object.isNull(effort) ? null
+      : this.chatThreadOf(conversationId, teammateId, kind, providerId);
   }
 
   public async readPlanUsage(kind: string, providerId: string | null): Promise<void> {
@@ -2492,11 +2492,6 @@ export class ChatStoreService {
       const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
       this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
     }, () => undefined);
-  }
-
-  public usualProviderOf(kind: string | null): string | null {
-    const usual = this.kindsSignal().find(t => t.id === kind)?.profile?.usualFolder ?? null;
-    return Object.isNull(usual) ? null : this.providersSignal().find(t => t.kind === kind && ProfileFolderPath.isSame(t.profileDir, usual))?.id ?? null;
   }
 
   public canSignOut(provider: Provider): boolean {

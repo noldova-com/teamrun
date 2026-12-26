@@ -4779,19 +4779,6 @@ describe("ChatStoreService", () => {
     expect([loaded, changed, [...store.modelListWaits()]]).toEqual([[chosen.key], [other.key], []]);
   });
 
-  it("finds the provider added in a kind's usual folder, in any case on Windows and without its end's separator", async () => {
-    const claude = new ProviderKind("claude", "Claude Code", true, false, null, new ProviderProfile("CLAUDE_CONFIG_DIR", null, "C:\\Users\\Person\\.claude"));
-    const provider = (id: string, kind: string, profileDir: string): Provider =>
-      new Provider(id, kind, "Work", profileDir, AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
-    context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), claude.toJson(), new ProviderKind("grok", "Grok CLI", true).toJson()]);
-    context.answer(MethodName.ProviderList, () => [provider("c0", "codex", "C:\\Users\\Person\\.claude"), provider("c1", "claude", "C:\\Users\\Person\\.claude-work"),
-      provider("c2", "claude", "c:\\users\\person\\.claude\\"), provider("c3", "claude", "C:\\Users\\Person\\.claude"), provider("g1", "grok", "D:\\grok")]
-      .map(t => t.toJson()));
-    await store.initialize();
-
-    expect(["claude", "codex", "grok", "gone", null].map(t => store.usualProviderOf(t))).toEqual(["c2", null, null, null, null]);
-  });
-
   it("signs a provider in once at a time, and offers sign-in only for a provider that can start one", async () => {
     const signIn = new DeferredResponse();
     context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), new ProviderKind("grok", "Grok CLI", true, true).toJson()]);
