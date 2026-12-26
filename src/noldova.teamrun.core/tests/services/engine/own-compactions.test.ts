@@ -127,26 +127,6 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
-  public async tellsNothingAgainAfterACompactReplyThatTheSummaryAlreadyHolds(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
-    const chat = await host.createChatAsync();
-    const alice = await OwnCompactionsTests.teammateAsync(host);
-    const bob = await OwnCompactionsTests.teammateAsync(host, "Bob");
-    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
-    await OwnCompactionsTests.askAsync(host, chat.id, "@Bob check the links", bob);
-    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice /compact", alice);
-
-    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice plan the migration", alice);
-
-    const summary = host.adapter.requests.find(t => t.isolated && t.prompt.startsWith(Resources.formatOwnSummaryPrompt(String.empty)));
-    const last = host.adapter.requests.at(-1);
-    Assert.isTrue(summary?.prompt.includes("check the links") ?? false, summary?.prompt);
-    Assert.isTrue(last?.resumeNativeSessionId?.startsWith("session-") ?? false, String(last?.resumeNativeSessionId));
-    Assert.areEqual("false,true", ["check the links", "plan the migration"].map(t => String(last?.prompt.includes(t))).join(","));
-  }
-
-  @TestMethod
   public async putsThePreviousSummaryInTheNextCompactionsSummaryTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));

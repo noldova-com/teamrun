@@ -127,7 +127,7 @@ export class ParticipantContext {
         }
         if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, fork, sessionKind)
           && !Object.isNull(message.startedAt)) {
-          if (!Object.isNull(message.inReplyTo) && await this.answersCommandAsync(message, message.inReplyTo)) {
+          if (!Object.isNull(message.inReplyTo) && await this.answersCommandAsync(message.inReplyTo)) {
             waits.add(message.inReplyTo);
             continue;
           }
@@ -475,9 +475,7 @@ export class ParticipantContext {
     return !Object.isNull(into) && ParticipantContext.isPreviousReply(into, reply, sessionId, fork, kind);
   }
 
-  private async answersCommandAsync(reply: Message, askedId: string): Promise<boolean> {
-    if (ParticipantContext.notesOwnCompactionOf(reply, reply.teammateId))
-      return false;
+  private async answersCommandAsync(askedId: string): Promise<boolean> {
     const asked = await this.messages.findAsync(askedId);
     return !Object.isNull(asked) && !Object.isNull(ParticipantContext.commandOf(asked));
   }
