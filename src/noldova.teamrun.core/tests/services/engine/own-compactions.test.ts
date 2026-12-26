@@ -397,7 +397,6 @@ export class OwnCompactionsTests {
     const alice = await OwnCompactionsTests.teammateAsync(host);
     const bob = await OwnCompactionsTests.teammateAsync(host, "Bob");
     const [started, ended] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    host.adapter.turnTexts = [["Bob found a leak."], ["Alice checked it."]];
     host.adapter.approvalAsk = new ApprovalAsk("req-1", ApprovalKind.Command, "commandExecution", "Run the build", { command: "npm run build" },
       [new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
     host.adapter.steps = [(): void => {
@@ -427,7 +426,7 @@ export class OwnCompactionsTests {
     const next = Listed.at(host.adapter.requests, -1);
     Assert.isTrue(compactions.some(t => t.nativeSessionId === next.resumeNativeSessionId));
     Assert.isTrue(next.prompt.includes("plan the migration"), next.prompt);
-    Assert.isFalse(next.prompt.includes("Bob found a leak."), next.prompt);
+    Assert.isFalse(next.prompt.includes(Resources.formatParticipantLabel("Bob")), next.prompt);
   }
 
   @TestMethod
