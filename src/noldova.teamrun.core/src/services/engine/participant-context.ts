@@ -117,7 +117,7 @@ export class ParticipantContext {
           break;
         }
         const summary: HandoverSummary | null = Object.isNull(covered) && ParticipantContext.notesOwnCompactionOf(message, reply.teammateId)
-          && (Object.isNull(nativeSessionId) || (Object.isNull(fork) && ParticipantContext.compactedSessionOf(message) === nativeSessionId))
+          && (Object.isNull(nativeSessionId) || ParticipantContext.compactedSessionOf(message) === nativeSessionId)
           ? ParticipantContext.ownSummaryOf(message) : null;
         if (!Object.isNull(summary)) {
           covered = summary;

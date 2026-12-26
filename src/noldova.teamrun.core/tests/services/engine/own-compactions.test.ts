@@ -361,6 +361,28 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
+  public async tellsTheSessionOfARewindNothingTheSummaryOfALaterCompactHolds(): Promise<void> {
+    await using host = await CoreHost.createAsync(true);
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    const bob = await OwnCompactionsTests.teammateAsync(host, "Bob");
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Bob the deadline moved to Friday", bob);
+    const { sent } = await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice shorten them", alice);
+    await host.engine.waitForIdle();
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, sent.id, false));
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice /compact", alice);
+
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice and now?", alice);
+
+    const next = Listed.at(host.adapter.requests, -1);
+    Assert.areEqual("fork-1 fork-1", `${compactions.map(t => t.nativeSessionId).join()} ${next.resumeNativeSessionId}`);
+    Assert.isTrue(next.prompt.includes("and now?"), next.prompt);
+    Assert.isFalse(next.prompt.includes(Resources.formatParticipantLabel("Bob")), next.prompt);
+  }
+
+  @TestMethod
   public async tellsTheSessionAfterACompactionOfItsOwnWhatWasSaidWhileItsSummaryWasWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
     OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
