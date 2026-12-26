@@ -32,6 +32,7 @@ export class SpaceMover implements AsyncDisposable {
   private readonly pace: StepPace;
   private readonly stop: AbortController = new AbortController();
   private running: Promise<void> | null = null;
+  private lastFailure: string | null = null;
 
   public constructor(connection: SqlConnection, moves: readonly SpaceMove[], findBackupAsync: () => Promise<Date | null>, openedAt: Date, quiet: QuietTime,
     room: DiskRoom, log: ILog | null, timer: ITimer, clock?: IClock) {
@@ -62,7 +63,7 @@ export class SpaceMover implements AsyncDisposable {
 
   private async runAsync(ready: Promise<void>, signal: AbortSignal): Promise<void> {
     try {
-      await ready;
+      await SpaceMover.untilStoppedAsync(() => ready, signal);
       await this.whenBackedUpAsync(signal);
       for (const move of this.moves)
         await this.finishAsync(move, signal);
@@ -100,9 +101,36 @@ export class SpaceMover implements AsyncDisposable {
     if (!Object.isNull(await this.readAsync(Resources.moveStarted)))
       return;
     const since = await this.sinceAsync();
-    for (let madeAt = await this.findBackupAsync(); Object.isNull(madeAt) || madeAt.getTime() < since; madeAt = await this.findBackupAsync())
+    for (let madeAt = await this.lookAsync(signal); Object.isNull(madeAt) || madeAt.getTime() < since; madeAt = await this.lookAsync(signal))
       await this.timer.delayAsync(Resources.backupWait, signal);
     await this.connection.executeAsync(new SqlQuery(Resources.setSpaceMoveValue, [Resources.moveStarted, 1]));
+  }
+
+  private async lookAsync(signal: AbortSignal): Promise<Date | null> {
+    try {
+      return await SpaceMover.untilStoppedAsync(this.findBackupAsync, signal);
+    }
+    catch (error) {
+      signal.throwIfAborted();
+      const failure = Resources.formatBackupNotFound(Resources.formatDatabaseFailure(error));
+      if (failure !== this.lastFailure)
+        this.log?.write(failure);
+      this.lastFailure = failure;
+      return null;
+    }
+  }
+
+  private static async untilStoppedAsync<T>(workAsync: () => Promise<T>, signal: AbortSignal): Promise<T> {
+    signal.throwIfAborted();
+    const stopped = Promise.withResolvers<never>();
+    const stop = (): void => stopped.reject(signal.reason);
+    signal.addEventListener(Resources.abortEvent, stop);
+    try {
+      return await Promise.race([workAsync(), stopped.promise]);
+    }
+    finally {
+      signal.removeEventListener(Resources.abortEvent, stop);
+    }
   }
 
   private async sinceAsync(): Promise<number> {

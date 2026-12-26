@@ -3504,7 +3504,7 @@ export declare class PersonMethod implements IMethodHandler {
 }
 
 /**
- * Packs the pages' older versions, one in each step.
+ * Packs the pages' older versions, one in each step, in the order they were written; a new move looks at all of them again.
  */
 export declare class PageVersionMove extends SpaceMove {
   /**
@@ -5617,10 +5617,11 @@ export declare class Pages {
    * Packs one older version of a page. A page's newest version stays whole. Of every ten versions the last is packed by itself once a newer
    * one follows it, and the nine before it as what differs from it, so a version never needs an older one and trimming the oldest loses nothing.
    * Reading a version gives the same HTML before and after.
+   * @param after The place of the version packed last, so that a step doesn't look through the ones before it again; 0 for the first.
    * @param writeAsync Runs the write in a transaction.
-   * @returns A promise of whether there was a version left to pack.
+   * @returns A promise of the packed version's place, or null without one left to pack after that place.
    */
-  public packNextAsync(writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<boolean>;
+  public packNextAsync(after: number, writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<number | null>;
 
   /**
    * Registers the page tools, each answering with the page as JSON, the chat's pages under `pages` and its canvases under `canvases`, or, for reading, the `page`, the

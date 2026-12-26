@@ -13,13 +13,18 @@ import type { Pages } from "./pages/pages.js";
 
 export class PageVersionMove extends SpaceMove {
   private readonly pages: Pages;
+  private place: number = 0;
 
   public constructor(connection: SqlConnection, pages: Pages) {
     super(connection);
     this.pages = pages;
   }
 
-  public override moveNextAsync(): Promise<boolean> {
-    return this.pages.packNextAsync(action => this.writeAsync(action));
+  public override async moveNextAsync(): Promise<boolean> {
+    const place = await this.pages.packNextAsync(this.place, action => this.writeAsync(action));
+    if (Object.isNull(place))
+      return false;
+    this.place = place;
+    return true;
   }
 }

@@ -56,6 +56,23 @@ export class PageVersionMoveTests {
   }
 
   @TestMethod
+  public async goesOnAfterTheVersionPackedLastWithoutLookingAtTheOnesBefore(): Promise<void> {
+    using pages = new PagesHarness();
+    const id = await PageVersionMoveTests.showAsync(pages);
+    await PageVersionMoveTests.editAsync(pages, id, 1, 5);
+    const move = new PageVersionMove(pages.connection, pages.pages);
+    await move.moveNextAsync();
+    await move.moveNextAsync();
+    pages.database.run("UPDATE pageVersions SET packed = NULL WHERE version = 1");
+
+    const taken = [await move.moveNextAsync(), await move.moveNextAsync(), await move.moveNextAsync()];
+
+    const left = pages.database.readAll(PageVersionMoveTests.SIZES).filter(t => t["packed"] === null).map(t => t["version"]);
+    Assert.areEqual("true,true,false", taken.join());
+    Assert.areEqual("1,5", left.join());
+  }
+
+  @TestMethod
   public async readsTheRestAfterTheOldestVersionsWent(): Promise<void> {
     using pages = new PagesHarness();
     const id = await PageVersionMoveTests.showAsync(pages);

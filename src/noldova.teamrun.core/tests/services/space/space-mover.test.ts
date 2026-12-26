@@ -161,6 +161,49 @@ export class SpaceMoverTests {
   }
 
   @TestMethod
+  public async looksForABackupAgainAfterALookThatFailedAndLogsTheSameReasonOnce(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const move = SpaceMoverTests.moveOf(host, 1);
+    const log = new RecordingLog();
+    const answers: (() => Promise<Date | null>)[] = [
+      () => Promise.reject(new Error("The backups are being removed.")),
+      () => Promise.reject(new Error("The backups are being removed.")),
+      () => Promise.resolve(SpaceMoverTests.LATER)
+    ];
+
+    await SpaceMoverTests.runAsync(SpaceMoverTests.moverOf(host.connection, [move], () => answers.shift()?.() ?? Promise.resolve(null), new RecordedRests(),
+      SpaceMoverTests.OPENED, undefined, log));
+
+    Assert.areEqual(0, answers.length);
+    Assert.areEqual(1, move.taken);
+    Assert.areEqual(1, log.lines.length);
+    Assert.isTrue(log.lines[0]?.startsWith("The backups couldn't be looked at before older data moves into its smaller form: ") === true, log.lines.join());
+  }
+
+  @TestMethod
+  public async endsAtOnceWhenItIsStoppedWhileWhatItWaitsForNeverComes(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const move = SpaceMoverTests.moveOf(host, 1);
+    const log = new RecordingLog();
+    const looked = Promise.withResolvers<void>();
+    const never = new Promise<never>(() => undefined);
+    const waiting = SpaceMoverTests.moverOf(host.connection, [move], () => never, new RecordedRests(), SpaceMoverTests.OPENED, undefined, log);
+    const looking = SpaceMoverTests.moverOf(host.connection, [move], () => {
+      looked.resolve();
+      return never;
+    }, new RecordedRests(), SpaceMoverTests.OPENED, undefined, log);
+
+    waiting.start(never);
+    await waiting[Symbol.asyncDispose]();
+    looking.start();
+    await looked.promise;
+    await looking[Symbol.asyncDispose]();
+
+    Assert.areEqual(0, move.taken);
+    Assert.areEqual(0, log.lines.length);
+  }
+
+  @TestMethod
   public async endsQuietlyWhenItIsStoppedAndWaitsForWhatComesFirst(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const move = SpaceMoverTests.moveOf(host, 1);

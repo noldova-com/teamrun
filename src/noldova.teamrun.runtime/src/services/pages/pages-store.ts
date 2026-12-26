@@ -164,16 +164,16 @@ export class PagesStore {
     });
   }
 
-  public async packNextAsync(writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<boolean> {
-    const [next] = await this.connection.queryAsync(new SqlQuery(PagesResources.selectNextUnpacked));
+  public async packNextAsync(after: number, writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<number | null> {
+    const [next] = await this.connection.queryAsync(new SqlQuery(PagesResources.selectNextUnpacked, [after]));
     if (Object.isUndefined(next))
-      return false;
+      return null;
     const packed = await PagePacking.packAsync(PagePacking.wholeOf(next), PagePacking.baseOf(next));
     await writeAsync(async transaction => {
       await transaction.executeAsync(new SqlQuery(PagesResources.packPageVersion, [packed, next.readNullableInteger(PagesResources.baseColumn),
         next.readString(PagesResources.pageIdColumn), next.readInteger(PagesResources.versionColumn)]));
     });
-    return true;
+    return next.readInteger(PagesResources.placeColumn);
   }
 
   public copyOf(page: Page): string {

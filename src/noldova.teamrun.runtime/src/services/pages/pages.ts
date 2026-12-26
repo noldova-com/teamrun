@@ -59,8 +59,8 @@ export class Pages {
     }, error => this.log.write(PagesResources.formatServerFailed(PagesResources.formatFailureKind(error))), server);
   }
 
-  public packNextAsync(writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<boolean> {
-    return this.store.packNextAsync(writeAsync);
+  public packNextAsync(after: number, writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<number | null> {
+    return this.store.packNextAsync(after, writeAsync);
   }
 
   public register(moduleId: string, tools: IPageToolRegistry): void {

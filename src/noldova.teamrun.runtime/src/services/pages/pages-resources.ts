@@ -37,12 +37,14 @@ export class PagesResources {
   public static readonly baseHtmlColumn: string = "baseHtml";
   public static readonly basePackedColumn: string = "basePacked";
   public static readonly pageIdColumn: string = "pageId";
+  public static readonly placeColumn: string = "place";
   public static readonly packedColumns: string = "v.html AS html, hex(v.packed) AS packed, b.html AS baseHtml, hex(b.packed) AS basePacked";
   public static readonly newestVersion: string = "(SELECT max(version) FROM pageVersions WHERE pageId = v.pageId)";
-  public static readonly selectNextUnpacked: string = `SELECT v.pageId AS pageId, v.version AS version, b.version AS base, ${PagesResources.packedColumns} `
+  public static readonly selectNextUnpacked: string = `SELECT v.rowid AS place, v.pageId AS pageId, v.version AS version, b.version AS base, ${PagesResources.packedColumns} `
     + `FROM pageVersions v LEFT JOIN pageVersions b ON b.pageId = v.pageId AND v.version % ${PagesResources.versionsPerBase} <> 0 `
     + `AND b.version = v.version - v.version % ${PagesResources.versionsPerBase} + ${PagesResources.versionsPerBase} AND b.version < ${PagesResources.newestVersion} `
-    + `WHERE v.version < ${PagesResources.newestVersion} AND (v.packed IS NULL OR (v.base IS NULL AND b.version IS NOT NULL)) LIMIT 1`;
+    + `WHERE v.rowid > ? AND v.version < ${PagesResources.newestVersion} AND (v.packed IS NULL OR (v.base IS NULL AND b.version IS NOT NULL)) `
+    + "ORDER BY v.rowid LIMIT 1";
   public static readonly packPageVersion: string = "UPDATE pageVersions SET html = '', packed = unhex(?), base = ? WHERE pageId = ? AND version = ?";
   public static readonly insertPage: string = "INSERT INTO pages (id, chatId, json, updatedAt) VALUES (?, ?, ?, ?)";
   public static readonly updatePage: string = "UPDATE pages SET json = ?, updatedAt = ? WHERE id = ?";

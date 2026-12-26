@@ -12497,7 +12497,8 @@ export declare class QuietTime {
  * Runs the moves one after another in the background and gives the space they free back to the disk before each next step, so the file never
  * holds much free space: each step only while it's quiet, with a rest of `Resources.busyMoveRest` after it while
  * a reply runs and one that follows the step's own time otherwise. It takes no step before a backup made since the first start with the moves
- * passed its check. A step that fails is logged, and the next start goes on from there.
+ * passed its check; a look for one that fails is logged, once for the same reason, and the next follows a minute later.
+ * A step that fails is logged, and the next start goes on from there.
  */
 export declare class SpaceMover implements AsyncDisposable {
   /**
@@ -12523,7 +12524,7 @@ export declare class SpaceMover implements AsyncDisposable {
   /** Waits until the moves are done or stopped. */
   public whenEndedAsync(): Promise<void>;
 
-  /** Stops before the next step and waits for the one that runs. */
+  /** Stops before the next step and waits for the one that runs, never for what the moves still wait for. */
   public [Symbol.asyncDispose](): Promise<void>;
 }
 

@@ -3176,6 +3176,10 @@ export class Resources {
     return `The space a delete freed wasn't given back to the disk: ${reason}; the next delete or start tries again.`;
   }
 
+  public static formatBackupNotFound(reason: string): string {
+    return `The backups couldn't be looked at before older data moves into its smaller form: ${reason}; TeamRun looks again every minute.`;
+  }
+
   public static formatSpaceNotMoved(reason: string): string {
     return `Older data wasn't moved into its smaller form: ${reason}; the next start goes on from there.`;
   }
