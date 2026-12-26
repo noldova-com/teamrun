@@ -250,7 +250,12 @@ export class GeneralAcpAgent implements IAcpAgent {
   }
 
   private static claudeToolOf(tool: JsonObject): AcpMcpTool | null {
-    const name = UsageValues.fieldOf(tool, Resources.acpMetaField, Resources.claudeAcpMetaField, Resources.claudeAcpToolNameField);
+    const meta = UsageValues.fieldOf(tool, Resources.acpMetaField);
+    return GeneralAcpAgent.namedToolOf(UsageValues.fieldOf(meta, Resources.claudeAcpMetaField, Resources.claudeAcpToolNameField))
+      ?? GeneralAcpAgent.namedToolOf(UsageValues.fieldOf(meta, Resources.claudeAcpToolNameField));
+  }
+
+  private static namedToolOf(name: JsonValue | undefined): AcpMcpTool | null {
     const parts = Object.isString(name) ? Resources.claudeAcpToolPattern.exec(name) : null;
     return AcpMcpTool.of(parts?.[1], parts?.[2]);
   }

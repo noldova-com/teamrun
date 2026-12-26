@@ -420,24 +420,26 @@ export class GeneralAcpAgentTests {
   }
 
   @TestMethod
-  public readsTheServerAndToolFromTheFieldsOfClaudesGoosesAndCodexsCallsAndNothingFromAnyOtherValue(): void {
+  public readsTheServerAndToolFromTheFieldsOfClaudesQwensGoosesAndCodexsCallsAndNothingFromAnyOtherValue(): void {
     const agent = new GeneralAcpAgent("agent", "Agent", COMMAND, {}, {}, LAUNCH);
     const of = (call: JsonObject): string => {
       const read = agent.mcpToolOf(JsonReader.fromValue(call));
       return Object.isNull(read) ? "null" : [read.server, read.tool, JSON.stringify(read.input), read.dispatcher].join("|");
     };
     const claude = (toolName: JsonValue): string => of({ _meta: { claudeCode: { toolName } } });
+    const qwen = (toolName: JsonValue): string => of({ title: "ToolCall", _meta: { toolName } });
     const goose = (extensionName: JsonValue, toolName: JsonValue): string => of({ _meta: { goose: { toolCall: { extensionName, toolName } } } });
     const codex = (rawInput: JsonValue, marked: JsonValue): string => of({ title: "notes: search", rawInput, _meta: { is_mcp_tool_call: marked } });
     const input = { server: "notes", tool: "search", arguments: { text: "a" } };
 
     Assert.areEqual("teamrun|teamrun_list_chats|null|", claude("mcp__teamrun__teamrun_list_chats"));
     Assert.areEqual("notes|a__b|null|", claude("mcp__notes__a__b"));
+    Assert.areEqual("teamrun|teamrun_list_chats|null|", qwen("mcp__teamrun__teamrun_list_chats"));
     Assert.areEqual("teamrun|teamrun_list_chats|null|", goose("teamrun", "teamrun__teamrun_list_chats"));
     Assert.areEqual("notes|search|{\"text\":\"a\"}|codex_mcp_tool_call", codex(input, true));
-    Assert.areEqual(Array.from({ length: 13 }, () => "null").join(","), [claude("Bash"), claude("mcp__teamrun"), claude("mcp__ __a"), claude(1), claude(null),
-      goose("teamrun", "notes__search"), goose("teamrun", "teamrun__"), goose("teamrun", "teamrun"), goose(1, "teamrun__a"),
-      codex(input, false), codex(input, "true"), codex({ server: "notes" }, true), codex("search", true)].join(","));
+    Assert.areEqual(Array.from({ length: 15 }, () => "null").join(","), [claude("Bash"), claude("mcp__teamrun"), claude("mcp__ __a"), claude(1), claude(null),
+      qwen("tool_call"), qwen(1), goose("teamrun", "notes__search"), goose("teamrun", "teamrun__"), goose("teamrun", "teamrun"),
+      goose(1, "teamrun__a"), codex(input, false), codex(input, "true"), codex({ server: "notes" }, true), codex("search", true)].join(","));
   }
 
   @TestMethod
@@ -446,6 +448,9 @@ export class GeneralAcpAgentTests {
   @TestData("goose")
   @TestData("kimi")
   @TestData("kilo")
+  @TestData("opencode")
+  @TestData("vibe")
+  @TestData("qwen")
   public async namesTheTeamRunToolAndKeepsNoTypedTextOfTheCallsEachAgentWasRecordedToSend(name: string): Promise<void> {
     const agent = new GeneralAcpAgent(name, name, COMMAND, {}, {}, LAUNCH);
     const listener = new RecordingTurnListener();

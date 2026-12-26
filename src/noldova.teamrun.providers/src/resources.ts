@@ -2122,7 +2122,7 @@ export class Resources {
   public static readonly useToolFileFormField: string = "file";
   public static readonly routedTeamRunToolPrefix: string = "teamrun__";
   public static readonly acpTeamRunToolPattern: RegExp =
-    /^(?:(?:mcp__)?teamrun__|teamrun-|teamrun_(?=(?:browser|computer|git|teamrun|terminal)_))([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
+    /^(?:(?:mcp__)?teamrun__|mcp_teamrun\.|teamrun-|teamrun_(?=(?:browser|computer|git|teamrun|terminal)_))([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
   public static readonly teamRunToolNamePattern: RegExp = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u;
   public static readonly approvedToolNamePattern: RegExp = /^[A-Za-z0-9_-]+$/;
   public static readonly terminalEscapes: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;

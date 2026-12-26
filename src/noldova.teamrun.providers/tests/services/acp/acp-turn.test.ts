@@ -302,7 +302,7 @@ export class AcpTurnTests {
     await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
     await update({ sessionUpdate: "tool_call", toolCallId: "c", title: "teamrun-terminal_run", kind: "execute", rawInput: { command: "echo hi > out.txt" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "g", title: "teamrun__teamrun_list_pages" });
-    for (const title of ["mcp__teamrun__teamrun_show_page", "teamrun_teamrun_show_page", "teamrun_browser_click"])
+    for (const title of ["mcp__teamrun__teamrun_show_page", "mcp_teamrun.teamrun_show_page", "teamrun_teamrun_show_page", "teamrun_browser_click"])
       await update({ sessionUpdate: "tool_call", toolCallId: title, title, kind: "read", rawInput: { path: "a" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "r", title: "use_tool", kind: "execute", rawInput: { tool_name: "teamrun__teamrun_edit_page", command: "echo hi > out.txt" } });
     for (const title of ["teamrun-notes-search", "teamrun-notes__search", "mcp__notes__teamrun_show_page", "teamrun/documents", "teamrun.json",

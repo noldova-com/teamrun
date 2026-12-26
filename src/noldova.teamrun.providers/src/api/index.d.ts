@@ -6763,8 +6763,9 @@ export declare class Resources {
   public static readonly routedTeamRunToolPrefix: string;
   /**
    * An ACP title or routed tool name that names one of TeamRun's tools, in the recorded forms `teamrun__<tool>` (Grok), `teamrun-<tool>` (Copilot),
-   * `mcp__teamrun__<tool>` (Kimi Code) and `teamrun_<tool>` (Kilo), with the tool's name in its group. The last form counts only for a tool whose own
-   * name starts with `browser_`, `computer_`, `git_`, `teamrun_` or `terminal_`, so that a bare `teamrun_list_chats` isn't read as `list_chats`.
+   * `mcp__teamrun__<tool>` (Kimi Code), `mcp_teamrun.<tool>` (Vibe) and `teamrun_<tool>` (Kilo and OpenCode 1), with the tool's
+   * name in its group. The last form counts only for a tool whose own name starts with `browser_`, `computer_`, `git_`, `teamrun_` or `terminal_`,
+   * so that a bare `teamrun_list_chats` isn't read as `list_chats`.
    */
   public static readonly acpTeamRunToolPattern: RegExp;
   /** A TeamRun tool's name: letters and digits joined by single `_`. */
@@ -18674,6 +18675,7 @@ export declare class GeneralAcpAgent implements IAcpAgent {
    * Reads the server and tool from the fields in which an agent was recorded to name them, and `null` when the call has none of them:
    * - Gemini CLI and agents built on it: `_meta["gemini-cli"].mcp`, `server_name` and `tool_name`.
    * - Claude's ACP adapter: `_meta.claudeCode.toolName`, as `mcp__<server>__<tool>`.
+   * - Qwen Code: `_meta.toolName`, in the same form.
    * - Goose: `_meta.goose.toolCall`, `extensionName` and `toolName`, the latter as `<extension>__<tool>`.
    * - Codex's ACP adapter: `rawInput`, `server`, `tool` and `arguments`, only when `_meta.is_mcp_tool_call` is `true`.
    */
