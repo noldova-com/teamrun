@@ -35,6 +35,8 @@ const job = (id: number, name: string, conclusion: string, seconds: number, step
 });
 const author = { login, avatar_url: null, html_url: "https://github.com/octo-e2e" };
 const items: ReadonlyMap<string, unknown> = new Map<string, unknown>([
+  ["https://api.github.com/repos/octocat/hello-world", {
+    full_name: "octocat/hello-world", default_branch: "main", archived: false, permissions: { pull: true, push: true } }],
   ["https://api.github.com/repos/octocat/hello-world/issues/7", {
     state: "open", state_reason: null, title: "Add a README", html_url: "https://github.com/octocat/hello-world/issues/7",
     created_at: daysAgo(5), comments: 3, user: author }],
