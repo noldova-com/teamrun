@@ -143,7 +143,7 @@ test.describe("the composer", () => {
       window.addEventListener("keydown", event => record(event, "after"));
     });
     await answer.click();
-    await expect(field).toHaveValue(`> ${QUESTION}\n\n@${DocsTeam.REVIEWER} can do it.`);
+    await expect(field).toHaveValue(`> ${QUESTION}\n\n@${DocsTeam.BUILDER}\n\n@${DocsTeam.REVIEWER} can do it.`);
     await page.keyboard.press("Enter");
 
     const seen = await page.evaluate(() => document.body.dataset["enter"] ?? "no Enter reached the window");
