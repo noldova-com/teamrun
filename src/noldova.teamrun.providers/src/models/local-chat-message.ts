@@ -84,7 +84,7 @@ export class LocalChatMessage {
     const lead = context.length === 0 ? String.empty : LocalResources.formatChatContext(context, String.empty);
     const text = `${lead}${this.plainText.slice(this.contextEnd ?? 0)}`;
     const parts = this.parts.length === 0 ? [] : [LocalContentPart.ofText(text), ...this.parts.slice(1)];
-    return this.withContextEnd(parts.length === 0 ? text : null, parts, lead.length === 0 ? null : lead.length);
+    return this.withContextEnd(parts.length === 0 ? text : null, parts, lead.length);
   }
 
   public withKnownContext(): LocalChatMessage {

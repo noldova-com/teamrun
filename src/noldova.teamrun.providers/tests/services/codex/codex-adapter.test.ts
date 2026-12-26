@@ -6526,15 +6526,22 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async stopsAReviewByItsOwnTurnAndEndsItWithTheTurnItBelongsToAsync(): Promise<void> {
+  @TestData("hold", "/review")
+  @TestData("holdStart", "/review")
+  @TestData("holdStart", "/review the names")
+  @TestData("holdAnswer", "/review")
+  @TestData("holdAnswer", "/review the names")
+  public async stopsAReviewByItsOwnTurnAlsoWhenStopComesBeforeThatTurnStartsAsync(held: string, command: string): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_REVIEW: "hold" });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_REVIEW: held }, host.command,
+      new ProviderTimings(5000, 5000, 5000, 5000, 1000, 60_000, 500, 500, 200, 1, 20));
     const listener = new RecordingTurnListener();
     const stop = new AbortController();
     try {
-      const review = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/review", null), listener, stop.signal);
+      const review = adapter.runTurn(CodexAdapterTests.commandRequest(host, command, null, host.createProvider()), listener, stop.signal);
       await Wait.untilOrSettled(() => listener.details.length === 1, review);
       stop.abort();
+      writeFileSync(host.directory.resolve("profile", "review-held"), String.empty);
       const turn = await review;
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "turn-1", null]), JSON.stringify([turn.outcome, turn.nativeTurnId, turn.error]));

@@ -1638,8 +1638,29 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify([[], ["You test."], ["You write."], [], [`You draw.\n\n${summary}`], [summary]]),
       JSON.stringify([0, 1, 2, 3, 4, 5].map(t => turn.server.messages(t).filter(m => m["role"] === "system").map(m => m["content"]))));
     const lead = `<chat-context>\n${chat}\n</chat-context>\n\n`;
-    Assert.areEqual(JSON.stringify(["First.,Next.", `First.,Next.,Next.,${lead}Next.`, "Last.", `Last.,${lead}Last.`]),
+    Assert.areEqual(JSON.stringify(["First.,Next.", `${lead}First.,Next.,Next.,Next.`, "Last.", `${lead}Last.,Last.`]),
       JSON.stringify([1, 3, 4, 5].map(t => turn.server.messages(t).filter(m => m["role"] === "user").map(m => String(m["content"])).join())));
+  }
+
+  @TestMethod
+  @TestData(null, 0)
+  @TestData("You test.", 0)
+  @TestData("Report to 01a25cd2-e18d-7709-930a-3dc55fe3bd45.", 0)
+  @TestData("You test.", 1)
+  public async keepsABlockThePersonWroteLikeTheOneOfTheInstructionsInASessionThatGoesOnAsync(instructions: string | null, kept: number): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "One." }, { text: "Two." }, { text: "Three." }, { text: "Four." });
+    const written = "<chat-context>\nexample\n</chat-context>\n\nExplain this.";
+    const run = async (prompt: string, session: string | null, given: string | null): Promise<string> => String((await turn.runAsync({ prompt,
+      ...Object.isNull(session) ? {} : { resume: session }, ...Object.isNull(given) ? {} : { instructions: given } })).nativeSessionId);
+    const first = await run(kept === 0 ? written : "Hello.", null, instructions);
+    await run(kept === 0 ? "Go on." : written, first, "You write.");
+    if (kept > 0)
+      await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, first, turn.directory.path, "All the work.", 47), new AbortController().signal);
+    await run("Go on again.", first, "You write.");
+    await run("And again.", first, "You draw.");
+
+    const users = [2, 3].map(t => turn.server.messages(t).filter(m => m["role"] === "user").map(m => String(m["content"])));
+    Assert.areEqual(JSON.stringify([written, written]), JSON.stringify(users.map(t => t[0])));
   }
 
   @TestMethod

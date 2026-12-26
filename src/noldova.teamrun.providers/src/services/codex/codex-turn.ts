@@ -120,10 +120,14 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public begin(turnId: string): void {
     ArgumentException.throwIfNullOrWhitespace(turnId, Resources.turnIdParameterName);
 
-    if (turnId === this.rootTurnId)
-      return;
     this.currentTurnId = turnId;
     this.start.resolve(turnId);
+  }
+
+  public beginWithin(rootTurnId: string): void {
+    ArgumentException.throwIfNullOrWhitespace(rootTurnId, Resources.turnIdParameterName);
+
+    this.rootTurnId = rootTurnId;
   }
 
   public requestInterrupt(): Promise<string> | null {

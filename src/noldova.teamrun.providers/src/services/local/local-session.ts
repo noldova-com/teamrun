@@ -21,11 +21,11 @@ export class LocalSession {
     if (!existsSync(file))
       return [];
     const parsed = JsonReader.parseValue(readFileSync(file, "utf8"));
-    return Array.isArray(parsed) ? LocalSession.markContext(LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t)))) : [];
+    return Array.isArray(parsed) ? LocalSession.markContext(LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t))), t => t.withKnownContext()) : [];
   }
 
   public static save(file: string, history: readonly LocalChatMessage[]): void {
-    writeFileSync(file, JSON.stringify(history.map(t => t.toStoredJson())));
+    writeFileSync(file, JSON.stringify(LocalSession.markContext(history, t => t.withContext(String.empty)).map(t => t.toStoredJson())));
   }
 
   public static fork(from: string, to: string, lastTurnId: string): void {
@@ -86,11 +86,11 @@ export class LocalSession {
     return Object.isNull(system) ? String.empty : system.plainText.slice(LocalSession.summaryStartOf(system));
   }
 
-  private static markContext(history: LocalChatMessage[]): LocalChatMessage[] {
+  private static markContext(history: readonly LocalChatMessage[], mark: (message: LocalChatMessage) => LocalChatMessage): LocalChatMessage[] {
     if (history.some(t => !Object.isNull(t.contextEnd)))
-      return history;
-    const first = history.findIndex(t => t.role !== LocalResources.systemRole);
-    return history.map((message, at) => at === first ? message.withKnownContext() : message);
+      return [...history];
+    const first = history.findIndex(t => t.role === LocalResources.userRole);
+    return history.map((message, at) => at === first ? mark(message) : message);
   }
 
   private static finishCalls(history: readonly LocalChatMessage[]): LocalChatMessage[] {

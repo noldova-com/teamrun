@@ -1078,7 +1078,7 @@ export class CodexAdapter implements IProviderAdapter {
       else if (!Object.isNull(review)) {
         const response = JsonReader.fromValue(await client.request(Resources.reviewStartMethod, { threadId: turn.threadId, [Resources.reviewTargetField]: review },
           this.timings.requestTimeout), Resources.resultPath);
-        turn.begin(response.readObject(Resources.turnField).readNonBlankString(Resources.idField));
+        turn.beginWithin(response.readObject(Resources.turnField).readNonBlankString(Resources.idField));
         this.countStart(turn.threadId, held);
       }
       else {
