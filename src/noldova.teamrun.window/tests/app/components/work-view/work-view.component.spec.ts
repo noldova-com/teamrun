@@ -204,6 +204,30 @@ describe("WorkViewComponent", () => {
       await Wait.until(() => expect(shown.texts(".note")).toEqual(["Couldn't read the teammates' issues: closed Try again"]));
     });
 
+  it("counts a folded group's issues only once all of them are read", async () => {
+    const held = new DeferredResponse();
+    const issues = [PullRequestSamples.namedIssue("t1", "app", 21)];
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues).toJson())
+      .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether);
+    const shown = await showAsync();
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7, Issue 21"));
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: 1 failed, 1, 1"));
+
+    let asked: JsonValue = null;
+    context.answerModule("git-github.readReferences", t => {
+      asked = t;
+      return held.promise;
+    });
+    issues.push(PullRequestSamples.namedIssue("t1", "other", 22));
+    context.emit(EventName.TeammateIssuesChanged, null);
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: 1 failed, 1"));
+
+    held.resolve(PullRequestSamples.issuesTogether(asked));
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: 1 failed, 2, 1"));
+  });
+
   it("shows no line counts for a pull request and a repository whose changed files have no lines", async () => {
     created = [];
     put("app", 7, ReferenceState.Open, "feature", [], new HostChanges(0, 0, 1, "feature", "main", "a".repeat(40)));

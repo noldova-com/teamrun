@@ -399,11 +399,9 @@ export class PushedPullRequests {
         whole.push(pullRequest.wholeOf(known.commits.ids));
     }
     const { unreadTexts } = whole.length > 0 ? await this.sendCommitsAsync(entry, pushed, whole) : match;
-    for (const url of [...match.unreadTexts, ...unreadTexts]) {
-      const pullRequest = opened.find(t => t.url === url);
-      if (!Object.isUndefined(pullRequest))
-        entry.unreadTexts.set(url, pullRequest);
-    }
+    const unread = new Set([...match.unreadTexts, ...unreadTexts]);
+    for (const pullRequest of opened.filter(t => unread.has(t.url)))
+      entry.unreadTexts.set(pullRequest.url, pullRequest);
     return match;
   }
 
