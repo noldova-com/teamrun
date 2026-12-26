@@ -476,6 +476,40 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async wakesASenderOnceWithOneQuoteOfTheTurnThatAnswersTheAgentsOfBothRepliesItWaitsFor(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const sent = await ChatWakesTests.askedAsync(host, new Map([["Bob", ["agent-1"]], ["Carol", ["agent-2"]]]),
+      [["Asked."], ["I started an agent."], ["I started an agent."], ["Thanks."]]);
+
+    await ChatWakesTests.answerAsync(Listed.at(sent.listeners, 1), new TurnWake(null, null, false, null, false, false, ["agent-1", "agent-2"]), "Both are done.");
+    await host.adapter.requested(4);
+    await host.engine.waitForIdle();
+
+    const woken = (await ChatWakesTests.chatAsync(host, sent.first.id)).filter(t => ChatWakesTests.isWake(t));
+    Assert.areEqual("2", woken.map(t => t.details[0]?.text.split("Both are done.").length).join());
+    Assert.areEqual(4, host.adapter.requests.length);
+    Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async wakesASenderOnceWithTheTurnThatAnswersAnAgentOfItsReplyAndOneOfTheTurnThatReplyLedTo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const sent = await ChatWakesTests.askedAsync(host, new Map([["Bob", ["agent-1", "agent-2"]]]), [["Asked."], ["I started two agents."], ["Thanks."]]);
+    const listener = Listed.at(sent.listeners, 0);
+    const turn = await ChatWakesTests.answerAsync(listener, new TurnWake("agent-1", "Explore"), "I started a third agent.");
+    await host.engine.waitForIdle();
+    turn.onWakeOwed("agent-3");
+
+    await ChatWakesTests.answerAsync(turn, new TurnWake(null, null, false, null, false, false, ["agent-2", "agent-3"]), "Both are done.");
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Alice:Both are done.", await ChatWakesTests.wokenAsync(host, sent.first.id));
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
   public async keepsASenderWaitingForAnOwedTurnWhenTheProviderDropsTheTurnOfAnotherTaskThatOwedNone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
@@ -3260,6 +3294,43 @@ export class ChatWakesTests {
     return compaction;
   }
 
+  private static async askedAsync(host: CoreHost, agents: ReadonlyMap<string, readonly string[]>,
+    texts: readonly (readonly string[])[]): Promise<AskedReplies> {
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Fixes");
+    const [alice, ...asked] = await ChatWakesTests.teamAsync(host, "Alice", ...agents.keys());
+    Assert.isDefined(alice);
+    host.adapter.turnTexts = texts.map(t => [...t]);
+    const crossed: Promise<MessageSendResult>[] = [];
+    const listeners: ITurnListener[] = [];
+    host.adapter.afterDetails = async () => {
+      const step = host.adapter.requests.length;
+      if (step === 1)
+        crossed.push(host.engine.sendAsync(ChatWakesTests.from(Listed.at(host.adapter.requests, 0), second.id,
+          `${asked.map(t => `@${t.name}`).join(" ")} check the parser`, asked)));
+      else if (listeners.length < asked.length && !Object.isNull(host.adapter.lastListener)) {
+        const listener = host.adapter.lastListener;
+        for (const id of Listed.at([...agents.values()], listeners.length))
+          await listener.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Running, id));
+        listeners.push(listener);
+      }
+      await Promise.allSettled(crossed);
+    };
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask them", null, null, [], [alice.id]));
+    await host.adapter.requested(asked.length + 1);
+    await host.engine.waitForIdle();
+    for (const [index, ids] of [...agents.values()].entries())
+      for (const id of ids) {
+        Listed.at(listeners, index).onWakeOwed?.(id);
+        await Listed.at(listeners, index).onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Completed, id));
+      }
+    await host.engine.waitForIdle();
+    return new AskedReplies(first, listeners);
+  }
+
   private static async owingAsync(host: CoreHost, isAnother: boolean, texts: readonly (readonly string[])[]): Promise<OwingReplies> {
     host.adapter.modeIds = ["bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
@@ -3295,10 +3366,11 @@ export class ChatWakesTests {
     return new OwingReplies(first, earlier, Listed.at(listeners, 1));
   }
 
-  private static async answerAsync(listener: ITurnListener, wake: TurnWake, text: string): Promise<void> {
+  private static async answerAsync(listener: ITurnListener, wake: TurnWake, text: string): Promise<WakeTurn> {
     const turn = await ChatWakesTests.wakeAsync(listener, wake);
     await turn.onDetailAsync(new TurnDetail(DetailKind.Text, text, null, "w-1"));
     turn.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    return turn;
   }
 
   private static async wokenAsync(host: CoreHost, chatId: string): Promise<string> {
@@ -3440,5 +3512,15 @@ class OwingReplies {
     this.first = first;
     this.earlier = earlier;
     this.later = later;
+  }
+}
+
+class AskedReplies {
+  public readonly first: Chat;
+  public readonly listeners: readonly ITurnListener[];
+
+  public constructor(first: Chat, listeners: readonly ITurnListener[]) {
+    this.first = first;
+    this.listeners = listeners;
   }
 }
