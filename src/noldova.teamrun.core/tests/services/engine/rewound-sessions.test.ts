@@ -247,10 +247,12 @@ export class RewoundSessionsTests {
   }
 
   @TestMethod
-  @TestData("fake", false, "false false null")
-  @TestData("fake", true, "true true fork-1")
-  @TestData("other", true, "false false null")
-  public async saysThatATeammateForgetsWhenItsNextReplyRunsOnAnotherProvider(kind: string, carries: boolean, expected: string): Promise<void> {
+  @TestData("fake", false, true, "false false null")
+  @TestData("fake", true, false, "false false null")
+  @TestData("fake", true, true, "true true fork-1")
+  @TestData("other", true, true, "false false null")
+  public async saysThatATeammateForgetsWhenItsNextReplyRunsOnAnotherProvider(kind: string, carries: boolean, sustains: boolean,
+    expected: string): Promise<void> {
     await using host = await CoreHost.createAsync(true);
     const other = kind === "fake" ? host.adapter : new FakeProviderAdapter(kind, true);
     if (other !== host.adapter)
@@ -259,7 +261,7 @@ export class RewoundSessionsTests {
       host.adapter.carrySession = () => Promise.resolve(SessionCarry.Carried);
     const chat = await host.createChatAsync();
     const next = await host.createProviderAsync(kind, "Next");
-    const alice = await RewoundSessionsTests.teammateAsync(host, "Alice");
+    const alice = await RewoundSessionsTests.sustainAsync(host, await RewoundSessionsTests.teammateAsync(host, "Alice"), sustains);
     await RewoundSessionsTests.askAsync(host, chat, alice, "ask one");
     const target = await RewoundSessionsTests.askAsync(host, chat, alice, "ask two");
     await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, null, null, next.id)));
@@ -281,7 +283,7 @@ export class RewoundSessionsTests {
     host.adapter.carrySession = () => Promise.resolve(SessionCarry.Carried);
     const chat = await host.createChatAsync();
     const next = await host.createProviderAsync("fake", "Next");
-    const alice = await RewoundSessionsTests.teammateAsync(host, "Alice");
+    const alice = await RewoundSessionsTests.sustainAsync(host, await RewoundSessionsTests.teammateAsync(host, "Alice"), true);
     await RewoundSessionsTests.askAsync(host, chat, alice, "ask one");
     await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, null, null, next.id)));
     const stopped = await RewoundSessionsTests.stopAsync(host, chat, alice, "ask two");
@@ -618,6 +620,10 @@ export class RewoundSessionsTests {
   private static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {
     const provider = await host.createProviderAsync("fake", name);
     return await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null));
+  }
+
+  private static sustainAsync(host: CoreHost, teammate: Teammate, sustain: boolean): Promise<Teammate> {
+    return host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { sustain }));
   }
 
   private static askAsync(host: CoreHost, chat: Chat, teammate: Teammate, text: string): Promise<string> {

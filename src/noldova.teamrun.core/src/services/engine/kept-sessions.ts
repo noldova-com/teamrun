@@ -439,7 +439,7 @@ export class KeptSessions {
     const { providerId, requested: { kind } } = ReplyProvenance.of(last);
     if (Object.isNull(next) || (next.requested.kind === kind && next.providerId === providerId))
       return false;
-    if (Object.isNull(member) || next.requested.kind !== kind || (isUntouched && Object.isNull(member.nativeSessionId)))
+    if (Object.isNull(member) || !next.carriesSession || next.requested.kind !== kind || (isUntouched && Object.isNull(member.nativeSessionId)))
       return true;
     const adapter = this.registry.get(kind);
     return !adapter.descriptor.carriesSessions || Object.isUndefined(adapter.carrySession);

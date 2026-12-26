@@ -92,7 +92,8 @@ export class ReplySettingsReader {
     if (Object.isNull(teammate) || Object.isNull(provider) || !this.registry.has(provider.kind))
       return null;
     const prepared = await this.preparedAsync(member, teammate, provider);
-    return await this.replySustain.nextFallbackAsync(teammate, prepared, member.chatId) ?? new NextSettings(provider.id, prepared);
+    return await this.replySustain.nextFallbackAsync(teammate, prepared, member.chatId)
+      ?? new NextSettings(provider.id, prepared, teammate.sustain);
   }
 
   public async readRunningAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings> {
