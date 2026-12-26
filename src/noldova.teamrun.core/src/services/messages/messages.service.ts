@@ -638,7 +638,8 @@ export class MessagesService implements IMessagesService {
       return null;
     const appended = stored.withDetail(new MessageDetail(stored.details.length, detail.kind, detail.text, detail.payload, detail.createdAt,
       detail.parentSequence));
-    return await this.updateFoundAsync(appended, transaction) ? appended : null;
+    await this.updateFoundAsync(appended, transaction);
+    return appended;
   }
 
   private static isGrowing(message: Message): boolean {
