@@ -21,6 +21,7 @@ import { KnownCommits } from "../models/known-commits";
 import { OpenPullRequest } from "../models/open-pull-request";
 import { PushedRepositoryReads } from "../models/pushed-repository-reads";
 import { RateLimit } from "../models/rate-limit";
+import { TextTry } from "../models/text-try";
 import { EngineResync } from "./engine-resync";
 import { GitHubAccount } from "./github-account";
 import { PullRequestTimer } from "./pull-request-timer";
@@ -89,7 +90,9 @@ export class PushedPullRequests {
   }
 
   public readAgain(repository: PushedRepository): void {
-    this.readNow(this.entryOf(repository));
+    const entry = this.entryOf(repository);
+    PushedPullRequests.retryTexts(entry);
+    this.readNow(entry);
   }
 
   public expect(repository: PushedRepository, number: number, recordedAt: number): void {
@@ -202,6 +205,7 @@ export class PushedPullRequests {
   private readAll(): void {
     for (const entry of this.repositories.values()) {
       entry.commits = new Map();
+      PushedPullRequests.retryTexts(entry);
       this.readNow(entry);
     }
   }
@@ -256,8 +260,9 @@ export class PushedPullRequests {
       entry.failure = Resources.formatPushedPullRequestsUnread(entry.repository.path, error.message);
       this.context.log(entry.failure);
       limit.extend(error);
-      retry = Math.max(Math.min(Resources.pullRequestCheckingReadInterval * 2 ** entry.failures, Resources.pullRequestLongestReadInterval),
-        limit.until - this.timer.now());
+      const now = this.timer.now();
+      retry = Math.max(Math.min(PushedPullRequests.delayAfter(entry.failures), ...[...entry.textDeadlines].filter(t => t > now).map(t => t - now)),
+        Resources.pullRequestCheckingReadInterval, limit.until - now);
     }
     finally {
       entry.isReading = false;
@@ -269,12 +274,15 @@ export class PushedPullRequests {
       this.wait(entry, retry);
     else if (entry.isOwed)
       this.readNow(entry);
-    else if (entry.unreadTexts.size > 0 || entry.isOriginPutOff)
-      this.wait(entry, Math.max(Math.min(Resources.pullRequestCheckingReadInterval * 2 ** entry.textFailures, Resources.pullRequestLongestReadInterval),
-        this.limit.until - this.timer.now()));
-    else if (Object.isNull(entry.failure) && !Object.isNull(entry.open) && entry.open.size > 0)
-      this.wait(entry, Math.max(Math.min(Resources.pullRequestLongestReadInterval, ...[...entry.textDeadlines].map(t => t - this.timer.now())),
-        Resources.pullRequestCheckingReadInterval));
+    else if (entry.isOriginPutOff || !Object.isNull(entry.open) && entry.open.size > 0)
+      this.wait(entry, this.untilNextRead(entry));
+  }
+
+  private untilNextRead(entry: PushedRepositoryReads): number {
+    const now = this.timer.now();
+    const times = [...entry.textDeadlines, ...[...entry.unreadTexts.values()].map(t => PushedPullRequests.retryAt(entry, t))];
+    return Math.max(Math.min(entry.isOriginPutOff ? 0 : Resources.pullRequestLongestReadInterval, ...times.map(t => t - now)),
+      Resources.pullRequestCheckingReadInterval, this.limit.until - now);
   }
 
   private async matchAsync(entry: PushedRepositoryReads): Promise<void> {
@@ -403,12 +411,11 @@ export class PushedPullRequests {
     const { path } = entry.repository;
     const limit = this.limit;
     const { size } = entry.unreadTexts;
-    let failure: string | null = null;
-    const due = [...entry.unreadTexts.values()].sort((a, b) => PushedPullRequests.triedAt(entry, a) - PushedPullRequests.triedAt(entry, b));
+    const due = [...entry.unreadTexts.values()].filter(t => PushedPullRequests.retryAt(entry, t) <= this.timer.now())
+      .sort((a, b) => PushedPullRequests.orderOf(entry, a) - PushedPullRequests.orderOf(entry, b));
     for (const pullRequest of due.slice(0, Resources.pullRequestCommitReads)) {
       if (this.timer.isHidden() || limit.until > this.timer.now())
         break;
-      entry.textTries.set(pullRequest.url, ++this.tries);
       try {
         await this.sendTextAsync(entry, pullRequest);
       }
@@ -416,7 +423,9 @@ export class PushedPullRequests {
         if (!PushedPullRequests.isExpected(error))
           throw error;
         limit.extend(error);
-        failure ??= error.message;
+        const failures = (PushedPullRequests.lastTry(entry, pullRequest)?.failures ?? 0) + 1;
+        entry.textTries.set(pullRequest.url, new TextTry(pullRequest.headCommit, ++this.tries, failures, error.message,
+          this.timer.now() + PushedPullRequests.delayAfter(failures)));
         this.context.log(Resources.formatPullRequestTextUnread(pullRequest.url, error.message));
       }
       if (entry.isForgotten)
@@ -425,8 +434,8 @@ export class PushedPullRequests {
     const left = entry.unreadTexts.size;
     if (left < size)
       entry.textDeadlines.add(this.timer.now() + Resources.pullRequestLongestReadInterval);
-    entry.textFailures = Object.isNull(failure) ? 0 : entry.textFailures + 1;
-    entry.textFailure = !Object.isNull(failure) ? Resources.formatPullRequestTextsUnread(path, failure)
+    const failure = [...entry.unreadTexts.values()].map(t => PushedPullRequests.lastTry(entry, t)?.failure).find(t => !Object.isNullOrUndefined(t));
+    entry.textFailure = !Object.isUndefined(failure) ? Resources.formatPullRequestTextsUnread(path, failure)
       : left > 0 ? Resources.formatPullRequestTextsLeft(path, left) : null;
   }
 
@@ -438,6 +447,7 @@ export class PushedPullRequests {
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PullRequestTextSave), new PullRequestTextParams(host, path, pullRequest.url,
       pullRequest.headCommit, `${item.title}${Resources.lineSeparator}${description}`).toJson());
     entry.unreadTexts.delete(pullRequest.url);
+    entry.textTries.delete(pullRequest.url);
   }
 
   private async sendCommitsAsync(entry: PushedRepositoryReads, pushed: PushedRepositoryReads,
@@ -456,8 +466,26 @@ export class PushedPullRequests {
     });
   }
 
-  private static triedAt(entry: PushedRepositoryReads, pullRequest: OpenPullRequest): number {
-    return entry.textTries.get(pullRequest.url) ?? 0;
+  private static orderOf(entry: PushedRepositoryReads, pullRequest: OpenPullRequest): number {
+    return PushedPullRequests.lastTry(entry, pullRequest)?.order ?? 0;
+  }
+
+  private static retryAt(entry: PushedRepositoryReads, pullRequest: OpenPullRequest): number {
+    return PushedPullRequests.lastTry(entry, pullRequest)?.retryAt ?? 0;
+  }
+
+  private static lastTry(entry: PushedRepositoryReads, pullRequest: OpenPullRequest): TextTry | undefined {
+    const last = entry.textTries.get(pullRequest.url);
+    return last?.headCommit === pullRequest.headCommit ? last : undefined;
+  }
+
+  private static retryTexts(entry: PushedRepositoryReads): void {
+    for (const [url, last] of entry.textTries)
+      entry.textTries.set(url, last.retryNow());
+  }
+
+  private static delayAfter(failures: number): number {
+    return Math.min(Resources.pullRequestCheckingReadInterval * 2 ** failures, Resources.pullRequestLongestReadInterval);
   }
 
   private static isOutOfReads(entry: PushedRepositoryReads, pullRequest: OpenPullRequest): boolean {

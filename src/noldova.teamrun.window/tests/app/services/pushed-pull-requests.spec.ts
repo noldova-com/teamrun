@@ -345,8 +345,9 @@ describe("PushedPullRequests", () => {
     await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Couldn't read which issues the pull requests of noldova-com/app name: offline"));
     await Wait.until(() => expect(timer.pending).toBe(1));
     timer.fire();
-    await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Still reading which issues 1 pull request of noldova-com/app names."));
-    expect(saved.size).toBe(39);
+    await Wait.until(() => expect(saved.size).toBe(39));
+    await Wait.until(() => expect(timer.pending).toBe(1));
+    expect(pushed.readsOf(app).textFailure).toBe("Couldn't read which issues the pull requests of noldova-com/app name: offline");
   });
 
   it("reads a text again half an hour after it was read, also when the repository was read in between", async () => {
@@ -372,6 +373,57 @@ describe("PushedPullRequests", () => {
     await readAgainAsync(29.5, 6, 1);
 
     expect(savedTexts()).toHaveLength(2);
+  });
+
+  it("reads a text again after half an hour also while another one keeps failing, and that one no sooner than its own wait ends", async () => {
+    const read: number[] = [];
+    const waitAsync = async (minutes: number, wait: number): Promise<void> => {
+      const count = timer.waits.length;
+      timer.time += minutes * 60_000;
+      timer.fire();
+      await Wait.until(() => expect(timer.waits.length).toBe(count + 1));
+      expect(timer.waits.at(-1)).toBe(wait * 60_000);
+    };
+    context.answer(MethodName.PullRequestTextSave, () => null).answerModule(text, t => {
+      const { number } = HostReference.fromJson(t);
+      read.push(number);
+      if (number === 2)
+        throw PullRequestSamples.failure("offline");
+      return textOf(number);
+    });
+    unread = [1];
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits).toEqual([1_800_000]));
+
+    unread = [2];
+    await waitAsync(15, 2);
+    await waitAsync(2, 4);
+    await waitAsync(4, 8);
+    await waitAsync(8, 1);
+    unread = [1, 2];
+    await waitAsync(1, 15);
+    expect([read, pushed.readsOf(app).textFailure])
+      .toEqual([[1, 2, 2, 2, 2, 1], "Couldn't read which issues the pull requests of noldova-com/app name: offline"]);
+    unread = [2];
+    await waitAsync(15, 15);
+    expect(read.slice(6)).toEqual([2]);
+
+    answer = new HostPullRequestHeads([headOf(2, "two", older)], false);
+    await waitAsync(1, 2);
+    expect(read.slice(7)).toEqual([2]);
+  });
+
+  it("tries a repository it couldn't read again when a text is due, and then waits as long as after any failure", async () => {
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits).toEqual([1_800_000]));
+    failure = PullRequestSamples.failure("offline");
+    for (const [minutes, wait] of [[20, 2], [2, 4], [4, 4], [4, 16]].map(t => t.map(m => m * 60_000))) {
+      const count = timer.waits.length;
+      timer.time += Number(minutes);
+      timer.fire();
+      await Wait.until(() => expect(timer.waits.length).toBe(count + 1));
+      expect(timer.waits.at(-1)).toBe(wait);
+    }
   });
 
   it("stops reading texts of a repository once it is signed out of or can't be seen", async () => {
@@ -403,14 +455,19 @@ describe("PushedPullRequests", () => {
     });
     await pushed.startAsync();
     await Wait.until(() => expect(pushed.readsOf(app).textFailure).toBe("Couldn't read which issues the pull requests of noldova-com/app name: busy"));
-    expect([read.length, timer.waits.at(-1), pushed.readsOf(app).failure]).toEqual([20, 120_000, null]);
+    await Wait.until(() => expect(timer.waits).toEqual([60_000]));
+    expect([read.length, pushed.readsOf(app).failure]).toEqual([20, null]);
 
+    timer.time += 60_000;
     timer.fire();
-    await Wait.until(() => expect(timer.waits.at(-1)).toBe(240_000));
-    expect(read[20]).toBe(21);
+    await Wait.until(() => expect(timer.waits).toEqual([60_000, 60_000]));
+    expect(read.slice(20)).toEqual([21]);
+    pushed.readAgain(app);
+    await Wait.until(() => expect(timer.waits).toHaveLength(3));
+    expect([read.length, timer.waits.at(-1)]).toEqual([41, 60_000]);
     unread = [];
     timer.fire();
-    await Wait.until(() => expect([pushed.readsOf(app).textFailure, timer.waits.at(-1)]).toEqual([null, 1_800_000]));
+    await Wait.until(() => expect([pushed.readsOf(app).textFailure, timer.waits.at(-1)]).toEqual([null, 1_740_000]));
   });
 
   it("reads no further text once the host's limit is used up, and goes on when it ends", async () => {

@@ -10,6 +10,7 @@ import type { PushedRepository } from "@noldova/teamrun.protocol";
 
 import type { KnownCommits } from "./known-commits";
 import type { OpenPullRequest } from "./open-pull-request";
+import type { TextTry } from "./text-try";
 
 export class PushedRepositoryReads {
   public readonly repository: PushedRepository;
@@ -29,9 +30,8 @@ export class PushedRepositoryReads {
   public commits: Map<string, KnownCommits> = new Map();
   public commitReads: number = 0;
   public readonly unreadTexts: Map<string, OpenPullRequest> = new Map();
-  public readonly textTries: Map<string, number> = new Map();
+  public readonly textTries: Map<string, TextTry> = new Map();
   public readonly textDeadlines: Set<number> = new Set();
-  public textFailures: number = 0;
   public textFailure: string | null = null;
   public dueAt: number = 0;
   public failures: number = 0;
