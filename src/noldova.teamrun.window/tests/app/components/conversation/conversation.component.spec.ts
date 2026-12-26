@@ -631,7 +631,7 @@ describe("ConversationComponent", () => {
         const end = WaitingListEdges.replyColumnEndOf(element());
         const start = WaitingListEdges.startsOf(element(), ".nol-teamrun-composer-card");
         const ends = [...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-bubble .nol-message-content"),
-          ...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-state:not(.failed)"),
+          ...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-row .nol-teamrun-waiting-state:not(.failed)"),
           ...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-row:has(.failed) .nol-teamrun-waiting-menu"),
           ...WaitingListEdges.endsOf(element(), ".history .nol-message-bubble .nol-message-content"),
           ...WaitingListEdges.endsOf(element(), ".nol-teamrun-composer-card")];

@@ -73,6 +73,7 @@ What a teammate flags for you is on [Write to your teammates](messages.md#flags-
 ### Choose what cards show
 
 By default a card shows its **Status** and its **Current activity**: the chat it's working in and for how long, such as `3 min`, or **Nothing running**.
+While something waits for you, the card names the chat it waits in.
 
 Choose **Cards show** in the header to choose the fields for every card, under **Every card shows**:
 

@@ -450,6 +450,17 @@ Computer use's access to the screen or an app also always comes from you.
 Only you answer a request, in the window.
 No command answers one.
 
+### A request you can't see
+
+A request can wait far up in a chat, above later replies.
+While its card is out of sight, a row right above the message box shows it: who asks, what for, since when, and **Allow** and **Deny**.
+Press the row to open the whole request there; **Review** does the same for a request too long for the row, and for a question.
+The row goes away while the card itself is in view, and once the request is answered anywhere.
+With several such requests the row shows the oldest and how many more wait.
+**Allow** and **Deny** take no press in the first half second, so a row that has just come takes no press meant for something else.
+
+![A chat at its latest message, with a row above the message box that shows Lead, 12:20 PM, the command npm test, and Allow and Deny](/screenshots/approving-request-above.png)
+
 ### An added ACP agent's command
 
 An added ACP agent that runs a command in TeamRun's terminal asks on its own **Run a command** card, with **Run once** and **Don't run**.
