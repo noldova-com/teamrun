@@ -8,6 +8,7 @@
 
 import { Resources } from "../../../../src/resources";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { RestyledElements } from "../../../fixtures/restyled-elements.fixture";
 
 describe("HistoryComponent restyling the rows it draws", () => {
@@ -37,5 +38,23 @@ describe("HistoryComponent restyling the rows it draws", () => {
     expect(feed.all("nol-teamrun-history-message").length).toBeGreaterThan(40);
     expect(restyled).toBeGreaterThan(drawn / 2);
     expect(restyled).toBeLessThan(drawn * 2);
+  });
+
+  it("restyles only what comes, and nothing in the rows already drawn, when more rows come", async () => {
+    for (let index = 0; index < 60; index++)
+      feed.own("Text.", 0);
+    await feed.openAsync();
+    const slot = Required.of(feed.all(".nol-virtual-list-slot").at(-1));
+    const added = document.importNode(slot, true);
+
+    const restyled = await RestyledElements.countAsync(() => {
+      slot.after(added);
+      added.getBoundingClientRect();
+      return Promise.resolve();
+    });
+
+    expect(feed.all("nol-teamrun-history-message").length).toBeGreaterThan(40);
+    expect(restyled).toBeGreaterThan(0);
+    expect(restyled).toBeLessThan(added.querySelectorAll("*").length * 2);
   });
 });
