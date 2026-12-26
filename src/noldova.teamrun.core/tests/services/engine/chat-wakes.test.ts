@@ -493,7 +493,7 @@ export class ChatWakesTests {
   }
 
   @TestMethod
-  public async wakesASenderOnceWithTheTurnThatAnswersAnAgentOfItsReplyAndOneOfTheTurnThatReplyLedTo(): Promise<void> {
+  public async wakesASenderOnceWithTheLastTurnAfterOneThatAnswersAnAgentOfItsReplyAndOneOfTheTurnThatReplyLedTo(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const sent = await ChatWakesTests.askedAsync(host, new Map([["Bob", ["agent-1", "agent-2"]]]), [["Asked."], ["I started two agents."], ["Thanks."]]);
     const listener = Listed.at(sent.listeners, 0);
@@ -501,11 +501,17 @@ export class ChatWakesTests {
     await host.engine.waitForIdle();
     turn.onWakeOwed("agent-3");
 
-    await ChatWakesTests.answerAsync(turn, new TurnWake(null, null, false, null, false, false, ["agent-2", "agent-3"]), "Both are done.");
+    const joint = await ChatWakesTests.wakeAsync(turn, new TurnWake(null, null, false, null, false, false, ["agent-2", "agent-3"]));
+    await joint.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Running, "agent-4"));
+    joint.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    joint.onWakeOwed("agent-4");
+    await joint.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Completed, "agent-4"));
+    await ChatWakesTests.answerAsync(joint, new TurnWake("agent-4", "Explore"), "The parser is fixed.");
     await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
-    Assert.areEqual("Alice:Both are done.", await ChatWakesTests.wokenAsync(host, sent.first.id));
+    Assert.areEqual("Alice:The parser is fixed.", await ChatWakesTests.wokenAsync(host, sent.first.id));
     Assert.areEqual(3, host.adapter.requests.length);
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
   }
