@@ -32,6 +32,7 @@ export interface IEngineCallbacks {
   toolModeOfAsync(open: ReplyMode): Promise<ProviderMode | null>;
   modeIn(requested: RequestedSettings): ProviderMode | null;
   nameOf(reply: Message): string;
+  isSessionLeft(source: Message): boolean;
   cancelAsync(params: MessageIdParams): Promise<Message>;
   startedRequestedAsync(reply: Message, transaction?: SqlTransaction): Promise<RequestedSettings>;
   currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;

@@ -46,4 +46,17 @@ export class ForkedSessionTests {
     Assert.throws(() => new ForkedSession("claude", null, "session-1", " "), ArgumentException);
     Assert.areEqual("$.nativeSessionId", Assert.throws(() => ForkedSession.fromJson({ kind: "codex", providerId: null }), JsonException).path);
   }
+
+  @TestMethod
+  public namesTheSessionItCameFromWhenItKnowsIt(): void {
+    const fork = new ForkedSession("claude", "work", "fork-1", "entry-1");
+
+    const known = fork.withOrigin("session-1");
+
+    Assert.areEqual("session-1 fork-1 entry-1", `${ForkedSession.fromJson(known.toJson()).origin} ${known.nativeSessionId} ${known.resumeAt}`);
+    Assert.isNull(ForkedSession.fromJson(fork.toJson()).origin);
+    Assert.isFalse(Object.hasOwn(known.withOrigin(null).toJson(), "origin"));
+    Assert.areEqual("$.origin", Assert.throws(() => ForkedSession.fromJson({ ...fork.toJson(), origin: 3 }), JsonException).path);
+    Assert.areEqual("origin", Assert.throws(() => fork.withOrigin(" "), ArgumentException).parameterName);
+  }
 }

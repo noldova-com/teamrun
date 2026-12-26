@@ -96,6 +96,7 @@ export class WakeTurns {
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
+  private readonly isSessionLeft: IEngineCallbacks["isSessionLeft"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
@@ -145,6 +146,7 @@ export class WakeTurns {
     this.sharedOfAsync = callbacks.sharedOfAsync;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
+    this.isSessionLeft = callbacks.isSessionLeft;
   }
 
   public async startWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<WakeTurn | null> {
@@ -163,9 +165,15 @@ export class WakeTurns {
 
   private async openWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<ReplyWork | null> {
     const agentStops = this.state.agentStops;
+    if (this.isSessionLeft(source)) {
+      if (!WakeTurns.isUnexplained(wake))
+        await this.keepLeftAsync(source, wake, stoppedTaskIds);
+      return null;
+    }
     const reminder = WakeTurns.isUnexplained(wake) ? await this.reminders.firedAsync(source, this.timer.now()) : null;
     if (agentStops.isStopped) {
-      await (Object.isNull(reminder) ? this.keepForResumeAsync(source, wake, stoppedTaskIds) : this.reminders.updateAsync(reminder.missed()));
+      await (Object.isNull(reminder) ? this.keepForLaterAsync(source, wake, stoppedTaskIds, this.stoppedEnding)
+        : this.reminders.updateAsync(reminder.missed()));
       return null;
     }
     if (reminder?.isHeld === true) {
@@ -276,7 +284,7 @@ export class WakeTurns {
       activity.leave(lease);
       await this.interruptUnstartedAsync(item.message);
       if (heldByStop)
-        await (Object.isNull(reminder) ? this.keepForResumeAsync(source, wake, stoppedTaskIds) : this.reminders.keepMissedAsync(reminder));
+        await (Object.isNull(reminder) ? this.keepForLaterAsync(source, wake, stoppedTaskIds, this.stoppedEnding) : this.reminders.keepMissedAsync(reminder));
       return null;
     }
     const reply = item.message;
@@ -350,13 +358,30 @@ export class WakeTurns {
     }
   }
 
-  private async keepForResumeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<void> {
+  private async keepLeftAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<void> {
+    const dropped = new Set(stoppedTaskIds);
+    let starter = wake.endedTaskIds.length === 0 ? await this.messages.findAsync(source.id) : null;
+    for (const taskId of wake.endedTaskIds) {
+      const [owner] = this.taskOwnersOf(source.chatId, [taskId]);
+      const started = await this.messages.findAsync(Object.isUndefined(owner) ? source.id : owner);
+      if (Object.isNull(started))
+        dropped.add(taskId);
+      starter ??= started;
+    }
+    if (!Object.isNull(starter))
+      await this.keepForLaterAsync(starter, wake, dropped, Resources.leftTaskEnding);
+  }
+
+  private get stoppedEnding(): string {
+    return this.state.agentStops.isUpdating ? Resources.updatedTaskEnding : Resources.stoppedTaskEnding;
+  }
+
+  private async keepForLaterAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>, ending: string): Promise<void> {
     const step = this.replyHops.get(source.chatId)?.get(source.id);
     const taskIds = wake.endedTaskIds.length === 0 ? [Guid.createVersion7().toString()] : wake.endedTaskIds.filter(t => !stoppedTaskIds.has(t));
     if (wake.compaction || taskIds.length === 0 || this.state.closing || Object.isUndefined(step))
       return;
     await this.settleSafelyAsync(source.chatId, async () => {
-      const ending = this.state.agentStops.isUpdating ? Resources.updatedTaskEnding : Resources.stoppedTaskEnding;
       const edits = await this.context.instructionEdits.readTextsAsync();
       await this.context.database.connection.runInTransactionAsync(async transaction => {
         for (const taskId of taskIds) {

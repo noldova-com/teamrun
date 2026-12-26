@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatMember, ChatMemberSettings } from "@noldova/teamrun.protocol";
+import { ChatMember, ChatMemberSettings, ForkedSession } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ChatMemberTests {
@@ -80,5 +80,20 @@ export class ChatMemberTests {
     Assert.throws(() => new ChatMember("conversationId-1", " ", "2026-09-15T00:00:00Z", "native-1", true), ArgumentException);
     Assert.throws(() => new ChatMember("conversationId-1", "teammateId-1", " ", "native-1", true), ArgumentException);
     Assert.throws(() => new ChatMember("conversationId-1", "teammateId-1", "2026-09-15T00:00:00Z", " ", true), ArgumentException);
+  }
+
+  @TestMethod
+  public goesOnInARewindsForkThroughTheWireAndAModeOrSettingsChangeUntilItsNextSession(): void {
+    const fork = new ForkedSession("claude", "work", "fork-1", null, "session-1");
+    const value = new ChatMember("chat-1", "teammate-1", "2026-12-25T00:00:00Z", "session-1", true, "plan").withForkedSession(fork);
+    const { forkedSession: _fork, ...stored } = value.toJson();
+
+    Assert.areEqual(JSON.stringify(fork.toJson()), JSON.stringify(ChatMember.fromJson(value.toJson()).forkedSession?.toJson()));
+    Assert.areEqual("fork-1 true work plan", `${value.nativeSessionId} ${value.resumedNativeSession} ${value.sessionProviderId} ${value.mode}`);
+    Assert.areEqual("fork-1", value.withMode("ask").withSettings(new ChatMemberSettings(null, "high")).forkedSession?.nativeSessionId);
+    Assert.isNull(value.withSession("fork-1", true).forkedSession);
+    Assert.isNull(ChatMember.fromJson(stored).forkedSession);
+    Assert.areEqual("$.forkedSession.kind", Assert.throws(() => ChatMember.fromJson({ ...stored, forkedSession: { ...fork.toJson(), kind: 1 } }),
+      JsonException).path);
   }
 }

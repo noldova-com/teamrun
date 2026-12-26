@@ -447,7 +447,7 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
-  public async endsWhatABackgroundCommandStartedWhenTheChatClosesAsync(): Promise<void> {
+  public async endsWhatABackgroundCommandStartedWhenTheChatClosesButNotWhenARewindLeavesItsSessionAsync(): Promise<void> {
     const command = process.platform === "win32"
       ? "$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru -NoNewWindow; Set-Content written $p.Id; Move-Item written child; Start-Sleep 600"
       : "sleep 600 & echo $! > written; mv written child; wait";
@@ -456,9 +456,11 @@ export class LocalCommandsTests {
     const result = await chat.runAsync([], { mode: "allow-all" });
     const started = await LocalCommandsTests.childAsync(chat);
     const ran = StdioMcpServer.isRunning(started);
+    await chat.adapter.leaveSessionsAsync([String(result.nativeSessionId)]);
+    const outlivesARewind = StdioMcpServer.isRunning(started) && chat.listener.taskEnds.length === 0;
     await chat.adapter.closeSessions([String(result.nativeSessionId)]);
 
-    Assert.isTrue(ran);
+    Assert.isTrue(ran && outlivesARewind);
     await Wait.reachAsync(() => !StdioMcpServer.isRunning(started), "What the command started still runs.");
     await LocalCommandsTests.endedAsync(chat);
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));

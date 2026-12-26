@@ -146,6 +146,24 @@ describe("RewindDialogComponent", () => {
     expect(text()).toBe(`This removes this message and everything after it, including 2 replies. ${next}`);
   });
 
+  it("warns whose memory ends in place of what the rewind keeps, and says it politely once, before the files' note", async () => {
+    const title = "Ana will forget this chat.";
+    const lost = `${title} What Ana knew can't be found any more, so Ana starts again and gets only the latest part of the chat.`;
+    await create(scoped(new ChatRewindScope(reason, 2, null, false, title, lost.slice(title.length + 1))));
+
+    expect(text()).toBe("This removes this message and everything after it, including 2 replies.");
+    expect(field(".nol-teamrun-rewind-lost-session").textContent?.trim()).toBe(lost);
+    expect(field(".nol-teamrun-rewind-lost-session strong").textContent).toBe(title);
+    expect(announce.mock.calls).toEqual([[`${lost} ${reason}`, AnnouncementPoliteness.Polite]]);
+
+    box().click();
+    await settle();
+    box().click();
+    await settle();
+
+    expect(announce.mock.calls.slice(1)).toEqual([[reason, AnnouncementPoliteness.Polite]]);
+  });
+
   it("turns the box off and says why when no files can go back, and rewinds without them", async () => {
     await create(t => {
       scoped(new ChatRewindScope(null, 2, noCopy))(t);

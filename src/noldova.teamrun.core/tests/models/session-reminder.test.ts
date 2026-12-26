@@ -31,6 +31,17 @@ export class SessionReminderTests {
   }
 
   @TestMethod
+  public isHeldByNoSessionOnceTheChatLeftItsOwnAndReadsOneStoredBeforeItCouldBeLeft(): void {
+    const left = SessionReminderTests.reminder(true).left();
+    const { left: _, ...earlier } = SessionReminderTests.reminder().toJson();
+    const stored = SessionReminder.fromJson(JSON.parse(JSON.stringify(left.toJson())));
+
+    Assert.areEqual("true,true,false,false", [stored, left.missed(), left.replacedBy(SessionReminderTests.reminder(true, true, 900), 0),
+      SessionReminder.fromJson(earlier)].map(t => t.isLeft).join(","));
+    Assert.areEqual("false,true", [left, SessionReminderTests.reminder(true)].map(t => t.isHeldBy("s-1", 100)).join(","));
+  }
+
+  @TestMethod
   public knowsItsPromptAlsoWhenOnlyItsStartIsKnown(): void {
     const start = "x".repeat(1_000);
 
