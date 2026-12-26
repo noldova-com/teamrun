@@ -192,6 +192,7 @@ export class LightPagesReaderTests {
     const { messages, hasEarlier } = await LightPagesReaderTests.pageAsync(host, id);
 
     Assert.areEqual("5-11 true", `${String(messages[0]?.sequence)}-${String(messages.at(-1)?.sequence)} ${String(hasEarlier)}`);
+    Assert.areEqual("1,2+ 1,2+ 1,2+ 1,2+ 0,1,2 0,1,2 0,1,2", messages.map(t => LightReply.shownOf(t)).join(" "));
   }
 
   @TestMethod

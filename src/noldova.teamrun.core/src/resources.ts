@@ -2016,7 +2016,7 @@ export class Resources {
   public static readonly rowHeight: number = 40;
   public static readonly textLineHeight: number = 20;
   public static readonly textLineLength: number = 130;
-  public static readonly wholeStepsLength: number = 8 * ProtocolResources.messagePageLength;
+  public static readonly wholeStepsLength: number = ProtocolResources.messagePageLength;
   public static readonly emptyReplyLength: number = 100;
   public static readonly completedToolStatus: string = "completed";
   public static readonly shownPageTool: RegExp =
