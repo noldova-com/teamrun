@@ -2283,7 +2283,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The row goes once a report at a turn's end no longer names the reminder, whichever session reports it.
   When the answer can't be read, the reminder runs, and the log says so.
 - **Stop and pause win over a reminder.**
-  Stopping a teammate's reply holds its reminders until its next turn reports them again or a later reply of it ends as completed, which also frees those of an earlier session that no turn reports any more, and a provider that is off holds them while it is.
+  Stopping a teammate's reply holds its reminders until its next turn reports them again or a later reply of it ends as completed, whether a message or the provider itself started that reply.
+  A completed reply also frees the reminders of an earlier session that no turn reports any more.
+  A provider that is off holds its reminders while it is.
   A held one-time reminder shows in the chat at its time, with its time, its words and why it started no reply, and is then done; a held repeating one moves to its next run without a word.
   While all agents are stopped, a reminder waits, and starts once they are resumed.
   A session that can't be opened, because the chat's folder is missing, a launch check refuses it, it fails or it ends at once, is written to the log with the reason, and its reminder then starts as a missed one, whose reply shows any error.

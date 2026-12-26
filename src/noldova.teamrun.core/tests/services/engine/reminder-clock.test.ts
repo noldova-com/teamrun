@@ -21,7 +21,7 @@ import {
 import {
   type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, type ChatReminder, ChatRemindersPayload, ChatSessionResetParams, CommandStartParams,
   ErrorCode, EventName, Harness, type Message, MessageAuthor,
-  MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OwnReminderCancelParams, OwnReminderListParams,
+  MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, OwnReminderCancelParams, OwnReminderListParams,
   ProviderEnabledParams, ReminderCancelParams, RequestedSettings,
   Resources as ProtocolResources, SenderEnvironment, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
@@ -1090,6 +1090,9 @@ export class ReminderClockTests {
     const bob = await ReminderClockTests.teammateAsync(host, "Bob");
     await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.once());
     await ReminderClockTests.setAsync(host, chat, bob, ReminderClockTests.once("bobs", "Look at the build"));
+    const other = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, other, alice, ReminderClockTests.once("elsewhere", "In another chat", 500));
+    const elsewhere = Listed.at((await host.engine.listRemindersAsync(new ChatIdParams(other.id))).reminders, 0);
     await host.chats.setMemberSessionAsync(new ChatMemberParams(chat.id, alice.id), "another", false, null);
     const ofBob = Listed.at((await host.engine.listRemindersAsync(new ChatIdParams(chat.id))).reminders.filter(t => t.teammateId === bob.id), 0);
     const tokens: string[] = [];
@@ -1107,6 +1110,7 @@ export class ReminderClockTests {
       seen.push(...[reminders, left.reminders].map(t => t.map(u => u.text).join(",")));
       await cancelOwnAsync(own.id);
       await cancelOwnAsync(ofBob.id);
+      await cancelOwnAsync(elsewhere.id);
     };
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice cancel it", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
@@ -1122,10 +1126,11 @@ export class ReminderClockTests {
     await engine.waitForIdle();
 
     Assert.areEqual("Check the runs,Much later|Much later", seen.join("|"));
-    Assert.areEqual([ErrorCode.NotFound, ErrorCode.NotFound, ErrorCode.Unauthorized].join(","), codes.join(","));
+    Assert.areEqual([ErrorCode.NotFound, ErrorCode.NotFound, ErrorCode.NotFound, ErrorCode.Unauthorized].join(","), codes.join(","));
+    Assert.areEqual("In another chat,Much later", (await engine.listRemindersAsync(new ChatIdParams(other.id))).reminders.map(t => t.text).join(","));
     Assert.areEqual("Look at the build,Much later,Much later", told.reminders.map(t => t.text).join(","));
-    Assert.areEqual("true,false", ["Look at the build", "Check the runs"].map(t => host.adapter.requests.slice(3).some(u => u.prompt.includes(t))).join(","));
-    Assert.areEqual(4, host.adapter.requests.length);
+    Assert.areEqual("true,false", ["Look at the build", "Check the runs"].map(t => host.adapter.requests.slice(4).some(u => u.prompt.includes(t))).join(","));
+    Assert.areEqual(5, host.adapter.requests.length);
     await engine.shutdown();
   }
 
@@ -1136,19 +1141,11 @@ export class ReminderClockTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const alice = await ReminderClockTests.teammateAsync(host, "Alice");
-    const askAsync = (): Promise<MessageSendResult> =>
-      host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go on", null, null, [], [alice.id]));
     await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.repeating());
-    host.adapter.holdUntilAbort = true;
-    const stopped = await askAsync();
-    await host.adapter.requested(2);
-    await host.engine.cancelAsync(new MessageIdParams(Listed.at(stopped.replies, 0).id));
-    await host.engine.waitForIdle();
+    await ReminderClockTests.stopAsync(host, chat, alice);
     const held = (await ReminderClockTests.remindersAsync(host)).map(t => t.isHeld);
-    await host.chats.setMemberSessionAsync(new ChatMemberParams(chat.id, alice.id), null, false, null);
-    host.adapter.holdUntilAbort = false;
     host.adapter.outcome = outcome;
-    await askAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go on", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     host.adapter.outcome = TurnOutcome.Completed;
 
@@ -1160,6 +1157,90 @@ export class ReminderClockTests {
     Assert.areEqual(outcome === TurnOutcome.Completed, host.adapter.requests.at(-1)?.prompt.includes("Check the runs"), how);
     Assert.areEqual("c0ffee01,later", await ReminderClockTests.storedAsync(host));
     await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("completed", TurnOutcome.Completed)
+  @TestData("failed", TurnOutcome.Failed)
+  @TestData("stopped", TurnOutcome.Interrupted)
+  public async releasesHeldRemindersOnceATurnTheProviderStartsItselfCompletes(how: string, outcome: TurnOutcome): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
+    await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.repeating());
+    await ReminderClockTests.stopAsync(host, chat, alice);
+    host.adapter.outcome = TurnOutcome.Failed;
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go on", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const held = (await ReminderClockTests.remindersAsync(host)).map(t => t.isHeld);
+
+    const wake = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    wake?.end(new TurnResult(outcome, "session-9", new ObservedSettings("fake", null, null, null), outcome === TurnOutcome.Failed ? "No answer." : null));
+    await host.engine.waitForIdle();
+
+    const isCompleted = outcome === TurnOutcome.Completed;
+    Assert.isFalse(Object.isNullOrUndefined(wake));
+    Assert.areEqual("true,true", held.join(","));
+    Assert.areEqual([!isCompleted, !isCompleted].join(","), (await ReminderClockTests.remindersAsync(host)).map(t => t.isHeld).join(","), how);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("one-time")
+  @TestData("repeating")
+  public async startsAHeldReminderThatIsReleasedWhileTheClockLooksAtIt(kind: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
+    await ReminderClockTests.setAsync(host, chat, alice, kind === "repeating" ? ReminderClockTests.repeating() : ReminderClockTests.once());
+    await ReminderClockTests.stopAsync(host, chat, alice);
+    const reminders = new SessionReminders(host.context, host.messages, null, () => undefined);
+    const findMemberAsync = host.chats.findMemberAsync.bind(host.chats);
+    let released = 0;
+    host.timer.advance(20 * ReminderClockTests.minute);
+    host.chats.findMemberAsync = async (params, transaction) => {
+      if (released++ === 0)
+        await reminders.releaseAsync(chat.id, alice.id);
+      return findMemberAsync(params, transaction);
+    };
+
+    await ReminderClockTests.passAsync(host, 1);
+    await ReminderClockTests.passAsync(host, 1);
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(released > 0);
+    Assert.areEqual(3, host.adapter.requests.length, kind);
+    Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes("Check the runs") === true);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async leavesAReminderThatIsDueAtAnotherTimeByNow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating());
+    const reminders = new SessionReminders(host.context, host.messages, null, () => undefined);
+    const read = Listed.at(await ReminderClockTests.remindersAsync(host), 0);
+    const moveAsync = (): Promise<void> => host.context.database.connection.runInTransactionAsync(t => reminders.moveOnAsync(read, read.dueAt, t));
+    await moveAsync();
+    const moved = Listed.at(await ReminderClockTests.remindersAsync(host), 0);
+
+    await moveAsync();
+    await reminders.passOverAsync(read, read.dueAt);
+
+    Assert.isTrue(moved.dueAt > read.dueAt);
+    Assert.areEqual(moved.dueAt, Listed.at(await ReminderClockTests.remindersAsync(host), 0).dueAt);
+    await host.engine.shutdown();
+  }
+
+  private static async stopAsync(host: CoreHost, chat: Chat, teammate: Teammate): Promise<void> {
+    host.adapter.holdUntilAbort = true;
+    const stopped = await host.engine.sendAsync(new MessageSendParams(chat.id, `@${teammate.name} go on`, null, null, [], [teammate.id]));
+    await host.adapter.requested(2);
+    await host.engine.cancelAsync(new MessageIdParams(Listed.at(stopped.replies, 0).id));
+    await host.engine.waitForIdle();
+    await host.chats.setMemberSessionAsync(new ChatMemberParams(chat.id, teammate.id), null, false, null);
+    host.adapter.holdUntilAbort = false;
   }
 
   private static async cancelAsync(host: CoreHost, chat: Chat, text: string): Promise<readonly ChatReminder[]> {

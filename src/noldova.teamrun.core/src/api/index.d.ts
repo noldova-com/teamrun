@@ -17946,8 +17946,8 @@ export declare class SessionReminders {
    */
   public refusesAsync(source: Message, prompts: readonly string[], now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean>;
 
-  /** Tells whether a reminder is still stored and not cancelled. */
-  public isWaitingAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
+  /** Tells whether a reminder is still stored as it was read: due at the same time, not cancelled, and held or not as before. */
+  public isUnchangedAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
 
   /** Finds the reminder whose turn a provider starts now in the session of a reply: the one that is due first, up to two minutes early. */
@@ -17974,8 +17974,11 @@ export declare class SessionReminders {
   public leaveAsync(chatId: string, sessions: ReadonlySet<string>, transaction: SqlTransaction): Promise<void>;
   public updateAsync(reminder: SessionReminder, transaction?: SqlTransaction): Promise<void>;
 
-  /** Moves a repeating reminder to its next run, and removes a one-time one. */
-  public moveOnAsync(reminder: SessionReminder, now: number, transaction?: SqlTransaction): Promise<void>;
+  /** Moves a repeating reminder to its next run, and removes a one-time one, as it's stored now. One that is due at another time by now stays. */
+  public moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction): Promise<void>;
+
+  /** Moves a reminder on without starting a reply, unless it was cancelled, held, released or moved since it was read. */
+  public passOverAsync(reminder: SessionReminder, now: number): Promise<void>;
 
   /** Stores a reminder as missed, also when it was removed already. */
   public keepMissedAsync(reminder: SessionReminder): Promise<void>;

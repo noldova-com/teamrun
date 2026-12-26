@@ -92,8 +92,9 @@ export class SessionReminders {
     });
   }
 
-  public async isWaitingAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean> {
-    return (await this.listOfAsync(reminder.chatId, reminder.teammateId, transaction)).some(t => t.id === reminder.id && !t.isCancelled);
+  public async isUnchangedAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean> {
+    const current = await this.findDueAsync(reminder, transaction);
+    return current?.isCancelled === false && current.isHeld === reminder.isHeld;
   }
 
   public async listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]> {
@@ -153,11 +154,20 @@ export class SessionReminders {
       [JSON.stringify(reminder.toJson()), JSON.stringify(reminder.toJson()), new Date().toISOString(), reminder.id]));
   }
 
-  public async moveOnAsync(reminder: SessionReminder, now: number, transaction?: SqlTransaction): Promise<void> {
-    const next = reminder.nextRun(now);
-    await (Object.isNull(next) ? this.removeAsync(reminder.id, transaction) : this.updateAsync(next, transaction));
-    if (Object.isUndefined(transaction))
-      await this.tellAsync(reminder.chatId);
+  public async moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction): Promise<void> {
+    const current = await this.findDueAsync(reminder, transaction);
+    if (Object.isUndefined(current))
+      return;
+    const next = current.nextRun(now);
+    await (Object.isNull(next) ? this.removeAsync(current.id, transaction) : this.updateAsync(next, transaction));
+  }
+
+  public async passOverAsync(reminder: SessionReminder, now: number): Promise<void> {
+    await this.context.database.connection.runInTransactionAsync(async transaction => {
+      if (await this.isUnchangedAsync(reminder, transaction))
+        await this.moveOnAsync(reminder, now, transaction);
+    });
+    await this.tellAsync(reminder.chatId);
   }
 
   public async keepMissedAsync(reminder: SessionReminder): Promise<void> {
@@ -185,6 +195,10 @@ export class SessionReminders {
     if (report.removedIds.includes(reminder.reminder.id))
       return reminder.isCancelled || reminder.sessionId === report.sessionId;
     return report.isWhole && (reminder.isCancelled || reminder.isHeldBy(report.sessionId, report.openedAt)) && !report.reminders.some(t => t.id === reminder.reminder.id);
+  }
+
+  private async findDueAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<SessionReminder | undefined> {
+    return (await this.listOfAsync(reminder.chatId, reminder.teammateId, transaction)).find(t => t.id === reminder.id && t.dueAt === reminder.dueAt);
   }
 
   private async withdrawAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<void> {
