@@ -341,8 +341,10 @@ export class RequestDispatcher {
         await this.requireOffered(params.providerId, null, new ChatMemberSettings(params.model, params.effort, params.speed));
         await this.requireContextWindow(params.providerId, params.model, params.contextWindow);
         await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs, []);
+        const isFirst = !params.temporary && (await this.teammates.listAsync()).every(t => t.temporary);
         const created = await this.teammates.createAsync(params);
-        await this.engine.passOnNotesAsync(created);
+        if (isFirst)
+          await this.engine.passOnNotesAsync(created.id);
         await this.engine.releaseHeldAsync();
         return created.toJson();
       }

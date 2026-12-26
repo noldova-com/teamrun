@@ -27,16 +27,15 @@ export class TurnMemoriesTests {
     const provider = (await host.createProviderAsync()).id;
     const kept = TurnMemoriesTests.keep(host);
 
-    const check = await TurnMemoriesTests.createAsync(host, "Check", provider, true);
+    await TurnMemoriesTests.createAsync(host, "Check", provider, true);
     const alice = await TurnMemoriesTests.createAsync(host, "Alice", provider, false);
-    const bob = await TurnMemoriesTests.createAsync(host, "Bob", provider, false);
+    await TurnMemoriesTests.createAsync(host, "Bob", provider, false);
 
     const root = join(host.context.dataDirectory, "memory");
     const copy = join(root, alice.id, TurnMemoriesTests.note);
     Assert.areEqual("- Uses tabs\n,- Uses tabs\n", [readFileSync(copy, "utf8"), readFileSync(kept, "utf8")].join());
     Assert.areEqual(TurnMemoriesTests.written.getTime(), statSync(copy).mtime.getTime());
     Assert.areEqual([alice.id, "default"].join(), readdirSync(root).toSorted().join());
-    Assert.isTrue(check.temporary && check.id < alice.id && alice.id < bob.id);
   }
 
   @TestMethod
@@ -53,7 +52,7 @@ export class TurnMemoriesTests {
     await using host = await CoreHost.createAsync();
     TurnMemoriesTests.keep(host);
 
-    await host.engine.passOnNotesAsync(new Teammate("\0", "Alice", null, "p1", Harness.Provider, null, null, "t", "t"));
+    await host.engine.passOnNotesAsync("\0");
 
     Assert.areEqual(1, TurnMemoriesTests.told(host).length);
   }

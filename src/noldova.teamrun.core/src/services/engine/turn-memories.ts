@@ -10,7 +10,6 @@ import { cp } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import type { Teammate } from "@noldova/teamrun.protocol";
 
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
@@ -36,15 +35,13 @@ export class TurnMemories {
     return new TurnMemory(join(this.root, teammateId ?? Resources.defaultTeammateMemoryName), this.readFollowsTeammate(), profiles);
   }
 
-  public async passOnAsync(teammate: Teammate, all: readonly Teammate[]): Promise<void> {
-    if (teammate.temporary || all.some(t => !t.temporary && t.id < teammate.id))
-      return;
+  public async passOnAsync(teammateId: string): Promise<void> {
     try {
-      await cp(join(this.root, Resources.defaultTeammateMemoryName), join(this.root, teammate.id), { recursive: true, preserveTimestamps: true });
+      await cp(join(this.root, Resources.defaultTeammateMemoryName), join(this.root, teammateId), { recursive: true, preserveTimestamps: true });
     }
     catch (error) {
       if (!FileSystemErrors.isMissing(error))
-        this.log?.write(Resources.formatNotesNotPassedOn(teammate.id, Resources.formatFailureKind(error)));
+        this.log?.write(Resources.formatNotesNotPassedOn(teammateId, Resources.formatFailureKind(error)));
     }
   }
 }

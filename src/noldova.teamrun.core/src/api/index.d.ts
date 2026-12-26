@@ -3845,12 +3845,11 @@ export interface IChatEngine {
   listUsedTeammatesAsync(): Promise<readonly string[]>;
 
   /**
-   * Gives the first teammate a person makes a copy of the notes kept in `memory/default`, from the time when a chat could go on without a
-   * teammate. The notes themselves stay as they are.
-   * A later teammate or a temporary one gets none, and a copy that fails is logged only.
-   * @param teammate The teammate just made.
+   * Gives a teammate a copy of the notes kept in `memory/default`, from the time when a chat could go on without a teammate. The notes
+   * themselves stay as they are. The first teammate a person makes gets it, and a copy that fails is logged only.
+   * @param teammateId The teammate's id.
    */
-  passOnNotesAsync(teammate: Teammate): Promise<void>;
+  passOnNotesAsync(teammateId: string): Promise<void>;
 
   /**
    * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.
@@ -18938,12 +18937,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public listUsedTeammatesAsync(): Promise<readonly string[]>;
 
   /**
-   * Gives the first teammate a person makes a copy of the notes kept in `memory/default`, from the time when a chat could go on without a
-   * teammate. The notes themselves stay as they are.
-   * A later teammate or a temporary one gets none, and a copy that fails is logged only.
-   * @param teammate The teammate just made.
+   * Gives a teammate a copy of the notes kept in `memory/default`, from the time when a chat could go on without a teammate. The notes
+   * themselves stay as they are. The first teammate a person makes gets it, and a copy that fails is logged only.
+   * @param teammateId The teammate's id.
    */
-  public passOnNotesAsync(teammate: Teammate): Promise<void>;
+  public passOnNotesAsync(teammateId: string): Promise<void>;
 
   /**
    * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.

@@ -1713,8 +1713,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return new UsedTeammates(this.context).listAsync();
   }
 
-  public async passOnNotesAsync(teammate: Teammate): Promise<void> {
-    await this.memories.passOnAsync(teammate, await this.teammates.listAsync());
+  public async passOnNotesAsync(teammateId: string): Promise<void> {
+    await this.memories.passOnAsync(teammateId);
   }
 
   public async releaseHeldAsync(): Promise<void> {
