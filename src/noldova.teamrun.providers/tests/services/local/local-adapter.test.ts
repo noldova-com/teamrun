@@ -1637,8 +1637,34 @@ export class LocalAdapterTests {
     const summary = `${LocalAdapterTests.SUMMARY_HEADING}\n\nAll the work.`;
     Assert.areEqual(JSON.stringify([[], ["You test."], ["You write."], [], [`You draw.\n\n${summary}`], [summary]]),
       JSON.stringify([0, 1, 2, 3, 4, 5].map(t => turn.server.messages(t).filter(m => m["role"] === "system").map(m => m["content"]))));
-    Assert.areEqual(`<chat-context>\n${chat}\n</chat-context>\n\nFirst.,Next.,Next.,Next.`,
-      turn.server.messages(3).filter(t => t["role"] === "user").map(t => String(t["content"])).join());
+    const lead = `<chat-context>\n${chat}\n</chat-context>\n\n`;
+    Assert.areEqual(JSON.stringify(["First.,Next.", `First.,Next.,Next.,${lead}Next.`, "Last.", `Last.,${lead}Last.`]),
+      JSON.stringify([1, 3, 4, 5].map(t => turn.server.messages(t).filter(m => m["role"] === "user").map(m => String(m["content"])).join())));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async replacesTheLinesOfARoleThatNameTheFolderOrAChatInASessionThatGoesOnAsync(isOlder: boolean): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "One." }, { text: "Two." }, { text: "Three." }, { text: "Four." }, { text: "Five." });
+    turn.seeImages();
+    const attachments = LocalAdapterTests.attach(turn).filter(t => t.mediaType.startsWith("image/"));
+    const folder = `Only edit files under ${turn.directory.path}.`;
+    const chat = "Report to 01a25cd2-e18d-7709-930a-3dc55fe3bd45.";
+    const session = String((await turn.runAsync({ prompt: "First.", instructions: `You test.\n${folder}`, attachments })).nativeSessionId);
+    if (isOlder)
+      LocalAdapterTests.dropContextEnd(turn, session);
+
+    await turn.runAsync({ prompt: "Second.", resume: session, instructions: `You write.\n${chat}` });
+    await turn.runAsync({ prompt: "Third.", resume: session, instructions: "You write." });
+    await turn.runAsync({ prompt: "Fourth.", resume: session });
+    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "All the work.", 0), new AbortController().signal);
+    await turn.runAsync({ prompt: "Fifth.", resume: session, instructions: `You write.\n${folder}` });
+
+    const seen = [0, 1, 2, 3, 4].map(t => JSON.stringify(turn.server.messages(t)));
+    Assert.areEqual("true false,false true,false false,false false,true false", seen.map(t => `${String(t.includes(JSON.stringify(folder).slice(1, -1)))} ${String(t.includes(chat))}`).join());
+    Assert.areEqual("1,1,0,0,1", seen.map(t => t.split("</chat-context>").length - 1).join());
+    Assert.isTrue(seen[1]?.includes("data:image/png") === true && seen[2]?.includes("First.") === true);
   }
 
   @TestMethod
@@ -2114,6 +2140,13 @@ export class LocalAdapterTests {
     mkdirSync(turn.models.resolve("models"));
     writeFileSync(turn.models.resolve("models", "Tiny-Q4_0.gguf"), "model");
     return turn.serverFile;
+  }
+
+  private static dropContextEnd(turn: LocalTurn, session: string): void {
+    const file = join(turn.models.path, "local-sessions", `${session}.json`);
+    const kept = readFileSync(file, "utf8").replace(/,"teamrun_context_end":\d+/u, String.empty);
+    Assert.isFalse(kept.includes("teamrun_context_end"));
+    writeFileSync(file, kept);
   }
 
   private static attach(turn: LocalTurn): readonly MessageAttachment[] {

@@ -2178,6 +2178,11 @@ export class Resources {
   public static readonly reviewInstructionsField: string = "instructions";
   public static readonly reviewUncommittedTarget: string = "uncommittedChanges";
   public static readonly reviewCustomTarget: string = "custom";
+  public static readonly reviewUncommittedPrompt: string =
+    "Review the current code changes (staged, unstaged, and untracked files) and provide prioritized findings.";
+  public static readonly reviewUncommittedHint: string = "current changes";
+  public static readonly reviewContextStart: string = "\n\n<teamrun-instructions>\n";
+  public static readonly reviewContextEnd: string = "\n</teamrun-instructions>";
   public static readonly archivedMarker: string = "is archived";
   public static readonly activeWriterMarker: string = "active writer";
   public static readonly resumeRetryCount: number = 3;
@@ -4164,6 +4169,10 @@ export class Resources {
 
   public static formatCodexRenamed(name: string): string {
     return `Codex renamed this chat's session to "${name}".`;
+  }
+
+  public static formatCodexReviewContext(prompt: string, context: string): string {
+    return `${prompt}${Resources.reviewContextStart}${context}${Resources.reviewContextEnd}`;
   }
 
   public static formatCodexReviewStarted(hint: string): string {

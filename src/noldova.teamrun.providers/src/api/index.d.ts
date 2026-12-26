@@ -5771,6 +5771,22 @@ export declare class Resources {
    */
   public static readonly reviewCustomTarget: string;
   /**
+   * What a custom review target says to review the uncommitted changes, as Codex's own target for them does.
+   */
+  public static readonly reviewUncommittedPrompt: string;
+  /**
+   * What Codex calls the uncommitted changes in a review's `enteredReviewMode` item: `current changes`.
+   */
+  public static readonly reviewUncommittedHint: string;
+  /**
+   * What comes between a custom review target's text and the teammate's instructions.
+   */
+  public static readonly reviewContextStart: string;
+  /**
+   * What ends the teammate's instructions in a custom review target.
+   */
+  public static readonly reviewContextEnd: string;
+  /**
    * Name of a thread request's thread id: `threadId`.
    */
   public static readonly threadIdField: string;
@@ -9315,6 +9331,12 @@ export declare class Resources {
    * @returns The note.
    */
   public static formatCodexRenamed(name: string): string;
+  /**
+   * Joins what a review looks at and the teammate's instructions, for a thread Codex still holds with older ones.
+   * @param prompt What to review.
+   * @param context The instructions as they are now.
+   */
+  public static formatCodexReviewContext(prompt: string, context: string): string;
   /**
    * Says what a Codex review looks at, from its `enteredReviewMode` item.
    * @param hint What it reviews, such as `current changes`.

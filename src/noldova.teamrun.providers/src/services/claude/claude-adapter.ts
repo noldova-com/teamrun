@@ -657,9 +657,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     const stamp = this.versionReader.readStamp(command);
     const known = Object.isNull(stamp) ? undefined : this.versions.get(stamp);
     const version = known ?? await this.versionReader.read(command, environment);
-    if (Object.isNull(version))
+    if (Object.isNull(version) || this.versionReader.readStamp(command) !== stamp)
       return false;
-    if (!Object.isNull(stamp) && this.versionReader.readStamp(command) === stamp)
+    if (!Object.isNull(stamp))
       this.versions.set(stamp, version);
     return ClaudeVersion.isAtLeast(version, Resources.claudePromptSnapshotVersion);
   }
@@ -893,7 +893,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       const reading = this.readsRoleAnewAsync(resume, command, environment);
       const trusted = !request.isolated && await this.trustsAsync(request);
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
-      const readsRoleAnew = await reading;
+      await reading;
       this.throwIfStopped(shutdowns);
       if (Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress))
         handoff = await this.handOffCurrentAsync(request.provider, command, environment, listener.secretWait ?? null);
@@ -903,6 +903,8 @@ export class ClaudeAdapter implements IProviderAdapter {
         return ClaudeAdapter.endStopped(chat);
       this.throwIfStopped(shutdowns);
       chat.keepKeyHandoff(handoff);
+      const readsRoleAnew = await this.readsRoleAnewAsync(resume, command, environment);
+      this.throwIfStopped(shutdowns);
       query = this.queryFactory.start(chat.input,
         this.createOptions(command, request, model, resume, effort, chat, { ...environment, ...handoff.environment }, trusted, memory, handoff, readsRoleAnew),
         this.originOf(request.provider), handoff.secret);

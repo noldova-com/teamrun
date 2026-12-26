@@ -439,9 +439,12 @@ export class CodexAdapterTests {
     const told = (role: string): string => JSON.stringify({ teamrun_instructions: { kind: "application", value: `Now: ${role}` } });
     try {
       const seen = [await runAsync(null, "First"), await runAsync(session, "First"), await runAsync(session, "Second", "reject"), await runAsync(session, "Second"),
-        await runAsync(session, "Second"), await runAsync(session, null), await runAsync(session, "First"), await runAsync("resumable", "Old"), await runAsync("resumable", "Old")];
+        await runAsync(session, "Second"), await runAsync(session, null), await runAsync(session, "First"), await runAsync("resumable", "Old"), await runAsync("resumable", "Old"),
+        await runAsync("resumable", CoreResources.formatTeammateInstructions("Old", null)), await runAsync("resumable", CoreResources.formatTeammateInstructions(null, null)),
+        await runAsync("resumable", CoreResources.formatTeammateInstructions(null, null))];
 
-      Assert.areEqual(["null", "null", TurnOutcome.Failed, told("Second"), "null", "null", told("First"), told("Old"), "null"].join("\n"), seen.join("\n"));
+      Assert.areEqual(["null", "null", TurnOutcome.Failed, told("Second"), "null", "null", told("First"), told("Old"), "null",
+        told(`Old\n\n${CoreResources.planToolInstructions}`), told(CoreResources.planToolInstructions), "null"].join("\n"), seen.join("\n"));
     }
     finally { await adapter.shutdown(); }
   }
@@ -472,6 +475,65 @@ export class CodexAdapterTests {
     const count = (text: string, part: string): number => text.split(part).length - 1;
     Assert.areEqual("1 0,1 0,1 1,1 1", model.conversations.map(t => `${count(t, "You test.")} ${count(t, "You write.")}`).join(), codex.seen);
     Assert.isTrue(model.conversations[3]?.includes("so a role or a rule that isn't here no longer holds:") ?? false);
+  }
+
+  @TestMethod
+  public async givesARealCodexReviewTheInstructionsAsTheyAreNowAndTheTurnAfterItTooAsync(): Promise<void> {
+    await using codex = await RealCodex.start();
+    const { host } = codex;
+    await using model = await ScriptedResponsesServer.start();
+    const provider = host.createProvider().withServerAddress(model.address);
+    const adapter = codex.createAdapter();
+    const settings = new RequestedSettings("codex", "fake-model", null);
+    let session: string | null = null;
+    let hasPassed = false;
+    try {
+      for (const [prompt, role] of new Map<string, string | null>([["Hello", "You test."], ["/review", "You write."], ["/review the names", null], ["Go on", null]])) {
+        const command = prompt.startsWith("/") ? prompt : null;
+        const result: TurnResult = await codex.stepAsync(`the turn ${prompt}`, adapter.runTurn(new TurnRequest(provider, host.directory.path, prompt, settings, session, [],
+          CoreResources.formatTeammateInstructions(role, null), null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, false, command),
+          new RecordingTurnListener(), new AbortController().signal));
+        Assert.areEqual(TurnOutcome.Completed, result.outcome, `${String(result.error)} ${codex.seen}`);
+        session = result.nativeSessionId;
+      }
+      hasPassed = true;
+    }
+    finally {
+      await codex.closeAsync(hasPassed);
+    }
+
+    const parts = ["You test.", "You write.", "the names", "no longer holds:"];
+    Assert.areEqual("true false false false,false true false false,false false true false,true false false true",
+      model.conversations.map(t => parts.map(p => t.includes(p)).join(" ")).join(), codex.seen);
+  }
+
+  @TestMethod
+  @TestData("/review", "Review the current code changes (staged, unstaged, and untracked files) and provide prioritized findings.", "Codex reviews current changes.")
+  @TestData("/review the names", "the names", "Codex reviews the names.")
+  public async givesAReviewItsNewInstructionsWithItsTargetWhileBackgroundWorkKeepsTheThreadLoadedAsync(command: string, target: string, note: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const edits = new Map([[InstructionKey.RoleChanged, "Now: {role}"]]);
+    const started = new RecordingTurnListener();
+    const request = (prompt: string, session: string | null, role: string | null): TurnRequest => new TurnRequest(null, host.directory.path, prompt,
+      new RequestedSettings("codex", null, null), session, [], role, null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, false,
+      prompt.startsWith("/") ? prompt : null, false, null, [], null, true, edits);
+    const runAsync = async (session: string | null, role: string | null): Promise<string> => {
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(request(command, session, role), listener, new AbortController().signal);
+      return listener.details.map(t => t.text).join("|");
+    };
+    let seen: string[] = [];
+    try {
+      const session = (await adapter.runTurn(request("background", null, "First"), started, new AbortController().signal)).nativeSessionId;
+      await host.programs.untilAsync(() => started.taskStarts.length === 1, "The listener did not see a task start.");
+      seen = [await runAsync(session, "First"), await runAsync(session, "Second"), await runAsync(session, null)];
+    }
+    finally { await adapter.shutdown(); }
+
+    const own = command === "/review" ? { type: "uncommittedChanges" } : { type: "custom", instructions: target };
+    const told = { type: "custom", instructions: `${target}\n\n<teamrun-instructions>\nNow: Second\n</teamrun-instructions>` };
+    Assert.areEqual([own, told, own].map(t => `${note}|${JSON.stringify({ target: t, delivery: null })}`).join("\n"), seen.join("\n"));
   }
 
   @TestMethod

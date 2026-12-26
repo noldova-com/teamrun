@@ -87,6 +87,7 @@ export class LocalTurn {
   private confined: boolean = false;
   private toolsAsText: boolean = false;
   private withoutFiles: LocalChatMessage | null = null;
+  private context: string | null = null;
 
   public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
     window: number | null, thinking: JsonObject, sources: LocalSources, file: string, shared: readonly LocalMcpTool[],
@@ -158,9 +159,10 @@ export class LocalTurn {
     const instructions = Object.isNull(request.tools) && !Object.isNull(request.instructionsWithoutTools) ? request.instructionsWithoutTools
       : request.instructions;
     const split = Object.isNull(instructions) ? null : LocalInstructions.split(instructions, request.workingDirectory);
-    const context = this.history.length > 0 || Object.isNull(split) ? String.empty : split.chat;
-    if (!Object.isNull(split))
+    if (!Object.isNull(split)) {
+      this.context = split.chat;
       this.history.splice(0, this.history.length, ...LocalSession.withInstructions(this.history, split.fixed));
+    }
     const asked = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
     const ended = this.takeEnds(this.room.charactersFor(this.history, this.id));
     const prompt = [...Object.isNull(ended) ? [] : [ended], ...!Object.isNull(ended) && asked === LocalResources.commandsEnded ? [] : [asked],
@@ -170,12 +172,17 @@ export class LocalTurn {
     const unseen = request.attachments.filter(t => t.isImage && !images.includes(t));
     if (unseen.length > 0)
       await this.noteAsync(LocalResources.formatImagesUnseen(unseen.map(t => t.name)));
-    const text = context.length === 0 ? prompt : LocalResources.formatChatContext(context, prompt);
     const texts = LocalFiles.textsOf(files, this.room.charactersFor(this.history, this.id));
     const pictures = images.map(t => LocalContentPart.ofImage(t.mediaType, AttachmentFile.read(t).toString("base64")));
     const paths = request.attachments.map(t => t.path);
-    this.withoutFiles = texts.length === 0 ? null : LocalChatMessage.user(text, pictures, this.id, paths);
-    this.history.push(LocalChatMessage.user([text, ...texts].join("\n\n"), pictures, this.id, paths));
+    this.withoutFiles = texts.length === 0 ? null : LocalChatMessage.user(prompt, pictures, this.id, paths);
+    this.history.push(LocalChatMessage.user([prompt, ...texts].join("\n\n"), pictures, this.id, paths));
+    this.placeContext();
+  }
+
+  private placeContext(): void {
+    if (!Object.isNull(this.context))
+      this.history.splice(0, this.history.length, ...LocalSession.withContext(this.history, this.context, this.id));
   }
 
   private async listToolsAsync(): Promise<void> {
@@ -238,6 +245,7 @@ export class LocalTurn {
       return null;
     this.withoutFiles = null;
     this.history.splice(this.history.findIndex(t => t.turnId === this.id), 1, message);
+    this.placeContext();
     this.room.restart();
     await this.noteAsync(LocalResources.filesLeftOut);
     return await this.answerUnlessRefusedAsync(step);
@@ -265,6 +273,7 @@ export class LocalTurn {
       return false;
     }
     this.history.splice(0, this.history.length, ...cut.shortened(text, edits, CoreResources.formatInstruction(InstructionKey.LocalSummary, edits)));
+    this.placeContext();
     this.room.restart();
     this.save();
     await this.noteAsync(LocalResources.roomMade);

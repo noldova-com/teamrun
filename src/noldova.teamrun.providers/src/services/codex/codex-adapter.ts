@@ -767,7 +767,9 @@ export class CodexAdapter implements IProviderAdapter {
       this.toldInstructions.set(turn.threadId, request.instructions);
     const before = this.totals.get(turn.threadId) ?? (resumes ? null : TokenTotals.zero);
     const input = request.compacts ? null : CodexAdapter.inputOf(resumes ? request.prompt : request.freshPrompt ?? request.prompt, request.attachments);
-    const review = CodexCommand.of(request)?.reviewTarget ?? null;
+    const stale = resumes && !Object.isNull(resumed) && !Object.isNull(request.instructions) && resumed.instructions !== request.instructions
+      ? CodexAdapter.changedInstructionsOf(request.instructions, request.instructionEdits) : null;
+    const review = CodexCommand.of(request)?.reviewTargetWith(stale) ?? null;
     const held = resumes ? resumed : null;
     if (Object.isNull(held))
       this.reaches.set(turn.threadId, LaunchReach.of(request, CodexAdapter.keepsOwnServers(request.provider)));
@@ -1037,6 +1039,7 @@ export class CodexAdapter implements IProviderAdapter {
       held.effort = effort;
       held.cwd = cwd;
       held.params = params;
+      held.instructions = instructions;
       held.roots = roots;
     }
     else if (!Object.isNull(changes))
@@ -1239,7 +1242,11 @@ export class CodexAdapter implements IProviderAdapter {
 
   private static contextParamsOf(instructions: string, edits: ReadonlyMap<string, string>): JsonObject {
     return { [Resources.codexAdditionalContextField]: { [Resources.codexInstructionsContextKey]: { kind: Resources.codexApplicationContextKind,
-      value: CoreResources.formatInstruction(InstructionKey.RoleChanged, edits, new Map([[CoreResources.roleVariable, instructions]])) } } };
+      value: CodexAdapter.changedInstructionsOf(instructions, edits) } } };
+  }
+
+  private static changedInstructionsOf(instructions: string, edits: ReadonlyMap<string, string>): string {
+    return CoreResources.formatInstruction(InstructionKey.RoleChanged, edits, new Map([[CoreResources.roleVariable, instructions]]));
   }
 
   private static collaborationParamsOf(collaboration: JsonObject | null): JsonObject {
@@ -1545,7 +1552,7 @@ export class CodexAdapter implements IProviderAdapter {
   private hold(client: AppServerClient, threadId: string): ICodexHold {
     const threads = this.holds.get(client) ?? new Map<string, ICodexHold>();
     const held = threads.get(threadId) ?? { count: 0, reload: false, grants: [], token: null, sender: null, tools: null, mode: null, model: null,
-      effort: null, cwd: null, params: null, roots: [], results: [] };
+      effort: null, cwd: null, params: null, instructions: null, roots: [], results: [] };
     held.count += 1;
     threads.set(threadId, held);
     this.holds.set(client, threads);

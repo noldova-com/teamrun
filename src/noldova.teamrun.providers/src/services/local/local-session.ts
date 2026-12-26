@@ -21,7 +21,7 @@ export class LocalSession {
     if (!existsSync(file))
       return [];
     const parsed = JsonReader.parseValue(readFileSync(file, "utf8"));
-    return Array.isArray(parsed) ? LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t))) : [];
+    return Array.isArray(parsed) ? LocalSession.markContext(LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t)))) : [];
   }
 
   public static save(file: string, history: readonly LocalChatMessage[]): void {
@@ -69,6 +69,12 @@ export class LocalSession {
     return [...text.length === 0 ? [] : [LocalChatMessage.system(text, start, first.files)], ...history.slice(1)];
   }
 
+  public static withContext(history: readonly LocalChatMessage[], context: string, turnId: string): readonly LocalChatMessage[] {
+    const held = history.findIndex(t => !Object.isNull(t.contextEnd));
+    const index = held < 0 ? history.findIndex(t => t.turnId === turnId) : held;
+    return history.map((message, at) => at === index ? message.withContext(context) : message);
+  }
+
   public static withSummary(system: LocalChatMessage | null, summary: string, heading: string, dropped: readonly LocalChatMessage[]): LocalChatMessage {
     const base = Object.isNull(system) ? String.empty : system.plainText.slice(0, LocalSession.summaryStartOf(system)).trimEnd();
     const kept = base.length === 0 ? base : `${base}\n\n`;
@@ -78,6 +84,13 @@ export class LocalSession {
 
   public static summaryOf(system: LocalChatMessage | null): string {
     return Object.isNull(system) ? String.empty : system.plainText.slice(LocalSession.summaryStartOf(system));
+  }
+
+  private static markContext(history: LocalChatMessage[]): LocalChatMessage[] {
+    if (history.some(t => !Object.isNull(t.contextEnd)))
+      return history;
+    const first = history.findIndex(t => t.role !== LocalResources.systemRole);
+    return history.map((message, at) => at === first ? message.withKnownContext() : message);
   }
 
   private static finishCalls(history: readonly LocalChatMessage[]): LocalChatMessage[] {
