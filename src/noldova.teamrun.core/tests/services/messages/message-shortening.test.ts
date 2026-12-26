@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DiskRoom, type IMessagePreparer, MessageMove, MessageShortening, MessagesService, Resources, StepPace, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
+import { DetailKind, MessageDetail, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ControlledPreparer } from "../../fixtures/controlled-preparer.fixture.js";
 import { DamagedPages } from "../../fixtures/damaged-pages.fixture.js";
@@ -292,6 +293,28 @@ export class MessageShorteningTests {
     Assert.areEqual(LongReply.jsonOf("m1"), kept);
     Assert.areEqual(1, marks);
     Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
+  }
+
+  @TestMethod
+  public async leavesAnEndedReplyWholeWhileItsSubAgentRuns(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const messages = new MessagesService(host.context);
+    const running = LongReply.of("m1", 1).withDetail(MessageShorteningTests.subAgentOf(SubAgentStatus.Running));
+    const done = LongReply.of("m1", 1).withDetail(MessageShorteningTests.subAgentOf(SubAgentStatus.Completed));
+    await messages.insertAsync(running);
+    await host.context.messageShortening.whenEndedAsync();
+    const kept = (await host.readMessagesAsync()).join();
+
+    await messages.updateAsync(done);
+    await host.context.messageShortening.whenEndedAsync();
+
+    Assert.areEqual(JSON.stringify(running.toJson()), kept);
+    Assert.isTrue(StoredValues.isStored((await host.readMessagesAsync()).join()));
+    Assert.areEqual(JSON.stringify(done.toJson()), await MessageShorteningTests.readWholeAsync(host));
+  }
+
+  private static subAgentOf(status: SubAgentStatus): MessageDetail {
+    return new MessageDetail(2, DetailKind.SubAgent, "Explore", new SubAgent("t1", "Explore", "Explore", null, status, true).toJson(), "t");
   }
 
   private static async saveAsync(host: MessageChangeHost, id: string, sequence: number, output?: string): Promise<void> {

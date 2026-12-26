@@ -2018,6 +2018,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async isStoredAsync(): Promise<boolean> {
+    if (await this.messages.isSavedAsync(this.message))
+      return true;
     let read: Message;
     let stored: Message | null;
     do {

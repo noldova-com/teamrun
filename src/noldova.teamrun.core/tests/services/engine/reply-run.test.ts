@@ -41,6 +41,7 @@ import { FollowedReply } from "../../fixtures/followed-reply.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
 import { ScriptedLaunchGate } from "../../fixtures/scripted-launch-gate.fixture.js";
+import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 import { ToolCall } from "../../fixtures/tool-call.fixture.js";
 
 type ProviderShape = "claude" | "codex" | "acp" | "pi";
@@ -2778,6 +2779,36 @@ export class ReplyRunTests {
     Assert.areEqual(`Explore:null,> ls:0,orphan:null,Broken:null,Explore:null,Stored after the end:null,> cat a.ts:0`,
       reply.details.filter(t => t.kind !== DetailKind.Text).map(t => `${t.text}:${t.parentSequence}`).join());
     Assert.areEqual(SubAgentStatus.Completed, SubAgent.fromJson(Listed.at(reply.details, 0).payload).status);
+  }
+
+  @TestMethod
+  public async neitherReadsNorWritesAnEndedReplyWholeForItsSubAgentsSteps(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const agent = new SubAgent("t1", null, "Explore", null, SubAgentStatus.Running, true);
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore", agent.toJson(), "a1")];
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Command, "> first", null, "c0", "a1"));
+    const counts: string[] = [];
+    {
+      using trap = new StatementTrap(host.context.database.connection);
+      for (let i = 1; i <= 20; i++) {
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Command, `> step ${i}`, null, `c${i}`, "a1"));
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Command, `> step ${i}`, { output: "done" }, `c${i}`, "a1"));
+      }
+      for (const text of [Resources.selectMessageById, Resources.updateMessage, Resources.joinOpenReplySteps, Resources.upsertOpenReplyStep])
+        counts.push(String(trap.count(text)));
+    }
+    const reply = await ReplyRunTests.messageAsync(host, id);
+
+    Assert.areEqual("0,0,0,40", counts.join());
+    Assert.areEqual(MessageStatus.Completed, reply.status);
+    Assert.areEqual(["> first", ...Array.from({ length: 20 }, (_, i) => `> step ${i + 1}`)].join(),
+      reply.details.filter(t => t.kind === DetailKind.Command).map(t => t.text).join());
   }
 
   @TestMethod

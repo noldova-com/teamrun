@@ -26,10 +26,19 @@ export class SavedReply {
     this.isStored = true;
   }
 
+  public holds(message: Message): boolean {
+    return this.isStored && this.message === message;
+  }
+
+  public savesStepAlone(next: SavedReply, step: OpenReplyStep): boolean {
+    const changed = next.message.details[step.position];
+    return MessageFacts.isOpenStatus(next.message.status)
+      || !Object.isUndefined(changed) && MessageFacts.isPlain(changed) && this.tellsSameAs(next, step);
+  }
+
   public tellsSameAs(next: SavedReply, step: OpenReplyStep): boolean {
     const changed = next.message.details[step.position];
-    return !Object.isUndefined(changed) && MessageFacts.isOpenStatus(next.message.status)
-      && MessageFacts.tellsSame(this.message.details[step.position], changed);
+    return !Object.isUndefined(changed) && MessageFacts.tellsSame(this.message.details[step.position], changed);
   }
 
   public stepTo(next: SavedReply, updatedAt: string): OpenReplyStep | null {

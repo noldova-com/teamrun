@@ -55,7 +55,7 @@ export class MessageFacts {
     this.hasAttachments = Number(message.attachments.length > 0);
     this.hasPlan = Number(message.details.some(t => t.kind === DetailKind.Plan));
     this.hasSubAgent = Number(message.details.some(t => t.kind === DetailKind.SubAgent));
-    this.hasRunningSubAgent = Number(message.details.some(t => MessageFacts.runsSubAgent(t)));
+    this.hasRunningSubAgent = Number(MessageFacts.runsHelper(message));
     this.hasWrites = Number(message.details.some(t => MessageFacts.writes(t.payload)));
     this.writtenFolders = this.hasWrites === 0 || message.details.some(t => t.isUnreadable) ? null : WrittenFolders.formatOf(message.details);
     this.isOpen = MessageFacts.isOpenStatus(message.status);
@@ -73,6 +73,14 @@ export class MessageFacts {
 
   public static tellsSame(before: MessageDetail | undefined, after: MessageDetail): boolean {
     return (Object.isUndefined(before) ? MessageFacts.noAnswers : MessageFacts.answersOf(before)) === MessageFacts.answersOf(after);
+  }
+
+  public static runsHelper(message: Message): boolean {
+    return message.details.some(t => MessageFacts.runsSubAgent(t));
+  }
+
+  public static isPlain(detail: MessageDetail): boolean {
+    return detail.kind !== DetailKind.Text && detail.kind !== DetailKind.Plan && !MessageFacts.writes(detail.payload);
   }
 
   private static answersOf(detail: MessageDetail): string {
