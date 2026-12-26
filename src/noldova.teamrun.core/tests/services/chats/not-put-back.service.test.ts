@@ -168,7 +168,7 @@ export class NotPutBackServiceTests {
       held.hold();
       const listing = service.listAsync();
       await held.untilAskedAsync();
-      held.timer.advance(100);
+      held.timer.advance(20);
       const { length } = await listing;
       const changed = host.listener.count(EventName.NotPutBackChanged);
       held.release(isThere);

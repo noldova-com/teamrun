@@ -1645,7 +1645,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The checkpoints module puts such files into a new folder in the project and tells the runtime part through `CheckpointsService.onFilesNotPutBack`, also when a later capture or finish ends a stopped restore.
   `NotPutBackService` keeps each folder and its files as a row of `notPutBack`, under what the folder's checkpoints are kept under, and ignores the folders of other modules' checkpoints; the module tells it again when that failed or the app stopped first.
   `NotPutBackList` gives those of every project and chat, each with the restored folder's path, and leaves out a folder that is gone.
-  It waits only a tenth of a second for a folder, so one on a slow drive holds nothing up: it stays listed, and `NotPutBackChanged` tells once it turns out to be gone.
+  It waits only 20 milliseconds for a folder, so one on a slow drive holds nothing up and its line is there before the first messages of a chat that is open as the app starts: it stays listed, and `NotPutBackChanged` tells once it turns out to be gone.
   Each naming has a version, and `NotPutBackDone` gives back the version the person saw, so it ends nothing that was named again since.
   A version is always greater than every one kept, so the later of two namings is the newer one also within one millisecond and after the computer's clock was set back.
   It marks the folder as seen for every chat, with its file id and the time it was made as they were listed (`FolderMarks`), and `NotPutBackChanged` has the windows read again.
