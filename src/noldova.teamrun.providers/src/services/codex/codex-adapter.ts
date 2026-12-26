@@ -414,10 +414,10 @@ export class CodexAdapter implements IProviderAdapter {
       request = await ModelServer.withModelAsync(asked, ToolThinking.codex, signal);
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(CodexAdapter.describeFor(asked.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.failUnsent(asked, CodexAdapter.describeFor(asked.provider, error), null);
     }
     if (!Object.isNull(request.tools) && Object.isNull(request.tools.endpoint))
-      return CodexAdapter.fail(Resources.formatToolsNotServed(this.descriptor.displayName), null);
+      return CodexAdapter.failUnsent(request, Resources.formatToolsNotServed(this.descriptor.displayName), null);
     return this.runOnServer(request, ticket, listener, signal);
   }
 
@@ -433,7 +433,7 @@ export class CodexAdapter implements IProviderAdapter {
       client = await (ticket.wait?.untilStoppedAsync(connecting) ?? connecting);
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, error, null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, CodexAdapter.describeFor(request.provider, error), null);
     }
 
     const lease = this.lease(client);
@@ -470,7 +470,7 @@ export class CodexAdapter implements IProviderAdapter {
       signal.throwIfAborted();
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, error, null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, CodexAdapter.describeFor(request.provider, error), null);
     }
     return Object.isNull(failure) ? this.runOnServer(request, ticket, listener, signal, true)
       : this.runAfreshAsync(request, ticket, listener, signal, failure);
@@ -589,7 +589,7 @@ export class CodexAdapter implements IProviderAdapter {
       }, signal, listener.secretWait ?? null);
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedCommand(threadId) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedCommand(threadId) : CodexAdapter.failedCommand(threadId, CodexAdapter.describeFor(request.provider, error));
     }
     const note = command.name === Resources.codexForkCommand ? Resources.codexForked
       : command.name === Resources.codexRenameCommand ? Resources.formatCodexRenamed(command.argument) : Resources.codexArchived;
@@ -652,11 +652,11 @@ export class CodexAdapter implements IProviderAdapter {
     }
     catch (error) {
       if (!Object.isNull(wanted.effort) || !Object.isNull(wanted.speed))
-        return this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failBeforeTurn(client, request, error);
+        return this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failUnsent(request, CodexAdapter.describeFor(request.provider, error), client.version);
     }
     if (!Object.isNull(wanted.effort) && isListed && !Object.isNullOrUndefined(model?.effortLevels) && !model.effortLevels.includes(wanted.effort)
       && wanted.effort !== model.configuredEffort)
-      return CodexAdapter.fail(Resources.formatUnknownEffort(wanted.effort, model.displayName), null);
+      return CodexAdapter.failUnsent(request, Resources.formatUnknownEffort(wanted.effort, model.displayName), null);
     const listed = model?.speeds.some(t => t.id === wanted.speed) === true;
     const requested = new RequestedSettings(wanted.kind, wanted.model, wanted.effort, listed ? wanted.speed : CodexAdapter.keepsThread(request) ? null : model?.defaultSpeed ?? null, wanted.mode,
       wanted.planFirst, wanted.contextWindow);
@@ -667,7 +667,7 @@ export class CodexAdapter implements IProviderAdapter {
       servers = await this.serversOffFor(client, request);
     }
     catch (error) {
-      return this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failBeforeTurn(client, request, error);
+      return this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failUnsent(request, CodexAdapter.describeFor(request.provider, error), client.version);
     }
     const params = CodexAdapter.threadKeyOf(request, requested, servers);
     await this.reloadIfChanged(request.resumeNativeSessionId, tools, params);
@@ -696,7 +696,7 @@ export class CodexAdapter implements IProviderAdapter {
       keyLabel = await this.readKeyLabel(request.provider);
     }
     catch (error) {
-      return CodexAdapter.fail(FailureDescriber.describe(error), client.version);
+      return CodexAdapter.failUnsent(request, FailureDescriber.describe(error), client.version);
     }
     const endpoint = request.tools?.endpoint ?? null;
     const resumed = this.holdHeld(client, request.resumeNativeSessionId);
@@ -722,7 +722,7 @@ export class CodexAdapter implements IProviderAdapter {
     catch (error) {
       grant.revoke();
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
-      return resumes && this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failBeforeTurn(client, request, error);
+      return resumes && this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failUnsent(request, CodexAdapter.describeFor(request.provider, error), client.version);
     }
 
     if (Object.isNull(started)) {
@@ -735,7 +735,7 @@ export class CodexAdapter implements IProviderAdapter {
       || (!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider) && started.modelProvider !== Resources.codexOpenAiProviderId)) {
       grant.revoke();
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
-      return CodexAdapter.fail(!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider) ? Resources.codexKeyRouteOverridden
+      return CodexAdapter.failUnsent(request, !Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider) ? Resources.codexKeyRouteOverridden
         : Resources.formatCodexProviderOverridden(started.modelProvider), client.version);
     }
     if (signal.aborted) {
@@ -1676,6 +1676,10 @@ export class CodexAdapter implements IProviderAdapter {
     return new TurnResult(TurnOutcome.Interrupted, threadId, new ObservedSettings(Resources.codexKindId, null, null, null), null);
   }
 
+  private static failedCommand(threadId: string, error: string): TurnResult {
+    return new TurnResult(TurnOutcome.Failed, threadId, new ObservedSettings(Resources.codexKindId, null, null, null), error);
+  }
+
   private static async waitUnlessAborted(work: Promise<void>, signal: AbortSignal): Promise<boolean> {
     if (signal.aborted)
       return false;
@@ -2044,8 +2048,9 @@ export class CodexAdapter implements IProviderAdapter {
         throw error;
       if (request.compacts)
         return null;
+      const started = await this.startThread(client, paramsOf(reissue()));
       await CodexAdapter.noteFreshSessionAsync(listener, CodexAdapter.describeFor(request.provider, error));
-      return this.startThread(client, paramsOf(reissue()));
+      return started;
     }
   }
 
@@ -2427,17 +2432,8 @@ export class CodexAdapter implements IProviderAdapter {
       throw new SignInException(Resources.codexSignInCancelled);
   }
 
-  private static failBeforeTurn(client: AppServerClient, request: TurnRequest, error: unknown): TurnResult {
-    return client.isAlive ? CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), client.version)
-      : CodexAdapter.failUnsent(request, error, client.version);
-  }
-
-  private static failUnsent(request: TurnRequest, error: unknown, harnessVersion: string | null): TurnResult {
+  private static failUnsent(request: TurnRequest, error: string, harnessVersion: string | null): TurnResult {
     return new TurnResult(TurnOutcome.Failed, request.resumeNativeSessionId, new ObservedSettings(Resources.codexKindId, null, null, harnessVersion),
-      CodexAdapter.describeFor(request.provider, error), null, null, null, null, false);
-  }
-
-  private static fail(error: string, harnessVersion: string | null): TurnResult {
-    return new TurnResult(TurnOutcome.Failed, null, new ObservedSettings(Resources.codexKindId, null, null, harnessVersion), error);
+      error, null, null, null, null, false);
   }
 }
