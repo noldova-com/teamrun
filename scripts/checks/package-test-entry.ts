@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { closeSync, existsSync, openSync, writeSync } from "node:fs";
+import { closeSync, existsSync, openSync, writeFileSync, writeSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import path from "node:path";
@@ -31,6 +31,7 @@ export class PackageTestEntry {
   public static readonly RESULT_VARIABLE: string = "NOLDOVA_TEST_RESULT_FILE";
   public static readonly RESULTS_VARIABLE: string = "NOLDOVA_TEST_RESULTS_FILE";
   public static readonly PROGRESS_VARIABLE: string = "NOLDOVA_TEST_PROGRESS_FILE";
+  public static readonly UNCLOSED_VARIABLE: string = "NOLDOVA_TEST_UNCLOSED_FILE";
   public static readonly CLAIMS_VARIABLE: string = "NOLDOVA_TEST_CLAIMS";
   public static readonly CLAIMING_VARIABLE: string = "NOLDOVA_TEST_CLAIMING_MILLISECONDS";
   public static readonly ISOLATED_VARIABLE: string = "NOLDOVA_TEST_ISOLATED";
@@ -44,6 +45,7 @@ export class PackageTestEntry {
   public static readonly PROCESS_LISTING_TIMEOUT_MILLISECONDS: number = 75_000;
   public static readonly SYSTEM_TOOL_CATEGORY: string = "SystemTool";
   public static readonly SYSTEM_TOOL_TIMEOUT_MILLISECONDS: number = 60_000;
+  public static readonly NONE_LEFT: string = "The other test processes had already taken every test file, so this one ran none.\n";
 
   private static readonly TIMEOUT_MILLISECONDS: number = 30_000;
   private static readonly FILTERS_INVALID: string = `${PackageTestEntry.FILTERS_VARIABLE} must hold a JSON list of filter texts.`;
@@ -73,6 +75,10 @@ export class PackageTestEntry {
 
   public static formatStopped(unreached: number): string {
     return `A test exceeded its time limit, so the run stopped after it; ${unreached} ${unreached === 1 ? "test" : "tests"} not yet started count as unreached.\n`;
+  }
+
+  public static formatUnkept(error: unknown): string {
+    return `What the tests left open couldn't be kept for the end of the run: ${error instanceof Error ? error.message : String(error)}\n`;
   }
 
   public static formatUnclosed(resources: readonly string[], programs: readonly string[] = []): string {
@@ -192,6 +198,7 @@ export class PackageTestEntry {
     let wanted: number;
     let tests: readonly string[];
     let stoppedClaiming = false;
+    let isNoneLeft = false;
     programs.start();
     try {
       const filters = this.readList(PackageTestEntry.FILTERS_VARIABLE, PackageTestEntry.FILTERS_INVALID);
@@ -235,6 +242,7 @@ export class PackageTestEntry {
           PackageTestEntry.tellLong(group, Date.now() - taken);
         }
         ran = claimed;
+        isNoneLeft = claimed.length === 0 && groups.length > 0;
       }
       result = new testing.TestRunResult(progress.complete(classResults),
         new testing.TestSelection(filters, PackageTestEntry.countMethods(discovered), PackageTestEntry.countMethods(ran)));
@@ -250,6 +258,8 @@ export class PackageTestEntry {
     this.isStopped = progress.isStopping;
     const unreached = result.selection.selected - result.total;
     reporter.writeSummary(result, result.selection);
+    if (isNoneLeft)
+      process.stdout.write(PackageTestEntry.NONE_LEFT);
     if (this.isStopped)
       writeSync(PackageTestEntry.STANDARD_ERROR, PackageTestEntry.formatStopped(unreached));
 
@@ -288,9 +298,23 @@ export class PackageTestEntry {
       return;
     }
     setTimeout(() => {
-      writeSync(PackageTestEntry.STANDARD_ERROR, PackageTestEntry.formatUnclosed(process.getActiveResourcesInfo(), this.openPrograms()));
+      const unclosed = PackageTestEntry.formatUnclosed(process.getActiveResourcesInfo(), this.openPrograms());
+      writeSync(PackageTestEntry.STANDARD_ERROR, unclosed);
+      this.keepUnclosed(unclosed);
       PackageTestEntry.exitFlushed(PackageTestEntry.FAILED_EXIT_CODE);
     }, PackageTestEntry.SHUTDOWN_GRACE_MILLISECONDS).unref();
+  }
+
+  private keepUnclosed(unclosed: string): void {
+    const file = this.environment[PackageTestEntry.UNCLOSED_VARIABLE];
+    if (Object.isUndefined(file))
+      return;
+    try {
+      writeFileSync(file, unclosed);
+    }
+    catch (error) {
+      writeSync(PackageTestEntry.STANDARD_ERROR, PackageTestEntry.formatUnkept(error));
+    }
   }
 
   private readList(variable: string, invalid: string): readonly string[] {
