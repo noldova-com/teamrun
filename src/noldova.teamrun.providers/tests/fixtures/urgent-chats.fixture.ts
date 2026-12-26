@@ -174,7 +174,7 @@ export class UrgentChats implements AsyncDisposable {
     const provider = (await this.providers.listAsync()).find(t => t.kind === kind)
       ?? await this.providers.createAsync(new ProviderCreateParams(kind, kind, this.codex.directory.resolve(`profile-${kind}`)));
     const teammate = await this.teammates.createAsync(new TeammateCreateParams(`${title} teammate`, null, provider.id, Harness.Provider, null, null, null, mode));
-    this.opened.set(title, await this.chats.createAsync(new ChatCreateParams(project.id, title, teammate.id)));
+    this.opened.set(title, await this.engine.createChatAsync(new ChatCreateParams(project.id, title, teammate.id)));
   }
 
   private async writeAsync(title: string, text: string): Promise<void> {

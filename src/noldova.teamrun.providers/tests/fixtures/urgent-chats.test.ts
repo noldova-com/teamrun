@@ -17,8 +17,8 @@ import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 export class UrgentChatsTests {
   @TestMethod
   @TestData(false, "chats.untilAsync('the reply', () => new Promise(() => undefined))", "waiting for the reply; no database call is open; running replies: 0; the log: ")
-  @TestData(true, "chats.sendUrgentAsync('Stop')",
-    "reading the settings for the urgent message; open database calls: transaction (begun, no statement runs); SELECT ")
+  @TestData(true, "chats.steerAsync('Home', 'Stop')",
+    "steering Home; open database calls: transaction (begun, no statement runs); SELECT ")
   public async nameTheStepAndTheOpenDatabaseCallsWhenTheRunEndsInTheMiddle(holdsATransaction: boolean, step: string, told: string): Promise<void> {
     using directory = new TemporaryDirectory();
     const url = new URL("./urgent-chats.fixture.js", import.meta.url).href;
