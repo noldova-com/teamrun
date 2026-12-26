@@ -17,7 +17,7 @@ LICENSE file in the root directory of this source tree.
   </div>
 } @else if (rows(); as rows) {
   @let source = rows.source;
-  <nol-virtual-list #list [source]="source" [label]="resources.historyLabel" [kind]="feed" [position]="position()" [copyMessages]="copyMessages" [busy]="isBusy()" [viewFirst]="true"
+  <nol-virtual-list #list [class.ends-in-waiting]="rows.endsInWaiting(lastRowId())" [source]="source" [label]="resources.historyLabel" [kind]="feed" [position]="position()" [copyMessages]="copyMessages" [busy]="isBusy()" [viewFirst]="true"
     [readAhead]="resources.historyReadAhead"
     (positionChange)="remember($event)" (jumped)="jumpToLatest($event)"
     (pointerover)="approachPointer($event.target)" (pointerleave)="approachPointer(null)"

@@ -222,6 +222,20 @@ describe("WorkLines", () => {
     expect(rowsOf([wake, waiting]).work.runOf(wake)?.waiting.map(t => t.entry.lead)).toEqual([Resources.waitingForTurnLabel]);
   });
 
+  it("ends in waiting messages only when its last row is a line that shows them", () => {
+    const wake = HistorySamples.chatWake("m0", 0, null);
+    const waiting = new Message("m1", "c3", 1, MessageAuthor.Provider, "q9", MessageStatus.Pending, [new MessageDetail(0, DetailKind.Note, "Woken.", { source: "wake" }, at)],
+      SampleData.provenance, at, null, null, [], "lead", "Lead", [], null);
+    const rows = rowsOf([wake, waiting]);
+    const run = Required.of(rows.work.runOf(wake));
+    const text = rowsOf([new Message("m2", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Hello")], null, at, null, at)]);
+
+    const folded = rows.endsInWaiting("m0");
+    rows.work.toggleWaiting(run.waiting);
+
+    expect([folded, rows.endsInWaiting("m0"), rows.endsInWaiting("m9"), rows.endsInWaiting(undefined), text.endsInWaiting("m2")]).toEqual([false, true, false, false, false]);
+  });
+
   it.each([true, false])("leaves the steps and the texts of a reply with something to read to its own row, with only the last text shown %s", isLastTextOnly => {
     context.changeSetting(Resources.showLastTextOnlySetting, isLastTextOnly);
     const wake = HistorySamples.chatWake("m0", 0, null);

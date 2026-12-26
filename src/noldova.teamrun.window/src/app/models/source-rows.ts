@@ -127,6 +127,12 @@ export class SourceRows {
     return message?.id;
   }
 
+  public endsInWaiting(lastId: string | undefined): boolean {
+    const last = Object.isUndefined(lastId) ? null : this.source.find(lastId);
+    const run = Object.isNull(last) ? null : this.workLineOf(last);
+    return !Object.isNull(run) && this.work.isWaitingShown(run);
+  }
+
   public workLineOf(message: Message): WorkRun | null {
     return this.isShownEmptyReply(message) ? null : this.work.lineOf(message);
   }
