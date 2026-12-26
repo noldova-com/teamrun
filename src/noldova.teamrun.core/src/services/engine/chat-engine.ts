@@ -35,6 +35,8 @@ import {
   type RunningSettings,
   type RunningSettingsParams,
   type ChatRemindersPayload,
+  type OwnReminderCancelParams,
+  type OwnReminderListParams,
   type ReminderCancelParams,
   type ChatRewindParams,
   ChatRewindResult,
@@ -504,7 +506,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     };
     this.ownCompactions = new OwnCompactions(context, messages, chats, registry, this.summaries, this.places, timer, log);
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
-      this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions);
+      this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions, this.reminders);
     this.timer = timer;
     this.reminderClock = new ReminderClock(services, this.state, callbacks, this.reminders, this.wakes, this.replyHops, timer, {
       openSessionAsync: (item, folder, requested, reminder) => this.replyTurns.openSessionAsync(item, folder, requested, reminder),
@@ -675,6 +677,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload> {
     return this.reminders.cancelAsync(params);
+  }
+
+  public async listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload> {
+    const { chatId, teammateId } = this.runningReplyOf(params.senderToken);
+    return await this.reminders.readOfAsync(chatId, teammateId);
+  }
+
+  public async cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload> {
+    const { chatId, teammateId } = this.runningReplyOf(params.senderToken);
+    return await this.reminders.cancelOfAsync(chatId, teammateId, params.reminderId);
   }
 
   public listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload> {

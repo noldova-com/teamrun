@@ -199,6 +199,10 @@ export class TeamRunChanges {
   public static readonly removeFlag: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.removeFlagTool, Resources.removeFlagTitle,
     Resources.removeFlagDescription, { [Resources.flagIdArgument]: TeamRunChanges.text(Resources.flagIdDescription) }, [Resources.flagIdArgument]);
 
+  public static readonly cancelReminder: IToolDescriptor = TeamRunChanges.changing(Resources.listRemindersTool, Resources.cancelReminderTool,
+    Resources.cancelReminderTitle, Resources.cancelReminderDescription,
+    { [Resources.reminderIdArgument]: TeamRunChanges.text(Resources.reminderIdDescription) }, [Resources.reminderIdArgument]);
+
   public static readonly setChatSettings: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.setChatSettingsTool,
       Resources.setChatSettingsTitle, Resources.setChatSettingsDescription, {
     [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.settingsTeammateIdDescription),

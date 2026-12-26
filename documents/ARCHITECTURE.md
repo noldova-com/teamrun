@@ -2273,6 +2273,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Claude Code runs a due reminder only between turns and a repeating one up to 30 minutes late, so a report from after its time keeps that time until the run starts, for up to 35 minutes; after that the next time counts.
   A reminder goes with its chat, a session reset or its teammate leaving the chat.
   What a session from before the reset still reports or starts afterwards brings none back: TeamRun keeps no reminder of it, and a turn it starts itself counts as part of the old session, so none of its session is saved.
+- **A teammate cancels its own reminders, also those of an earlier session.**
+  A new session of Claude Code doesn't know what an earlier one kept, while the reminder still starts a reply from `sessionReminders`, so its own `CronList` and `CronDelete` miss it.
+  `teamrun_list_reminders` and `teamrun_cancel_reminder` read that table instead, for the running turn's chat and teammate only, and a cancelled one is kept and refused as the person's Cancel does.
 - **A reminder the person cancelled never starts a reply.**
   Claude Code has no way to remove a reminder from outside, so TeamRun keeps the cancelled one in `sessionReminders`, marked, and leaves it out of what the window shows and what `ReminderClock` starts or opens a session for.
   Claude Code still fires it in an open session: the adapter's `UserPromptSubmit` hook then asks `refusesReminderAsync` with the prompt, and blocks it, so no request goes to the model, and `ClaudeChat` shows no reply for the empty turn that Claude Code sends.
@@ -2282,7 +2285,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The row goes once a report at a turn's end no longer names the reminder, whichever session reports it.
   When the answer can't be read, the reminder runs, and the log says so.
 - **Stop and pause win over a reminder.**
-  Stopping a teammate's reply holds its reminders until its next turn reports them again, and a provider that is off holds them while it is.
+  Stopping a teammate's reply holds its reminders until its next turn reports them again or a later reply of it ends as completed, whether a message or the provider itself started that reply.
+  A completed reply also frees the reminders of an earlier session that no turn reports any more.
+  A provider that is off holds its reminders while it is.
   A held one-time reminder shows in the chat at its time, with its time, its words and why it started no reply, and is then done; a held repeating one moves to its next run without a word.
   While all agents are stopped, a reminder waits, and starts once they are resumed.
   A session that can't be opened, because the chat's folder is missing, a launch check refuses it, it fails or it ends at once, is written to the log with the reason, and its reminder then starts as a missed one, whose reply shows any error.
@@ -3687,6 +3692,8 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
 | `teamrun_check_provider` | Checks a provider's sign-in. | `check-provider` | No, but a client may ask: it can open a session in the provider. |
 | `teamrun_list_teammates` | Lists every teammate, as below. | `list-teammates` | No: read-only. |
 | `teamrun_own_settings` | Gives the provider, model, effort, speed and mode the caller's running reply runs with, as the names a person sees, through `RunningSettingsRead` with the turn's sender token; one that isn't set is left out. | `own-settings` | No: read-only. |
+| `teamrun_list_reminders` | Lists the reminders the caller has waiting in its chat, whichever session it set them in, the next one first, each with its id, text, due time and schedule, through `OwnReminderList` with the turn's sender token. | None | No: read-only. |
+| `teamrun_cancel_reminder` | Cancels one of them, `reminder_id`, through `OwnReminderCancel` with the turn's sender token, and answers with those that still wait; one that doesn't wait there or is another teammate's is refused. | None | No: low risk. |
 | `teamrun_create_teammate`, `teamrun_update_teammate`, `teamrun_delete_teammate` | Adds, changes or deletes a teammate: its name, role, provider, model, effort and context window; Core refuses a model or effort the provider's full list doesn't name, and names what it offers. | None | Yes: high for a delete and for an update that moves the teammate to another provider, so that one asks even in a mode that asks for nothing, medium for the others. |
 | `teamrun_open_panel`, `teamrun_close_panel` | Opens or closes the Teammates or Providers page, a chat, a chat's Browser page, or a view: Projects, Activity, Work, Edited files, Plan, Sub-agents or Background tasks. | None | No. |
 | `teamrun_show_page` | Shows an HTML file from the chat's folder as one of the chat's pages, or, with a `page_id` and the `base_version` read, as that page's next version. | None | No: low risk. |

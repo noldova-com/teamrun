@@ -52,6 +52,8 @@ export { BackgroundTasksClearedPayload } from "../models/events/background-tasks
 export { ChatReminder } from "../models/chat-reminder.js";
 export { ChatRemindersPayload } from "../models/events/chat-reminders-payload.js";
 export { ReminderCancelParams } from "../models/methods/reminder-cancel-params.js";
+export { OwnReminderListParams } from "../models/methods/own-reminder-list-params.js";
+export { OwnReminderCancelParams } from "../models/methods/own-reminder-cancel-params.js";
 export { PlansClearedPayload } from "../models/events/plans-cleared-payload.js";
 export { MessageSendAbandonedPayload } from "../models/events/message-send-abandoned-payload.js";
 export { MessageSendingPayload } from "../models/events/message-sending-payload.js";

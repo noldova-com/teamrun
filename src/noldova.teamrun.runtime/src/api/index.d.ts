@@ -1129,6 +1129,24 @@ export declare class Resources {
   public static readonly flagIdDescription: string;
   /** The refusal of a flag tool from a call whose turn has ended. */
   public static readonly flagNoRunningTurn: string;
+  /** The name of the tool that lists the caller's waiting reminders. */
+  public static readonly listRemindersTool: string;
+  /** The title of `teamrun_list_reminders`. */
+  public static readonly listRemindersTitle: string;
+  /** The description of `teamrun_list_reminders`. */
+  public static readonly listRemindersDescription: string;
+  /** The name of the tool that cancels one of the caller's waiting reminders. */
+  public static readonly cancelReminderTool: string;
+  /** The title of `teamrun_cancel_reminder`. */
+  public static readonly cancelReminderTitle: string;
+  /** The description of `teamrun_cancel_reminder`. */
+  public static readonly cancelReminderDescription: string;
+  /** The argument with a reminder's id: `reminder_id`. */
+  public static readonly reminderIdArgument: string;
+  /** The description of `teamrun_cancel_reminder`'s `reminder_id`. */
+  public static readonly reminderIdDescription: string;
+  /** The refusal of a reminder tool from a call whose turn has ended. */
+  public static readonly remindersNoRunningTurn: string;
   /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
   public static readonly resetDefaultTeammate: string;
   /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
@@ -2328,6 +2346,8 @@ export declare class TeamRunTools {
    * `teamrun_own_settings`, which reads what the caller's running reply runs with.
    */
   public static readonly ownSettings: IToolDescriptor;
+  /** `teamrun_list_reminders`, which lists the caller's waiting reminders in its chat. */
+  public static readonly listReminders: IToolDescriptor;
 
   /**
    * `teamrun_organization_place`: reads the calling teammate's place in each organization, as `MethodName.OrganizationPlaceRead` gives it;
@@ -2619,6 +2639,8 @@ export declare class TeamRunChanges {
   public static readonly flag: IToolDescriptor;
   /** `teamrun_remove_flag`: takes back one of the caller's flags, without asking. */
   public static readonly removeFlag: IToolDescriptor;
+  /** `teamrun_cancel_reminder`: cancels one of the caller's waiting reminders in its chat, without asking. */
+  public static readonly cancelReminder: IToolDescriptor;
   /**
    * `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, asking the person
    * first for another's.
@@ -2972,6 +2994,31 @@ export declare class PersonFlagTool implements IToolHandler {
    * @returns The method's answer as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
    * `MethodFailures.ofRefusable` gives it, such as a sixth flag.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_list_reminders` and `teamrun_cancel_reminder`: lists the calling teammate's waiting reminders in its chat or cancels one, through
+ * `MethodName.OwnReminderList` or `MethodName.OwnReminderCancel` with the calling turn's token, and asks no one.
+ */
+export declare class OwnRemindersTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param descriptor The tool's descriptor.
+   * @param handler The method's handler.
+   * @param senders The source of the calling turn's token.
+   * @param cancels Whether the tool cancels the reminder its `reminder_id` names, rather than listing them.
+   */
+  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, cancels: boolean);
+
+  /**
+   * Calls the method.
+   * @param call The call.
+   * @returns The method's answer as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
+   * `MethodFailures.ofRefusable` gives it, such as a reminder that no longer waits.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

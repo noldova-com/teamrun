@@ -446,6 +446,7 @@ When it's due, the teammate starts a new reply, also after a long pause.
 A reminder that came due while TeamRun was closed or the computer slept starts its reply afterwards, once, and tells the teammate the time it was due.
 
 **Background tasks** lists the reminders that wait, and you can [cancel one](approving.md#reminders-that-wait) there.
+You can also ask the teammate to cancel one: it finds all its reminders in the chat, also those it set before its session was renewed.
 
 When you stopped the teammate's last reply or turned its provider off, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
 A repeating reminder ends by itself, 7 or 30 days after it was set, depending on the version of Claude Code that set it.

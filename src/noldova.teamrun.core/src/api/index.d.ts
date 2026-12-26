@@ -102,6 +102,8 @@ import type {
   ChatRewindResult,
   ChatReminder,
   ChatRemindersPayload,
+  OwnReminderCancelParams,
+  OwnReminderListParams,
   ReminderCancelParams,
   ChatRewindScope,
   ChatStoppedReply,
@@ -3828,6 +3830,22 @@ export interface IChatEngine {
    * @returns The reminders that still wait in the chat.
    */
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+
+  /**
+   * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session.
+   * @param params The turn's sender token.
+   * @throws ServiceException named `ErrorCode.Unauthorized` once the turn has ended.
+   */
+  listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
+
+  /**
+   * Cancels a reminder the running turn's teammate has waiting in the turn's chat, so that it never starts a reply.
+   * @param params The turn's sender token and the reminder.
+   * @returns The teammate's reminders that still wait there.
+   * @throws ServiceException named `ErrorCode.Unauthorized` once the turn has ended, and `ErrorCode.NotFound` for a reminder that doesn't wait
+   * there or is another teammate's.
+   */
+  cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
 
   /**
    * Replaces a waiting message's send, keeping its place and clearing its failure, publishes `WaitingMessagesChanged`, and sends the
@@ -17848,6 +17866,9 @@ export declare class SessionReminder {
   /** The reminder once the person stopped the teammate's reply. */
   public held(): SessionReminder;
 
+  /** The reminder once a later reply of the teammate ended: it starts replies again. */
+  public released(): SessionReminder;
+
   /** The reminder once a rewind took the chat out of its session: TeamRun starts its turn, until the chat's new session reports it. */
   public left(): SessionReminder;
 
@@ -17900,6 +17921,9 @@ export declare class SessionReminders {
   /** Lists a chat's waiting reminders for the window, the one that is due first on top. */
   public readAsync(chatId: string): Promise<ChatRemindersPayload>;
 
+  /** Lists a teammate's waiting reminders in a chat, whichever session it set them in, the one that is due first on top. */
+  public readOfAsync(chatId: string, teammateId: string | null): Promise<ChatRemindersPayload>;
+
   /** Publishes a chat's waiting reminders and returns them. */
   public tellAsync(chatId: string): Promise<ChatRemindersPayload>;
 
@@ -17910,14 +17934,20 @@ export declare class SessionReminders {
   public cancelAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
 
   /**
+   * Cancels a teammate's waiting reminder in a chat, as `cancelAsync` does, and returns those of the teammate that still wait there.
+   * @throws ServiceException named `ErrorCode.NotFound` when the teammate has no such reminder waiting there.
+   */
+  public cancelOfAsync(chatId: string, teammateId: string | null, reminderId: string): Promise<ChatRemindersPayload>;
+
+  /**
    * Tells whether the turn that a session is about to start with a text is a cancelled reminder's. Of reminders with one of these texts, the one that is
    * due first decides, without the runs whose time passed before the session was opened. A repeating one moves to its next run, where it's refused
    * again.
    */
   public refusesAsync(source: Message, prompts: readonly string[], now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean>;
 
-  /** Tells whether a reminder is still stored and not cancelled. */
-  public isWaitingAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
+  /** Tells whether a reminder is still stored as it was read: due at the same time, not cancelled, and held or not as before. */
+  public isUnchangedAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
 
   /** Finds the reminder whose turn a provider starts now in the session of a reply: the one that is due first, up to two minutes early. */
@@ -17929,8 +17959,11 @@ export declare class SessionReminders {
    */
   public keepAsync(source: Message, kind: string, hop: number, turns: number, report: ReminderReport): Promise<void>;
 
-  /** Marks a teammate's reminders in a chat as held, until the teammate runs again. */
+  /** Marks a teammate's reminders in a chat as held, until a later reply of it ends. */
   public holdAsync(chatId: string, teammateId: string | null): Promise<void>;
+
+  /** Lets a teammate's held reminders in a chat start replies again, once a later reply of it ended, also in another session. */
+  public releaseAsync(chatId: string, teammateId: string | null): Promise<void>;
 
   /**
    * Marks a chat's reminders in the sessions a rewind took it out of as left, so TeamRun starts their turns in the chat's new session.
@@ -17941,8 +17974,11 @@ export declare class SessionReminders {
   public leaveAsync(chatId: string, sessions: ReadonlySet<string>, transaction: SqlTransaction): Promise<void>;
   public updateAsync(reminder: SessionReminder, transaction?: SqlTransaction): Promise<void>;
 
-  /** Moves a repeating reminder to its next run, and removes a one-time one. */
-  public moveOnAsync(reminder: SessionReminder, now: number, transaction?: SqlTransaction): Promise<void>;
+  /** Moves a repeating reminder to its next run, and removes a one-time one, as it's stored now. One that is due at another time by now stays. */
+  public moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction): Promise<void>;
+
+  /** Moves a reminder on without starting a reply, unless it was cancelled, held, released or moved since it was read. */
+  public passOverAsync(reminder: SessionReminder, now: number): Promise<void>;
 
   /** Stores a reminder as missed, also when it was removed already. */
   public keepMissedAsync(reminder: SessionReminder): Promise<void>;
@@ -19071,6 +19107,10 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
   /** @inheritdoc */
   public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+  /** @inheritdoc */
+  public listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
+  /** @inheritdoc */
+  public cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
 
   /**
    * @inheritdoc

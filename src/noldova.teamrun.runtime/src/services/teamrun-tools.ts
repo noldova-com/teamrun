@@ -77,6 +77,9 @@ export class TeamRunTools {
   public static readonly ownSettings: IToolDescriptor = TeamRunTools.reading(Resources.ownSettingsTool, Resources.ownSettingsTitle,
     Resources.ownSettingsDescription, {});
 
+  public static readonly listReminders: IToolDescriptor = TeamRunTools.reading(Resources.listRemindersTool, Resources.listRemindersTitle,
+    Resources.listRemindersDescription, {});
+
   public static readonly organizationPlace: IToolDescriptor = TeamRunTools.reading(Resources.organizationPlaceTool, Resources.organizationPlaceTitle,
     Resources.organizationPlaceDescription, {});
 

@@ -345,6 +345,8 @@ export class WakeTurns {
       await wake.useToolsAsync(tools);
       const extraFolders = await this.extraFoldersOfAsync(await this.requireChatAsync(item.message.chatId), folder.path);
       await run.followAsync(wake, this.registry.get(requested.kind), extraFolders);
+      if ((await this.messages.findAsync(item.message.id))?.status === MessageStatus.Completed)
+        await this.reminders.releaseAsync(item.message.chatId, item.message.teammateId);
       const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
       this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, participants);
     }
