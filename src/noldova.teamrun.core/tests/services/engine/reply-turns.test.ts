@@ -152,7 +152,7 @@ export class ReplyTurnsTests {
     Assert.areEqual("session-1", Listed.at(host.adapter.requests, 1).resumeNativeSessionId);
     const answered = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.details.some(d => d.text === Resources.nothingToCompact));
     Assert.areEqual(`${MessageStatus.Completed},${MessageStatus.Completed}`, answered.map(t => t.status).join(","));
-    Assert.areEqual(`null,${bob.id}`, answered.map(t => String(t.teammateId)).join(","));
+    Assert.areEqual(`${await host.answererAsync(chat.id)},${bob.id}`, answered.map(t => String(t.teammateId)).join(","));
   }
 
   @TestMethod
@@ -666,38 +666,6 @@ export class ReplyTurnsTests {
   }
 
   @TestMethod
-  public async forksTheSessionOfAChatWhoseRepliesATeammatesSendsStartedWithoutAProvider(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const project = await host.openProjectAsync();
-    const first = await host.createChatAsync(project);
-    const second = await host.createChatAsync(project);
-    const other = new FakeProviderAdapter("other", true);
-    host.registry.register(other);
-    host.adapter.modeIds = ["bypass"];
-    host.adapter.unrestrictedModes = ["bypass"];
-    other.modeIds = ["bypass"];
-    other.unrestrictedModes = ["bypass"];
-    const alice = Listed.at(await ReplyTurnsTests.teamAsync(host, "Alice"), 0);
-    const settings = new RequestedSettings("other", null, null);
-    await ReplyTurnsTests.sendAs(host, alice, first.id, second.id, "First", settings);
-    const target = await ReplyTurnsTests.sendAs(host, alice, first.id, second.id, "Second", settings);
-    await ReplyTurnsTests.sendAs(host, alice, first.id, second.id, "Third", settings);
-
-    const result = await host.engine.rewindAsync(new ChatRewindParams(second.id, target.sent.id, false));
-    const fourth = await ReplyTurnsTests.sendAs(host, alice, first.id, second.id, "Fourth", settings);
-
-    Assert.isTrue(result.sessionKept);
-    const forked = result.chat.forkedSession;
-    Assert.isNotNull(forked);
-    Assert.areEqual("other", forked.kind);
-    Assert.isNull(forked.providerId);
-    Assert.areEqual("session-1", other.forkRequests[0]?.nativeSessionId);
-    Assert.areEqual("session-1", other.requests[1]?.resumeNativeSessionId);
-    Assert.areEqual("fork-1", other.requests[3]?.resumeNativeSessionId);
-    Assert.isNull(ReplyTurnsTests.provenanceOf(await ReplyTurnsTests.messageAsync(host, Listed.at(fourth.replies, 0).id)).providerId);
-  }
-
-  @TestMethod
   @TestData(AuthStatus.LoggedOut, AuthStatus.LoggedOut)
   @TestData(AuthStatus.LoggedIn, AuthStatus.Expired)
   public async saysARefusedSignInOnceInItsOwnWordsAndNotesItOnTheProvider(found: AuthStatus, noted: AuthStatus): Promise<void> {
@@ -746,30 +714,6 @@ export class ReplyTurnsTests {
       .filter(t => t.id === waiting.id);
     Assert.areEqual(MessageStatus.Failed, updates.at(-1)?.status);
     Assert.areEqual(0, host.engine.activeRunCount);
-  }
-
-  private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {
-    const provider = await host.createProviderAsync();
-    const team: Teammate[] = [];
-    for (const name of names)
-      team.push(await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null)));
-    return team;
-  }
-
-  private static async sendAs(host: CoreHost, teammate: Teammate, fromId: string, toId: string, text: string, settings: RequestedSettings): Promise<MessageSendResult> {
-    const sent: Promise<MessageSendResult>[] = [];
-    host.adapter.afterDetails = async () => {
-      const token = SenderEnvironment.read(Listed.at(host.adapter.requests, -1).environment);
-      const sending = host.engine.sendAsync(await host.askAsync(new MessageSendParams(toId, text, null, null, [], [], null, token), settings, null));
-      sent.push(sending);
-      await sending;
-    };
-    await host.engine.sendAsync(new MessageSendParams(fromId, `@${teammate.name} go`, null, null, [], [teammate.id]));
-    await host.engine.waitForIdle();
-    host.adapter.afterDetails = null;
-    const result = await Listed.at(sent, 0);
-    await host.engine.waitForIdle();
-    return result;
   }
 
   private static async sharingProviderAsync(host: CoreHost): Promise<string> {

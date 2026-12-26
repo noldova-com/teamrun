@@ -35,9 +35,9 @@ export class HeldChatsTests {
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, 'Ready', ?, 't')",
       [wake.id, woken.id, JSON.stringify(wake)]));
 
+    await host.engine.reconcileAsync();
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(written.id, "Go on", null, null), MessageDelivery.Queue));
     await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", [], "The first")]));
-    await host.engine.reconcileAsync();
     await host.engine.waitForIdle();
     const held = [host.adapter.requests.length, (await host.engine.listWaitingAsync(new ChatIdParams(written.id))).messages.length,
       (await host.approvals.listUnsentAnswersAsync()).length, await HeldChatsTests.wakeStateAsync(host)].join();

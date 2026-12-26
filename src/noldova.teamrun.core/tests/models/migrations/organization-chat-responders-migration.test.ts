@@ -16,7 +16,6 @@ import { Chat, ChatResponder, OrganizationChat, RequestedSettings } from "@noldo
 
 import { LegacyDatabaseContext } from "../../fixtures/legacy-database-context.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
-import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
 export class OrganizationChatRespondersMigrationTests {
@@ -62,7 +61,8 @@ export class OrganizationChatRespondersMigrationTests {
       await legacy.database.changeFeed.appendAsync("Chat", "c7", ChangeOperation.Update, "not json");
       await legacy.database.changeFeed.appendAsync("Message", "m1", ChangeOperation.Insert, JSON.stringify({ organizationChat: { teammateId: "t1" } }));
     }
-    await using current = await TestDatabase.migrateAsync(directory.path);
+    await using current = await LegacyDatabaseContext.openAsync(directory.path,
+      MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof OrganizationChatRespondersMigration) + 1));
     const rows = await current.database.connection.queryAsync(new SqlQuery("SELECT json, updatedAt FROM chats ORDER BY id"));
     const changes = await current.database.changeFeed.readAfterAsync(0);
     const repaired = [new ChatResponder("t1"), new ChatResponder("t2"), new ChatResponder("t2"), new ChatResponder("t1"),

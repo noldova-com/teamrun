@@ -1534,6 +1534,7 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       (await RuntimePartTests.toTeammateAsync(context, chat.id, "List them", providerId)).toJson(), ShellClients.mainProcess);
     await ended;
+    const worker = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.teammateList", null))[0]?.readString("id");
     const afterTurn = await RuntimePartTests.toolsOf(adapter).host.callToolAsync("teamrun_list_projects", {}, new AbortController().signal);
     await part.deactivateAsync();
 
@@ -1581,7 +1582,7 @@ export class RuntimePartTests {
     JSON.stringify([...RuntimePartTests.toolsOf(adapter).approvedTools].sort()));
     const session = context.tools.sessions[0];
     Assert.isDefined(session, "The part opened no tool session.");
-    Assert.areEqual(`${chat.id}/default`, session.scope);
+    Assert.areEqual(`${chat.id}/${worker}`, session.scope);
     Assert.areEqual(JSON.stringify({ "terminal.folder": project.rootPath, "terminal.shared": [], "terminal.owner": `teamrun.chat/${chat.id}`,
       "git.folder": project.rootPath, page: chat.id, profileKey: project.id, agentName: "Tool-calling provider" }),
       JSON.stringify(session.bindings));

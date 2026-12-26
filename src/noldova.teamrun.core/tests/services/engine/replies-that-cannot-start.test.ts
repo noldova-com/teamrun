@@ -31,7 +31,7 @@ export class RepliesThatCannotStartTests {
     let isSaved = false;
     using _ = new StatementTrap(host.context.database.connection, t => {
       isSaved ||= t.text.startsWith(Resources.insertMessage);
-      if (reason === "damage" && isSaved && t.text === Resources.selectResumableSession)
+      if (reason === "damage" && isSaved && t.text === Resources.selectMember)
         throw Object.assign(new Error(error), { errcode: 11 });
       return t;
     });

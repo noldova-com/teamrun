@@ -243,7 +243,8 @@ export class CoreHost implements AsyncDisposable {
 
   public async askAsync(params: MessageSendParams, requested: RequestedSettings | null, providerId: string | null): Promise<MessageSendParams> {
     const names = params.mentionedTeammateIds.length > 0 || !Object.isNull(params.responderTeammateId);
-    if (!names && !Object.isNull(requested) && !Object.isNull(await this.chats.findAsync(params.chatId)))
+    const chat = await this.chats.findAsync(params.chatId);
+    if (!names && !Object.isNull(requested) && !Object.isNull(chat) && Object.isNull(chat.organizationChat))
       await this.answeredByAsync(params.chatId, requested, providerId);
     return params;
   }
@@ -256,6 +257,13 @@ export class CoreHost implements AsyncDisposable {
     if ((await this.chats.findAsync(chatId))?.responder?.teammateId !== helper.id)
       await this.chats.setResponderAsync(new ChatResponderParams(chatId, new ChatResponder(helper.id), true));
     return helper;
+  }
+
+  public async answererAsync(chatId: string): Promise<string> {
+    const teammateId = (await this.chats.findAsync(chatId))?.responder?.teammateId ?? null;
+    if (Object.isNull(teammateId))
+      throw new Error("Nobody answers in the chat.");
+    return teammateId;
   }
 
   private async usualProviderIdAsync(kind: string): Promise<string> {

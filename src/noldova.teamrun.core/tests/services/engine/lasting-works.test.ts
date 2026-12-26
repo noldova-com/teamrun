@@ -167,7 +167,7 @@ export class LastingWorksTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(0, before.length);
-    Assert.areEqual(JSON.stringify([[first.replies[0]?.id, "Ada"], [second.replies[0]?.id, "Fake provider"]]), JSON.stringify(during.map(t => [t.messageId, t.teammate])));
+    Assert.areEqual(JSON.stringify([[first.replies[0]?.id, "Ada"], [second.replies[0]?.id, "Helper"]]), JSON.stringify(during.map(t => [t.messageId, t.teammate])));
     Assert.areEqual(0, host.engine.runningReplies.length);
   }
 
@@ -234,7 +234,7 @@ export class LastingWorksTests {
     const after = await host.engine.readLastingWorkAsync();
     unsubscribe();
 
-    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Fake provider's wake is waiting for alpha to be free.", false]]),
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Helper 2's wake is waiting for alpha to be free.", false]]),
       JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
     Assert.areEqual(deletesChat ? 0 : 1, afterDelete.length);
@@ -271,7 +271,7 @@ export class LastingWorksTests {
     await host.until("the sent wake's work to end", async () => (await host.engine.readLastingWorkAsync()).length === 0);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Fake provider's wake is waiting for alpha to be free.", false]]),
+    Assert.areEqual(JSON.stringify([[LastingWorkKind.Wait, "Helper 2's wake is waiting for alpha to be free.", false]]),
       JSON.stringify(during.map(t => [t.kind, t.description, !Object.isNull(t.stop)])));
     Assert.isTrue(during.every(t => t.key.startsWith(Resources.lastingHeldWakeKey)));
     Assert.isTrue(host.adapter.requests[requests]?.prompt.includes("Bob finished.") ?? false);

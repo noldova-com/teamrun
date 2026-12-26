@@ -58,7 +58,7 @@ export class ReplySettingsReaderTests {
   }
 
   @TestMethod
-  public async givesTheDefaultTeammatesFromTheChatOnceTheyAreChosenThere(): Promise<void> {
+  public async givesTheChatsTeammatesOwnOnceItAnsweredThere(): Promise<void> {
     await using host = await ReplySettingsReaderTests.hostAsync();
     const chat = await host.createChatAsync();
     const provider = await host.providerOfAsync();
@@ -71,7 +71,7 @@ export class ReplySettingsReaderTests {
     const [settings] = await ReplySettingsReaderTests.listAsync(host, chat);
 
     Assert.areEqual(0, before.length);
-    Assert.areEqual(JSON.stringify([null, provider.id, "fake-large", "high", "plan", true, true]), JSON.stringify([settings?.teammateId, settings?.providerId,
+    Assert.areEqual(JSON.stringify([await host.answererAsync(chat.id), provider.id, "fake-large", "high", "plan", false, false]), JSON.stringify([settings?.teammateId, settings?.providerId,
       settings?.requested.model, settings?.requested.effort, settings?.requested.mode, settings?.isChosen("provider"), settings?.isChosen("mode")]));
   }
 
@@ -198,7 +198,7 @@ export class ReplySettingsReaderTests {
   }
 
   @TestMethod
-  public async readsTheKindsNameAndItsDefaultModelForADefaultTeammateATeammatesSendStartedWithoutAnAccount(): Promise<void> {
+  public async readsItsProvidersNameAndTheKindsDefaultModelForATeammateATeammatesSendStarted(): Promise<void> {
     await using host = await ReplySettingsReaderTests.hostAsync();
     const other = new FakeProviderAdapter("other", true);
     host.registry.register(other);
@@ -224,7 +224,7 @@ export class ReplySettingsReaderTests {
 
     Assert.areEqual(1, read.length);
     const settings = JsonReader.fromValue(read[0]?.payload);
-    Assert.areEqual(`${other.descriptor.displayName} ${String(other.models[0])}`, `${settings.readString("provider")} ${settings.readString("model")}`);
+    Assert.areEqual(`other ${String(other.models[0])}`, `${settings.readString("provider")} ${settings.readString("model")}`);
   }
 
   @TestMethod

@@ -742,11 +742,12 @@ export class PermissionAsksTests {
   public async asksBelowHighRiskInTheModeChosenOrTheDefaultWhenTheyAskForSomething(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
     host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const answers: PermissionAnswer[] = [];
     const asked = new Set<string>();
-    for (const mode of ["ask", null, "unlisted"]) {
+    for (const mode of ["ask", null]) {
       const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, mode);
       const session = host.adapter.requests.at(-1)?.resumeNativeSessionId ?? `session-${host.adapter.requests.length}`;
       const asking = host.engine.askPermissionAsync(session, "notes", PermissionAsksTests.lowAsk, new AbortController().signal);
@@ -758,8 +759,8 @@ export class PermissionAsksTests {
       await host.engine.waitForIdle();
     }
 
-    Assert.areEqual("AllowedOnce,AllowedOnce,AllowedOnce", answers.join(","));
-    Assert.areEqual(3, asked.size);
+    Assert.areEqual("AllowedOnce,AllowedOnce", answers.join(","));
+    Assert.areEqual(2, asked.size);
   }
 
   @TestMethod

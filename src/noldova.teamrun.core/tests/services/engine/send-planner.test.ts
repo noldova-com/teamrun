@@ -429,13 +429,13 @@ export class SendPlannerTests {
     await host.engine.waitForIdle();
 
     const sender = (await SendPlannerTests.messageAsync(host, asked.sent.id)).sender;
-    Assert.areEqual([first.id, "null", "Fake provider · fake"].join(","), [sender?.chatId, String(sender?.teammateId), sender?.name].join(","));
+    Assert.areEqual([first.id, await host.answererAsync(first.id), "Helper 2"].join(","), [sender?.chatId, String(sender?.teammateId), sender?.name].join(","));
     Assert.areEqual(1, asked.replies.length);
     const reply = await SendPlannerTests.messageAsync(host, Listed.at(asked.replies, 0).id);
-    Assert.areEqual(`${second.id} null fake m2 high ${provider.id}`, [reply.chatId, String(reply.teammateId), reply.provenance?.requested.kind,
+    Assert.areEqual(`${second.id} ${await host.answererAsync(second.id)} fake m2 high ${provider.id}`, [reply.chatId, String(reply.teammateId), reply.provenance?.requested.kind,
       reply.provenance?.requested.model, reply.provenance?.requested.effort, reply.provenance?.providerId].join(" "));
     Assert.areEqual(MessageStatus.Completed, reply.status);
-    Assert.isTrue(host.adapter.requests[1]?.prompt.endsWith(`From the default teammate (Fake provider · fake) in chat "Release plan" (${first.id}): What changed?`) === true);
+    Assert.isTrue(host.adapter.requests[1]?.prompt.endsWith(`From @Helper 2 in chat "Release plan" (${first.id}): What changed?`) === true);
   }
 
   @TestMethod
@@ -461,7 +461,7 @@ export class SendPlannerTests {
     };
 
     await host.engine.sendAsync(await host.askAsync(new MessageSendParams(first.id, "Ask Bob", null, null),
-      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      new RequestedSettings("fake", "m3", null), provider.id));
     await host.engine.waitForIdle();
     await host.until("three crossed sends", () => crossed.length === 3, host.runs());
     const results = await Promise.all(crossed);
@@ -473,11 +473,11 @@ export class SendPlannerTests {
     await host.engine.waitForIdle();
 
     const sent = await SendPlannerTests.messageAsync(host, asked.sent.id);
-    Assert.areEqual([first.id, "null", "Fake provider · fake"].join(","), [sent.sender?.chatId, String(sent.sender?.teammateId), sent.sender?.name].join(","));
-    Assert.isTrue(host.adapter.requests[1]?.prompt.endsWith(`From the default teammate (Fake provider · fake) in chat "Release plan" (${first.id}): @Bob what changed?`) === true);
+    Assert.areEqual([first.id, await host.answererAsync(first.id), "Helper"].join(","), [sent.sender?.chatId, String(sent.sender?.teammateId), sent.sender?.name].join(","));
+    Assert.isTrue(host.adapter.requests[1]?.prompt.endsWith(`From @Helper in chat "Release plan" (${first.id}): @Bob what changed?`) === true);
     Assert.areEqual(0, own.replies.length);
     Assert.areEqual(bob.id, (await SendPlannerTests.messageAsync(host, answer.sent.id)).sender?.teammateId);
-    Assert.areEqual("null m3", answer.replies.map(t => `${t.teammateId} ${t.provenance?.requested.model}`).join(","));
+    Assert.areEqual(`${await host.answererAsync(first.id)} m3`, answer.replies.map(t => `${t.teammateId} ${t.provenance?.requested.model}`).join(","));
     Assert.areEqual(MessageStatus.Completed, (await SendPlannerTests.messageAsync(host, answerReplyId)).status);
     Assert.isTrue(Listed.at(host.adapter.requests, 2).prompt.endsWith(`From @Bob in chat "Fixes" (${second.id}): The login fix`));
   }
@@ -669,6 +669,7 @@ export class SendPlannerTests {
     const turns = Promise.withResolvers<void>();
     const check = Promise.withResolvers<void>();
     host.adapter.holdTurn = () => turns.promise;
+    await host.answeredByAsync(second.id, new RequestedSettings("fake", null, null, null, "default"), providerId);
     await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice check the build", null, null, [], [alice.id]));
     await host.adapter.requested(1);
     host.adapter.listModelsHold = check.promise;
@@ -1067,7 +1068,7 @@ export class SendPlannerTests {
       new RequestedSettings("fake", null, null), provider.id));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([[alice.id], [null]]), JSON.stringify([mentioned, chosen].map(t => t.replies.map(u => u.teammateId))));
+    Assert.areEqual(JSON.stringify([[alice.id], [await host.answererAsync(chat.id)]]), JSON.stringify([mentioned, chosen].map(t => t.replies.map(u => u.teammateId))));
   }
 
   @TestMethod
@@ -1090,7 +1091,7 @@ export class SendPlannerTests {
     Assert.areEqual("@Alice can't reply while its provider \"Work\" is disabled. Enable the provider, or give @Alice another one.", mentioned.info.message);
     Assert.areEqual(JSON.stringify([alice.id, provider.id]), JSON.stringify(mentioned.info.arguments));
     Assert.areEqual(Resources.formatTeammateProviderDisabled("Alice", "Work"), responder.info.message);
-    Assert.areEqual(Resources.formatProviderDisabled("Work"), chosen.info.message);
+    Assert.areEqual(Resources.formatTeammateProviderDisabled("Helper", "Work"), chosen.info.message);
     Assert.areEqual([ErrorCode.Unavailable, ErrorCode.Unavailable, ErrorCode.Unavailable].join(), [mentioned, responder, chosen].map(t => t.info.name).join());
     Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(chat.id, null))).length);
     Assert.areEqual(0, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).filter(t => t.teammateId === bob.id).length);
@@ -1104,7 +1105,7 @@ export class SendPlannerTests {
   }
 
   @TestMethod
-  public async refusesATeammatesSendNamingADisabledProviderAndASendWithoutAProviderWhoseUsualProviderIsDisabled(): Promise<void> {
+  public async refusesATeammatesSendAndAPersonsToAChatWhoseTeammatesProviderIsDisabled(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
@@ -1120,28 +1121,27 @@ export class SendPlannerTests {
     await host.providers.setEnabledAsync(new ProviderEnabledParams(off.id, false));
     await host.providers.setEnabledAsync(new ProviderEnabledParams(home.id, false));
     const asUsual = new RequestedSettings("usual", null, null);
-    const refusals: Promise<ServiceException>[] = [];
-    host.adapter.afterDetails = () => {
-      if (host.adapter.requests.length !== 1 || refusals.length > 0)
+    const refused: ServiceException[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length !== 1 || refused.length > 0)
         return;
       const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
-      for (const [settings, providerId] of [[new RequestedSettings("fake", null, null), off.id], [asUsual, null]] as const)
-        refusals.push(Assert.throwsAsync(async () => host.engine.sendAsync(await host.askAsync(new MessageSendParams(second.id, "Check it", null, null, [], [], null, token),
+      for (const [settings, providerId] of [[new RequestedSettings("fake", null, null), off.id], [asUsual, home.id]] as const)
+        refused.push(await Assert.throwsAsync(async () => host.engine.sendAsync(await host.askAsync(new MessageSendParams(second.id, "Check it", null, null, [], [], null, token),
           settings, providerId)), ServiceException));
     };
 
     await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    const refused = await Promise.all(refusals);
     const named = Listed.at(refused, 0);
     const unnamed = Listed.at(refused, 1);
     const person = await Assert.throwsAsync(async () => host.engine.sendAsync(await host.askAsync(new MessageSendParams(second.id, "go", null, null),
       asUsual, home.id)), ServiceException);
 
-    Assert.areEqual(Resources.formatProviderDisabled("Off"), named.info.message);
-    Assert.areEqual(Resources.formatProviderDisabled("Home"), unnamed.info.message);
-    Assert.areEqual(Resources.formatProviderDisabled("Home"), person.info.message);
-    Assert.areEqual([off.id, home.id, home.id].join(), [named, unnamed, person].map(t => t.info.arguments.join()).join());
+    Assert.areEqual(Resources.formatTeammateProviderDisabled("Helper", "Off"), named.info.message);
+    Assert.areEqual(Resources.formatTeammateProviderDisabled("Helper 2", "Home"), unnamed.info.message);
+    Assert.areEqual(Resources.formatTeammateProviderDisabled("Helper 2", "Home"), person.info.message);
+    Assert.areEqual([off.id, home.id, home.id].join(), [named, unnamed, person].map(t => t.info.arguments[1]).join());
     Assert.areEqual([ErrorCode.Unavailable, ErrorCode.Unavailable, ErrorCode.Unavailable].join(), [named, unnamed, person].map(t => t.info.name).join());
     Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(second.id, null))).length);
     Assert.areEqual(0, usual.requests.length);
@@ -1328,6 +1328,7 @@ export class SendPlannerTests {
     host.events.subscribe({ onEvent: () => ChangeSignal.notify() });
     await host.until("the first reply", async () => (await SendPlannerTests.chatAsync(host, chat.id))
       .some(t => t.author === MessageAuthor.Provider && t.status === MessageStatus.Completed));
+    const starter = byDefault ? await host.answererAsync(chat.id) : reviewer.id;
     await EarlierOrganizationChat.takeAsync(host, chat, builder);
 
     Listed.at(host.commands.started, 0).end(0);
@@ -1335,7 +1336,7 @@ export class SendPlannerTests {
     await host.engine.waitForIdle();
     const replies = (await SendPlannerTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.Provider);
 
-    Assert.areEqual([byDefault ? "default" : reviewer.id, builder.id].join(","), replies.map(t => t.teammateId ?? "default").join(","));
+    Assert.areEqual([starter, builder.id].join(","), replies.map(t => t.teammateId ?? "default").join(","));
   }
 
   @TestMethod

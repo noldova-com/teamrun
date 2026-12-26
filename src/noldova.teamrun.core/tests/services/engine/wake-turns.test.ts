@@ -645,7 +645,7 @@ export class WakeTurnsTests {
     const writable = await wake();
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     const planning = await wake();
-    await host.chats.approvePlanAsync(chat.id, null);
+    await host.chats.approvePlanAsync(chat.id, await host.answererAsync(chat.id));
     const approved = await wake();
 
     Assert.isTrue(provider.ownMcpServers);
@@ -1892,43 +1892,6 @@ export class WakeTurnsTests {
     Assert.areEqual(MessageStatus.AwaitingApproval, (await WakeTurnsTests.chatAsync(host, chat.id)).at(-1)?.status);
   }
 
-  @TestMethod
-  public async wakesAReplyATeammatesSendStartedWithoutAProviderUnlessItsKindsUsualProviderIsDisabled(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const project = await host.openProjectAsync();
-    const first = await host.createChatAsync(project);
-    const second = await host.createChatAsync(project);
-    const third = await host.createChatAsync(project);
-    const other = new FakeProviderAdapter("other");
-    const usual = new FakeProviderAdapter("usual", false, false, join(host.directory.path, "profiles", "Home"));
-    host.registry.register(other);
-    host.registry.register(usual);
-    host.adapter.modeIds = ["bypass"];
-    host.adapter.unrestrictedModes = ["bypass"];
-    other.modeIds = ["bypass"];
-    other.unrestrictedModes = ["bypass"];
-    usual.modeIds = ["bypass"];
-    usual.unrestrictedModes = ["bypass"];
-    const home = await host.createProviderAsync("usual", "Home");
-    const alice = Listed.at(await WakeTurnsTests.teamAsync(host, "Alice"), 0);
-    const watched = await WakeTurnsTests.sendAs(host, alice, first.id, second.id, "Watch it", new RequestedSettings("other", null, null));
-    await WakeTurnsTests.sendAs(host, alice, first.id, third.id, "Watch it too", new RequestedSettings("usual", null, null));
-    await host.providers.setEnabledAsync(new ProviderEnabledParams(home.id, false));
-
-    const wake = await WakeTurnsTests.wakeAsync(WakeTurnsTests.listenerOf(other), new TurnWake("item-1", "npm run dev"));
-    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("other", null, null, null), null));
-    await host.engine.waitForIdle();
-
-    const woken = Listed.at(await host.messages.listAsync(new MessageListParams(second.id, null)), 2);
-    Assert.areEqual(Listed.at(watched.replies, 0).id, woken.inReplyTo);
-    Assert.isNull(woken.teammateId);
-    Assert.isNotNull(woken.provenance);
-    Assert.isNull(woken.provenance.providerId);
-    Assert.areEqual(MessageStatus.Completed, woken.status);
-    Assert.isNull(await WakeTurnsTests.listenerOf(usual).onWakeAsync(new TurnWake("item-2", "npm test")));
-    Assert.areEqual(2, (await host.messages.listAsync(new MessageListParams(third.id, null))).length);
-  }
-
   private static senderOf(request: TurnRequest | undefined): string {
     const token = SenderEnvironment.read(request?.environment ?? {});
     Assert.isNotNull(token);
@@ -2024,27 +1987,4 @@ export class WakeTurnsTests {
     return host.messages.listAsync(new MessageListParams(chatId, null));
   }
 
-  private static async teamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {
-    const provider = await host.createProviderAsync();
-    const team: Teammate[] = [];
-    for (const name of names)
-      team.push(await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null)));
-    return team;
-  }
-
-  private static async sendAs(host: CoreHost, teammate: Teammate, fromId: string, toId: string, text: string, settings: RequestedSettings): Promise<MessageSendResult> {
-    const sent: Promise<MessageSendResult>[] = [];
-    host.adapter.afterDetails = async () => {
-      const token = SenderEnvironment.read(Listed.at(host.adapter.requests, -1).environment);
-      const sending = host.engine.sendAsync(await host.askAsync(new MessageSendParams(toId, text, null, null, [], [], null, token), settings, null));
-      sent.push(sending);
-      await sending;
-    };
-    await host.engine.sendAsync(new MessageSendParams(fromId, `@${teammate.name} go`, null, null, [], [teammate.id]));
-    await host.engine.waitForIdle();
-    host.adapter.afterDetails = null;
-    const result = await Listed.at(sent, 0);
-    await host.engine.waitForIdle();
-    return result;
-  }
 }

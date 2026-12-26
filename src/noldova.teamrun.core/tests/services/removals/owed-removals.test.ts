@@ -73,7 +73,7 @@ export class OwedRemovalsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const files = await OwedRemovalsTests.filesAsync(host, chat.id);
-    for (const table of ["messages", "drafts", "chats"])
+    for (const table of ["messages", "drafts", "chatMembers", "chats"])
       await host.context.database.connection.executeAsync(new SqlQuery(`DELETE FROM ${table}`));
 
     await OwedRemovalsTests.startAsync(host);

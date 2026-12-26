@@ -14,6 +14,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatNamesMigration, ChatsService, MigrationCatalog, ReadingPositionsService, Resources } from "@noldova/teamrun.core";
 import {
   Chat,
+  ChatInheritance,
   ChatMember,
   ChatPosition,
   DetailKind,
@@ -123,6 +124,7 @@ export class ChatNamesMigrationTests {
     }
     await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
+    const inherited = JSON.stringify({ ...chat.toJson(), inheritance: new ChatInheritance(null, null).toJson() });
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
     Assert.areEqual("chatTeammates,chatWakes,chats", await ChatNamesMigrationTests.namesAsync(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
@@ -141,7 +143,7 @@ export class ChatNamesMigrationTests {
       (await connection.queryAsync(new SqlQuery("SELECT sql FROM sqlite_master WHERE name = 'UX_messages_chatId_sequence'")))[0]?.readString("sql"));
     Assert.areEqual(0, (await connection.queryAsync(new SqlQuery("PRAGMA foreign_key_check"))).length);
     await Assert.throwsAsync(() => connection.executeAsync(new SqlQuery("INSERT INTO drafts (chatId, json, revision, updatedAt) VALUES ('missing', '{}', 1, 't')")), Error);
-    Assert.areEqual(JSON.stringify(chat.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM chats"), Chat));
+    Assert.areEqual(inherited, ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM chats"), Chat));
     Assert.areEqual([sent, reply].map(t => JSON.stringify(t.toJson())).join("\n"),
       (await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM messages ORDER BY sequence")).split("\n").map(t => ChatNamesMigrationTests.read(t, Message)).join("\n"));
     Assert.areEqual(JSON.stringify(ChatNamesMigrationTests.toolPayload),
@@ -153,7 +155,7 @@ export class ChatNamesMigrationTests {
     Assert.areEqual(JSON.stringify([position.toJson()]), JSON.stringify((await new ReadingPositionsService(current).listAsync()).map(t => t.toJson())));
     const changes = await current.database.changeFeed.readAfterAsync(0);
     Assert.areEqual("Chat,ChatMember,Message,Approval", changes.map(t => t.entity).join(","));
-    Assert.areEqual(JSON.stringify(chat.toJson()), ChatNamesMigrationTests.read(changes[0]?.payload ?? "", Chat));
+    Assert.areEqual(inherited, ChatNamesMigrationTests.read(changes[0]?.payload ?? "", Chat));
     Assert.areEqual(JSON.stringify(member.toJson()), ChatNamesMigrationTests.read(changes[1]?.payload ?? "", ChatMember));
     Assert.areEqual(JSON.stringify(sent.toJson()), ChatNamesMigrationTests.read(changes[2]?.payload ?? "", Message));
     Assert.areEqual(JSON.stringify(ChatNamesMigrationTests.approvalPayload), changes[3]?.payload);

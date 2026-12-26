@@ -15,6 +15,7 @@ import { MigrationCatalog, ProviderNamesMigration, Resources } from "@noldova/te
 import {
   AuthStatus,
   Chat,
+  ChatInheritance,
   ChatResponder,
   DetailKind,
   ForkedSession,
@@ -114,7 +115,8 @@ export class ProviderNamesMigrationTests {
       .map(t => t.readString("name")).join(","));
     Assert.areEqual(JSON.stringify(provider.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM providers"), Provider));
     Assert.areEqual(JSON.stringify(teammate.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM teammates"), Teammate));
-    Assert.areEqual(JSON.stringify(conversation.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM chats"), Chat));
+    const inheritance = new ChatInheritance(requested, "p1", false, conversation.forkedSession);
+    Assert.areEqual(JSON.stringify({ ...conversation.toJson(), forkedSession: null, responder: null, inheritance: inheritance.toJson() }), ProviderNamesMigrationTests.read(await json("SELECT json FROM chats"), Chat));
     Assert.areEqual(JSON.stringify(message.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM messages"), Message));
     const details = JsonReader.parse(await json("SELECT json FROM messages")).readObjectArray("details");
     Assert.areEqual(JSON.stringify(ProviderNamesMigrationTests.toolPayload), JSON.stringify(details[0]?.readValue("payload")));

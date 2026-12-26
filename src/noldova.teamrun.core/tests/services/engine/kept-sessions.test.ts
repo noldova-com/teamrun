@@ -267,8 +267,8 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
-  @TestData(true, "null,true,false")
-  @TestData(false, "null,false,false")
+  @TestData(true, "null,true,null")
+  @TestData(false, "null,false,null")
   public async answersWhetherTheNextReplyStillKnowsWhatWasSaidBefore(supportsFork: boolean, expected: string): Promise<void> {
     await using host = await CoreHost.createAsync(supportsFork);
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));

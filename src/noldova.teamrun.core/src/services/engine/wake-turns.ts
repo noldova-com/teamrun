@@ -183,8 +183,7 @@ export class WakeTurns {
       || (!Object.isNull(teammate) && Object.isNull(member)) || (wake.compaction && Object.isNull(member?.nativeSessionId ?? null)))
       return null;
     const provider = await this.findProviderAsync(provenance.providerId);
-    const usual = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind) : null;
-    if (provider?.enabled === false || usual?.enabled === false) {
+    if (provider?.enabled === false) {
       if (!Object.isNull(reminder))
         await this.reminders.updateAsync(reminder.missed());
       return null;

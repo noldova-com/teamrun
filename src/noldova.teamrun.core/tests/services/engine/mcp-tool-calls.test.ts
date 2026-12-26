@@ -143,14 +143,14 @@ export class McpToolCallsTests {
     await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([{ name: "teamrun_list_chats", description: `${chat.id}/default` }]), JSON.stringify(listed));
+    Assert.areEqual(JSON.stringify([{ name: "teamrun_list_chats", description: `${chat.id}/${await host.answererAsync(chat.id)}` }]), JSON.stringify(listed));
     Assert.isFalse(listedInProcessOnly);
     Assert.isTrue(endpointListed);
-    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_chats` }], isError: false }), JSON.stringify(called));
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/${await host.answererAsync(chat.id)} teamrun_list_chats` }], isError: false }), JSON.stringify(called));
     Assert.areEqual(JSON.stringify({ project_id: "p1" }), JSON.stringify(Listed.at(Listed.at(tools.opened, 0).calls, 0).input));
     Assert.areEqual("teamrun_list_chats {\"project_id\":\"p1\"}|teamrun_list_projects {}", noted.join("|"));
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(followed));
-    Assert.areEqual(`${chat.id}/default teamrun_list_projects`, Listed.at(JsonReader.fromValue(inProcess).readObjectArray("content"), 0).readString("text"));
+    Assert.areEqual(`${chat.id}/${await host.answererAsync(chat.id)} teamrun_list_projects`, Listed.at(JsonReader.fromValue(inProcess).readObjectArray("content"), 0).readString("text"));
     Assert.areEqual(JSON.stringify(listed), JSON.stringify(inProcessListed));
     Assert.areEqual(1, Listed.at(tools.opened, 0).ends);
     Assert.areEqual(McpToolCallsTests.unavailable, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(token, "teamrun_list_chats", {}))));
@@ -190,7 +190,7 @@ export class McpToolCallsTests {
     Assert.areEqual("http://127.0.0.1:4711/mcp", alicesEndpoint.url);
     Assert.areNotEqual(alices, others);
     Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/${alice.id} teamrun_list_chats` }], isError: false }), JSON.stringify(called));
-    Assert.areEqual(JSON.stringify([{ name: "teamrun_list_chats", description: `${other.id}/default` }]), JSON.stringify(listed));
+    Assert.areEqual(JSON.stringify([{ name: "teamrun_list_chats", description: `${other.id}/${await host.answererAsync(other.id)}` }]), JSON.stringify(listed));
     Assert.isTrue(accepted);
     Assert.isFalse(await host.engine.acceptsSessionTokenAsync(alices));
     Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(revokedCall));
@@ -227,7 +227,7 @@ export class McpToolCallsTests {
     Assert.isFalse(keptAccepted);
     Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(keptCall));
     Assert.areEqual(ErrorCode.Unauthorized, keptList.info.name);
-    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_chats` }], isError: false }), JSON.stringify(ownCall));
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/${await host.answererAsync(chat.id)} teamrun_list_chats` }], isError: false }), JSON.stringify(ownCall));
     Assert.areEqual("0,1", McpToolCallsTests.callsOf(tools).join(","));
   }
 
@@ -415,7 +415,7 @@ export class McpToolCallsTests {
     const plan = new ReplyPlan([], null, "# Tidy", false, true).toJson();
     await McpToolCallsTests.listenerOf(host).onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy", plan, "plan-text"));
     const approved = await call();
-    const planFirst = (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(null);
+    const planFirst = (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(await host.answererAsync(chat.id));
     await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
     await host.engine.waitForIdle();
 
@@ -443,7 +443,7 @@ export class McpToolCallsTests {
       await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
         new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
-      return JSON.stringify([Listed.at(host.adapter.requests, -1).requested.planFirst, (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(null),
+      return JSON.stringify([Listed.at(host.adapter.requests, -1).requested.planFirst, (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(await host.answererAsync(chat.id)),
         host.listener.count(EventName.StateInvalidated) - invalidated]);
     };
 
@@ -493,7 +493,7 @@ export class McpToolCallsTests {
     await send();
 
     Assert.areEqual(1, host.adapter.plannedSessions.length);
-    Assert.areEqual(JSON.stringify([!approves, true]), JSON.stringify([decided.plansFirst(null), decided.plansFirst("another")]));
+    Assert.areEqual(JSON.stringify([!approves, true]), JSON.stringify([decided.plansFirst(await host.answererAsync(chat.id)), decided.plansFirst("another")]));
     Assert.areEqual(JSON.stringify([false, !approves]), JSON.stringify(host.adapter.requests.filter(t => !t.isolated).map(t => t.requested.planFirst)));
   }
 
@@ -591,7 +591,7 @@ export class McpToolCallsTests {
     const superseded = await McpToolCallsTests.rejection(host.engine.approvePlanAsync(new MessageIdParams(open)));
     const missing = await McpToolCallsTests.rejection(host.engine.approvePlanAsync(new MessageIdParams("none")));
 
-    Assert.areEqual(JSON.stringify(["# Tidy", true, true, false, 1, Resources.planApprovedPrompt, [null], true, false, true]), own);
+    Assert.areEqual(JSON.stringify(["# Tidy", true, true, false, 1, Resources.planApprovedPrompt, [await host.answererAsync(chat.id)], true, false, true]), own);
     Assert.areEqual(JSON.stringify(["# Tidy", true, true, false, 1, Resources.planApprovedPrompt, [ada.id], true, false, true]), teammates);
     Assert.areEqual(JSON.stringify([ErrorCode.Conflict, ErrorCode.Conflict, ErrorCode.Conflict, ErrorCode.NotFound]),
       JSON.stringify([twice.info.name, off.info.name, superseded.info.name, missing.info.name]));
@@ -653,7 +653,7 @@ export class McpToolCallsTests {
       Assert.isNotNull(stored);
       const found = await host.chats.findAsync(chat.id);
       Assert.isNotNull(found);
-      return JSON.stringify([ReplyPlan.ofDetails(stored.details)?.approved, stored.awaitsPlanApproval(found), found.plansFirst(null),
+      return JSON.stringify([ReplyPlan.ofDetails(stored.details)?.approved, stored.awaitsPlanApproval(found), found.plansFirst(await host.answererAsync(chat.id)),
         await host.messages.nextSequenceAsync(chat.id)]);
     };
     const waiting = await state();
@@ -707,7 +707,7 @@ export class McpToolCallsTests {
     Assert.isNotNull(found);
     Assert.areEqual("The window is gone.", refused.message);
     Assert.areEqual(JSON.stringify([true, false, false, reply.sequence + 3]), JSON.stringify([ReplyPlan.ofDetails(stored.details)?.approved,
-      stored.awaitsPlanApproval(found), found.plansFirst(null), await host.messages.nextSequenceAsync(chat.id)]));
+      stored.awaitsPlanApproval(found), found.plansFirst(await host.answererAsync(chat.id)), await host.messages.nextSequenceAsync(chat.id)]));
     Assert.areEqual(1, host.adapter.requests.length);
   }
 
@@ -772,7 +772,7 @@ export class McpToolCallsTests {
         await McpToolCallsTests.listenerOf(host).onDetailAsync(plan);
       await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
       await host.engine.waitForIdle();
-      return JSON.stringify([Listed.at(host.adapter.requests, -1).requested.planFirst, (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(null),
+      return JSON.stringify([Listed.at(host.adapter.requests, -1).requested.planFirst, (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(await host.answererAsync(chat.id)),
         host.listener.count(EventName.StateInvalidated) - invalidated]);
     };
 
@@ -820,7 +820,7 @@ export class McpToolCallsTests {
     const planned = await call("plan", ["teamrun_list_chats", "teamrun_delete_chat", "teamrun_rename_chat"]);
     const asked = await call("ask", ["teamrun_delete_chat"]);
 
-    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_chats` }], isError: false }), planned[0]);
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/${await host.answererAsync(chat.id)} teamrun_list_chats` }], isError: false }), planned[0]);
     Assert.areEqual(refused("teamrun_delete_chat"), planned[1]);
     Assert.areEqual(refused("teamrun_rename_chat"), planned[2]);
     Assert.areEqual("teamrun_list_chats", Listed.at(tools.opened, 0).calls.map(t => t.name).join(","));
@@ -993,7 +993,7 @@ export class McpToolCallsTests {
     wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_messages` }], isError: false }), JSON.stringify(called));
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/${await host.answererAsync(chat.id)} teamrun_list_messages` }], isError: false }), JSON.stringify(called));
     Assert.areEqual("0,2", McpToolCallsTests.callsOf(tools).join(","));
     Assert.isTrue(tools.opened.every(t => t.ends === 1));
     Assert.areEqual(JSON.stringify([chat.id, chat.id]), JSON.stringify(tools.openings.map(t => t.chatId)));
@@ -1076,7 +1076,7 @@ export class McpToolCallsTests {
     Assert.areEqual(McpToolCallsTests.unavailable, betweenCall);
     Assert.areEqual(ErrorCode.Unavailable, betweenList.info.name);
     Assert.areEqual("true", adopted.join(","));
-    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_messages` }], isError: false }), JSON.stringify(called));
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/${await host.answererAsync(chat.id)} teamrun_list_messages` }], isError: false }), JSON.stringify(called));
     Assert.areEqual("0,0,1", McpToolCallsTests.callsOf(tools).join(","));
     Assert.isTrue(await host.engine.acceptsSessionTokenAsync(kept));
     McpToolCallsTests.endpointOf(host, 0).revoke(kept);
@@ -1117,7 +1117,7 @@ export class McpToolCallsTests {
     Assert.areEqual("0,1", duringWake);
     Assert.areEqual("1,1", afterWake);
     Assert.areEqual("teamrun_list_chats", tools.opened[0]?.calls[0]?.name);
-    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_chats` }], isError: false }), JSON.stringify(called));
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/${await host.answererAsync(chat.id)} teamrun_list_chats` }], isError: false }), JSON.stringify(called));
   }
 
   @TestMethod

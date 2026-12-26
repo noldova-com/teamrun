@@ -365,8 +365,8 @@ export class SessionResetsTests {
 
     Assert.areEqual("session-1,session-1", await SessionResetsTests.sessionsAsync(host, chat.id));
     Assert.isFalse(rewound.sessionKept);
-    Assert.isNull(rewound.chat.forkedSession);
-    Assert.isTrue(rewound.chat.sessionReset);
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, await host.answererAsync(chat.id)));
+    Assert.areEqual("null,null", [member?.forkedSession, member?.nativeSessionId].map(String).join());
   }
 
   @TestMethod

@@ -62,12 +62,16 @@ export class SampleMethods {
       const ended = this.context.whenWorkEnds();
       const last = (await this.messagesAsync(chatId)).at(-1);
       const isEnded = Object.isUndefined(last) || !Object.isNull(last.readNullableString("endedAt"));
-      if (this.context.openWork.size === 0 && isEnded)
+      if (this.context.openWork.size === 0 && isEnded && !await this.isQueuedAsync(chatId))
         return;
       if (!await this.isInTimeAsync(ended))
         throw new Error(`Chat ${chatId} didn't settle within ${SampleMethods.BUDGET} ms of the test: its last message is `
           + `${last?.readString("status") ?? "missing"}, and the open work is ${[...this.context.openWork].join(", ") || "none"}.`);
     }
+  }
+
+  private async isQueuedAsync(chatId: string): Promise<boolean> {
+    return this.has("waitingMessageList") && (await this.readAsync("waitingMessageList", { chatId })).readObjectArray("messages").length > 0;
   }
 
   private async isInTimeAsync(ended: Promise<void>): Promise<boolean> {

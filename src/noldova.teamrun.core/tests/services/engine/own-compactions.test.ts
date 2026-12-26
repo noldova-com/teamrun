@@ -161,7 +161,8 @@ export class OwnCompactionsTests {
     await held.reached.promise;
     host.adapter.usage = null;
 
-    await host.engine.resetSessionAsync(new ChatSessionResetParams(other.id, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(other.id, alice.id));
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(other.id, alice.id));
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, alice.id));
     held.released.resolve();
     await host.engine.waitForIdle();
@@ -792,7 +793,7 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
-  public async replacesTheDefaultTeammatesSessionOfAToolThatCannotRewriteIt(): Promise<void> {
+  public async replacesTheChatsTeammatesSessionOfAToolThatCannotRewriteIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
     delete host.adapter.compactSessionAsync;
@@ -810,7 +811,7 @@ export class OwnCompactionsTests {
 
     const next = Listed.at(host.adapter.requests, -1);
     const answer = Listed.at(await OwnCompactionsTests.chatAsync(host, chat.id), -3);
-    Assert.areEqual(Resources.formatOwnCompactionReplaced(null), Listed.at(answer.details, -1).text);
+    Assert.areEqual(Resources.formatOwnCompactionReplaced("Helper"), Listed.at(answer.details, -1).text);
     Assert.isNull(next.resumeNativeSessionId);
     Assert.isTrue(next.prompt.includes(Resources.formatOwnCompactionSummary("The notes are written.")), next.prompt);
   }
@@ -919,7 +920,7 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
-  public async compactsTheDefaultTeammatesSessionPastItsThresholdAndOnCompact(): Promise<void> {
+  public async compactsTheChatsTeammatesSessionPastItsThresholdAndOnCompact(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
     const chat = await host.createChatAsync();
@@ -938,9 +939,9 @@ export class OwnCompactionsTests {
     const answer = listed.at(-1);
     Assert.areEqual(2, compactions.length);
     Assert.areEqual(1, divider.length);
-    Assert.areEqual(Resources.formatOwnCompaction(null), divider[0]?.details[0]?.text);
-    Assert.isTrue(JSON.stringify(divider[0]?.details[0]?.payload).includes("\"teammateId\":null"), JSON.stringify(divider[0]?.details[0]?.payload));
-    Assert.areEqual(Resources.formatOwnCompaction(null), answer?.details.at(-1)?.text);
+    Assert.areEqual(Resources.formatOwnCompaction("Helper"), divider[0]?.details[0]?.text);
+    Assert.isTrue(JSON.stringify(divider[0]?.details[0]?.payload).includes(`"teammateId":"${await host.answererAsync(chat.id)}"`), JSON.stringify(divider[0]?.details[0]?.payload));
+    Assert.areEqual(Resources.formatOwnCompaction("Helper"), answer?.details.at(-1)?.text);
   }
 
   private static async resetWhileAReplyPastTheThresholdRunsAsync(host: CoreHost): Promise<void> {
