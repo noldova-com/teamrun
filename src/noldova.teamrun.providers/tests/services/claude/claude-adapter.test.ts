@@ -5218,7 +5218,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual("s-1", options?.resume);
     Assert.areEqual(JSON.stringify({ type: "preset", preset: "claude_code" }), JSON.stringify(options?.systemPrompt));
     Assert.areEqual(400, options?.maxTurns);
-    Assert.areEqual(JSON.stringify({ "thinking-display": "summarized" }), JSON.stringify(options?.extraArgs));
+    Assert.areEqual(JSON.stringify({ "thinking-display": "summarized", "system-prompt-snapshot": "off" }), JSON.stringify(options?.extraArgs));
     Assert.isTrue(existsSync(host.directory.resolve("turn-profile")));
     Assert.areEqual("allow", (query.steps[1] as ToolAskStep).result?.behavior);
     Assert.areEqual("deny", (query.steps[2] as ToolAskStep).result?.behavior);
