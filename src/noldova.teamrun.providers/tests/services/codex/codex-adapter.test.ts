@@ -3261,6 +3261,23 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData("thread/start", "missing", null, "thread/start failed")
+  @TestData("thread/start", null, null, "thread/start failed")
+  @TestData("none", "resumable", "xhigh", "xhigh")
+  public async keepsTheChatsSessionForATurnThatFailsBeforeItStartsWhileCodexRunsAndNotesNoFreshOne(method: string, resume: string | null, effort: string | null,
+    reason: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: method, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(host.createRequest("echo", null, resume, null, effort), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, resume, false, true, 0, 0]),
+      JSON.stringify([result.outcome, result.nativeSessionId, result.isSent, result.error?.includes(reason), listener.starts.length, listener.details.length]));
+  }
+
+  @TestMethod
   public async endsATurnWhoseWindowCodexRefusesWithCodexsOwnError(): Promise<void> {
     await using host = new CodexTestHost();
     const refusal = "model_context_window 9000000 is above the model's 872000";
@@ -6686,7 +6703,7 @@ export class CodexAdapterTests {
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "fork-resumable", 0]), JSON.stringify([forked.outcome, forked.nativeSessionId, listener.starts.length]));
       Assert.areEqual(JSON.stringify([[DetailKind.Note, Resources.codexForked]]), JSON.stringify(listener.details.map(t => [t.kind, t.text])));
-      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, null]), JSON.stringify([missing.outcome, missing.nativeSessionId]));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "missing"]), JSON.stringify([missing.outcome, missing.nativeSessionId]));
       Assert.isTrue(missing.error?.includes("thread not found") === true, String(missing.error));
     }
     finally { await adapter.shutdown(); }

@@ -2439,6 +2439,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Such a wake becomes a row with its first step or a text that doesn't count as empty, and is one while it runs under a reply that failed, was cancelled or was interrupted.
   A provider that can't resume a chat's native session and starts a new one says so in a note whose payload holds `source: "resume"`, "The native session could not be resumed, so a fresh one was started:" and the cause; the window shows it as a note about the chat, the reply's first line, above its Activity, in the same muted style, never as a step.
   `CodexAdapter` sends `excludeTurns: true` with each `thread/resume` and `thread/fork`, so Codex leaves the thread's past turns, which TeamRun doesn't read, out of its answer; a Codex that doesn't know the field ignores it, and its answer can pass `Resources.rpcMaximumBufferedCharacters`, which stops the app-server.
+  A Codex turn that fails before its message goes, such as for a mistake in Codex's `config.toml`, fails as unsent, also while the app-server runs, so the teammate keeps its session.
+  The note about a fresh session comes once the fresh thread has started.
   All turns on one Codex account share an app-server, so another teammate's session can stop it while a turn resumes or makes ready to.
   The turn then tries its session once on an app-server of its own, which no other turn joins and which closes before the turn goes on.
   If the session resumes there, the turn resumes it on the shared app-server and runs; if the shared one stops again, the reply fails as unsent (`TurnResult.isSent`), so the teammate keeps its session.
