@@ -1972,7 +1972,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Any other `/` word it doesn't list goes wrapped, as before, and a new session that began with a command sends the whole chat once with its next message, as an ACP session does.
   Other providers take the message as a prompt, as before.
 - A session that goes on gets the teammate's instructions as they are now, its role among them, also when another teammate takes the session over (#2712).
-  ACP agents and Pi get them inside each message.
+  ACP agents and Pi get them inside each message, and a local model's session gets them in its system message in place of the ones there, before the summary of a compacted session.
   Claude Code and Codex keep the instructions a session began with, and ignore the new ones a resume brings, checked with Claude Code 2.1.358 and Codex 0.180.0 against a local model server.
   Claude Code therefore resumes with `--system-prompt-snapshot off`, which makes it read the system prompt anew; unchanged instructions give the same system prompt and tools as before.
   Claude Code knows that option from 2.1.267 on (`claudePromptSnapshotVersion`), and an older one refuses to start with an option it doesn't know, so `ClaudeAdapter` reads the version of the installed program first, once per program file, and leaves the option out for an older or unknown one.

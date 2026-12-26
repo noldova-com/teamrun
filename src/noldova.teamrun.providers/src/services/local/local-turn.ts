@@ -157,9 +157,10 @@ export class LocalTurn {
     await this.listToolsAsync();
     const instructions = Object.isNull(request.tools) && !Object.isNull(request.instructionsWithoutTools) ? request.instructionsWithoutTools
       : request.instructions;
-    const split = this.history.length === 0 && !Object.isNull(instructions) ? LocalInstructions.split(instructions, request.workingDirectory) : null;
-    if (!Object.isNull(split) && split.fixed.length > 0)
-      this.history.push(LocalChatMessage.system(split.fixed));
+    const split = Object.isNull(instructions) ? null : LocalInstructions.split(instructions, request.workingDirectory);
+    const context = this.history.length > 0 || Object.isNull(split) ? String.empty : split.chat;
+    if (!Object.isNull(split))
+      this.history.splice(0, this.history.length, ...LocalSession.withInstructions(this.history, split.fixed));
     const asked = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
     const ended = this.takeEnds(this.room.charactersFor(this.history, this.id));
     const prompt = [...Object.isNull(ended) ? [] : [ended], ...!Object.isNull(ended) && asked === LocalResources.commandsEnded ? [] : [asked],
@@ -169,7 +170,7 @@ export class LocalTurn {
     const unseen = request.attachments.filter(t => t.isImage && !images.includes(t));
     if (unseen.length > 0)
       await this.noteAsync(LocalResources.formatImagesUnseen(unseen.map(t => t.name)));
-    const text = Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt);
+    const text = context.length === 0 ? prompt : LocalResources.formatChatContext(context, prompt);
     const texts = LocalFiles.textsOf(files, this.room.charactersFor(this.history, this.id));
     const pictures = images.map(t => LocalContentPart.ofImage(t.mediaType, AttachmentFile.read(t).toString("base64")));
     const paths = request.attachments.map(t => t.path);

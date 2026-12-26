@@ -57,6 +57,18 @@ export class LocalSession {
     LocalSession.save(file, [LocalSession.withSummary(system, summary, heading, turns.slice(0, start)), ...turns.slice(start)]);
   }
 
+  public static withInstructions(history: readonly LocalChatMessage[], instructions: string): readonly LocalChatMessage[] {
+    const [first] = history;
+    if (Object.isUndefined(first) || first.role !== LocalResources.systemRole)
+      return instructions.length === 0 ? history : [LocalChatMessage.system(instructions), ...history];
+    const summary = LocalSession.summaryOf(first);
+    if (first.plainText.slice(0, first.plainText.length - summary.length).trimEnd() === instructions)
+      return history;
+    const text = [instructions, summary].filter(t => t.length > 0).join("\n\n");
+    const start = summary.length === 0 ? null : text.length - summary.length;
+    return [...text.length === 0 ? [] : [LocalChatMessage.system(text, start, first.files)], ...history.slice(1)];
+  }
+
   public static withSummary(system: LocalChatMessage | null, summary: string, heading: string, dropped: readonly LocalChatMessage[]): LocalChatMessage {
     const base = Object.isNull(system) ? String.empty : system.plainText.slice(0, LocalSession.summaryStartOf(system)).trimEnd();
     const kept = base.length === 0 ? base : `${base}\n\n`;

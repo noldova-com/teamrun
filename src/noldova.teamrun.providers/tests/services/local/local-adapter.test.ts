@@ -1623,6 +1623,25 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async givesASessionThatGoesOnTheInstructionsAsTheyAreNowAndKeepsItsSummaryAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "One." }, { text: "Two." }, { text: "Three." }, { text: "Four." }, { text: "Five." }, { text: "Six." });
+    const chat = "Chat 01a25cd2-e18d-7709-930a-3dc55fe3bd45 is yours.";
+    const session = String((await turn.runAsync({ prompt: "First.", instructions: chat })).nativeSessionId);
+
+    for (const instructions of ["You test.", "You write.", chat])
+      await turn.runAsync({ prompt: "Next.", resume: session, instructions });
+    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "All the work.", 0), new AbortController().signal);
+    for (const instructions of ["You draw.", chat])
+      await turn.runAsync({ prompt: "Last.", resume: session, instructions });
+
+    const summary = `${LocalAdapterTests.SUMMARY_HEADING}\n\nAll the work.`;
+    Assert.areEqual(JSON.stringify([[], ["You test."], ["You write."], [], [`You draw.\n\n${summary}`], [summary]]),
+      JSON.stringify([0, 1, 2, 3, 4, 5].map(t => turn.server.messages(t).filter(m => m["role"] === "system").map(m => m["content"]))));
+    Assert.areEqual(`<chat-context>\n${chat}\n</chat-context>\n\nFirst.,Next.,Next.,Next.`,
+      turn.server.messages(3).filter(t => t["role"] === "user").map(t => String(t["content"])).join());
+  }
+
+  @TestMethod
   public async usesTheInstructionsWithoutToolsAndTheFreshPromptForAFreshTurnWithoutToolsAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "Fresh." });
 
