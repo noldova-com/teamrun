@@ -1523,14 +1523,14 @@ describe("ChatStoreService", () => {
       });
 
       it("keeps the wait for a teammate the person chooses who needs a mode too", async () => {
-        context.answer(MethodName.ChatResponderSet, () => asked.withModeAsked(Required.of(asked.inheritance).withHeir("bob")).toJson());
+        context.answer(MethodName.ChatResponderSet, () => asked.withModeAsked(Required.of(asked.inheritance).withHeir("bob", new RequestedSettings("codex", null, null), "a2")).toJson());
         await store.initialize();
         await store.selectConversation("c1");
         await store.goOn("c1");
 
         await store.chooseResponder("c1", "bob");
 
-        expect([store.canGoOn("c1"), store.conversation("c1")?.responder?.teammateId, store.conversation("c1")?.asksModeOf("bob"), settings()]).toEqual([true, "bob", true, [["alice", null, null], ["bob", "gpt-5-mini", "a2"]]]);
+        expect([store.canGoOn("c1"), store.conversation("c1")?.responder?.teammateId, store.conversation("c1")?.asksModeOf("bob"), settings()]).toEqual([true, "bob", true, [["alice", null, null], ["bob", null, "a2"]]]);
       });
     });
 

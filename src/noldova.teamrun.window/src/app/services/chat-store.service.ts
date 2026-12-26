@@ -3352,9 +3352,8 @@ export class ChatStoreService {
         this.freshKindsApplied = request;
       const hasNew = kinds.some(t => !this.kindsSignal().some(u => u.id === t.id));
       this.kindsSignal.set(kinds);
-      for (const id of hasNew ? this.unansweredSignal() : [])
-        if (this.canGoOn(id))
-          void this.goOn(id);
+      for (const id of hasNew ? [...this.unansweredSignal()].filter(t => this.canGoOn(t)) : [])
+        void this.goOn(id);
       for (const watcher of [...this.kindWatchers])
         watcher();
       this.kindsFailedSignal.set(false);
