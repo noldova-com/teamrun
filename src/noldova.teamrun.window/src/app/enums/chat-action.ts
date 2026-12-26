@@ -58,7 +58,6 @@ export enum ChatAction {
   OpenBrowser = "OpenBrowser",
   OpenSettings = "OpenSettings",
   SaveTeammate = "SaveTeammate",
-  SetDefaultTeammate = "SetDefaultTeammate",
   DeleteTeammate = "DeleteTeammate",
   Rewind = "Rewind",
   ShowTerminals = "ShowTerminals",

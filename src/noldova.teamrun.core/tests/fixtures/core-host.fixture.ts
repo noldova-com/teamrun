@@ -54,14 +54,23 @@ import {
   ApprovalStatus,
   type Chat,
   ChatCreateParams,
+  ChatMemberParams,
+  ChatResponder,
+  ChatResponderParams,
   type Event,
   EventName,
+  Harness,
+  type MessageSendParams,
   NodeTypeCreateParams,
   Organization,
   type Project,
   ProjectOpenParams,
+  type Provider,
   ProviderCreateParams,
-  type Provider
+  type RequestedSettings,
+  type Teammate,
+  TeammateCreateParams,
+  TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "./bounding-work.fixture.js";
@@ -135,6 +144,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly commandCards: Approval[] = [];
   private readonly sends: Set<Promise<void>> = new Set();
   private readonly sendErrors: unknown[] = [];
+  private readonly helpers: Map<string, string> = new Map();
 
   private constructor(directory: TemporaryDataDirectory, context: DatabaseContext, log: RecordingLog, supportsFork: boolean, supportsSignIn: boolean, signInTimeout: number | undefined,
     readHopLimit: (() => number) | undefined, readCommand: (() => Promise<TeammateCommand | null>) | undefined, tools: ITurnToolSessions | null, runsCommands: boolean,
@@ -230,6 +240,56 @@ export class CoreHost implements AsyncDisposable {
 
   public async createProviderAsync(kind: string = "fake", label: string = "Work"): Promise<Provider> {
     return this.providers.createAsync(new ProviderCreateParams(kind, label, join(this.directory.path, "profiles", label)));
+  }
+
+  public async askAsync(params: MessageSendParams, requested: RequestedSettings | null, providerId: string | null): Promise<MessageSendParams> {
+    const names = params.mentionedTeammateIds.length > 0 || !Object.isNull(params.responderTeammateId);
+    const chat = await this.chats.findAsync(params.chatId);
+    if (!names && !Object.isNull(requested) && !Object.isNull(chat) && Object.isNull(chat.organizationChat))
+      await this.answeredByAsync(params.chatId, requested, providerId);
+    return params;
+  }
+
+  public async answeredByAsync(chatId: string, requested: RequestedSettings, providerId: string | null): Promise<Teammate> {
+    const helper = await this.helperAsync(chatId, requested, providerId ?? await this.usualProviderIdAsync(requested.kind));
+    const member = new ChatMemberParams(chatId, helper.id);
+    if (Object.isNull(await this.chats.findMemberAsync(member)))
+      await this.chats.addMemberAsync(member);
+    if ((await this.chats.findAsync(chatId))?.responder?.teammateId !== helper.id)
+      await this.chats.setResponderAsync(new ChatResponderParams(chatId, new ChatResponder(helper.id), true));
+    return helper;
+  }
+
+  public async answererAsync(chatId: string): Promise<string> {
+    const teammateId = (await this.chats.findAsync(chatId))?.responder?.teammateId ?? null;
+    if (Object.isNull(teammateId))
+      throw new Error("Nobody answers in the chat.");
+    return teammateId;
+  }
+
+  private async usualProviderIdAsync(kind: string): Promise<string> {
+    return ((await this.providers.listAsync()).find(t => t.kind === kind) ?? await this.providerOfAsync(kind)).id;
+  }
+
+  private async helperAsync(chatId: string, requested: RequestedSettings, providerId: string): Promise<Teammate> {
+    const { model, effort, speed, mode, contextWindow } = requested;
+    const key = `${chatId} ${providerId}`;
+    const id = this.helpers.get(key);
+    const known = Object.isUndefined(id) ? null : await this.teammates.findAsync(id);
+    if (Object.isNull(known)) {
+      const name = this.helpers.size === 0 ? "Helper" : `Helper ${this.helpers.size + 1}`;
+      const helper = await this.teammates.createAsync(new TeammateCreateParams(name, null, providerId, Harness.Provider, model, effort, speed, mode, contextWindow));
+      this.helpers.set(key, helper.id);
+      return helper;
+    }
+    if ([known.model === model, known.effort === effort, known.speed === speed, known.mode === mode, known.contextWindow === contextWindow].every(t => t))
+      return known;
+    this.engine.modeChanged(known.id, null);
+    const changed = await this.teammates.updateAsync(new TeammateUpdateParams(known.id, undefined, undefined, undefined, undefined, model, effort, speed, mode,
+      providerId, contextWindow));
+    this.engine.modeChanged(known.id, null);
+    await this.engine.regateAsync(known.id, null);
+    return changed;
   }
 
   public async typeAsync(organizationId: string = Resources.defaultOrganizationId): Promise<string> {

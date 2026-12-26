@@ -193,7 +193,8 @@ export class RestoreSettlementTests {
   }
 
   private static async waitAsync(host: CoreHost, chat: Chat, id: string, text: string, failure: string | null): Promise<void> {
-    const params = new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const params = await host.askAsync(new MessageSendParams(chat.id, text, null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const json = { id, chatId: chat.id, delivery: "Queue", message: params.toJson(), createdAt: id, ...Object.isNull(failure) ? {} : { failure } };
     await RestoreSettlementTests.runAsync(host, "INSERT INTO waitingMessages (id, chatId, json, updatedAt) VALUES (?, ?, ?, 't')",
       [id, chat.id, JSON.stringify(json)]);
@@ -256,7 +257,8 @@ class ChatAsked {
 
   public static async createAsync(host: CoreHost): Promise<ChatAsked> {
     const chat = await host.createChatAsync();
-    const params = new MessageSendParams(chat.id, "Ask", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const params = await host.askAsync(new MessageSendParams(chat.id, "Ask", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const sent = await host.engine.sendAsync(params);
     await host.engine.waitForIdle();
     const asked = await host.messages.findAsync(Listed.at(sent.replies, 0).id);

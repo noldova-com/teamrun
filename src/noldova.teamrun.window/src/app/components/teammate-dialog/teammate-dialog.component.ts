@@ -26,8 +26,8 @@ import {
 import "@noldova/context.core";
 import {
   AuthStatus,
+  type ChatInheritance,
   ChatMemberSettings,
-  DefaultTeammate,
   Harness,
   NameOrder,
   type Provider,
@@ -36,7 +36,6 @@ import {
   type ProviderKind,
   type ProviderMode,
   ProviderModel,
-  RequestedSettings,
   type Teammate,
   type TeammateChatSettings,
   TeammateCreateParams,
@@ -75,10 +74,10 @@ export class TeammateDialogComponent {
 
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
   public readonly teammate: InputSignal<Teammate | null> = input<Teammate | null>(null);
-  public readonly choosesDefault: InputSignal<boolean> = input(false);
   public readonly first: InputSignal<boolean> = input(false);
   public readonly draftName: InputSignal<string | null> = input<string | null>(null);
   public readonly draftProviderId: InputSignal<string | null> = input<string | null>(null);
+  public readonly inheritance: InputSignal<ChatInheritance | null> = input<ChatInheritance | null>(null);
   public readonly closed: OutputEmitterRef<void> = output<void>();
   public readonly created: OutputEmitterRef<Teammate> = output<Teammate>();
 
@@ -89,12 +88,12 @@ export class TeammateDialogComponent {
     return NameOrder.sort(this.store().providers(), t => kinds.find(u => u.id === t.kind)?.displayName ?? t.kind, t => t.label)
       .map(t => [t, ProviderChoice.ofProvider(t, kinds).fullLabel] as const);
   });
-  protected readonly providerId: WritableSignal<string> = linkedSignal(() => this.teammate()?.providerId ?? this.chosenDefault()?.providerId
-    ?? this.draftProviderId() ?? this.firstProvider()?.id ?? untracked(() => this.shownProviders().find(([t]) => t.enabled)?.[0].id) ?? String.empty);
-  protected readonly model: WritableSignal<string | null> = linkedSignal(() => this.teammate()?.model ?? this.chosenDefault()?.requested.model ?? null);
-  protected readonly effort: WritableSignal<string | null> = linkedSignal(() => this.teammate()?.effort ?? this.chosenDefault()?.requested.effort ?? null);
-  protected readonly speed: WritableSignal<string | null> = linkedSignal(() => this.teammate()?.speed ?? this.chosenDefault()?.requested.speed ?? null);
-  protected readonly mode: WritableSignal<string | null> = linkedSignal(() => this.teammate()?.mode ?? this.chosenDefault()?.requested.mode ?? null);
+  protected readonly providerId: WritableSignal<string> = linkedSignal(() => this.teammate()?.providerId
+    ?? this.draftProviderId() ?? this.inheritance()?.providerId ?? this.firstProvider()?.id ?? untracked(() => this.shownProviders().find(([t]) => t.enabled)?.[0].id) ?? String.empty);
+  protected readonly model: WritableSignal<string | null> = linkedSignal(() => this.teammate()?.model ?? this.inheritance()?.requested?.model ?? null);
+  protected readonly effort: WritableSignal<string | null> = linkedSignal(() => this.teammate()?.effort ?? this.inheritance()?.requested?.effort ?? null);
+  protected readonly speed: WritableSignal<string | null> = linkedSignal(() => this.teammate()?.speed ?? null);
+  protected readonly mode: WritableSignal<string | null> = linkedSignal(() => this.teammate()?.mode ?? null);
   protected readonly contextWindow: WritableSignal<number | null> = linkedSignal(() => this.teammate()?.contextWindow ?? null);
   protected readonly chosenSustain: WritableSignal<boolean> = linkedSignal(() => this.teammate()?.sustain ?? false);
   protected readonly sustain: Signal<boolean> = computed(() => this.chosenSustain() && this.descriptor()?.reportsLimits !== false);
@@ -131,7 +130,7 @@ export class TeammateDialogComponent {
     this.refusedHandOffs.set(w);
   };
 
-  protected readonly title: Signal<string> = computed(() => this.choosesDefault() ? Resources.defaultTeammateTitle : this.first() ? Resources.firstTeammateTitle
+  protected readonly title: Signal<string> = computed(() => this.first() ? Resources.firstTeammateTitle
     : Object.isNull(this.teammate()) ? Resources.addTeammateLabel : Resources.editTeammateLabel);
   protected readonly provider: Signal<Provider | undefined> = computed(() => this.store().providers().find(t => t.id === this.providerId()));
   protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => ProviderModel.findIn(this.catalog()?.models ?? [], this.model()));
@@ -140,8 +139,8 @@ export class TeammateDialogComponent {
     this.descriptor()?.defaultModelName ?? Resources.formatDefaultModel(this.catalog()?.defaultModelName ?? null));
   protected readonly effortRefusal: Signal<string | null> = computed(() => AbilityRefusal.of(this.descriptor(), ProviderAbility.ChooseEffort, Resources.changeEffortAction));
   protected readonly speedRefusal: Signal<string | null> = computed(() => AbilityRefusal.of(this.descriptor(), ProviderAbility.ChooseSpeed, Resources.changeSpeedAction));
-  protected readonly windowRefusal: Signal<string | null> = computed(() => this.choosesDefault() ? null
-    : AbilityRefusal.of(this.descriptor(), ProviderAbility.ChooseContext, Resources.changeContextWindowAction));
+  protected readonly windowRefusal: Signal<string | null> = computed(() =>
+    AbilityRefusal.of(this.descriptor(), ProviderAbility.ChooseContext, Resources.changeContextWindowAction));
   protected readonly refusedEffortOptions: readonly SelectOption[] = [new SelectOption(String.empty, Resources.modelDefaultEffort)];
   protected readonly refusedSpeedOptions: readonly SelectOption[] = [new SelectOption(String.empty, Resources.modelDefaultSpeed)];
   protected readonly refusedWindowOptions: readonly SelectOption[] = [new SelectOption(String.empty, Resources.defaultContextWindow)];
@@ -178,7 +177,7 @@ export class TeammateDialogComponent {
   protected readonly isNameTaken: Signal<boolean> = computed(() => !Object.isNull(this.takenName()));
   protected readonly isNameMarked: Signal<boolean> = computed(() => this.isNameInvalid() || this.isNameTaken());
   protected readonly nameDescribedBy: Signal<string> = computed(() => this.isNameTaken() ? `${this.nameMessageId} ${this.nameHintId}` : this.nameHintId);
-  protected readonly canSave: Signal<boolean> = computed(() => (this.choosesDefault() ? !Object.isUndefined(this.provider()) : this.isNameValid())
+  protected readonly canSave: Signal<boolean> = computed(() => this.isNameValid()
     && this.providerId().length > 0 && !this.loading() && !this.saving() && !this.isWindowInvalid());
 
   protected readonly providerOptions: Signal<readonly SelectOption[]> = computed(() => {
@@ -205,7 +204,7 @@ export class TeammateDialogComponent {
   });
 
   protected readonly windows: Signal<ProviderContextWindows | null> = computed(() => this.catalog()?.windowsOf(this.model()) ?? null);
-  protected readonly hasWindows: Signal<boolean> = computed(() => !this.choosesDefault() && (!Object.isNull(this.windows()) || !Object.isNull(this.contextWindow())));
+  protected readonly hasWindows: Signal<boolean> = computed(() => !Object.isNull(this.windows()) || !Object.isNull(this.contextWindow()));
   protected readonly windowValue: Signal<string> = computed(() => {
     const tokens = this.contextWindow();
     if (Object.isNull(this.customWindow()) && Object.isNull(tokens))
@@ -438,12 +437,6 @@ export class TeammateDialogComponent {
     this.error.set(null);
     this.takenName.set(null);
     const store = this.store();
-    if (this.choosesDefault()) {
-      const provider = this.provider()!;
-      this.finish(await store.setDefaultTeammate(new DefaultTeammate(new RequestedSettings(provider.kind, this.model(), this.savedEffort(), this.savedSpeed(), this.mode()),
-        provider.id), this.report));
-      return;
-    }
     const original = this.teammate();
     const name = this.name().trim();
     const role = String.isNullOrWhitespace(this.role()) ? null : this.role().trim();
@@ -465,10 +458,6 @@ export class TeammateDialogComponent {
   private setWindow(tokens: number | null): void {
     this.customWindow.set(null);
     this.contextWindow.set(tokens);
-  }
-
-  private chosenDefault(): DefaultTeammate | null {
-    return this.choosesDefault() ? untracked(() => this.store().defaultTeammate()) : null;
   }
 
   private firstProvider(): Provider | undefined {

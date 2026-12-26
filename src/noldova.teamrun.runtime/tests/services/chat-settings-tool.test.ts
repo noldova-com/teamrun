@@ -85,7 +85,7 @@ export class ChatSettingsToolTests {
   }
 
   @TestMethod
-  public async setsNothingForBadArgumentsTheDefaultTeammateADenialAnOutsiderAnEndedTurnOrAnEngineRefusal(): Promise<void> {
+  public async setsNothingForBadArgumentsACallWithoutATeammateADenialAnOutsiderAnEndedTurnOrAnEngineRefusal(): Promise<void> {
     const handler = RecordingMethod.answering({ teammateId: "t2" });
     const denying = new ScriptedPermissions(() => PermissionDecision.Denied);
     const refusing = RecordingMethod.refusing(new MethodFailureException(new Failure(FailureCode.InvalidParams, "fake doesn't offer the model huge.")));
@@ -106,7 +106,7 @@ export class ChatSettingsToolTests {
     Assert.areEqual(8, failures.length);
     Assert.isTrue(failures[0]?.endsWith("Name a model, effort or speed to set, or set clear to true.") ?? false, failures[0]);
     Assert.isTrue(failures[1]?.endsWith("Either clear the settings or name a model, effort or speed, not both.") ?? false, failures[1]);
-    Assert.isTrue(failures[3]?.includes("default teammate") ?? false, failures[3]);
+    Assert.isTrue(failures[3]?.endsWith("This call's turn has ended, so it can't set a model or effort.") ?? false, failures[3]);
     Assert.isTrue(failures[5]?.endsWith("Teammate t2 isn't in this chat.") ?? false, failures[5]);
     Assert.isTrue(failures[6]?.endsWith("This call's turn has ended, so it can't set a model or effort.") ?? false, failures[6]);
     Assert.isTrue(failures[7]?.includes("doesn't offer the model huge") ?? false, failures[7]);

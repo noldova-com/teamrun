@@ -12,8 +12,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { type ITurnListener, ReminderReport, Resources, SessionCarry, TaskStart, TurnReminder, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, type ChatMember, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatRewindParams, type ChatRewindResult,
-  type ChatRewindScope, ChatResponder, ChatResponderParams, ChatSessionResetParams, Harness,
-  type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, OrganizationChat, OrganizationParent, Provenance,
+  type ChatRewindScope, ChatSessionResetParams, Harness,
+  Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, OrganizationChat, OrganizationParent, Provenance,
   ProviderIdParams, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammatePlaceParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
@@ -298,30 +298,6 @@ export class RewoundSessionsTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async saysThatTheDefaultTeammateForgetsWhenItsNextReplyRunsOnAnotherProvider(whileAnotherAnswers: boolean): Promise<void> {
-    await using host = await CoreHost.createAsync(true);
-    const chat = await host.createChatAsync();
-    const alice = await RewoundSessionsTests.teammateAsync(host, "Alice");
-    const [first, next] = [(await host.providerOfAsync()).id, (await host.createProviderAsync("fake", "Next")).id];
-    const settings = new RequestedSettings("fake", null, null);
-    const chooseAsync = (id: string): Promise<Chat> => host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, settings, id)));
-    await RewoundSessionsTests.sendAsync(host, new MessageSendParams(chat.id, "ask one", settings, first));
-    const target = await RewoundSessionsTests.sendAsync(host, new MessageSendParams(chat.id, "ask two", settings, first));
-
-    await chooseAsync(first);
-    const same = await RewoundSessionsTests.scopeAsync(host, chat, target);
-    await chooseAsync(next);
-    if (whileAnotherAnswers)
-      await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(alice.id)));
-    const moved = await RewoundSessionsTests.scopeAsync(host, chat, target);
-
-    Assert.areEqual("true false", `${same.keepsSession} ${moved.keepsSession}`);
-    Assert.areEqual("The default teammate now uses another provider, so the default teammate starts again and gets the chat again.", moved.lostSessionReason);
-  }
-
-  @TestMethod
   public async takesEveryTeammateBackPastAMessageThatCannotBeRead(): Promise<void> {
     await using host = await CoreHost.createAsync(true);
     const chat = await host.createChatAsync();
@@ -562,23 +538,36 @@ export class RewoundSessionsTests {
   }
 
   @TestMethod
-  public async leavesTheDefaultTeammatesSessionTooAndNamesItInTheWarning(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const closed = RewoundSessionsTests.closedOn(host);
+  public async takesTheHeirBackInTheDefaultsSessionItWentOnInAndInOneItKept(): Promise<void> {
+    await using host = await CoreHost.createAsync(true);
     const chat = await host.createChatAsync();
-    const provider = (await host.providerOfAsync()).id;
-    const settings = new RequestedSettings("fake", null, null);
-    await RewoundSessionsTests.sendAsync(host, new MessageSendParams(chat.id, "ask one", settings, provider));
-    const target = await RewoundSessionsTests.sendAsync(host, new MessageSendParams(chat.id, "ask two", settings, provider));
+    const alice = await RewoundSessionsTests.teammateAsync(host, "Alice");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const member = new ChatMemberParams(chat.id, alice.id);
+    const targets: string[] = [];
+    for (const text of ["ask one", "ask two", "ask three", "ask four"])
+      targets.push(await RewoundSessionsTests.askAsync(host, chat, alice, text));
+    await RewoundSessionsTests.leaveToNobodyAsync(host, chat);
 
-    const scope = await RewoundSessionsTests.scopeAsync(host, chat, target);
-    await RewoundSessionsTests.rewindAsync(host, chat, target);
-    await RewoundSessionsTests.sendAsync(host, new MessageSendParams(chat.id, "ask three", settings, provider));
+    const straight = await RewoundSessionsTests.rewindAsync(host, chat, Listed.at(targets, 3));
+    const first = (await host.chats.findMemberAsync(member))?.forkedSession?.origin;
+    const again = await RewoundSessionsTests.rewindAsync(host, chat, Listed.at(targets, 2));
+    await RewoundSessionsTests.askAsync(host, chat, alice, "ask five");
+    await RewoundSessionsTests.leaveToNobodyAsync(host, chat);
+    await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, null, null, spare.id)));
+    const moved = await RewoundSessionsTests.askAsync(host, chat, alice, "ask six");
+    const kept = (await host.chats.findMemberAsync(member))?.keptSessions.map(t => t.nativeSessionId).join();
+    await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, null, null, null)));
+    const back = await RewoundSessionsTests.rewindAsync(host, chat, moved);
+    await RewoundSessionsTests.askAsync(host, chat, alice, "ask seven");
 
-    Assert.areEqual("The default teammate will forget this chat. Fake provider can't go back to an earlier message, "
-      + "so the default teammate starts again and gets the chat again.", `${scope.lostSessionTitle} ${scope.lostSessionReason}`);
-    Assert.areEqual("null,session-1,null", RewoundSessionsTests.resumedBy(host));
-    Assert.areEqual("session-1", closed.join(","));
+    Assert.areEqual("true session-1 true fork-2 true", `${straight.sessionKept} ${first} ${again.sessionKept} ${kept} ${back.sessionKept}`);
+    Assert.areEqual("fork-2", host.adapter.requests.at(-1)?.resumeNativeSessionId);
+  }
+
+  private static async leaveToNobodyAsync(host: CoreHost, chat: Chat): Promise<void> {
+    for (const reply of (await RewoundSessionsTests.messagesAsync(host, chat)).filter(t => t.author === MessageAuthor.Provider))
+      await host.messages.updateAsync(Message.fromJson({ ...reply.toJson(), teammateId: null, teammateName: null }));
   }
 
   private static get reminder(): TurnReminder {

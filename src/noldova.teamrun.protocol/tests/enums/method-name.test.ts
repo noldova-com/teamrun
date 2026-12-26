@@ -50,11 +50,9 @@ export class MethodNameTests {
     Assert.areEqual("ChatCreate", MethodName.ChatCreate);
     Assert.areEqual("ChatRename", MethodName.ChatRename);
     Assert.areEqual("ChatTouch", MethodName.ChatTouch);
+    Assert.areEqual("ChatGoOn", MethodName.ChatGoOn);
+    Assert.areEqual("UsedTeammateList", MethodName.UsedTeammateList);
     Assert.areEqual("ChatResponderSet", MethodName.ChatResponderSet);
-    Assert.areEqual("DefaultTeammateRead", MethodName.DefaultTeammateRead);
-    Assert.areEqual("DefaultTeammateSet", MethodName.DefaultTeammateSet);
-    Assert.areEqual("ComposerDefaultRead", MethodName.ComposerDefaultRead);
-    Assert.areEqual("ComposerDefaultSave", MethodName.ComposerDefaultSave);
     Assert.areEqual("ChatDelete", MethodName.ChatDelete);
     Assert.areEqual("ChatFolderCount", MethodName.ChatFolderCount);
     Assert.areEqual("ChatRewind", MethodName.ChatRewind);

@@ -31,7 +31,7 @@ export class RepliesThatCannotStartTests {
     let isSaved = false;
     using _ = new StatementTrap(host.context.database.connection, t => {
       isSaved ||= t.text.startsWith(Resources.insertMessage);
-      if (reason === "damage" && isSaved && t.text === Resources.selectResumableSession)
+      if (reason === "damage" && isSaved && t.text === Resources.selectMember)
         throw Object.assign(new Error(error), { errcode: 11 });
       return t;
     });
@@ -98,6 +98,6 @@ export class RepliesThatCannotStartTests {
   }
 
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    return await host.askAsync(new MessageSendParams(chatId, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 }

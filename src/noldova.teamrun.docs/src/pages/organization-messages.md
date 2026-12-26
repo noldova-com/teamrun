@@ -137,7 +137,7 @@ Rest the pointer on the tab to see where the teammate sits: the organization, ea
 When two open tabs would have the same name because teammates of two organizations share it, each also shows its organization's name.
 Search and the lists of chats show the chat's whole title.
 Everything you send it from the Organization view goes there, as your own message.
-Only that teammate answers in it, whoever a message comes from and whomever it names, so its members bar shows no default teammate and no **Add chat member**.
+Only that teammate answers in it, whoever a message comes from and whomever it names, so its members bar has no **Add chat member**.
 
 - **Open one:** in the Explorer, under **Organizations**, choose the teammate's row.
   Or choose it under **To**.

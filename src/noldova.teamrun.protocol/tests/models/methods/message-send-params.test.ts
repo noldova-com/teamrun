@@ -52,7 +52,6 @@ export class MessageSendParamsTests {
     Assert.throws(() => new MessageSendParams(valid.chatId, String.empty, valid.requested, valid.providerId), ArgumentException);
     Assert.throws(() => new MessageSendParams(valid.chatId, valid.text, valid.requested, " "), ArgumentException);
     Assert.doesNotThrow(() => new MessageSendParams(valid.chatId, valid.text, valid.requested, "acc-1"));
-    Assert.throws(() => new MessageSendParams("c", "text", null, null), ArgumentException);
     Assert.throws(() => new MessageSendParams("c", "text", null, null, [], [" "]), ArgumentException);
     Assert.throws(() => new MessageSendParams("c", "text", null, null, [], [], " "), ArgumentException);
     const named = new MessageSendParams("c", "@Alice", null, null, [], ["a"], "b");
@@ -123,13 +122,12 @@ export class MessageSendParamsTests {
   }
 
   @TestMethod
-  public letsOnlyATeammatesSendNameNoOneWithoutSettings(): void {
+  public letsASendNameNoOneWithoutSettings(): void {
     const unnamed = MessageSendParams.fromJson(new MessageSendParams("c", "Hi", null, null, [], [], null, "token").toJson());
 
     Assert.areEqual(["0", "true", "true", "token"].join(","),
       [String(unnamed.mentionedTeammateIds.length), String(Object.isNull(unnamed.responderTeammateId)), String(Object.isNull(unnamed.requested)), unnamed.senderToken]
         .join(","));
-    Assert.areEqual("requested", Assert.throws(() => new MessageSendParams("c", "Hi", null, null), ArgumentException).parameterName);
   }
 
   @TestMethod

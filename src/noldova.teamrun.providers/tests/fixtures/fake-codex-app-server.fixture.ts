@@ -925,7 +925,7 @@ export class FakeCodexAppServer {
     const turnId = `turn-${this.turnCounter}`;
     const input = (params["input"] as Json[] | undefined) ?? [];
     const prompt = String(input[0]?.["text"] ?? "");
-    const scenario = prompt.split(" ")[0] ?? "";
+    const scenario = prompt.split("\n\nUser: ").at(-1)?.split(" ")[0] ?? "";
     if (process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "hold" && this.holding.has(threadId)) {
       this.fail(id, -32600, `thread ${threadId} already runs a turn`);
       return;

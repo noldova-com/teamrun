@@ -160,8 +160,7 @@ export class OwedPushesTests {
     });
     await recorder.whenIdleAsync();
     const first = `${await PushRecording.pushesAsync(host)} ${await PushRecording.owedAsync(host)}`;
-    const old = new Message(reply.id, reply.chatId, reply.sequence, reply.author, reply.inReplyTo, reply.status, reply.details, reply.provenance,
-      new Date(Date.now() - Resources.unreadPushLogLimit - 60_000).toISOString(), reply.startedAt, reply.endedAt);
+    const old = Message.fromJson({ ...reply.toJson(), createdAt: new Date(Date.now() - Resources.unreadPushLogLimit - 60_000).toISOString() });
     const isOldSettled = await recorder.recordAsync(old);
     renameSync(head, join(project.rootPath, "unreadable"));
     renameSync(kept, head);

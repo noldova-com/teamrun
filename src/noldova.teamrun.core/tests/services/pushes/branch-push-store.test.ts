@@ -120,7 +120,7 @@ export class BranchPushStoreTests {
   }
 
   @TestMethod
-  public async keepsATeammatesPushesAndPullRequestsWhenItsChatIsDeletedAndForgetsTheDefaultTeammatesOnes(): Promise<void> {
+  public async keepsATeammatesPushesAndPullRequestsWhenItsChatIsDeletedAndForgetsThoseOfRepliesWithoutATeammate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const [chat, plain] = [await host.createChatAsync(project), await host.createChatAsync(project)];
@@ -131,8 +131,8 @@ export class BranchPushStoreTests {
       clone.push("one", new Date().toISOString());
       clone.push("later", new Date().toISOString());
     }));
-    await recorder.recordAsync(await PushRecording.askAsync(host, plain, "Push", null, PushRecording.ended("git push origin plain", "a"),
-      () => clone.push("plain", new Date().toISOString())));
+    await recorder.recordAsync(PushRecording.withoutTeammate(await PushRecording.askAsync(host, plain, "Push", null, PushRecording.ended("git push origin plain", "a"),
+      () => clone.push("plain", new Date().toISOString()))));
     await PushRecording.matchAsync(host, "noldova-com/app", PushRecording.openedOf(1, "one"), PushRecording.openedOf(2, "plain"));
     const before = (await host.chats.listPullRequestsAsync()).pullRequests.map(t => t.number).sort().join();
 

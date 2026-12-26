@@ -12,9 +12,11 @@ export enum SendHold {
   ReadsChat = "ReadsChat",
   Acting = "Acting",
   NoKind = "NoKind",
+  GoesOn = "GoesOn",
+  NoTeammate = "NoTeammate",
+  AsksMode = "AsksMode",
   ReadsModels = "ReadsModels",
   ImagesUnsupported = "ImagesUnsupported",
-  NeedsProvider = "NeedsProvider",
   SignedOut = "SignedOut",
   TeammateStopped = "TeammateStopped",
   Empty = "Empty"

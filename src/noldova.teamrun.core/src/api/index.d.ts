@@ -119,13 +119,12 @@ import type {
   TeammatePullRequest,
   ChatFindParams,
   ChatFolderAttachParams,
+  ChatInheritance,
   ChatFindResult,
   ChatWrittenFolders,
   MessageSearchResult,
   DataFolder,
   FirstLaunch,
-  DefaultTeammate,
-  DefaultTeammateSetParams,
   DetailKind,
   Draft,
   DraftDiscardParams,
@@ -164,7 +163,6 @@ import type {
   ProjectOpenParams,
   ProjectListing,
   ProjectsLayoutSaveParams,
-  ComposerDefaultSaveParams,
   Provenance,
   Provider,
   ProviderApiKeySetParams,
@@ -314,7 +312,7 @@ export declare enum ChangeEntity {
    */
   Provider = "Provider",
   /**
-   * A preference kept in the `preferences` table, such as the default teammate.
+   * A preference kept in the `preferences` table, such as the teammates the person used last.
    */
   Preference = "Preference",
   /**
@@ -1391,8 +1389,8 @@ export interface ISenderTokens {
 export interface ISenderSends {
   /**
    * Describes what a send would ask: its chat and whose reply it starts, as `sendAsync` works them out, without sending or preparing anything.
-   * Starts names each teammate that would reply and whose provider exists, is turned on, signed in and registered, or the chat's default
-   * teammate, joined by commas; when no one would, it says the message only joins the chat, or that the chain has reached its hand-off limit.
+   * Starts names each teammate that would reply and whose provider exists, is turned on, signed in and registered,
+   * joined by commas; when no one would, it says the message only joins the chat, or that the chain has reached its hand-off limit.
    * @param params The send, with its sender token.
    * @returns The ask, or `null` when `sendAsync` would refuse it.
    */
@@ -2101,6 +2099,27 @@ export interface IChatsService extends IGitHubAccountAnswers {
   teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate>;
 
   /**
+   * Makes a teammate the one who answers in a chat the default teammate left, and clears what it left there; the chat's update time stays.
+   * @param chatId The chat's id.
+   * @param teammateId The teammate, already a member.
+   * @param transaction The transaction to write in.
+   * @returns The changed chat.
+   * @throws ServiceException with `teamrun.notFound` when the chat doesn't exist.
+   */
+  setHeirAsync(chatId: string, teammateId: string, transaction: SqlTransaction): Promise<Chat>;
+
+  /**
+   * Makes a teammate the one who answers in a chat the default teammate left, once the person has chosen its mode there; until then the chat keeps what
+   * the default left. The chat's update time stays.
+   * @param chatId The chat's id.
+   * @param inheritance What the default teammate left, with the teammate as its `heirId`, already a member.
+   * @param transaction The transaction to write in.
+   * @returns The changed chat.
+   * @throws ServiceException with `teamrun.notFound` when the chat doesn't exist.
+   */
+  askModeAsync(chatId: string, inheritance: ChatInheritance, transaction: SqlTransaction): Promise<Chat>;
+
+  /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    * The session of another account it replaces is kept for that account, as `ChatMember.withSession` does.
    */
@@ -2353,9 +2372,8 @@ export interface IChatsService extends IGitHubAccountAnswers {
   touchAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Sets or clears the responder chosen in a chat's composer to answer a teammate's message that addresses no one, a
-   * teammate or the default teammate's settings, and logs the update; the chat's update time stays, so it keeps its
-   * place in the newest-first list. A choice the person made marks the chat edited.
+   * Sets or clears the teammate who answers in a chat when a message addresses no one, and logs the update; the chat's update time stays,
+   * so it keeps its place in the newest-first list. A choice the person made marks the chat edited.
    * An Organization chat always holds its own teammate, whatever is given.
    * @param params The conversation id, the chosen responder, or `null` to clear the choice, and whether the person chose it.
    * @returns The conversation with its chosen responder.
@@ -2363,15 +2381,6 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * does not exist; `ErrorCode.InvalidParams` when the provider belongs to another kind than the settings name.
    */
   setResponderAsync(params: ChatResponderParams, transaction?: SqlTransaction): Promise<Chat>;
-
-  /**
-   * Gives each chat whose chosen settings name no provider the provider `providerOf` finds for their kind, and logs each change; a chat
-   * it finds none for keeps its choice, which a send then refuses until a provider is chosen. The chats' update times stay.
-   * @param providerOf Finds a kind's provider id, or `null`.
-   * @param transaction The transaction to work in, or none for its own.
-   * @returns The chats it moved.
-   */
-  moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Chat[]>;
 
   /**
    * Moves a conversation under another project and marks it edited. A conversation without a project first has its folder copied
@@ -2761,7 +2770,7 @@ export interface IMessagesService {
   findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
-   * Finds the newest recorded native session for the requested kind and provider.
+   * Finds the newest recorded native session for the requested kind and provider, among the chat's newest `Resources.sessionSearched` messages.
    * @param chatId The conversation to search.
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.
@@ -2771,6 +2780,13 @@ export interface IMessagesService {
    * @remarks Queries the database directly without loading transcript details.
    */
   findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
+
+  /**
+   * Finds the member the person mentioned last in a chat, looking from the newest message back a stretch at a time.
+   * @param chatId The conversation id.
+   * @returns The teammate's id, or `null` when the person mentioned none of the chat's members.
+   */
+  findLastMentionedAsync(chatId: string): Promise<string | null>;
 
   /**
    * Finds the context window the newest reply on a provider's kind and model reported, on any account of that kind.
@@ -2825,7 +2841,15 @@ export interface IMessagesService {
    * @param teammateId The teammate, or null for the chat's default one.
    * @returns The provenance of its latest reply there that completed or reports usage, or null without one.
    */
-  findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+  findLastProvenanceAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Provenance | null>;
+
+  /**
+   * Finds the settings and provider of the latest reply of a chat's former default teammate, however that reply ended.
+   * @param chatId The conversation id.
+   * @param transaction The transaction to read in, if any.
+   * @returns The reply's provenance, or `null` when no reply of the chat is without a teammate.
+   */
+  findLastDefaultProvenanceAsync(chatId: string, transaction?: SqlTransaction): Promise<Provenance | null>;
 
   /**
    * Lists each teammate's latest completed reply that has text, in any chat.
@@ -3409,8 +3433,7 @@ export interface IProvidersService {
   /**
    * Forgets a provider, stopping its sign-in if one runs. Its profile directory is removed when it is at `profiles/<kind>/<name>` in the
    * data directory and empty, and is otherwise left in place, as it is when the system refuses to remove it.
-   * In the same transaction it forgets the default teammate's provider when it is this one, and removes the provider's Sustain entries from
-   * every teammate's `fallbacks`, each changed teammate going out on the change feed.
+   * In the same transaction it removes the provider's Sustain entries from every teammate's `fallbacks`, each changed teammate going out on the change feed.
    * The chats that chose it for a teammate aren't its own: `IChatEngine.deleteProviderAsync` puts those back first.
    * @param params The provider id.
    * @param leavingAsync What else to do in the same transaction, before the provider is gone.
@@ -3576,15 +3599,6 @@ export interface IChatEngine {
   prepareOpenedAttachmentAsync(input: AttachmentInput, source: IOpenedFile): Promise<MessageAttachment>;
 
   /**
-   * Refuses a send's requested mode unless the same kind and mode are the chat's chosen responder's or the default teammate's, so a client
-   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes, unless it answers a flag of the
-   * default teammate and that teammate would answer in a mode neither has.
-   * @param params The send, as a client other than the window's process sent it.
-   * @throws ServiceException `Unauthorized` when the mode is refused, with `Resources.unchosenModeRefused` and the kind and mode.
-   */
-  refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
-
-  /**
    * Deletes only a transient preparation; never deletes a committed message attachment.
    */
   discardAttachment(attachment: MessageAttachment): void;
@@ -3675,12 +3689,8 @@ export interface IChatEngine {
    * Mentions override the selected responder and join non-members; unavailable named responders are skipped. A teammate's send
    * keeps every name among its mentions, but starts and joins only the teammates it addresses, as `MentionResolver.resolveAddressed` reads
    * them for a reply's hand-off, and never its sender, and a responder that is its sender starts no one. When it addresses no one else and
-   * gives no responder or settings, the target chat's chosen responder answers: a chosen teammate
-   * when it still exists, is a member and isn't the sender; a chosen default teammate, with its provider, model, effort and provider,
-   * when the provider is registered, the chosen provider still exists on that provider, and the sender isn't that chat's own default
-   * teammate; a chosen default teammate with no provider starts no one.
-   * Otherwise the message is posted and no one starts. A default teammate's send has a `MessageSender` with no teammate id, under its
-   * provider's display name. A teammate's reply runs in the permission mode its membership of the chat chose, when its provider lists it,
+   * gives no responder, the target chat's teammate answers when it still exists, is a member and isn't the sender.
+   * Otherwise a teammate's message is posted and no one starts, and the person's is refused. A teammate's reply runs in the permission mode its membership of the chat chose, when its provider lists it,
    * and in the teammate's own mode otherwise, a hand-off's reply included.
    * The person's message to a teammate's Organization chat keeps, on its text detail, the line `Resources.formatOrganizationRole` builds
    * from the organization in the send's transaction, naming the teammate's place and who it reports to, with the teammate's id; that
@@ -3846,8 +3856,8 @@ export interface IChatEngine {
    * While it is sent or handed over, it isn't listed and can't be edited, removed or sent now. Its row stays until the message is stored in the
    * chat; one whose answer from the reply couldn't be stored, or whose hand-over TeamRun's stop cut off, is listed with `Resources.steerUncertain`.
    * A Steer message from outside never goes into a running reply, which would read it as the person's: it waits like Queue.
-   * A message from outside goes only after `refuseRaisedModeAsync` passes its send again, so a mode the person changed since it was
-   * added refuses it, kept with that failure; it then goes as `sendAsync` sends one from the command line.
+   * A message from outside goes as `sendAsync` sends one from the command line.
+   * In a chat that keeps its settings from before teammates and that no teammate can take over, it waits until there is a teammate.
    * Once the message is kept, a delivery that throws is logged with `Resources.formatWaitingMessageNotDelivered` and the message waits,
    * so the request still answers with it.
    * @param params The send and how it goes.
@@ -3929,6 +3939,42 @@ export interface IChatEngine {
   sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
 
   /**
+   * Returns the chat, given first to the teammate who goes on in it when it still keeps its settings from before teammates.
+   * With no teammate to give it to, the chat is returned as it is, and what waits in it stays held.
+   * @param chatId The chat's id.
+   * @param chosenId The teammate the person chooses now, who goes on when nobody else does, or `null`, the default.
+   * @returns The chat.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat>;
+
+  /**
+   * Lists the teammates' ids in the order the person used them, as {@link UsedTeammates.listAsync} does.
+   */
+  listUsedTeammatesAsync(): Promise<readonly string[]>;
+
+  /**
+   * Gives the teammate who claimed them (see {@link DefaultNotes}) a copy of the notes kept in `memory/default`, from the time when a chat could go on
+   * without a teammate. The notes themselves stay as they are. A copy that fails is logged, and made at the next start.
+   */
+  passOnNotesAsync(): Promise<void>;
+
+  /**
+   * Sets the mode of a teammate in a chat. Where a chat from before every reply came from a teammate waits for this choice, the teammate goes on
+   * there with it, and what waited is sent.
+   * @param params The chat, the teammate and the mode.
+   * @returns The membership.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat or member, `ErrorCode.InvalidParams` when the chat waits for a mode and its
+   * provider doesn't list this one.
+   */
+  setMemberModeAsync(params: ChatMemberModeParams): Promise<ChatMember>;
+
+  /**
+   * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.
+   */
+  releaseHeldAsync(): Promise<void>;
+
+  /**
    * Sets or clears the chat's chosen responder, as `IChatsService.setResponderAsync` does, and keeps the last mode chosen
    * for each provider kind of the chat, which TeamRun's tools follow in a turn of the chat's own settings and its wakes: a
    * later choice of a teammate or of another kind leaves it, and the tools take the stricter of it and the turn's starting mode.
@@ -3957,13 +4003,13 @@ export interface IChatEngine {
    * Cancels the spawns of background commands still on their way to starting, after a change that can narrow what a reply may do, such as its
    * mode, its teammate's settings or Plan first; a command already spawned keeps running. The command's own last checks run before its start,
    * so this covers the wait the process starter has between that start and the spawn.
-   * @param chatId The chat whose starts the change reaches, or `null` for a change that reaches every chat, such as the default teammate's.
+   * @param chatId The chat whose starts the change reaches, or `null` for a change that reaches every chat.
    */
   cancelCommandLaunches(chatId: string | null): void;
 
   /**
    * Cancels the spawns of background commands a teammate's replies still have on their way to starting, after a change to the teammate's mode
-   * or its removal; the starts of other teammates and of the default teammate stay open.
+   * or its removal; the starts of other teammates stay open.
    * @param teammateId The teammate whose starts the change reaches.
    */
   cancelTeammateLaunches(teammateId: string): void;
@@ -4100,10 +4146,10 @@ export interface IChatEngine {
 
   /**
    * Creates a chat; with a place, in one transaction with its people: a unit's lead and direct members with the lead as responder, or the
-   * placed teammate as member and responder. It settles before the chat is on the disk, as `IChatsService.createAsync` does.
+   * placed teammate as member and responder. The teammate the parameters name joins it and answers there, also under a place. Without a name and a place, it's the teammate used last, and nobody when there's no teammate. It settles before the chat is on the disk, as `IChatsService.createAsync` does.
    * @param params The chat's project, title, teammate and place.
    * @returns The chat.
-   * @throws ServiceException `NotFound` when the place's organization or unit doesn't exist, or its teammate isn't placed there.
+   * @throws ServiceException `NotFound` when the teammate, or the place's organization or unit doesn't exist, or its teammate isn't placed there.
    */
   createChatAsync(params: ChatCreateParams): Promise<Chat>;
 
@@ -4116,7 +4162,7 @@ export interface IChatEngine {
   placeChatAsync(params: ChatPlaceParams): Promise<Chat>;
 
   /**
-   * Resets a teammate's session in a chat, or the chat's default teammate's, as `MethodName.ChatSessionReset` describes it.
+   * Resets a teammate's session in a chat, as `MethodName.ChatSessionReset` describes it.
    * @param params The chat, the teammate or `null`, and the resetting turn's token or `null` for the person.
    * @returns The divider posted in the chat.
    * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat or the
@@ -4290,7 +4336,7 @@ export interface IChatEngine {
    * Lists what the next reply of each teammate in each chat of a project will use, taken as a new reply takes it, a limit's fallback included.
    * @param params The project, or null for the chats without one.
    * @param models The providers' models.
-   * @returns One entry for a chat's default teammate once it was chosen there, and one for each teammate in a chat whose provider can run.
+   * @returns One entry for each teammate in a chat whose provider can run.
    */
   listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
 
@@ -4828,10 +4874,6 @@ export declare class Resources {
    */
   public static readonly sendRespondersLabel: string;
   /**
-   * What a send's ask names when it starts the chat's default teammate.
-   */
-  public static readonly sendDefaultTeammate: string;
-  /**
    * What a send's ask names as a responder's mode when neither the responder nor its provider names one.
    */
   public static readonly sendDefaultMode: string;
@@ -4879,15 +4921,6 @@ export declare class Resources {
    * The text a lead's wake keeps when the report's later reply it followed sent its own message to the lead's chat, so the wake starts no turn.
    */
   public static readonly wakeSentByItself: string;
-  /**
-   * The refusal of a teammate's send that asks for one of its kind's unrestricted modes, which only the person chooses.
-   */
-  public static readonly unrestrictedModeRefused: string;
-  /**
-   * The refusal of a send, from a client other than TeamRun's window, that asks for a mode the person chose neither for the chat nor for the
-   * default teammate.
-   */
-  public static readonly unchosenModeRefused: string;
   /**
    * The agent a turn names to start a Helper sub-agent: `helper`.
    */
@@ -5088,17 +5121,17 @@ export declare class Resources {
   public static readonly preferencesMigrationId: string;
   public static readonly preferencesTable: string;
   /**
-   * The name of the default teammate's preference.
+   * The name of the preference an older TeamRun kept the default teammate in, which a migration reads.
    */
   public static readonly defaultTeammatePreference: string;
   /**
    * The name of the Projects view's layout preference.
    */
   public static readonly projectsLayoutPreference: string;
-  /**
-   * The name of the composer's default choice preference.
-   */
-  public static readonly composerDefaultPreference: string;
+  /** The name of the preference with the teammates' ids, the one the person used last first: `usedTeammates`. */
+  public static readonly usedTeammatesPreference: string;
+  /** The name of the preference with the teammate who got the notes kept without one, and whether the copy is made: `defaultNotes`. */
+  public static readonly defaultNotesPreference: string;
   /**
    * The name of the first launch preference, which records when the first launch was finished or skipped.
    */
@@ -5477,6 +5510,8 @@ export declare class Resources {
   public static readonly notPutBackMigrationId: string;
   /** The id of {@link OrganizationChatRespondersMigration}. */
   public static readonly organizationChatRespondersMigrationId: string;
+  /** The id of {@link ChatInheritancesMigration}. */
+  public static readonly chatInheritancesMigrationId: string;
   /** The table of the folders with files a restore couldn't put back. */
   public static readonly notPutBackTable: string;
   /** Keeps such a folder, or what is in it now. */
@@ -5949,6 +5984,32 @@ export declare class Resources {
    * keeps one, the entity's latest state, at a sequence after every change a reader has already read.
    */
   public static readonly createChangeUpdatesCoalesce: string;
+  /** The JSON paths of what a chat kept for the default teammate, as SQL arguments. */
+  public static readonly defaultsOfChats: string;
+  /** Leaves what the default teammate had in each chat it answered as the chat's inheritance, in the chats and their change feed payloads. */
+  public static readonly leaveChatsTheirInheritance: readonly string[];
+  /** Drops what was kept for the default teammate in each chat a teammate answers, in the chats and their change feed payloads. */
+  public static readonly dropDefaultsOfTeammateChats: readonly string[];
+  /** Gives the default teammate's flags for the person to the teammate who answers in their chat. */
+  public static readonly giveDefaultsFlagsToTeammates: string;
+  /** Gives the default teammate's reminders to the teammate who answers in their chat. */
+  public static readonly giveDefaultsRemindersToTeammates: string;
+  /** Keeps the teammates in the order of their last use: by the chats they answer in, then by their last reply, then the newest first. */
+  public static readonly keepUsedTeammates: string;
+  /** Deletes the default teammate's preference and the composer's default choice. */
+  public static readonly dropDefaultPreferences: string;
+  /** Selects the teammates' ids, the one the person used last first, then those not used yet, the newest first. */
+  public static readonly selectUsedTeammateIds: string;
+  /** Selects the ids of the teammates that were removed from a chat and aren't back in it. */
+  public static readonly selectRemovedMemberIds: string;
+  /** How many messages one step of the search for a chat's last mention looks at. */
+  public static readonly mentionsSearched: number;
+  /** Selects the member of a chat the person mentioned last within a range of its messages. */
+  public static readonly selectLastMentioned: string;
+  /** Gives the default teammate's flags in a chat to the teammate who goes on there. */
+  public static readonly giveChatFlagsToHeir: string;
+  /** Gives the default teammate's reminders in a chat to the teammate who goes on there. */
+  public static readonly giveChatRemindersToHeir: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -6067,6 +6128,10 @@ export declare class Resources {
    */
   public static readonly unreachedNote: string;
 
+  /**
+   * The refusal of a message in a chat where no teammate answers and none is named.
+   */
+  public static readonly teammateRequired: string;
   /**
    * Why another teammate can't be added to an Organization chat.
    */
@@ -6677,8 +6742,11 @@ export declare class Resources {
    * The native session identifier result column.
    */
   public static readonly nativeSessionIdColumn: string;
+  /** How many of a chat's newest messages the search for its last session looks at. */
+  public static readonly sessionSearched: number;
   /**
-   * Selects the latest compatible native session of the default teammate after its latest reset, none that a reply before the reset used.
+   * Selects the latest compatible native session of the default teammate among a chat's newest messages, after its latest reset, none that
+   * a reply before the reset used.
    */
   public static readonly selectResumableSession: string;
   /**
@@ -6726,7 +6794,7 @@ export declare class Resources {
    */
   public static readonly memoryDirectoryName: string;
   /**
-   * The memory folder's name for a chat's default teammate, which has no teammate id: `default`.
+   * The name of the memory folder that replies without a teammate used, from which the first teammate gets a copy: `default`.
    */
   public static readonly defaultTeammateMemoryName: string;
   public static readonly gitHeadFileName: string;
@@ -7307,7 +7375,6 @@ export declare class Resources {
    * Selects the JSON of every conversation that holds a message, the one with the latest message first: the limit.
    */
   public static readonly selectRecentChats: string;
-  public static readonly selectProviderlessChats: string;
   /**
    * Replaces a conversation's JSON: `json`, `updatedAt`, `id`.
    */
@@ -7844,6 +7911,10 @@ export declare class Resources {
    * Why a move note says Sustain left an account whose provider kind TeamRun doesn't have: "is of a kind TeamRun doesn't have".
    */
   public static readonly sustainKindMissing: string;
+  /**
+   * Why a hand-off starts no reply of a teammate that waits for the person to choose its permissions in the chat it takes over.
+   */
+  public static readonly modeNotChosen: string;
   /**
    * Why a teammate that work was handed to didn't start when its provider was deleted: `was deleted`.
    */
@@ -8669,7 +8740,7 @@ export declare class Resources {
   public static formatPermissionWithoutTurn(module: string, action: string): string;
 
   /**
-   * A teammate's instructions, or the default teammate's: its role, when it has one, then `planToolInstructions`, then `steeredInstructions` when its provider takes a message into a running reply, then the adapter's `backgroundSubAgentsNote` when it has one, then, when the turn has the tools or there is a command, the note on handing work to a teammate with a mention
+   * A teammate's instructions: its role, when it has one, then `planToolInstructions`, then `steeredInstructions` when its provider takes a message into a running reply, then the adapter's `backgroundSubAgentsNote` when it has one, then, when the turn has the tools or there is a command, the note on handing work to a teammate with a mention
    * that starts the reply or a line, on reading the chats, messages and teammates and reaching other chats' teammates with TeamRun's tools,
    * `teamrun_send_message` among them, when the turn has them, or with `list-chats`, `list-teammates`, `list-messages` and `send` when it
    * doesn't, on how a message a teammate sent from another chat is named, on answering a default teammate by naming no teammate, and on
@@ -9630,10 +9701,10 @@ export declare class Resources {
 
   /**
    * The text of a session reset's divider.
-   * @param name The name of the teammate whose session was reset, or `null` for the chat's default teammate.
+   * @param name The name of the teammate whose session was reset.
    * @param by The name of the teammate that reset it, or `null` for the person.
    */
-  public static formatSessionReset(name: string | null, by: string | null): string;
+  public static formatSessionReset(name: string, by: string | null): string;
 
   /**
    * Formats the chat's line for a teammate's provider, model, effort and speed set or cleared in a chat, each by the name the person sees.
@@ -9685,6 +9756,11 @@ export declare class Resources {
    * @param chatId The chat it asked for.
    */
   public static formatSessionResetOutsideChat(chatId: string): string;
+
+  /**
+   * Composes the refusal of a turn in a chat that waits until the person has chosen this teammate's mode there.
+   */
+  public static formatModeRequired(name: string): string;
 
   /**
    * Composes the refusal of a teammate that isn't a member of the chat with this title.
@@ -9790,14 +9866,6 @@ export declare class Resources {
    * Composes the not-found message for a computer-use grant that does not exist or was already revoked.
    */
   public static formatComputerUseGrantNotFound(grantId: string): string;
-
-  /**
-   * Names a chat's default teammate as the sender of a message it sends to another chat, as the window names its replies: the kind's display
-   * name, then `providerSenderSeparator` and the provider's label, or the kind alone for a provider labelled as its kind.
-   * @param kind The provider kind's display name, such as `Codex`.
-   * @param label The provider's label, such as `Work`.
-   */
-  public static formatProviderSender(kind: string, label: string): string;
 
   /**
    * Composes the conflict message for an approval that is already decided.
@@ -9932,6 +10000,13 @@ export declare class Resources {
    * Composes the log line for a cleanup step after a chat's deletion that failed; the deletion stands and the next step runs.
    */
   public static formatDeleteCleanupFailed(reason: string): string;
+
+  /**
+   * Composes the log line for the notes kept without a teammate that couldn't be copied for the first teammate.
+   * @param reason The failure's kind.
+   * @returns The log line.
+   */
+  public static formatNotesNotPassedOn(reason: string): string;
 
   /**
    * Composes the log line for a content or cut read that failed, naming its method, path, error code and reason, never the content.
@@ -10232,11 +10307,6 @@ export declare class Resources {
    * Composes the invalid-parameters message for a provider of another kind.
    */
   public static formatProviderMismatch(providerId: string, kind: string): string;
-
-  /**
-   * Composes the invalid-parameters message for a person's send that names a kind and no provider.
-   */
-  public static formatProviderRequired(kind: string): string;
 
   /**
    * Composes the not-found message for a provider.
@@ -10718,40 +10788,40 @@ export declare class Resources {
 
   /**
    * Why a teammate will forget the chat with a rewind, when nothing more is known.
-   * @param name The teammate's name, or `null` for the default teammate.
+   * @param name The teammate's name.
    * @returns The first part of a sentence.
    */
-  public static formatSessionCannotGoBack(name: string | null): string;
+  public static formatSessionCannotGoBack(name: string): string;
 
   /**
    * Why a teammate will forget the chat with a rewind: the provider no longer has its session.
-   * @param name The teammate's name, or `null` for the default teammate.
+   * @param name The teammate's name.
    * @returns The first part of a sentence.
    */
-  public static formatSessionGone(name: string | null): string;
+  public static formatSessionGone(name: string): string;
 
   /**
    * Why a teammate will forget the chat with a rewind: its next reply runs on another provider than its last reply that stays.
-   * @param name The teammate's name, or `null` for the default teammate.
+   * @param name The teammate's name.
    * @returns The first part of a sentence.
    */
-  public static formatSessionElsewhere(name: string | null): string;
+  public static formatSessionElsewhere(name: string): string;
 
   /**
    * What the Rewind dialog warns of: who will forget the chat.
-   * @param names The teammates' names, `null` for the default teammate.
+   * @param names The teammates' names.
    * @returns The sentence.
    */
-  public static formatSessionsLost(names: readonly (string | null)[]): string;
+  public static formatSessionsLost(names: readonly string[]): string;
 
   /**
    * Why one teammate will forget the chat, and what it is told of it.
-   * @param name The teammate's name, or `null` for the default teammate.
+   * @param name The teammate's name.
    * @param obstacle Why, as the first part of a sentence.
    * @param isWhole Whether TeamRun tells it the whole chat again, not only the latest part.
    * @returns The sentence.
    */
-  public static formatSessionLostReason(name: string | null, obstacle: string, isWhole: boolean): string;
+  public static formatSessionLostReason(name: string, obstacle: string, isWhole: boolean): string;
 
   /**
    * Why several teammates will forget the chat, and what they are told of it.
@@ -10763,31 +10833,31 @@ export declare class Resources {
   /**
    * The log line when a teammate's session in a chat ends.
    * @param chatId The chat.
-   * @param teammateId The teammate, or `null` for the default one.
+   * @param teammateId The teammate.
    * @param sessionId The provider's id of the session, or `null` when it isn't known.
    * @param reason Why it ended.
    * @returns The line, which holds nothing of the chat's messages.
    */
-  public static formatSessionEnded(chatId: string, teammateId: string | null, sessionId: string | null, reason: string): string;
+  public static formatSessionEnded(chatId: string, teammateId: string, sessionId: string | null, reason: string): string;
 
   /**
    * The log line when a teammate's new session in a chat begins.
    * @param chatId The chat.
-   * @param teammateId The teammate, or `null` for the default one.
+   * @param teammateId The teammate.
    * @param sessionId The provider's id of the session.
    * @param reason Why a new one began.
    * @returns The line, which holds nothing of the chat's messages.
    */
-  public static formatSessionBegan(chatId: string, teammateId: string | null, sessionId: string, reason: string): string;
+  public static formatSessionBegan(chatId: string, teammateId: string, sessionId: string, reason: string): string;
 
   /**
    * The log line when a rewind takes a teammate back to an earlier reply of its session.
    * @param chatId The chat.
-   * @param teammateId The teammate, or `null` for the default one.
+   * @param teammateId The teammate.
    * @param sessionId The provider's id of that session.
    * @returns The line.
    */
-  public static formatSessionForked(chatId: string, teammateId: string | null, sessionId: string): string;
+  public static formatSessionForked(chatId: string, teammateId: string, sessionId: string): string;
 
   /**
    * Why a session began, in the log: the provider didn't go on in the last one.
@@ -10861,12 +10931,6 @@ export declare class Resources {
    * @returns The conflict message.
    */
   public static formatRestoreFinishing(root: string): string;
-
-  /**
-   * Composes the prompt of the first message after a rewind: the kept transcript, then the message, said by the user or sent from another chat.
-   * @param fromPerson Whether the person wrote the message, rather than a teammate of another chat.
-   */
-  public static formatTranscriptPreamble(transcript: string, text: string, fromPerson: boolean, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * Composes the text of the file-change detail read from the working tree.
@@ -11733,7 +11797,7 @@ export declare class TurnDetail {
  */
 export declare class TurnMemory {
   /**
-   * The teammate's own memory folder in TeamRun's data folder, `memory/<teammate id>`, or `memory/default` for a chat's default teammate.
+   * The teammate's own memory folder in TeamRun's data folder, `memory/<teammate id>`.
    * The provider keeps the memory under it while `followsTeammate` holds, and its records of where the memory went last either way.
    */
   public readonly ownFolder: string;
@@ -13117,7 +13181,7 @@ export declare class SendAsk {
    */
   public readonly responders: string;
   /**
-   * The SHA-256 digest that binds the ask: the chat and its folder; for the chat's default teammate and each teammate the send starts, the teammate,
+   * The SHA-256 digest that binds the ask: the chat and its folder; for each teammate the send starts, the teammate,
    * its provider kind, provider, account, mode and plan-first choice; whether the chain stops at its limit; and the digest of the message, with
    * one digest per attachment only when the send has attachments.
    */
@@ -14986,6 +15050,27 @@ export declare class ChatsService implements IChatsService {
   public teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate>;
 
   /**
+   * Makes a teammate the one who answers in a chat the default teammate left, and clears what it left there; the chat's update time stays.
+   * @param chatId The chat's id.
+   * @param teammateId The teammate, already a member.
+   * @param transaction The transaction to write in.
+   * @returns The changed chat.
+   * @throws ServiceException with `teamrun.notFound` when the chat doesn't exist.
+   */
+  public setHeirAsync(chatId: string, teammateId: string, transaction: SqlTransaction): Promise<Chat>;
+
+  /**
+   * Makes a teammate the one who answers in a chat the default teammate left, once the person has chosen its mode there; until then the chat keeps what
+   * the default left. The chat's update time stays.
+   * @param chatId The chat's id.
+   * @param inheritance What the default teammate left, with the teammate as its `heirId`, already a member.
+   * @param transaction The transaction to write in.
+   * @returns The changed chat.
+   * @throws ServiceException with `teamrun.notFound` when the chat doesn't exist.
+   */
+  public askModeAsync(chatId: string, inheritance: ChatInheritance, transaction: SqlTransaction): Promise<Chat>;
+
+  /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    * The session of another account it replaces is kept for that account, as `ChatMember.withSession` does.
    */
@@ -15189,11 +15274,6 @@ export declare class ChatsService implements IChatsService {
    * @inheritdoc
    */
   public setResponderAsync(params: ChatResponderParams, transaction?: SqlTransaction): Promise<Chat>;
-
-  /**
-   * @inheritdoc
-   */
-  public moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Chat[]>;
 
   /**
    * @inheritdoc
@@ -15444,7 +15524,7 @@ export declare class MessagesService implements IMessagesService {
   public findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
-   * Finds the newest recorded native session for the requested kind and provider.
+   * Finds the newest recorded native session for the requested kind and provider, among the chat's newest `Resources.sessionSearched` messages.
    * @param chatId The conversation to search.
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.
@@ -15453,6 +15533,11 @@ export declare class MessagesService implements IMessagesService {
    * @remarks Queries the database directly without loading transcript details.
    */
   public findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public findLastMentionedAsync(chatId: string): Promise<string | null>;
 
   /**
    * @inheritdoc
@@ -15482,7 +15567,12 @@ export declare class MessagesService implements IMessagesService {
   /**
    * See {@link IMessagesService.findLastProvenanceAsync}.
    */
-  public findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+  public findLastProvenanceAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Provenance | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public findLastDefaultProvenanceAsync(chatId: string, transaction?: SqlTransaction): Promise<Provenance | null>;
 
   /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
@@ -18388,7 +18478,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     chain?: string | null,
     owedWakes?: OwedWakes | null,
     ceiling?: ModeCeiling,
-    releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null,
+    releaseSession?: ((reply: Message, session: string) => Promise<void>) | null,
     pool?: string | null,
     keepReminders?: ((source: Message, report: ReminderReport) => Promise<void>) | null,
     refuseReminder?: ((source: Message, prompts: readonly string[]) => Promise<boolean>) | null);
@@ -19001,9 +19091,9 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @param tasks Where replies keep their background tasks; nowhere by default.
    * @param planUsage Where replies keep the plan use their providers report; nowhere by default.
    * @param tools Opens each turn's agent session, which the turn's provider reaches as TeamRun's MCP server; none by default, and the
-   * turns then have no tools. The engine issues each member of a chat, a teammate or the chat's default teammate, an MCP token at its
+   * turns then have no tools. The engine issues each member of a chat an MCP token at its
    * first turn, and keeps it until the member leaves the chat, the chat is deleted or the engine ends; each turn, a wake's included,
-   * opens its own session, scoped `<chat id>/<teammate id>` or `<chat id>/default`, and ends it when the provider's run ends.
+   * opens its own session, scoped `<chat id>/<teammate id>`, and ends it when the provider's run ends.
    * @param checkpoints The checkpoints module's service, where each reply takes a checkpoint of its project's folder and reads its
    *   evidence, and a rewind restores the folder; none by default, so replies have neither and a rewind restores no files.
    * @param sharedServers Chooses the shared MCP servers each turn gets, and the notes for those left out; none by default.
@@ -19085,11 +19175,6 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public prepareOpenedAttachmentAsync(input: AttachmentInput, source: IOpenedFile): Promise<MessageAttachment>;
-
-  /**
-   * @inheritdoc
-   */
-  public refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
 
   /**
    * @inheritdoc
@@ -19332,6 +19417,42 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
+
+  /**
+   * Returns the chat, given first to the teammate who goes on in it when it still keeps its settings from before teammates.
+   * With no teammate to give it to, the chat is returned as it is, and what waits in it stays held.
+   * @param chatId The chat's id.
+   * @param chosenId The teammate the person chooses now, who goes on when nobody else does, or `null`, the default.
+   * @returns The chat.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
+   */
+  public goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat>;
+
+  /**
+   * @inheritdoc
+   */
+  public listUsedTeammatesAsync(): Promise<readonly string[]>;
+
+  /**
+   * Gives the teammate who claimed them (see {@link DefaultNotes}) a copy of the notes kept in `memory/default`, from the time when a chat could go on
+   * without a teammate. The notes themselves stay as they are. A copy that fails is logged, and made at the next start.
+   */
+  public passOnNotesAsync(): Promise<void>;
+
+  /**
+   * Sets the mode of a teammate in a chat. Where a chat from before every reply came from a teammate waits for this choice, the teammate goes on
+   * there with it, and what waited is sent.
+   * @param params The chat, the teammate and the mode.
+   * @returns The membership.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat or member, `ErrorCode.InvalidParams` when the chat waits for a mode and its
+   * provider doesn't list this one.
+   */
+  public setMemberModeAsync(params: ChatMemberModeParams): Promise<ChatMember>;
+
+  /**
+   * Sends what was held in the chats that had no teammate, such as waiting messages, wakes and answers, once there is one.
+   */
+  public releaseHeldAsync(): Promise<void>;
 
   /**
    * @inheritdoc
@@ -20110,7 +20231,7 @@ export interface ITeammatesService {
   /**
    * Returns a participant or null.
    */
-  findAsync(teammateId: string, transaction?: SqlTransaction): Promise<Teammate | null>;
+  findAsync(teammateId: string | null, transaction?: SqlTransaction): Promise<Teammate | null>;
 
   /**
    * Creates a unique participant bound to an existing provider.
@@ -20136,8 +20257,7 @@ export interface ITeammatesService {
 
   /**
    * Saves each choice of a provider's model made under a name that can move, one of a listed model's `movingIds`, as that model's exact
-   * id: a teammate's own model and its take-over list, a chat's own model for a teammate and for the default teammate, the default
-   * teammate and the message box's last choice. A take-over entry that then repeats an earlier one is left out.
+   * id: a teammate's own model and its take-over list, and a chat's own model for a teammate. A take-over entry that then repeats an earlier one is left out.
    * @param providerId The provider whose catalog this is.
    * @param list The provider's catalog.
    * @returns Whether it changed a choice.
@@ -20145,13 +20265,13 @@ export interface ITeammatesService {
   keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
 
   /**
-   * Clears the speed of each teammate of a provider, and of the default teammate on it, unless the provider's catalog lists the model with that
+   * Clears the speed of each teammate of a provider, unless the provider's catalog lists the model with that
    * speed, and their permission mode unless the catalog lists that mode; a catalog that names no modes clears none. A teammate's context window
    * is cleared too unless the catalog's model offers it. A teammate whose model the catalog no longer lists keeps its speed and context
    * window, since the catalog says nothing of them.
    * @param providerId The provider whose catalog this is.
    * @param list The provider's catalog.
-   * @returns The teammates changed; a cleared default teammate is saved through the preference's own change.
+   * @returns The teammates changed.
    */
   clearUnlistedAsync(providerId: string, list: ProviderModelList): Promise<readonly Teammate[]>;
 
@@ -20159,37 +20279,6 @@ export interface ITeammatesService {
    * Deletes memberships while retaining historical messages and mentions, and answers whether the teammate left a department.
    */
   deleteAsync(params: TeammateIdParams): Promise<readonly string[]>;
-
-  /**
-   * Reads the default teammate set in Settings, or `null` when none is set.
-   */
-  readDefaultAsync(transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-
-  /**
-   * Sets or clears the default teammate a new chat starts from; a chosen provider must exist and belong to the chosen provider.
-   * @returns The default teammate set, or `null` when cleared.
-   */
-  setDefaultAsync(params: DefaultTeammateSetParams, transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-
-  /**
-   * Gives a default teammate whose settings name no provider the provider `providerOf` finds for its kind; with none it stays as it is.
-   * @param providerOf Finds a kind's provider id, or `null`, reading through the transaction it is given.
-   * @returns The default teammate it set, or `null` when it moved none.
-   */
-  moveProviderlessDefaultAsync(providerOf: (kind: string, transaction: SqlTransaction) => Promise<string | null>): Promise<DefaultTeammate | null>;
-
-  /**
-   * Reads the composer's default choice, the settings last sent that a new chat uses until a default teammate is set.
-   * @returns The choice's JSON object, or `null` when none is kept.
-   */
-  readComposerDefaultAsync(transaction?: SqlTransaction): Promise<JsonObject | null>;
-
-  /**
-   * Keeps the composer's default choice as it is, replacing the one kept, unless `onlyIfNone` finds one kept.
-   * @param params The choice.
-   * @returns The choice kept.
-   */
-  saveComposerDefaultAsync(params: ComposerDefaultSaveParams): Promise<JsonObject>;
 }
 
 /**
@@ -20209,7 +20298,7 @@ export declare class TeammatesService implements ITeammatesService {
   /**
    * Returns a participant or null.
    */
-  public findAsync(teammateId: string, transaction?: SqlTransaction): Promise<Teammate | null>;
+  public findAsync(teammateId: string | null, transaction?: SqlTransaction): Promise<Teammate | null>;
 
   /**
    * Creates a unique participant bound to an existing provider.
@@ -20240,36 +20329,6 @@ export declare class TeammatesService implements ITeammatesService {
    * it led has no leader, in the same transaction; it answers whether the teammate left a department.
    */
   public deleteAsync(params: TeammateIdParams): Promise<readonly string[]>;
-
-  /**
-   * Reads the default teammate from the `preferences` table, or `null` when none is set.
-   */
-  public readDefaultAsync(transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-
-  /**
-   * Stores or removes the default teammate in the `preferences` table and records the change.
-   * @throws ServiceException `NotFound` when the provider doesn't exist, or `InvalidParams` when it belongs to another kind.
-   */
-  public setDefaultAsync(params: DefaultTeammateSetParams, transaction?: SqlTransaction): Promise<DefaultTeammate | null>;
-
-  /**
-   * @inheritdoc
-   */
-  public moveProviderlessDefaultAsync(providerOf: (kind: string, transaction: SqlTransaction) => Promise<string | null>): Promise<DefaultTeammate | null>;
-
-  /**
-   * Reads the composer's default choice from the `preferences` table.
-   * @returns The choice's JSON object, or `null` when none is kept.
-   */
-  public readComposerDefaultAsync(transaction?: SqlTransaction): Promise<JsonObject | null>;
-
-  /**
-   * Keeps the composer's default choice as it is in the `preferences` table, replacing the one kept unless `onlyIfNone`
-   * finds one, and records it in the change feed.
-   * @param params The choice.
-   * @returns The choice kept.
-   */
-  public saveComposerDefaultAsync(params: ComposerDefaultSaveParams): Promise<JsonObject>;
 }
 
 /**
@@ -22083,6 +22142,121 @@ export declare class PersonFlagsMigration extends SqlMigration {
 
   /**
    * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Who gets the notes kept from the time when a chat could go on without a teammate: the first teammate a person makes, once, kept as the
+ * `defaultNotes` preference.
+ */
+export declare class DefaultNotes {
+  /**
+   * Initializes the store.
+   * @param context The database.
+   */
+  public constructor(context: DatabaseContext);
+
+  /**
+   * Gives the notes to a teammate, unless one got them before, even one deleted since.
+   * @param teammateId The teammate.
+   * @param transaction The transaction that creates it.
+   */
+  public claimAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Finds the teammate whose copy isn't made yet.
+   * @returns Its id, or `null` when nobody waits for one.
+   */
+  public findWaitingAsync(): Promise<string | null>;
+
+  /**
+   * Notes that the copy is made.
+   * @param teammateId The teammate who got it.
+   */
+  public settleAsync(teammateId: string): Promise<void>;
+}
+
+/**
+ * The teammates in the order the person used them, kept as the `usedTeammates` preference.
+ */
+export declare class UsedTeammates {
+  /**
+   * Initializes the store.
+   * @param context The database.
+   */
+  public constructor(context: DatabaseContext);
+
+  /**
+   * Lists every teammate's id: the one used last first, then those not used yet, the newest first. A deleted teammate isn't in it.
+   */
+  public listAsync(transaction?: SqlTransaction): Promise<readonly string[]>;
+
+  /**
+   * Moves a teammate to the front, and records the change.
+   * @returns The new order, or an empty list when it stays as it was.
+   */
+  public noteAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly string[]>;
+}
+
+/**
+ * Gives a chat the default teammate left to the teammate who goes on there: the member the person mentioned last, else the teammate used last that
+ * wasn't removed from the chat, else the one the person chooses. The heir gets the chat's provider, model, effort and speed, the session or its fork,
+ * the default's flags and its reminders, and the highest mode within both the chat's and its own, where an unset mode counts as its provider's default.
+ * When no mode is within both, the heir answers there only once the person has chosen one. While the chat's provider isn't there, the chat keeps
+ * what the default left, until the provider is back or the person chooses a teammate; so it does when that provider lists no modes and may do more
+ * there than the teammate.
+ */
+export declare class ChatHeirs {
+  /**
+   * Initializes the heirs.
+   * @param context The database.
+   * @param chats The chats.
+   * @param messages Their messages.
+   * @param providers The providers.
+   * @param teammates The teammates.
+   * @param registry The provider kinds, for their modes.
+   */
+  public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, providers: IProvidersService, teammates: ITeammatesService,
+    registry: ProviderKindRegistry);
+
+  /**
+   * Finds a chat, and gives it to its heir first when the default teammate left it. Calls for the same chat share one search.
+   * @param chatId The chat's id.
+   * @param chosenId The teammate the person chooses now, who goes on when nobody else does, or `null`, the default.
+   * @returns The chat, still without a teammate when there is none to go on, or `null` when it doesn't exist.
+   */
+  public goOnAsync(chatId: string, chosenId?: string | null): Promise<Chat | null>;
+
+  /**
+   * Gives a chat the default teammate left to the teammate the person chose, even when the chat's provider isn't there or, without modes, may do more
+   * than the teammate; then with its own settings.
+   * @param chatId The chat's id.
+   * @param teammateId The teammate.
+   * @returns The chat, unchanged when the teammate doesn't exist, or `null` when the chat doesn't.
+   */
+  public chooseAsync(chatId: string, teammateId: string): Promise<Chat | null>;
+
+  /**
+   * Lets the teammate a chat waits for go on there in the mode the person chose.
+   * @param params The chat, the teammate and the mode.
+   * @returns The chat, unchanged when it doesn't wait for this teammate or its provider doesn't list the mode, or `null` when it doesn't exist.
+   */
+  public chooseModeAsync(params: ChatMemberModeParams): Promise<Chat | null>;
+}
+
+/**
+ * Leaves what the default teammate had in each chat as the chat's inheritance, for the teammate who goes on there, gives its flags and reminders to
+ * the teammate who answers in their chat, and keeps the teammates in the order of their last use.
+ */
+export declare class ChatInheritancesMigration extends SqlMigration {
+  /**
+   * Uses the fixed migration id.
+   */
+  public constructor();
+
+  /**
+   * Changes the chats, their change feed payloads, the flags and the reminders, and writes the preference.
    */
   public override apply(builder: MigrationBuilder): void;
 }

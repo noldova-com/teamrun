@@ -79,6 +79,6 @@ export class ReplyOrder {
       return [chat.organizationChat.teammateId];
     const { mentionedTeammateIds, responderTeammateId, answeredFlagIds } = waiting.message;
     const called = [...mentionedTeammateIds, ...answered.filter(t => answeredFlagIds.includes(t.id)).map(t => t.teammateId)];
-    return called.length > 0 ? called : [responderTeammateId];
+    return called.length > 0 ? called : [responderTeammateId ?? String(chat.responder?.teammateId)];
   }
 }

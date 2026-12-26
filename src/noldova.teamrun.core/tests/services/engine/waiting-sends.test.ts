@@ -20,8 +20,6 @@ import {
   AttachmentInput,
   ChatIdParams,
   type Chat,
-  ChatResponder,
-  ChatResponderParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -97,7 +95,7 @@ export class WaitingSendsTests {
     Assert.areEqual(JSON.stringify({ [Resources.steeredIntoField]: first.replies[0]?.id }), JSON.stringify(steered?.details[0]?.payload ?? null));
     Assert.areEqual(0, waiting);
     Assert.areEqual(2, host.adapter.requests.length);
-    Assert.areEqual("Next", host.adapter.requests[1]?.prompt);
+    Assert.areEqual("New messages for @Helper since your last reply:\n\nUser: Next", host.adapter.requests[1]?.prompt);
     Assert.isTrue(host.adapter.requests[1]?.freshPrompt?.includes("Look at this too") === true, String(host.adapter.requests[1]?.freshPrompt));
   }
 
@@ -219,8 +217,8 @@ export class WaitingSendsTests {
     await host.until("the person's steer", async () => await WaitingSendsTests.sentAsync(host, chat.id) === "First,Mine");
     const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => t.message.text);
     release();
-    await host.until("the command line's card", async () => (await WaitingSendsTests.defaultCardsAsync(host, chat.id)).length === 1);
-    const [card] = await WaitingSendsTests.defaultCardsAsync(host, chat.id);
+    await host.until("the command line's card", async () => (await WaitingSendsTests.cardsAsync(host, chat.id)).length === 1);
+    const [card] = await WaitingSendsTests.cardsAsync(host, chat.id);
     Assert.isDefined(card);
     const requested = host.adapter.requests.length;
     await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
@@ -228,7 +226,7 @@ export class WaitingSendsTests {
 
     const sent = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.User);
     Assert.areEqual(JSON.stringify(["Mine", ["From outside"], 1]), JSON.stringify([steers.join(), waiting, requested]));
-    Assert.areEqual(Resources.formatCommandLineModeRequest(Resources.formatHandOffDefaultTeammate(host.adapter.descriptor.id), "its provider's default mode"),
+    Assert.areEqual(Resources.formatCommandLineModeRequest("Helper", "its provider's default mode"),
       card.summary);
     Assert.areEqual(JSON.stringify([null, null, MessageSender.fromCommandLine(chat.id).toJson()]),
       JSON.stringify(sent.map(t => Object.isNull(t.sender) ? null : t.sender.toJson())));
@@ -528,10 +526,10 @@ export class WaitingSendsTests {
       steers.push(t.text);
       return Promise.resolve(true);
     });
-    const addAsync = (text: string, mentioned: readonly string[], responder: string | null): Promise<WaitingMessage> => {
+    const addAsync = async (text: string, mentioned: readonly string[], responder: string | null): Promise<WaitingMessage> => {
       const named = mentioned.length > 0 || !Object.isNull(responder);
-      return host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, text, named ? null : new RequestedSettings("fake", null, null),
-        named ? null : providerId, [], mentioned, responder), MessageDelivery.Steer));
+      return host.engine.addWaitingAsync(new WaitingMessageAddParams(await host.askAsync(new MessageSendParams(chat.id, text, null, null, [], mentioned, responder),
+        named ? null : new RequestedSettings("fake", null, null), named ? null : providerId), MessageDelivery.Steer));
     };
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice look", null, null, [], [alice.id]));
     await host.adapter.requested(1);
@@ -584,8 +582,9 @@ export class WaitingSendsTests {
     await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, other.id, "Other first"));
     await host.adapter.requested(2);
 
-    const steerAsync = (chatId: string, text: string, mentioned: readonly string[] = []): Promise<WaitingMessage> => host.engine.addWaitingAsync(new WaitingMessageAddParams(
-      new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), providerId, [], mentioned), MessageDelivery.Steer));
+    const steerAsync = async (chatId: string, text: string, mentioned: readonly string[] = []): Promise<WaitingMessage> => host.engine.addWaitingAsync(new WaitingMessageAddParams(
+      await host.askAsync(new MessageSendParams(chatId, text, null, null, [], mentioned),
+        new RequestedSettings("fake", null, null), providerId), MessageDelivery.Steer));
     await steerAsync(chat.id, "One");
     await host.until("the first steer", () => steers.length === 1);
     await steerAsync(chat.id, "Two");
@@ -2099,8 +2098,8 @@ export class WaitingSendsTests {
     Assert.isFalse(existsSync(folder(chat.id, sent.id)));
 
     const kept = prepare();
-    await addAsync(new MessageSendParams(other.id, "To nobody", new RequestedSettings("fake", null, null), "provider-gone",
-      [new AttachmentInput(kept.name, kept.mediaType, null, kept.path)], []));
+    await addAsync(new MessageSendParams(other.id, "To nobody", null, null, [new AttachmentInput(kept.name, kept.mediaType, null, kept.path)],
+      [], "teammate-gone"));
     await host.until("the failed message kept", async () => (await host.engine.listWaitingAsync(new ChatIdParams(other.id))).messages.some(t => !Object.isNull(t.failure)));
     const before = existsSync(folder(other.id));
     await host.chats.deleteAsync(new ChatIdParams(other.id));
@@ -2133,8 +2132,8 @@ export class WaitingSendsTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const [copy] = new AttachmentStore(host.directory.path).saveWaiting(chat.id, "waiting-1", [new AttachmentInput("a.txt", "text/plain", "YQ==", null)]);
-    const params = new MessageSendParams(chat.id, "With a file", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id,
-      [new AttachmentInput("a.txt", "text/plain", null, copy?.path ?? "")]);
+    const params = await host.askAsync(new MessageSendParams(chat.id, "With a file", null, null, [new AttachmentInput("a.txt", "text/plain", null, copy?.path ?? "")]),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const kept = new WaitingMessage("waiting-1", MessageDelivery.Queue, params, "2026-11-03T00:00:00.000Z");
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO waitingMessages (id, chatId, json, updatedAt) VALUES (?, ?, ?, 't')",
       [kept.id, chat.id, JSON.stringify(kept.toJson())]));
@@ -2162,7 +2161,8 @@ export class WaitingSendsTests {
     host.adapter.questionPosts = [];
     for (const question of await host.approvals.listAsync(new ChatIdParams(chat.id)))
       await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "Queued", new RequestedSettings("fake", null, null), other.id),
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await host.askAsync(new MessageSendParams(chat.id, "Queued", null, null),
+      new RequestedSettings("fake", null, null), other.id),
       MessageDelivery.Queue));
     await host.providers.setEnabledAsync(new ProviderEnabledParams((await host.providerOfAsync()).id, false));
 
@@ -2368,7 +2368,7 @@ export class WaitingSendsTests {
     const release = WaitingSendsTests.holdFirst(host);
     await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
     await host.adapter.requested(1);
-    const unknown = new MessageSendParams(chat.id, "To nobody", new RequestedSettings("fake", null, null), "provider-gone", [], []);
+    const unknown = new MessageSendParams(chat.id, "To nobody", null, null, [], [], "teammate-gone");
     const failing = await host.engine.addWaitingAsync(new WaitingMessageAddParams(unknown, MessageDelivery.Queue));
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
 
@@ -2381,64 +2381,11 @@ export class WaitingSendsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(failing.id, kept[0]?.id);
-    Assert.isTrue(kept.length === 1 && (kept[0]?.failure?.includes("provider-gone") ?? false), kept[0]?.failure ?? "no failure");
+    Assert.isTrue(kept.length === 1 && (kept[0]?.failure?.includes("teammate-gone") ?? false), kept[0]?.failure ?? "no failure");
     Assert.areEqual("First,Next,To the chat", await WaitingSendsTests.sentAsync(host, chat.id));
     Assert.areEqual(1, host.log.lines.filter(t => t.startsWith(`A waiting message in the chat ${chat.id} wasn't sent: `)).length,
       host.log.lines.join("\n"));
     Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
-  }
-
-  @TestMethod
-  public async refusesAMessageFromOutsideWhoseModeThePersonChangedBeforeItWentAndSendsTheWindowsInThatMode(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const chat = await host.createChatAsync();
-    const providerId = (await host.providerOfAsync()).id;
-    host.adapter.modeIds = ["default", "acceptEdits"];
-    const accept = new RequestedSettings("fake", null, null, null, "acceptEdits");
-    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, accept, providerId), true));
-    const release = WaitingSendsTests.holdFirst(host);
-    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
-    await host.adapter.requested(1);
-    const outside = await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "From outside", accept, providerId), MessageDelivery.Queue), true);
-    const own = await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "From the window", accept, providerId), MessageDelivery.Queue));
-
-    await host.chats.setResponderAsync(new ChatResponderParams(chat.id,
-      new ChatResponder(null, new RequestedSettings("fake", null, null, null, "default"), providerId), true));
-    release();
-    await host.adapter.requested(2);
-    await host.engine.waitForIdle();
-    const kept = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
-
-    Assert.areEqual("true,false", [outside.fromOutside, own.fromOutside].join(","));
-    Assert.areEqual("First,From the window", await WaitingSendsTests.sentAsync(host, chat.id));
-    Assert.areEqual("acceptEdits", host.adapter.requests[1]?.requested.mode ?? null);
-    Assert.areEqual(JSON.stringify([[outside.id, Resources.unchosenModeRefused, true]]), JSON.stringify(kept.map(t => [t.id, t.failure, t.fromOutside])));
-  }
-
-  @TestMethod
-  public async refusesAMessageFromOutsideAgainWhenTheWindowEditsItAfterThePersonLoweredTheMode(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const chat = await host.createChatAsync();
-    const providerId = (await host.providerOfAsync()).id;
-    host.adapter.modeIds = ["default", "acceptEdits"];
-    const accept = new RequestedSettings("fake", null, null, null, "acceptEdits");
-    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, accept, providerId), true));
-    const release = WaitingSendsTests.holdFirst(host);
-    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
-    await host.adapter.requested(1);
-    const outside = await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "From outside", accept, providerId), MessageDelivery.Queue), true);
-    await host.chats.setResponderAsync(new ChatResponderParams(chat.id,
-      new ChatResponder(null, new RequestedSettings("fake", null, null, null, "default"), providerId), true));
-    release();
-    await host.engine.waitForIdle();
-
-    const edited = await host.engine.editWaitingAsync(new WaitingMessageEditParams(outside.id, new MessageSendParams(chat.id, "Retried", accept, providerId)));
-    await host.engine.waitForIdle();
-    const kept = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
-
-    Assert.isTrue(edited.fromOutside);
-    Assert.areEqual("First", await WaitingSendsTests.sentAsync(host, chat.id));
-    Assert.areEqual(JSON.stringify([[outside.id, "Retried", Resources.unchosenModeRefused]]), JSON.stringify(kept.map(t => [t.id, t.message.text, t.failure])));
   }
 
   @TestMethod
@@ -2702,7 +2649,7 @@ export class WaitingSendsTests {
       `CREATE TEMP TRIGGER refused BEFORE UPDATE ON main.waitingMessages${limit} BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`));
   }
 
-  private static async defaultCardsAsync(host: CoreHost, chatId: string): Promise<readonly Approval[]> {
+  private static async cardsAsync(host: CoreHost, chatId: string): Promise<readonly Approval[]> {
     const replies = (await host.messages.listAsync(new MessageListParams(chatId, null))).filter(t => t.author === MessageAuthor.Provider);
     return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
   }
@@ -2717,7 +2664,7 @@ export class WaitingSendsTests {
   }
 
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    return await host.askAsync(new MessageSendParams(chatId, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static waitingFolders(host: CoreHost, chatId: string): readonly string[] {
@@ -2726,8 +2673,8 @@ export class WaitingSendsTests {
   }
 
   private static async withFileAsync(host: CoreHost, chatId: string, text: string, attachment: MessageAttachment): Promise<MessageSendParams> {
-    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id,
-      [new AttachmentInput(attachment.name, attachment.mediaType, null, attachment.path)]);
+    return await host.askAsync(new MessageSendParams(chatId, text, null, null, [new AttachmentInput(attachment.name, attachment.mediaType, null, attachment.path)]),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static async sentAsync(host: CoreHost, chatId: string): Promise<string> {

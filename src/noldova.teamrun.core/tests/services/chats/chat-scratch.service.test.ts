@@ -541,7 +541,8 @@ export class ChatScratchServiceTests {
   }
 
   private static async sendAsync(host: CoreHost, chatId: string): Promise<void> {
-    await host.engine.sendAsync(new MessageSendParams(chatId, "Go", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chatId, "Go", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
   }
 
   private static async answerAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {

@@ -6,8 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { OldRequests } from "../fixtures/old-requests.fixture";
+import { ChatIdParams, ChatMember, ChatResponder, MethodName } from "@noldova/teamrun.protocol";
+
 import { DocsShot } from "../fixtures/docs-shot.fixture";
+import { OldRequests } from "../fixtures/old-requests.fixture";
+import { SampleData } from "../fixtures/sample-data.fixture";
 
 describe("the approving page's docs shot of a request that is out of sight", () => {
   let requests: OldRequests;
@@ -15,6 +18,10 @@ describe("the approving page's docs shot of a request that is out of sight", () 
   beforeEach(() => {
     DocsShot.showColumn();
     requests = new OldRequests("900px");
+    const chat = SampleData.conversation.withResponder(new ChatResponder("lead"));
+    requests.feed.context.answer(MethodName.ChatList, () => [chat.toJson()])
+      .answer(MethodName.ChatListMembers, t => ChatIdParams.fromJson(t).chatId === chat.id
+        ? [new ChatMember(chat.id, "lead", chat.createdAt, null, false).toJson()] : []);
   });
 
   afterEach(() => {

@@ -43,15 +43,16 @@
     {
       "name": "teamrun.newChat",
       "summary": "Starts a chat, in a project or in a folder of its own.",
-      "description": "Starts an empty chat in the project, or without a project in an empty folder of its own, and prints its id and title.",
+      "description": "Starts an empty chat in the project, or without a project in an empty folder of its own, and prints its id and title. The teammate given with --teammate answers there; without one, name a teammate with each message or choose who answers in the window.",
       "arguments": [
         { "name": "projectId", "description": "The id of the project the chat belongs to; a chat without a project when left out.", "required": false }
       ],
       "options": [
-        { "name": "title", "description": "The chat's title; by default TeamRun's own.", "type": "Text" }
+        { "name": "title", "description": "The chat's title; by default TeamRun's own.", "type": "Text" },
+        { "name": "teammate", "description": "The teammate who answers in the chat, by name.", "type": "Text" }
       ],
       "examples": [
-        { "arguments": "7f3c --title Notes", "description": "Starts the chat Notes in project 7f3c." },
+        { "arguments": "7f3c --title Notes --teammate Reviewer", "description": "Starts the chat Notes in project 7f3c, where Reviewer answers." },
         { "arguments": "--title Notes", "description": "Starts the chat Notes without a project." }
       ]
     },
@@ -102,7 +103,7 @@
     {
       "name": "teamrun.listMessages",
       "summary": "Lists a chat's messages.",
-      "description": "Prints the chat's latest messages, or those before a sequence number, each with its number, author, status, time and text. The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat, such as @Alice in chat \"Release\" (c41a), or the default teammate (Codex) in chat \"Release\" (c41a). A message sent into a running reply stands where it came in, and the reply goes on below it as `continued`, under the same number.",
+      "description": "Prints the chat's latest messages, or those before a sequence number, each with its number, author, status, time and text. The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat, such as @Alice in chat \"Release\" (c41a), or, for one from before every reply had a teammate, the default teammate (Codex) in chat \"Release\" (c41a). A message sent into a running reply stands where it came in, and the reply goes on below it as `continued`, under the same number.",
       "arguments": [
         { "name": "chatId", "description": "The id of the chat." }
       ],
@@ -193,17 +194,17 @@
     {
       "name": "teamrun.send",
       "summary": "Sends a message to a chat.",
-      "description": "Sends the message as the app does, with @mentions naming teammates, and prints the ids of the message and of the replies it started, without waiting for them. When it names no teammate and no kind, the default teammate answers, not the responder chosen in the chat's composer, with the model, effort and provider given here in place of its own. Run from a teammate's process in a chat, it sends as that teammate and chat, only a teammate @mentioned at the start of the message or of a line answers, not one named inside a sentence, and a chat whose reply is running starts it after.",
+      "description": "Sends the message as the app does, with @mentions naming teammates, and prints the ids of the message and of the replies it started, without waiting for them. When it names no teammate, the teammate who answers in the chat does. Run from a teammate's process in a chat, it sends as that teammate and chat, only a teammate @mentioned at the start of the message or of a line answers, not one named inside a sentence, and a chat whose reply is running starts it after.",
       "arguments": [
         { "name": "chatId", "description": "The id of the chat." },
         { "name": "text", "description": "The message, the rest of the line, or - alone to read it from standard input.", "variadic": true }
       ],
       "options": [
         { "name": "teammate", "description": "The teammate who answers, by name.", "type": "Text" },
-        { "name": "kind", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The kind of provider, such as codex or claude, that answers when no teammate is named, in place of the default teammate; give it with --provider, one of that kind's providers.", "type": "Text" },
-        { "name": "model", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The provider's model, at its own default effort unless --effort is given.", "type": "Text" },
-        { "name": "effort", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The model's effort.", "type": "Text" },
-        { "name": "provider", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The id of the provider that answers when no teammate is named. In place of the default teammate's, one of another kind answers with its own model and effort, and one of its kind keeps the default's model and effort only where that provider's models list them.", "type": "Text" }
+        { "name": "kind", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "model", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "effort", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "provider", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" }
       ],
       "examples": [
         { "arguments": "c41a @Reviewer please check the release notes", "description": "Asks the teammate Reviewer in chat c41a." },
@@ -220,13 +221,13 @@
       ],
       "options": [
         { "name": "teammate", "description": "The teammate who answers each message, by name.", "type": "Text" },
-        { "name": "kind", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The kind of provider, such as codex or claude, that answers when no teammate is named, in place of the default teammate; give it with --provider, one of that kind's providers.", "type": "Text" },
-        { "name": "model", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The provider's model, at its own default effort unless --effort is given.", "type": "Text" },
-        { "name": "effort", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The model's effort.", "type": "Text" },
-        { "name": "provider", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The id of the provider that answers when no teammate is named, as for send.", "type": "Text" }
+        { "name": "kind", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "model", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "effort", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" },
+        { "name": "provider", "description": "Refused: a teammate answers with its own provider, model and effort; write @name in the message to add one, or choose one in the chat with --teammate.", "type": "Text" }
       ],
       "examples": [
-        { "arguments": "c41a", "description": "Chats in chat c41a with the teammates each line names, or the default teammate." },
+        { "arguments": "c41a", "description": "Chats in chat c41a with the teammates each line names, or the one who answers there." },
         { "arguments": "c41a --teammate Reviewer", "description": "Chats with the teammate Reviewer in chat c41a." }
       ]
     },
@@ -298,7 +299,7 @@
     {
       "name": "teamrun.removeProvider",
       "summary": "Removes a provider.",
-      "description": "Removes the provider and leaves its profile folder as it is; a default teammate that answered with it has no provider until one is chosen.",
+      "description": "Removes the provider and leaves its profile folder as it is.",
       "arguments": [
         { "name": "providerId", "description": "The id of the provider." }
       ],
@@ -316,7 +317,7 @@
     {
       "name": "teamrun.liveCheck",
       "summary": "Runs one reply of a provider end to end.",
-      "description": "Starts a chat without a project, in an empty folder of its own, sends the prompt to the provider at its default model, waits for the reply, deletes the chat and its folder, and prints the reply. It fails when the reply ends other than completed, with the reply's error. A reply that asks for an approval, which only the window answers, is stopped, and the check fails. A chat it can't delete is named, for delete-chat to remove. Ctrl+C, --timeout or a runtime that goes away ends the command at once and leaves the reply running in the chat Live check: list-chats finds it, cancel <chatId> stops the reply and delete-chat <chatId> removes the chat.",
+      "description": "Starts a chat without a project, in an empty folder of its own, sends the prompt to a teammate made for the check on the provider's default model, waits for the reply, deletes the chat with its folder and the teammate, and prints the reply. It fails when the reply ends other than completed, with the reply's error. A reply that asks for an approval, which only the window answers, is stopped, and the check fails. A chat or teammate it can't delete is named. Ctrl+C, --timeout or a runtime that goes away ends the command at once and leaves the reply running in the chat Live check: list-chats finds it, cancel <chatId> stops the reply and delete-chat <chatId> removes the chat. Its teammate, Live check with a few letters, is deleted in the window.",
       "arguments": [],
       "options": [
         { "name": "provider", "description": "The id of the provider to check.", "type": "Text", "required": true },

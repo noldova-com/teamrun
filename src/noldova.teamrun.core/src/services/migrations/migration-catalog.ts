@@ -37,6 +37,7 @@ import { WaitingMessagesMigration } from "../../models/migrations/waiting-messag
 import { HandoverSummariesMigration } from "../../models/migrations/handover-summaries-migration.js";
 import { HandoverSummaryKindsMigration } from "../../models/migrations/handover-summary-kinds-migration.js";
 import { BranchPushesMigration } from "../../models/migrations/branch-pushes-migration.js";
+import { ChatInheritancesMigration } from "../../models/migrations/chat-inheritances-migration.js";
 import { CheckpointFoldersMigration } from "../../models/migrations/checkpoint-folders-migration.js";
 import { DepartmentsMigration } from "../../models/migrations/departments-migration.js";
 import { NodeTypeColorsMigration } from "../../models/migrations/node-type-colors-migration.js";
@@ -93,5 +94,5 @@ export class MigrationCatalog {
     new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration(),
     new OwedRemovalsMigration(), new SessionRemindersMigration(), new ProviderUpdatesMigration(),
     new KeptRepliesMigration(), new WrittenFoldersMigration(), new NotPutBackMigration(),
-    new OrganizationChatRespondersMigration()];
+    new OrganizationChatRespondersMigration(), new ChatInheritancesMigration()];
 }

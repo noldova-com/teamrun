@@ -6,16 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Message, Provenance } from "@noldova/teamrun.protocol";
+import type { Message } from "@noldova/teamrun.protocol";
 
 export class PlanApproval {
   public readonly reply: Message;
   public readonly approved: Message;
-  public readonly provenance: Provenance;
+  public readonly teammateId: string;
 
-  public constructor(reply: Message, approved: Message, provenance: Provenance) {
+  public constructor(reply: Message, approved: Message, teammateId: string) {
     this.reply = reply;
     this.approved = approved;
-    this.provenance = provenance;
+    this.teammateId = teammateId;
   }
 }

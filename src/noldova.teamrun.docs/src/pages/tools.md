@@ -51,7 +51,6 @@ A change you make while a reply runs shows from the next reply on.
 With `teamrun_set_chat_settings`, a teammate sets the model, effort or speed that it, or another teammate of the chat, uses in this chat only, or goes back to the teammate's own.
 Only you can let a teammate use another provider in a chat; the tool leaves that choice as it is.
 The next reply uses them, and the chat's history says who set what.
-The default teammate's stay yours to choose, in the [picker beside the message box](messages.md#choose-the-model-effort-and-speed).
 
 ### Who a teammate can reach
 
@@ -61,7 +60,7 @@ Each unit names its leader or says it has none.
 
 A lead uses `teamrun_message_report` to send work to a direct report's Organization chat.
 The tool automatically requests a new turn for the lead with the last text of each reply, so it takes no `wake_when_done` option.
-A message to an Organization chat goes to the teammate the chat belongs to, whomever it names, never to another or to the default teammate.
+A message to an Organization chat goes to the teammate the chat belongs to, whomever it names, never to another.
 No other teammate can be added to such a chat.
 Both `teamrun_send_message` and `teamrun_message_report` take `urgent`, for a message that must stop or correct work that runs now; see [Urgent messages](messages.md#urgent-messages).
 If the report's background task or sub-agent later starts a follow-up reply, the lead can hear back again when that reply ends.

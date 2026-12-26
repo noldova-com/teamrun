@@ -22,6 +22,7 @@ import {
   AuthStatus,
   Chat,
   ChatCreateParams,
+  ChatMember,
   DiscoveredProfile,
   EventName,
   FirstLaunch,
@@ -76,10 +77,8 @@ import { type Locator, page, userEvent } from "vitest/browser";
 
 import { ProviderTerminalComponent } from "../../../../src/app/components/provider-terminal/provider-terminal.component";
 import { ProvidersViewComponent } from "../../../../src/app/components/providers-view/providers-view.component";
-import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
-import { ComposerChoicesService } from "../../../../src/app/services/composer-choices.service";
 import { PanelRequests } from "../../../../src/app/services/panel-requests";
 import { ProjectsLayoutService } from "../../../../src/app/services/projects-layout.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
@@ -4457,7 +4456,8 @@ describe("ProvidersViewComponent", () => {
       await create(t => {
         t.answer(MethodName.FirstLaunchFinish, () => new FirstLaunch(SampleData.timestamp).toJson())
           .answer(MethodName.TeammateCreate, u => new Teammate("t1", (u as { readonly name: string }).name, null, (u as { readonly providerId: string }).providerId,
-            Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson());
+            Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson())
+          .answer(MethodName.ChatListMembers, () => [new ChatMember("c7", "t1", SampleData.timestamp, null, false).toJson()]);
         SampleData.keepCreatedEmpty(t, () => new Chat("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp));
         configure(t);
       });
@@ -4655,8 +4655,7 @@ describe("ProvidersViewComponent", () => {
         .toMatchObject({ name: "Coder", role: null, providerId: SampleData.provider.id, model: null, effort: null, mode: null });
       expect(ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ChatCreateParams(null, null, "t1"));
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
-      await Wait.until(() => expect(TestBed.inject(ComposerChoicesService).choiceOf("c7"))
-        .toEqual(new ComposerSettings(SampleData.provider.kind, null, null, SampleData.provider.id, "t1")));
+      await Wait.until(() => expect(ChatStoreService.of(context).answererOf("c7")?.name).toBe("Coder"));
       await Wait.until(() => expect(step()).toBeNull());
       expect([welcome(), !Object.isNull(element().querySelector(".nol-teamrun-your-providers"))]).toEqual([null, true]);
     });
@@ -4724,7 +4723,7 @@ describe("ProvidersViewComponent", () => {
         context.count(MethodName.ChatCreate),
         nameField().getAttribute("aria-describedby"),
         nameField().getAttribute("aria-invalid")
-      ]).toEqual([true, 0, "nol-teamrun-first-teammate-message", null]);
+      ]).toEqual([true, 0, part("nol-teamrun-first-teammate .nol-teamrun-dialog-error").id, null]);
     });
 
     it("makes nothing from Not now and goes back to the form without the welcome", async () => {
@@ -4746,8 +4745,8 @@ describe("ProvidersViewComponent", () => {
       await Wait.until(() => expect(document.querySelector(".cdk-overlay-container .nol-teamrun-teammate-name")).not.toBeNull());
       const dialog = part(".cdk-overlay-container nol-dialog", document);
 
-      expect([dialog.querySelector(".nol-dialog-title")?.textContent, dialog.querySelector<HTMLInputElement>(".nol-teamrun-teammate-name")?.value])
-        .toEqual([Resources.firstTeammateTitle, "Coder"]);
+      await Wait.until(() => expect([dialog.querySelector(".nol-dialog-title")?.textContent, dialog.querySelector<HTMLInputElement>(".nol-teamrun-teammate-name")?.value])
+        .toEqual([Resources.firstTeammateTitle, "Coder"]));
       await Wait.until(() => expect(dialog.querySelector<HTMLButtonElement>(".nol-teamrun-save")?.disabled).toBe(false));
       part<HTMLButtonElement>(".nol-teamrun-save", dialog).click();
       await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));

@@ -349,20 +349,15 @@ export class ReminderClockTests {
   }
 
   @TestMethod
-  @TestData("reset")
   @TestData("replaced")
   @TestData("ended")
   public async startsARepeatingRemindersMissedRunItselfWhenItsSessionIsNoLongerTheTeammates(how: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const alice = how === "reset" ? null : await ReminderClockTests.teammateAsync(host, "Alice");
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
     const reminder = new TurnReminder("c0ffee01", "0 * * * *", true, "Check the runs", true, ReminderClockTests.due);
     await ReminderClockTests.setAsync(host, chat, alice, reminder);
-    if (Object.isNull(alice))
-      await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chats SET json = json_set(json, '$.sessionReset', json('true')) WHERE id = ?",
-        [chat.id]));
-    else
-      await host.chats.setMemberSessionAsync(new ChatMemberParams(chat.id, alice.id), how === "ended" ? null : "another", false, null);
+    await host.chats.setMemberSessionAsync(new ChatMemberParams(chat.id, alice.id), how === "ended" ? null : "another", false, null);
 
     await ReminderClockTests.passAsync(host, 20);
     await host.engine.waitForIdle();
@@ -938,10 +933,12 @@ export class ReminderClockTests {
     await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once());
     await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.once("early", "First", 5));
 
+    const helper = (await host.chats.findAsync(chat.id))?.responder?.teammateId ?? null;
     const listed = (await host.engine.listRemindersAsync(new ChatIdParams(chat.id))).reminders;
     const told = ChatRemindersPayload.fromJson(Listed.at(host.listener.events.filter(t => t.name === EventName.RemindersChanged), -1).payload);
 
-    Assert.areEqual(JSON.stringify([[alice.id, "First", new Date(5 * ReminderClockTests.minute).toISOString()], [null, "Check the runs",
+    Assert.isNotNull(helper);
+    Assert.areEqual(JSON.stringify([[alice.id, "First", new Date(5 * ReminderClockTests.minute).toISOString()], [helper, "Check the runs",
       new Date(ReminderClockTests.due).toISOString()]]), JSON.stringify(listed.slice(0, 2).map(t => [t.teammateId, t.text, t.dueAt])));
     Assert.areEqual(JSON.stringify(listed), JSON.stringify(told.reminders));
     await host.engine.shutdown();
@@ -1280,7 +1277,7 @@ export class ReminderClockTests {
   }
 
   private static async paramsAsync(host: CoreHost, chat: Chat, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    return await host.askAsync(new MessageSendParams(chat.id, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static async passAsync(host: CoreHost, minutes: number): Promise<void> {

@@ -43,7 +43,7 @@ export class EventNameTests {
     Assert.areEqual("ProjectsLayoutUpdated", EventName.ProjectsLayoutUpdated);
     Assert.areEqual("ProjectFolderChanged", EventName.ProjectFolderChanged);
     Assert.areEqual("AttachedFolderChanged", EventName.AttachedFolderChanged);
-    Assert.areEqual("ComposerDefaultUpdated", EventName.ComposerDefaultUpdated);
+    Assert.areEqual("UsedTeammatesChanged", EventName.UsedTeammatesChanged);
     Assert.areEqual("BackgroundTasksCleared", EventName.BackgroundTasksCleared);
     Assert.areEqual("PlansCleared", EventName.PlansCleared);
     Assert.areEqual("MessagesMoved", EventName.MessagesMoved);

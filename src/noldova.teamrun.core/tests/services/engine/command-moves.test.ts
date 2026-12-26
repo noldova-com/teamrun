@@ -135,8 +135,8 @@ export class CommandMovesTests {
     await host.engine.sendAsync(new MessageSendParams(work.id, "@Bob run the tests", null, null, [], [bob.id]));
     await offered.promise;
     await CommandMovesTests.askAsync(host, own.id, "@Alice check on Bob", alice);
-    await host.engine.sendAsync(new MessageSendParams((await host.createChatAsync()).id, "anyone there?", new RequestedSettings("fake", null, null),
-      (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams((await host.createChatAsync()).id, "anyone there?", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const ended = await CommandMovesTests.dispatchAsync(host, MethodName.ReportCommandMove,
       new ReportCommandMoveParams(tokens[0] ?? "ended", bob.id, work.id).toJson());

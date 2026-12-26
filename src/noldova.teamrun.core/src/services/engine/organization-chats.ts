@@ -23,6 +23,7 @@ import { PlacePeople } from "../../models/place-people.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { OrganizationService } from "../organization/organization.service.js";
+import { UsedTeammates } from "../teammates/used-teammates.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
 import type { EngineServices } from "./engine-services.js";
 
@@ -32,6 +33,7 @@ export class OrganizationChats {
   private readonly teammates: ITeammatesService;
   private readonly events: IEventSink;
   private readonly organization: OrganizationService;
+  private readonly used: UsedTeammates;
   private readonly requireTeammateAsync: IEngineCallbacks["requireTeammateAsync"];
 
   public constructor(services: EngineServices, callbacks: IEngineCallbacks, organization: OrganizationService) {
@@ -40,18 +42,19 @@ export class OrganizationChats {
     this.teammates = services.teammates;
     this.events = services.events;
     this.organization = organization;
+    this.used = new UsedTeammates(services.context);
     this.requireTeammateAsync = callbacks.requireTeammateAsync;
   }
 
   public async createChatAsync(params: ChatCreateParams): Promise<Chat> {
     const place = params.place;
-    if (Object.isNull(place))
-      return await this.chats.createAsync(params);
     return await UnflushedTransaction.runFollowedAsync(this.context.database.connection, async transaction => {
-      const people = await this.peopleOfAsync(place, transaction);
-      const chat = await this.chats.createAsync(params, transaction, null, people.members);
-      return Object.isNull(people.lead) ? chat
-        : await this.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(people.lead)), transaction);
+      const people = Object.isNull(place) ? null : await this.peopleOfAsync(place, transaction);
+      const teammateId = params.teammateId ?? (Object.isNull(people) ? (await this.used.listAsync(transaction)).at(0) ?? null : null);
+      const chat = await this.chats.createAsync(new ChatCreateParams(params.projectId, params.title, teammateId, place), transaction, null, people?.members);
+      const answering = teammateId ?? people?.lead ?? null;
+      return Object.isNull(answering) ? chat
+        : await this.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(answering)), transaction);
     });
   }
 
@@ -110,10 +113,8 @@ export class OrganizationChats {
     };
   }
 
-  public async requireReportAsync(callerId: string | null, reportId: string): Promise<Teammate> {
+  public async requireReportAsync(callerId: string, reportId: string): Promise<Teammate> {
     const report = await this.requireTeammateAsync(reportId);
-    if (Object.isNull(callerId))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatNotYourReport(report.name), [report.id]);
     await this.requireManagingAsync(await this.requireTeammateAsync(callerId), report, null);
     return report;
   }

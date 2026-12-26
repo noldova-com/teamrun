@@ -9,8 +9,8 @@
 import { signal, type Type } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, ChatMember, DetailKind, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName, PersonFlag, Teammate, TeammatePlacement,
-  OrganizationParent } from "@noldova/teamrun.protocol";
+import { Chat, ChatIdParams, ChatListParams, ChatMember, ChatResponder, DetailKind, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName, PersonFlag,
+  Teammate, TeammatePlacement, OrganizationParent } from "@noldova/teamrun.protocol";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 import { page } from "vitest/browser";
 
@@ -34,7 +34,8 @@ describe("the messages page's docs shots of what teammates flag for the person",
   const team = [["ada", "Ada"], ["leo", "Leo"], ["mia", "Mia"], ["zoe", "Zoe"]]
     .map(([id, name]) => new Teammate(String(id), String(name), null, "a1", Harness.Provider, null, null, at, at));
   const organization = SampleData.organizationOf([], team.map((t, index) => new TeammatePlacement(t.id, OrganizationParent.person, index)));
-  const chats = [new Chat("c1", "p1", "Pick the logo", at, at), new Chat("c2", "p1", "Icon set", at, at), new Chat("c3", "p1", "Docs search", at, at)];
+  const chats = [new Chat("c1", "p1", "Pick the logo", at, at, false, null, new ChatResponder("ada")),
+    new Chat("c2", "p1", "Icon set", at, at), new Chat("c3", "p1", "Docs search", at, at)];
   const flags = [new PersonFlag("f1", "c1", "ada", "m2", 1, "Round or square: which logo?", at),
     new PersonFlag("f2", "c2", "leo", "w1", 1, "The icon set needs your look before the release.", at)];
   const asked = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
@@ -68,6 +69,7 @@ describe("the messages page's docs shots of what teammates flag for the person",
       .answer(MethodName.TeammateList, () => team.map(t => t.toJson()))
       .answer(MethodName.OrganizationList, () => [organization.toJson()])
       .answer(MethodName.ApprovalList, () => [])
+      .answer(MethodName.ChatListMembers, t => ChatIdParams.fromJson(t).chatId === "c1" ? [new ChatMember("c1", "ada", at, null, false).toJson()] : [])
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? chats.map(u => u.toJson()) : [])
       .answer(MethodName.MessagePage, () => SampleData.page([asked, answered], false, false).toJson());
     SampleFlags.listIn(context, ...flags);

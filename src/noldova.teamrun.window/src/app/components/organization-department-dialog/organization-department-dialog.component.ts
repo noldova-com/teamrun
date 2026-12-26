@@ -42,7 +42,7 @@ export class OrganizationDepartmentDialogComponent {
   protected readonly leaderOptions: Signal<readonly SelectOption[]> = computed(() => [
     new SelectOption(String.empty, Resources.organizationNoLeader),
     ...NameOrder.sort(this.store().teammates(), t => t.name).map(t => new SelectOption(t.id, t.name)),
-    new SelectOption(Resources.organizationNewTeammateValue, Resources.organizationNewTeammateOption)
+    new SelectOption(Resources.organizationNewTeammateValue, Resources.newTeammateLabel)
   ]);
   protected readonly error: Signal<string | null> = computed(() => this.organization().actionError());
   protected readonly canSave: Signal<boolean> = computed(() => this.name().trim().length > 0 && this.typeId().length > 0

@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AuthStatus, Chat, ChatCreateParams, ChatListParams, ChatMemberParams, DefaultTeammate, DefaultTeammateSetParams, EventName, Harness,
-  MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ProviderModel, ProviderModelList, RequestedSettings, Teammate, TeammateIdParams
+  AuthStatus, Chat, ChatCreateParams, ChatListParams, ChatMemberParams, EventName, Harness,
+  MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ProviderModel, ProviderModelList, Teammate, TeammateIdParams
 } from "@noldova/teamrun.protocol";
 import { AvatarComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -21,11 +21,8 @@ import { userEvent } from "vitest/browser";
 
 import { TeammatesViewComponent } from "../../../../src/app/components/teammates-view/teammates-view.component";
 import { CatalogReads } from "../../../../src/app/models/catalog-reads";
-import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
-import { ComposerChoicesService } from "../../../../src/app/services/composer-choices.service";
-import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
 import { ConversationActions } from "../../../../src/app/services/conversation-actions";
 import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { Resources } from "../../../../src/resources";
@@ -93,8 +90,6 @@ describe("TeammatesViewComponent", () => {
     park = null;
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     ChatStoreService.release(context);
-    ComposerDefaultService.release(context);
-    localStorage.removeItem(Resources.composerChoicesStorageKey);
   });
 
   it("names the effort of a teammate on its provider's default model as the provider's model list does", async () => {
@@ -124,7 +119,7 @@ describe("TeammatesViewComponent", () => {
 
     expect(fixture.debugElement.injector.get(ChatStoreService)).toBe(store);
     const teammates = Required.of(element().querySelector(".nol-teamrun-teammates"));
-    expect(texts(".nol-configuration-table-heading")).toEqual(["Default teammate", "Teammates"]);
+    expect(texts(".nol-configuration-table-heading")).toEqual(["Teammates"]);
     expect(texts(".nol-configuration-table-explanation", teammates))
       .toEqual(["Create and configure teammates here. Add them to a chat using its member strip or an @mention."]);
     expect(texts("th", teammates))
@@ -209,139 +204,6 @@ describe("TeammatesViewComponent", () => {
     expect(carol.querySelector(".nol-avatar-unavailable")).not.toBeNull();
     expect(carol.querySelector(".nol-teamrun-item-name")?.classList).toContain("nol-teamrun-unavailable");
     expect(texts(".nol-teamrun-connection", row("Alice"))).toEqual(["Codex · Work"]);
-  });
-
-  it("names a default teammate's provider as disabled", async () => {
-    await create(t => {
-      onDisabledProvider(t);
-      t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", null, null), "a2").toJson());
-    });
-
-    expect(texts(".nol-teamrun-default-connection")).toEqual(["Codex · Off (disabled)"]);
-  });
-
-  it("shows Last message sent until a default teammate is chosen in its dialog, then its provider, model and effort, and clears it", async () => {
-    let stored: JsonValue = null;
-    await create(t => t.answer(MethodName.DefaultTeammateRead, () => stored)
-      .answer(MethodName.DefaultTeammateSet, u => stored = DefaultTeammateSetParams.fromJson(u).defaultTeammate?.toJson() ?? null));
-    const sets = (): JsonValue[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DefaultTeammateSet)).map(t => t.parameters);
-    const bounds = (target: Element): number[] => [target.getBoundingClientRect().left, target.getBoundingClientRect().right];
-    const expectChangeOverEdit = (): void => bounds(button(".nol-teamrun-edit", row("Bob")))
-      .forEach((edge, index) => expect(Math.abs(edge - Required.of(bounds(button(".nol-teamrun-change-default"))[index]))).toBeLessThan(0.5));
-    const reachable = (): number => element().querySelectorAll(".nol-teamrun-default-row button:not([inert])").length;
-
-    expect(texts(".nol-teamrun-default-teammate .nol-configuration-table-explanation")).toEqual([Resources.defaultTeammateHint]);
-    expect(texts(".nol-teamrun-default-connection")).toEqual([Resources.lastMessageSentLabel]);
-    expect(element().querySelector(".nol-teamrun-clear-default")).toBeNull();
-    expect(button(".nol-teamrun-change-default").getAttribute("aria-label")).toBe(Resources.changeDefaultTeammateLabel);
-    expectChangeOverEdit();
-    expect(reachable()).toBe(1);
-    button(".nol-teamrun-change-default").click();
-    await settle();
-    expect(document.querySelector(".nol-dialog-title")?.textContent).toBe(Resources.defaultTeammateTitle);
-    expect([document.querySelector(".nol-teamrun-teammate-name"), document.querySelector(".nol-teamrun-teammate-role")]).toEqual([null, null]);
-    button(".nol-teamrun-save", document).click();
-    await settle();
-
-    expect(document.querySelector(".nol-dialog-title")).toBeNull();
-    expect(sets()).toEqual([new DefaultTeammateSetParams(new DefaultTeammate(new RequestedSettings("codex", null, null), "a1")).toJson()]);
-    expect([texts(".nol-teamrun-default-connection"), texts(".nol-teamrun-default-model"), texts(".nol-teamrun-default-effort")])
-      .toEqual([["Codex · Work"], [Resources.providerDefaultModel], [Resources.modelDefaultEffort]]);
-    expect(button(".nol-teamrun-clear-default").getAttribute("aria-label")).toBe(Resources.clearDefaultTeammateLabel);
-    expect(button(".nol-teamrun-clear-default").textContent?.trim()).toBe(Resources.closeIcon);
-    expectChangeOverEdit();
-    expect(reachable()).toBe(2);
-    const edges = (table: string): number[] => [...element().querySelectorAll(`${table} thead th`)].slice(-3).flatMap(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right]);
-    const chosen = edges(".nol-teamrun-default-teammate");
-    expect(chosen).toHaveLength(6);
-    edges(".nol-teamrun-teammates").forEach((edge, index) => expect(Math.abs(edge - Required.of(chosen[index]))).toBeLessThan(0.5));
-
-    button(".nol-teamrun-clear-default").click();
-    await settle();
-    expect(sets().at(-1)).toEqual({ defaultTeammate: null });
-    expect(texts(".nol-teamrun-default-connection")).toEqual([Resources.lastMessageSentLabel]);
-  });
-
-  it("opens the default teammate's dialog on its Provider button, and moves the focus from Clear to Change once the default is cleared", async () => {
-    let stored: JsonValue = new DefaultTeammate(new RequestedSettings("codex", null, null), "a1").toJson();
-    await create(t => t.answer(MethodName.DefaultTeammateRead, () => stored)
-      .answer(MethodName.DefaultTeammateSet, u => stored = DefaultTeammateSetParams.fromJson(u).defaultTeammate?.toJson() ?? null));
-
-    button(".nol-teamrun-change-default").focus();
-    await userEvent.keyboard("{Enter}");
-    await Wait.until(() => expect(document.activeElement).toBe(document.querySelector(".nol-teamrun-provider button")));
-    document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
-    await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
-    button(".nol-teamrun-clear-default").focus();
-    await userEvent.keyboard("{Enter}");
-
-    await Wait.until(() => expect(document.activeElement).toBe(button(".nol-teamrun-change-default")));
-    expect([element().querySelector(".nol-teamrun-clear-default"), stored]).toEqual([null, null]);
-  });
-
-  it("keeps the focus on Clear when clearing the default teammate fails, and shows the failure", async () => {
-    await create(t => t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", null, null), "a1").toJson())
-      .fail(MethodName.DefaultTeammateSet, "The settings are read-only"));
-
-    button(".nol-teamrun-clear-default").focus();
-    await userEvent.keyboard("{Enter}");
-    await Wait.until(() => expect(element().querySelector(".nol-teamrun-error")).not.toBeNull());
-    await settle();
-
-    expect(document.activeElement).toBe(button(".nol-teamrun-clear-default"));
-  });
-
-  it("names the default teammate's model and effort from its provider's catalog when no listed teammate chooses either there", async () => {
-    await create(t => {
-      t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
-        new ProviderModel("gpt-5", "GPT-5", "Fixture", ["high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" })]));
-      t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "xhigh"), "a1").toJson());
-      data.teammates = [new Teammate("erin", "Erin", null, "a1", Harness.Provider, null, null, "t", "t")];
-    });
-
-    await Wait.until(() => expect([texts(".nol-teamrun-default-model"), texts(".nol-teamrun-default-effort")]).toEqual([["GPT-5"], ["Extra high"]]));
-  });
-
-  it("names the default teammate's model and effort after a resync when its provider's catalog couldn't be read before", async () => {
-    let reachable = false;
-    await create(t => {
-      t.answer(MethodName.ProviderModelCatalog, () => {
-        if (!reachable)
-          throw new Error("offline");
-        return SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "Fixture", ["high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" })]);
-      });
-      t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "xhigh"), "a1").toJson());
-      data.teammates = [new Teammate("erin", "Erin", null, "a1", Harness.Provider, null, null, "t", "t")];
-    });
-    await Wait.until(() => expect(context.count(MethodName.ProviderModelCatalog)).toBe(1));
-    await settle();
-    expect([texts(".nol-teamrun-default-model"), texts(".nol-teamrun-default-effort")]).toEqual([["gpt-5"], ["Xhigh"]]);
-    reachable = true;
-
-    context.emit(EventName.StateResyncRequested, null);
-
-    await Wait.until(() => expect([texts(".nol-teamrun-default-model"), texts(".nol-teamrun-default-effort")]).toEqual([["GPT-5"], ["Extra high"]]));
-  });
-
-  it("says a default teammate saved without a provider has no provider chosen", async () => {
-    await create(t => t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", null, null)).toJson()));
-
-    expect([texts(".nol-teamrun-default-connection"), texts(".nol-teamrun-default-model"), texts(".nol-teamrun-default-effort")])
-      .toEqual([["Codex · No provider chosen"], [Resources.providerDefaultModel], [Resources.modelDefaultEffort]]);
-  });
-
-  it("opens the default teammate's dialog when asked, with its choice, and can't save a choice whose provider is gone", async () => {
-    const gone = new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "high"), "gone");
-    await create(t => t.answer(MethodName.DefaultTeammateRead, () => gone.toJson()));
-
-    expect([texts(".nol-teamrun-default-connection"), texts(".nol-teamrun-default-model"), texts(".nol-teamrun-default-effort")])
-      .toEqual([[Resources.unavailableTeammateLabel], ["gpt-5"], ["High"]]);
-    store.askForDefaultTeammate();
-    await settle();
-
-    expect(store.defaultTeammateAsked()).toBe(false);
-    expect(document.querySelector(".nol-dialog-title")?.textContent).toBe(Resources.defaultTeammateTitle);
-    expect(button(".nol-teamrun-save", document).disabled).toBe(true);
   });
 
   it("names each row action in the kit's tooltip, and keeps the row's name in its accessible name", async () => {
@@ -589,7 +451,7 @@ describe("TeammatesViewComponent", () => {
 
   describe("New chat", () => {
     const created = new Chat("c7", "p1", "New chat", SampleData.timestamp, SampleData.timestamp);
-    const choice = (): ComposerSettings | null => TestBed.inject(ComposerChoicesService).choiceOf("c7");
+    const answerer = (chatId: string = "c7"): string | null => store.answererOf(chatId)?.id ?? null;
 
     it("starts a chat in the selected project with the teammate in it, answering with the teammate's settings", async () => {
       await create(t => t.answer(MethodName.ChatCreate, u => data.start(u, created).toJson()));
@@ -602,13 +464,24 @@ describe("TeammatesViewComponent", () => {
       expect(context.count(MethodName.ChatAddMember)).toBe(0);
       expect(store.membersOf("c7").map(t => t.teammateId)).toEqual(["alice"]);
       expect(context.openedDocuments.map(t => t.instance)).toEqual(["c7"]);
-      expect(choice()).toEqual(new ComposerSettings("codex", "gpt-5", "high", "a1", "alice"));
+      expect(answerer()).toBe("alice");
     });
 
     it("brings forward the project's empty chat it started with the teammate, or with no one and adds the teammate, and starts another for a different teammate", async () => {
       const ids = ["c7", "c8", "c9"];
       await create(t => SampleData.keepCreatedEmpty(t, u => data.start(u, new Chat(Required.of(ids[context.count(MethodName.ChatCreate) - 1]), "p1", "New chat",
         SampleData.timestamp, SampleData.timestamp))));
+      const startNone = async (): Promise<void> => {
+        const teammates = data.teammates;
+        data.teammates = [];
+        context.emit(EventName.StateInvalidated, null);
+        await Wait.until(() => expect(store.teammates()).toEqual([]));
+        await ConversationActions.start(context, store, "p1");
+        data.teammates = teammates;
+        context.emit(EventName.StateInvalidated, null);
+        await Wait.until(() => expect(store.teammates()).toHaveLength(teammates.length));
+        await settle();
+      };
       const added = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatAddMember)).map(t => ChatMemberParams.fromJson(t.parameters))
         .map(t => `${t.chatId} ${t.teammateId}`);
       const startedWith = (): (string | null)[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatCreate))
@@ -622,7 +495,7 @@ describe("TeammatesViewComponent", () => {
       await startAsync("Alice", 2);
       await startAsync("Bob", 3);
       expect([startedWith(), added()]).toEqual([["alice", "bob"], []]);
-      await ConversationActions.start(context, store, "p1");
+      await startNone();
       for (const typed of ["c7", "c8"])
         CommandTargetsService.of(context).provideComposer(typed, () => undefined, () => false);
       await startAsync("Bob", 5);
@@ -630,10 +503,10 @@ describe("TeammatesViewComponent", () => {
       expect(startedWith()).toEqual(["alice", "bob", null]);
       expect(added()).toEqual(["c9 bob"]);
       expect(context.openedDocuments.map(t => t.instance)).toEqual(["c7", "c7", "c8", "c9", "c9"]);
-      expect(TestBed.inject(ComposerChoicesService).choiceOf("c9")).toEqual(new ComposerSettings("codex", null, null, "a1", "bob"));
+      expect(answerer("c9")).toBe("bob");
     });
 
-    it("shows why the chat can't start with the teammate, and opens nothing and remembers nothing", async () => {
+    it("shows why the chat can't start with the teammate, and opens nothing", async () => {
       await create(t => t.fail(MethodName.ChatCreate, "Teammate is gone"));
 
       button(".nol-teamrun-new-chat", row("Alice")).click();
@@ -642,20 +515,20 @@ describe("TeammatesViewComponent", () => {
       expect([context.count(MethodName.ChatCreate), context.count(MethodName.ChatAddMember)]).toEqual([1, 0]);
       expect(context.openedDocuments).toEqual([]);
       expect(context.keptDocuments).toEqual([]);
-      expect(choice()).toBeNull();
+      expect(answerer()).toBeNull();
     });
 
     it("shows why an empty chat it brings forward can't take the teammate, and opens nothing more", async () => {
       await create(t => SampleData.keepCreatedEmpty(t, u => data.start(u, created)).fail(MethodName.ChatAddMember, "Teammate is gone"));
-      await ConversationActions.start(context, store, "p1");
-      expect(context.openedDocuments.map(t => t.instance)).toEqual(["c7"]);
+      await store.createConversation(null, "p1", null);
+      data.members = [];
 
       button(".nol-teamrun-new-chat", row("Alice")).click();
       await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["Teammate is gone"]));
       expect(context.shownNotices()).toEqual([]);
       expect([context.count(MethodName.ChatCreate), context.count(MethodName.ChatAddMember)]).toEqual([1, 1]);
       expect(ChatMemberParams.fromJson(context.parametersOf(MethodName.ChatAddMember))).toEqual(new ChatMemberParams("c7", "alice"));
-      expect(context.openedDocuments.map(t => t.instance)).toEqual(["c7"]);
+      expect(context.openedDocuments).toEqual([]);
     });
 
     it.each([MethodName.ChatListEmpty, MethodName.ChatListMembers, MethodName.ChatTouch])(
@@ -671,36 +544,14 @@ describe("TeammatesViewComponent", () => {
         expect([context.shownNotices(), context.keptDocuments.length]).toEqual([[], 1]);
       });
 
-    it("answers with a teammate whose provider is gone on the default settings, in the default mode, so the composer shows it unavailable", async () => {
+    it("answers with a teammate whose provider is gone, so the composer shows it unavailable", async () => {
       await create(t => t.answer(MethodName.ChatCreate, u => data.start(u, created).toJson()));
 
       button(".nol-teamrun-new-chat", row("Offline")).click();
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
+
       expect(ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ChatCreateParams("p1", null, "offline"));
-      expect(choice()).toEqual(new ComposerSettings("codex", null, null, null, "offline"));
-
-      ComposerDefaultService.of(context).remember(new ComposerSettings("claude", "opus", "max", "a2", null, null, "plan"));
-      button(".nol-teamrun-new-chat", row("Offline")).click();
-      await Wait.until(() => expect(choice()).toEqual(new ComposerSettings("claude", "opus", "max", "a2", "offline")));
-    });
-
-    it("answers with a teammate whose provider is gone on the default teammate's settings rather than the last message sent", async () => {
-      await create(t => t.answer(MethodName.ChatCreate, u => data.start(u, created).toJson())
-        .answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("claude", "opus", "max"), "a2").toJson()));
-      ComposerDefaultService.of(context).remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
-
-      button(".nol-teamrun-new-chat", row("Offline")).click();
-      await Wait.until(() => expect(choice()).toEqual(new ComposerSettings("claude", "opus", "max", "a2", "offline")));
-    });
-
-    it("opens the chat with a teammate whose provider is gone and remembers nothing while no provider is listed", async () => {
-      await create(t => t.answer(MethodName.ChatCreate, u => data.start(u, created).toJson()).answer(MethodName.ProviderKindList, () => []));
-
-      button(".nol-teamrun-new-chat", row("Offline")).click();
-      await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
-      await settle();
-      expect(ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ChatCreateParams("p1", null, "offline"));
-      expect(choice()).toBeNull();
+      expect(answerer()).toBe("offline");
     });
 
     it("starts a chat without a project with the teammate while a chat without a project is shown, asking for no folder", async () => {
@@ -717,7 +568,7 @@ describe("TeammatesViewComponent", () => {
       expect(context.folderChoices).toBe(0);
       expect(ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ChatCreateParams(null, null, "alice"));
       expect(context.count(MethodName.ChatAddMember)).toBe(0);
-      expect(choice()).toEqual(new ComposerSettings("codex", "gpt-5", "high", "a1", "alice"));
+      expect(answerer()).toBe("alice");
     });
   });
 

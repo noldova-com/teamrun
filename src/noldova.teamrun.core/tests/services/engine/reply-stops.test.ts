@@ -415,7 +415,8 @@ export class ReplyStopsTests {
       await ReplyStopsTests.startHelperAsync(listener, `helper-${String(listeners.push(listener))}`, stops, true);
     };
     for (const place of [chat, other]) {
-      const sent = await host.engine.sendAsync(new MessageSendParams(place.id, "go", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(place.id, "go", null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       replies.push(...sent.replies);
       await host.engine.waitForIdle();
     }
@@ -440,7 +441,8 @@ export class ReplyStopsTests {
       stops.push("watch");
       return Promise.resolve();
     }));
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "go", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "go", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     const nothing = await Assert.throwsAsync(() => host.engine.cancelChatAsync(new ChatIdParams(chat.id)), ServiceException);

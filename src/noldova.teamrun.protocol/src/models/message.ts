@@ -238,6 +238,12 @@ export class Message {
       this.isAwaited, this.isChatStarted, this.pictureSizes);
   }
 
+  public withTeammate(teammateId: string, teammateName: string): Message {
+    return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
+      this.startedAt, this.endedAt, this.attachments, teammateId, teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,
+      this.isAwaited, this.isChatStarted, this.pictureSizes);
+  }
+
   public withMentions(mentions: readonly TeammateMention[]): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
       this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, mentions, this.sender, this.hasEarlierDetails, this.files,
@@ -256,7 +262,7 @@ export class Message {
 
   public awaitsPlanApproval(chat: Chat | null): boolean {
     const plan = ReplyPlan.ofDetails(this.details);
-    return this.status === MessageStatus.Completed && this.provenance?.requested.planFirst === true && chat?.plansFirst(this.teammateId) === true && chat.id === this.chatId
+    return this.status === MessageStatus.Completed && this.provenance?.requested.planFirst === true && chat?.plansFirst(this.teammateId ?? chat.responder?.teammateId ?? null) === true && chat.id === this.chatId
       && !Object.isNull(plan) && !Object.isNull(plan.text) && !plan.rejected && !plan.approved;
   }
 

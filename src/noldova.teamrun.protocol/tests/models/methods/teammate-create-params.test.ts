@@ -118,4 +118,14 @@ export class TeammateCreateParamsTests {
     Assert.isFalse(["sustain", "fallbacks", "resetsSoonestFirst"].some(t => Object.hasOwn(own.toJson(), t)));
     Assert.areEqual("$.resetsSoonestFirst", Assert.throws(() => TeammateCreateParams.fromJson({ ...own.toJson(), resetsSoonestFirst: 1 }), JsonException).path);
   }
+
+  @TestMethod
+  public asksForATemporaryTeammateOnlyWhenToldTo(): void {
+    const check = new TeammateCreateParams("Live check", null, "own", Harness.Provider, null, null, null, null, null, [], false, [], true, true);
+    const usual = new TeammateCreateParams("Alice", null, "own", Harness.Provider, null, null);
+
+    Assert.areEqual("true,false", [check, usual].map(t => TeammateCreateParams.fromJson(t.toJson()).temporary).join(","));
+    Assert.isFalse(Object.hasOwn(usual.toJson(), "temporary"));
+    Assert.areEqual("$.temporary", Assert.throws(() => TeammateCreateParams.fromJson({ ...usual.toJson(), temporary: "yes" }), JsonException).path);
+  }
 }

@@ -10,6 +10,7 @@ import { MigrationBuilder, type SqlConnection, SqlQuery } from "@noldova/context
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MigrationCatalog, ProjectlessConversationsMigration, Resources } from "@noldova/teamrun.core";
+import { ChatInheritance } from "@noldova/teamrun.protocol";
 
 import { LegacyDatabaseContext } from "../../fixtures/legacy-database-context.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
@@ -72,7 +73,8 @@ export class ProjectlessConversationsMigrationTests {
     Assert.areEqual("projects 1, chats 2, messages 4, teammates 1, chatTeammates 2, drafts 1, readingPositions 2", before);
     Assert.areEqual(before, await ProjectlessConversationsMigrationTests.countsAsync(connection, false));
     Assert.areEqual(0, (await connection.queryAsync(new SqlQuery("PRAGMA foreign_key_check"))).length);
-    Assert.areEqual("c1 pr1 {\"id\":\"c1\"} created updated,c2 pr1 {\"id\":\"c2\"} created updated", (await connection.queryAsync(
+    const inheritance = JSON.stringify(new ChatInheritance(null, null).toJson());
+    Assert.areEqual(["c1", "c2"].map(t => `${t} pr1 {"id":"${t}","inheritance":${inheritance},"responder":null} created updated`).join(","), (await connection.queryAsync(
       new SqlQuery("SELECT id, projectId, json, createdAt, updatedAt FROM chats ORDER BY id")))
       .map(t => [t.readString("id"), t.readString("projectId"), t.readString("json"), t.readString("createdAt"), t.readString("updatedAt")].join(" ")).join(","));
     Assert.areEqual("IX_chats_projectId", await names("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'chats' AND name LIKE 'IX_%'"));

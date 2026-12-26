@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import { PushRecorder, TurnDetail } from "@noldova/teamrun.core";
-import { type Chat, DetailKind, Harness, type Message, MessageAuthor, MessageDetail, MessageListParams, MessageSendParams, MethodName, PullRequestCommits,
+import { type Chat, DetailKind, Harness, Message, MessageAuthor, MessageDetail, MessageListParams, MessageSendParams, MethodName, PullRequestCommits,
   PullRequestHead, PullRequestsMatch, PullRequestsMatchParams, Request, RequestedSettings, type Teammate,
   TeammateCreateParams } from "@noldova/teamrun.protocol";
 
@@ -43,7 +43,7 @@ export class PushRecording {
 
   public static async askHeldAsync(host: CoreHost, chat: Chat, text: string, teammate: Teammate | null = null): Promise<Message> {
     await host.engine.sendAsync(Object.isNull(teammate)
-      ? new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
+      ? await host.askAsync(new MessageSendParams(chat.id, text, null, null), new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
       : new MessageSendParams(chat.id, text, null, null, [], [teammate.id]));
     await host.engine.waitForIdle();
     return Listed.at((await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider), -1);
@@ -52,6 +52,11 @@ export class PushRecording {
   public static ended(command: string, id: string, extra: JsonObject = {}): readonly TurnDetail[] {
     return [new TurnDetail(DetailKind.Command, command, { command, status: "inProgress", ...extra }, id),
       new TurnDetail(DetailKind.Command, command, { command, status: "completed", ...extra }, id)];
+  }
+
+  public static withoutTeammate(reply: Message): Message {
+    return new Message(reply.id, reply.chatId, reply.sequence, reply.author, reply.inReplyTo, reply.status, reply.details, reply.provenance,
+      reply.createdAt, reply.startedAt, reply.endedAt);
   }
 
   public static startedWith(reply: Message, first: Message): Message {
