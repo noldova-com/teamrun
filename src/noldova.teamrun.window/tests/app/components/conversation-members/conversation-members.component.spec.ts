@@ -609,7 +609,7 @@ describe("ConversationMembersComponent", () => {
       });
       await parkPointerAsync();
       PointerEventsFixture.enter(member("Alice"));
-      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Home · GPT-5 · Low"));
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Home · GPT-5 · Low in this chat, otherwise Codex · Work"));
       PointerEventsFixture.leave(member("Alice"));
       await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
 

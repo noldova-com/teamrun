@@ -38,7 +38,7 @@ export class MemberSettingsLineComponent implements ICopiedLine {
       values.push(`${Resources.effortValueName} ${Resources.formatEffort(note.effort)}`);
     if (!Object.isNull(note.speed))
       values.push(`${Resources.speedValueName} ${Resources.formatEffort(note.speed)}`);
-    return Resources.formatMemberSettingsLine(note.teammateName, note.byName, note.provider, values, this.times.time(note.createdAt));
+    return Resources.formatMemberSettingsLine(note.teammateName, note.byName, note.provider, note.defaultOf, values, this.times.time(note.createdAt));
   });
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => [CopiedPart.block(this.text())]);
 }

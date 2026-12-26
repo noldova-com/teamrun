@@ -13,11 +13,12 @@ import { DetailKind, type Message, MessageAuthor, Resources as ProtocolResources
 export class MemberSettingsNote {
   public constructor(public readonly teammateName: string, public readonly byName: string | null, public readonly model: string | null,
     public readonly effort: string | null, public readonly speed: string | null, public readonly createdAt: string,
-    public readonly provider: string | null = null) {
+    public readonly provider: string | null = null, public readonly defaultOf: string | null = null) {
   }
 
   public get cleared(): boolean {
-    return Object.isNull(this.provider) && Object.isNull(this.model) && Object.isNull(this.effort) && Object.isNull(this.speed);
+    return Object.isNull(this.provider) && Object.isNull(this.defaultOf) && Object.isNull(this.model)
+      && Object.isNull(this.effort) && Object.isNull(this.speed);
   }
 
   public static of(message: Message): MemberSettingsNote | null {
@@ -32,7 +33,7 @@ export class MemberSettingsNote {
           .map(t => MemberSettingsNote.textOf(names?.[t]) ?? MemberSettingsNote.textOf(settings?.[t]));
         return new MemberSettingsNote(MemberSettingsNote.textOf(payload[ProtocolResources.teammateNameField]) ?? "",
           MemberSettingsNote.textOf(payload[ProtocolResources.byNameField]), model ?? null, effort ?? null, speed ?? null, message.createdAt,
-          MemberSettingsNote.textOf(payload[ProtocolResources.providerField]));
+          MemberSettingsNote.textOf(payload[ProtocolResources.providerField]), MemberSettingsNote.textOf(payload[ProtocolResources.defaultOfField]));
       }
     }
     return null;

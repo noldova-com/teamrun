@@ -216,6 +216,8 @@ export { CheckpointRestore } from "../models/checkpoint-restore.js";
 export { MemberToken } from "../models/member-token.js";
 export { FileSnapshot } from "../models/file-snapshot.js";
 export { DiffRun } from "../models/diff-run.js";
+export { MemberSettingsLine } from "../models/member-settings-line.js";
+export { OfferedChoice } from "../models/offered-choice.js";
 export { DiffHunk } from "../models/diff-hunk.js";
 export { ReplyEvidence } from "../models/reply-evidence.js";
 export { IgnoredPaths } from "../models/ignored-paths.js";

@@ -702,6 +702,14 @@ export class ChatsService implements IChatsService {
       t => t.withSession(null, false).withMode(mode).withSettings(params.settings), transaction);
   }
 
+  public async listMembersOnProviderAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]> {
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectMembersOnProvider, [providerId]))).map(t => ChatMember.fromJson(ChatsService.parse(t)));
+  }
+
+  public returnMemberAsync(params: ChatMemberParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember> {
+    return this.updateMemberAsync(params, t => t.withSession(null, false).withMode(mode).withSettings(null), transaction);
+  }
+
   private async changePlanFirstAsync(chatId: string, change: (chat: Chat) => Chat, transaction?: SqlTransaction): Promise<Chat> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.changePlanFirstAsync(chatId, change, t));

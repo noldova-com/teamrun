@@ -83,6 +83,7 @@ import {
   SenderEnvironment,
   Resources as ProtocolResources,
   type Provider,
+  type ProviderIdParams,
   type WrittenImageReadParams,
   WrittenImageReader,
   SubAgent,
@@ -143,11 +144,13 @@ import { GroupPlace } from "../../models/group-place.js";
 import { Guid } from "../../models/guid.js";
 import { ManagerChat } from "../../models/manager-chat.js";
 import { MemberSettingsChange } from "../../models/member-settings-change.js";
+import { MemberSettingsLine } from "../../models/member-settings-line.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { OfferedChoice } from "../../models/offered-choice.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
+import type { PlacedMessage } from "../../models/placed-message.js";
 import { DeliveredWake } from "../../models/delivered-wake.js";
 import { PlanApproval } from "../../models/plan-approval.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
@@ -799,33 +802,75 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       if (!isMoved && held?.model === settings?.model && held?.effort === settings?.effort && held?.speed === settings?.speed)
         return new MemberSettingsChange(member, null);
       const chosen = new ChatMemberSettingsParams(chat.id, teammate.id, settings);
+      const mode = isMoved ? await this.movedModeAsync(teammate, member, provider?.kind ?? null, transaction) : null;
       if (isMoved)
         this.modeChanged(teammate.id, chat.id);
       const updated = isMoved
-        ? await this.chats.moveMemberAsync(chosen,
-          Object.isNull(provider) ? null : await this.chatModeOfAsync(teammate, provider.kind, chat.id, false, transaction), transaction)
+        ? await this.chats.moveMemberAsync(chosen, mode, transaction)
         : await this.chats.setMemberSettingsAsync(chosen, transaction);
-      const now = new Date().toISOString();
-      const payload = {
-        [ProtocolResources.sourceField]: ProtocolResources.memberSettingsSource,
-        [ProtocolResources.teammateIdField]: teammate.id,
-        [ProtocolResources.teammateNameField]: teammate.name,
-        [ProtocolResources.byTeammateIdField]: sender?.teammateId ?? null,
-        [ProtocolResources.byNameField]: sender?.name ?? null,
-        [ProtocolResources.settingsField]: settings?.toJson() ?? null,
-        ...Object.isNull(choice) ? {} : { [ProtocolResources.namesField]: choice.toNames() },
-        ...isMoved ? { [ProtocolResources.providerField]: named } : {}
-      };
-      const text = Resources.formatMemberSettings(teammate.name, sender?.name ?? null, choice?.model ?? null, choice?.effort ?? null, choice?.speed ?? null,
-        Object.isNull(choice), isMoved ? named : null);
-      return new MemberSettingsChange(updated, await this.places.insertAsync(chat.id, sequence => new Message(Guid.createVersion7().toString(), chat.id, sequence,
-        MessageAuthor.TeamRun, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now), transaction));
+      const line = new MemberSettingsLine(teammate, sender?.teammateId ?? null, sender?.name ?? null, choice, named, isMoved);
+      return new MemberSettingsChange(updated, await this.insertSettingsLineAsync(chat.id, line, transaction));
     });
     if (!Object.isNull(change.line))
       this.places.tellInserted(change.line);
     if (isMoved)
       await this.regateAsync(teammate.id, params.chatId);
     return change.member;
+  }
+
+  public async deleteProviderAsync(params: ProviderIdParams): Promise<void> {
+    const lines: PlacedMessage[] = [];
+    await this.providers.deleteAsync(params, async (provider, transaction) => {
+      for (const member of await this.chats.listMembersOnProviderAsync(provider.id, transaction)) {
+        const teammate = await this.requireTeammateAsync(member.teammateId, transaction);
+        const kind = await this.stricterKindAsync(teammate, member, transaction);
+        const mode = Object.isNull(kind) ? null : await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
+        await this.chats.returnMemberAsync(new ChatMemberParams(member.chatId, teammate.id), mode, transaction);
+        lines.push(await this.insertSettingsLineAsync(member.chatId, new MemberSettingsLine(teammate, null, null, null, null, true), transaction));
+      }
+    });
+    for (const line of lines)
+      this.places.tellInserted(line);
+  }
+
+  private insertSettingsLineAsync(chatId: string, line: MemberSettingsLine, transaction: SqlTransaction): Promise<PlacedMessage> {
+    const now = new Date().toISOString();
+    return this.places.insertAsync(chatId, sequence => new Message(Guid.createVersion7().toString(), chatId, sequence, MessageAuthor.TeamRun, null,
+      MessageStatus.Completed, [line.toDetail(now)], null, now, null, now), transaction);
+  }
+
+  private async movedModeAsync(teammate: Teammate, member: ChatMember, movedTo: string | null, transaction: SqlTransaction): Promise<string | null> {
+    const kind = movedTo ?? await this.stricterKindAsync(teammate, member, transaction);
+    if (Object.isNull(kind))
+      return null;
+    const mode = await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
+    if (Object.isNull(mode) && await this.limitsModeAsync(teammate.inChat(member.settings), member, kind, transaction))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModeNotKept(teammate.name, this.registry.get(kind).descriptor.displayName),
+        [teammate.id]);
+    return mode;
+  }
+
+  private async limitsModeAsync(teammate: Teammate, member: ChatMember, kind: string, transaction: SqlTransaction): Promise<boolean> {
+    const source = await this.ownKindOfAsync(teammate, transaction);
+    if (source === kind)
+      return false;
+    const adapter = Object.isNull(source) ? null : this.registry.get(source);
+    const isKnown = !Object.isNull(member.mode ?? teammate.mode) || adapter?.modes.some(t => t.id === adapter.defaultMode) === true;
+    return isKnown && await this.modeCeilingOfAsync(teammate, source, member.chatId, false, transaction) < Resources.handOffUnrestrictedLevel;
+  }
+
+  private async stricterKindAsync(teammate: Teammate, member: ChatMember, transaction: SqlTransaction): Promise<string | null> {
+    const there = teammate.inChat(member.settings);
+    const [own, source] = [await this.ownKindOfAsync(teammate, transaction), await this.ownKindOfAsync(there, transaction)];
+    if (Object.isNull(own) || Object.isNull(source))
+      return null;
+    const [adapter, here] = [this.registry.get(own), this.registry.get(source)];
+    if (!here.modes.some(t => t.id === member.mode))
+      return null;
+    const followed = ModeLevels.levelOf(adapter, await this.followedModeAsync(teammate, adapter, member.chatId, transaction));
+    const carried = ModeLevels.translate(here, followed);
+    const level = await this.modeCeilingOfAsync(there, source, member.chatId, false, transaction);
+    return level < (Object.isNull(carried) ? followed : ModeLevels.levelOf(here, carried)) ? own : null;
   }
 
   private async choiceOfAsync(teammate: Teammate, given: ChatMemberSettings | null): Promise<OfferedChoice | null> {
@@ -1462,8 +1507,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const chosen = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.mode ?? null;
     const adapter = this.registry.get(kind);
     const own = await this.outside.isOutsideAsync(chatId, transaction);
-    const mode = adapter.modes.some(t => t.id === chosen) ? chosen : own ? adapter.defaultMode : teammate.mode;
+    const mode = adapter.modes.some(t => t.id === chosen) ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
     return outside && !own && adapter.modes.some(t => t.id === mode && t.unrestricted) ? adapter.defaultMode : mode;
+  }
+
+  private async followedModeAsync(teammate: Teammate, adapter: IProviderAdapter, chatId: string, transaction?: SqlTransaction): Promise<string | null> {
+    return await this.outside.isOutsideAsync(chatId, transaction) ? adapter.defaultMode : teammate.mode;
   }
 
   private async capEndsTasksAsync(called: Teammate, chatId: string): Promise<boolean> {

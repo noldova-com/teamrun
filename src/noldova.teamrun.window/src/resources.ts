@@ -3711,9 +3711,15 @@ export class Resources {
     return [...answers].map(([answer, count], index) => index > 0 ? `${count} ${answer}` : `${count} ${Resources.answeredRequest}${count === 1 ? String.empty : "s"} ${answer}`).join(", ");
   }
 
-  public static formatMemberSettingsLine(teammate: string, by: string | null, provider: string | null, values: readonly string[], time: string): string {
+  public static formatOnlyInThisChat(settings: string, own: string): string {
+    return `${settings} in this chat, otherwise ${own}`;
+  }
+
+  public static formatMemberSettingsLine(teammate: string, by: string | null, provider: string | null, defaultOf: string | null, values: readonly string[],
+    time: string): string {
     const chosen = values.length === 0 ? String.empty : ` with ${values.join(", ")}`;
     const what = !Object.isNull(provider) ? `changed ${teammate} to ${provider}${chosen} in this chat`
+      : !Object.isNull(defaultOf) ? `changed ${teammate} to the default model of ${defaultOf} in this chat`
       : values.length === 0 ? `changed ${teammate} back to their own settings in this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
     return `${by ?? "You"} ${what} · ${time}`;
   }

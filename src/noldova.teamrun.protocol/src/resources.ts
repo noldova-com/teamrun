@@ -754,6 +754,7 @@ export class Resources {
   public static readonly movedField: string = "moved";
   public static readonly refusedField: string = "refused";
   public static readonly namesField: string = "names";
+  public static readonly defaultOfField: string = "defaultOf";
   public static readonly itemsField: string = "items";
   public static readonly existsField: string = "exists";
   public static readonly cleansUnusedField: string = "cleansUnused";

@@ -4762,15 +4762,22 @@ export class Resources {
   }
 
   public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,
-    provider: string | null = null): string {
+    provider: string | null = null, defaultOf: string | null = null): string {
     const who = Object.isNull(by) ? "You" : by;
     if (cleared)
       return `${who} changed ${name} back to their own settings in this chat.`;
+    if (!Object.isNull(defaultOf))
+      return `${who} changed ${name} to the default model of ${defaultOf} in this chat.`;
     const moves = !Object.isNull(provider);
     const parts = [Object.isNull(model) ? null : moves ? model : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`,
       Object.isNull(speed) ? null : `speed ${speed}`].filter(t => !Object.isNull(t)).join(", ");
     return moves ? `${who} changed ${name} to ${provider}${parts.length === 0 ? "" : ` with ${parts}`} in this chat.`
       : `${who} set ${name}'s ${parts} for this chat.`;
+  }
+
+  public static formatModeNotKept(name: string, kind: string): string {
+    return `${kind} has no mode that allows as little as ${name}'s mode in this chat. `
+      + "Choose a mode that allows more under Permissions first, or change the provider in Edit teammate.";
   }
 
   public static formatMemberSettingsOutsideChat(chatId: string): string {

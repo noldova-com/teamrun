@@ -308,7 +308,11 @@ export class ConversationMembersComponent {
     const catalog = Object.isUndefined(provider) ? undefined : this.catalogs().get(ConversationMembersComponent.catalogKey(provider.kind, provider.id));
     const thread = Object.isUndefined(provider) ? null
       : this.store.followedThreadOf(this.conversationId(), teammate.id, provider.kind, provider.id, teammate.model, teammate.effort);
-    return [teammate.name, this.formatter.teammateSummary(teammate, this.store.providers(), this.store.kinds(), catalog, thread), ...state].join(Resources.titleSeparator);
+    const summary = this.formatter.teammateSummary(teammate, this.store.providers(), this.store.kinds(), catalog, thread);
+    const own = this.store.teammate(teammate.id);
+    const shown = Object.isNull(own) || own.providerId === teammate.providerId ? summary
+      : Resources.formatOnlyInThisChat(summary, this.formatter.teammateProvider(own, this.store.providers(), this.store.kinds()));
+    return [teammate.name, shown, ...state].join(Resources.titleSeparator);
   }
 
   protected catalogOf(teammate: Teammate): ModelCatalog | null {

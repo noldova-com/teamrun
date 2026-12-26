@@ -2467,6 +2467,7 @@ export declare class Resources {
    * whose payload names the teammate by `teammateId` and `teammateName`, the teammate that set them by `byTeammateId` and `byName`, both `null`
    * for the person, and the values set as `settings`, `null` when they were cleared. `names` has the set model's, effort's and speed's names as
    * the person sees them, and `provider`, on a change of provider, the one the teammate uses there now, `null` for its own.
+   * `defaultOf` has the chat's provider when the teammate went back to that provider's default model.
    */
   public static readonly memberSettingsSource: string;
   /**
@@ -2715,6 +2716,10 @@ export declare class Resources {
    * Name of the field listing the names of a scratch folder's items: `names`.
    */
   public static readonly namesField: string;
+  /**
+   * Name of the field with the provider whose default model a teammate went back to in a chat: `defaultOf`.
+   */
+  public static readonly defaultOfField: string;
   /**
    * Name of a scratch folder's field listing its items: `items`.
    */

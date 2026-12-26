@@ -84,6 +84,8 @@ Its other chats stay on its own provider.
 The teammate starts a new session there and first gets a handover of the chat.
 **Use @Reviewer's own settings**, with the teammate's name, goes back to its own provider, model and effort; it's there only while this chat differs from them.
 You can't change the provider while the teammate's reply runs.
+The teammate's permissions come along at the same level, never with more freedom.
+If the other provider has no mode that strict, TeamRun tells you, and you can choose permissions that allow more first.
 
 ![The three models available to Reviewer, with GPT-5.5-Mini checked](/screenshots/messages-teammate-model.png)
 

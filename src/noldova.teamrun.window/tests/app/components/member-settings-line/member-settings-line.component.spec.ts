@@ -76,6 +76,16 @@ describe("MemberSettingsLineComponent", () => {
     ]);
   });
 
+  it("says that a teammate went back to the default model of the chat's provider", async () => {
+    expect([
+      await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", null, null, null, null, SampleData.timestamp, null, "Home · Claude Code")),
+      await MemberSettingsNotes.shownAsync(fixture, new MemberSettingsNote("Bob", "Alice", null, null, null, SampleData.timestamp, null, "Home · Claude Code"))
+    ]).toEqual([
+      `You changed Bob to the default model of Home · Claude Code in this chat · ${SessionResets.time()}`,
+      `Alice changed Bob to the default model of Home · Claude Code in this chat · ${SessionResets.time()}`
+    ]);
+  });
+
   for (const clock of Clock.all)
     it(`writes when in the person's format, with ${clock.name}`, async () => {
       const context = SampleData.createContext();

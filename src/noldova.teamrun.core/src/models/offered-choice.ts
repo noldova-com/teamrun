@@ -24,6 +24,10 @@ export class OfferedChoice {
     this.speed = Object.isNull(settings.speed) ? null : names.speedName(model, settings.speed);
   }
 
+  public get isDefault(): boolean {
+    return Object.isNull(this.model) && Object.isNull(this.effort) && Object.isNull(this.speed);
+  }
+
   public toNames(): JsonObject {
     return { [ProtocolResources.modelField]: this.model, [ProtocolResources.effortField]: this.effort, [ProtocolResources.speedField]: this.speed };
   }

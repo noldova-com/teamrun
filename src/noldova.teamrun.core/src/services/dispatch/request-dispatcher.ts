@@ -596,7 +596,7 @@ export class RequestDispatcher {
       case MethodName.ProviderOwnMcpServerList:
         return (await this.providers.listOwnMcpServersAsync(ProviderIdParams.fromJson(payload))).toJson();
       case MethodName.ProviderDelete:
-        await this.providers.deleteAsync(ProviderIdParams.fromJson(payload));
+        await this.engine.deleteProviderAsync(ProviderIdParams.fromJson(payload));
         return null;
       case MethodName.ProjectList:
         return (await this.projects.listAsync()).map(t => t.toJson());
