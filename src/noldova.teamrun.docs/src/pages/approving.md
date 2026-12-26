@@ -244,7 +244,7 @@ TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Backg
 
 A teammate can leave a command running in the background, such as a build or a server.
 Before each one starts, a high-risk card asks you and names the command, the folder it runs in and what it's for.
-In an unrestricted mode, which asks for nothing, the command starts without a card.
+In an unrestricted mode, the command starts without a card.
 When you change that mode to one that asks before the command has started, the command doesn't start.
 A read-only mode, and Plan first before you approve the plan, start none.
 
@@ -447,9 +447,8 @@ When the new mode stops the reply as well, its note says why.
 A provider can still ask for something in a mode that only reads, such as Codex in Read Only.
 TeamRun then refuses it, also when you choose **Allow once**, and says that the permission mode doesn't allow it.
 
-A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which waits for you.
-Starting a background task and using a terminal it opened itself don't ask there; see [Unrestricted modes](permissions.md#unrestricted-modes).
-Computer use's access to the screen or an app also always comes from you.
+A teammate in an unrestricted mode mostly doesn't ask, also not to start a background task or to use a terminal it opened itself.
+Some requests still wait for you, such as one whose answer would stay for the whole chat, and computer use's access to the screen or an app: [Unrestricted modes](permissions.md#unrestricted-modes) lists them.
 
 Only you answer a request, in the window.
 No command answers one.

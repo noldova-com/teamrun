@@ -8,7 +8,7 @@ TeamRun doesn't include an AI subscription: it runs each provider's own tool on 
 
 ## 1. Add a provider
 
-A provider is one AI service TeamRun runs for you, signed in to your own account.
+A provider is one AI service TeamRun runs for you, signed in to your own account, or your own [local models](providers.md#local-models), which need none.
 
 The first time you open TeamRun, it opens **Welcome to TeamRun** on the **Providers** tab, and it already looks for providers you use on this computer.
 

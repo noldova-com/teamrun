@@ -38,9 +38,9 @@ Antigravity's Gemini models share one set of limits and its Claude and GPT model
 TeamRun can't read the limits of GitHub Copilot, Cursor, Grok, OpenCode, Pi, fx, Muse Code, Local models or added ACP agents yet.
 Grok and GitHub Copilot do show their plan's usage, but Sustain can't run on them yet.
 When you add an entry, they show greyed under **Can't read usage limits yet**, and can't be chosen.
-The same goes for a Claude Code or Codex provider with a **Server address**.
+A Claude Code or Codex provider with a **Server address** can't be an entry either, and isn't shown there.
 
-A teammate whose own account is on such a provider can't turn Sustain on.
+A teammate whose own account is on any of these can't turn Sustain on.
 Its dialog says, for example, "TeamRun can't read GitHub Copilot's usage limits yet, so neither Sustain nor a hand-off can start for this teammate."
 Moving a teammate to such a provider turns its Sustain off.
 

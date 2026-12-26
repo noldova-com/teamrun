@@ -26,7 +26,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   **Delete what sites saved…** in Settings deletes what the sites in your own tabs keep.
 - **The browser's bookmarks:** the pages you keep with the star, with their names, folders and icons, are in the browser's own database on your computer.
   A bookmark you removed can stay in that database's free space until it's written over, and in its daily backup until a newer one replaces it.
-- **The browser's history:** the addresses and titles of the pages you visit in tabs of your own are kept for 90 days, on your computer only, in a file of their own that is in no backup of TeamRun's.
+- **The browser's history:** the addresses and titles of the pages you visit in tabs of your own, when you visited them and their sites' icons are kept for 90 days and at most 50,000 visits, on your computer only, in a file of their own that is in no backup of TeamRun's.
   Pages of a chat's Browser page and pages a teammate opened aren't in it.
   A page you remove is overwritten in the file about a second later; if another program is using the file just then, TeamRun tries again until it's done.
   The names of sites you removed can stay in the file, so that the address field stops completing them.

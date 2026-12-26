@@ -38,7 +38,8 @@ Search looks in two places:
 - **Messages:** the text of messages, not teammates' reasoning or steps.
   Each result shows a snippet, who wrote it, its chat and how long ago; opening it opens the chat at that message.
 
-In both searches, start with a space to find a whole word: a space before or after it then matches a space, a line break or the start or end of the text.
+In both searches, put a space on both sides of a word to find it as a whole word: a space before or after it matches a space, a line break or the start or end of the text.
+A space on one side only checks that side.
 For example, `" AI "` finds “AI tools” and “Ask AI” and skips “main” and “AI!”.
 Spaces inside the phrase match exactly.
 

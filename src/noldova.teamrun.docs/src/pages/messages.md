@@ -319,7 +319,8 @@ When the line has no room left for a count of running work, what the reply does,
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
-A finished reply in a line is empty when it has no last text, or its last text is one you listed there.
+A finished reply in a line is empty when it has no text, or when every text in it is one you listed there.
+With **Show only a reply's last text** off, a last text you listed is enough.
 It doesn't matter whether it ran steps, thought or sent messages before that.
 A reply that failed, was stopped or still works doesn't count.
 The opened line shows the messages, the steps and what a teammate thought, and has no row for a reply that was empty.
@@ -328,7 +329,8 @@ A finished background task of Claude Code that has no line of its own leaves no 
 
 A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a line holds it, but without a last text that counts as empty.
 Its result is then the last text before that one.
-A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
+A reply that failed, was stopped, waits for your approval or has a note shows its text too.
+A reply to your own message always keeps its own row, but with **Show only a reply's last text** on, a text you listed doesn't show in it.
 
 ![Three messages from Bob, Carol and Alice folded into one line that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line](/screenshots/messages-grouped.png)
 
