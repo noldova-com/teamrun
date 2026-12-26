@@ -94,12 +94,15 @@ import {
   SubAgentStatus,
   type SubAgentStopParams,
   type SubAgentWaitParams,
+  SteerHold,
   type BackgroundTask,
   WaitingMessage,
   WaitingMessageAddParams,
   type WaitingMessageEditParams,
   type WaitingMessageIdParams,
   WaitingMessagesPayload,
+  WaitingMessagesTaken,
+  type WaitingMessagesTakeParams,
   type CommandStartParams,
   SubAgentWaitResult,
   InstructionKey,
@@ -188,6 +191,7 @@ import { RunKeeper } from "./run-keeper.js";
 import { RunningWork } from "./running-work.js";
 import { UnreachedLines } from "./unreached-lines.js";
 import { UrgentSends } from "./urgent-sends.js";
+import { WaitingNotes } from "./waiting-notes.js";
 import { UsageHandOffs } from "./usage-hand-offs.js";
 import { SavingSends } from "./saving-sends.js";
 import { SendPlanner } from "./send-planner.js";
@@ -316,6 +320,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly teammateHandOffs: TeammateHandOffs;
   private readonly teammateReplies: TeammateReplies;
   private readonly urgentSends: UrgentSends;
+  private readonly waitingNotes: WaitingNotes;
   private readonly usageHandOffs: UsageHandOffs;
   private readonly wakeTurns: WakeTurns;
   private readonly workFolders: WorkFolders;
@@ -494,6 +499,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     };
     this.urgentSends = new UrgentSends(services, this.state, callbacks, urgent, this.wakes);
     this.state.watchReplies(t => this.urgentSends.tellSteerable(t));
+    this.waitingNotes = new WaitingNotes(services, this.state, callbacks, this.waitingSends, this.urgentSends, timer);
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
@@ -1169,6 +1175,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const run = this.state.replyRuns.get(this.requireTurn(params.senderToken));
     if (Object.isUndefined(run) || !await run.answerPersonAsync(params.text))
       throw new ServiceException(ErrorCode.Conflict, Resources.noMessageToAnswer, []);
+  }
+
+  public async takeWaitingAsync(params: WaitingMessagesTakeParams): Promise<WaitingMessagesTaken> {
+    const reader = this.requireTurn(params.senderToken);
+    const run = this.state.replyRuns.get(reader);
+    if (Object.isUndefined(run) || this.registry.get(run.requested.kind).takesNotes !== true || run.steerHold === SteerHold.ReplyEnd)
+      throw new ServiceException(ErrorCode.Conflict, Resources.takesNoWaiting, []);
+    const persons = await this.waitingSends.takeQueuedAsync(reader.message);
+    const others = await this.urgentSends.takeAllAsync(reader, persons.left.length > 0);
+    return new WaitingMessagesTaken(persons.fromPerson, others.fromOthers, [...persons.left, ...others.left]);
   }
 
   private async checkMoverAsync(token: string, turn: ReplyWork, reportId: string): Promise<void> {
@@ -2043,6 +2059,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     finally {
       this.urgentSends.follow(chatId);
       this.urgentSends.tellSteerable(chatId);
+      for (const reader of [...this.state.replyRuns.keys()].filter(t => t.message.chatId === chatId))
+        this.waitingNotes.offer(reader);
     }
   }
 
@@ -2123,6 +2141,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     run.timeWith(this.timer);
     run.guardMode(this.modeGate);
     run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
+    run.watchTools(() => this.waitingNotes.offer(item));
     run.countUses(this.registry.uses);
     run.followUpdates(this.state.agentStops, item);
     run.keepWith(new RunKeeper(() => this.keepAgain(item), repair => this.noteUnsaved(item, repair)));

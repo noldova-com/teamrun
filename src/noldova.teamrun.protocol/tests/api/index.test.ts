@@ -224,6 +224,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PersonFlagsPayload);
     Assert.isDefined(api.PersonFlagList);
     Assert.isDefined(api.PersonAnswerParams);
+    Assert.isDefined(api.WaitingMessagesTakeParams);
+    Assert.isDefined(api.WaitingMessagesTaken);
+    Assert.isDefined(api.LeftMessage);
     Assert.isDefined(api.PersonFlagAddParams);
     Assert.isDefined(api.PersonFlagRemoveParams);
     Assert.isDefined(api.PersonFlagIdParams);

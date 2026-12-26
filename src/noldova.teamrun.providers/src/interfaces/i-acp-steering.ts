@@ -11,6 +11,7 @@ import type { TurnSteer } from "@noldova/teamrun.core";
 
 export interface IAcpSteering {
   readonly methods: readonly string[];
+  readonly takesNotes: boolean;
   paramsOf(sessionId: string, steer: TurnSteer, blocks: readonly JsonValue[]): JsonObject | null;
   took(result: JsonReader): boolean;
 }

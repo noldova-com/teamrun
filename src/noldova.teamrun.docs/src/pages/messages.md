@@ -415,6 +415,12 @@ A steered message that can't go into the running reply gets the same place.
 A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
 While a reply waits for your answer, your message to another teammate goes ahead.
 
+A teammate that works for a long time learns that messages wait for it.
+Once one has waited for five minutes, TeamRun tells the teammate how many wait, from whom and since when, but not what they say.
+The teammate can then take them into its reply, yours first, or go on and leave them for the end.
+A queued message of yours that it takes in is still one for later: the teammate answers or notes it, and does its work in the order you asked for.
+This works with Claude Code, Codex, Pi and Grok, and never makes a reply longer or stops anything.
+
 Background tasks and sub-agents that ended while the teammate was busy go to it together, in one turn, and the chat shows them in one line, such as **2 tasks finished · 1 sub-agent · 1 failed**.
 Open the line for a row for each of them, and open a row for what that one left.
 When the provider names a task but gives no result, its row says **Finished** above the answer.

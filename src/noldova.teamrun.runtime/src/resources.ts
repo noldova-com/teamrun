@@ -9,7 +9,7 @@
 import { WorkKind } from "@noldova/desktop.protocol";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { EventName, Resources as ProtocolResources, UrgentDelivery } from "@noldova/teamrun.protocol";
+import { EventName, Resources as ProtocolResources, UrgentDelivery, type WaitingMessagesTaken } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 import { SaveStep } from "./enums/save-step.js";
@@ -624,6 +624,15 @@ export class Resources {
   public static readonly answerPersonTextDescription: string = "The answer as the person reads it, in Markdown.";
   public static readonly answerPersonShown: string = "Shown to the person. Go on with the work.";
   public static readonly answerPersonNoRunningTurn: string = "This call's turn has ended, so its answer wasn't shown.";
+  public static readonly takeWaitingTitle: string = "Take in the waiting messages";
+  public static readonly takeWaitingDescription: string = "Takes the messages that wait for the end of your running reply into it: the person's queued messages first, "
+    + "then those of teammates. In a long reply, take in what waits, such as when a note from TeamRun says so, or between two larger steps: "
+    + "a sender may wait for a short answer. Nothing is stopped, and each sender still gets the answer. A message that needs more permission than this reply has "
+    + "stays and starts its own reply later, and the answer says why.";
+  public static readonly takeWaitingNoRunningTurn: string = "This call's turn has ended, so no message was taken in.";
+  public static readonly takeWaitingNone: string = "No message waits for this reply.";
+  public static readonly takeWaitingOrder: string = "They come one at a time while you use tools. They were queued to be read after your current work: "
+    + "answer or note each one, but do its work in the order the person asked for. One that no longer fits into this reply starts its own reply afterwards.";
   public static readonly alwaysLoadedMeta: JsonObject = { "anthropic/alwaysLoad": true };
   public static readonly flagTool: string = "teamrun_flag_for_person";
   public static readonly flagTitle: string = "Flag something for the person";
@@ -944,6 +953,17 @@ export class Resources {
 
   public static formatPageNotOpened(failure: string, reason: string): string {
     return `${failure} TeamRun couldn't open it: ${reason}`;
+  }
+
+  public static formatWaitingTaken(taken: WaitingMessagesTaken): string {
+    const count = taken.fromPerson + taken.fromOthers;
+    const left = taken.left.map(t => `- From ${t.from ?? "the person"}: ${t.reason}`);
+    return [
+      ...count === 0 ? [] : [`${count} waiting ${count === 1 ? "message comes" : "messages come"} into this reply, ${taken.fromPerson} from the person and `
+        + `${taken.fromOthers} from teammates. ${Resources.takeWaitingOrder}`],
+      ...left.length === 0 ? [] : [`${left.length} ${left.length === 1 ? "message stays" : "messages stay"} until this reply ends:`, ...left],
+      ...count + left.length === 0 ? [Resources.takeWaitingNone] : []
+    ].join("\n");
   }
 
   public static formatToolOrigin(tool: string): string {
