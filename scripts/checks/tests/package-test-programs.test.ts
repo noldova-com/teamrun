@@ -144,12 +144,15 @@ describe("PackageTestEntry when a test leaves a program open", () => {
       ].join("\n"));
       const entry = fileURLToPath(new URL("../package-test-entry.ts", import.meta.url));
       const unclosed = path.join(folder, "unclosed.txt");
-      const run = spawnSync(process.execPath, [entry, "@noldova/teamrun.sample", folder], { encoding: "utf8", env: { ...process.env, [PackageTestEntry.UNCLOSED_VARIABLE]: unclosed } });
+      const [run, unkept] = [unclosed, folder].map(t => spawnSync(process.execPath, [entry, "@noldova/teamrun.sample", folder], { encoding: "utf8", env: { ...process.env, [PackageTestEntry.UNCLOSED_VARIABLE]: t } }));
+      assert.ok(!Object.isUndefined(run) && !Object.isUndefined(unkept));
 
       assert.equal(run.status, 1);
       assert.match(run.stderr, /resources remain open: .*ProcessWrap/u);
       assert.match(run.stderr, /Still open: .*\(process \d+, still running\), started during LeavingTests\.leaves\./u);
       assert.ok(run.stderr.includes(readFileSync(unclosed, "utf8")), run.stderr);
+      assert.equal(unkept.status, 1);
+      assert.match(unkept.stderr, /Still open: .*started during LeavingTests\.leaves\.\nWhat the tests left open couldn't be kept for the end of the run: .+/u);
     }
     finally {
       rmSync(folder, { recursive: true, force: true });

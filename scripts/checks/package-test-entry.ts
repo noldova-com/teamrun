@@ -77,6 +77,10 @@ export class PackageTestEntry {
     return `A test exceeded its time limit, so the run stopped after it; ${unreached} ${unreached === 1 ? "test" : "tests"} not yet started count as unreached.\n`;
   }
 
+  public static formatUnkept(error: unknown): string {
+    return `What the tests left open couldn't be kept for the end of the run: ${error instanceof Error ? error.message : String(error)}\n`;
+  }
+
   public static formatUnclosed(resources: readonly string[], programs: readonly string[] = []): string {
     const opened = programs.map(t => `Still open: ${t}.\n`).join("");
     return resources.length === 0
@@ -295,12 +299,22 @@ export class PackageTestEntry {
     }
     setTimeout(() => {
       const unclosed = PackageTestEntry.formatUnclosed(process.getActiveResourcesInfo(), this.openPrograms());
-      const file = this.environment[PackageTestEntry.UNCLOSED_VARIABLE];
-      if (!Object.isUndefined(file))
-        writeFileSync(file, unclosed);
       writeSync(PackageTestEntry.STANDARD_ERROR, unclosed);
+      this.keepUnclosed(unclosed);
       PackageTestEntry.exitFlushed(PackageTestEntry.FAILED_EXIT_CODE);
     }, PackageTestEntry.SHUTDOWN_GRACE_MILLISECONDS).unref();
+  }
+
+  private keepUnclosed(unclosed: string): void {
+    const file = this.environment[PackageTestEntry.UNCLOSED_VARIABLE];
+    if (Object.isUndefined(file))
+      return;
+    try {
+      writeFileSync(file, unclosed);
+    }
+    catch (error) {
+      writeSync(PackageTestEntry.STANDARD_ERROR, PackageTestEntry.formatUnkept(error));
+    }
   }
 
   private readList(variable: string, invalid: string): readonly string[] {

@@ -132,6 +132,7 @@ export class PackageTestCheck implements ISelectableCheck {
 
   private async checkAsync(output: Writable, filters: readonly string[]): Promise<CheckSelection> {
     const isFiltered = filters.length > 0;
+    this.failedEnds.length = 0;
     try {
       const code = Object.isNull(this.part) ? null : await CheckedOutCode.readAsync(this.root, new Git(this.root, this.runner));
       if (!await this.build.compileTestsReportedAsync(output))
@@ -210,7 +211,7 @@ export class PackageTestCheck implements ISelectableCheck {
       return false;
     const failedAgain = new Set(second.failed.map(t => t.identity));
     await flaky.addAsync(first.failed.filter(t => !failedAgain.has(t.identity)).map(t => new FlakyTest(PackageTestCheck.TOTALS_TITLE, t.file, t.identity, t.failure)), output);
-    return isPassing && failedAgain.size === 0;
+    return isPassing && failedAgain.size === 0 && this.failedEnds.length === 0;
   }
 
   private static formatShards(count: number, isolated: number): string {
@@ -293,18 +294,17 @@ export class PackageTestCheck implements ISelectableCheck {
     if (!Object.isUndefined(resultFile))
       await rm(resultFile, { force: true });
     this.started = 0;
-    this.failedEnds.length = 0;
     const alone = Object.isNull(this.part) || this.part.isLast ? [...isolated] : [];
     output.write(PackageTestCheck.formatShards(count, alone.length));
     const pool = { ...environment, [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.CLAIMING_VARIABLE]: String(PackageTestCheck.CLAIMING_MILLISECONDS) };
     const runLanesAsync = (): Promise<PromiseSettledResult<boolean>[]> =>
       Promise.allSettled(Array.from({ length: count }, () => this.runLaneAsync(alone, commandArguments, environment, pool, output)));
     const ends = await (Object.isNull(this.watch) ? runLanesAsync() : this.watch.watchAsync(runLanesAsync, output));
+    for (const failed of this.failedEnds)
+      output.write(failed);
     for (const end of ends)
       if (end.status === "rejected")
         throw end.reason;
-    for (const failed of this.failedEnds)
-      output.write(failed);
     const shards = Array.from({ length: this.started }, (_, t) => t);
     if (!Object.isUndefined(resultFile))
       await PackageTestCheck.mergeResultAsync(shards.map(t => PackageTestCheck.shardFile(resultFile, t)), resultFile);
@@ -361,13 +361,22 @@ export class PackageTestCheck implements ISelectableCheck {
     if (!Object.isUndefined(resultFile) && !existsSync(resultFile))
       output.write(PackageTestCheck.formatEnded(end, await place()));
     else if (!end.isSuccessful && !Object.isUndefined(resultFile) && await PackageTestCheck.passedEveryTestAsync(resultFile))
-      this.failedEnds.push(PackageTestCheck.formatFailedEnd(index, end, existsSync(unclosedFile) ? await readFile(unclosedFile, PackageTestCheck.RESULTS_ENCODING) : null));
+      this.failedEnds.push(PackageTestCheck.formatFailedEnd(index, end, await PackageTestCheck.readUnclosedAsync(unclosedFile)));
     return end.isSuccessful;
   }
 
   private static async passedEveryTestAsync(resultFile: string): Promise<boolean> {
     const shards = await PackageTestCheck.readShardsAsync([resultFile]);
     return shards?.every(t => t.field("failed") === 0 && t.field("unreached") === 0) === true;
+  }
+
+  private static async readUnclosedAsync(file: string): Promise<string | null> {
+    try {
+      return await readFile(file, PackageTestCheck.RESULTS_ENCODING);
+    }
+    catch {
+      return null;
+    }
   }
 
   private static async readProgressAsync(file: string): Promise<ShardProgress | null> {
