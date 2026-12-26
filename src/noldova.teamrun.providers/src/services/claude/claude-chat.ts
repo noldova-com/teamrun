@@ -43,6 +43,7 @@ import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeToolServer } from "./claude-tool-server.js";
 import { ClaudeTurn } from "./claude-turn.js";
+import { ClaudeUsageLedger } from "./claude-usage-ledger.js";
 import { ClaudeWakeRun } from "./claude-wake-run.js";
 
 export class ClaudeChat {
@@ -56,6 +57,7 @@ export class ClaudeChat {
   public readonly tasks: ClaudeTasks;
   public readonly plan: ClaudePlan;
   public readonly subAgents: ClaudeSubAgents;
+  public readonly usage: ClaudeUsageLedger = new ClaudeUsageLedger();
   private readonly wait: number;
   private readonly streamInterval: number;
   private readonly wakeGrace: number;
@@ -254,10 +256,20 @@ export class ClaudeChat {
     return this.reserved;
   }
 
-  public attach(query: IClaudeQuery, mode: PermissionMode): void {
+  public attach(query: IClaudeQuery, mode: PermissionMode, isSaved: boolean = false): void {
     this.query = query;
+    if (isSaved)
+      this.readSavedUsage(query);
     this.place(mode);
     this.rateLimit = null;
+  }
+
+  private readSavedUsage(query: IClaudeQuery): void {
+    this.usage.resume(this.resumedId);
+    void Promise.resolve()
+      .then(() => query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }))
+      .then(response => this.usage.noteSaved(response))
+      .catch(() => undefined);
   }
 
   public async setPermissionMode(mode: PermissionMode): Promise<void> {
@@ -606,8 +618,12 @@ export class ClaudeChat {
     if (message.type !== Resources.streamEventType && message.type !== Resources.assistantMessageType && message.type !== Resources.userMessageType
       && message.type !== Resources.resultMessageType)
       return;
-    if (message.type === Resources.resultMessageType)
+    if (message.type === Resources.resultMessageType) {
       this.hasRunEnded = true;
+      this.usage.noteResult(message.session_id, message);
+    }
+    else if (message.type !== Resources.userMessageType)
+      this.usage.noteWork();
     this.clearGrace();
     const parent = message.type === Resources.resultMessageType ? null : message.parent_tool_use_id;
     if (!Object.isNull(parent)) {
@@ -703,7 +719,7 @@ export class ClaudeChat {
     const next = await this.steering.nextTurnAsync();
     if (Object.isNull(next) || turn.isInterrupted || !Object.isNull(turn.outcome))
       return false;
-    await turn.continueAsync(message);
+    await turn.continueAsync();
     this.currentSessionId = message.session_id;
     if (this.pending?.turn === turn)
       this.pending.continueWith(next, message);
@@ -1647,7 +1663,7 @@ export class ClaudeChat {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
       Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit, t => this.planAgainAsync(t),
-      () => this.workingMode);
+      () => this.workingMode, this.usage);
     turn.markSent();
     const waker = new ClaudeWakeRun(turn, wake, hasEnded);
     this.waker = waker;

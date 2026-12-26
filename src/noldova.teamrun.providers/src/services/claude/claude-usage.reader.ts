@@ -21,22 +21,16 @@ export class ClaudeUsageReader {
     [Resources.claudeSevenDaySonnetWindow, PlanWindowName.WeeklySonnet]
   ];
 
-  public static readReply(result: unknown, billed: boolean): ReplyUsage | null {
+  public static readTotal(result: unknown): ReplyUsage | null {
     const json = ClaudeUsageReader.toJson(result);
-    const models = Object.values(UsageValues.objectOf(UsageValues.fieldOf(json, Resources.claudeModelUsageField)) ?? {});
-    const sum = (field: string): number | null => models.reduce<number | null>((total, model) => {
-      const count = UsageValues.count(UsageValues.fieldOf(model, field));
-      return Object.isNull(total) || Object.isNull(count) ? null : total + count;
-    }, models.length === 0 ? null : 0);
-    const uncached = sum(Resources.inputTokensField);
-    const cacheRead = sum(Resources.claudeCacheReadInputTokensField);
-    const cacheWrite = sum(Resources.claudeCacheCreationInputTokensField);
-    const inputTokens = Object.isNull(uncached) || Object.isNull(cacheRead) || Object.isNull(cacheWrite) ? null : uncached + cacheRead + cacheWrite;
-    const outputTokens = sum(Resources.outputTokensField);
-    const cost = billed ? UsageValues.amount(UsageValues.fieldOf(json, Resources.claudeTotalCostField)) : null;
+    return ClaudeUsageReader.totalOf(UsageValues.fieldOf(json, Resources.claudeModelUsageField),
+      UsageValues.fieldOf(json, Resources.claudeTotalCostField), null);
+  }
 
-    return Object.isNull(inputTokens) && Object.isNull(outputTokens) && Object.isNull(cost) ? null
-      : new ReplyUsage(inputTokens, outputTokens, cost, null, cacheRead, cacheWrite, null);
+  public static readSavedTotal(response: unknown): ReplyUsage | null {
+    const session = UsageValues.fieldOf(ClaudeUsageReader.toJson(response), Resources.claudeSessionField);
+    return ClaudeUsageReader.totalOf(UsageValues.fieldOf(session, Resources.claudeSessionModelUsageField),
+      UsageValues.fieldOf(session, Resources.claudeTotalCostField), 0);
   }
 
   public static readsHourCache(result: unknown): boolean {
@@ -75,6 +69,25 @@ export class ClaudeUsageReader {
         UsageValues.time(UsageValues.fieldOf(limits[field], Resources.claudeResetsAtField)));
       return Object.isNull(reported) ? [] : [reported];
     });
+  }
+
+  private static totalOf(usage: JsonValue | undefined, totalCost: JsonValue | undefined, whenEmpty: number | null): ReplyUsage | null {
+    const byModel = UsageValues.objectOf(usage);
+    const models = Object.isNull(byModel) ? [] : Object.values(byModel);
+    const unused = Object.isNull(byModel) ? null : whenEmpty;
+    const sum = (field: string): number | null => models.reduce<number | null>((total, model) => {
+      const count = UsageValues.count(UsageValues.fieldOf(model, field));
+      return Object.isNull(total) || Object.isNull(count) ? null : total + count;
+    }, models.length === 0 ? unused : 0);
+    const uncached = sum(Resources.inputTokensField);
+    const cacheRead = sum(Resources.claudeCacheReadInputTokensField);
+    const cacheWrite = sum(Resources.claudeCacheCreationInputTokensField);
+    const inputTokens = Object.isNull(uncached) || Object.isNull(cacheRead) || Object.isNull(cacheWrite) ? null : uncached + cacheRead + cacheWrite;
+    const outputTokens = sum(Resources.outputTokensField);
+    const cost = UsageValues.amount(totalCost);
+
+    return Object.isNull(inputTokens) && Object.isNull(outputTokens) && Object.isNull(cost) ? null
+      : new ReplyUsage(inputTokens, outputTokens, cost, null, cacheRead, cacheWrite, null);
   }
 
   private static toJson(value: unknown): JsonValue | undefined {

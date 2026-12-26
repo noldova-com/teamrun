@@ -50,6 +50,7 @@ import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudePlan } from "./claude-plan.js";
 import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
+import { ClaudeUsageLedger } from "./claude-usage-ledger.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { PlanDetails } from "../plan-details.js";
@@ -106,6 +107,8 @@ export class ClaudeTurn {
   private readonly stepLimit: number | null;
   private readonly planAgainAsync: ((turn: ClaudeTurn) => Promise<void>) | null;
   private readonly workingModeOf: () => string | null;
+  private readonly usage: ClaudeUsageLedger;
+  private spent: ReplyUsage = ClaudeUsageLedger.none;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
   private compacting: boolean = false;
@@ -118,7 +121,7 @@ export class ClaudeTurn {
     modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
     keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics(),
     stepLimit: number | null = null, planAgainAsync: ((turn: ClaudeTurn) => Promise<void>) | null = null,
-    workingModeOf: () => string | null = () => null) {
+    workingModeOf: () => string | null = () => null, usage: ClaudeUsageLedger = new ClaudeUsageLedger()) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -137,6 +140,7 @@ export class ClaudeTurn {
     this.stepLimit = stepLimit;
     this.planAgainAsync = planAgainAsync;
     this.workingModeOf = workingModeOf;
+    this.usage = usage;
   }
 
   public get turnListener(): ITurnListener {
@@ -608,13 +612,22 @@ export class ClaudeTurn {
     }).finally(() => clearTimeout(timer));
   }
 
-  public async continueAsync(message: SDKResultMessage): Promise<void> {
+  public async continueAsync(): Promise<void> {
     await this.deliverNotesAsync();
     this.endRetrying();
     await this.stream.flushAsync();
-    const reply = ClaudeUsageReader.readReply(message, this.billed);
+    const reply = this.addUsage();
     if (!Object.isNull(reply))
       await this.listener.onUsageAsync(reply);
+  }
+
+  private addUsage(): ReplyUsage | null {
+    const latest = this.usage.latestTurn;
+    const spent = Object.isNull(latest) ? ClaudeTurn.noReplyUsage : ClaudeUsageLedger.add(this.spent, latest);
+    this.spent = spent;
+    const cost = this.billed ? spent.costUsd : null;
+    return Object.isNull(spent.inputTokens) && Object.isNull(spent.outputTokens) && Object.isNull(cost) ? null
+      : new ReplyUsage(spent.inputTokens, spent.outputTokens, cost, null, spent.cacheReadTokens, spent.cacheWriteTokens);
   }
 
   private async handleResult(message: SDKResultMessage, query: IClaudeQuery): Promise<void> {
@@ -623,7 +636,7 @@ export class ClaudeTurn {
     this.settleResult(message);
     await this.observeSpeedAsync(message);
     this.reportedWindow = ClaudeUsageReader.readWindow(message, this.currentObserved.model);
-    const reply = ClaudeUsageReader.readReply(message, this.billed);
+    const reply = this.addUsage();
     const context = await this.readContext(query);
     this.compactable = !Object.isNull(context) && context.usedTokens >= Resources.idleCompactionTokens && ClaudeUsageReader.readsHourCache(message);
     if (!Object.isNull(context) && !Object.isNull(this.chosenWindow) && this.chosenWindow > context.windowTokens)

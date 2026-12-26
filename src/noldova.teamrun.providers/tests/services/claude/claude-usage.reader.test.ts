@@ -13,29 +13,42 @@ import type { ContextUsage } from "@noldova/teamrun.protocol";
 @TestClass
 export class ClaudeUsageReaderTests {
   @TestMethod
-  public sumsEveryModelsTokensWithItsCacheAndReadsTheCostOnlyWhenBilledPerReply(): void {
+  public sumsEveryModelsTokensWithItsCacheAndReadsTheCost(): void {
     const result = { type: "result", total_cost_usd: 0.12, modelUsage: {
       "claude-opus": { inputTokens: 10, cacheReadInputTokens: 5, cacheCreationInputTokens: 1, outputTokens: 7 },
       "claude-haiku": { inputTokens: 2, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 3 }
     } };
-    const usage = ClaudeUsageReader.readReply(result, true);
-    const subscribed = ClaudeUsageReader.readReply(result, false);
+    const usage = ClaudeUsageReader.readTotal(result);
 
     Assert.areEqual("18 10 0.12", `${usage?.inputTokens} ${usage?.outputTokens} ${usage?.costUsd}`);
-    Assert.areEqual("18 10 null", `${subscribed?.inputTokens} ${subscribed?.outputTokens} ${subscribed?.costUsd}`);
     Assert.isNull(usage?.context);
-    Assert.isNull(ClaudeUsageReader.readReply({ modelUsage: {}, total_cost_usd: 0.5 }, false));
+  }
+
+  @TestMethod
+  public readsTheSavedTotalWithNoTokensForNoModelAndNothingFromAnotherShape(): void {
+    const read = (response: unknown): string => {
+      const total = ClaudeUsageReader.readSavedTotal(response);
+      return `${total?.inputTokens} ${total?.outputTokens} ${total?.costUsd}`;
+    };
+
+    Assert.areEqual("18 7 0.5", read({ session: { total_cost_usd: 0.5, model_usage: {
+      "claude-opus": { inputTokens: 10, cacheReadInputTokens: 5, cacheCreationInputTokens: 3, outputTokens: 7 } } } }));
+    Assert.areEqual("0 0 0", read({ session: { total_cost_usd: 0, model_usage: {} } }));
+    Assert.areEqual("null null 0.5", read({ session: { total_cost_usd: 0.5 } }));
+    Assert.isNull(ClaudeUsageReader.readSavedTotal({ session: null }));
+    Assert.isNull(ClaudeUsageReader.readSavedTotal({}));
+    Assert.isNull(ClaudeUsageReader.readSavedTotal(undefined));
   }
 
   @TestMethod
   public keepsTheCacheReadAndCacheWrittenTokensApartFromTheNewOnes(): void {
-    const usage = ClaudeUsageReader.readReply({ type: "result", modelUsage: {
+    const usage = ClaudeUsageReader.readTotal({ type: "result", modelUsage: {
       "claude-opus": { inputTokens: 10, cacheReadInputTokens: 5000, cacheCreationInputTokens: 300, outputTokens: 7 },
       "claude-haiku": { inputTokens: 2, cacheReadInputTokens: 40, cacheCreationInputTokens: 0, outputTokens: 3 }
-    } }, false);
-    const unread = ClaudeUsageReader.readReply({ type: "result", modelUsage: {
+    } });
+    const unread = ClaudeUsageReader.readTotal({ type: "result", modelUsage: {
       "claude-opus": { inputTokens: 10, cacheCreationInputTokens: 300, outputTokens: 7 }
-    } }, false);
+    } });
 
     Assert.areEqual("5352 5040 300 null", [usage?.inputTokens, usage?.cacheReadTokens, usage?.cacheWriteTokens, usage?.reasoningTokens].map(String).join(" "));
     Assert.areEqual("null null 300 7", [unread?.inputTokens, unread?.cacheReadTokens, unread?.cacheWriteTokens, unread?.outputTokens].map(String).join(" "));
@@ -43,16 +56,16 @@ export class ClaudeUsageReaderTests {
 
   @TestMethod
   public leavesAFigureBlankWhenAnyModelLacksIt(): void {
-    const usage = ClaudeUsageReader.readReply({ modelUsage: {
+    const usage = ClaudeUsageReader.readTotal({ modelUsage: {
       "claude-opus": { inputTokens: 10, cacheCreationInputTokens: 1, outputTokens: 7 },
       "claude-haiku": { inputTokens: 2, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: "3" }
-    } }, true);
-    const costOnly = ClaudeUsageReader.readReply({ modelUsage: {}, total_cost_usd: 0.5 }, true);
+    } });
+    const costOnly = ClaudeUsageReader.readTotal({ modelUsage: {}, total_cost_usd: 0.5 });
 
     Assert.isNull(usage);
     Assert.areEqual("null null 0.5", `${costOnly?.inputTokens} ${costOnly?.outputTokens} ${costOnly?.costUsd}`);
-    Assert.isNull(ClaudeUsageReader.readReply({ type: "result" }, true));
-    Assert.isNull(ClaudeUsageReader.readReply(undefined, true));
+    Assert.isNull(ClaudeUsageReader.readTotal({ type: "result" }));
+    Assert.isNull(ClaudeUsageReader.readTotal(undefined));
   }
 
   @TestMethod

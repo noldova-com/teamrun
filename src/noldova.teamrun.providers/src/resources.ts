@@ -2875,6 +2875,8 @@ export class Resources {
   public static readonly millisecondsPerSecond: number = 1000;
   public static readonly percentScale: number = 100;
   public static readonly claudeModelUsageField: string = "modelUsage";
+  public static readonly claudeSessionField: string = "session";
+  public static readonly claudeSessionModelUsageField: string = "model_usage";
   public static readonly claudeCacheReadInputTokensField: string = "cacheReadInputTokens";
   public static readonly claudeCacheCreationInputTokensField: string = "cacheCreationInputTokens";
   public static readonly claudeTotalCostField: string = "total_cost_usd";
