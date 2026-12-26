@@ -12,6 +12,9 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-button class="nol-teamrun-dismiss" [variant]="text" (click)="error.set(null)">{{ resources.dismissLabel }}</button>
   </div>
 }
+@if (waiting(); as message) {
+  <p class="nol-teamrun-muted nol-teamrun-keyring-waiting" role="status">{{ message }}</p>
+}
 <section class="nol-settings-group nol-teamrun-api-keys" [attr.aria-label]="resources.apiKeysListTitle">
   @if (readError(); as message) {
     <div class="nol-teamrun-error nol-teamrun-read-failed" role="alert">

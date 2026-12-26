@@ -565,7 +565,7 @@ export class WaitingSends {
       throw new ArgumentException(ProtocolResources.waitingFromPersonOnly, ProtocolResources.messageField);
     if (!Object.isNull(chat.organizationChat))
       return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [],
-        message.responderTeammateId ?? chat.organizationChat.teammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
+        chat.organizationChat.teammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
     const available = (await this.teammates.listAsync(transaction)).map(t => new TeammateMention(t.id, t.name));
     if (!MentionCheck.matches(message.text, message.mentionedTeammateIds, available, false))
       throw new ServiceException(ErrorCode.Conflict, Resources.waitingMentionsMismatch, []);
@@ -634,8 +634,10 @@ export class WaitingSends {
 
   private async deliverWaitingAsync(message: WaitingMessage, fromOutside: boolean): Promise<void> {
     const group = this.findGroup(message.chatId);
-    if (message.delivery === MessageDelivery.StopAndSend && !Object.isNull(group) && this.state.agentStops.interrupts(message.id, fromOutside))
+    if (message.delivery === MessageDelivery.StopAndSend && !Object.isNull(group) && this.state.agentStops.interrupts(message.id, fromOutside)) {
+      this.state.letPass(group);
       await this.stopForSendAsync(message.chatId, group);
+    }
     else
       await this.sendWaitingAsync(message.chatId, true);
   }

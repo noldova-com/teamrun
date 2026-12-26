@@ -1506,28 +1506,6 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
-  public async tellsNoManagerWhenTheReportsReplyWaitsInTheManagersOwnChat(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const lead = await TeammateHandOffsTests.placedTeammateAsync(host, "Lead");
-    const report = await host.teammates.createAsync(new TeammateCreateParams("Report", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
-    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, report.id, OrganizationParent.teammate(lead.id), 0));
-    const leadChat = await TeammateHandOffsTests.organizationChatAsync(host, lead);
-    await host.chats.addMemberAsync(new ChatMemberParams(leadChat.id, report.id));
-    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
-    const sent = await host.engine.sendAsync(new MessageSendParams(leadChat.id, "go", null, null, [], [], report.id));
-    const [reply] = sent.replies;
-    Assert.isDefined(reply);
-    await host.until("the report's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
-
-    const [ask] = await host.approvals.listPendingAsync(reply.id);
-    Assert.isDefined(ask);
-    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
-    await host.engine.waitForIdle();
-
-    Assert.areEqual(0, (await TeammateHandOffsTests.chatAsync(host, leadChat.id)).filter(t => t.author === MessageAuthor.TeamRun).length);
-  }
-
-  @TestMethod
   public async tellsAReportsManagerWhenTheReportsReplyWaitsOnThePersonsAnswer(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const lead = await TeammateHandOffsTests.placedTeammateAsync(host, "Lead");
@@ -1787,21 +1765,30 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
-  public async handsOffToTheTeammateAnAtNameInATeammatesOwnReplyNamesInAnOrganizationChat(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async startsNobodyForALineInAnOrganizationChatsReplyAndTellsItsTeammateWhereToSendIt(hasChat: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const builder = await TeammateHandOffsTests.placedTeammateAsync(host, "Builder");
     const reviewer = await TeammateHandOffsTests.placedTeammateAsync(host, "Reviewer");
     const chat = await TeammateHandOffsTests.organizationChatAsync(host, builder);
-    host.adapter.turnTexts = [["@Reviewer please look, done."]];
+    const reviewers = hasChat ? await TeammateHandOffsTests.organizationChatAsync(host, reviewer) : null;
+    host.adapter.turnTexts = [["@Reviewer please look, done."], ["@Reviewer once more."]];
 
     await host.engine.sendAsync(new MessageSendParams(chat.id, "Make the change.", null, null, [], [], builder.id));
+    await host.adapter.requested(2);
     await host.engine.waitForIdle();
-    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
+    const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+    const told = messages.find(t => t.sender?.name === "TeamRun")?.details[0]?.text ?? String.empty;
 
-    Assert.areEqual(`${builder.id}:${reviewer.id}|${reviewer.id}:`,
-      replies.map(t => `${t.teammateId ?? "none"}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
+    Assert.areEqual(`${builder.id}:${reviewer.id}|${builder.id}:${reviewer.id}`, messages.filter(t => t.author === MessageAuthor.Provider)
+      .map(t => `${t.teammateId ?? "none"}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
+    Assert.isTrue(told.includes("had a line for Reviewer, and it reached no one"), told);
+    Assert.isTrue(told.includes(Object.isNull(reviewers) ? "@Reviewer has no chat in this organization." : `@Reviewer is in chat ${reviewers.id}.`), told);
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(builder.id, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).map(t => t.teammateId).join(","));
   }
 
   private static failOnce(host: CoreHost, name: EventName): void {

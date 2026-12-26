@@ -90,7 +90,7 @@ export class TeamRunApp {
   private static readonly REMOVE_RETRY_DELAY: number = 200;
   private static readonly LAUNCH_ARGUMENTS: readonly string[] = ["--disable-gpu", "--disable-software-rasterizer", "--host-resolver-rules=MAP *.test 127.0.0.1",
     "--disable-features=TcpPortRandomizationWin"];
-  private static readonly LINUX_PASSWORD_STORE: string = "--password-store=gnome-libsecret";
+  private static readonly LINUX_ARGUMENTS: readonly string[] = ["--password-store=gnome-libsecret", "--open-sites-without-sandbox"];
   private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
   private static readonly SHOW_ALL_TABS: string = "Show all tabs";
   private static readonly OVERFLOW_MENU: string = ".nol-tab-group-overflow-menu";
@@ -476,7 +476,7 @@ export class TeamRunApp {
     const application = await new HangingStart().watchAsync(_electron.launch({
       executablePath: TeamRunApp.electron,
       args: [...[TeamRunApp.CRASH_RECORDER, ...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN,
-        `--data-dir=${this.data}`, `--device-dir=${this.device}`, ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [],
+        `--data-dir=${this.data}`, `--device-dir=${this.device}`, ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? TeamRunApp.LINUX_ARGUMENTS : [],
         ...process.platform === "darwin" ? [TeamRunApp.MAC_MOCK_KEYCHAIN] : [], ...switches],
       cwd: TeamRunApp.APP_ROOT,
       env: environment

@@ -1636,12 +1636,18 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       for (;;) {
         const joined = Promise.withResolvers<void>();
         this.state.groupJoins.set(work, joined.resolve);
+        this.state.passed.delete(work);
         const asks = [...asking.values()];
         const busy = new Set([...asking.keys()].map(t => t.message.teammateId));
         const item = work.find(t => !started.has(t) && !busy.has(t.message.teammateId));
         const handing = Object.isUndefined(item) ? null : this.urgentSends.handingOf(item);
         if (!Object.isNull(handing)) {
           await handing;
+          continue;
+        }
+        const stopping = [...asking].filter(([t]) => t.run.isCancelled).map(([, t]) => t);
+        if (!Object.isUndefined(item) && stopping.length > 0) {
+          await Promise.race([...stopping, joined.promise]);
           continue;
         }
         const isOpen = work.some(t => !t.isEnded && !t.run.isCancelled && (!started.has(t) || asking.has(t)));
@@ -1669,12 +1675,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           asking.set(item, running.finally(() => asking.delete(item)));
           await this.tellManagerAsync(item);
         }
+        if (!item.isStarted && !item.isEnded)
+          started.delete(item);
       }
       if (failures.length > 0)
         throw failures[0];
     }
     finally {
       this.state.groupJoins.delete(work);
+      this.state.passed.delete(work);
       this.closeGroup(work);
     }
   }
@@ -1705,10 +1714,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return joined;
   }
 
+  private static answererOf(chat: Chat, wake: ChatWake, source: Message | null): string | null {
+    return chat.organizationChat?.teammateId ?? wake.recipientId ?? source?.teammateId ?? null;
+  }
+
   private async findReadyWakeAsync(chatId: string, busy: ReadonlySet<string | null>): Promise<ChatWake | null> {
+    const chat = await this.requireChatAsync(chatId);
     for (const wake of (await this.wakes.listAsync(ChatWakeState.Ready)).filter(t => t.chatId === chatId)) {
       const source = await this.messages.findAsync(wake.sourceMessageId);
-      if (Object.isNull(source) || !busy.has(wake.recipientId ?? source.teammateId))
+      if (Object.isNull(source) || !busy.has(ChatEngine.answererOf(chat, wake, source)))
         return wake;
     }
     return null;
@@ -1740,7 +1754,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       if (Object.isNull(teammateId) || Object.isNull(name) || Object.isNull(organizationChat))
         return;
       const [managerId] = (await this.organization.listAsync()).filter(t => t.id === organizationChat.organizationId).map(t => t.managerOf(teammateId));
-      if (Object.isNullOrUndefined(managerId) || managerId === organizationChat.teammateId)
+      if (Object.isNullOrUndefined(managerId))
         return;
       const now = new Date().toISOString();
       const text = Resources.formatWaitingOnPerson(name, chat.title, chat.id);
@@ -1779,9 +1793,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         this.releaseWake(item);
         return;
       }
-      await this.keptReplies.startAsync(reply.id);
+      if (this.state.passed.has(work) && !ReplyOrder.staysNext(item))
+        return;
       this.noteStep(item);
       item.start();
+      await this.keptReplies.startAsync(reply.id);
       if (!this.followed.has(item) && !item.keepsPlace)
         await this.places.startAsync(item);
       if (!Object.isNull(item.wake)) {
@@ -1913,6 +1929,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         item.hop, item.turns, report), (source, prompts) => this.reminders.refusesAsync(source, prompts, this.timer.now(),
         t => this.registry.get(requested.kind).sessionOpenedAt?.(t) ?? null));
     this.lastRuns.set(item, run);
+    run.timeWith(this.timer);
     run.guardMode(this.modeGate);
     run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
     run.countUses(this.registry.uses);
@@ -2007,11 +2024,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private static ignore(): void { }
 
-  private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
+  private async sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
     : Promise<SharedMcpSelection> {
     const consent = new ChatAccountConsent(chatId, this.chats, run, this.gitHubAccountAsks, signal);
-    return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, consent)
-      ?? Promise.resolve(SharedMcpSelection.none);
+    const selection = await this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, consent, run.secretWaitOn(signal));
+    return Object.isUndefined(selection) || signal.aborted ? SharedMcpSelection.none : selection;
   }
 
   private releaseWake(item: ReplyWork): void {
@@ -2464,8 +2481,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           : wake.kind === ChatWakeKind.Reminder ? Resources.reminderNote : wake.kind === ChatWakeKind.Unreached ? Resources.unreachedNote
           : Resources.formatTasksWakeReceived(together.length),
           { source: ProtocolResources.wakeReceivedSource, ...view }, now);
-      const started = startsTurn ? await this.wakeStartOfAsync(chat, source, wake.recipientId ?? source?.teammateId ?? null, message, sequence + 1, now, hop, turns, hop > limit || turns > turnLimit, received,
-        transaction)
+      const started = startsTurn ? await this.wakeStartOfAsync(chat, source, ChatEngine.answererOf(chat, wake, source), message, sequence + 1, now, hop, turns, hop > limit || turns > turnLimit,
+        received, transaction)
         : new WakeStart(null, null, false);
       const isAwaited = open.some(t => t.state === ChatWakeState.Waiting && !t.isQuiet && t.chatId !== chat.id && together.some(u => ChatEngine.continues(u, t)));
       const item = isAwaited && !Object.isNull(started.work) ? started.work.withAwaited() : started.work;
@@ -2488,7 +2505,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const followed: ChatWake[] = [];
       for (const each of together)
         followed.push(...await this.followWakeAsync(each, item, turns, transaction));
-      return new DeliveredWake(stored, item, moved, followed, returned);
+      return new DeliveredWake(stored, item, moved, followed, returned, started.joined);
     }).catch((error: unknown) => {
       leave();
       throw error;
@@ -2510,6 +2527,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     this.state.follow(item, Resources.replyInterruptedByStop);
     this.events.publish(new Event(EventName.MessageCreated, item.message.toJson()));
+    if (delivered.joined)
+      this.events.publish(new Event(EventName.StateInvalidated, null));
     item.moveToPlace(moved.placeOf(ReplyOrder.placeOf(wake)));
     if (!Object.isNull(place))
       this.state.join(place.work, [item], place.before);
@@ -2595,13 +2614,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     turns: number, stopped: boolean, received: MessageDetail | null, transaction?: SqlTransaction): Promise<WakeStart> {
     if (Object.isNull(source) || Object.isNull(source.provenance))
       return new WakeStart(null, Resources.wakeSenderGone, false);
-    if (!Object.isNull(teammateId) && (Object.isNull(await this.teammates.findAsync(teammateId, transaction))
-      || Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, teammateId), transaction))))
+    const member = Object.isNull(teammateId) ? null : new ChatMemberParams(chat.id, teammateId);
+    const teammate = Object.isNull(teammateId) ? null : await this.teammates.findAsync(teammateId, transaction);
+    const isOutside = !Object.isNull(member) && Object.isNull(await this.chats.findMemberAsync(member, transaction));
+    if (!Object.isNull(member) && (Object.isNull(teammate) || (isOutside && Object.isNull(chat.organizationChat))))
       return new WakeStart(null, Resources.wakeTeammateGone, false);
     if (stopped)
       return new WakeStart(null, null, true);
     const provenance = source.provenance;
-    const teammate = Object.isNull(teammateId) ? null : await this.teammates.findAsync(teammateId, transaction);
     let work: ReplyWork | null;
     try {
       const requested = await this.wakeRequestedAsync(source, provenance.requested, transaction);
@@ -2616,9 +2636,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     if (Object.isNull(work))
       return new WakeStart(null, Resources.wakeProviderUnavailable, false);
+    if (!Object.isNull(member) && isOutside)
+      await this.chats.addMemberAsync(member, transaction);
     return new WakeStart(Object.isNull(received) ? work
       : new ReplyWork(work.message.withDetail(received), work.provider, work.instructions, work.trigger, work.hop, work.wake, work.chain, work.continued, work.turns),
-        null, false);
+        null, false, isOutside);
   }
 
   private async markReturnedAsync(wake: ChatWake, recipient: Message, transaction: SqlTransaction): Promise<readonly Message[]> {

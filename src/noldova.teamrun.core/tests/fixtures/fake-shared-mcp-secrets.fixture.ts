@@ -19,10 +19,13 @@ export class FakeSharedMcpSecrets implements ISharedMcpSecrets {
   public removalRefusal: string | null = null;
   public refusesWithText: boolean = false;
   public hold: Promise<void> | null = null;
+  public readHold: Promise<void> | null = null;
 
-  public readAsync(name: string): Promise<string | null> {
+  public async readAsync(name: string): Promise<string | null> {
     this.reads.push(name);
     ChangeSignal.notify();
+    if (!Object.isNull(this.readHold))
+      await this.readHold;
     return this.answer(() => this.values.get(name) ?? null);
   }
 

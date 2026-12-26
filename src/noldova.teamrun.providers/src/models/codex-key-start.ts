@@ -20,6 +20,7 @@ export class CodexKeyStart {
   public readonly isTrial: boolean;
   readonly #tickets: CodexKeyTicket[];
   readonly #clients: AppServerClient[] = [];
+  #reading: Promise<void> | null = null;
   #ended: boolean = false;
 
   public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean, isTrial: boolean = false) {
@@ -48,6 +49,20 @@ export class CodexKeyStart {
 
   public join(ticket: CodexKeyTicket): void {
     this.#tickets.push(ticket);
+    if (!Object.isNull(this.#reading))
+      ticket.wait?.watch(this.#reading);
+  }
+
+  public async followAsync(reading: Promise<void>): Promise<void> {
+    this.#reading = reading;
+    for (const ticket of this.#tickets)
+      ticket.wait?.watch(reading);
+    try {
+      await reading;
+    }
+    finally {
+      this.#reading = null;
+    }
   }
 
   public add(client: AppServerClient): void {

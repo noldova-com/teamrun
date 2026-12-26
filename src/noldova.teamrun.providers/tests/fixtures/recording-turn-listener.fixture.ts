@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type {
-  ApprovalAsk, ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer,
+  ApprovalAsk, ISecretWait, ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer,
   TurnWake, WakeTurn
 } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
@@ -17,6 +17,7 @@ import { ListenerWait } from "./listener-wait.fixture.js";
 import { TextWait } from "./text-wait.fixture.js";
 
 export class RecordingTurnListener implements ITurnListener {
+  public secretWait: ISecretWait | null = null;
   public readonly starts: TurnStart[] = [];
   public readonly titles: string[] = [];
   public readonly compactions: boolean[] = [];

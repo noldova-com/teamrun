@@ -142,6 +142,13 @@ Check that **Outside sessions** is on, and that the agent has the current token:
 On a Linux desktop without a keyring, outside sessions stay off.
 See [Outside agents](outside-sessions.md).
 
+**The browser says that sites can't open safely in this copy.**
+Your Linux system doesn't let the AppImage use Chromium's sandbox, which keeps harmful pages away from your files.
+Without it, sites don't open, and neither do the pages and canvases your teammates show you.
+The Debian package opens them all.
+On Ubuntu and Debian, install the `.deb` instead: choose **Get the Debian package** in the notice.
+On other systems, allow unprivileged user namespaces in the system's settings, then start TeamRun again.
+
 **A page stopped responding.**
 TeamRun covers it until it answers again.
 To start it again at once, choose **Reload**.

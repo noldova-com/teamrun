@@ -104,7 +104,7 @@ Previous and next recent chat move through your five most recent chats, and stop
 - **TeamRun documentation:** opens this documentation in your browser.
   On Windows and Linux it's second, below **Check for updates**.
   On macOS it's first, since **Check for updates** is in the TeamRun menu.
-- **About TeamRun:** on Windows and Linux, Help's last row opens **Settings › About**, which tells TeamRun's version.
+- **About TeamRun:** on Windows and Linux, Help's last row opens **Settings › About**, which shows TeamRun's version and links to its website and its releases.
   On macOS, **About TeamRun** is in the TeamRun menu.
 
 ### Commands without a menu

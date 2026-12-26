@@ -68,7 +68,7 @@ nol-virtual-list:has(> .nol-virtual-list-viewport > .nol-virtual-list-rows > .no
   height: round(down, 100% - var(--nol-teamrun-request-room, 0px) + var(--nol-teamrun-list-over), 1px);
 }
 
-nol-virtual-list:has(+ nol-teamrun-request-out-of-sight > .card) {
+nol-virtual-list:has(+ nol-teamrun-request-out-of-sight > .card:not(.unplaced)) ::ng-deep > .nol-virtual-list-jump {
   --nol-virtual-list-jump-gap: 0px;
 }
 

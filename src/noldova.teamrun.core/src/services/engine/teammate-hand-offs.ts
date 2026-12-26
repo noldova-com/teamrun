@@ -118,7 +118,8 @@ export class TeammateHandOffs {
       return null;
     }
     const skipped = new Set([finished.teammateId, ...senders.map(t => t.teammateId), ...item.sentTo, ...UnreachedLines.toldOf(item.trigger)]);
-    const others = addressed.filter(t => !skipped.has(t.teammateId))
+    const isOwned = !Object.isNull((await this.chats.findAsync(finished.chatId, transaction))?.organizationChat ?? null);
+    const others = (isOwned ? [] : addressed).filter(t => !skipped.has(t.teammateId))
       .flatMap(t => teammates.filter(u => u.id === t.teammateId));
     const limit = this.readHopLimit();
     const turnLimit = this.readTurnLimit();

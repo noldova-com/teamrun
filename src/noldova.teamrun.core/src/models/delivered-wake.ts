@@ -18,12 +18,14 @@ export class DeliveredWake {
   public readonly moved: MovedMessages;
   public readonly settled: readonly ChatWake[];
   public readonly returned: readonly Message[];
+  public readonly joined: boolean;
 
-  public constructor(stored: Message, item: ReplyWork | null, moved: MovedMessages, settled: readonly ChatWake[], returned: readonly Message[]) {
+  public constructor(stored: Message, item: ReplyWork | null, moved: MovedMessages, settled: readonly ChatWake[], returned: readonly Message[], joined: boolean) {
     this.stored = stored;
     this.item = item;
     this.moved = moved;
     this.settled = settled;
     this.returned = returned;
+    this.joined = joined;
   }
 }

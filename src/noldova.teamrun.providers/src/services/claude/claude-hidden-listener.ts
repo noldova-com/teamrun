@@ -8,7 +8,8 @@
 
 
 import "@noldova/context.core";
-import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskStart, TurnDetail, TurnReminder, TurnRetry,
+import { ApprovalAsk, type ISecretWait, type ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskStart, TurnDetail,
+  TurnReminder, TurnRetry,
   type TurnStart, type TurnSteer, type SteerOutcome, TurnWake, type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalOption, HiddenRequest, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage, type SteerHold } from "@noldova/teamrun.protocol";
 
@@ -26,6 +27,10 @@ export class ClaudeHiddenListener implements ITurnListener {
     this.#listener = listener;
     this.#diagnostics = diagnostics;
     this.#outputScope = outputScope;
+  }
+
+  public get secretWait(): ISecretWait | null {
+    return this.#listener.secretWait ?? null;
   }
 
   public onStartedAsync(start: TurnStart): Promise<void> {

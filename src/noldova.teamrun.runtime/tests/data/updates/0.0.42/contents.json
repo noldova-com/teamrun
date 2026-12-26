@@ -1,5 +1,5 @@
 {
-  "root": "/tmp/teamrun-update-data-opyYlW/data",
+  "root": "/tmp/teamrun-update-data-A31dVV/data",
   "settings": {
     "teamrun.chainHopLimit": 7,
     "teamrun.chainTurnLimit": 80,
@@ -35,14 +35,14 @@
     {
       "kind": "claude",
       "label": "Work",
-      "profileDir": "/tmp/teamrun-update-data-opyYlW/data/profiles/work",
+      "profileDir": "/tmp/teamrun-update-data-A31dVV/data/profiles/work",
       "enabled": false,
       "ownMcpServers": true
     },
     {
       "kind": "codex",
       "label": "Spare",
-      "profileDir": "/tmp/teamrun-update-data-opyYlW/data/profiles/spare",
+      "profileDir": "/tmp/teamrun-update-data-A31dVV/data/profiles/spare",
       "enabled": true,
       "ownMcpServers": true
     }
@@ -78,11 +78,11 @@
   "projects": [
     {
       "name": "handbook",
-      "rootPath": "/tmp/teamrun-update-data-opyYlW/data/projects/handbook"
+      "rootPath": "/tmp/teamrun-update-data-A31dVV/data/projects/handbook"
     },
     {
       "name": "website",
-      "rootPath": "/tmp/teamrun-update-data-opyYlW/data/projects/website"
+      "rootPath": "/tmp/teamrun-update-data-A31dVV/data/projects/website"
     }
   ],
   "projectsLayout": {
@@ -335,7 +335,7 @@
                   "index.html"
                 ],
                 "status": "completed",
-                "scratchRoot": "/tmp/teamrun-update-data-opyYlW/data/modules/teamrun/scratch/01a2ad3c-3559-711a-8ef4-de13da6e525e"
+                "scratchRoot": "/tmp/teamrun-update-data-A31dVV/data/modules/teamrun/scratch/01a2aea0-a9b3-7d8f-a8e1-d22d6eeeb80c"
               }
             },
             {

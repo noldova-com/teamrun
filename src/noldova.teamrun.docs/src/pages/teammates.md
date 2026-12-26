@@ -83,6 +83,7 @@ It also answers a message that the [command line](command-line.md#send-a-message
   A teammate you mention joins the chat and answers.
 - **See who's in:** the members bar above the message box shows the default teammate first, then each member.
 - **Add one without a message:** **Add chat member** (the **+** in the members bar).
+  A teammate's [Organization chat](organization-messages.md#organization-chats) has none: only that teammate is in it.
   With no teammates yet, its **Manage teammates** takes you to where you make one.
 - **Take one out:** open its avatar's menu and choose **Remove from chat**.
   (Not while the chat is working.)

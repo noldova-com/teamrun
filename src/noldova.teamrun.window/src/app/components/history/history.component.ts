@@ -116,6 +116,7 @@ export class HistoryComponent implements IRowReveal {
   private isAtReveal: boolean = false;
   private leftFocusMove: (() => void) | null = null;
   protected readonly isOpening: WritableSignal<boolean> = signal(false);
+  protected readonly drawnChatId: WritableSignal<string> = signal(String.empty);
   private readonly opensAtMessage: WritableSignal<boolean> = signal(false);
   private readonly openingLength: WritableSignal<number> = signal(0);
 
@@ -610,6 +611,7 @@ export class HistoryComponent implements IRowReveal {
 
   private start(source: ConversationHistorySource): void {
     this.isOpening.set(true);
+    this.drawnChatId.set(this.chatId());
     this.opensAtMessage.set(this.store.opensAtMessage(this.chatId()));
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),

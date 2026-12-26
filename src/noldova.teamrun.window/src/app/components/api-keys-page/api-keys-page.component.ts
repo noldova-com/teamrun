@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
+import { Component, DestroyRef, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type ApiKey, ApiKeyVendor } from "@noldova/teamrun.protocol";
@@ -21,7 +21,9 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { KeyringWait } from "../../models/keyring-wait";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClockService } from "../../services/clock.service";
 import { OrganizationStoreService } from "../../services/organization-store.service";
 
 @Component({
@@ -62,6 +64,9 @@ export class ApiKeysPageComponent {
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly readError: WritableSignal<string | null> = signal(null);
   protected readonly reading: WritableSignal<boolean> = signal(false);
+  protected readonly waiting: WritableSignal<string> = signal(String.empty);
+  private readonly clock: ClockService = inject(ClockService);
+  private stopWaiting: () => void = () => undefined;
   protected readonly canAdd: Signal<boolean> = computed(() => !String.isNullOrWhitespace(this.label()) && !String.isNullOrWhitespace(this.value())
     && !Object.isNull(this.vendor()) && !this.store.isBusy());
   protected readonly hasKeys: Signal<boolean> = computed(() => {
@@ -70,6 +75,7 @@ export class ApiKeysPageComponent {
   });
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopWaiting());
     void this.list();
   }
 
@@ -97,7 +103,8 @@ export class ApiKeysPageComponent {
     if (!this.canAdd() || Object.isNull(vendor))
       return;
     this.error.set(null);
-    if (await this.store.createApiKey(vendor, this.label().trim(), this.value().trim(), t => this.error.set(t))) {
+    if (await this.waitForKeyring(this.store.createApiKey(vendor, this.label().trim(), this.value().trim(), t => this.error.set(t)),
+      Resources.apiKeySaving)) {
       this.label.set(String.empty);
       this.value.set(String.empty);
     }
@@ -122,11 +129,22 @@ export class ApiKeysPageComponent {
   }
 
   protected async remove(key: ApiKey): Promise<void> {
-    await this.store.removeApiKey(key.id, t => this.error.set(t));
+    await this.waitForKeyring(this.store.removeApiKey(key.id, t => this.error.set(t)), Resources.apiKeyRemoving);
   }
 
   protected async retry(): Promise<void> {
     await this.list();
+  }
+
+  private async waitForKeyring<T>(work: Promise<T>, doing: string): Promise<T> {
+    this.stopWaiting = this.clock.after(Resources.keyringWaitDelay, () => this.waiting.set(KeyringWait.textOf(navigator.platform, doing)));
+    try {
+      return await work;
+    }
+    finally {
+      this.stopWaiting();
+      this.waiting.set(String.empty);
+    }
   }
 
   private async list(): Promise<void> {

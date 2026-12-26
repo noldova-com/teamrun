@@ -2578,6 +2578,11 @@ export class Resources {
   public static readonly copyFailed: string = "TeamRun couldn't copy to the clipboard.";
   public static readonly resetTokenLabel: string = "Reset token";
   public static readonly readingOutside: string = "Reading how outside agents connect…";
+  public static readonly apiKeySaving: string = "Saving the API key…";
+  public static readonly apiKeyRemoving: string = "Removing the API key…";
+  public static readonly keyringWaitDelay: number = 2_000;
+  public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
+  public static readonly keyringWaiting: string = "Waiting for the system's keyring. Look for its window, and answer it.";
   public static readonly outsideSetupTitle: string = "Settings for the outside agent";
   public static readonly outsideSetupHint: string = "Set the environment variable TEAMRUN_TOKEN to the token where the agent runs, then add TeamRun "
     + "to its MCP settings. These settings name the variable, not the token, so the token stays out of every file.";

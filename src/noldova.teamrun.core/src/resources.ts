@@ -935,6 +935,22 @@ export class Resources {
     return `${name} is being updated, so this reply starts when the update is done.`;
   }
 
+  public static readonly secretWaitDelay: number = 2_000;
+  public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
+  public static readonly keyringWaiting: string = "Waiting for the system's keyring. Look for its window, and answer it.";
+  public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";
+  public static readonly secretWaitStopped: string = "The reply was stopped while it waited for a saved secret.";
+
+  public static secretWaitingOn(platform: string): string {
+    if (platform === Resources.windowsPlatform)
+      return Resources.secretWaiting;
+    return platform === Resources.macPlatform ? Resources.keychainWaiting : Resources.keyringWaiting;
+  }
+
+  public static formatSecretWaitNotTold(kind: string): string {
+    return `A reply couldn't say that it waits for a saved secret: ${kind}.`;
+  }
+
   public static readonly providerUpdateWait: number = 24 * 60 * 60 * 1000;
   public static readonly providerUpdateCheckInterval: number = 6 * 60 * 60 * 1000;
   public static readonly newestVersionField: string = "version";
@@ -1484,6 +1500,7 @@ export class Resources {
   public static readonly unreachedIdsField: string = "unreachedIds";
   public static readonly startedByIdsField: string = "startedByIds";
   public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
+  public static readonly organizationChatHoldsOneTeammate: string = "Only its own teammate answers in an Organization chat, so no other teammate can be added to it.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
   public static readonly unopenedSessions: ReadonlyMap<SessionOpening, string> = new Map([
@@ -2425,6 +2442,7 @@ export class Resources {
   public static readonly homeFolder: string = "~";
   public static readonly homeTargetPattern: RegExp = /^~[\\/]/u;
   public static readonly windowsPlatform: string = "win32";
+  public static readonly macPlatform: string = "darwin";
   public static readonly rootedWithoutDrivePattern: RegExp = /^[\\/](?![\\/])/u;
   public static readonly base64Encoding: BufferEncoding = "base64";
   public static readonly imagesDirectoryName: string = "images";
@@ -4220,7 +4238,7 @@ export class Resources {
 
   public static formatUnreachedWake(unreached: readonly UnreachedTeammate[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     return Resources.formatInstruction(InstructionKey.WakeUnreached, edits, new Map([[Resources.teammatesVariable, Resources.formatNames(unreached.map(t => t.name))],
-      [Resources.chatsVariable, unreached.map(t => `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator)]]));
+      [Resources.chatsVariable, unreached.map(t => Object.isNull(t.chatId) ? `@${t.name} has no chat in this organization` : `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator)]]));
   }
 
   public static formatHandOffStopped(names: readonly string[]): string {
@@ -4885,7 +4903,8 @@ export class Resources {
       case InstructionKey.HandOff:
         return "To hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
           + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one. "
-          + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat.";
+          + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat. "
+          + "In an Organization chat only its own teammate answers, so there such a line starts no one: send a message to the other teammate's chat.";
       case InstructionKey.ReadTools:
         return "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
           + "each of its teammates uses there, which can differ from the teammate's own, "
@@ -4900,7 +4919,7 @@ export class Resources {
           + "list the projects, a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.",
         "`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
           + "which comes back to this chat as a new message: each teammate it addresses with `@<name>` at its start or at the start of a line "
-          + "answers it, and when it addresses none, that chat's chosen teammate does, or in an Organization chat the teammate it belongs to; "
+          + "answers it, and when it addresses none, that chat's chosen teammate does; in an Organization chat always the teammate it belongs to answers; "
           + "a name inside a sentence only mentions the teammate and starts no one.",
         "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, "
           + "so end your turn instead of waiting for them."].join("\n");
@@ -5038,7 +5057,7 @@ export class Resources {
         return `${ProtocolResources.wakeSubAgentLostOpening}${token(Resources.subAgentVariable)} ended, so no result came back and this chat wasn't woken.`;
       case InstructionKey.WakeUnreached:
         return [`Your last reply had a line for ${token(Resources.teammatesVariable)}, and it reached no one: a line that starts with \`@<name>\` `
-            + "never reaches a teammate that wrote to you from another chat.",
+            + "never reaches a teammate that wrote to you from another chat, and in an Organization chat it starts no one.",
           "TeamRun sent nothing. If it should arrive, send it with `teamrun_send_message`, or with `teamrun_message_report` to one of your direct reports: "
             + `${token(Resources.chatsVariable)}. If your mode refuses that, say so to the person. If nothing needs to arrive, end your turn.`]
           .join(Resources.transcriptSeparator);

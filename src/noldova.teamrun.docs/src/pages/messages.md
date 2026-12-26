@@ -127,6 +127,7 @@ To message a whole team at once, with each teammate answering in its own chat, u
 A teammate can pass work to another teammate by addressing it at the start of its reply, or at the start of a line, such as `@Reviewer, please check this.` or `@Bob, @Carol: please check`.
 A name in the middle of a sentence, in quotation marks or in code hands nothing off.
 The teammate handed to answers in the same chat.
+In a teammate's [Organization chat](organization-messages.md#organization-chats) only that teammate answers, so there such a line starts no one.
 
 A chain of hand-offs stops at the **Teammate hand-offs** limit in [Settings](settings.md#replies), 4 by default; your own messages are never limited.
 At the limit, the chat says the chain stopped; mention a teammate to go on.
@@ -339,6 +340,8 @@ These keys hold while you send with Enter.
 With **Send a message with** set to Ctrl+Enter, Enter's way takes Ctrl+Enter (Cmd+Enter on macOS), and **Stop and send** takes Ctrl+Shift+Enter (Cmd+Shift+Enter); Alt+Enter stays **Queue**.
 While a reply runs, the Send button turns into a button that names Enter's way, such as **Steer**, next to **Stop**.
 Its arrow opens **Other ways to send**, which lists each way with its key.
+**Stop and send**, and **Send now** for a waiting message, end the running replies and what is left of the same work, such as a second teammate's reply to the same message of yours.
+Other messages that wait for their turn, such as those from other chats, stay in their order and are answered after yours.
 **Stop** stops the reply without sending what you wrote.
 When a reply starts by itself just as you choose **Send**, your message waits as **Queue** does.
 

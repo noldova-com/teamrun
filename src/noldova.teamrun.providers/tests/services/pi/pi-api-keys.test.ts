@@ -10,10 +10,12 @@ import { join } from "node:path";
 
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { SecretWaitStoppedException } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, Provider } from "@noldova/teamrun.protocol";
 import { PiApiKeys, type PiKeyHold, ProviderStoppedException, Resources, SignInException } from "@noldova/teamrun.providers";
 
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -139,6 +141,35 @@ export class PiApiKeysTests {
     Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, before);
     Assert.areEqual("1|", after);
     Assert.areEqual(Resources.piProviderReleased, refused.message);
+    Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
+  }
+
+  @TestMethod
+  public async givesAHoldBackWhenItsTurnIsStoppedWhileTheKeyIsReadAndKeepsItForAnotherThatStillWaits(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const apiKeys = new NamedApiKeys();
+    const gate = new GateStep();
+    apiKeys.beforeRead = () => gate.opened;
+    const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const keys = new PiApiKeys(apiKeys, directory.resolve("keys"));
+    const stopped = new HeldSecretWait();
+    const staying = new HeldSecretWait();
+
+    const ending = Assert.throwsAsync(() => keys.holdAsync(provider, stopped.wait), SecretWaitStoppedException);
+    const holding = keys.holdAsync(provider, staying.wait);
+    await Wait.until(() => stopped.pending === 1 && staying.pending === 1, "The waits did not begin.");
+    await stopped.tellAsync();
+    await staying.tellAsync();
+    stopped.stop();
+    await ending;
+    gate.open();
+    const hold = await holding;
+    const read = await KeyCommandRun.runAsync(PiApiKeysTests.keyOf(provider, "anthropic").slice(1), KeyCommandRun.posixShell);
+    await keys.releaseAsync(hold);
+
+    Assert.areEqual("1 1", `${stopped.told.length} ${staying.told.length}`);
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, read);
     Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
     Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
   }

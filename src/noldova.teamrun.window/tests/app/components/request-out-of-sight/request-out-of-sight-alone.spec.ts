@@ -13,6 +13,7 @@ import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RequestList } from "../../../fixtures/request-list.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -30,7 +31,7 @@ describe("RequestOutOfSightComponent for a reply the window hasn't read", () => 
   let list: RequestList;
   let fixture: ComponentFixture<RequestOutOfSightComponent>;
 
-  const row = (): Element | null => PartReads.elementOf(fixture.nativeElement).querySelector(".card");
+  const row = (): Element | null => PartReads.elementOf(fixture.nativeElement).querySelector(".card:not(.unplaced)");
   const setAsync = async (inputs: ReadonlyMap<string, unknown>): Promise<void> => {
     inputs.forEach((value, name) => fixture.componentRef.setInput(name, value));
     await fixture.whenStable();
@@ -99,9 +100,9 @@ describe("RequestOutOfSightComponent for a reply the window hasn't read", () => 
     const leaveChat = showCard();
     await createAsync(list.host);
     await lookedAsync();
-    const added: Node[] = [];
-    const watch = new MutationObserver(entries => added.push(...entries.flatMap(t => [...t.addedNodes])));
-    watch.observe(PartReads.elementOf(fixture.nativeElement), { childList: true });
+    const shown: Element[] = [];
+    const watch = new MutationObserver(() => shown.push(...[row()].filter(t => !Object.isNull(t))));
+    watch.observe(PartReads.elementOf(fixture.nativeElement), { attributes: true, childList: true, subtree: true });
     leaveChat();
     await setAsync(new Map<string, unknown>([["chatId", "c2"], ["isOpening", true]]));
     await setAsync(new Map([["isOpening", false]]));
@@ -112,7 +113,34 @@ describe("RequestOutOfSightComponent for a reply the window hasn't read", () => 
     await lookedAsync();
     watch.disconnect();
 
-    expect([added.filter(t => t instanceof HTMLElement), row(), list.room]).toEqual([[], null, ""]);
+    expect([shown, row(), list.room]).toEqual([[], null, ""]);
+  });
+
+  it("waits for a list that is hidden or has no rows yet, and decides once it shows them", async () => {
+    list.release();
+    list = new RequestList(0);
+    await createAsync(list.host);
+    await setAsync(new Map([["isOpening", true]]));
+    await HistoryView.renderedFrameAsync();
+    const states = [row()];
+    list.host.style.display = "none";
+    list.add(400);
+    await HistoryView.renderedFrameAsync();
+    states.push(row());
+    list.host.style.display = "";
+    await Wait.until(() => expect(row()).not.toBeNull());
+
+    expect(states).toEqual([null, null]);
+  });
+
+  it("covers the end of a chat that opens where the reader left it, and moves nothing", async () => {
+    await createAsync(list.host);
+    list.viewport.scrollTop = 40;
+    await setAsync(new Map([["isReaderAtEnd", false], ["isOpening", true]]));
+    await Wait.until(() => expect(row()).not.toBeNull());
+    await fixture.whenStable();
+
+    expect([list.viewport.scrollTop, list.viewport.style.translate]).toEqual([40, ""]);
   });
 
   it("shows nothing in a history without its list", async () => {

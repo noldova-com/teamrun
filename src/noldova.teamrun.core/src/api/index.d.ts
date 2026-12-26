@@ -656,6 +656,18 @@ export declare class DiskRoomException extends CoreException {
 }
 
 /**
+ * The turn was stopped while it waited for a saved secret. The read itself goes on, and nobody waits for its answer.
+ */
+export declare class SecretWaitStoppedException extends CoreException {
+  /**
+   * The exception's name, `"SecretWaitStoppedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  public constructor();
+}
+
+/**
  * TeamRun closed while a change in its database waited for the disk, so the change may or may not be there at the next start. Nothing was undone:
  * whoever gets this exception keeps the files the change names and starts nothing that depends on it.
  */
@@ -1106,9 +1118,10 @@ export interface IProviderAdapter {
    * Reads the summary the provider wrote when it last compacted a session, for a Sustain handover from it.
    * @param provider The account whose profile holds the session, or null for the provider's own.
    * @param nativeSessionId The session.
-   * @returns The summary's text, or null when the session has no compaction or its summary can't be read.
+   * @param wait Waits for a saved secret the read needs, for the reply that asks.
+   * @returns The summary's text, or null when the session has no compaction, its summary can't be read, or the reply was stopped meanwhile.
    */
-  readCompaction?(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
+  readCompaction?(provider: Provider | null, nativeSessionId: string, wait?: ISecretWait | null): Promise<string | null>;
 
   /**
    * Copies a session's file into another account's profile of the same provider, at the same relative path, so that account resumes it;
@@ -1469,6 +1482,12 @@ export interface ISignInListener {
  * so the listener sees the provider's events one at a time and in their order.
  */
 export interface ITurnListener {
+  /**
+   * Waits for a saved secret on the turn's behalf, so the reply says what it waits for and a stop doesn't wait for the system's keyring. Absent or
+   * `null` on a listener no person watches, whose reads are awaited as they are.
+   */
+  readonly secretWait?: ISecretWait | null;
+
   /**
    * Reports that the provider accepted the turn, with the native session it runs in.
    * @param start The session facts.
@@ -4190,6 +4209,20 @@ export declare class Resources {
   public static formatDriveTargetUnreadable(letter: string): string;
   /** The note of a reply that waits for its provider's update. */
   public static formatWaitsForUpdate(name: string): string;
+  /** How long a reply waits for a saved secret before it says so, in milliseconds. */
+  public static readonly secretWaitDelay: number;
+  /** The note of a reply that waits for a saved secret on a Mac. */
+  public static readonly keychainWaiting: string;
+  /** The note of a reply that waits for a saved secret on Linux. */
+  public static readonly keyringWaiting: string;
+  /** The note of a reply that waits for a saved secret on Windows, where no window asks for an answer. */
+  public static readonly secretWaiting: string;
+  /** The note of a reply that waits for a saved secret on the system `process.platform` names. */
+  public static secretWaitingOn(platform: string): string;
+  /** The message of `SecretWaitStoppedException`. */
+  public static readonly secretWaitStopped: string;
+  /** The line for a reply's note about the keyring that wasn't kept. */
+  public static formatSecretWaitNotTold(kind: string): string;
   /** How long a version has to be the newest before TeamRun acts on it, in milliseconds: a day. */
   public static readonly providerUpdateWait: number;
   /** The longest time between two checks TeamRun starts by itself, in milliseconds: 6 hours. */
@@ -5843,6 +5876,11 @@ export declare class Resources {
    * The note on the reply of a teammate TeamRun told that a line in its last reply reached no one.
    */
   public static readonly unreachedNote: string;
+
+  /**
+   * Why another teammate can't be added to an Organization chat.
+   */
+  public static readonly organizationChatHoldsOneTeammate: string;
   public static readonly reminderReplyStopped: string;
   public static readonly reminderProviderOff: string;
   /**
@@ -8160,6 +8198,10 @@ export declare class Resources {
    * Node's name for Windows.
    */
   public static readonly windowsPlatform: string;
+  /**
+   * Node's name for macOS.
+   */
+  public static readonly macPlatform: string;
   /**
    * A path that starts at a root but names no drive, which on Windows a POSIX shell and PowerShell read differently.
    */
@@ -17721,6 +17763,15 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     keepReminders?: ((source: Message, report: ReminderReport) => Promise<void>) | null,
     refuseReminder?: ((source: Message, prompts: readonly string[]) => Promise<boolean>) | null);
 
+  /** Says in this reply what it waits for, for a wait that has a signal of its own. */
+  public get notice(): SecretWaitNotice;
+  /** Waits for a saved secret until the reply is stopped, and says so in the reply. */
+  public get secretWait(): ISecretWait;
+  /** Waits for a saved secret until the signal stops it, as for a sub-agent of the reply, and says so in the reply. */
+  public secretWaitOn(signal: AbortSignal): ISecretWait;
+  /** Counts the reply's wait for a saved secret with the given timer instead of Node's. */
+  public timeWith(timer: ITimer): void;
+
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
    */
@@ -19962,6 +20013,58 @@ export declare class SharedMcpValues {
 }
 
 /**
+ * How a turn waits for a saved secret, whose read lasts until the system's keyring answers, such as for the person's password.
+ */
+export interface ISecretWait {
+  /**
+   * Says what the turn waits for once the read has lasted `Resources.secretWaitDelay`, unless the turn was stopped by then.
+   * @param read The read, whose end or failure stays its owner's to handle.
+   */
+  watch(read: Promise<unknown>): void;
+  /**
+   * Watches the read and waits for it until the turn is stopped.
+   * @throws SecretWaitStoppedException when the turn is stopped first; the read's own failure otherwise.
+   */
+  awaitAsync<T>(read: Promise<T>): Promise<T>;
+  /**
+   * Waits for work that may need a secret among other things, so it says nothing, until the turn is stopped.
+   * @throws SecretWaitStoppedException when the turn is stopped first; the work's own failure otherwise.
+   */
+  untilStoppedAsync<T>(work: Promise<T>): Promise<T>;
+}
+
+/**
+ * Says once per reply that it waits for a saved secret, and names the window to answer on macOS and Linux.
+ */
+export declare class SecretWaitNotice {
+  /**
+   * @param tellAsync Shows the text in the reply.
+   * @param log Takes a line when the text couldn't be shown; `null` by default.
+   * @param timer Counts the wait; a `NodeTimer` by default.
+   * @param platform The system's name as `process.platform` gives it, which is the default.
+   */
+  public constructor(tellAsync: (text: string) => Promise<void>, log?: ILog | null, timer?: ITimer, platform?: string);
+  /**
+   * Shows the text after `Resources.secretWaitDelay`, unless the signal ends the wait first or the reply already says it. Never rejects.
+   */
+  public tellAfterDelayAsync(signal: AbortSignal): Promise<void>;
+}
+
+/**
+ * Waits for saved secrets until a signal stops the turn.
+ */
+export declare class SecretWait implements ISecretWait {
+  /**
+   * @param signal Stops the wait.
+   * @param notice Says what the turn waits for, or `null` where there is no reply to say it in.
+   */
+  public constructor(signal: AbortSignal, notice?: SecretWaitNotice | null);
+  public watch(read: Promise<unknown>): void;
+  public awaitAsync<T>(read: Promise<T>): Promise<T>;
+  public untilStoppedAsync<T>(work: Promise<T>): Promise<T>;
+}
+
+/**
  * The part of Noldova Desktop's secret store that the shared MCP servers use, as a runtime part's `secrets` gives it: TeamRun saves no value
  * itself, since the window saves each one.
  */
@@ -20155,8 +20258,11 @@ export interface ISharedMcpServersService {
    * @param teammateId The turn's teammate, or `null` for the chat's default teammate, which follows its provider.
    * @param workingDirectory The turn's folder, which the provider is asked about with each server.
    * @param consent Asks the person whether the turn's chat may sign in with an account other than the first, or `null` where no one can be asked.
+   * @param wait Waits for the saved secrets on the turn's behalf, and leaves out the servers it still waits for when the turn is stopped; `null` by
+   * default, when the reads are awaited as they are.
    */
-  selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null)
+  selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null,
+    wait?: ISecretWait | null)
     : Promise<SharedMcpSelection>;
 }
 
@@ -20188,7 +20294,8 @@ export declare class SharedMcpServersService implements ISharedMcpServersService
   public setSecretAsync(params: SharedMcpSecretSetParams): Promise<SharedMcpServer>;
   public startSignInAsync(params: SharedMcpServerIdParams): Promise<SharedMcpSignInStarted>;
   public signOutOfAsync(params: SharedMcpServerIdParams): Promise<SharedMcpServer>;
-  public selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null)
+  public selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null,
+    wait?: ISecretWait | null)
     : Promise<SharedMcpSelection>;
 }
 
@@ -22720,15 +22827,23 @@ export declare class TitleTurn implements ITurnListener {
  * Listens to a one-shot summary request and keeps its answer: every text the reply writes, each item at its latest text.
  */
 export declare class SummaryTurn implements ITurnListener {
+  public readonly secretWait: ISecretWait | null;
+
+  /**
+   * @param secretWait Waits for the saved secrets the request needs.
+   */
+  public constructor(secretWait?: ISecretWait | null);
+
   /**
    * Runs the request and returns its answer.
    * @param adapter The adapter of the entry the request runs on.
    * @param request The request, isolated and without TeamRun's tools.
-   * @param signal Aborts the request.
+   * @param signal Aborts the request, also while it waits for a saved secret.
+   * @param notice Says in the reply that asks what the request waits for, or `null` without one.
    * @returns The answer's texts in order, joined by blank lines, or `null` when the adapter runs no isolated turn for the request's provider;
    * it rejects when the request doesn't complete or writes no text.
    */
-  public static ask(adapter: IProviderAdapter, request: TurnRequest, signal: AbortSignal): Promise<string | null>;
+  public static ask(adapter: IProviderAdapter, request: TurnRequest, signal: AbortSignal, notice?: SecretWaitNotice | null): Promise<string | null>;
 
   public onStartedAsync(): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;
