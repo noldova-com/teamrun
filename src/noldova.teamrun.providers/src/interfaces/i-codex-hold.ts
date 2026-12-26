@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ObservedSettings } from "@noldova/teamrun.protocol";
+
 import type { CodexToolGrant } from "../models/codex-tool-grant.js";
 
 export interface ICodexHold {
@@ -20,6 +22,8 @@ export interface ICodexHold {
   effort: string | null;
   serviceTier: string | null | undefined;
   cwd: string | null;
+  isUnsure: boolean;
+  observed: ObservedSettings;
   params: string | null;
   instructions: string | null;
   roots: readonly string[];

@@ -26,6 +26,7 @@ export class FakeCodexAppServer {
   private lastConfigReadParams: unknown = null;
   private readonly storedSettings: Map<string, Json> = new Map();
   private readonly settingsUpdates: Map<string, Json> = new Map();
+  private lists: number = 0;
   private lastForkParams: unknown = null;
   private lastResumeParams: unknown = null;
   private lastCollaboration: unknown = null;
@@ -168,8 +169,10 @@ export class FakeCodexAppServer {
       this.heldStart();
       this.heldStart = null;
     }
-    if (method === "model/list")
+    if (method === "model/list") {
+      this.lists += 1;
       this.heldAnswers.splice(0).forEach(t => t());
+    }
     const configRelease = join(String(process.env["CODEX_HOME"]), "config-release");
     if (method === "config/read" && process.env["TEAMRUN_FAKE_CODEX_CONFIG_HOLD"] === "1" && !existsSync(configRelease)) {
       FakeCodexAppServer.mark("config-held", String(id));
@@ -181,10 +184,15 @@ export class FakeCodexAppServer {
       }, 10);
       return;
     }
+    if (process.env["TEAMRUN_FAKE_CODEX_HOLD_METHOD"] === method && !existsSync(join(String(process.env["CODEX_HOME"]), "method-release"))) {
+      FakeCodexAppServer.mark("method-held", String(id));
+      this.onceReleased("method-release", () => this.handleRequest(id, method, params));
+      return;
+    }
     if (process.env["TEAMRUN_FAKE_CODEX_STOP_METHOD"] === method && FakeCodexAppServer.claim(join(String(process.env["CODEX_HOME"]), "method-stopped")))
       process.exit(3);
     const failing = process.env["TEAMRUN_FAKE_CODEX_FAIL_METHOD"];
-    if (failing === method && (process.env["TEAMRUN_FAKE_CODEX_FAIL_CWD_ONLY"] !== "1" || params["cwd"] !== undefined)) {
+    if (failing === method && (process.env["TEAMRUN_FAKE_CODEX_FAIL_CWD_ONLY"] !== "1" || params["cwd"] !== undefined) && FakeCodexAppServer.failsNow()) {
       this.fail(id, -32000, `${method} failed: ${process.env["TEAMRUN_FAKE_CODEX_FAIL_TEXT"] ?? "unknown"}`);
       return;
     }
@@ -676,7 +684,16 @@ export class FakeCodexAppServer {
     const collaboration = (params["collaborationMode"] as Json | undefined)?.["settings"] as Json | undefined;
     const chosen = collaboration === undefined ? { ...params["model"] === undefined ? {} : { model: params["model"] }, ...params["effort"] === undefined ? {} : { reasoningEffort: params["effort"] } }
       : { model: collaboration["model"], reasoningEffort: collaboration["reasoning_effort"] };
-    this.storedSettings.set(threadId, { ...this.storedSettings.get(threadId) ?? { model: "gpt-5.6-sol", reasoningEffort: null }, ...chosen, ...FakeCodexAppServer.tierOf(params) });
+    const earlier = this.storedSettings.get(threadId) ?? { model: "gpt-5.6-sol", reasoningEffort: null };
+    const settings: Json = { ...earlier, ...chosen, ...FakeCodexAppServer.tierOf(params) };
+    this.storedSettings.set(threadId, settings);
+    if (JSON.stringify(settings) !== JSON.stringify(earlier) && "serviceTier" in settings)
+      this.notify("thread/settings/updated", { threadId, threadSettings: { model: settings["model"], effort: settings["reasoningEffort"], serviceTier: settings["serviceTier"] } });
+  }
+
+  private static failsNow(): boolean {
+    const home = String(process.env["CODEX_HOME"]);
+    return process.env["TEAMRUN_FAKE_CODEX_FAIL_ONCE"] !== "1" || existsSync(join(home, "fail-next")) && FakeCodexAppServer.claim(join(home, "failed-once"));
   }
 
   private static whereOf(params: Json, archives: number): string {
@@ -734,6 +751,7 @@ export class FakeCodexAppServer {
     }
 
     this.turnCounter += 1;
+    FakeCodexAppServer.mark("review-started", String(params["threadId"]));
     const turn = { threadId: String(params["threadId"]), turnId: `turn-${this.turnCounter}` };
     const target = params["target"] as Json;
     const entered = { id: "review-entered", type: "enteredReviewMode", review: target["type"] === "custom" ? String(target["instructions"]) : "current changes" };
@@ -969,6 +987,10 @@ export class FakeCodexAppServer {
     if (params["collaborationMode"] !== undefined)
       this.collaborations.set(threadId, params["collaborationMode"]);
     this.changeSettings(threadId, params);
+    if (scenario === "unansweredStart") {
+      FakeCodexAppServer.mark("start-unanswered", turnId);
+      return;
+    }
     if (scenario === "floodOnStart") {
       process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
       return;
@@ -976,7 +998,7 @@ export class FakeCodexAppServer {
     if (scenario === "attachments" || scenario === "role-payload") {
       this.respond(id, { turn: { id: turnId } });
       this.notify("item/completed", { threadId, turnId, item: { id: "input", type: "agentMessage",
-        text: JSON.stringify(scenario === "attachments" ? input : { input, thread: this.lastThreadParams, archives: this.archives, names: this.names, nameTries: this.nameTries, unarchives: this.unarchives, unsubscribes: this.unsubscribes,
+        text: JSON.stringify(scenario === "attachments" ? input : { input, lists: this.lists, thread: this.lastThreadParams, archives: this.archives, names: this.names, nameTries: this.nameTries, unarchives: this.unarchives, unsubscribes: this.unsubscribes,
           terminates: this.terminates, context: params["additionalContext"] ?? null }) } });
       this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
       return;
@@ -1015,7 +1037,7 @@ export class FakeCodexAppServer {
           process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "nestedLate" ? prompt : String(this.subAgentResult));
         return;
       }
-      const woken = process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "policy" ? JSON.stringify({ sandboxPolicy: params["sandboxPolicy"] ?? null })
+      const woken = process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "policy" ? JSON.stringify({ sandboxPolicy: params["sandboxPolicy"] ?? null, model: params["model"] ?? null, effort: params["effort"] ?? null })
         : process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "prompt" ? prompt
           : `Woken with: ${process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "late" ? prompt : String(this.subAgentResult)}`;
       this.notify("item/completed", { threadId, turnId, item: { id: "wake-msg", type: "agentMessage", text: woken } });
