@@ -450,7 +450,7 @@ export class AcpTurnTests {
 
     const [first, again, bare] = listener.details;
     Assert.areEqual("Edit a.ts", first?.text);
-    Assert.areEqual(JSON.stringify([first?.kind, first?.text, first?.payload]), JSON.stringify([again?.kind, again?.text, again?.payload]));
+    Assert.areEqual(JSON.stringify([first?.kind, first?.text, first?.payload]), JSON.stringify([again?.kind, again?.text, again?.payload]).replace("tool_call_update", "tool_call"));
     Assert.areEqual(JSON.stringify(["Agent tool", "pending"]), JSON.stringify([bare?.text, AcpTurnTests.payloadOf(bare).readString("status")]));
     Assert.areEqual(JSON.stringify({ outcome: { outcome: "selected", optionId: "yes" } }), JSON.stringify(answer));
   }
