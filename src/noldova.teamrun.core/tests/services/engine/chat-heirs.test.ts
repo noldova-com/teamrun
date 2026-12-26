@@ -326,6 +326,6 @@ export class ChatHeirsTests {
   }
 
   private static provenance(requested: RequestedSettings, providerId: string, session: string | null): Provenance {
-    return new Provenance(providerId, requested, new ObservedSettings(null, null, null, null), session, false);
+    return new Provenance(providerId, requested, new ObservedSettings(null, null, null, null), session, false, session);
   }
 }
