@@ -8,7 +8,7 @@
 
 import type { Change } from "@noldova/context.data";
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, PictureSize, PlansClearedPayload,
+import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, MessageShapeListParams, MessageShapes, PictureSize, PlansClearedPayload,
   Provenance, ReplyPage, ReplyPanel, ReplySummary,TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 
 import type { MovedMessages } from "../models/moved-messages.js";
@@ -46,6 +46,7 @@ export interface IMessagesService {
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
   listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
+  listShapesAsync(params: MessageShapeListParams): Promise<MessageShapes>;
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;

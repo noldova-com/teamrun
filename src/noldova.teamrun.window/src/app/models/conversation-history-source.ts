@@ -9,7 +9,7 @@
 import { type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import type { Message, MessagePage } from "@noldova/teamrun.protocol";
+import type { Message, MessagePage, MessageShape } from "@noldova/teamrun.protocol";
 import { VirtualListSource } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
@@ -17,9 +17,11 @@ import { HistoryRead } from "../enums/history-read";
 import { HistoryReadException } from "../exceptions/history-read.exception";
 import { EarlierPageRead } from "./earlier-page-read";
 import { HeldMessages } from "./held-messages";
+import { HeldShape } from "./held-shape";
 import { HeldStretch } from "./held-stretch";
 import { HistoryView } from "./history-view";
 import { KeyedSignals } from "./keyed-signals";
+import { RowShapes } from "./row-shapes";
 import { ToldSignals } from "./told-signals";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
@@ -38,6 +40,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly views: Set<HistoryView> = new Set();
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
+  public readonly shapes: RowShapes = new RowShapes();
   private readonly stretchesSignal: WritableSignal<readonly HeldStretch[]> = signal([], { equal: KeyedSignals.areSame });
   private stretchesHeld: ReadonlyMap<number, HeldStretch> = new Map();
   private messagesHeld: readonly Message[] = [];
@@ -73,6 +76,20 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public heldAt(sequence: number): Message | null {
     return this.rows.at(sequence);
+  }
+
+  public shapeAt(sequence: number): MessageShape | null {
+    const held = this.heldAt(sequence);
+    return Object.isNull(held) ? this.shapes.at(sequence) : HeldShape.of(held);
+  }
+
+  public timeNear(sequence: number): string | null {
+    for (let near = sequence; near >= 0 && near > sequence - Resources.shapeBlockLength; near--) {
+      const time = this.shapeAt(near)?.createdAt ?? null;
+      if (!Object.isNull(time))
+        return time;
+    }
+    return null;
   }
 
   public stretchAt(sequence: number): HeldStretch | null {
@@ -219,6 +236,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const count = this.length();
     const start = Math.min(count, ...messages.map(t => t.sequence));
     const added = start + messages.length - count;
+    this.shapes.dropFrom(start);
     const isShift = added > 0 && messages.slice(added).every((t, index) => (this.heldAt(start + index)?.id ?? t.id) === t.id);
     for (const message of messages)
       this.rows.hold(message);
@@ -232,6 +250,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public refresh(page: MessagePage): void {
     const count = this.length();
+    this.shapes.dropFrom(0);
     this.removeFrom(page.count);
     this.rows.clear();
     this.hold(page);
@@ -247,6 +266,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const count = this.length();
     if (sequence >= count)
       return [];
+    this.shapes.dropFrom(sequence);
     const removed: string[] = [];
     for (const message of this.rows.all)
       if (message.sequence >= sequence) {

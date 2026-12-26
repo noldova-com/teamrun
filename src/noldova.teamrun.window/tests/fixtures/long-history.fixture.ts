@@ -111,8 +111,8 @@ export class LongHistory {
     return Object.isUndefined(slot) ? new SlotAtTop(Number.NaN, Number.NaN) : new SlotAtTop(Number(slot.getAttribute("data-nol-row")), slot.getBoundingClientRect().top - top);
   }
 
-  public grabThumb(): ThumbGrab {
-    return new ThumbGrab(this.viewport());
+  public grabThumb(place?: number): ThumbGrab {
+    return new ThumbGrab(this.viewport(), place);
   }
 
   public async scrollUntilReachedAsync(sequence: number, move: (view: HTMLElement) => void): Promise<number> {

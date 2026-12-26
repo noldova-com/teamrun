@@ -9,11 +9,13 @@
 import { Required } from "./required.fixture";
 
 export class ThumbGrab {
+  private static readonly TRACK: number = 8;
+
   private readonly view: HTMLElement;
   private readonly scrollTop: PropertyDescriptor;
   private count: number = 0;
 
-  public constructor(view: HTMLElement) {
+  public constructor(view: HTMLElement, place: number = ThumbGrab.TRACK) {
     this.view = view;
     this.scrollTop = Required.of(Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"));
     const box = view.getBoundingClientRect();
@@ -25,7 +27,8 @@ export class ThumbGrab {
         this.scrollTop.set?.call(view, value);
       }
     });
-    view.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: box.left + (view.clientWidth + box.width) / 2, clientY: box.top + 8, button: 0, buttons: 1 }));
+    const content = view.clientWidth * box.width / view.offsetWidth;
+    view.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: box.left + (content + box.width) / 2, clientY: box.top + place, button: 0, buttons: 1 }));
     view.dispatchEvent(new Event("scroll"));
   }
 

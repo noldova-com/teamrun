@@ -69,6 +69,7 @@ import { HistoryWarmUpService } from "../../services/history-warm-up.service";
 import { LightRowsService } from "../../services/light-rows.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { RequestSightService } from "../../services/request-sight.service";
+import { DragBarsComponent } from "../drag-bars/drag-bars.component";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { CopiedMessageRow } from "../history-message/copied-message-row";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
@@ -86,7 +87,7 @@ import { WorkLineComponent } from "../work-line/work-line.component";
 
 @Component({
   selector: "nol-teamrun-history",
-  imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, RequestOutOfSightComponent, SessionCompactedLineComponent,
+  imports: [ButtonComponent, DragBarsComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, RequestOutOfSightComponent, SessionCompactedLineComponent,
     SessionResetLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
     WaitingLineComponent, WakeLineComponent, WorkLineComponent],
   providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, CopiedLinesService, GroupActivityService, LightRowsService, RequestSightService,

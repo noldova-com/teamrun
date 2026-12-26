@@ -28,6 +28,7 @@ import {
   MessageContentReadParams,
   MessageDetail,
   MessageDetailsAfterParams,
+  MessageShapeListParams,
   MessageDetailsPageParams,
   MessageIdParams,
   MessageListParams,
@@ -129,7 +130,7 @@ export class OversizedChatTests {
       Assert.areEqual(JSON.stringify([
         "MessageList served", "MessageListOpen served", "MessageSearch served", "MessageSummary served", "MessageDetails served",
         "MessageDetailsAfter served", "MessageDetailsPage served", "MessageActivityPage served", "MessageChangesPage served", "MessagePlanPage served",
-        "MessageSubAgentsPage served", "TeammateLastReplyList served"
+        "MessageSubAgentsPage served", "MessageShapeList served", "TeammateLastReplyList served"
       ]), JSON.stringify(outcomes));
     }
     finally {
@@ -214,6 +215,7 @@ export class OversizedChatTests {
       [MethodName.MessageChangesPage, new MessagePageParams(chatId, null, null, 50).toJson()],
       [MethodName.MessagePlanPage, new MessagePageParams(chatId, null, null, 50).toJson()],
       [MethodName.MessageSubAgentsPage, new MessagePageParams(chatId, null, null, 50).toJson()],
+      [MethodName.MessageShapeList, new MessageShapeListParams(chatId, 50, 50).toJson()],
       [MethodName.TeammateLastReplyList, null]
     ];
     const outcomes: string[] = [];

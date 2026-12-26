@@ -70,6 +70,15 @@ describe("TimeFormatService", () => {
         ["13:05", "22 Oct"]]);
   });
 
+  it("writes the day and the time with the weekday this year, and with the year in another one", () => {
+    const times = TestBed.inject(TimeFormatService);
+    const written = [times.dayAndTime(at, at), times.dayAndTime(at, new Date(2027, 0, 1).getTime())];
+    context.changeSetting("desktop.dateTimeFormat", "EEE, d MMM yyyy, HH:mm");
+    TimeFormatService.register(context);
+
+    expect([...written, times.dayAndTime(at, at)]).toEqual(["Thu, Oct 22, 1:05 PM", "Oct 22, 2026, 1:05 PM", "Thu, 22 Oct, 13:05"]);
+  });
+
   it("writes a date in the date-and-time format's order without its time", () => {
     const times = TestBed.inject(TimeFormatService);
     TimeFormatService.register(context);

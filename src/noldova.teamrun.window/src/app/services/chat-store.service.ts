@@ -96,6 +96,8 @@ import {
   MessageIdsParams,
   MessagePage,
   MessagePageParams,
+  MessageShapeListParams,
+  MessageShapes,
   MessageSendParams,
   MessageSendOutcome,
   MessagesMovedPayload,
@@ -673,6 +675,10 @@ export class ChatStoreService {
 
   public async hasAttachment(conversationId: string, path: string): Promise<boolean> {
     return await this.request(MethodName.AttachmentExists, new AttachmentReadParams(conversationId, path).toJson()) !== false;
+  }
+
+  public async readShapesAsync(chatId: string, before: number, limit: number, abort: AbortSignal): Promise<MessageShapes> {
+    return MessageShapes.fromJson(await this.request(MethodName.MessageShapeList, new MessageShapeListParams(chatId, before, limit).toJson(), abort));
   }
 
   public readLinkedFileAsync(chatId: string, path: string): Promise<LinkedFile | null> {

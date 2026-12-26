@@ -25,6 +25,7 @@ import {
   DraftsService,
   EventHub,
   FolderCheckTimings,
+  FolderMarks,
   FolderProbe,
   MessagesService,
   ModelListWaits,
@@ -179,7 +180,7 @@ export class CoreHost implements AsyncDisposable {
       this.secrets, this.signIns, this.accounts, this.events, this.log);
     this.readingPositions = new ReadingPositionsService(this.context);
     this.personFlags = new PersonFlagsService(this.context, this.events);
-    this.notPutBack = new NotPutBackService(this.context, this.chats, this.projects, this.events);
+    this.notPutBack = new NotPutBackService(this.context, this.chats, this.projects, this.events, new FolderMarks(undefined, new ManualTimer()));
     this.windows = new WindowsService(this.events, this.chats, 50);
     this.computerUseGrants = new ComputerUseGrantsService(this.rememberedGrants, this.chats, this.teammates, this.appDescriptions,
       new ComputerUseGrantTimings(1_000, 60_000), this.timer);

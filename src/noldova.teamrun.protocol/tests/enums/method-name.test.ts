@@ -93,6 +93,7 @@ export class MethodNameTests {
     Assert.areEqual("AttachedFolderList", MethodName.AttachedFolderList);
     Assert.areEqual("MessageSearch", MethodName.MessageSearch);
     Assert.areEqual("MessageList", MethodName.MessageList);
+    Assert.areEqual("MessageShapeList", MethodName.MessageShapeList);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
     Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);
     Assert.areEqual("ApprovalContentRead", MethodName.ApprovalContentRead);

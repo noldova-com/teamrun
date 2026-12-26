@@ -34,6 +34,7 @@ import {
   MessagePage,
   MessagePageParams,
   MessageSendParams,
+  MessageShapeListParams,
   MessageStatus,
   MethodName,
   PageMethodName,
@@ -157,6 +158,7 @@ export class DailyPathsTests {
     await DailyPathsTests.callAsync(context, MethodName.WaitingMessageList, new WaitingListParams(chat).toJson());
     await DailyPathsTests.callAsync(context, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(chat, null).toJson());
     await DailyPathsTests.callAsync(context, MethodName.MessageList, new MessageListParams(chat, null).toJson());
+    await DailyPathsTests.callAsync(context, MethodName.MessageShapeList, new MessageShapeListParams(chat, page.count, DailyPathsTests.PAGE).toJson());
     const reply = page.messages.at(-1);
     Assert.isDefined(reply);
     await DailyPathsTests.callAsync(context, MethodName.ApprovalList, new ApprovalListParams(chat, null, reply.id).toJson());

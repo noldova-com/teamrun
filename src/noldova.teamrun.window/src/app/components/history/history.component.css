@@ -32,6 +32,24 @@ nol-virtual-list {
   isolation: isolate;
 }
 
+.still-bars {
+  --still-row: 10rem;
+  --still-text: calc(var(--nol-avatar) + var(--nol-teamrun-avatar-gap));
+
+  margin-inline: calc(var(--nol-teamrun-column-side) - var(--still-text)) var(--nol-teamrun-column-end);
+  background:
+    radial-gradient(circle at 50% calc(var(--nol-avatar) / 2), var(--nol-teamrun-drag-bar) calc(var(--nol-avatar) / 2 - 0.5px), transparent calc(var(--nol-avatar) / 2)) 0 0.125rem / var(--nol-avatar) var(--still-row) repeat-y,
+    linear-gradient(to bottom, transparent 0.5625rem, var(--nol-teamrun-drag-bar) 0 1.1875rem, transparent 0) var(--still-text) 0 / 5.5rem var(--still-row) repeat-y,
+    linear-gradient(to bottom, transparent 2.25rem, var(--nol-teamrun-drag-bar) 0 2.875rem, transparent 0 3.5rem, var(--nol-teamrun-drag-bar) 0 4.125rem, transparent 0 4.75rem, var(--nol-teamrun-drag-bar) 0 5.375rem, transparent 0) var(--still-text) 0 / calc(96% - var(--still-text)) var(--still-row) repeat-y,
+    linear-gradient(to bottom, transparent 6rem, var(--nol-teamrun-drag-bar) 0 6.625rem, transparent 0) var(--still-text) 0 / 55% var(--still-row) repeat-y;
+}
+
+@media (forced-colors: active) {
+  .still-bars {
+    --nol-teamrun-drag-bar: GrayText;
+  }
+}
+
 nol-virtual-list::after {
   position: relative;
   grid-area: 1 / 1;

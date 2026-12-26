@@ -103,9 +103,11 @@ export class ParticipantContext {
           endedLate = true;
           if (!Object.isNull(askedAt)) {
             const before: number = covered.through + 1;
-            const ended = (await this.messages.listEndedAfterAsync(reply.chatId, before, askedAt)).filter(t => t.id !== note.id);
+            const isUnread = (t: Message): boolean => Object.isNull(nativeSessionId)
+              || !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, fork, sessionKind);
+            const ended = (await this.messages.listEndedAfterAsync(reply.chatId, before, askedAt)).filter(t => t.id !== note.id && isUnread(t));
             const unread = (await this.messages.listRepliesEndedAfterAsync(reply.chatId, reply.teammateId, before, askedAt))
-              .filter(t => Object.isNull(t.startedAt) || t.startedAt > askedAt);
+              .filter(t => (Object.isNull(t.startedAt) || t.startedAt > askedAt) && isUnread(t));
             late = new MessagePage(await this.withAskedAsync(ended, unread, sent), false, false, page.count);
           }
           break;
@@ -114,12 +116,14 @@ export class ParticipantContext {
           done = true;
           break;
         }
-        const summary: HandoverSummary | null = Object.isNull(nativeSessionId) && Object.isNull(covered)
-          && ParticipantContext.notesOwnCompactionOf(message, reply.teammateId)
+        const summary: HandoverSummary | null = Object.isNull(covered) && ParticipantContext.notesOwnCompactionOf(message, reply.teammateId)
+          && (Object.isNull(nativeSessionId) || ParticipantContext.compactedSessionOf(message) === nativeSessionId)
           ? ParticipantContext.ownSummaryOf(message) : null;
         if (!Object.isNull(summary)) {
           covered = summary;
           coveredBy = message;
+          if (!Object.isNull(nativeSessionId))
+            continue;
           const text = Resources.formatOwnCompactionSummary(summary.text, edits);
           lines.set(summary.through, text);
           remaining = Math.max(0, remaining - text.length - Resources.transcriptSeparator.length);
@@ -537,6 +541,10 @@ export class ParticipantContext {
   private static askedAtOf(note: Message): string | null {
     const askedAt = note.details.map(t => ParticipantContext.fieldOf(t.payload, Resources.summaryAskedAtField)).find(t => Object.isString(t));
     return Object.isString(askedAt) ? askedAt : null;
+  }
+
+  private static compactedSessionOf(note: Message): JsonValue | undefined {
+    return note.details.map(t => ParticipantContext.fieldOf(t.payload, Resources.compactedSessionField)).find(t => Object.isString(t));
   }
 
   private static ownSummaryOf(point: Message | undefined): HandoverSummary | null {

@@ -112,6 +112,7 @@ import {
   LinkedFileReadParams,
   MessageContentReadParams,
   MessageDetailsAfterParams,
+  MessageShapeListParams,
   MessageDetailsPageParams,
   MessageIdParams,
   MessageIdsParams,
@@ -725,6 +726,8 @@ export class RequestDispatcher {
         return (await this.messages.listOpenAsync()).map(t => t.toJson());
       case MethodName.MessagePage:
         return (await this.messages.pageAsync(MessagePageParams.fromJson(payload), undefined, signal)).toJson();
+      case MethodName.MessageShapeList:
+        return (await this.messages.listShapesAsync(MessageShapeListParams.fromJson(payload))).toJson();
       case MethodName.MessageActivityPage:
         return (await this.messages.replyPageAsync(MessagePageParams.fromJson(payload), ReplyPanel.Activity)).toJson();
       case MethodName.MessageChangesPage:
