@@ -59,6 +59,27 @@ describe("ListPlace", () => {
     expect(host.scrollTop).toBe(120);
   });
 
+  it("keeps the pointed row when a shorter list forces the scroll to a fractional end", () => {
+    host.style.zoom = "2";
+    host.style.transform = "scale(0.5)";
+    const pointed = partOf(50);
+    const last = partOf(50);
+    content.replaceChildren(...Array.from({ length: 8 }, () => partOf(50)), pointed, last);
+    host.scrollTop = 400;
+    place.point(pointed);
+    const before = topOf(pointed);
+
+    last.style.height = "10.5px";
+    expect(host.scrollTop).toBe(360.5);
+    expect(host.scrollHeight - host.clientHeight).not.toBe(host.scrollTop);
+    place.hold();
+
+    const held = topOf(pointed);
+    expect(Math.abs(held - before)).toBeLessThan(1);
+    place.hold();
+    expect(topOf(pointed)).toBe(held);
+  });
+
   it("keeps a scroll above the new end when the list also gets shorter", () => {
     host.scrollTop = 400;
     place.see();

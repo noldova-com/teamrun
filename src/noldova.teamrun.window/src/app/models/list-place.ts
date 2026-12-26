@@ -59,10 +59,9 @@ export class ListPlace {
       return;
     }
     if (this.kept?.isConnected === true) {
-      // Resize can precede the scroll event. Hiding or shortening the list can also reset its scroll.
       const scroll = this.host.scrollTop;
       const end = this.host.scrollHeight - this.host.clientHeight;
-      const clamped = this.scroll > end && scroll === end;
+      const clamped = this.scroll > end && Math.abs(scroll - end) < 1;
       const shift = scroll + this.topOf(this.kept) - this.offset;
       const wanted = (this.wasHidden || clamped ? this.scroll : scroll) + shift;
       if (!Object.isNull(this.pointed) || this.room > 0)
