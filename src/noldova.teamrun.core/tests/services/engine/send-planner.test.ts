@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { join } from "node:path";
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
