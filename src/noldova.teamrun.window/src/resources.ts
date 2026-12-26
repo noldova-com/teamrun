@@ -643,13 +643,14 @@ export class Resources {
   public static readonly chatChangesTitle: string = "Work";
   public static readonly chatChangesViewIcon: IconName = "merge";
   public static readonly chatPullRequestsHeading: string = "Pull requests";
+  public static readonly teammateIssuesHeading: string = "Issues";
   public static readonly chatUncommittedHeading: string = "Uncommitted changes";
   public static readonly workUncommittedThisChatHeading: string = "Uncommitted changes · This chat";
   public static readonly workChatIcon: IconName = "chat_bubble";
   public static readonly workScopeLabel: string = "Chats";
   public static readonly workThisChatLabel: string = "This chat";
   public static readonly workAllChatsLabel: string = "All chats";
-  public static readonly workNothingOpenText: string = "No open pull requests.";
+  public static readonly workNothingOpenText: string = "No open issues or pull requests.";
   public static readonly workSignedOutText: string = "You're signed out of GitHub.";
   public static readonly workSignInLabel: string = "Sign in";
   public static readonly chatLinesUnreadText: string = "Couldn't read changes.";
@@ -665,6 +666,9 @@ export class Resources {
   public static readonly folderFailureSource: string = "folder";
   public static readonly headFailureSource: string = "head";
   public static readonly originFailureSource: string = "origin";
+  public static readonly issueFailureSource: string = "issues";
+  public static readonly pullRequestTextFailureSource: string = "pullRequestTexts";
+  public static readonly issuePathSeparator: string = ", ";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -3031,6 +3035,30 @@ export class Resources {
     return `Couldn't read this teammate's pull requests: ${reason}`;
   }
 
+  public static formatTeammateIssuesUnread(reason: string): string {
+    return `Couldn't read the teammates' issues: ${reason}`;
+  }
+
+  public static formatIssuesUnread(path: string, reason: string): string {
+    return `Couldn't read the issues of ${path}: ${reason}`;
+  }
+
+  public static formatIssuesNotSettled(path: string, reason: string): string {
+    return `Couldn't save which issues of ${path} are closed: ${reason}`;
+  }
+
+  public static formatPullRequestTextsUnread(path: string, reason: string): string {
+    return `Couldn't read which issues the pull requests of ${path} name: ${reason}`;
+  }
+
+  public static formatPullRequestTextsLeft(path: string, count: number): string {
+    return `Still reading which issues ${count} pull ${count === 1 ? "request" : "requests"} of ${path} ${count === 1 ? "names" : "name"}.`;
+  }
+
+  public static formatPullRequestTextUnread(url: string, reason: string): string {
+    return `Couldn't read which issues the pull request ${url} names: ${reason}`;
+  }
+
   public static formatPushLogUnread(folder: string): string {
     return `Couldn't read what was pushed from ${folder}, so some pull requests may be missing.`;
   }
@@ -3039,8 +3067,13 @@ export class Resources {
     return Resources.formatCount(count, "pull request", "pull requests");
   }
 
-  public static formatShowMorePullRequests(count: number): string {
-    return count === 1 ? "Show 1 more pull request" : `Show ${count} more pull requests`;
+  public static formatOpenWork(issues: number, pullRequests: number): string {
+    return Resources.listOpenWork(issues, pullRequests).join(" · ");
+  }
+
+  public static formatShowMoreWork(issues: number, pullRequests: number): string {
+    return `Show ${[...pullRequests === 0 ? [] : [Resources.formatCount(pullRequests, "more pull request", "more pull requests")],
+      ...issues === 0 ? [] : [Resources.formatCount(issues, "more issue", "more issues")]].join(" and ")}`;
   }
 
   public static formatFailedCount(count: number): string {
@@ -3055,10 +3088,16 @@ export class Resources {
     return `${name} failed`;
   }
 
-  public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean): string {
-    const counts = [...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)], ...failing === 0 ? [] : [`${failing} failing`],
-      ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : []];
+  public static formatTeammateCounts(name: string, issues: number, pullRequests: number, failing: number, running: number, isUnread: boolean,
+    areIssuesUnread: boolean = false): string {
+    const counts = [...Resources.listOpenWork(issues, pullRequests), ...failing === 0 ? [] : [`${failing} failing`],
+      ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : [],
+      ...areIssuesUnread ? ["some issues couldn't be read"] : []];
     return counts.length === 0 ? name : `${name}: ${counts.join(", ")}`;
+  }
+
+  private static listOpenWork(issues: number, pullRequests: number): readonly string[] {
+    return [...issues === 0 ? [] : [Resources.formatCount(issues, "issue", "issues")], ...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)]];
   }
 
   public static formatFailureKey(source: string, id: string): string {

@@ -9,7 +9,7 @@
 import { Component, signal, type WritableSignal } from "@angular/core";
 import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostItem, HostPullRequestHeads, HostReference, HostSignIn, ReferenceKind,
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, PullRequestsMatch, PushedRepository, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, PullRequestsMatch, PushedRepository, TeammateIssueList, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page as screen, userEvent } from "vitest/browser";
@@ -51,6 +51,11 @@ describe("TeammatePullRequestsComponent", () => {
   };
   const put = (number: number, checks: readonly CheckState[], decision?: ReviewDecision, state: ReferenceState = ReferenceState.Open): void => {
     answers.set(`b${number}`, PullRequestSamples.answer(PullRequestSamples.item("app", number, state), checks, decision));
+  };
+  const nameIssues = (...numbers: readonly number[]): readonly string[] => {
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(numbers.map(t => PullRequestSamples.namedIssue("t1", "app", t))).toJson())
+      .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether);
+    return numbers.map(t => `Issue ${t}`);
   };
   const counts = (): string[] => [...page.element.querySelectorAll(".group")].map(t => `${t.getAttribute("data-count") ?? ""} ${t.textContent.trim()}`.trim());
   const button = (): HTMLElement => PartReads.one(page.element, ".counts");
@@ -163,6 +168,59 @@ describe("TeammatePullRequestsComponent", () => {
     await Wait.until(() => expect(counts()).toEqual(["open 6"]));
     card = openCard();
     await Wait.until(() => expect(PartReads.text(card, ".more")).toBe("Show 1 more pull request"));
+  });
+
+  it("counts a teammate's open issues before the pull requests, and lists them last in the card, each opened by a press", async () => {
+    put(1, [CheckState.Succeeded]);
+    const names = nameIssues(7, 8);
+    await showAsync();
+
+    await Wait.until(() => expect(counts()).toEqual(["issues 2", "open 1"]));
+    expect(button().getAttribute("aria-label")).toBe("Builder: 2 issues, 1 pull request");
+    const card = openCard();
+    expect([PartReads.text(card, ".total"), texts(card, ".heading"), texts(card, ".title"), texts(card, "nol-teamrun-issue-row .place"), card.querySelector(".more")])
+      .toEqual(["2 issues · 1 pull request", ["Pull requests", "Issues"], ["Change 1", ...names], ["app#7", "app#8"], null]);
+    PartReads.one(card, "nol-teamrun-issue-row .title").click();
+    expect(context.links).toEqual(["https://github.com/noldova-com/app/issues/7"]);
+  });
+
+  it("shows five rows in all, pull requests first, and the rest after a press", async () => {
+    for (let number = 1; number <= 4; number++)
+      put(number, [CheckState.Succeeded]);
+    nameIssues(7, 8, 9);
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["issues 3", "open 4"]));
+
+    const card = openCard();
+    expect([texts(card, ".title"), PartReads.text(card, ".more")])
+      .toEqual([["Change 4", "Change 3", "Change 2", "Change 1", "Issue 7"], "Show 2 more issues"]);
+    PartReads.one(card, ".more").click();
+    await Wait.until(() => expect([card.querySelectorAll("nol-teamrun-issue-row").length, card.querySelector(".more")]).toEqual([3, null]));
+    await Wait.until(() => expect(document.activeElement?.textContent).toBe("Issue 8"));
+  });
+
+  it("shows only issues for a teammate with no pull request, and says when they couldn't be read", async () => {
+    nameIssues(7);
+    await showAsync();
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["issues 1"], "Builder: 1 issue"]));
+    expect(PartReads.text(openCard(), ".total")).toBe("1 issue");
+
+    context.fail(MethodName.TeammateIssueList, "closed");
+    context.emit(EventName.TeammateIssuesChanged, null);
+    await Wait.until(() => expect(button().getAttribute("aria-label")).toBe("Builder: 1 issue, some issues couldn't be read"));
+    expect(page.element.querySelectorAll(".unread")).toHaveLength(1);
+  });
+
+  it("counts no issues until they are read, beside the pull requests it has", async () => {
+    put(1, [CheckState.Succeeded]);
+    nameIssues(7);
+    const listed = new DeferredResponse();
+    context.answer(MethodName.TeammateIssueList, () => listed.promise);
+    await showAsync();
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 1"], "Builder: 1 pull request"]));
+
+    listed.resolve(new TeammateIssueList([PullRequestSamples.namedIssue("t1", "app", 7)]).toJson());
+    await Wait.until(() => expect(button().getAttribute("aria-label")).toBe("Builder: 1 issue, 1 pull request"));
   });
 
   it("says a signed-out GitHub in the card and shows no number", async () => {

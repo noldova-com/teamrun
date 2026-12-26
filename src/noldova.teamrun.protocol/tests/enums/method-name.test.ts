@@ -77,6 +77,9 @@ export class MethodNameTests {
     Assert.areEqual("PushedRepositoryList", MethodName.PushedRepositoryList);
     Assert.areEqual("PullRequestsMatch", MethodName.PullRequestsMatch);
     Assert.areEqual("TeammatePullRequestList", MethodName.TeammatePullRequestList);
+    Assert.areEqual("PullRequestTextSave", MethodName.PullRequestTextSave);
+    Assert.areEqual("TeammateIssueList", MethodName.TeammateIssueList);
+    Assert.areEqual("IssuesSettle", MethodName.IssuesSettle);
     Assert.areEqual("PersonFlagList", MethodName.PersonFlagList);
     Assert.areEqual("PersonAnswer", MethodName.PersonAnswer);
     Assert.areEqual("WaitingMessagesTake", MethodName.WaitingMessagesTake);

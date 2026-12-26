@@ -22,6 +22,7 @@ export class PullRequestAccess {
   private static readonly windows: WeakMap<IWindowPartContext, Set<PullRequestAccess>> = new WeakMap();
 
   private readonly context: IWindowPartContext;
+  private readonly changed: () => void;
   private readonly peers: Set<PullRequestAccess>;
   private readonly stateSignal: WritableSignal<TeammateSourceState> = signal(TeammateSourceState.Reading);
   private readonly failureSignal: WritableSignal<string | null> = signal(null);
@@ -31,8 +32,9 @@ export class PullRequestAccess {
   public readonly state: Signal<TeammateSourceState> = this.stateSignal.asReadonly();
   public readonly failure: Signal<string | null> = this.failureSignal.asReadonly();
 
-  public constructor(context: IWindowPartContext) {
+  public constructor(context: IWindowPartContext, changed: () => void = () => undefined) {
     this.context = context;
+    this.changed = changed;
     this.peers = PullRequestAccess.windows.get(context) ?? new Set();
     this.peers.add(this);
     PullRequestAccess.windows.set(context, this.peers);
@@ -94,5 +96,6 @@ export class PullRequestAccess {
       GitHubAccount.of(this.context).learn(signIn);
     this.failureSignal.set(failure);
     this.stateSignal.set(state);
+    this.changed();
   }
 }

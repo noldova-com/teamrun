@@ -36,6 +36,7 @@ export enum EventName {
   PullRequestReleased = "PullRequestReleased",
   BranchPushed = "BranchPushed",
   TeammatePullRequestsChanged = "TeammatePullRequestsChanged",
+  TeammateIssuesChanged = "TeammateIssuesChanged",
   PlanUsageUpdated = "PlanUsageUpdated",
   BackgroundTaskUpdated = "BackgroundTaskUpdated",
   BackgroundTaskOutput = "BackgroundTaskOutput",

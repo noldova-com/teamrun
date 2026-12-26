@@ -8,8 +8,8 @@
 
 import type { Signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostPullRequestHeads, HostReference, HostRepositoryOrigin, HostSignIn,
-  PullRequestHeadsQuery, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostPullRequestHead, HostPullRequestHeads, HostReference,
+  HostRepositoryOrigin, HostSignIn, PullRequestHeadsQuery, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { EventName, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 
 import { TeammateSourceState } from "../../../src/app/enums/teammate-source-state";
@@ -108,6 +108,24 @@ describe("TeammateOpenPullRequests", () => {
 
     await Wait.until(() => expect(list().failures)
       .toEqual(["Couldn't read the open pull requests of upstream/lib for the pushed branches: offline"]));
+  });
+
+  it("says when the text of a pull request couldn't be read, beside the list, and reads it again when asked", async () => {
+    const url = "https://github.com/noldova-com/lib/pull/4";
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("lib", 4, "four")], [lib], []);
+    heads.set("noldova-com/lib", new HostPullRequestHeads([new HostPullRequestHead(new HostReference("git-github", "noldova-com", "lib", 4), "Change 4", url,
+      "four", "main", undefined, "a".repeat(40))], false));
+    context.answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], [], [url]).toJson())
+      .answerModule("git-github.readPullRequest", () => {
+        throw PullRequestSamples.failure("offline");
+      });
+    const list = lists.follow("t1");
+    await Wait.until(() => expect([names(list), list().failures])
+      .toEqual([["lib 4"], ["Couldn't read which issues the pull requests of noldova-com/lib name: offline"]]));
+
+    context.answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson());
+    list().unread[0]?.retry?.();
+    await Wait.until(() => expect([names(list), list().failures]).toEqual([["lib 4"], []]));
   });
 
   it("finds a teammate's pull request from a fork by the branch and number its chat follows", async () => {

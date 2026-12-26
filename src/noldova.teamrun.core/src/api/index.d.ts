@@ -113,8 +113,11 @@ import type {
   CreatedPullRequestList,
   PullRequestsMatch,
   PullRequestsMatchParams,
+  PullRequestTextParams,
   PushedRepository,
   PushedRepositoryList,
+  TeammateIssue,
+  TeammateIssueList,
   TeammatePullRequestList,
   TeammatePullRequest,
   ChatFindParams,
@@ -2953,13 +2956,19 @@ export interface IMessagesService {
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
 
   /**
-   * Replaces a message's stored form with what its provider has streamed into it so far, and logs the update. While the reply runs, the promise
-   * resolves before the change is on the disk, so a power loss may undo the last of them; its end, and any other save, waits for the disk.
+   * Replaces a message's stored form with what its provider has streamed into it so far, and logs the update. While the reply or one of its
+   * sub-agents runs, the promise resolves before the change is on the disk, so a power loss may undo the last of them; the reply's end, and any other
+   * save, waits for the disk.
    * Nothing the person did may be saved this way.
    * @param message The message.
    */
   updateStreamedAsync(message: Message): Promise<void>;
 
+  /**
+   * Whether a message is stored just as the caller has it, so it needn't be read again: it's the very one last saved, and nothing else changed or
+   * deleted it since. It reads no steps, so it costs the same however long the message is.
+   */
+  isSavedAsync(message: Message): Promise<boolean>;
   /**
    * Replaces a message's stored form and logs the update when a stored message has its id, in one transaction, so a message removed meanwhile gets no
    * update and no logged change.
@@ -2975,6 +2984,14 @@ export interface IMessagesService {
    * @returns Whether it was saved: false for a message that is gone.
    */
   updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds a step at the end of an ended reply. A step that no read of ended replies looks for in the reply's own JSON, such as a note, is saved alone;
+   * any other step, or a stored reply with another number of steps, has the reply read and saved whole.
+   * @param message The reply as the caller has it.
+   * @param detail The step, whose sequence is the number of steps before it.
+   * @returns The reply with the step, or null for a message that is gone.
+   */
+  appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   /**
    * Adds the sizes a reply's pictures show at to its stored form, leaving every step as it is stored, also one that can't be read.
    * @param messageId The reply's id.
@@ -5266,6 +5283,38 @@ export declare class Resources {
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
   /** The branch pushes migration's fixed id: `20261215100000_BranchPushes`. */
+  public static readonly teammateIssuesMigrationId: string;
+  public static readonly createTeammateIssues: readonly string[];
+  public static readonly nameIssue: string;
+  public static readonly selectIssueNames: string;
+  public static readonly deleteTeammateIssueNames: string;
+  public static readonly selectTeammateBranches: string;
+  public static readonly selectPullRequestIssues: string;
+  public static readonly selectPullRequestTexts: string;
+  public static readonly pullRequestTextAge: number;
+  public static readonly checkPullRequestText: string;
+  public static readonly savePullRequestText: string;
+  public static readonly settleIssue: string;
+  public static readonly selectSettledIssues: string;
+  public static readonly selectEarlierIssueMessages: string;
+  public static readonly advanceEarlierIssues: string;
+  public static readonly forgetEarlierIssues: string;
+  public static readonly earlierIssuesStep: number;
+  public static readonly authorColumn: string;
+  public static readonly askedIdColumn: string;
+  public static readonly urlColumn: string;
+  public static readonly checkedAtColumn: string;
+  public static readonly repositoryColumn: string;
+  public static readonly numberColumn: string;
+  public static readonly numbersColumn: string;
+  public static readonly namedAtColumn: string;
+  public static readonly issueColumn: string;
+  public static readonly settledAtColumn: string;
+  public static readonly issueAddressPattern: RegExp;
+  public static readonly issueNumberPattern: RegExp;
+  public static readonly issueRepositoryPattern: RegExp;
+  public static readonly issueRepositoryLength: number;
+  public static readonly branchIssuePattern: RegExp;
   public static readonly branchPushesMigrationId: string;
   /** The table of the pushes teammates made: one row per push, teammate and chat. */
   public static readonly branchPushesTable: string;
@@ -10245,6 +10294,8 @@ export declare class Resources {
   /** Says a clone's push log couldn't be read. */
   public static formatPushLogUnread(folder: string): string;
   /** Says a reply's pushes weren't recorded, and why. */
+  public static formatIssuesNotRecorded(messageId: string, reason: string): string;
+  public static formatEarlierIssuesNotRead(reason: string): string;
   public static formatPushesNotRecorded(messageId: string, reason: string): string;
   /** Says the reading of earlier pushes stopped, and why. */
   public static formatEarlierPushesNotRead(reason: string): string;
@@ -14131,6 +14182,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly branchPushes: BranchPushStore;
   /**
+   * The issues teammates have.
+   */
+  public readonly issues: IssueStore;
+  /**
    * What TeamRun knows about each provider's newest version and its last update.
    */
   public readonly providerUpdates: ProviderUpdateStore;
@@ -15737,12 +15792,14 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateStreamedAsync(message: Message): Promise<void>;
+  public isSavedAsync(message: Message): Promise<boolean>;
 
   /**
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
@@ -18406,7 +18463,8 @@ export declare class OwedWakes {
   public owesChat(chatId: string): boolean;
 
   /**
-   * Lists the replies of a chat whose marks a turn for a sub-agent or task answers, so that turn can carry their senders' wakes.
+   * Lists the replies of a chat whose marks a turn for a sub-agent or task answers, so that turn can carry their senders' wakes: those with a mark
+   * for that sub-agent or task, or with one that names none.
    * @param chatId The chat.
    * @param taskId The sub-agent or task the turn answers, or null for every mark in the chat.
    * @returns The replies' IDs.
@@ -18415,8 +18473,7 @@ export declare class OwedWakes {
 
   /**
    * Clears a chat's marks for a sub-agent or task once its provider started its turn for it, and settles the chat's wakes. A null task takes every
-   * mark in the chat. A named task takes its own mark and every mark with no task, or every mark in the chat when there are neither, since the turn
-   * may answer any of them.
+   * mark in the chat. A named task takes its own mark and every mark with no task, and never another task's mark, whose own turn still comes.
    * @param chatId The chat.
    * @param taskId The sub-agent or task.
    */
@@ -19929,7 +19986,8 @@ export declare class RequestDispatcher {
     scratch?: IChatScratchService | null,
     scratchRules?: IScratchRulesService | null,
     unusedFiles?: IUnusedFilesService | null,
-    notPutBack?: INotPutBackService | null);
+    notPutBack?: INotPutBackService | null,
+    issues?: ITeammateIssuesService | null);
 
   /**
    * Answers one request; never throws.
@@ -21967,6 +22025,10 @@ export declare class MessageFacts {
    * @param after The step as it is now.
    */
   public static tellsSame(before: MessageDetail | undefined, after: MessageDetail): boolean;
+  /** Whether one of a message's steps is a sub-agent that still runs, so steps may come even once the reply has ended. */
+  public static runsHelper(message: Message): boolean;
+  /** Whether a step is neither a text, nor a plan, nor one that names a file it wrote, which reads of ended replies look for in the stored JSON. */
+  public static isPlain(detail: MessageDetail): boolean;
 }
 
 /**
@@ -21981,17 +22043,26 @@ export declare class OpenReplyStep {
   public constructor(messageId: string, position: number, json: string, updatedAt: string);
 }
 
-/** An open reply as it was last saved, which the next save compares with to write only what changed. */
+/** An open reply, or an ended one whose sub-agents still run, as it was last saved, which the next save compares with to write only what changed. */
 export declare class SavedReply {
   public readonly message: Message;
   public constructor(message: Message);
   /** Notes that the save was committed; until then, the next save writes the message whole. */
   public markStored(): void;
+  /** Whether this very message is the one whose save was committed. */
+  public holds(message: Message): boolean;
+  /**
+   * Whether the next save may write its one step alone, and not the message whole.
+   * @param next The same reply as it is saved now.
+   * @param step The row that leads from this reply to the next, as `stepTo` gives it.
+   * @returns True for an open reply; for an ended one, only when the step is plain and gives the lists the same answers as before.
+   */
+  public savesStepAlone(next: SavedReply, step: OpenReplyStep): boolean;
   /**
    * Whether the next save leaves the message's row of `messageFacts` and its text in the search as this one saved them.
    * @param next The same reply as it is saved now.
    * @param step The row that leads from this reply to the next, as `stepTo` gives it.
-   * @returns True when the reply is open and the one step that changed gives the lists the same answers; false otherwise.
+   * @returns True when the one step that changed gives the lists the same answers; false otherwise.
    */
   public tellsSameAs(next: SavedReply, step: OpenReplyStep): boolean;
   /**
@@ -22012,25 +22083,25 @@ export declare class FoldedReply {
   public constructor(message: Message);
 }
 
-/** An open reply that may have rows in `openReplySteps`, kept in memory so a read that meets none needs no transaction. */
+/** A reply that may have rows in `openReplySteps`, kept in memory so a read that meets none needs no transaction. */
 export declare class SteppedReply {
   public readonly messageId: string;
   public readonly chatId: string;
   public constructor(messageId: string, chatId: string);
 }
 
-/** The replies a statement on the messages table can meet while they still run, and so those written whole before it. */
+/** The replies a statement on the messages table can meet while they or their sub-agents still run, and so those written whole before it. */
 export declare class MessageReach {
   /** None: the statement reads only closed messages, or nothing that a step, usage or a session changes. */
   public static readonly none: MessageReach;
-  /** Every open reply. */
+  /** Every reply with steps waiting. */
   public static readonly all: MessageReach;
   /** The query of the ids of the replies to write whole, or null for none. */
   public readonly unjoined: SqlQuery | null;
   /** Whether a reply that can't be read is left as it is, with its steps waiting, instead of failing the read. */
   public readonly skipsUnreadable: boolean;
   private constructor(unjoined: SqlQuery | null, messageIds: readonly string[] | null, chatId: string | null, skipsUnreadable?: boolean);
-  /** The open replies of one chat. */
+  /** The replies of one chat with steps waiting. */
   public static ofChat(chatId: string): MessageReach;
   /** One message. */
   public static ofMessage(messageId: string): MessageReach;
@@ -22197,8 +22268,8 @@ export declare class ReportedWindows {
 }
 
 /**
- * The messages table, the one place that reads and writes it. While a reply runs, a save writes only the step that changed, to
- * `openReplySteps`, so it costs the same however long the reply is. Each statement names the running replies it can meet, and those are first
+ * The messages table, the one place that reads and writes it. While a reply or a sub-agent of it runs, a save writes only the step that changed,
+ * to `openReplySteps`, so it costs the same however long the reply is. Each statement names the running replies it can meet, and those are first
  * written whole and their rows deleted, in the transaction that reads. A crash leaves the rows, and the first read that can meet a running reply joins them all.
  */
 export declare class MessageTable {
@@ -22232,6 +22303,8 @@ export declare class MessageTable {
    * @param signal Stops a read in a transaction before its next statement once it aborts, also between the replies it writes whole.
    */
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+  /** Whether a message is the very one last saved here, and nothing else changed the stored one since; it doesn't notice a deletion made elsewhere. */
+  public isSaved(message: Message): boolean;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
   /**
@@ -22269,13 +22342,23 @@ export declare class MessageTable {
    */
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction: SqlTransaction): Promise<boolean>;
   /**
-   * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
-   * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the
-   * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
+   * Saves an open reply, or an ended one whose sub-agents still run, in a transaction of its own: only the step, or the part without the steps, when
+   * that is all that changed since its last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a
+   * reader finds each save after the last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
    * @param message The reply.
-   * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`.
+   * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`; the save that ends the
+   *   reply never is.
    */
   public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
+  /**
+   * Adds a step at the end of an ended reply as one row of `openReplySteps`, in a transaction of its own that also adds the reply's `Update` to the
+   * change feed, so it costs no whole write however long the reply is.
+   * @param message The reply as the caller has it.
+   * @param detail The step, whose sequence is the number of steps before it.
+   * @returns The reply with the step; null when nothing was written, since the step has to be saved with the whole reply, the stored reply has another
+   *   number of steps or can't be read, or it is gone.
+   */
+  public appendStepAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   /**
    * Saves what the lists and the search ask of a message, its row of `messageFacts` and its text in `messageText`, from the message itself, never
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
@@ -22766,7 +22849,9 @@ export declare class PullRequestClaims {
   public readonly undecided: readonly string[];
   /** Whether a teammate got one that is new to it. */
   public readonly isGiven: boolean;
-  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean);
+  /** The pages of the pull requests a teammate has whose text wasn't read since their last push. */
+  public readonly unreadTexts: readonly string[];
+  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean, unreadTexts: readonly string[]);
 }
 
 /** A push a chat has now, and what the chats that had it before lost. */
@@ -23305,6 +23390,125 @@ export declare class OwedPushes {
   public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
   /** Runs until the signal stops it. */
   public runAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** An issue a text names, with the repository when the text gives one. */
+export declare class IssueName {
+  /** The host in lower case, such as `github.com`, when the text gives the issue's address; otherwise empty. */
+  public readonly host: string;
+  /** The repository in lower case, as `name` or `owner/name`; empty when the text gives only the number. */
+  public readonly repository: string;
+  /** The issue's number. */
+  public readonly number: number;
+  public constructor(host: string, repository: string, number: number);
+  /** Whether the name can mean an issue of a repository, such as `owner/name`. A number alone can mean one of any, and only an address says the host. */
+  public isIn(host: string, path: string): boolean;
+}
+
+/** That a message to a teammate named an issue, and when it last did. */
+export declare class IssueMention {
+  public readonly teammateId: string;
+  public readonly name: IssueName;
+  public readonly namedAt: string;
+  public constructor(teammateId: string, name: IssueName, namedAt: string);
+}
+
+/** That a branch a teammate pushed, or a pull request of its, names an issue of its repository. */
+export declare class IssueWork {
+  public readonly teammateId: string;
+  public readonly host: string;
+  public readonly path: string;
+  public readonly number: number;
+  /** When it was last pushed or read. */
+  public readonly namedAt: string;
+  public constructor(teammateId: string, host: string, path: string, number: number, namedAt: string);
+  /** Names the issue, the same however the host and the repository are capitalized. */
+  public get key(): string;
+  /** Names an issue. */
+  public static keyOf(host: string, path: string, number: number): string;
+}
+
+/** Finds the issues texts and branches name. */
+export declare class IssueNameReader {
+  /** Finds `#12`, `name#12`, `owner/name#12` and an issue's address, each once. A number can also be a pull request's. */
+  public static namesIn(text: string): readonly IssueName[];
+  /** Finds the numbers in a branch's name that stand alone or after `issue` or `gh`, such as in `me/12-fix`; none of a version such as `1.2.3`. */
+  public static numbersIn(branch: string): readonly number[];
+  /** Finds the numbers a text names in one repository. */
+  public static numbersOf(text: string, host: string, path: string): readonly number[];
+}
+
+/** Decides which issues teammates have. */
+export declare class TeammateIssues {
+  /**
+   * A teammate has an issue when a message to it named the issue and its own work names it too. When that holds for two teammates, the one a message
+   * named it to last has it. A settled issue stays out until a message, a push or a pull request names it later.
+   * @param settled What named each issue last when it was known to be closed or a pull request, as a time, by `IssueWork.keyOf`.
+   * @returns The issues, the one named last first.
+   */
+  public static listOf(mentions: readonly IssueMention[], works: readonly IssueWork[], settled: ReadonlyMap<string, string>): readonly TeammateIssue[];
+}
+
+/** Reads and writes what tells which issues teammates have. */
+export declare class IssueStore {
+  public constructor(context: DatabaseContext);
+  /** Lists the issues of all teammates. */
+  public listAsync(): Promise<readonly TeammateIssue[]>;
+  /**
+   * Keeps that a message to a teammate named issues.
+   * @returns Whether one of them is new or named later than before.
+   */
+  public nameAsync(teammateId: string, names: readonly IssueName[], namedAt: string): Promise<boolean>;
+  /**
+   * Lists the given pull requests a teammate has whose text wasn't read since their last push or in the last 30 minutes, the one read longest ago first:
+   * a text can change without a push.
+   */
+  public listUnreadTextsAsync(params: PullRequestsMatchParams, now: number, transaction: SqlTransaction): Promise<readonly string[]>;
+  /**
+   * Keeps the numbers of the issues a pull request's text names in its own repository; the text itself isn't kept.
+   * @returns Whether the numbers or the commit are new.
+   */
+  public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
+  /** Keeps that numbers are closed issues or pull requests, up to what named them last when the host was asked. */
+  public settleAsync(params: TeammateIssueList): Promise<void>;
+  /** Forgets what messages named to a deleted teammate. */
+  public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** Records which issues messages name to teammates: a reply's question when the reply starts, and a message that goes into a running reply. */
+export declare class IssueRecorder implements IEventListener {
+  public constructor(context: DatabaseContext, messages: MessagesService, events: IEventSink, log: ILog, timer?: ITimer);
+  public onEvent(event: Event): void;
+  /** Settles when what was heard so far is recorded. */
+  public whenIdleAsync(): Promise<void>;
+  /** Reads the messages saved before the first run once, in small steps, and goes on where it was after a restart. */
+  public runAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** The issues teammates have. */
+export interface ITeammateIssuesService {
+  /** Lists the issues of all teammates. */
+  listAsync(): Promise<TeammateIssueList>;
+  /** Keeps which issues a pull request's text names. */
+  saveTextAsync(params: PullRequestTextParams): Promise<void>;
+  /** Leaves closed issues and pull requests out until they are named again. */
+  settleAsync(params: TeammateIssueList): Promise<void>;
+}
+
+/** Answers from what is kept and publishes `TeammateIssuesChanged` after a pull request's text. */
+export declare class TeammateIssuesService implements ITeammateIssuesService {
+  public constructor(context: DatabaseContext, events: IEventSink);
+  public listAsync(): Promise<TeammateIssueList>;
+  public saveTextAsync(params: PullRequestTextParams): Promise<void>;
+  public settleAsync(params: TeammateIssueList): Promise<void>;
+}
+
+/** Creates the tables for the issues teammates have and owes the reading of the messages saved before. */
+export declare class TeammateIssuesMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** The folders a restore made for files it couldn't put back, which every chat of the restored folder names until the person says Done. */

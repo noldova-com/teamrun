@@ -43,6 +43,11 @@ export class OpenReply {
     return reply.withDetails(reply.details.map(t => t.sequence === OpenReply.TEXT ? new MessageDetail(t.sequence, t.kind, text, null, t.createdAt) : t));
   }
 
+  public static withSubAgentDone(reply: Message): Message {
+    return reply.withDetails(reply.details.map(t => t.kind !== DetailKind.SubAgent ? t
+      : new MessageDetail(t.sequence, t.kind, t.text, SubAgent.fromJson(t.payload).with({ status: SubAgentStatus.Completed }).toJson(), t.createdAt)));
+  }
+
   public static withUsage(reply: Message, tokens: number): Message {
     Assert.isNotNull(reply.provenance);
     return reply.withProvenance(reply.provenance.withUsage(new ReplyUsage(tokens, 10, null, null)));

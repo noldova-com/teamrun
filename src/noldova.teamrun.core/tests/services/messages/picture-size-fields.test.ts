@@ -144,7 +144,7 @@ export class PictureSizeFieldsTests {
   }
 
   private static async savedAsync(host: CoreHost): Promise<Message> {
-    const reply = (await OpenReply.createAsync(host))
+    const reply = OpenReply.withSubAgentDone(await OpenReply.createAsync(host))
       .withDetail(new MessageDetail(5, DetailKind.Command, "ls", { command: "ls", output: "long é \u{1f600} \"quoted\" ".repeat(400) }, "t"))
       .withDetail(new MessageDetail(6, DetailKind.Note, "Generated image", { storedPath: "/data/images/sun.png", shownWidth: 120, shownHeight: 60 }, "t"))
       .withStatus(MessageStatus.Completed, "t2");
