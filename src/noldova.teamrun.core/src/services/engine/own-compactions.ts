@@ -107,13 +107,13 @@ export class OwnCompactions {
     if (signal.aborted)
       return false;
     if (Object.isString(compacted)) {
-      await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null, false, null), () => Promise.resolve());
+      await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null, false, null, null), () => Promise.resolve());
       return true;
     }
     const teammateId = reply.teammateId;
     const replaces = !this.editsInPlace(requested.kind);
     await answerAsync(replaces ? Resources.formatOwnCompactionReplaced(reply.teammateName) : Resources.formatOwnCompaction(reply.teammateName),
-      OwnCompactions.payloadOf(reply, compacted.through, compacted.text, replaces, askedAt), async transaction => {
+      OwnCompactions.payloadOf(reply, compacted.through, compacted.text, replaces, askedAt, replaces ? null : session), async transaction => {
         if (!Object.isNull(teammateId))
           await this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction);
         if (replaces)
@@ -223,7 +223,8 @@ export class OwnCompactions {
       await this.chats.setMemberSessionAsync(member, null, false, null, transaction);
   }
 
-  private static payloadOf(reply: Message, through: number | null, summary: string | null, newSession: boolean, askedAt: string | null): JsonObject {
+  private static payloadOf(reply: Message, through: number | null, summary: string | null, newSession: boolean, askedAt: string | null,
+    session: string | null): JsonObject {
     return {
       [ProtocolResources.sourceField]: ProtocolResources.sessionCompactedSource,
       [ProtocolResources.teammateIdField]: reply.teammateId,
@@ -233,7 +234,8 @@ export class OwnCompactions {
       [ProtocolResources.summaryField]: summary,
       [ProtocolResources.newSessionField]: newSession,
       [Resources.compactionField]: !Object.isNull(summary),
-      [Resources.summaryAskedAtField]: askedAt
+      [Resources.summaryAskedAtField]: askedAt,
+      [Resources.compactedSessionField]: session
     };
   }
 
