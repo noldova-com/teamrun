@@ -2021,6 +2021,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async isStoredAsync(): Promise<boolean> {
+    if (await this.messages.isSavedAsync(this.message))
+      return true;
     let read: Message;
     let stored: Message | null;
     do {
@@ -2231,16 +2233,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async appendLateAsync(text: string, payload: JsonObject): Promise<void> {
-    const stored = await this.messages.findAsync(this.message.id);
-    if (Object.isNull(stored))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
-    const detail = new MessageDetail(stored.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
-    const message = stored.withDetail(detail);
-    if (!await this.messages.updateEndedAsync(message))
+    const message = await this.messages.appendEndedAsync(this.message,
+      new MessageDetail(this.message.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null));
+    if (Object.isNull(message))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     this.message = message;
     this.shown.renew(message);
-    this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));
+    for (const detail of message.details.slice(-1))
+      this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(message.id, detail).toJson()));
   }
 
   private async appendNoteAsync(text: string, payload: JsonObject): Promise<void> {

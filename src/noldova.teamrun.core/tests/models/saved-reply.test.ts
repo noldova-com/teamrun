@@ -56,16 +56,51 @@ export class SavedReplyTests {
     const { first, second } = SavedReplyTests;
     const plan = new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [] }, "t");
     const otherPlan = new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [], isDone: true }, "t");
-    const ended = new SavedReply(SavedReplyTests.replyOf([first]).message.withStatus(MessageStatus.Completed, "t"));
-    ended.markStored();
-    const endedNext = new SavedReply(SavedReplyTests.replyOf([first, second]).message.withStatus(MessageStatus.Completed, "t"));
 
     Assert.isTrue(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first]), SavedReplyTests.replyOf([first, second])));
     Assert.isFalse(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first]), SavedReplyTests.replyOf([first, plan])));
     Assert.isTrue(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first, plan]), SavedReplyTests.replyOf([first, otherPlan])));
     Assert.isFalse(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first, plan]), SavedReplyTests.replyOf([first, second])));
     Assert.isFalse(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first]), SavedReplyTests.replyOf([first], "Ada")));
-    Assert.isFalse(SavedReplyTests.tellsSame(ended, endedNext));
+  }
+
+  @TestMethod
+  public savesOnlyAPlainStepAloneOnceTheReplyEnded(): void {
+    const { first } = SavedReplyTests;
+    const note = new MessageDetail(1, DetailKind.Note, "Note", null, "t");
+    const text = new MessageDetail(1, DetailKind.Text, "Text", null, "t");
+    const plan = new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [] }, "t");
+    const otherPlan = new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [], isDone: true }, "t");
+    const written = new MessageDetail(1, DetailKind.FileChange, "a.txt", { changes: [{ path: "/work/a.txt" }] }, "t");
+    const writtenMore = new MessageDetail(1, DetailKind.FileChange, "a.txt", { changes: [{ path: "/work/a.txt" }, { path: "/work/b.txt" }] }, "t");
+
+    Assert.isTrue(SavedReplyTests.savesAlone([first], [first, note], MessageStatus.Completed));
+    Assert.isFalse(SavedReplyTests.savesAlone([first], [first, text], MessageStatus.Completed));
+    Assert.isFalse(SavedReplyTests.savesAlone([first, plan], [first, otherPlan], MessageStatus.Completed));
+    Assert.isFalse(SavedReplyTests.savesAlone([first, written], [first, writtenMore], MessageStatus.Completed));
+    Assert.isFalse(SavedReplyTests.savesAlone([first, plan], [first, note], MessageStatus.Completed));
+    Assert.isFalse(SavedReplyTests.savesAlone([first], [first], MessageStatus.Completed));
+    Assert.isTrue(SavedReplyTests.savesAlone([first], [first, text], MessageStatus.Running));
+  }
+
+  @TestMethod
+  public holdsOnlyTheVeryMessageWhoseSaveWasCommitted(): void {
+    const reply = SavedReplyTests.replyOf([SavedReplyTests.first]);
+
+    Assert.isFalse(reply.holds(reply.message));
+    reply.markStored();
+    Assert.isTrue(reply.holds(reply.message));
+    Assert.isFalse(reply.holds(SavedReplyTests.replyOf([SavedReplyTests.first]).message));
+  }
+
+  private static savesAlone(before: readonly MessageDetail[], after: readonly MessageDetail[], status: MessageStatus): boolean {
+    const endedAt = status === MessageStatus.Running ? null : "t";
+    const saved = new SavedReply(SavedReplyTests.replyOf(before).message.withStatus(status, endedAt));
+    saved.markStored();
+    const next = new SavedReply(SavedReplyTests.replyOf(after).message.withStatus(status, endedAt));
+    const step = saved.stepTo(next, "now");
+    Assert.isNotNull(step);
+    return saved.savesStepAlone(next, step);
   }
 
   private static tellsSame(saved: SavedReply, next: SavedReply): boolean {

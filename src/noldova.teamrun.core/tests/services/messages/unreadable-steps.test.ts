@@ -44,7 +44,7 @@ export class UnreadableStepsTests {
   @TestData(false)
   public async keepsAStepItCannotReadWhenALateNoteIsAdded(isDamaged: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const reply = await OpenReply.createAsync(host);
+    const reply = OpenReply.withSubAgentDone(await OpenReply.createAsync(host));
     Assert.isNotNull(reply.provenance);
     const run = new ReplyRun(reply, reply.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
     const held = Promise.withResolvers<boolean>();

@@ -841,10 +841,10 @@ export class Resources {
   public static readonly openReplyStepsTable: string = "openReplySteps";
   public static readonly headerPosition: number = -1;
   public static readonly stepsOfMessage: string = "FROM openReplySteps s WHERE s.messageId = messages.id";
-  public static readonly selectUnjoinedReplies: string =
-    `SELECT id FROM messages WHERE ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+  public static readonly runningHelpersOfMessage: string = "FROM messageFacts f WHERE f.messageId = messages.id AND f.hasRunningSubAgent = 1";
+  public static readonly selectUnjoinedReplies: string = "SELECT DISTINCT messageId AS id FROM openReplySteps";
   public static readonly selectUnjoinedRepliesByChat: string =
-    `SELECT id FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+    "SELECT DISTINCT s.messageId AS id FROM openReplySteps s CROSS JOIN messages m ON m.id = s.messageId WHERE m.chatId = ?";
   public static readonly selectUnjoinedReplyById: string = "SELECT messageId AS id FROM openReplySteps WHERE messageId = ? LIMIT 1";
   public static readonly selectUnjoinedRepliesByIds: string =
     "SELECT DISTINCT messageId AS id FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
@@ -1042,7 +1042,8 @@ export class Resources {
   public static readonly markUnshortened: string = "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) VALUES (?, 0)";
   public static readonly selectUnshortenedMessage: string = "SELECT messages.id, messages.json FROM messageContentUses u "
     + "JOIN messages ON messages.id = u.messageId WHERE u.contentId = 0 AND u.messageId NOT IN (SELECT value FROM json_each(?)) "
-    + `AND messages.storedLength IS NULL AND NOT (messages.${Resources.isOpenReply}) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage}) LIMIT 1`;
+    + `AND messages.storedLength IS NULL AND NOT (messages.${Resources.isOpenReply}) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage}) `
+    + `AND NOT EXISTS (SELECT 1 ${Resources.runningHelpersOfMessage}) LIMIT 1`;
   public static readonly selectSameMessage: string = "SELECT id FROM messages WHERE id = ? AND json = ?";
   public static readonly storedValuesModule: string = "./stored-values.js";
   public static readonly storedValuesWorkerScript: string = "const { parentPort, workerData } = require('node:worker_threads'); "
@@ -1070,7 +1071,7 @@ export class Resources {
     + "WHERE rowid > ? ORDER BY rowid LIMIT ?";
   public static readonly selectCompactedMessages: string = "SELECT rowid AS position, id, status, json FROM messages WHERE rowid > ? AND rowid <= ? "
     + `AND storedLength IS NULL AND NOT (${Resources.isOpenReply}) `
-    + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id) "
+    + `AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage}) AND NOT EXISTS (SELECT 1 ${Resources.runningHelpersOfMessage}) `
     + "AND NOT EXISTS (SELECT 1 FROM messageContentUses u WHERE u.messageId = messages.id AND u.contentId = 0)";
   public static readonly compactMessage: string = "UPDATE messages SET json = ?, storedLength = ? WHERE id = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
@@ -1881,6 +1882,10 @@ export class Resources {
   public static readonly messageSearchCountCap: number = 1000;
   public static readonly chatColumn: string = "chat";
   public static readonly quote: string = "\"";
+  public static readonly countMessageSteps: string = "SELECT max(json_array_length(json, '$.details'), "
+    + `coalesce((SELECT max(s.position) + 1 ${Resources.stepsOfMessage}), 0)) AS steps FROM messages WHERE id = ? AND json_valid(json)`;
+  public static readonly stepsColumn: string = "steps";
+  public static readonly selectMessageExists: string = "SELECT 1 AS found FROM messages WHERE id = ?";
   public static readonly selectMessageInChat: string = "SELECT 1 AS found FROM messages WHERE id = ? AND chatId = ?";
   public static readonly upsertRunOutput: string =
     "INSERT INTO runOutputs (chatId, messageId, site, block, json, updatedAt) VALUES (?, ?, ?, ?, ?, ?) "

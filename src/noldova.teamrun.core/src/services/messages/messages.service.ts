@@ -13,7 +13,7 @@ import { Change, ChangeOperation, type DataRecord } from "@noldova/context.data"
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
-  MessageAuthor, type MessageContentReadParams, type MessageDetailsPageParams,
+  MessageAuthor, type MessageContentReadParams, MessageDetail, type MessageDetailsPageParams,
   type MessageListParams, MessagePage, type MessagePageParams, type MessageShapeListParams, type MessageShapes, MessageStatus, type PictureSize, PlansClearedPayload, Provenance, Resources as ProtocolResources, ReplyPanel,
   ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
   TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
@@ -27,6 +27,7 @@ import { FolderStep } from "../../models/folder-step.js";
 import { HeldContent } from "../../models/held-content.js";
 import { CutEntry } from "../../models/cut-entry.js";
 import { HeldCut } from "../../models/held-cut.js";
+import { MessageFacts } from "../../models/message-facts.js";
 import { MessagePageRead } from "../../models/message-page-read.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
@@ -578,7 +579,7 @@ export class MessagesService implements IMessagesService {
   }
 
   public async updateAsync(message: Message, transaction?: SqlTransaction): Promise<void> {
-    if (Object.isUndefined(transaction) && MessagesService.openStatuses.includes(message.status)) {
+    if (Object.isUndefined(transaction) && MessagesService.isGrowing(message)) {
       await this.updateOpenAsync(message, false);
       return;
     }
@@ -586,10 +587,14 @@ export class MessagesService implements IMessagesService {
   }
 
   public async updateStreamedAsync(message: Message): Promise<void> {
-    if (MessagesService.openStatuses.includes(message.status))
+    if (MessagesService.isGrowing(message))
       await this.updateOpenAsync(message, true);
     else
       await this.updateFoundAsync(message);
+  }
+
+  public async isSavedAsync(message: Message): Promise<boolean> {
+    return await this.existsAsync(new MessageQuery(Resources.selectMessageExists, [message.id], MessageReach.none)) && this.table.isSaved(message);
   }
 
   public async updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {
@@ -605,6 +610,12 @@ export class MessagesService implements IMessagesService {
       return this.table.runInTransactionAsync(t => this.updateEndedAsync(message, t));
     const stored = await this.findOneAsync(new MessageQuery(Resources.selectMessageById, [message.id], MessageReach.ofMessage(message.id)), transaction);
     return !Object.isNull(stored) && this.updateFoundAsync(message.withPictureSizes(stored.pictureSizes), transaction);
+  }
+
+  public async appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null> {
+    const appended = await this.table.appendStepAsync(message, detail);
+    this.forgetHeld();
+    return appended ?? this.table.runInTransactionAsync(t => this.appendReadAsync(message.id, detail, t));
   }
 
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean> {
@@ -623,6 +634,20 @@ export class MessagesService implements IMessagesService {
   private async updateOpenAsync(message: Message, isStreamed: boolean): Promise<void> {
     await this.table.updateOpenAsync(message, isStreamed);
     this.forgetHeld();
+  }
+
+  private async appendReadAsync(messageId: string, detail: MessageDetail, transaction: SqlTransaction): Promise<Message | null> {
+    const stored = await this.findAsync(messageId, transaction);
+    if (Object.isNull(stored))
+      return null;
+    const appended = stored.withDetail(new MessageDetail(stored.details.length, detail.kind, detail.text, detail.payload, detail.createdAt,
+      detail.parentSequence));
+    await this.updateFoundAsync(appended, transaction);
+    return appended;
+  }
+
+  private static isGrowing(message: Message): boolean {
+    return MessagesService.openStatuses.includes(message.status) || MessageFacts.runsHelper(message);
   }
 
   private forgetHeld(): void {

@@ -42,6 +42,7 @@ import { FollowedReply } from "../../fixtures/followed-reply.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
 import { ScriptedLaunchGate } from "../../fixtures/scripted-launch-gate.fixture.js";
+import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 import { ToolCall } from "../../fixtures/tool-call.fixture.js";
 
 type ProviderShape = "claude" | "codex" | "acp" | "pi";
@@ -900,6 +901,7 @@ export class ReplyRunTests {
     const listener = host.adapter.lastListener;
     Assert.isNotNull(listener);
     const find = host.messages.findAsync.bind(host.messages);
+    await ReplyRunTests.changeElsewhereAsync(host, id);
     let landed = false;
     host.messages.findAsync = async (messageId, transaction) => {
       const found = await find(messageId, transaction);
@@ -2126,21 +2128,19 @@ export class ReplyRunTests {
     await run.endStoppedAsync();
     await lostRun.endStoppedAsync();
     await goneRun.endStoppedAsync();
-    const find = host.messages.findAsync.bind(host.messages);
-    host.messages.findAsync = async (id, transaction) => {
-      if (id === lost.id)
+    const append = host.messages.appendEndedAsync.bind(host.messages);
+    host.messages.appendEndedAsync = async (message, detail) => {
+      if (message.id === lost.id)
         return null;
-      const found = await find(id, transaction);
-      if (id === gone.id)
+      if (message.id === gone.id)
         await host.chats.removeFromAsync(chat.id, gone.sequence);
-      return found;
+      return append(message, detail);
     };
     const seen = host.listener.events.length;
     const logged = (await host.context.database.changeFeed.readAfterAsync(0, Number.MAX_SAFE_INTEGER)).at(-1)?.sequence ?? 0;
     held.resolve(true);
     const results = [await moving, await losing, await going];
     const changes = await host.context.database.changeFeed.readAfterAsync(logged, Number.MAX_SAFE_INTEGER);
-    host.messages.findAsync = find;
     run.onCommandMovable(new MovableCommand("tu2", () => Promise.resolve(true)));
     const late = await Assert.throwsAsync(() => run.moveCommandsAsync(null, ReplyRunTests.allowedAsync), ServiceException);
     const refused = await Assert.throwsAsync(() => run.moveCommandAsync(0, null), ServiceException);
@@ -2159,7 +2159,7 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  public async keepsThePictureSizesSavedAfterALateNoteReadItsReply(): Promise<void> {
+  public async keepsThePictureSizesSavedRightBeforeALateNote(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
@@ -2171,16 +2171,14 @@ export class ReplyRunTests {
     const moving = run.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
     await run.endStoppedAsync();
     const sizes = [new PictureSize("/work/sun.png", new ShownSize(120, 60))];
-    const find = host.messages.findAsync.bind(host.messages);
-    host.messages.findAsync = async (id, transaction) => {
-      const found = await find(id, transaction);
-      Assert.isTrue(await host.messages.addPictureSizesAsync(id, sizes));
-      return found;
+    const append = host.messages.appendEndedAsync.bind(host.messages);
+    host.messages.appendEndedAsync = async (message, detail) => {
+      Assert.isTrue(await host.messages.addPictureSizesAsync(message.id, sizes));
+      return append(message, detail);
     };
 
     held.resolve(true);
     const moved = await moving;
-    host.messages.findAsync = find;
 
     const stored = await host.messages.findAsync(reply.id);
     Assert.areEqual(JSON.stringify([["tu1"], []]), JSON.stringify([moved.moved, moved.unrecorded]));
@@ -2414,6 +2412,7 @@ export class ReplyRunTests {
       }
       return await update(message, transaction);
     };
+    host.messages.appendEndedAsync = () => Promise.reject(new RangeError("The disk is full."));
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path,
       null, host.log);
     for (const [index, name] of ["npm test", "npm run e2e", "npm run dev", "npm run lint"].entries())
@@ -2454,6 +2453,12 @@ export class ReplyRunTests {
         throw new RangeError("The disk is full.");
       }
       return await update(message, transaction);
+    };
+    const append = host.messages.appendEndedAsync.bind(host.messages);
+    host.messages.appendEndedAsync = async (message, detail) => {
+      if (unsaved.delete(message.id))
+        throw new RangeError("The disk is full.");
+      return await append(message, detail);
     };
     const lines: string[] = [];
     const expected: string[] = [];
@@ -2823,6 +2828,36 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async neitherReadsNorWritesAnEndedReplyWholeForItsSubAgentsSteps(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const agent = new SubAgent("t1", null, "Explore", null, SubAgentStatus.Running, true);
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore", agent.toJson(), "a1")];
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "hello", null, null),
+      ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Command, "> first", null, "c0", "a1"));
+    const counts: string[] = [];
+    {
+      using trap = new StatementTrap(host.context.database.connection);
+      for (let i = 1; i <= 20; i++) {
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Command, `> step ${i}`, null, `c${i}`, "a1"));
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Command, `> step ${i}`, { output: "done" }, `c${i}`, "a1"));
+      }
+      for (const text of [Resources.selectMessageById, Resources.updateMessage, Resources.joinOpenReplySteps, Resources.upsertOpenReplyStep])
+        counts.push(String(trap.count(text)));
+    }
+    const reply = await ReplyRunTests.messageAsync(host, id);
+
+    Assert.areEqual("0,0,0,40", counts.join());
+    Assert.areEqual(MessageStatus.Completed, reply.status);
+    Assert.areEqual(["> first", ...Array.from({ length: 20 }, (_, i) => `> step ${i + 1}`)].join(),
+      reply.details.filter(t => t.kind === DetailKind.Command).map(t => t.text).join());
+  }
+
+  @TestMethod
   public async stopsFollowingASubAgentWhoseReplyIsGone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2927,12 +2962,17 @@ export class ReplyRunTests {
 
     await run.onTaskEndedAsync(new TaskEnd("server", BackgroundTaskStatus.Ended, null, "The model changed."));
     await run.endStoppedAsync();
+    const counts: string[] = [];
+    using trap = new StatementTrap(host.context.database.connection);
     await Promise.all([run.onTaskEndedAsync(new TaskEnd("watch", BackgroundTaskStatus.Ended, null, "The effort changed.")),
       run.onTaskEndedAsync(new TaskEnd("tests", BackgroundTaskStatus.Ended, null, "The effort changed.")),
       run.onTaskEndedAsync(new TaskEnd("build", BackgroundTaskStatus.Ended)),
       run.onTaskEndedAsync(new TaskEnd("unknown", BackgroundTaskStatus.Ended, null, "The effort changed."))]);
+    for (const text of [Resources.selectMessageById, Resources.updateMessage, Resources.joinOpenReplySteps, Resources.upsertOpenReplyStep])
+      counts.push(String(trap.count(text)));
     const stored = await host.messages.findAsync(reply.id);
 
+    Assert.areEqual("0,0,0,2", counts.join());
     Assert.areEqual(JSON.stringify([Resources.formatTaskEndedNote(null, "npm server", "The model changed."),
       Resources.formatTaskEndedNote("Watch the files", "npm watch", "The effort changed."), Resources.formatTaskEndedNote(null, "npm tests", "The effort changed.")]
       .map(t => [DetailKind.Note, t, { source: Resources.taskEndedSource }])), JSON.stringify(stored?.details.map(t => [t.kind, t.text, t.payload])));
@@ -3133,6 +3173,8 @@ export class ReplyRunTests {
     await host.engine.waitForIdle();
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
+    if (held === "reply")
+      await ReplyRunTests.changeElsewhereAsync(host, id);
     const stops: string[] = [];
     const passed: string[] = [];
     const release = Promise.withResolvers<void>();
@@ -4472,6 +4514,10 @@ export class ReplyRunTests {
 
   private static subAgentStatuses(message: Message): string {
     return message.details.filter(t => t.kind === DetailKind.SubAgent).map(t => `${t.text}:${SubAgent.fromJson(t.payload).status}`).join();
+  }
+
+  private static async changeElsewhereAsync(host: CoreHost, id: string): Promise<void> {
+    Assert.isTrue(await host.messages.updateFoundAsync(await ReplyRunTests.messageAsync(host, id)));
   }
 
   private static helper(status: SubAgentStatus): TurnDetail {

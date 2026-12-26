@@ -2953,13 +2953,19 @@ export interface IMessagesService {
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
 
   /**
-   * Replaces a message's stored form with what its provider has streamed into it so far, and logs the update. While the reply runs, the promise
-   * resolves before the change is on the disk, so a power loss may undo the last of them; its end, and any other save, waits for the disk.
+   * Replaces a message's stored form with what its provider has streamed into it so far, and logs the update. While the reply or one of its
+   * sub-agents runs, the promise resolves before the change is on the disk, so a power loss may undo the last of them; the reply's end, and any other
+   * save, waits for the disk.
    * Nothing the person did may be saved this way.
    * @param message The message.
    */
   updateStreamedAsync(message: Message): Promise<void>;
 
+  /**
+   * Whether a message is stored just as the caller has it, so it needn't be read again: it's the very one last saved, and nothing else changed or
+   * deleted it since. It reads no steps, so it costs the same however long the message is.
+   */
+  isSavedAsync(message: Message): Promise<boolean>;
   /**
    * Replaces a message's stored form and logs the update when a stored message has its id, in one transaction, so a message removed meanwhile gets no
    * update and no logged change.
@@ -2975,6 +2981,14 @@ export interface IMessagesService {
    * @returns Whether it was saved: false for a message that is gone.
    */
   updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds a step at the end of an ended reply. A step that no read of ended replies looks for in the reply's own JSON, such as a note, is saved alone;
+   * any other step, or a stored reply with another number of steps, has the reply read and saved whole.
+   * @param message The reply as the caller has it.
+   * @param detail The step, whose sequence is the number of steps before it.
+   * @returns The reply with the step, or null for a message that is gone.
+   */
+  appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   /**
    * Adds the sizes a reply's pictures show at to its stored form, leaving every step as it is stored, also one that can't be read.
    * @param messageId The reply's id.
@@ -15737,12 +15751,14 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateStreamedAsync(message: Message): Promise<void>;
+  public isSavedAsync(message: Message): Promise<boolean>;
 
   /**
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
@@ -21967,6 +21983,10 @@ export declare class MessageFacts {
    * @param after The step as it is now.
    */
   public static tellsSame(before: MessageDetail | undefined, after: MessageDetail): boolean;
+  /** Whether one of a message's steps is a sub-agent that still runs, so steps may come even once the reply has ended. */
+  public static runsHelper(message: Message): boolean;
+  /** Whether a step is neither a text, nor a plan, nor one that names a file it wrote, which reads of ended replies look for in the stored JSON. */
+  public static isPlain(detail: MessageDetail): boolean;
 }
 
 /**
@@ -21981,17 +22001,26 @@ export declare class OpenReplyStep {
   public constructor(messageId: string, position: number, json: string, updatedAt: string);
 }
 
-/** An open reply as it was last saved, which the next save compares with to write only what changed. */
+/** An open reply, or an ended one whose sub-agents still run, as it was last saved, which the next save compares with to write only what changed. */
 export declare class SavedReply {
   public readonly message: Message;
   public constructor(message: Message);
   /** Notes that the save was committed; until then, the next save writes the message whole. */
   public markStored(): void;
+  /** Whether this very message is the one whose save was committed. */
+  public holds(message: Message): boolean;
+  /**
+   * Whether the next save may write its one step alone, and not the message whole.
+   * @param next The same reply as it is saved now.
+   * @param step The row that leads from this reply to the next, as `stepTo` gives it.
+   * @returns True for an open reply; for an ended one, only when the step is plain and gives the lists the same answers as before.
+   */
+  public savesStepAlone(next: SavedReply, step: OpenReplyStep): boolean;
   /**
    * Whether the next save leaves the message's row of `messageFacts` and its text in the search as this one saved them.
    * @param next The same reply as it is saved now.
    * @param step The row that leads from this reply to the next, as `stepTo` gives it.
-   * @returns True when the reply is open and the one step that changed gives the lists the same answers; false otherwise.
+   * @returns True when the one step that changed gives the lists the same answers; false otherwise.
    */
   public tellsSameAs(next: SavedReply, step: OpenReplyStep): boolean;
   /**
@@ -22012,25 +22041,25 @@ export declare class FoldedReply {
   public constructor(message: Message);
 }
 
-/** An open reply that may have rows in `openReplySteps`, kept in memory so a read that meets none needs no transaction. */
+/** A reply that may have rows in `openReplySteps`, kept in memory so a read that meets none needs no transaction. */
 export declare class SteppedReply {
   public readonly messageId: string;
   public readonly chatId: string;
   public constructor(messageId: string, chatId: string);
 }
 
-/** The replies a statement on the messages table can meet while they still run, and so those written whole before it. */
+/** The replies a statement on the messages table can meet while they or their sub-agents still run, and so those written whole before it. */
 export declare class MessageReach {
   /** None: the statement reads only closed messages, or nothing that a step, usage or a session changes. */
   public static readonly none: MessageReach;
-  /** Every open reply. */
+  /** Every reply with steps waiting. */
   public static readonly all: MessageReach;
   /** The query of the ids of the replies to write whole, or null for none. */
   public readonly unjoined: SqlQuery | null;
   /** Whether a reply that can't be read is left as it is, with its steps waiting, instead of failing the read. */
   public readonly skipsUnreadable: boolean;
   private constructor(unjoined: SqlQuery | null, messageIds: readonly string[] | null, chatId: string | null, skipsUnreadable?: boolean);
-  /** The open replies of one chat. */
+  /** The replies of one chat with steps waiting. */
   public static ofChat(chatId: string): MessageReach;
   /** One message. */
   public static ofMessage(messageId: string): MessageReach;
@@ -22197,8 +22226,8 @@ export declare class ReportedWindows {
 }
 
 /**
- * The messages table, the one place that reads and writes it. While a reply runs, a save writes only the step that changed, to
- * `openReplySteps`, so it costs the same however long the reply is. Each statement names the running replies it can meet, and those are first
+ * The messages table, the one place that reads and writes it. While a reply or a sub-agent of it runs, a save writes only the step that changed,
+ * to `openReplySteps`, so it costs the same however long the reply is. Each statement names the running replies it can meet, and those are first
  * written whole and their rows deleted, in the transaction that reads. A crash leaves the rows, and the first read that can meet a running reply joins them all.
  */
 export declare class MessageTable {
@@ -22232,6 +22261,8 @@ export declare class MessageTable {
    * @param signal Stops a read in a transaction before its next statement once it aborts, also between the replies it writes whole.
    */
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+  /** Whether a message is the very one last saved here, and nothing else changed the stored one since; it doesn't notice a deletion made elsewhere. */
+  public isSaved(message: Message): boolean;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
   /**
@@ -22269,13 +22300,23 @@ export declare class MessageTable {
    */
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction: SqlTransaction): Promise<boolean>;
   /**
-   * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
-   * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the
-   * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
+   * Saves an open reply, or an ended one whose sub-agents still run, in a transaction of its own: only the step, or the part without the steps, when
+   * that is all that changed since its last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a
+   * reader finds each save after the last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
    * @param message The reply.
-   * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`.
+   * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`; the save that ends the
+   *   reply never is.
    */
   public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
+  /**
+   * Adds a step at the end of an ended reply as one row of `openReplySteps`, in a transaction of its own that also adds the reply's `Update` to the
+   * change feed, so it costs no whole write however long the reply is.
+   * @param message The reply as the caller has it.
+   * @param detail The step, whose sequence is the number of steps before it.
+   * @returns The reply with the step; null when nothing was written, since the step has to be saved with the whole reply, the stored reply has another
+   *   number of steps or can't be read, or it is gone.
+   */
+  public appendStepAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   /**
    * Saves what the lists and the search ask of a message, its row of `messageFacts` and its text in `messageText`, from the message itself, never
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
