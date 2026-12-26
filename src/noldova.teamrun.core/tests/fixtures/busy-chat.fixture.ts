@@ -10,7 +10,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import type { SteerOutcome, TurnRequest, TurnSteer } from "@noldova/teamrun.core";
-import { type Chat, ChatIdParams, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
+import { type Chat, ChatIdParams, ChatMemberModeParams, Harness, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
   RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, type WaitingMessage, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
@@ -63,8 +63,11 @@ export class BusyChat {
 
   public async startOutsiderAsync(requested: RequestedSettings = new RequestedSettings("fake", null, null)): Promise<void> {
     this.hold(BusyChat.outsider);
-    await this.host.engine.sendAsync(await this.host.askAsync(new MessageSendParams(this.other.id, `#${BusyChat.outsider}`, null, null),
-      requested, (await this.host.providerOfAsync()).id));
+    const params = await this.host.askAsync(new MessageSendParams(this.other.id, `#${BusyChat.outsider}`, null, null),
+      new RequestedSettings(requested.kind, requested.model, requested.effort), (await this.host.providerOfAsync()).id);
+    if (!Object.isNull(requested.mode))
+      await this.host.chats.setMemberModeAsync(new ChatMemberModeParams(this.other.id, await this.host.answererAsync(this.other.id), requested.mode));
+    await this.host.engine.sendAsync(params);
     await this.startedAsync(BusyChat.outsider);
   }
 

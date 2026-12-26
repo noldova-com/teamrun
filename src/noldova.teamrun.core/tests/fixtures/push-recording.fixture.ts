@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import { PushRecorder, TurnDetail } from "@noldova/teamrun.core";
-import { type Chat, DetailKind, Harness, type Message, MessageAuthor, MessageDetail, MessageListParams, MessageSendParams, MethodName, PullRequestCommits,
+import { type Chat, DetailKind, Harness, Message, MessageAuthor, MessageDetail, MessageListParams, MessageSendParams, MethodName, PullRequestCommits,
   PullRequestHead, PullRequestsMatch, PullRequestsMatchParams, Request, RequestedSettings, type Teammate,
   TeammateCreateParams } from "@noldova/teamrun.protocol";
 
@@ -52,6 +52,11 @@ export class PushRecording {
   public static ended(command: string, id: string, extra: JsonObject = {}): readonly TurnDetail[] {
     return [new TurnDetail(DetailKind.Command, command, { command, status: "inProgress", ...extra }, id),
       new TurnDetail(DetailKind.Command, command, { command, status: "completed", ...extra }, id)];
+  }
+
+  public static withoutTeammate(reply: Message): Message {
+    return new Message(reply.id, reply.chatId, reply.sequence, reply.author, reply.inReplyTo, reply.status, reply.details, reply.provenance,
+      reply.createdAt, reply.startedAt, reply.endedAt);
   }
 
   public static startedWith(reply: Message, first: Message): Message {
