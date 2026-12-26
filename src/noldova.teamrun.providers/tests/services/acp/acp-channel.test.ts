@@ -96,7 +96,7 @@ export class AcpChannelTests {
     await turn.finishAsync();
     await channel.endAsync();
 
-    const shown = (id: string): string => JSON.stringify(listener.details.filter(t => t.providerItemId === id)
+    const shown = (id: string): string => JSON.stringify(listener.details.filter(t => t.providerItemId === `agent-tool-${id}`)
       .map(t => [t.text, JsonReader.fromValue(t.payload).readString("status")]));
     Assert.areEqual(JSON.stringify([["Edit a.ts", "in_progress"], ["Edit a.ts", "in_progress"], ["Edit a.ts", ended]]), shown("e"));
     Assert.areEqual(JSON.stringify([["Agent tool", "pending"]]), shown("n"));
