@@ -145,17 +145,24 @@ describe("HistoryComponent with the rows a restart leaves at a chat's end", () =
       AppearanceFixture.measureLook("space-1") + AppearanceFixture.measureLook("message-sender-gap"));
   });
 
-  it("stands the opened rows of tasks that ended a row's gap apart, at one edge, with no time that their line says", async () => {
+  it("aligns the opened tasks a row's gap apart and shows their shared minute on the first row", async () => {
     feed = new OtherChatsFeed().own("Check the release.", 0).reply("The checks run.", 1);
     stopped(18, "Watch the build", "Check the links", "Run the tests");
     await openAsync();
     const rows = feed.all(".work-row").map(t => t.getBoundingClientRect());
     const step = AppearanceFixture.measureLook("row-height") + AppearanceFixture.measureLook("row-gap");
 
-    expect(feed.lines()).toEqual(["3 tasks finished · 12:18 PM", ...["Watch the build", "Check the links", "Run the tests"].map(t => `no time | ${t} · Stopped`)]);
+    expect(feed.lines()).toEqual(["3 tasks finished · 12:18 PM", "12:18 PM | Watch the build · Stopped",
+      ...["Check the links", "Run the tests"].map(t => `no time | ${t} · Stopped`)]);
     rows.slice(1).forEach((t, index) => AppearanceFixture.expectPixels(t.top - Required.of(rows[index]).top, step));
     AppearanceFixture.expectPixels(middle(Required.of(rows[0])) - middle(box(".work-head")), step);
-    AppearanceFixture.expectPixels(box(".work-said").left - box(".work-head").left, AppearanceFixture.measureLook("space-3"));
+    const stamp = box(".work-stamp");
+    AppearanceFixture.expectPixels(stamp.left - box(".work-head").left, AppearanceFixture.measureLook("space-3"));
+    const labels = feed.all(".work-said").map(t => t.getBoundingClientRect().left);
+    expect(labels).toHaveLength(3);
+    const first = Required.of(labels[0]);
+    expect(first).toBeGreaterThan(stamp.right);
+    labels.slice(1).forEach(left => AppearanceFixture.expectPixels(left, first));
   });
 
   it("says each row's time once the tasks of a line ended at different times", async () => {

@@ -15,6 +15,7 @@ import type { BackgroundTaskStoreService } from "../services/background-task-sto
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import type { FormatterService } from "../services/formatter.service";
+import { TimeFormatService } from "../services/time-format.service";
 import { ApprovalPermission } from "./approval-permission";
 import type { ReplySection } from "./reply-section";
 import { RunningWork } from "./running-work";
@@ -116,8 +117,8 @@ export class MessageHeaders {
   }
 
   private static isSameRun(before: Message, message: Message): boolean {
-    const start = new Date(before.createdAt);
-    const end = new Date(message.createdAt);
+    const start = new Date(TimeFormatService.messageTime(before));
+    const end = new Date(TimeFormatService.messageTime(message));
     return before.sender?.chatId === message.sender?.chatId && start.toDateString() === end.toDateString()
       && end.getTime() - start.getTime() < ChatDetails.groupMinutes() * Resources.minuteLength;
   }

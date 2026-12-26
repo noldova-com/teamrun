@@ -44,7 +44,7 @@ export class CopiedMessageRow extends PlacedMessageRow {
   public parts(): readonly CopiedPart[] {
     const slots = this.slots();
     const body = this.blocks().flatMap(t => this.partsOf(t, slots));
-    const time = this.isInLine() || this.waitsForTurn() || this.isEmptyReply() ? [] : [CopiedPart.words(this.written.time(this.message().createdAt))];
+    const time = this.isInLine() || this.waitsForTurn() || this.isEmptyReply() ? [] : [CopiedPart.words(this.written.time(this.messageTime()))];
     const own = this.isOwnWords() ? [...this.header(), ...body, ...time] : [...this.header(), ...time, ...body];
     return [...this.earlierRows().flatMap(t => t.parts()), ...own, ...this.endNotes().map(t => CopiedPart.block(t))];
   }

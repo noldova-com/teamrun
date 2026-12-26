@@ -143,8 +143,10 @@ describe("HistoryComponent with a teammate's urgent messages in a reply", () => 
   });
 
   it.each([true, false])("says Urgent in the row of one that waited, with last text only: %s", async isLastTextOnly => {
-    feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Go.", 0).reply("Done.", 1).urgent("Bob", words, 2, null).reply("I stopped it.", 3);
+    feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).set(Resources.timeFormatSetting, "HH:mm")
+      .own("Go.", 0).reply("Done.", 1).urgent("Bob", words, 2, null).reply("I stopped it.", 3).change(3, { createdAt: OtherChatsFeed.at(2) });
     await openAsync("I stopped it.");
+    expect(feed.all("[data-message-id=m3] .nol-message-time").map(t => t.textContent.trim())).toContain("12:03");
     await feed.clickAsync(isLastTextOnly ? ".name-work .activity-toggle" : ".work-open");
     if (isLastTextOnly)
       await feed.clickAsync(".work-open");
