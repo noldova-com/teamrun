@@ -22,6 +22,7 @@ export class TurnState {
   public readonly replyRuns: Map<ReplyWork, ReplyRun> = new Map();
   public readonly runWaits: Map<ReplyWork, Set<() => void>> = new Map();
   public readonly groupJoins: Map<ReplyWork[], () => void> = new Map();
+  public readonly passed: Set<ReplyWork[]> = new Set();
   public readonly continuing: Set<string> = new Set();
   public readonly sessions: TurnToolSession[] = [];
   public readonly agentStops: AgentStops = new AgentStops();
@@ -67,6 +68,11 @@ export class TurnState {
 
   public join(group: ReplyWork[], items: readonly ReplyWork[], before: ReplyWork | null = null): void {
     group.splice(Object.isNull(before) ? group.length : group.indexOf(before), 0, ...items);
+    this.lookAgain(group);
+  }
+
+  public letPass(group: ReplyWork[]): void {
+    this.passed.add(group);
     this.lookAgain(group);
   }
 
