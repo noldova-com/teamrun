@@ -19,6 +19,11 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { SteeredChat } from "../../fixtures/steered-chat.fixture.js";
 
+interface MarkedMessages {
+  readonly ids: readonly string[];
+  restore(): void;
+}
+
 @TestClass
 export class WaitingNotesTests {
   private static readonly minute: number = 60_000;
@@ -334,27 +339,12 @@ export class WaitingNotesTests {
     await chat.sendFromOtherAsync("c");
     const first = await chat.replyToAsync("b");
     const second = await chat.replyToAsync("c");
-    const updateAsync = host.messages.updateAsync.bind(host.messages);
-    const { connection } = host.context.database;
-    const runAsync = connection.runInTransactionAsync.bind(connection);
-    let isMarked = false;
-    let isStopped = false;
-    connection.runInTransactionAsync = async action => {
-      const outcome = await runAsync(action);
-      if (isMarked && !isStopped) {
-        isStopped = true;
-        await host.engine.cancelAsync(new MessageIdParams(second.id));
-      }
-      return outcome;
-    };
-    host.messages.updateAsync = async (message, transaction) => {
-      isMarked ||= message.id === first.inReplyTo;
-      await updateAsync(message, transaction);
-    };
+    const marked = WaitingNotesTests.onceMarked(host, first.inReplyTo, async () => {
+      await host.engine.cancelAsync(new MessageIdParams(second.id));
+    });
 
     const taken = await WaitingNotesTests.takeAsync(host, chat);
-    connection.runInTransactionAsync = runAsync;
-    host.messages.updateAsync = updateAsync;
+    marked.restore();
     await host.until("the message", async () => (await chat.replyToAsync("b")).status === MessageStatus.Completed);
     release();
 
@@ -362,6 +352,39 @@ export class WaitingNotesTests {
     Assert.areEqual(JSON.stringify({ fromPerson: 0, fromOthers: 1, left: [] }), JSON.stringify(taken));
     Assert.areEqual("b", steers.map(t => t.text.slice(-1)).join());
     Assert.areEqual(MessageStatus.Cancelled, (await chat.replyToAsync("c")).status);
+  }
+
+  @TestMethod
+  public async countsAMessageThePersonSteersWhileAnEarlierOneIsTakenInWithoutMarkingItAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await WaitingNotesTests.chatAsync(host);
+    const handed = Promise.withResolvers<boolean>();
+    const steers: string[] = [];
+    chat.steer = t => {
+      steers.push(t.text.slice(-1));
+      return handed.promise;
+    };
+    const release = chat.hold("a");
+    await chat.startOutsiderAsync();
+    await chat.startAsync("a");
+    await chat.sendFromOtherAsync("b");
+    await chat.sendFromOtherAsync("c");
+    const first = await chat.replyToAsync("b");
+    const second = await chat.replyToAsync("c");
+    const marked = WaitingNotesTests.onceMarked(host, first.inReplyTo, async () => {
+      await SteeredChat.dispatchAsync(host, second.id);
+    });
+
+    const taken = await WaitingNotesTests.takeAsync(host, chat);
+    marked.restore();
+    handed.resolve(true);
+    await host.until("the messages", async () => (await chat.replyToAsync("c")).status === MessageStatus.Completed);
+    release();
+
+    Assert.areEqual("a", await chat.endsAsync(1));
+    Assert.areEqual(JSON.stringify({ fromPerson: 0, fromOthers: 2, left: [] }), JSON.stringify(taken));
+    Assert.areEqual([first.inReplyTo, second.inReplyTo].join(), marked.ids.join());
+    Assert.areEqual("b,c", steers.join());
   }
 
   @TestMethod
@@ -457,6 +480,33 @@ export class WaitingNotesTests {
   private static async chatAsync(host: CoreHost): Promise<BusyChat> {
     host.adapter.takesNotes = true;
     return await SteeredChat.createAsync(host);
+  }
+
+  private static onceMarked(host: CoreHost, messageId: string | null, actAsync: () => Promise<void>): MarkedMessages {
+    const updateAsync = host.messages.updateAsync.bind(host.messages);
+    const { connection } = host.context.database;
+    const runAsync = connection.runInTransactionAsync.bind(connection);
+    const ids: string[] = [];
+    let hasActed = false;
+    connection.runInTransactionAsync = async action => {
+      const outcome = await runAsync(action);
+      if (!hasActed && ids.some(t => t === messageId)) {
+        hasActed = true;
+        await actAsync();
+      }
+      return outcome;
+    };
+    host.messages.updateAsync = async (message, transaction) => {
+      ids.push(message.id);
+      await updateAsync(message, transaction);
+    };
+    return {
+      ids,
+      restore: () => {
+        connection.runInTransactionAsync = runAsync;
+        host.messages.updateAsync = updateAsync;
+      }
+    };
   }
 
   private static collect(chat: BusyChat): TurnSteer[] {

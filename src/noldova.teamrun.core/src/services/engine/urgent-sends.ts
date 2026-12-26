@@ -122,13 +122,15 @@ export class UrgentSends {
     for (const item of others) {
       if (item.isStarted || item.isEnded)
         continue;
-      const reason = this.steerRefusalOf(item) ?? (isBehind ? Resources.personGoesFirst : null);
-      if (Object.isNull(reason)) {
-        await this.steerNowAsync(item);
-        taken += 1;
-      }
-      else
+      const isGoing = this.isOnItsWay(item);
+      const reason = isGoing ? null : this.steerRefusalOf(item) ?? (isBehind ? Resources.personGoesFirst : null);
+      if (!Object.isNull(reason)) {
         left.push(new LeftMessage(WaitingSender.of(item.trigger).name, reason));
+        continue;
+      }
+      if (!isGoing)
+        await this.steerNowAsync(item);
+      taken += 1;
     }
     return new WaitingMessagesTaken(0, taken, left);
   }
