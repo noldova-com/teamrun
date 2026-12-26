@@ -532,6 +532,22 @@ export class ExecutableLocatorTests {
   }
 
   @TestMethod
+  public passesOverCopilotFoldersWhoseNameIsNoVersion(): void {
+    using directory = new TemporaryDirectory();
+    const mixed = directory.resolve("mixed");
+    const invalid = directory.resolve("invalid");
+    const names = ["01.0.0", "1.0.0-01", "9007199254740993.0.0"];
+    for (const name of names)
+      for (const folder of [mixed, invalid])
+        ExecutableLocatorTests.touch(folder, name, "copilot.exe");
+    const valid = ExecutableLocatorTests.touch(mixed, "2.0.0", "copilot.exe");
+    const windows = new ExecutableLocator("win32", "x64", [], directory.path);
+
+    Assert.areEqual(valid, windows.locateCopilot(null, mixed)?.path);
+    Assert.isNull(windows.locateCopilot(null, invalid));
+  }
+
+  @TestMethod
   public searchesTheAlternativeNpmLayoutsOnOtherPlatforms(): void {
     using directory = new TemporaryDirectory();
     const bin = directory.resolve("usr", "bin");

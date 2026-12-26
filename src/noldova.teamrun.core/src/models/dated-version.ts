@@ -25,8 +25,12 @@ export class DatedVersion {
     const match = Resources.datedVersionPattern.exec(text);
     if (Object.isNull(match))
       return null;
-    const moment = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4] ?? 0), Number(match[5] ?? 0), Number(match[6] ?? 0));
-    return new DatedVersion(text, moment, String(match[7]));
+    const named = [match[2], match[3], match[4] ?? 0, match[5] ?? 0, match[6] ?? 0].map(Number);
+    const date = new Date(0);
+    date.setUTCFullYear(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    date.setUTCHours(Number(match[4] ?? 0), Number(match[5] ?? 0), Number(match[6] ?? 0));
+    const read = [date.getUTCMonth() + 1, date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()];
+    return read.every((t, i) => t === named[i]) ? new DatedVersion(text, date.getTime(), String(match[7])) : null;
   }
 
   public compareTo(other: DatedVersion): number {

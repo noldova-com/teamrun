@@ -11,7 +11,8 @@ import { homedir } from "node:os";
 import { delimiter, dirname, extname, join } from "node:path";
 
 import "@noldova/context.core";
-import { DatedVersion, ProviderKindVersions } from "@noldova/teamrun.core";
+import { SemanticVersion } from "@noldova/context.text";
+import { DatedVersion } from "@noldova/teamrun.core";
 
 import { ExecutableSource } from "../../enums/executable-source.js";
 import { AntigravityRelease } from "../../models/antigravity-release.js";
@@ -279,9 +280,10 @@ export class ExecutableLocator {
 
   private static newestCopilot(directory: string): LocatedExecutable | null {
     const versions = existsSync(directory) ? readdirSync(directory)
-      .filter(t => Resources.releaseVersionPattern.test(t) && existsSync(join(directory, t, Resources.copilotWindowsExecutableName))) : [];
-    const newest = versions.reduce<string | null>((t, u) => Object.isNull(t) || !Object.isNull(new ProviderKindVersions(t, u).update) ? u : t, null);
-    return Object.isNull(newest) ? null : new LocatedExecutable(join(directory, newest, Resources.copilotWindowsExecutableName), ExecutableSource.Managed);
+      .filter(t => Resources.releaseVersionPattern.test(t) && existsSync(join(directory, t, Resources.copilotWindowsExecutableName)))
+      .map(t => SemanticVersion.tryParse(t)).filter(t => !Object.isNull(t)) : [];
+    const newest = versions.reduce<SemanticVersion | null>((t, u) => Object.isNull(t) || u.compareTo(t) > 0 ? u : t, null);
+    return Object.isNull(newest) ? null : new LocatedExecutable(join(directory, newest.toString(), Resources.copilotWindowsExecutableName), ExecutableSource.Managed);
   }
 
   private static cursorBehind(launcher: LocatedExecutable | null): LocatedExecutable | null {

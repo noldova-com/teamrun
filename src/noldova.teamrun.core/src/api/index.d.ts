@@ -11015,7 +11015,7 @@ export declare class DatedVersion {
   /**
    * Reads a dated version.
    * @param text The version: the year, month and day, the time of day when it has one, and the commit.
-   * @returns The version, or `null` when the text is no dated version.
+   * @returns The version, or `null` when the text is no dated version, also when it names a day or a time that doesn't exist, such as `2026.02.31`.
    */
   public static tryParse(text: string): DatedVersion | null;
 

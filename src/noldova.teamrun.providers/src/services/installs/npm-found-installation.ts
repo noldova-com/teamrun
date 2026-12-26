@@ -177,7 +177,7 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
 
   private static isReleaseIn(version: string, major: string): boolean {
     const parsed = SemanticVersion.tryParse(version);
-    return !Object.isNull(parsed) && Object.isNull(parsed.preRelease) && String(parsed.major) === major;
+    return Resources.releaseVersionPattern.test(version) && !Object.isNull(parsed) && Object.isNull(parsed.preRelease) && String(parsed.major) === major;
   }
 
   private releaseOf(text: string): NpmRelease {
