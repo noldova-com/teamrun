@@ -5522,7 +5522,7 @@ export class CodexAdapterTests {
       Assert.areEqual(0, during);
       Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, threadId, TurnOutcome.Completed, threadId]),
         JSON.stringify([ended.outcome, ended.nativeSessionId, result.outcome, result.nativeSessionId]));
-      Assert.areEqual(JSON.stringify({ model: "gpt-5.6-sol", effort: "high" }), JSON.stringify(JsonReader.parse(next.texts.join("")).toJson()["turnSettings"]));
+      Assert.areEqual(JSON.stringify({ model: "gpt-5.6-sol", effort: "high", serviceTier: null }), JSON.stringify(JsonReader.parse(next.texts.join("")).toJson()["turnSettings"]));
     }
     finally { await adapter.shutdown(); }
   }
@@ -6638,12 +6638,14 @@ export class CodexAdapterTests {
       const chosen = new RequestedSettings("codex", "gpt-5.6-sol", "low", null, "read-only");
       const [result, review] = await run("/review", chosen, first.nativeSessionId);
       const [, next] = await run(null, chosen, first.nativeSessionId);
+      const [, again] = await run("/review", new RequestedSettings("codex", "gpt-5.6-sol", "high", null, "read-only"), first.nativeSessionId);
 
       Assert.areEqual(JSON.stringify({ threadId: first.nativeSessionId, approvalPolicy: "on-request", approvalsReviewer: "user", sandboxPolicy: { type: "readOnly", networkAccess: false },
-        model: "gpt-5.6-sol", effort: "low" }), JSON.stringify(review.readObject("update").toJson()));
+        model: "gpt-5.6-sol", effort: "low", serviceTier: null }), JSON.stringify(review.readObject("update").toJson()));
       Assert.areEqual("gpt-5.6-sol/low", `${review.readObject("active").readString("model")}/${review.readObject("active").readString("reasoningEffort")}`);
       Assert.areEqual("gpt-5.6-sol/low", `${String(result.observed.model)}/${String(result.observed.effort)}`);
       Assert.areEqual(JSON.stringify([{}, [null, null, null]]), JSON.stringify([next.toJson()["turnSettings"], next.toJson()["turnPolicy"]]));
+      Assert.areEqual(JSON.stringify({ threadId: first.nativeSessionId, effort: "high" }), JSON.stringify(again.readObject("update").toJson()));
     }
     finally { await adapter.shutdown(); }
   }
