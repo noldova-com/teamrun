@@ -41,7 +41,7 @@ export abstract class SteppedWork {
 
   protected abstract stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 
-  protected static endOf(rows: readonly DataRecord[], budget: number): number | null {
+  public static endOf(rows: readonly DataRecord[], budget: number): number | null {
     let end: number | null = null;
     let bytes = 0;
     for (const row of rows) {

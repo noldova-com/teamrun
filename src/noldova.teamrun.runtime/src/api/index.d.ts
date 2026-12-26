@@ -90,6 +90,8 @@ import type {
   IToolUpdateChecks,
   IProviderUpdateSettings,
   ProviderUpdateChoice,
+  QuietTime,
+  SpaceMove,
   ITurnToolSession,
   ITurnToolSessions,
   IWindowsService,
@@ -3482,6 +3484,41 @@ export declare class McpHttpEndpoint {
 }
 
 /**
+ * Answers a method the person's own action calls, such as opening a chat, scrolling in it or typing, and keeps the space moves waiting meanwhile.
+ */
+export declare class PersonMethod implements IMethodHandler {
+  /**
+   * Initializes the method.
+   * @param method The handler that answers.
+   * @param quiet What the space moves ask whether it's quiet.
+   */
+  public constructor(method: IMethodHandler, quiet: QuietTime);
+
+  /**
+   * Answers through the handler.
+   * @param request The request.
+   * @returns The handler's answer.
+   * @throws Whatever the handler throws.
+   */
+  public handleAsync(request: RequestContext): Promise<JsonValue>;
+}
+
+/**
+ * Packs the pages' older versions, one in each step.
+ */
+export declare class PageVersionMove extends SpaceMove {
+  /**
+   * Initializes the move.
+   * @param connection The database's connection.
+   * @param pages The pages.
+   */
+  public constructor(connection: SqlConnection, pages: Pages);
+
+  /** Packs the next version. */
+  public override moveNextAsync(): Promise<boolean>;
+}
+
+/**
  * Answers a method through another handler and runs an action once, after the first answer or failure: the runtime starts an owed
  * reclaim this way once the first window has read its catalog, whose last read is `ProviderKindInstallationList`.
  */
@@ -5575,6 +5612,15 @@ export declare class Pages {
    * @param server The HTTP server the page server listens with; a new one by default.
    */
   public constructor(connection: SqlConnection, dataDirectory: string, host: IPagesHost, log: IModuleLog, server?: Server);
+
+  /**
+   * Packs one older version of a page. A page's newest version stays whole. Of every ten versions the last is packed by itself once a newer
+   * one follows it, and the nine before it as what differs from it, so a version never needs an older one and trimming the oldest loses nothing.
+   * Reading a version gives the same HTML before and after.
+   * @param writeAsync Runs the write in a transaction.
+   * @returns A promise of whether there was a version left to pack.
+   */
+  public packNextAsync(writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<boolean>;
 
   /**
    * Registers the page tools, each answering with the page as JSON, the chat's pages under `pages` and its canvases under `canvases`, or, for reading, the `page`, the

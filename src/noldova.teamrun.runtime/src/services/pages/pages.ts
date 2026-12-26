@@ -9,7 +9,7 @@
 import { createServer, type Server } from "node:http";
 
 import type { EventChannel, IModuleLog, IToolDescriptor, Migration } from "@noldova/desktop.runtime";
-import type { SqlConnection } from "@noldova/context.data.sql";
+import type { SqlConnection, SqlTransaction } from "@noldova/context.data.sql";
 import { type Page, PageEventName, PageMethodName } from "@noldova/teamrun.protocol";
 
 import type { IPageToolRegistry } from "../../interfaces/pages/i-page-tool-registry.js";
@@ -57,6 +57,10 @@ export class Pages {
       const stage = CanvasStage.of(await this.canvases.readAsync(canvas.chatId, id, version));
       return stage.htmlOf((pageId, pageVersion) => this.server.addressOf(pageId, pageVersion), nonce);
     }, error => this.log.write(PagesResources.formatServerFailed(PagesResources.formatFailureKind(error))), server);
+  }
+
+  public packNextAsync(writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<boolean> {
+    return this.store.packNextAsync(writeAsync);
   }
 
   public register(moduleId: string, tools: IPageToolRegistry): void {

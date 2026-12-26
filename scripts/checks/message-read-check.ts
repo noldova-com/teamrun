@@ -38,6 +38,7 @@ export class MessageReadCheck implements ICheck {
     ["services/messages/message-shortening.ts", ["selectUnshortenedMessage", "selectSameMessage", "compactMessage"]],
     ["services/messages/missing-values.ts", ["selectMessageJson"]],
     ["services/search-index-rebuild.ts", ["selectIndexStepRows", "indexMessageTextRange"]],
+    ["services/space/space-mover.ts", ["selectAnyOpenReply"]],
     ["src/noldova.teamrun.runtime/src/services/large-database/large-database-seeder.ts", ["oweCompaction"]]
   ]);
 

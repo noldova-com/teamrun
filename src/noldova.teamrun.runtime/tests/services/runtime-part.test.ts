@@ -335,6 +335,27 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async movesOlderDataOnceTheFirstWindowReadItsCatalogAndABackupPassedItsCheck(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    database.checkedBackupAt = new Date("2100-01-01T00:00:00.000Z");
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+
+    await part.activateAsync(context);
+    await RuntimePartTests.callAsync(context, "teamrun.projectList", null);
+    const movedBefore = database.statements.includes(Resources.setSpaceMoveValue);
+    await RuntimePartTests.callAsync(context, "teamrun.providerKindInstallationList", null);
+    await database.whenRunAsync(Resources.forgetSpaceMoveValue);
+    await part.deactivateAsync();
+
+    Assert.isFalse(movedBefore);
+    Assert.isUndefined(database.read(Resources.selectSpaceMoveValue, Resources.changeMove));
+    Assert.areEqual(1, database.read(Resources.selectSpaceMoveValue, Resources.moveStarted)?.["value"]);
+  }
+
+  @TestMethod
   public async startsAndSavesMessagesWhileTheDiskIsStillTooFullToMakeTheSearchIndexAgainAndMakesItOnceThereIsRoom(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);

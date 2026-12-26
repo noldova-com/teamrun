@@ -29,6 +29,7 @@ import { KeptPictures } from "./kept-pictures.js";
 import { PagesResources } from "./pages-resources.js";
 import type { PageFiles } from "./page-files.js";
 import { PageImages } from "./page-images.js";
+import { PagePacking } from "./page-packing.js";
 
 export class PagesStore {
   private readonly connection: SqlConnection;
@@ -106,7 +107,7 @@ export class PagesStore {
     const record = (await (transaction ?? this.connection).queryAsync(new SqlQuery(PagesResources.selectPageVersion, [page.id, wanted])))[0];
     if (Object.isUndefined(record))
       throw new PageException(ToolFailureCode.Refused, kind === PageKind.Canvas ? PagesResources.canvasVersionUnknown : PagesResources.versionUnknown);
-    return new PageContent(page, wanted, PageAuthor.fromJson(PagesStore.jsonOf(record)), record.readString(PagesResources.htmlColumn));
+    return new PageContent(page, wanted, PageAuthor.fromJson(PagesStore.jsonOf(record)), PagePacking.htmlOf(record));
   }
 
   public async editAsync(chatId: string, author: PageAuthor, id: string, baseVersion: number, html: string | null, edits: readonly PageTextEdit[],
@@ -161,6 +162,18 @@ export class PagesStore {
       return this.saveAsync(new PageWrite(new Page(page.id, page.chatId, page.title, page.version + 1, page.madeBy, author, page.path,
         PagesStore.bytesOf(html), page.createdAt, new Date().toISOString()), html, false), () => undefined, scope);
     });
+  }
+
+  public async packNextAsync(writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<boolean> {
+    const [next] = await this.connection.queryAsync(new SqlQuery(PagesResources.selectNextUnpacked));
+    if (Object.isUndefined(next))
+      return false;
+    const packed = await PagePacking.packAsync(PagePacking.wholeOf(next), PagePacking.baseOf(next));
+    await writeAsync(async transaction => {
+      await transaction.executeAsync(new SqlQuery(PagesResources.packPageVersion, [packed, next.readNullableInteger(PagesResources.baseColumn),
+        next.readString(PagesResources.pageIdColumn), next.readInteger(PagesResources.versionColumn)]));
+    });
+    return true;
   }
 
   public copyOf(page: Page): string {

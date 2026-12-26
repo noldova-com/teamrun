@@ -5477,6 +5477,50 @@ export declare class Resources {
   public static readonly notPutBackMigrationId: string;
   /** The id of {@link OrganizationChatRespondersMigration}. */
   public static readonly organizationChatRespondersMigrationId: string;
+  /** The space moves migration's fixed id: `20261226180000_SpaceMoves`. */
+  public static readonly spaceMovesMigrationId: string;
+  /** Creates `spaceMoves`: what `SpaceMover` and its moves write down about themselves, each a number under a name. */
+  public static readonly createSpaceMoves: string;
+  /** The column of a number `spaceMoves` holds. */
+  public static readonly valueColumn: string;
+  /** The name of the last change record `ChangeRecordMove` wrote anew; the row goes once all are done. */
+  public static readonly changeMove: string;
+  /** The name of the time since which a backup counts, in milliseconds. */
+  public static readonly moveSince: string;
+  /** The name of the mark that a checked backup was found, so later starts go on at once. */
+  public static readonly moveStarted: string;
+  /** Has `ChangeRecordMove` begin with the first change record. */
+  public static readonly oweChangeMove: string;
+  /** Reads the number under a name. */
+  public static readonly selectSpaceMoveValue: string;
+  /** Writes the number under a name. */
+  public static readonly setSpaceMoveValue: string;
+  /** Forgets a name. */
+  public static readonly forgetSpaceMoveValue: string;
+  /** The change records' columns, in the order `insertMovedChange` takes them. */
+  public static readonly changeColumns: readonly string[];
+  /** Lists the next change records with their bytes. */
+  public static readonly selectChangeMoveRows: string;
+  /** Reads the change records of a step. */
+  public static readonly selectMovedChanges: string;
+  /** Deletes the change records of a step. */
+  public static readonly deleteMovedChanges: string;
+  /** Writes a change record again under its own number. */
+  public static readonly insertMovedChange: string;
+  /** The most bytes a step of a move takes, unless one row holds more. */
+  public static readonly spaceMoveBytes: number;
+  /** The most pages `SpaceReturn` gives back to the disk in a step. */
+  public static readonly spaceReturnPages: number;
+  /** Reads how many free pages a step can give back; no row when the file wasn't made to. */
+  public static readonly selectReturnablePages: string;
+  /** How long a move rests after each step while a reply runs, in milliseconds. */
+  public static readonly busyMoveRest: number;
+  /** How long nothing a person does may have asked the runtime for before a move takes a step, in milliseconds. */
+  public static readonly quietMilliseconds: number;
+  /** How long a move waits before it looks for a checked backup again, in milliseconds. */
+  public static readonly backupWait: number;
+  /** Finds whether any reply is open. */
+  public static readonly selectAnyOpenReply: string;
   /** The table of the folders with files a restore couldn't put back. */
   public static readonly notPutBackTable: string;
   /** Keeps such a folder, or what is in it now. */
@@ -10096,6 +10140,12 @@ export declare class Resources {
   public static formatSpaceNotReclaimed(reason: string): string;
 
   /**
+   * Formats the log line for a step of a move that failed.
+   * @param reason Why, from `formatDatabaseFailure`.
+   */
+  public static formatSpaceNotMoved(reason: string): string;
+
+  /**
    * Composes the log line for a discarded draft that could not be read, naming the conversation by its id's last
    * `loggedIdLength` characters.
    */
@@ -12317,7 +12367,7 @@ export declare abstract class SteppedWork {
    * @param budget The most bytes to do.
    * @returns The row's id, or null when no row is left.
    */
-  protected static endOf(rows: readonly DataRecord[], budget: number): number | null;
+  public static endOf(rows: readonly DataRecord[], budget: number): number | null;
 }
 
 /**
@@ -12361,6 +12411,120 @@ export declare class DiskRoom {
    * @returns The bytes free for this account.
    */
   public static measureFreeBytes(folder: string): number;
+}
+
+/**
+ * Creates `spaceMoves` and owes the change records' move.
+ */
+export declare class SpaceMovesMigration extends SqlMigration {
+  /**
+   * Uses the fixed space moves migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table and the first position.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Brings older rows into a form that takes less space, one step at a time.
+ */
+export declare abstract class SpaceMove {
+  /** The database's connection. */
+  protected readonly connection: SqlConnection;
+
+  /**
+   * @param connection The database's connection.
+   */
+  public constructor(connection: SqlConnection);
+
+  /**
+   * Takes the next step.
+   * @returns A promise of whether there was anything left to do.
+   */
+  public abstract moveNextAsync(): Promise<boolean>;
+
+  /**
+   * Writes a step in an `UnflushedTransaction`. A power loss may undo the last steps, each whole, and they're taken again.
+   * @param action Writes the step.
+   */
+  protected writeAsync(action: (transaction: SqlTransaction) => Promise<void>): Promise<void>;
+}
+
+/**
+ * Writes the change records anew in order, so the pages older updates and deletes left half empty are full again. No record changes.
+ */
+export declare class ChangeRecordMove extends SpaceMove {
+  /** Writes the next records anew, at most `Resources.spaceMoveBytes`, or forgets `Resources.changeMove` once none is left. */
+  public override moveNextAsync(): Promise<boolean>;
+}
+
+/**
+ * Gives the file's free pages back to the disk, at most `Resources.spaceReturnPages` in a step, whatever the file's size.
+ */
+export declare class SpaceReturn extends SpaceMove {
+  /** Gives the next pages back, or finds that none is free or that the file can't give any back. */
+  public override moveNextAsync(): Promise<boolean>;
+}
+
+/**
+ * Knows when the person last had the runtime do something, such as open a chat, scroll in it or type.
+ */
+export declare class QuietTime {
+  /**
+   * @param timer What waits.
+   * @param clock What measures; the system's own by default.
+   */
+  public constructor(timer: ITimer, clock?: IClock);
+
+  /**
+   * Runs what the person asked for; it isn't quiet while it runs and for `Resources.quietMilliseconds` afterwards.
+   * @param action What the person asked for.
+   * @returns What the action answers.
+   */
+  public disturbAsync<T>(action: () => Promise<T>): Promise<T>;
+
+  /**
+   * Waits until it's quiet, at once when it is.
+   * @param signal Ends the wait, which then rejects.
+   */
+  public whenQuietAsync(signal: AbortSignal): Promise<void>;
+}
+
+/**
+ * Runs the moves one after another in the background and gives the space they free back to the disk before each next step, so the file never
+ * holds much free space: each step only while it's quiet, with a rest of `Resources.busyMoveRest` after it while
+ * a reply runs and one that follows the step's own time otherwise. It takes no step before a backup made since the first start with the moves
+ * passed its check. A step that fails is logged, and the next start goes on from there.
+ */
+export declare class SpaceMover implements AsyncDisposable {
+  /**
+   * @param connection The database's connection.
+   * @param moves The moves, in order.
+   * @param findBackupAsync Finds when the newest backup that passed its check was made, or null without one.
+   * @param openedAt A time before this start opened the database, so a backup made while it opened counts.
+   * @param quiet Knows when the person does something.
+   * @param room The disk the steps write to.
+   * @param log Where a failure goes.
+   * @param timer What waits.
+   * @param clock What measures a step; the system's own by default.
+   */
+  public constructor(connection: SqlConnection, moves: readonly SpaceMove[], findBackupAsync: () => Promise<Date | null>, openedAt: Date, quiet: QuietTime,
+    room: DiskRoom, log: ILog | null, timer: ITimer, clock?: IClock);
+
+  /**
+   * Starts the moves once; a second call does nothing.
+   * @param ready What to wait for first; nothing by default.
+   */
+  public start(ready?: Promise<void>): void;
+
+  /** Waits until the moves are done or stopped. */
+  public whenEndedAsync(): Promise<void>;
+
+  /** Stops before the next step and waits for the one that runs. */
+  public [Symbol.asyncDispose](): Promise<void>;
 }
 
 /**
