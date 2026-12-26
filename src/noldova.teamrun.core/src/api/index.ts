@@ -342,6 +342,7 @@ export { ModeGateItem } from "../models/mode-gate-item.js";
 export { HelperPlanner } from "../models/helper-planner.js";
 export { ModeGateVerdict } from "../models/mode-gate-verdict.js";
 export { ModeLevels } from "../models/mode-levels.js";
+export { MovedTeammate } from "../models/moved-teammate.js";
 export { ReadOnlyLaunch } from "../services/engine/read-only-launch.js";
 export { OfferedSettings } from "../models/offered-settings.js";
 export { SettingRefusal } from "../models/setting-refusal.js";

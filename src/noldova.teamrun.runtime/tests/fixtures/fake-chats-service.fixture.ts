@@ -87,6 +87,10 @@ export class FakeChatsService implements IChatsService {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 
+  public listMembersOfTeammateAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
   public returnMemberAsync(): Promise<never> {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }

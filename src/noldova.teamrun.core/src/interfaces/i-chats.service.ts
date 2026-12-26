@@ -60,7 +60,8 @@ export interface IChatsService extends IGitHubAccountAnswers {
   setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Chat>;
   approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent?: () => boolean): Promise<Chat>;
   reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
-  resetTeammateSessionsAsync(teammateId: string, transaction?: SqlTransaction): Promise<void>;
+  listMembersOfTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
+  resetTeammateSessionsAsync(teammateId: string, modes?: ReadonlyMap<string, string>, transaction?: SqlTransaction): Promise<void>;
   resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<void>;
   removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void>;
   listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
