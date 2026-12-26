@@ -40,6 +40,7 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly leaveFullScreenAsync: IWebViewHandle["leaveFullScreenAsync"] = RecordingWebView.unused;
   public readonly setDownloadsAsync: IWebViewHandle["setDownloadsAsync"] = RecordingWebView.unused;
   public readonly watchDismissal: IWebViewHandle["watchDismissal"] = RecordingWebView.unused;
+  public readonly answerPermissionAsync: IWebViewHandle["answerPermissionAsync"] = RecordingWebView.unused;
 
   public constructor(id: string, pane: WebViewPane, profileKey: string) {
     this.id = id;
@@ -172,6 +173,9 @@ export class RecordingWebViews implements IWindowWebViews {
   public readonly showDownloadAsync: IWindowWebViews["showDownloadAsync"] = RecordingWebViews.unused;
   public readonly allowDownloadAsync: IWindowWebViews["allowDownloadAsync"] = RecordingWebViews.unused;
   public readonly removeDownloadAsync: IWindowWebViews["removeDownloadAsync"] = RecordingWebViews.unused;
+  public readonly permissionsAsync: IWindowWebViews["permissionsAsync"] = RecordingWebViews.unused;
+  public readonly setPermissionAsync: IWindowWebViews["setPermissionAsync"] = RecordingWebViews.unused;
+  public readonly clearPermissionsAsync: IWindowWebViews["clearPermissionsAsync"] = RecordingWebViews.unused;
 
   public openAsync(pane: WebViewPane, profileKey: string): Promise<IWebViewHandle> {
     if (!Object.isNull(this.failure))
@@ -183,6 +187,6 @@ export class RecordingWebViews implements IWindowWebViews {
   }
 
   private static unused(): never {
-    throw new Error("The page document downloads nothing through its web views.");
+    throw new Error("The page document downloads nothing through its web views and asks for no permission.");
   }
 }

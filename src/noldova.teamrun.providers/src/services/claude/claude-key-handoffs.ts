@@ -10,7 +10,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
-import type { IProviderApiKeys } from "@noldova/teamrun.core";
+import type { IProviderApiKeys, ISecretWait } from "@noldova/teamrun.core";
 import { ApiKeyVendor, ClaudeKeyGate, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -64,16 +64,17 @@ export class ClaudeKeyHandoffs {
     return platform !== Resources.windowsPlatform && ClaudeKeyGate.readsDescriptor(version);
   }
 
-  public async handOffAsync(provider: Provider | null, version: string | null, environment: NodeJS.ProcessEnv = process.env): Promise<ClaudeKeyHandoff> {
+  public async handOffAsync(provider: Provider | null, version: string | null, environment: NodeJS.ProcessEnv = process.env,
+    wait: ISecretWait | null = null): Promise<ClaudeKeyHandoff> {
     if (Object.isNull(provider) || Object.isNull(provider.apiKeyId)) {
-      await this.keepStoredMasksAsync();
+      await this.keepStoredMasksAsync(wait);
       return ClaudeKeyHandoff.none;
     }
     await this.refuseManagedRouteAsync(environment);
-    const key = await this.readAsync(provider);
+    const key = await this.readAsync(provider, wait);
     const mask = new SecretMask(key);
     this.diagnostics.keep(mask);
-    await this.keepStoredMasksAsync();
+    await this.keepStoredMasksAsync(wait);
     if (!ClaudeKeyHandoffs.readsDescriptor(this.platform, version)) {
       const grant = await this.issueAsync(key);
       return new ClaudeKeyHandoff(grant, null, { apiKeyHelper: this.command.commandOf(grant) }, Resources.claudeKeyRoute, {}, mask);
@@ -82,13 +83,14 @@ export class ClaudeKeyHandoffs {
       { [Resources.claudeKeyDescriptorVariable]: String(Resources.processSecretDescriptor) }, mask);
   }
 
-  public async keepMasksAsync(provider: Provider | null): Promise<void> {
+  public async keepMasksAsync(provider: Provider | null, wait: ISecretWait | null = null): Promise<void> {
     if (Object.isNull(this.apiKeys)) {
       if (!Object.isNull(provider) && !Object.isNull(provider.apiKeyId))
         throw new InvalidOperationException(Resources.apiKeyUnreadable);
       return;
     }
-    for (const key of await this.apiKeys.readVendorKeysAsync(ApiKeyVendor.Anthropic))
+    const reading = this.apiKeys.readVendorKeysAsync(ApiKeyVendor.Anthropic);
+    for (const key of await (wait?.awaitAsync(reading) ?? reading))
       if (!String.isNullOrWhitespace(key))
         this.diagnostics.keep(new SecretMask(key));
     for (const removed of await this.apiKeys.readRemovedDigestsAsync(ApiKeyVendor.Anthropic))
@@ -101,9 +103,9 @@ export class ClaudeKeyHandoffs {
     return this.server.revokeAsync(handoff.grant);
   }
 
-  public async keepStoredMasksAsync(): Promise<void> {
+  public async keepStoredMasksAsync(wait: ISecretWait | null = null): Promise<void> {
     try {
-      await this.keepMasksAsync(null);
+      await this.keepMasksAsync(null, wait);
     }
     catch (error) {
       if (error instanceof ServiceException && error.info.name === ErrorCode.Unavailable)
@@ -125,10 +127,11 @@ export class ClaudeKeyHandoffs {
         : verdict === Resources.claudePolicyHelper ? Resources.claudeManagedHelper : Resources.claudeManagedRouteUnread);
   }
 
-  private async readAsync(provider: Provider): Promise<string> {
+  private async readAsync(provider: Provider, wait: ISecretWait | null): Promise<string> {
     let key: string | null;
     try {
-      key = Object.isNull(this.apiKeys) ? null : await this.apiKeys.readAsync(provider);
+      const reading = Object.isNull(this.apiKeys) ? Promise.resolve(null) : this.apiKeys.readAsync(provider);
+      key = await (wait?.awaitAsync(reading) ?? reading);
     }
     catch {
       key = null;

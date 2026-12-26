@@ -15,6 +15,7 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, Approv
 import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, DeltaStream, ProviderRefusedException, Resources, SecretMask }
   from "@noldova/teamrun.providers";
 
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 
 @TestClass
@@ -108,6 +109,21 @@ export class ClaudeHiddenListenerTests {
     Assert.areEqual("task-1,task-2", inner.wakes.flatMap(t => t.endedTaskIds).join());
     Assert.areEqual("task-2", inner.wakes.flatMap(t => t.endedSubAgentIds).join());
     Assert.areEqual(0, inner.titles.length + inner.retries.length);
+  }
+
+  @TestMethod
+  public passesOnItsListenersWaitForASecretWhenThereIsOne(): void {
+    const inner = new RecordingTurnListener();
+    const held = new HeldSecretWait();
+    const hidden = new ClaudeHiddenListener(inner, ClaudeHiddenListenerTests.diagnostics());
+    const none = hidden.secretWait;
+    inner.secretWait = held.wait;
+    const given = hidden.secretWait;
+    Object.assign(inner, { secretWait: undefined });
+
+    Assert.isNull(none);
+    Assert.isTrue(given === held.wait);
+    Assert.isNull(hidden.secretWait);
   }
 
   @TestMethod

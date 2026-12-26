@@ -1636,12 +1636,18 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       for (;;) {
         const joined = Promise.withResolvers<void>();
         this.state.groupJoins.set(work, joined.resolve);
+        this.state.passed.delete(work);
         const asks = [...asking.values()];
         const busy = new Set([...asking.keys()].map(t => t.message.teammateId));
         const item = work.find(t => !started.has(t) && !busy.has(t.message.teammateId));
         const handing = Object.isUndefined(item) ? null : this.urgentSends.handingOf(item);
         if (!Object.isNull(handing)) {
           await handing;
+          continue;
+        }
+        const stopping = [...asking].filter(([t]) => t.run.isCancelled).map(([, t]) => t);
+        if (!Object.isUndefined(item) && stopping.length > 0) {
+          await Promise.race([...stopping, joined.promise]);
           continue;
         }
         const isOpen = work.some(t => !t.isEnded && !t.run.isCancelled && (!started.has(t) || asking.has(t)));
@@ -1669,12 +1675,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           asking.set(item, running.finally(() => asking.delete(item)));
           await this.tellManagerAsync(item);
         }
+        if (!item.isStarted && !item.isEnded)
+          started.delete(item);
       }
       if (failures.length > 0)
         throw failures[0];
     }
     finally {
       this.state.groupJoins.delete(work);
+      this.state.passed.delete(work);
       this.closeGroup(work);
     }
   }
@@ -1784,9 +1793,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         this.releaseWake(item);
         return;
       }
-      await this.keptReplies.startAsync(reply.id);
+      if (this.state.passed.has(work) && !ReplyOrder.staysNext(item))
+        return;
       this.noteStep(item);
       item.start();
+      await this.keptReplies.startAsync(reply.id);
       if (!this.followed.has(item) && !item.keepsPlace)
         await this.places.startAsync(item);
       if (!Object.isNull(item.wake)) {
@@ -1918,6 +1929,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         item.hop, item.turns, report), (source, prompts) => this.reminders.refusesAsync(source, prompts, this.timer.now(),
         t => this.registry.get(requested.kind).sessionOpenedAt?.(t) ?? null));
     this.lastRuns.set(item, run);
+    run.timeWith(this.timer);
     run.guardMode(this.modeGate);
     run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
     run.countUses(this.registry.uses);
@@ -2012,11 +2024,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private static ignore(): void { }
 
-  private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
+  private async sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
     : Promise<SharedMcpSelection> {
     const consent = new ChatAccountConsent(chatId, this.chats, run, this.gitHubAccountAsks, signal);
-    return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, consent)
-      ?? Promise.resolve(SharedMcpSelection.none);
+    const selection = await this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, consent, run.secretWaitOn(signal));
+    return Object.isUndefined(selection) || signal.aborted ? SharedMcpSelection.none : selection;
   }
 
   private releaseWake(item: ReplyWork): void {

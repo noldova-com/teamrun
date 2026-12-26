@@ -19,6 +19,7 @@ import type { TurnReminder } from "../models/turn-reminder.js";
 import type { TurnRequest } from "../models/turn-request.js";
 import type { TurnResult } from "../models/turn-result.js";
 import type { IProviderKindInstallation } from "./i-provider-kind-installation.js";
+import type { ISecretWait } from "./i-secret-wait.js";
 import type { ISignInListener } from "./i-sign-in-listener.js";
 import type { ITurnListener } from "./i-turn-listener.js";
 
@@ -59,7 +60,7 @@ export interface IProviderAdapter {
   retireProgramsAsync?(replacesFiles: boolean): Promise<void>;
   openSessionAsync?(request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void>;
   sessionOpenedAt?(nativeSessionId: string): number | null;
-  readCompaction?(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
+  readCompaction?(provider: Provider | null, nativeSessionId: string, wait?: ISecretWait | null): Promise<string | null>;
   carrySession?(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
   isMovingModel?(provider: Provider, model: string): boolean;

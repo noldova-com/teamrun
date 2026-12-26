@@ -22,6 +22,7 @@ import { SummaryPrompt } from "../../models/summary-prompt.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import type { SecretWaitNotice } from "../secret-wait-notice.js";
 import type { HandoverSummaries } from "../sustain/handover-summaries.js";
 import { ParticipantContext } from "./participant-context.js";
 import { PendingCompaction } from "./pending-compaction.js";
@@ -99,9 +100,10 @@ export class OwnCompactions {
 
   public async compactAsync(reply: Message, triggerId: string | null, provider: Provider, requested: RequestedSettings, folder: string, session: string,
     windowTokens: number | null, context: ParticipantContext, signal: AbortSignal,
-    answerAsync: (text: string, payload: JsonObject, keepAsync: (transaction?: SqlTransaction) => Promise<void>) => Promise<void>): Promise<boolean> {
+    answerAsync: (text: string, payload: JsonObject, keepAsync: (transaction?: SqlTransaction) => Promise<void>) => Promise<void>,
+    notice: SecretWaitNotice | null = null): Promise<boolean> {
     const askedAt = new Date().toISOString();
-    const compacted = await this.compactSessionAsync(reply, triggerId, provider, requested, folder, session, windowTokens, context, signal);
+    const compacted = await this.compactSessionAsync(reply, triggerId, provider, requested, folder, session, windowTokens, context, signal, notice);
     if (signal.aborted)
       return false;
     if (Object.isString(compacted)) {
@@ -164,7 +166,8 @@ export class OwnCompactions {
   }
 
   private async compactSessionAsync(reply: Message, triggerId: string | null, provider: Provider, requested: RequestedSettings, folder: string,
-    session: string, windowTokens: number | null, context: ParticipantContext, signal: AbortSignal): Promise<SummaryPrompt | string> {
+    session: string, windowTokens: number | null, context: ParticipantContext, signal: AbortSignal,
+    notice: SecretWaitNotice | null): Promise<SummaryPrompt | string> {
     const name = reply.teammateName;
     try {
       const window = windowTokens ?? Resources.handoverDefaultWindowTokens;
@@ -172,7 +175,7 @@ export class OwnCompactions {
       if (Object.isNull(prompt))
         return Resources.formatOwnCompactionFailed(name, Resources.ownCompactionNoRoom);
       const limited = AbortSignal.any([signal, AbortSignal.timeout(Resources.ownSummaryTimeout)]);
-      const summary = await this.summaries.askAsync(provider, requested, prompt.text, limited);
+      const summary = await this.summaries.askAsync(provider, requested, prompt.text, limited, notice);
       signal.throwIfAborted();
       if (Object.isNull(summary))
         return Resources.formatOwnCompactionFailed(name, Resources.ownCompactionUnanswered);

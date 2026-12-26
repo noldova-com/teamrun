@@ -935,6 +935,22 @@ export class Resources {
     return `${name} is being updated, so this reply starts when the update is done.`;
   }
 
+  public static readonly secretWaitDelay: number = 2_000;
+  public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
+  public static readonly keyringWaiting: string = "Waiting for the system's keyring. Look for its window, and answer it.";
+  public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";
+  public static readonly secretWaitStopped: string = "The reply was stopped while it waited for a saved secret.";
+
+  public static secretWaitingOn(platform: string): string {
+    if (platform === Resources.windowsPlatform)
+      return Resources.secretWaiting;
+    return platform === Resources.macPlatform ? Resources.keychainWaiting : Resources.keyringWaiting;
+  }
+
+  public static formatSecretWaitNotTold(kind: string): string {
+    return `A reply couldn't say that it waits for a saved secret: ${kind}.`;
+  }
+
   public static readonly providerUpdateWait: number = 24 * 60 * 60 * 1000;
   public static readonly providerUpdateCheckInterval: number = 6 * 60 * 60 * 1000;
   public static readonly newestVersionField: string = "version";
@@ -2426,6 +2442,7 @@ export class Resources {
   public static readonly homeFolder: string = "~";
   public static readonly homeTargetPattern: RegExp = /^~[\\/]/u;
   public static readonly windowsPlatform: string = "win32";
+  public static readonly macPlatform: string = "darwin";
   public static readonly rootedWithoutDrivePattern: RegExp = /^[\\/](?![\\/])/u;
   public static readonly base64Encoding: BufferEncoding = "base64";
   public static readonly imagesDirectoryName: string = "images";

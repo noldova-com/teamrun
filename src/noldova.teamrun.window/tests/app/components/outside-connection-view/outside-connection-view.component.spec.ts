@@ -10,12 +10,14 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { MethodName, OutsideConnection } from "@noldova/teamrun.protocol";
 import { ClipboardWriter, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { OutsideConnectionViewComponent } from "../../../../src/app/components/outside-connection-view/outside-connection-view.component";
+import { KeyringWait } from "../../../../src/app/models/keyring-wait";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
@@ -255,7 +257,31 @@ describe("OutsideConnectionViewComponent", () => {
     answer("The runtime stopped.");
 
     await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["The runtime stopped."]));
-    expect(cells()).toEqual([]);
+    expect([cells(), clock.remaining]).toEqual([[], []]);
+  });
+
+  it("says after two seconds what the system waits for, then goes on by itself once the token is read", async () => {
+    let answer: (value: JsonValue) => void = () => undefined;
+    await create(t => t.answer(MethodName.OutsideConnectionRead, () => new Promise(resolve => answer = resolve)), clipboard, false);
+    clock.advance(1999);
+    await fixture.whenStable();
+    const before = texts("[role=status]");
+    clock.advance(1);
+    await fixture.whenStable();
+    const waiting = texts("[role=status]");
+    answer(connection.toJson());
+
+    await Wait.until(() => expect(texts(".nol-teamrun-outside-state td:first-of-type")).toEqual(["On"]));
+    expect([before, waiting]).toEqual([["Reading how outside agents connect…"], [KeyringWait.textOf(navigator.platform, "Reading how outside agents connect…")]]);
+  });
+
+  it("stops waiting when the page closes before the token is read", async () => {
+    await create(t => t.answer(MethodName.OutsideConnectionRead, () => new Promise(() => undefined)), clipboard, false);
+    const running = clock.remaining;
+
+    fixture.destroy();
+
+    expect([running, clock.remaining]).toEqual([[2000], []]);
   });
 
   describe.each([

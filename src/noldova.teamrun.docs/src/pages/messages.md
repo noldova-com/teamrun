@@ -340,6 +340,8 @@ These keys hold while you send with Enter.
 With **Send a message with** set to Ctrl+Enter, Enter's way takes Ctrl+Enter (Cmd+Enter on macOS), and **Stop and send** takes Ctrl+Shift+Enter (Cmd+Shift+Enter); Alt+Enter stays **Queue**.
 While a reply runs, the Send button turns into a button that names Enter's way, such as **Steer**, next to **Stop**.
 Its arrow opens **Other ways to send**, which lists each way with its key.
+**Stop and send**, and **Send now** for a waiting message, end the running replies and what is left of the same work, such as a second teammate's reply to the same message of yours.
+Other messages that wait for their turn, such as those from other chats, stay in their order and are answered after yours.
 **Stop** stops the reply without sending what you wrote.
 When a reply starts by itself just as you choose **Send**, your message waits as **Queue** does.
 

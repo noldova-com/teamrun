@@ -31,6 +31,8 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   [Find a page you visited](browser.md#find-a-page-you-visited) says how to remove them.
 - **The browser's open tabs:** the address and icon of each open page, and the title of each tab of your own, are kept in the browser's own database, so the tabs come back after a restart.
   They go when you close the tab, but can stay in the same two places as a removed bookmark.
+- **What you answered to sites:** for each site, the browser keeps whether you allowed or blocked the camera, the microphone or reading what you copied, on your computer only and also after a restart.
+  **Delete what sites saved…** in Settings and **Clear browsing data…** in a tab's **More** menu delete these answers; [Site details](browser.md#when-a-site-asks-for-your-camera-microphone-or-what-you-copied) changes a single one.
 - **The tabs you closed last:** the browser remembers the last 25 tabs of your own that you closed, with their addresses, titles and icons, in memory only, so the list is gone once TeamRun ends.
 - **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
   Files the database has no record of, such as a chat's after an older copy of the database is put back, stay in TeamRun's data folder until you remove them.
@@ -112,6 +114,7 @@ While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, th
 When you come back to the window, it reads the linked issues, pull requests, branches and unfinished runs in view again, each at most once a minute.
 For the open pull requests it shows, it also asks `api.github.com` to send their events, where your account has access to that; each such subscription ends by itself after 24 hours.
 When you choose a check in the Git view, it reads that check's run from `api.github.com`, and again every 20 seconds while the run goes.
+When you choose **Re-run** or **Cancel run** there and confirm it, TeamRun sends that request to `api.github.com`.
 For the log of a step you open, GitHub names an address, and TeamRun downloads the log from there without your sign-in: `results-receiver.actions.githubusercontent.com`, or a storage server under `blob.core.windows.net`.
 
 ## Addresses TeamRun connects to when you ask

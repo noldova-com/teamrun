@@ -8,7 +8,7 @@
 
 
 import "@noldova/context.core";
-import type { IProviderApiKeys } from "@noldova/teamrun.core";
+import type { IProviderApiKeys, ISecretWait } from "@noldova/teamrun.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
@@ -31,8 +31,8 @@ export class CodexKeyDelivery {
     return !Object.isNull(provider) && Object.isNull(provider.serverAddress) && !Object.isNull(provider.apiKeyId);
   }
 
-  public ticketOf(provider: Provider | null, signal: AbortSignal | null = null): CodexKeyTicket {
-    return new CodexKeyTicket(provider, this.generationOf(provider), signal);
+  public ticketOf(provider: Provider | null, signal: AbortSignal | null = null, wait: ISecretWait | null = null): CodexKeyTicket {
+    return new CodexKeyTicket(provider, this.generationOf(provider), signal, CodexKeyDelivery.isKeyed(provider) ? wait : null);
   }
 
   public startOf(ticket: CodexKeyTicket, provider: Provider | null, isTrial: boolean = false): CodexKeyStart {
@@ -57,11 +57,11 @@ export class CodexKeyDelivery {
     const provider = start.provider;
     if (!start.isKeyed || Object.isNull(provider))
       return;
-    await this.lockedAsync(provider.id, async () => {
+    await start.followAsync(this.lockedAsync(provider.id, async () => {
       this.checkStart(start);
       await this.readCurrentAsync(provider);
       this.checkStart(start);
-    });
+    }));
   }
 
   public async handOverAsync(start: CodexKeyStart, send: (key: string) => Promise<unknown>): Promise<void> {
@@ -69,12 +69,12 @@ export class CodexKeyDelivery {
     if (!start.isKeyed || Object.isNull(provider))
       throw new SignInException(Resources.codexKeyUnreadable);
     const sent: Promise<unknown>[] = [];
-    await this.lockedAsync(provider.id, async () => {
+    await start.followAsync(this.lockedAsync(provider.id, async () => {
       this.checkStart(start);
       const key = await this.readCurrentAsync(provider);
       this.checkStart(start);
       sent.push(send(key));
-    });
+    }));
     await Promise.all(sent);
   }
 

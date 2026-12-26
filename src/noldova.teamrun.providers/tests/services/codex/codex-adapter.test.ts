@@ -34,6 +34,7 @@ import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.f
 import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { FinishedReplies } from "../../fixtures/finished-replies.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
@@ -1999,6 +2000,38 @@ export class CodexAdapterTests {
     }
     finally {
       await Promise.all([reading.shutdown(), loading.shutdown()]);
+    }
+  }
+
+  @TestMethod
+  public async endsATurnAndACommandStoppedWhileTheKeyringHoldsTheirKeyAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const keyed = host.createProvider().withApiKey("k1");
+    const other = host.createProvider("acc-2", "other").withApiKey("k2");
+    const keys = new NamedApiKeys();
+    const keyRead = Promise.withResolvers<void>();
+    keys.beforeRead = (): Promise<void> => keyRead.promise;
+    const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    const outcomes: string[] = [];
+    try {
+      for (const request of [host.createRequest("complete", keyed), CodexAdapterTests.commandRequest(host, "/fork", "resumable", other),
+        CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed)]) {
+        const held = new HeldSecretWait();
+        const listener = new RecordingTurnListener();
+        listener.secretWait = held.wait;
+        const running = adapter.runTurn(request, listener, held.signal);
+        await host.programs.untilAsync(() => held.pending === 1, "The key read did not begin.");
+        await held.tellAsync();
+        held.stop();
+        outcomes.push(`${(await running).outcome} ${held.told.length}`);
+      }
+
+      Assert.areEqual(Array.from({ length: 3 }, () => `${TurnOutcome.Interrupted} 1`).join("|"), outcomes.join("|"));
+      Assert.areEqual(0, host.programs.started.length);
+    }
+    finally {
+      keyRead.resolve();
+      await adapter.shutdown();
     }
   }
 

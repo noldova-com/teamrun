@@ -16,8 +16,10 @@ import { InstructionKey, AuthStatus, Provider, SharedMcpServerDefinition, Shared
 import { CommandSource, ExecutableNotFoundException, GeneralAcpAgent, ProcessCommand, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
 
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 
 const COMMAND = new ProcessCommand("devin", ["acp"]);
 const LAUNCH = join(tmpdir(), Resources.providerLaunchFolderName);
@@ -230,6 +232,37 @@ export class GeneralAcpAgentTests {
     Assert.areEqual("devin login", command?.command);
     Assert.areEqual(3, prepared);
     Assert.areEqual("logout", (JSON.parse(readFileSync(host.directory.resolve("logout.txt"), "utf8")) as { readonly methods: readonly string[] }).methods.at(-1));
+  }
+
+  @TestMethod
+  public async saysThatATurnWaitsForTheKeyringBeforeItsLaunchAndStartsNothingOnceItIsStopped(): Promise<void> {
+    await using host = new GrokTestHost();
+    let launches = 0;
+    let preparing = Promise.withResolvers<void>();
+    const agent = new GeneralAcpAgent("devin", "Devin", host.command, () => {
+      launches += 1;
+      return {};
+    }, host.environment, host.directory.path, CommandSource.none, () => "devin", () => preparing.promise);
+    const adapter = host.createAcpAdapter(agent);
+    const askAsync = async (answer: (held: HeldSecretWait) => void): Promise<string> => {
+      const held = new HeldSecretWait();
+      const listener = new RecordingTurnListener();
+      listener.secretWait = held.wait;
+      const running = adapter.runTurn(host.request("hello"), listener, held.signal);
+      await Wait.reachAsync(() => held.pending === 1, "The turn didn't wait for the value.");
+      await held.tellAsync();
+      answer(held);
+      const turn = await Wait.namedAsync("The turn did not end.", () => running);
+      return `${turn.outcome} ${held.told.length} ${launches}`;
+    };
+
+    const stopped = await askAsync(t => t.stop());
+    preparing.resolve();
+    preparing = Promise.withResolvers<void>();
+    const answered = await askAsync(() => preparing.resolve());
+
+    Assert.areEqual(`${TurnOutcome.Interrupted} 1 0`, stopped);
+    Assert.areEqual(`${TurnOutcome.Completed} 1 1`, answered);
   }
 
   @TestMethod

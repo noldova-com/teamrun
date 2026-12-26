@@ -11,13 +11,13 @@ import { provideCodeHighlightingWorker } from "@noldova/ui.components.angular/co
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { gallery } from "../../../_build/generated/gallery";
-import { productHideMacLayoutButton, productLayout, productName } from "../../../_build/generated/product";
+import { productAbout, productHideMacLayoutButton, productLayout, productName } from "../../../_build/generated/product";
 import { moduleMenus, windowPartSources } from "../../../_build/generated/window-parts";
 
 const git = await import("@noldova/git.window");
 git.GitViewOptions.parts.set([git.GitPart.View, git.GitPart.History]);
 git.GitViewOptions.showsInlineDiff.set(false);
-await WindowApplication.startAsync({ productName, layout: productLayout, hideMacLayoutButton: productHideMacLayoutButton, windowParts: windowPartSources,
+await WindowApplication.startAsync({ productName, about: productAbout, layout: productLayout, hideMacLayoutButton: productHideMacLayoutButton, windowParts: windowPartSources,
   menus: moduleMenus, gallery,
   providers: [provideCodeHighlightingWorker(() => new Worker(new URL("./code-highlighting.worker", import.meta.url), { type: "module" })),
     provideMarkdown({ preload: true })] });
