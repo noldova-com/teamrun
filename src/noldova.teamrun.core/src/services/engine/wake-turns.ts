@@ -243,10 +243,11 @@ export class WakeTurns {
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
         now, null, null, [], teammate.id, teammate.name, [], null, false, null, false, source.isChatStarted);
       let isAwaited = false;
-      if (!wake.precedesReply)
+      const owners = wake.compaction && !wake.precedesReply ? [] : this.owedWakes.ownersOf(source.chatId, wake.taskId);
+      if (owners.length === 0 && !wake.precedesReply)
         isAwaited = await this.followLeadsAsync(source, created, wake.compaction, now, transaction);
       else
-        for (const id of this.owedWakes.ownersOf(source.chatId, wake.taskId)) {
+        for (const id of owners) {
           const owner = await this.messages.findAsync(id, transaction);
           if (!Object.isNull(owner) && await this.followLeadsAsync(owner, created, wake.compaction, now, transaction))
             isAwaited = true;
@@ -404,10 +405,7 @@ export class WakeTurns {
     const watching: ChatWake[] = [];
     for (const state of [ChatWakeState.Waiting, ChatWakeState.Ready, ChatWakeState.Delivered, ChatWakeState.Undeliverable])
       watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.chatId));
-    const newest: Map<string, ChatWake> = new Map();
-    for (const wake of watching.toSorted((t, u) => t.createdAt.localeCompare(u.createdAt)))
-      newest.set(`${wake.chatId}:${wake.isQuiet}`, wake);
-    for (const wake of newest.values()) {
+    for (const wake of await this.newestOfEachLeadAsync(watching, source.id, transaction)) {
       if (!wake.isContinuedFrom(source.id) || (wake.state !== ChatWakeState.Waiting && wake.turnsSoFar > this.readTurnLimit()))
         continue;
       if (compaction) {
@@ -422,6 +420,21 @@ export class WakeTurns {
       isAwaited ||= !wake.isQuiet && wake.chatId !== reply.chatId;
     }
     return isAwaited;
+  }
+
+  private async newestOfEachLeadAsync(watching: readonly ChatWake[], replyId: string, transaction: SqlTransaction): Promise<readonly ChatWake[]> {
+    const chatIds = new Set(watching.filter(t => t.isContinuedFrom(replyId)).map(t => t.chatId));
+    const newest: Map<string, ChatWake> = new Map();
+    for (const wake of watching.filter(t => chatIds.has(t.chatId)).toSorted((t, u) => t.createdAt.localeCompare(u.createdAt)))
+      if (newest.size > 0 || wake.isContinuedFrom(replyId))
+        newest.set(`${wake.chatId}:${wake.isQuiet}:${await this.leadOfAsync(wake, transaction)}`, wake);
+    return [...newest.values()];
+  }
+
+  private async leadOfAsync(wake: ChatWake, transaction: SqlTransaction): Promise<string | null> {
+    const chat = await this.chats.findAsync(wake.chatId, transaction);
+    const known = chat?.organizationChat?.teammateId ?? wake.recipientId;
+    return known ?? (await this.messages.findAsync(wake.sourceMessageId, transaction))?.teammateId ?? null;
   }
 
   private static isUnexplained(wake: TurnWake): boolean {
