@@ -143,6 +143,7 @@ import type {
   MessageSendOutcome,
   MessageSendParams,
   MessageSendResult,
+  ModelNames,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -2058,6 +2059,15 @@ export interface IChatsService extends IGitHubAccountAnswers {
   findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null>;
 
   /**
+   * Finds the teammate as it answers in a chat.
+   * @param teammate The teammate, as it is saved.
+   * @param chatId The chat's id.
+   * @param transaction The transaction to read in, or left out to read outside one.
+   * @returns The teammate itself, or a copy on the provider the chat chose for it, as `Teammate.inChat` gives it.
+   */
+  teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate>;
+
+  /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    */
   setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null,
@@ -2079,6 +2089,36 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
   setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Moves a teammate to another provider in one chat, or back to its own, and forgets its session there.
+   * @param params The chat, the teammate and the chat's own settings for it, or `null` to follow the teammate's own.
+   * @param mode The permission mode it gets in the chat, or `null` for the provider's default, or the teammate's own on its own provider.
+   * @param transaction The transaction to write in, or left out for one of its own.
+   * @returns The changed membership.
+   * @throws ReplyInProgressException when a reply in the chat hasn't ended.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  moveMemberAsync(params: ChatMemberSettingsParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * The memberships whose chat chose a provider for its teammate, the oldest first.
+   * @param providerId The provider.
+   * @param transaction The transaction to read in.
+   * @returns The memberships.
+   */
+  listMembersOnProviderAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
+
+  /**
+   * Puts a teammate back on its own settings in one chat, as when the chat's provider is deleted, and forgets its session there. Unlike
+   * `moveMemberAsync`, it doesn't wait for a reply that hasn't ended.
+   * @param params The chat and the teammate.
+   * @param mode The permission mode it keeps in the chat, or `null` to follow the teammate's own.
+   * @param transaction The transaction to write in.
+   * @returns The changed membership.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  returnMemberAsync(params: ChatMemberParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Turns the chat's Plan first on or off for every member, keeping its update time, and records the change; turning it on again makes
@@ -3289,10 +3329,12 @@ export interface IProvidersService {
    * data directory and empty, and is otherwise left in place, as it is when the system refuses to remove it.
    * In the same transaction it forgets the default teammate's provider when it is this one, and removes the provider's Sustain entries from
    * every teammate's `fallbacks`, each changed teammate going out on the change feed.
+   * The chats that chose it for a teammate aren't its own: `IChatEngine.deleteProviderAsync` puts those back first.
    * @param params The provider id.
+   * @param leavingAsync What else to do in the same transaction, before the provider is gone.
    * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist.
    */
-  deleteAsync(params: ProviderIdParams): Promise<void>;
+  deleteAsync(params: ProviderIdParams, leavingAsync?: (provider: Provider, transaction: SqlTransaction) => Promise<void>): Promise<void>;
 
   /**
    * Reads whether the person has finished or skipped the first launch.
@@ -3980,9 +4022,19 @@ export interface IChatEngine {
    * @param params The chat, the teammate, the settings or `null` to clear them, and the setting turn's token or `null` for the person.
    * @returns The teammate's membership in the chat.
    * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat, the
-   * sender's turn runs in another chat, or the teammate's provider doesn't offer a value; `Unauthorized` when the sender's turn has ended.
+   * sender's turn runs in another chat, the teammate's provider doesn't offer a value, or no mode of the provider it moves to stays within its mode in
+   * the chat; `Unauthorized` when the sender's turn has ended.
    */
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
+
+  /**
+   * Deletes a provider as `IProvidersService.deleteAsync` does, and in the same transaction puts each chat that chose it back on its teammate's own
+   * settings, with the line a move back leaves. A mode there that allows less than the teammate's own stays, as the closest one of its own provider.
+   * @param params The provider id.
+   * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist, or `ErrorCode.InvalidParams`, with nothing deleted, when the
+   * teammate's own provider has no mode that allows as little as the one in a chat.
+   */
+  deleteProviderAsync(params: ProviderIdParams): Promise<void>;
 
   /**
    * Reads a teammate's place in each organization it is placed in, as `MethodName.OrganizationPlaceRead` describes it.
@@ -9386,8 +9438,25 @@ export declare class Resources {
    */
   public static formatSessionReset(name: string | null, by: string | null): string;
 
-  /** Formats the chat's line for a teammate's model, effort and speed set or cleared in a chat, by a teammate or `null` for the person. */
-  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string;
+  /**
+   * Formats the chat's line for a teammate's provider, model, effort and speed set or cleared in a chat, each by the name the person sees.
+   * @param name The teammate's name.
+   * @param by The name of the teammate that set them, or `null` for the person.
+   * @param model The model's name, or `null` when none was set.
+   * @param effort The effort's name, or `null` when none was set.
+   * @param speed The speed's name, or `null` when none was set.
+   * @param cleared Whether the teammate uses its own settings again.
+   * @param provider The provider the teammate was moved to in the chat, or `null` when it stays on the one it had.
+   * @param defaultOf The chat's provider when the teammate is back on that provider's default model, or `null` otherwise.
+   */
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,
+    provider?: string | null, defaultOf?: string | null): string;
+
+  /** Formats the refusal of a move to a provider none of whose modes stays within the teammate's mode in the chat. */
+  public static formatModeNotKept(name: string, kind: string, present: Provider | null): string;
+
+  /** Formats the refusal to delete a provider a chat uses for a teammate whose own provider has no mode that stays within the one in the chat. */
+  public static formatRemovalModeNotKept(provider: Provider, name: string, chat: string, kind: string): string;
 
   /** Formats the refusal of a teammate's turn setting a teammate's model and effort in another chat. */
   public static formatMemberSettingsOutsideChat(chatId: string): string;
@@ -14556,6 +14625,15 @@ export declare class ChatsService implements IChatsService {
   public findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null>;
 
   /**
+   * Finds the teammate as it answers in a chat.
+   * @param teammate The teammate, as it is saved.
+   * @param chatId The chat's id.
+   * @param transaction The transaction to read in, or left out to read outside one.
+   * @returns The teammate itself, or a copy on the provider the chat chose for it, as `Teammate.inChat` gives it.
+   */
+  public teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate>;
+
+  /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    */
   public setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean,
@@ -14577,6 +14655,36 @@ export declare class ChatsService implements IChatsService {
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
   public setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Moves a teammate to another provider in one chat, or back to its own, and forgets its session there.
+   * @param params The chat, the teammate and the chat's own settings for it, or `null` to follow the teammate's own.
+   * @param mode The permission mode it gets in the chat, or `null` for the provider's default, or the teammate's own on its own provider.
+   * @param transaction The transaction to write in, or left out for one of its own.
+   * @returns The changed membership.
+   * @throws ReplyInProgressException when a reply in the chat hasn't ended.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  public moveMemberAsync(params: ChatMemberSettingsParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * The memberships whose chat chose a provider for its teammate, the oldest first.
+   * @param providerId The provider.
+   * @param transaction The transaction to read in.
+   * @returns The memberships.
+   */
+  public listMembersOnProviderAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
+
+  /**
+   * Puts a teammate back on its own settings in one chat, as when the chat's provider is deleted, and forgets its session there. Unlike
+   * `moveMemberAsync`, it doesn't wait for a reply that hasn't ended.
+   * @param params The chat and the teammate.
+   * @param mode The permission mode it keeps in the chat, or `null` to follow the teammate's own.
+   * @param transaction The transaction to write in.
+   * @returns The changed membership.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  public returnMemberAsync(params: ChatMemberParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Turns the chat's Plan first on or off for every member, keeping its update time, and records the change; turning it on again makes
@@ -16281,7 +16389,7 @@ export declare class ProvidersService implements IProvidersService {
   /**
    * @inheritdoc
    */
-  public deleteAsync(params: ProviderIdParams): Promise<void>;
+  public deleteAsync(params: ProviderIdParams, leavingAsync?: (provider: Provider, transaction: SqlTransaction) => Promise<void>): Promise<void>;
 
   /**
    * Asks each provider's adapter to release it, at startup, so it can remove what a run that crashed left outside TeamRun, such as Pi's
@@ -16442,6 +16550,71 @@ export declare class DiffHunk {
    * @param run The run.
    */
   public add(run: DiffRun): void;
+}
+
+/**
+ * What a chat's choice for a teammate asks of its provider, with the names the person sees for it.
+ */
+export declare class OfferedChoice {
+  /**
+   * The chosen settings, with the model's exact id.
+   */
+  public readonly settings: ChatMemberSettings;
+  /**
+   * The chosen model's name, or `null` with none chosen.
+   */
+  public readonly model: string | null;
+  /**
+   * The chosen effort's name, or `null` with none chosen.
+   */
+  public readonly effort: string | null;
+  /**
+   * The chosen speed's name, or `null` with none chosen.
+   */
+  public readonly speed: string | null;
+
+  /**
+   * Initializes a new instance.
+   * @param settings The chosen settings.
+   * @param ownModel The teammate's model on that provider, whose effort and speed names count while the choice has no model.
+   * @param names The provider's names.
+   */
+  public constructor(settings: ChatMemberSettings, ownModel: string | null, names: ModelNames);
+
+  /**
+   * Whether it chooses no model, effort or speed.
+   */
+  public get isDefault(): boolean;
+
+  /**
+   * The names as the note in the chat keeps them.
+   * @returns The `model`, `effort` and `speed`, each `null` with none chosen.
+   */
+  public toNames(): JsonObject;
+}
+
+/**
+ * The line a chat gets when a teammate's settings there change.
+ */
+export declare class MemberSettingsLine {
+  /**
+   * Initializes a new instance.
+   * @param teammate The teammate.
+   * @param byTeammateId The teammate that changed them, or `null` for the person.
+   * @param byName That teammate's name, or `null` for the person.
+   * @param choice The choice, or `null` when the teammate is back on its own settings.
+   * @param provider The provider the chat chose, by name and kind, or `null` for the teammate's own.
+   * @param isMoved Whether the change moved the teammate to another provider or back.
+   */
+  public constructor(teammate: Teammate, byTeammateId: string | null, byName: string | null, choice: OfferedChoice | null, provider: string | null,
+    isMoved: boolean);
+
+  /**
+   * The note's one detail, with the text and the payload the window reads.
+   * @param createdAt When the settings changed.
+   * @returns The detail.
+   */
+  public toDetail(createdAt: string): MessageDetail;
 }
 
 /**
@@ -18812,6 +18985,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IConversationEngine.setMemberSettingsAsync}.
    */
   public setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
+
+  /**
+   * See {@link IChatEngine.deleteProviderAsync}.
+   */
+  public deleteProviderAsync(params: ProviderIdParams): Promise<void>;
 
   /**
    * See {@link IConversationEngine.readOrganizationPlaceAsync}.

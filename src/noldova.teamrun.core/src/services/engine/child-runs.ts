@@ -541,7 +541,8 @@ export class ChildRuns {
   private async handedAsync(message: Message, teammate: Teammate, ceiling: number, ceilingName: string): Promise<HandedTeammate> {
     if (teammate.id === message.teammateId)
       throw new ServiceException(ErrorCode.InvalidParams, Resources.subAgentTeammateIsSelf, [teammate.id]);
-    const provider = await this.checkedAsync(await this.findProviderAsync(teammate.providerId));
+    const { providerId } = await this.services.chats.teammateInAsync(teammate, message.chatId);
+    const provider = await this.checkedAsync(await this.findProviderAsync(providerId));
     if (Object.isNull(provider) || !this.canReply(provider) || provider.authStatus === AuthStatus.Expired || provider.authStatus === AuthStatus.Error
       || provider.authStatus === AuthStatus.Unknown)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSubAgentTeammateUnavailable(teammate.name), [teammate.id]);

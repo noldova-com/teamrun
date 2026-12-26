@@ -3115,7 +3115,7 @@ describe("HistoryComponent", () => {
         .querySelector<HTMLElement>(".nol-teamrun-member-settings-line"));
       const text = Required.of(line.querySelector<HTMLElement>(".nol-teamrun-member-settings-text"));
 
-      expect([line.getAttribute("role"), text.textContent?.trim().startsWith("You set Bob's model opus, effort high for this chat · ")])
+      expect([line.getAttribute("role"), text.textContent?.trim().startsWith("You set Bob's model opus, effort High for this chat · ")])
         .toEqual(["note", true]);
       expect(document.getElementById(Required.of(Required.of(line.closest("[role='article']")).getAttribute("aria-labelledby")))).toBe(text);
       expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, rows.sessionResetLines().length]).toEqual([4, 0]);

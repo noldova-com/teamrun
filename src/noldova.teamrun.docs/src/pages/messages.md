@@ -69,6 +69,7 @@ Choose it to change them:
 - **Effort:** the provider's own levels; its default carries **Recommended**.
   With none chosen, the provider's own default applies.
 - **Speed:** only for a model with speeds, such as Standard and Fast.
+- **Provider:** any provider you're signed in to.
 
 The picker follows what you write: once you mention a teammate, it shows that teammate, and when you take the mention out, it shows the one before.
 With two or more teammates mentioned, it names them all, such as `@Bob, @Carol`, and its menu lists them, so you can open each one's model and permissions on its own.
@@ -78,10 +79,18 @@ For a named teammate, what you choose applies to that teammate in this chat only
 If the teammate follows the provider's default, you can choose that default in the list.
 If the teammate has its own model, choose that model again to follow the teammate, including later changes in **Edit teammate**.
 
+You can also let the teammate use another provider in this chat, for example one with usage left.
+Its other chats stay on its own provider.
+The teammate starts a new session there and first gets a handover of the chat.
+**Use @Reviewer's own settings**, with the teammate's name, goes back to its own provider, model and effort; it's there only while this chat differs from them.
+You can't change the provider while the teammate's reply runs.
+The teammate's permissions come along at the same level, never with more freedom.
+If the other provider has no mode that strict, TeamRun tells you, and you can choose permissions that allow more first.
+The same counts when you remove a provider that a chat still uses.
+
 ![The three models available to Reviewer, with GPT-5.5-Mini checked](/screenshots/messages-teammate-model.png)
 
-**Make it @Codex's default** saves it to the teammate, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
-Without a teammate, the picker also lets you switch to another provider.
+**Make it @Codex's default** saves it to the teammate, the provider too, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
 
 Your message only ever goes to the teammate you chose.
 When that teammate can't answer, because its provider is signed out, turned off or deleted, the message box keeps your message, says why and offers **Providers**.

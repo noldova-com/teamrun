@@ -3696,7 +3696,7 @@ export class Resources {
   }
 
   public static formatUseOwnSettings(teammate: string): string {
-    return `Use ${teammate}'s own model and effort`;
+    return `Use ${teammate}'s own settings`;
   }
 
   public static formatAnswerLineNext(heading: string | null): string {
@@ -3733,8 +3733,16 @@ export class Resources {
     return [...answers].map(([answer, count], index) => index > 0 ? `${count} ${answer}` : `${count} ${Resources.answeredRequest}${count === 1 ? String.empty : "s"} ${answer}`).join(", ");
   }
 
-  public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
-    const what = values.length === 0 ? `cleared ${teammate}'s model and effort for this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
+  public static formatOnlyInThisChat(settings: string, own: string): string {
+    return `${settings} in this chat, otherwise ${own}`;
+  }
+
+  public static formatMemberSettingsLine(teammate: string, by: string | null, provider: string | null, defaultOf: string | null, values: readonly string[],
+    time: string): string {
+    const chosen = values.length === 0 ? String.empty : ` with ${values.join(", ")}`;
+    const what = !Object.isNull(provider) ? `changed ${teammate} to ${provider}${chosen} in this chat`
+      : !Object.isNull(defaultOf) ? `changed ${teammate} to the default model of ${defaultOf} in this chat`
+      : values.length === 0 ? `changed ${teammate} back to their own settings in this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
     return `${by ?? "You"} ${what} · ${time}`;
   }
 

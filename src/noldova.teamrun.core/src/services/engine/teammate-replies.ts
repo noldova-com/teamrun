@@ -44,8 +44,9 @@ export class TeammateReplies {
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
   }
 
-  public async prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
+  public async prepareTeammateReplyAsync(called: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
     continued: Message | null, transaction?: SqlTransaction, mayAnswer: boolean = false): Promise<ReplyWork | null> {
+    const teammate = await this.chats.teammateInAsync(called, trigger.chatId, transaction);
     const provider = await this.providers.findAsync(teammate.providerId, transaction);
     if (Object.isNull(provider) || !(this.canReply(provider) || (mayAnswer && provider.enabled && this.registry.has(provider.kind))))
       return null;
@@ -53,8 +54,9 @@ export class TeammateReplies {
     return this.replyOfAsync(teammate, provider, chosen, trigger, sequence, createdAt, hop, turns, chain, continued, transaction);
   }
 
-  public async refusalOfAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<string> {
-    const provider = await this.providers.findAsync(teammate.providerId, transaction);
+  public async refusalOfAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<string> {
+    const { providerId } = await this.chats.teammateInAsync(teammate, chatId, transaction);
+    const provider = await this.providers.findAsync(providerId, transaction);
     if (Object.isNull(provider))
       return Resources.providerWasDeleted;
     if (!this.registry.has(provider.kind))
@@ -91,7 +93,8 @@ export class TeammateReplies {
     transaction?: SqlTransaction): Promise<RequestedSettings> {
     const own = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.settings ?? null;
     const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside, transaction);
-    const { model, effort, speed } = teammate.settingsWith(own);
-    return new RequestedSettings(kind, model, effort, speed, mode, false, model === teammate.model ? teammate.contextWindow : null);
+    const here = teammate.inChat(own);
+    const { model, effort, speed } = here.settingsWith(own);
+    return new RequestedSettings(kind, model, effort, speed, mode, false, model === here.model ? here.contextWindow : null);
   }
 }

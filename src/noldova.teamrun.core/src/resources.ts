@@ -10,8 +10,10 @@ import { constants } from "node:fs";
 
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus,
-  type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus, UnusedFilesKind } from "@noldova/teamrun.protocol";
+import {
+  ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus, type Provider,
+  type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus, UnusedFilesKind
+} from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -229,7 +231,10 @@ export class Resources {
     + "AND json_extract(m.json, '$.nativeSessionId') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
   public static readonly selectMembersWithModelByProvider: string =
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
-    + "WHERE json_extract(t.json, '$.providerId') = ? AND json_extract(m.json, '$.settings.model') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+    + "WHERE COALESCE(json_extract(m.json, '$.settings.providerId'), json_extract(t.json, '$.providerId')) = ? "
+    + "AND json_extract(m.json, '$.settings.model') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+  public static readonly selectMembersOnProvider: string =
+    "SELECT json FROM chatTeammates WHERE json_extract(json, '$.settings.providerId') = ? ORDER BY joinedAt, rowid";
   public static readonly selectChatsWithModelByProvider: string =
     "SELECT json FROM chats WHERE (json_extract(json, '$.responder.providerId') = ? AND json_extract(json, '$.responder.requested.model') IS NOT NULL) "
     + "OR (json_extract(json, '$.defaultResponder.providerId') = ? AND json_extract(json, '$.defaultResponder.requested.model') IS NOT NULL) ORDER BY createdAt, rowid";
@@ -4772,13 +4777,32 @@ export class Resources {
     return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
   }
 
-  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string {
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,
+    provider: string | null = null, defaultOf: string | null = null): string {
     const who = Object.isNull(by) ? "You" : by;
     if (cleared)
-      return `${who} cleared ${name}'s model and effort for this chat.`;
-    const parts = [Object.isNull(model) ? null : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`, Object.isNull(speed) ? null : `speed ${speed}`]
-      .filter(t => !Object.isNull(t));
-    return `${who} set ${name}'s ${parts.join(", ")} for this chat.`;
+      return `${who} changed ${name} back to their own settings in this chat.`;
+    if (!Object.isNull(defaultOf))
+      return `${who} changed ${name} to the default model of ${defaultOf} in this chat.`;
+    const moves = !Object.isNull(provider);
+    const parts = [Object.isNull(model) ? null : moves ? model : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`,
+      Object.isNull(speed) ? null : `speed ${speed}`].filter(t => !Object.isNull(t)).join(", ");
+    return moves ? `${who} changed ${name} to ${provider}${parts.length === 0 ? "" : ` with ${parts}`} in this chat.`
+      : `${who} set ${name}'s ${parts} for this chat.`;
+  }
+
+  public static formatRemovalModeNotKept(provider: Provider, name: string, chat: string, kind: string): string {
+    return `${provider.label} can't be removed yet: ${name} uses it in the chat "${chat}", and ${kind}, ${name}'s own provider, `
+      + `has no mode that allows as little as the one there. ${Resources.formatModeChoice(provider)} under Permissions in that chat first.`;
+  }
+
+  public static formatModeNotKept(name: string, kind: string, present: Provider | null): string {
+    return `${kind} has no mode that allows as little as ${name}'s mode in this chat. `
+      + `${Resources.formatModeChoice(present)} under Permissions first, or change the provider in Edit teammate.`;
+  }
+
+  private static formatModeChoice(present: Provider | null): string {
+    return present?.enabled === false ? `Turn ${present.label} on again and choose a mode that allows more` : "Choose a mode that allows more";
   }
 
   public static formatMemberSettingsOutsideChat(chatId: string): string {

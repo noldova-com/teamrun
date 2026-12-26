@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { DetailKind, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import { MemberSettingsNote } from "../../../src/app/models/member-settings-note";
@@ -48,6 +49,39 @@ describe("MemberSettingsNote", () => {
       new MemberSettingsNote("Bob", null, null, null, null, SampleData.timestamp),
       new MemberSettingsNote("", null, null, null, null, SampleData.timestamp),
       new MemberSettingsNote("", null, "opus", null, null, SampleData.timestamp)
+    ]);
+  });
+
+  it("reads the provider a note moved a teammate to in this chat, and that it's back on its own", () => {
+    const read = (payload: JsonObject): MemberSettingsNote | null =>
+      MemberSettingsNote.of(SessionResets.message(MessageAuthor.TeamRun, MemberSettingsNotes.note(MemberSettingsNotes.payload(payload))));
+    const moved = read({ teammateName: "Bob", settings: { model: null, effort: null, speed: null }, provider: "Home · Claude Code" });
+    const back = read({ teammateName: "Bob", settings: null, provider: null });
+
+    expect([moved, back]).toEqual([
+      new MemberSettingsNote("Bob", null, null, null, null, SampleData.timestamp, "Home · Claude Code"),
+      new MemberSettingsNote("Bob", null, null, null, null, SampleData.timestamp)
+    ]);
+    expect([moved?.cleared, back?.cleared]).toEqual([false, true]);
+  });
+
+  it("reads the provider whose default model a teammate went back to in this chat, which isn't its own settings", () => {
+    const note = MemberSettingsNote.of(SessionResets.message(MessageAuthor.TeamRun, MemberSettingsNotes.note(MemberSettingsNotes.payload({ teammateName: "Bob",
+      settings: { model: null, effort: null, speed: null, providerId: "a3" }, names: { model: null, effort: null, speed: null }, defaultOf: "Home · Claude Code" }))));
+
+    expect(note).toEqual(new MemberSettingsNote("Bob", null, null, null, null, SampleData.timestamp, null, "Home · Claude Code"));
+    expect(note?.cleared).toBe(false);
+  });
+
+  it("reads the names the person sees for the model, effort and speed, and the saved ids where a note has no name", () => {
+    const settings = { model: "opus", effort: "xhigh", speed: "fast" };
+    const read = (payload: JsonObject): MemberSettingsNote | null =>
+      MemberSettingsNote.of(SessionResets.message(MessageAuthor.TeamRun, MemberSettingsNotes.note(MemberSettingsNotes.payload({ teammateName: "Bob", settings, ...payload }))));
+
+    expect([read({ names: { model: "Opus 5.6", effort: "Extra high", speed: "Fast mode" } }), read({ names: { model: "Opus 5.6", effort: null } }), read({})]).toEqual([
+      new MemberSettingsNote("Bob", null, "Opus 5.6", "Extra high", "Fast mode", SampleData.timestamp),
+      new MemberSettingsNote("Bob", null, "Opus 5.6", "xhigh", "fast", SampleData.timestamp),
+      new MemberSettingsNote("Bob", null, "opus", "xhigh", "fast", SampleData.timestamp)
     ]);
   });
 

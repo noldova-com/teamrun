@@ -499,7 +499,9 @@ export class SendPlanner {
     const usable = byChoice ? await this.usableResponderOfAsync(chat, sender, transaction) : null;
     const choice = usable?.responder ?? asker;
     const replier = called.length > 0 || answersItself ? null : byChoice ? usable?.teammate ?? null : responder;
-    const participants: readonly Teammate[] = called.length > 0 ? called : Object.isNull(replier) ? [] : [replier];
+    const participants: Teammate[] = [];
+    for (const participant of called.length > 0 ? called : Object.isNull(replier) ? [] : [replier])
+      participants.push(await this.chats.teammateInAsync(participant, chat.id, transaction));
     const defaultReplies = answersDefault
       || (called.length === 0 && !answersItself && (byChoice ? !Object.isNull(usable) && Object.isNull(usable.teammate) : Object.isNull(responder)));
     const defaultReply = defaultReplies ? choice?.requested ?? params.requested : null;
@@ -557,7 +559,8 @@ export class SendPlanner {
       responders.join(Resources.lineSeparator), SendPlanner.digestOf(JSON.stringify(bound)));
   }
 
-  public async startingProviderOfAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Provider | null> {
+  public async startingProviderOfAsync(called: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Provider | null> {
+    const teammate = await this.chats.teammateInAsync(called, chatId, transaction);
     const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction);
     const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
     const entry = await this.sustain.chooseAsync(teammate, new TeammateFallback(teammate.providerId, teammate.model), new Set<string>(), current, transaction);

@@ -60,6 +60,10 @@ An entry whose sign-in has expired is still used; its turns fail with the sign-i
 At the start of each turn, the teammate's turn runs on the first entry that has usage left.
 So once the teammate's own entry has usage again, its next turn goes back to it by itself.
 
+In a chat where you chose another provider for the teammate, that provider comes first, then the teammate's own entry, and then the rest of the list.
+The chat keeps your choice, so the teammate answers on that provider again once it has usage.
+With Sustain off, or with no entry after the first, nothing takes over there either.
+
 A turn never changes entry while it runs.
 Each reply shows which account, model and effort answered it.
 

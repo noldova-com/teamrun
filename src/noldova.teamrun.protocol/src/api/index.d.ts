@@ -2475,7 +2475,9 @@ export declare class Resources {
   /**
    * The memberSettingsSource protocol value: the `source` of the note a chat's model, effort and speed for a teammate posts as the chat's line,
    * whose payload names the teammate by `teammateId` and `teammateName`, the teammate that set them by `byTeammateId` and `byName`, both `null`
-   * for the person, and the values set as `settings`, `null` when they were cleared.
+   * for the person, and the values set as `settings`, `null` when they were cleared. `names` has the set model's, effort's and speed's names as
+   * the person sees them, and `provider`, on a change of provider, the one the teammate uses there now, `null` for its own.
+   * `defaultOf` has the chat's provider when the teammate went back to that provider's default model.
    */
   public static readonly memberSettingsSource: string;
   /**
@@ -2724,6 +2726,10 @@ export declare class Resources {
    * Name of the field listing the names of a scratch folder's items: `names`.
    */
   public static readonly namesField: string;
+  /**
+   * Name of the field with the provider whose default model a teammate went back to in a chat: `defaultOf`.
+   */
+  public static readonly defaultOfField: string;
   /**
    * Name of a scratch folder's field listing its items: `items`.
    */
@@ -17802,6 +17808,8 @@ export declare class Teammate {
   public readonly fallbacks: readonly TeammateFallback[];
   /** Whether, after the teammate's own entry, the entry whose usage resets soonest goes first rather than the list's order; true by default. */
   public readonly resetsSoonestFirst: boolean;
+  /** The account, model and effort the teammate has as saved, on a copy `inChat` moved to the chat's provider; `null` otherwise, and never on the wire. */
+  public readonly ownEntry: TeammateFallback | null;
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -17823,7 +17831,13 @@ export declare class Teammate {
     usageHandOffs?: readonly string[],
     sustain?: boolean,
     fallbacks?: readonly TeammateFallback[],
-    resetsSoonestFirst?: boolean);
+    resetsSoonestFirst?: boolean,
+    ownEntry?: TeammateFallback | null);
+  /**
+   * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
+   * while `fallbacks` is empty.
+   */
+  public get takeOvers(): readonly TeammateFallback[];
   /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks` or `resetsSoonestFirst` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
   /**
@@ -17832,9 +17846,19 @@ export declare class Teammate {
    */
   public static sustainJson(sustain: boolean, fallbacks: readonly TeammateFallback[], resetsSoonestFirst: boolean): JsonObject;
   /**
+   * Returns the teammate as it answers in a chat.
+   * @param chosen The chat's own settings for the teammate, or `null` when it has none.
+   * @returns The teammate itself on its own provider; on another one a copy with the chat's provider, model, effort and speed and no permission mode or
+   * context window, and its own account, model and effort as `ownEntry`.
+   */
+  public inChat(chosen: ChatMemberSettings | null): Teammate;
+  /** Whether the chat's settings name another provider than the teammate's own. */
+  public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
+  /**
    * Returns the model, effort and speed the teammate's replies in a chat run with.
    * @param chosen The chat's own settings for the teammate, or `null` when it has none.
-   * @returns The chat's settings with each one left out filled from the teammate's own, where `null` is the provider's or the model's default.
+   * @returns The chat's settings with each one left out filled from the teammate's own, or as they are on another provider; `null` is the provider's or the
+   * model's default.
    */
   public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings;
   /** Returns the wire representation, with Sustain's fields as `sustainJson` gives them. */
@@ -18885,14 +18909,19 @@ export declare class ChatMemberSettings {
   /** The speed id, or `null` for the teammate's own speed; `null` by default. */
   public readonly speed: string | null;
   /**
-   * Creates a validated immutable value.
-   * @throws ArgumentException when the model, effort or speed is blank rather than null.
+   * The provider that answers for the teammate in this chat, or `null` for the teammate's own; `null` by default.
+   * On another provider than the teammate's own, a `null` model, effort or speed is that provider's default.
    */
-  public constructor(model: string | null, effort: string | null, speed?: string | null);
+  public readonly providerId: string | null;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the model, effort, speed or provider id is blank rather than null.
+   */
+  public constructor(model: string | null, effort: string | null, speed?: string | null, providerId?: string | null);
 
-  /** Reads a wire value, one without `speed` as `null`, and reports malformed fields at their JSON path. */
+  /** Reads a wire value, one without `speed` or `providerId` as `null`, and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMemberSettings;
-  /** Returns the settings replies in the chat run with: these, with each `null` filled from the teammate's own. */
+  /** Returns these settings with each `null` model, effort and speed filled from the given ones, which are of the same provider. */
   public filledFrom(own: ChatMemberSettings): ChatMemberSettings;
   /** Returns the wire representation. */
   public toJson(): JsonObject;

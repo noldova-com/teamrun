@@ -74,7 +74,7 @@ export class ConversationMembersComponent {
   public readonly conversationId: InputSignal<string> = input.required<string>();
 
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
-    .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
+    .map(t => this.store.teammateIn(t.chatId, t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
   protected readonly conversation: Signal<Chat | null> = computed(() => this.store.conversation(this.conversationId()));
   protected readonly isOrganizationChat: Signal<boolean> = computed(() => !Object.isNull(this.conversation()?.organizationChat ?? null));
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
@@ -125,7 +125,7 @@ export class ConversationMembersComponent {
 
     return [...lines.length === 0 ? [Resources.addFolderLabel] : lines, ...this.refusals()].join(Resources.titleSeparator);
   });
-  protected readonly others: Signal<readonly Teammate[]> = computed(() => this.store.teammates().filter(t => !this.members().includes(t)));
+  protected readonly others: Signal<readonly Teammate[]> = computed(() => this.store.teammates().filter(t => !this.members().some(u => u.id === t.id)));
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map());
   private readonly catalogReads: CatalogReads = new CatalogReads();
   private folderChecks: number = 0;
@@ -179,9 +179,10 @@ export class ConversationMembersComponent {
     effect(() => {
       resynced();
       const kind = this.defaultKind();
-      const teammates = this.store.teammates().flatMap(t => {
+      const teammates = [...this.members(), ...this.others()].flatMap(t => {
         const provider = this.store.providers().find(u => u.id === t.providerId);
-        return Object.isUndefined(provider) || this.store.isTeammateUnavailable(t.id) ? [] : [new CatalogSource(provider.kind, t.providerId)];
+        return Object.isUndefined(provider) || !Object.isNull(this.store.providerStopReason(t.providerId)) ? []
+          : [new CatalogSource(provider.kind, t.providerId)];
       });
       const wanted: readonly CatalogSource[] = Object.isNull(kind) ? teammates : [...teammates, new CatalogSource(kind, this.defaultSettings()?.providerId ?? null)];
       untracked(() => {
@@ -301,13 +302,17 @@ export class ConversationMembersComponent {
 
   protected description(teammate: Teammate): string {
     const usedUp = this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId, teammate.model));
-    const state = this.store.isTeammateProviderDisabled(teammate.id) ? [Resources.providerDisabledLabel]
-      : this.store.isTeammateUnavailable(teammate.id) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
+    const state = this.store.isTeammateProviderDisabled(teammate) ? [Resources.providerDisabledLabel]
+      : !Object.isNull(this.store.providerStopReason(teammate.providerId)) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
     const provider = this.store.providers().find(t => t.id === teammate.providerId);
     const catalog = Object.isUndefined(provider) ? undefined : this.catalogs().get(ConversationMembersComponent.catalogKey(provider.kind, provider.id));
     const thread = Object.isUndefined(provider) ? null
       : this.store.followedThreadOf(this.conversationId(), teammate.id, provider.kind, provider.id, teammate.model, teammate.effort);
-    return [teammate.name, this.formatter.teammateSummary(teammate, this.store.providers(), this.store.kinds(), catalog, thread), ...state].join(Resources.titleSeparator);
+    const summary = this.formatter.teammateSummary(teammate, this.store.providers(), this.store.kinds(), catalog, thread);
+    const own = this.store.teammate(teammate.id);
+    const shown = Object.isNull(own) || own.providerId === teammate.providerId ? summary
+      : Resources.formatOnlyInThisChat(summary, this.formatter.teammateProvider(own, this.store.providers(), this.store.kinds()));
+    return [teammate.name, shown, ...state].join(Resources.titleSeparator);
   }
 
   protected catalogOf(teammate: Teammate): ModelCatalog | null {
@@ -356,7 +361,7 @@ export class ConversationMembersComponent {
   }
 
   protected useOwnSettings(teammate: Teammate): void {
-    void this.store.setMemberSettings(this.conversationId(), teammate.id, null);
+    void this.store.useOwnSettings(this.conversationId(), teammate.id);
   }
 
   private currentSettingsOf(teammate: Teammate): ChatMemberSettings {
@@ -364,8 +369,8 @@ export class ConversationMembersComponent {
   }
 
   private setSettings(teammate: Teammate, model: string | null, effort: string | null, speed: string | null): Promise<boolean> {
-    const own = model === teammate.model && effort === teammate.effort && speed === teammate.speed;
-    return this.store.setMemberSettings(this.conversationId(), teammate.id, own ? null : new ChatMemberSettings(model, effort, speed));
+    const providerId = this.memberSettingsOf(teammate)?.providerId ?? null;
+    return this.store.chooseInChat(this.conversationId(), teammate.id, new ChatMemberSettings(model, effort, speed, providerId));
   }
 
   private static catalogKey(kind: string, providerId: string | null): string {

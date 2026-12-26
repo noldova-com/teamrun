@@ -258,16 +258,18 @@ LICENSE file in the root directory of this source tree.
       <p class="nol-teamrun-composer-scope">{{ resources.formatAppliesInChat(teammate.name) }}</p>
       <button type="button" nol-menu-item class="nol-teamrun-make-default" [label]="resources.formatMakeDefault(teammate.name)" [disabled]="memberSettings() === null"
         (triggered)="makeDefault(teammate)"></button>
+      @if (memberSettings() !== null) {
+        <button type="button" nol-menu-item class="nol-teamrun-use-own-settings" [label]="resources.formatUseOwnSettings(resources.formatMention(teammate.name))"
+          (triggered)="useOwnSettings(teammate)"></button>
+      }
     }
     <nol-menu-separator />
     @if (chosenDescriptor(); as kind) {
       <button type="button" nol-menu-item class="nol-teamrun-provider-row" [label]="providerNameOf(kind)" [nolMenuTriggerFor]="providerMenu"></button>
     }
-    @if (responder() === null) {
-      @for (choice of otherProviders(); track choice.key) {
-        <button type="button" nol-menu-item class="nol-teamrun-other-provider" [label]="choice.menuLabel" [tag]="usedUpOf(choice.providerId)"
-          (triggered)="selectOtherProvider(choice)"></button>
-      }
+    @for (choice of otherProviders(); track choice.key) {
+      <button type="button" nol-menu-item class="nol-teamrun-other-provider" [label]="choice.menuLabel" [tag]="usedUpOf(choice.providerId)" [disabled]="locked()"
+        (triggered)="selectOtherProvider(choice)"></button>
     }
     @if (responder(); as teammate) {
       <button type="button" nol-menu-item class="nol-teamrun-edit-teammate" [label]="resources.formatEditTeammate(resources.formatMention(teammate.name))"

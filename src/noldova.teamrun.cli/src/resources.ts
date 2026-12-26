@@ -508,12 +508,14 @@ export class Resources {
     return Resources.formatRequested(new RequestedSettings(Resources.ranField, ran.model, ran.effort), [], false).join(Resources.listSeparator);
   }
 
-  public static formatChatSettings(title: string, settings: ChatReplySettings): string {
+  public static formatChatSettings(title: string, settings: ChatReplySettings, provider: string): string {
     const requested = settings.requested;
     const chosen = new RequestedSettings(requested.kind, settings.isChosen(Resources.modelField) ? requested.model : null,
       settings.isChosen(Resources.effortField) ? requested.effort : null, settings.isChosen(Resources.speedField) ? requested.speed : null,
       settings.isChosen(Resources.modeField) ? requested.mode : null);
-    return `${Resources.detailIndent}in ${title} (${settings.chatId}) instead: ${Resources.formatRequested(chosen, [], false).join(Resources.listSeparator)}`;
+    const named = [...settings.isChosen(Resources.providerField) ? [Resources.formatSetting(Resources.providerField, provider, [])] : [],
+      ...Resources.formatRequested(chosen, [], false)];
+    return `${Resources.detailIndent}in ${title} (${settings.chatId}) instead: ${named.join(Resources.listSeparator)}`;
   }
 
   public static formatOwnSettings(teammate: Teammate, provider: string): string {

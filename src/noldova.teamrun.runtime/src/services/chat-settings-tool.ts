@@ -61,8 +61,9 @@ export class ChatSettingsTool implements IToolHandler {
       await this.askAsync(call, scope.chatId, target, settings);
     call.markSending();
     try {
+      const kept = await this.withProviderAsync(scope.chatId, target, settings);
       const result = await this.handler.handleAsync(new RequestContext(Resources.toolsClient,
-        new ChatMemberSettingsParams(scope.chatId, target, settings, token).toJson(), call.signal, Resources.toolsConnection));
+        new ChatMemberSettingsParams(scope.chatId, target, kept, token).toJson(), call.signal, Resources.toolsConnection));
       return new ToolResult([ToolContent.fromText(JSON.stringify(result), Resources.formatToolOrigin(Resources.setChatSettingsTool))]);
     }
     catch (error) {
@@ -80,6 +81,13 @@ export class ChatSettingsTool implements IToolHandler {
     if (!clear && !named)
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.settingsNothingToSet));
     return clear ? null : new ChatMemberSettings(model, effort, speed);
+  }
+
+  private async withProviderAsync(chatId: string, teammateId: string, settings: ChatMemberSettings | null): Promise<ChatMemberSettings | null> {
+    const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammateId));
+    const providerId = member?.settings?.providerId ?? null;
+    return Object.isNull(providerId) ? settings
+      : new ChatMemberSettings(settings?.model ?? null, settings?.effort ?? null, settings?.speed ?? null, providerId);
   }
 
   private static optionalOf(input: JsonReader, name: string): string | null {

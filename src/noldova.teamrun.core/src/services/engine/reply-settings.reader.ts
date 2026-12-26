@@ -72,7 +72,8 @@ export class ReplySettingsReader {
         listed.push(await this.defaultOfAsync(id, new NextSettings(responder.providerId, responder.requested), models));
       for (const member of await this.chats.listMembersAsync(new ChatIdParams(id))) {
         const teammate = teammates.find(t => t.id === member.teammateId);
-        const provider = providers.find(t => t.id === teammate?.providerId);
+        const providerId = teammate?.inChat(member.settings).providerId;
+        const provider = providers.find(t => t.id === providerId);
         if (!Object.isUndefined(teammate) && !Object.isUndefined(provider) && this.registry.has(provider.kind))
           listed.push(await this.memberOfAsync(member, teammate, provider, models));
       }
@@ -125,6 +126,8 @@ export class ReplySettingsReader {
   private static chosenOf(member: ChatMember, next: RequestedSettings, isOwn: boolean): readonly string[] {
     const settings = isOwn ? member.settings : null;
     const chosen: string[] = [];
+    if (!Object.isNullOrUndefined(settings?.providerId))
+      chosen.push(ProtocolResources.providerField);
     if (!Object.isNullOrUndefined(settings?.model))
       chosen.push(ProtocolResources.modelField);
     if (!Object.isNullOrUndefined(settings?.effort))
