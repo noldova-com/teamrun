@@ -1482,6 +1482,8 @@ export class ModeGatePathsTests {
     await host.until("the dispatched reply", () => host.adapter.requests.length === 1, host.runs());
     const reply = sent.replies[0];
     Assert.isDefined(reply);
+    await host.until("the reply's saved session",
+      async () => !Object.isNullOrUndefined((await host.messages.findAsync(reply.id))?.provenance?.nativeSessionId), host.runs());
     return reply.id;
   }
 

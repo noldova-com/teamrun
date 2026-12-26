@@ -2873,7 +2873,7 @@ export class ChildRunsTests {
         throw failure;
       await update(message, transaction);
     };
-    const queued: string[] = [];
+    const queued = Promise.withResolvers<string>();
     const dropped = Promise.withResolvers<void>();
     host.adapter.holdTurn = async (request, signal) => {
       const token = SenderEnvironment.read(request.environment);
@@ -2887,22 +2887,22 @@ export class ChildRunsTests {
       await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "First", "First."));
       const id = (await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Second", "Second."))).toolUseId;
       Assert.isNotNull(id);
-      queued.push(id);
+      queued.resolve(id);
       await dropped.promise;
       return undefined;
     };
-    const lineOf = (): string => Resources.formatSubAgentNotStopped(queued[0] ?? String.empty, Resources.formatFailureKind(failure));
 
     await ChildRunsTests.sendAsync(host, chat);
-    await host.until("the running helper", () => host.adapter.requests.length === 2 && queued.length === 1, host.runs());
+    await host.until("the running helper", () => host.adapter.requests.length === 2, host.runs());
+    const line = Resources.formatSubAgentNotStopped(await queued.promise, Resources.formatFailureKind(failure));
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     await host.engine.planFirstAsync(chat.id);
-    await host.until("the logged stop", () => host.log.lines.includes(lineOf()), host.runs());
+    await host.until("the logged stop", () => host.log.lines.includes(line), host.runs());
     host.messages.updateAsync = update;
     dropped.resolve();
     await host.engine.waitForIdle();
 
-    Assert.isTrue(host.log.lines.includes(lineOf()));
+    Assert.isTrue(host.log.lines.includes(line));
   }
 
   @TestMethod

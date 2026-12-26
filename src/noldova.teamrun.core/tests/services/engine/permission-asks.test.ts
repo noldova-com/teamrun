@@ -749,7 +749,7 @@ export class PermissionAsksTests {
     const asked = new Set<string>();
     for (const mode of ["ask", null]) {
       const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, mode);
-      const session = host.adapter.requests.at(-1)?.resumeNativeSessionId ?? `session-${host.adapter.requests.length}`;
+      const session = `session-${host.adapter.requests.length}`;
       const asking = host.engine.askPermissionAsync(session, "notes", PermissionAsksTests.lowAsk, new AbortController().signal);
       const approval = (await PermissionAsksTests.pendingAsync(host, chat.id)).id;
       asked.add(approval);
