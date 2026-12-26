@@ -19,6 +19,7 @@ export class DownloadRecord {
   private static readonly PAGE_EVENTS: readonly string[] = ["did-start-navigation", "did-navigate", "did-fail-provisional-load", "destroyed", "render-process-gone"];
   private static readonly CALLS: readonly string[] = ["cancel", "pause", "resume"];
   private static readonly READ_MILLISECONDS: number = 5_000;
+  private static readonly TIME_LENGTH: number = 24;
 
   private readonly application: ElectronApplication;
   private readonly page: Page;
@@ -39,7 +40,7 @@ export class DownloadRecord {
       const rows = await DownloadRecord.readAsync(page.locator("nol-browser-downloads").allInnerTexts());
       const lines = await DownloadRecord.readAsync(application.evaluate(() => globalThis.downloadLines ?? []));
       throw new Error(`${error instanceof Error ? error.message : String(error)}\nThe downloads at ${new Date().toISOString()}: ${JSON.stringify(rows)}\n`
-        + [...lines, ...record.presses].sort().join("\n"), { cause: error });
+        + [...lines, ...record.presses].sort((a, b) => DownloadRecord.timeOf(a).localeCompare(DownloadRecord.timeOf(b))).join("\n"), { cause: error });
     }
   }
 
@@ -81,6 +82,10 @@ export class DownloadRecord {
         item.on("done", (_done, state) => note(`${file}: ${state} with ${item.getReceivedBytes()} of ${item.getTotalBytes()} bytes`));
       });
     }, { url: address, events: DownloadRecord.PAGE_EVENTS, calls: DownloadRecord.CALLS });
+  }
+
+  private static timeOf(line: string): string {
+    return line.slice(0, DownloadRecord.TIME_LENGTH);
   }
 
   private static readAsync(read: Promise<readonly string[]>): Promise<readonly string[]> {
