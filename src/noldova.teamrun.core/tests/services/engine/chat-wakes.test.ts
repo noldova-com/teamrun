@@ -335,6 +335,47 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async followsTheOwedTurnForASendWhoseReplyLeftItsChatMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Fixes");
+    const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    host.adapter.turnTexts = [["Asked."], ["I started an agent."]];
+    const crossed: Promise<MessageSendResult>[] = [];
+    const listeners: ITurnListener[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1)
+        crossed.push(host.engine.sendAsync(ChatWakesTests.from(Listed.at(host.adapter.requests, 0), second.id, "@Bob check the parser", [bob])));
+      else if (host.adapter.requests.length === 2 && !Object.isNull(host.adapter.lastListener)) {
+        listeners.push(host.adapter.lastListener);
+        await host.adapter.lastListener.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Running));
+      }
+      await Promise.allSettled(crossed);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const listener = Listed.at(listeners, 0);
+    listener.onWakeOwed?.("agent-1");
+    await listener.onDetailAsync(ChatWakesTests.agent(SubAgentStatus.Completed));
+    await host.chats.removeFromAsync(first.id, 0);
+    const wake = await ChatWakesTests.wakeAsync(listener, new TurnWake("agent-1", "Explore"));
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The parser is fixed.", null, "w-1"));
+    const followUp = Listed.at((await ChatWakesTests.chatAsync(host, second.id)).filter(t => ChatWakesTests.lastTextOf(t) === "The parser is fixed."), 0);
+    const waits = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM chatWakes"));
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(waits.map(t => t.readString("json").includes(followUp.id))));
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(followUp.id))?.status);
+  }
+
+  @TestMethod
   public async wakesEachOfTwoTeammatesOfOneChatWithWhatItsOwnReplyLedTo(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
