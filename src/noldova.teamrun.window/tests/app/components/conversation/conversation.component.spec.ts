@@ -532,6 +532,7 @@ describe("ConversationComponent", () => {
         context.answer(MethodName.ApprovalList, () => []).answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
         element().style.height = "400px";
         shown.set(true);
+        await Wait.until(() => expect(element().querySelector("nol-teamrun-history-message")).not.toBeNull());
         if (opened)
           await openSteps();
         else if (count > 0) {
