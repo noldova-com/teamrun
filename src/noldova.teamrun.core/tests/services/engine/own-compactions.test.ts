@@ -211,6 +211,33 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
+  public async saysThatACompactReplyWaitsForTheSavedSecretOfItsSummaryAndEndsItAtAStop(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    const reached = Promise.withResolvers<void>();
+    host.adapter.askIsolated = async (_request, listener): Promise<TurnResult> => {
+      const held = new Promise<TurnResult>(() => undefined);
+      const read = listener.secretWait?.awaitAsync(held) ?? held;
+      reached.resolve();
+      return read;
+    };
+    const [reply] = (await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice /compact", alice)).replies;
+    Assert.isDefined(reply);
+    await reached.promise;
+
+    host.timer.advance(Resources.secretWaitDelay);
+    await host.until("the note", async () => (await host.messages.findAsync(reply.id))?.details
+      .some(t => t.text === Resources.secretWaitingOn(process.platform)) ?? false);
+    await host.engine.cancelAsync(new MessageIdParams(reply.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${MessageStatus.Cancelled}|0`, `${(await host.messages.findAsync(reply.id))?.status}|${compactions.length}`);
+  }
+
+  @TestMethod
   public async showsACompactReplyAsRunningWhileItsSummaryIsWrittenSoTheChatsStopEndsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));

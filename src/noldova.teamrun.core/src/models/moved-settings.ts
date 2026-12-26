@@ -16,13 +16,16 @@ export class MovedSettings {
   public readonly requested: RequestedSettings;
   public readonly handover: HandoverPrompt | null;
   public readonly posted: Message | null;
+  public readonly noted: number | null;
   public readonly kept: string | null;
 
-  public constructor(sustained: SustainedSettings | null, requested: RequestedSettings, handover: HandoverPrompt | null, posted: Message | null, kept: string | null) {
+  public constructor(sustained: SustainedSettings | null, requested: RequestedSettings, handover: HandoverPrompt | null, posted: Message | null, noted: number | null,
+    kept: string | null) {
     this.sustained = sustained;
     this.requested = requested;
     this.handover = handover;
     this.posted = posted;
+    this.noted = noted;
     this.kept = kept;
   }
 }

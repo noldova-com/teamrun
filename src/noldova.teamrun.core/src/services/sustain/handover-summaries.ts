@@ -18,6 +18,7 @@ import { TurnRequest } from "../../models/turn-request.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import type { SecretWaitNotice } from "../secret-wait-notice.js";
 import { ChatSummary } from "./chat-summary.js";
 import { SummaryTurn } from "./summary-turn.js";
 
@@ -43,25 +44,27 @@ export class HandoverSummaries {
   }
 
   public async writeAsync(chatId: string, teammateId: string, through: number, provider: Provider, requested: RequestedSettings, prompt: string,
-    signal: AbortSignal): Promise<ChatSummary | null> {
+    signal: AbortSignal, notice: SecretWaitNotice): Promise<ChatSummary | null> {
     const point = [chatId, teammateId, through].join(Resources.lineSeparator);
     if (this.failed.has(point))
       return null;
     try {
-      const text = await this.askAsync(provider, requested, prompt, signal);
+      const text = await this.askAsync(provider, requested, prompt, signal, notice);
       if (Object.isNull(text))
         return null;
       await this.keepAsync(chatId, teammateId, through, text, requested.kind);
       return new ChatSummary(text, this.nameOf(requested.kind), false);
     }
     catch (error) {
+      if (signal.aborted)
+        return null;
       this.failed.set(point, through);
       this.log?.write(Resources.formatOwnSummaryFailed(provider.id, Resources.formatFailureKind(error)));
       return null;
     }
   }
 
-  public async askAsync(provider: Provider, requested: RequestedSettings, prompt: string, signal: AbortSignal): Promise<string | null> {
+  public async askAsync(provider: Provider, requested: RequestedSettings, prompt: string, signal: AbortSignal, notice: SecretWaitNotice | null): Promise<string | null> {
     const timed = new AbortController();
     void this.timer.delayAsync(Resources.ownSummaryTimeout, timed.signal).then(() => timed.abort(), () => undefined);
     try {
@@ -71,7 +74,7 @@ export class HandoverSummaries {
         SharedMcpValues.none, null, true, null, false, null, [], null, true, await this.context.instructionEdits.readTextsAsync());
       const adapter = this.registry.get(requested.kind);
       const ended = AbortSignal.any([signal, timed.signal]);
-      return await this.registry.usingAsync(adapter, () => SummaryTurn.ask(adapter, request, ended), ended);
+      return await this.registry.usingAsync(adapter, () => SummaryTurn.ask(adapter, request, ended, notice), ended);
     }
     finally {
       timed.abort();

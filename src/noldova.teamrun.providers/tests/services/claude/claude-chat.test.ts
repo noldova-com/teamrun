@@ -25,6 +25,7 @@ import { FailureStep } from "../../fixtures/failure-step.fixture.js";
 import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { HeldAnswer } from "../../fixtures/held-answer.fixture.js";
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { MessageStateStep } from "../../fixtures/message-state-step.fixture.js";
@@ -4948,6 +4949,34 @@ export class ClaudeChatTests {
       stopping.open();
       await adapter.shutdown();
     }
+  }
+
+  @TestMethod
+  public async endsAMessageToAnOpenChatStoppedWhileTheKeyringHoldsTheStoredKeysAndSendsNothing(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = new NamedApiKeys();
+    const adapter = ClaudeChatTests.keyedAdapter(host, data, keys);
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-1", "none", null, []), new StampedStep(SdkMessages.success("s-1", "Done")),
+      new WaitForInputStep(), new WaitForCloseStep()]);
+    host.factory.next = query;
+    const held = new HeldSecretWait();
+    const listener = new RecordingTurnListener();
+    listener.secretWait = held.wait;
+
+    try {
+      await adapter.runTurn(host.createRequest("Look"), new RecordingTurnListener(), new AbortController().signal);
+      keys.holding = new GateStep();
+      const running = adapter.runTurn(host.createRequest("Again", null, "s-1"), listener, held.signal);
+      await Wait.reachAsync(() => keys.held === 1, "The stored keys weren't read.");
+      await held.tellAsync();
+      held.stop();
+      const ended = await Wait.namedAsync("The stopped message did not end.", () => running);
+
+      Assert.areEqual(`${TurnOutcome.Interrupted} 1`, `${ended.outcome} ${held.told.length}`);
+      Assert.areEqual("1 1", `${host.factory.optionsList.length} ${query.inputs.length}`);
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod

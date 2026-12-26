@@ -136,7 +136,7 @@ export class ReplyTurns {
     const member = Object.isNull(reply.teammateId) ? null
       : await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId));
     const asked = new Map<RequestedSettings, string | null>();
-    const { sustained, requested: settled, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context, async settings => {
+    const { sustained, requested: settled, handover, posted, noted, kept } = await this.replySustain.movedOfAsync(item, member, context, async settings => {
       const refusal = await this.handOffRefusalAsync(item, this.createRun(item, folder, settings), settings);
       asked.set(settings, refusal);
       return Object.isNull(refusal);
@@ -186,17 +186,16 @@ export class ReplyTurns {
       const ownCompact = compacts && this.ownCompactions.compactsItself(requested.kind, null);
       const refusal = compacts && !ownCompact ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
       const moved = sustained?.note ?? null;
-      const early = posted?.details.at(-1)?.sequence ?? null;
       if (!Object.isNull(handOffRefusal))
-        await (item.run.isCancelled ? run.endStoppedAsync() : run.answerAsync(handOffRefusal, moved, early));
+        await (item.run.isCancelled ? run.endStoppedAsync() : run.answerAsync(handOffRefusal, moved, noted));
       else if (!Object.isNull(refusal))
-        await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, early);
+        await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, noted);
       else if (compacts && Object.isNull(resume))
-        await run.answerAsync(Resources.nothingToCompact, moved, early);
+        await run.answerAsync(Resources.nothingToCompact, moved, noted);
       else if (ownCompact && !Object.isNull(item.provider) && !Object.isNull(resume)) {
-        if (!await this.compactNowAsync(item, item.provider, requested, folder, resume, context,
+        if (!await this.compactNowAsync(item, run, item.provider, requested, folder, resume, context,
           async (text, payload, keepAsync) => {
-            await run.answerAsync(text, moved, early, payload);
+            await run.answerAsync(text, moved, noted, payload);
             await keepAsync();
           }))
           await run.endStoppedAsync();
@@ -216,7 +215,7 @@ export class ReplyTurns {
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, memories, true, edits, signal => this.plannedServersAsync(item, folder, run, signal)), shared.notes, moved,
-          Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, early);
+          Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, noted);
         if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
       }
@@ -342,11 +341,11 @@ export class ReplyTurns {
       this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
   }
 
-  private async compactNowAsync(item: ReplyWork, provider: Provider, requested: RequestedSettings, folder: WorkFolder, session: string,
+  private async compactNowAsync(item: ReplyWork, run: ReplyRun, provider: Provider, requested: RequestedSettings, folder: WorkFolder, session: string,
     context: ParticipantContext, answerAsync: (text: string, payload: JsonValue, keepAsync: () => Promise<void>) => Promise<void>): Promise<boolean> {
     const window = await this.messages.findWindowTokensAsync(provider.id, requested.model) ?? requested.contextWindow;
     return await this.ownCompactions.compactAsync(item.message, item.trigger.id, provider, requested, folder.path, session, window, context,
-      item.run.signal, answerAsync);
+      item.run.signal, answerAsync, run.notice);
   }
 
   private async isAwaitedAsync(reply: Message): Promise<boolean> {

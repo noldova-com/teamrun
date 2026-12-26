@@ -15,7 +15,7 @@ import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChangeEntity, Resources, SharedMcpAccess, SharedMcpRefusal, type SharedMcpSelection } from "@noldova/teamrun.core";
+import { ChangeEntity, Resources, SecretWait, SecretWaitNotice, SharedMcpAccess, SharedMcpRefusal, type SharedMcpSelection } from "@noldova/teamrun.core";
 import {
   ErrorCode, EventName, Harness, type Provider, ProviderIdParams, SharedMcpAccount, SharedMcpHeader, SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition,
   SharedMcpServerIdParams, SharedMcpServerUpdateParams, SharedMcpSetting, type SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport,
@@ -990,6 +990,37 @@ export class SharedMcpServersServiceTests {
     Assert.areEqual(JSON.stringify([Resources.formatSharedMcpServerLeftOut("github",
       Resources.formatSharedMcpSecretsUnsupported(host.adapter.descriptor.displayName))]), JSON.stringify(selection.notes));
     Assert.areEqual(0, host.accounts.reads.length);
+  }
+
+  @TestMethod
+  public async readsEverySavedSecretThroughTheTurnsWaitAndLeavesOutTheServersItStillWaitsForAtAStop(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [, taking] = await SharedMcpServersServiceTests.takingAsync(host);
+    const saved = await host.sharedServers.createAsync(SharedMcpServersServiceTests.stdio("search", ["SEARCH_KEY"]));
+    const signed = await host.sharedServers.createAsync(SharedMcpServersServiceTests.signingIn("docs"));
+    const account = await host.sharedServers.createAsync(SharedMcpServerDefinition.gitHub);
+    for (const server of [saved, signed, account])
+      await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, taking.id, true));
+    host.secrets.values.set(SharedMcpServersServiceTests.reference, SharedMcpServersServiceTests.value);
+    await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(saved.id, "SEARCH_KEY", SharedMcpServersServiceTests.reference));
+    await host.sharedServers.startSignInAsync(new SharedMcpServerIdParams(signed.id));
+    host.signIns.started[0]?.finished(SharedMcpAccess.granted("access-token-5b2e8d", null));
+    await host.until("the sign-in", async () => (await host.sharedServers.listAsync()).some(t => !Object.isNull(t.server.signIn)));
+    const notice = new SecretWaitNotice(() => Promise.resolve(), null, host.timer);
+    const stop = new AbortController();
+
+    const read = await host.sharedServers.selectAsync(taking, null, null, null, new SecretWait(stop.signal, notice));
+    const readsBefore = host.secrets.reads.length;
+    host.secrets.readHold = new Promise(() => undefined);
+    host.accounts.hold = () => new Promise(() => undefined);
+    const stopping = host.sharedServers.selectAsync(taking, null, null, null, new SecretWait(stop.signal, notice));
+    await host.until("the held read", () => host.secrets.reads.length > readsBefore);
+    stop.abort();
+    const stopped = await stopping;
+
+    Assert.areEqual("docs,github,search", read.servers.map(t => t.name).sort().join());
+    Assert.areEqual(0, read.notes.length);
+    Assert.areEqual("0 3", `${stopped.servers.length} ${stopped.notes.length}`);
   }
 
   private static async takingAsync(host: CoreHost): Promise<[FakeProviderAdapter, Provider]> {

@@ -14,18 +14,27 @@ import { TurnOutcome } from "../../enums/turn-outcome.js";
 import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deniable.exception.js";
 import { OwnSummaryUnansweredException } from "../../exceptions/own-summary-unanswered.exception.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
+import type { ISecretWait } from "../../interfaces/i-secret-wait.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
 import type { TurnDetail } from "../../models/turn-detail.js";
 import type { TurnRequest } from "../../models/turn-request.js";
 import type { WakeTurn } from "../../models/wake-turn.js";
 import { Resources } from "../../resources.js";
+import type { SecretWaitNotice } from "../secret-wait-notice.js";
+import { SecretWait } from "../secret-wait.js";
 
 export class SummaryTurn implements ITurnListener {
   private readonly texts: Map<string, string> = new Map<string, string>();
 
-  public static async ask(adapter: IProviderAdapter, request: TurnRequest, signal: AbortSignal): Promise<string | null> {
-    const turn = new SummaryTurn();
+  public readonly secretWait: ISecretWait | null;
+
+  public constructor(secretWait: ISecretWait | null = null) {
+    this.secretWait = secretWait;
+  }
+
+  public static async ask(adapter: IProviderAdapter, request: TurnRequest, signal: AbortSignal, notice: SecretWaitNotice | null = null): Promise<string | null> {
+    const turn = new SummaryTurn(new SecretWait(signal, notice));
     const result = await adapter.askIsolated?.(request, turn, signal);
     if (Object.isNullOrUndefined(result))
       return null;
