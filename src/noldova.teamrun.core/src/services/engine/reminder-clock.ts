@@ -134,7 +134,7 @@ export class ReminderClock {
     if (!Object.isNull(openedAt) && reminder.isAwaitedFrom(reminder.sessionId, openedAt, now))
       return false;
     const refusal = reminder.isHeld ? Resources.reminderReplyStopped : await this.isProviderOffAsync(source) ? Resources.reminderProviderOff : null;
-    const isKept = !reminder.isMissed && !reminder.isExpired && reminder.reminder.isRestored
+    const isKept = !reminder.isMissed && !reminder.isLeft && !reminder.isExpired && reminder.reminder.isRestored
       && await this.sessionOfAsync(reminder, source) === reminder.sessionId;
     const canOpen = isKept && Object.isNull(openedAt) && this.tried.get(reminder.id) !== reminder.dueAt;
     if (now < reminder.dueAt + Resources.reminderLateness && !reminder.isMissed) {

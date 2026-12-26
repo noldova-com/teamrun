@@ -13,6 +13,10 @@ import { ChangeSignal } from "./change-signal.fixture.js";
 export class RecordingLog implements ILog {
   public readonly lines: string[] = [];
 
+  public get besidesSessions(): readonly string[] {
+    return this.lines.filter(t => !t.startsWith("The session of "));
+  }
+
   public write(message: string): void {
     this.lines.push(message);
     ChangeSignal.notify();

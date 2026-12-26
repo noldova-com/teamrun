@@ -94,7 +94,7 @@ export class CodexAdapterTests {
     { model: "gpt-hidden", hidden: true }], nextCursor: null });
 
   @TestMethod
-  public async readsAThreadsCompactionSummaryFromTheProvidersProfileOrTheDefaultOne(): Promise<void> {
+  public async readsAThreadsCompactionSummaryFromTheProvidersProfileOrTheDefaultOneAndKnowsWhichThreadsAreThere(): Promise<void> {
     await using host = new CodexTestHost();
     const provider = host.createProvider();
     const native = host.directory.resolve("native");
@@ -108,8 +108,10 @@ export class CodexAdapterTests {
     const adapter = host.createAdapter({ ...host.environment, CODEX_HOME: native });
 
     const read = [await adapter.readCompaction(provider, "t-1"), await adapter.readCompaction(null, "t-1")];
+    const known = [await adapter.hasSessionAsync(provider, "t-1"), await adapter.hasSessionAsync(null, "t-1"), await adapter.hasSessionAsync(provider, "t-2")];
 
     Assert.areEqual("Profile summary|Default summary", read.join("|"));
+    Assert.areEqual("true,true,false", known.join(","));
   }
 
   @TestMethod

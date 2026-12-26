@@ -574,6 +574,10 @@ export class ClaudeAdapter implements IProviderAdapter {
     await Promise.all(open.filter(t => t.isClosed).map(t => t.closing));
   }
 
+  public async hasSessionAsync(provider: Provider | null, nativeSessionId: string): Promise<boolean> {
+    return !Object.isNull(await ClaudeSessionFile.find(this.folderOf(provider), nativeSessionId));
+  }
+
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const chat of [...this.chats].filter(t => !t.isClosed && nativeSessionIds.some(s => s === t.sessionId)))
       chat.retire(Resources.claudeClosedCause);

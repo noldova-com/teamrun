@@ -1311,6 +1311,10 @@ export class CodexAdapter implements IProviderAdapter {
     await this.joinStopsAsync(null);
   }
 
+  public async hasSessionAsync(provider: Provider | null, nativeSessionId: string): Promise<boolean> {
+    return !Object.isNull(await CodexSessionFile.find(this.homeOf(provider), nativeSessionId));
+  }
+
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const [idle] of [...this.kept].filter(([, t]) => nativeSessionIds.includes(t.threadId)))
       this.endKept(idle);

@@ -205,6 +205,13 @@ export class BackgroundTasksService implements IBackgroundTasksService {
           .catch((error: unknown) => this.log?.write(Resources.formatTeammateTaskStopFailed(id, Resources.formatFailureKind(error))));
   }
 
+  public stopReplies(messageIds: ReadonlySet<string>): void {
+    const started = new Set([...this.tasks.values()].filter(t => messageIds.has(t.messageId)).map(t => t.id));
+    for (const [id, stop] of [...this.stops])
+      if (started.has(id))
+        void this.stopOnce(id, stop).catch((error: unknown) => this.log?.write(Resources.formatRewoundTaskStopFailed(id, Resources.formatFailureKind(error))));
+  }
+
   public async closeAsync(): Promise<void> {
     const saved = this.saved;
     this.saved = null;

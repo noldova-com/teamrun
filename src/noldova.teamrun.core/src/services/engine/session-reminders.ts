@@ -98,10 +98,10 @@ export class SessionReminders {
       if (await ParticipantContext.isResetSinceAsync(this.messages, source, Resources.maximumReplySequence, transaction))
         return;
       const stored = await this.listOfAsync(source.chatId, source.teammateId, transaction);
-      for (const reminder of report.reminders) {
+      for (const reminder of report.reminders.filter(t => !stored.some(u => u.isLeft && u.sessionId === report.sessionId && u.reminder.id === t.id))) {
         const next = new SessionReminder(Guid.createVersion7().toString(), source.chatId, source.teammateId, kind, report.sessionId, source.id, source.id, hop,
           turns, report.reportedAt, report.reportedAt, reminder);
-        const old = stored.find(t => t.reminder.id === reminder.id && (t.isCancelled || t.sessionId === report.sessionId));
+        const old = stored.find(t => t.reminder.id === reminder.id && (t.isCancelled || t.isLeft || t.sessionId === report.sessionId));
         await (Object.isUndefined(old) ? this.addAsync(next, transaction) : this.updateAsync(old.replacedBy(next, report.openedAt), transaction));
       }
       for (const old of stored)
@@ -118,6 +118,12 @@ export class SessionReminders {
       for (const reminder of await this.listOfAsync(chatId, teammateId, transaction))
         await this.updateAsync(reminder.held(), transaction);
     });
+  }
+
+  public async leaveAsync(chatId: string, sessions: ReadonlySet<string>, transaction: SqlTransaction): Promise<void> {
+    for (const reminder of await this.listAsync(transaction))
+      if (reminder.chatId === chatId && sessions.has(reminder.sessionId))
+        await this.updateAsync(reminder.left(), transaction);
   }
 
   public async updateAsync(reminder: SessionReminder, transaction?: SqlTransaction): Promise<void> {

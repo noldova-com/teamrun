@@ -202,6 +202,10 @@ export class LocalAdapter implements IProviderAdapter {
     return null;
   }
 
+  public leaveSessionsAsync(nativeSessionIds: readonly string[]): Promise<void> {
+    return this.shared.closeAsync(nativeSessionIds);
+  }
+
   public async closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     await Promise.all([this.shared.closeAsync(nativeSessionIds), this.commands.closeAsync(nativeSessionIds)]);
   }

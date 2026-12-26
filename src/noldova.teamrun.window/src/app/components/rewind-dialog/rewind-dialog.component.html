@@ -10,6 +10,11 @@ LICENSE file in the root directory of this source tree.
   <form id="nol-teamrun-rewind-form" class="nol-teamrun-form" (submit)="rewind($event)">
     <div class="nol-teamrun-rewind-choice">
       <span class="nol-teamrun-rewind-text nol-teamrun-muted" nolDialogDescription>{{ removes() }}</span>
+      @if (scope()?.lostSessionReason; as reason) {
+        <nol-field-message class="nol-teamrun-rewind-lost-session" [kind]="warning">
+          <strong>{{ scope()?.lostSessionTitle }}</strong> {{ reason }}
+        </nol-field-message>
+      }
       <nol-checkbox class="nol-teamrun-restore-files" [checked]="restores()" [disabled]="rewinding() || noRestoreReason() !== null" (checkedChange)="restoreFiles.set($event)">
         {{ resources.restoreFilesLabel }}
       </nol-checkbox>

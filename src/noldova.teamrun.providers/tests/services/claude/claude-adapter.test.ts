@@ -3877,6 +3877,17 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async knowsWhetherASessionsFileIsStillInTheAccountsFolder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const provider = host.createProvider("acc-1", "work");
+    mkdirSync(join(provider.profileDir, "projects", "D--work"), { recursive: true });
+    writeFileSync(join(provider.profileDir, "projects", "D--work", "s-1.jsonl"), "{}\n");
+    const adapter = host.createAdapter();
+
+    Assert.areEqual("true,false", [await adapter.hasSessionAsync(provider, "s-1"), await adapter.hasSessionAsync(provider, "s-2")].join(","));
+  }
+
+  @TestMethod
   public async carriesNoCompactedSessionUntilClaudesCheckOfOnePasses(): Promise<void> {
     using host = new ClaudeTestHost();
     const from = host.createProvider("acc-1", "work");

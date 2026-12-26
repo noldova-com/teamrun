@@ -9,11 +9,12 @@
 import { SqlQuery } from "@noldova/context.data.sql";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { BackgroundTasksService, EventHub, TaskEnd, TaskStart } from "@noldova/teamrun.core";
+import { BackgroundTasksService, EventHub, Resources as CoreResources, TaskEnd, TaskStart } from "@noldova/teamrun.core";
 import { BackgroundTask, BackgroundTaskClearParams, BackgroundTaskIdParams, BackgroundTaskListParams, BackgroundTaskOutputPayload, BackgroundTaskPage,
   BackgroundTasksClearedPayload, BackgroundTaskStatus, ChatIdParams, ErrorCode, EventName, MethodName, Request, Resources } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { RecordingEventListener } from "../../fixtures/recording-event-listener.fixture.js";
 import { RecordedTasksService } from "../../fixtures/recorded-tasks-service.fixture.js";
@@ -440,6 +441,26 @@ export class BackgroundTasksServiceTests {
     Assert.areEqual(0, (await service.listAsync(new ChatIdParams("conv-1"))).length);
     Assert.areEqual(1, (await service.listAsync(new ChatIdParams("conv-2"))).length);
     Assert.areEqual(5, listener.count(EventName.BackgroundTaskUpdated));
+  }
+
+  @TestMethod
+  public async stopsTheRunningTasksOfRemovedRepliesOnlyAndLogsOneItCannotStop(): Promise<void> {
+    const log = new RecordingLog();
+    const service = new BackgroundTasksService(new EventHub(), 0, 50, log);
+    const stopped: string[] = [];
+    for (const id of ["kept", "gone", "refused"])
+      await service.startAsync("conv-1", `msg-${id}`, "codex", new TaskStart(id, `run ${id}`, () => {
+        stopped.push(id);
+        return id === "refused" ? Promise.reject(new TypeError("No such task.")) : Promise.resolve();
+      }));
+
+    service.stopReplies(new Set(["msg-gone", "msg-refused", "msg-other"]));
+    while (log.lines.length === 0)
+      await ChangeSignal.next();
+
+    const refused = service.listRunning().find(t => t.messageId === "msg-refused");
+    Assert.areEqual("gone,refused", stopped.join(","));
+    Assert.areEqual(CoreResources.formatRewoundTaskStopFailed(String(refused?.id), "TypeError"), log.lines.join("|"));
   }
 
   @TestMethod

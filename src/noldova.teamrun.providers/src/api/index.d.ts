@@ -10108,6 +10108,13 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
 
   /**
+   * Tells whether the session's file is still in the account's folder.
+   * @param provider The account, or `null` for the provider's own sign-in.
+   * @param nativeSessionId The session's id.
+   */
+  public hasSessionAsync(provider: Provider | null, nativeSessionId: string): Promise<boolean>;
+
+  /**
    * Closes each open chat of these sessions once it runs no turn, background task or wake: an idle one now, a busy one when that work ends
    * rather than after the idle limit.
    * @param nativeSessionIds The deleted chat's sessions.
@@ -12328,6 +12335,13 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @returns The user message.
    */
   public formatQuestionReply(replyTo: string, question: string, answer: string): string;
+
+  /**
+   * Tells whether the session's file is still in the account's folder.
+   * @param provider The account, or `null` for the provider's own sign-in.
+   * @param nativeSessionId The session's id.
+   */
+  public hasSessionAsync(provider: Provider | null, nativeSessionId: string): Promise<boolean>;
 
   /**
    * Releases these threads where the adapter keeps them after their turns, without waiting for the idle limit: a kept thread is released now,
@@ -15862,6 +15876,10 @@ export declare class LocalAdapter implements IProviderAdapter {
    * `null`: TeamRun itself gives a saved value to the server, and writes it nowhere.
    */
   public savedSecretsUnavailable(): SharedMcpRefusal | null;
+  /**
+   * Closes the shared MCP servers of the sessions a rewind left; their background commands run to their end.
+   */
+  public leaveSessionsAsync(nativeSessionIds: readonly string[]): Promise<void>;
   /**
    * Closes the shared MCP servers the sessions' chats keep connected and stops their background commands.
    */

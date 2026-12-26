@@ -145,6 +145,11 @@ export class ChildRuns {
     await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
   }
 
+  public stopReplies(messageIds: ReadonlySet<string>): void {
+    for (const run of [...this.subAgents.values()].filter(t => messageIds.has(t.messageId)))
+      void this.stopSubAgentAsync(run);
+  }
+
   public async stopSubAgentsAsync(): Promise<void> {
     await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
   }
