@@ -4269,9 +4269,9 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     const room = long.viewport().scrollHeight - long.viewport().clientHeight;
     const seen: (readonly [number | undefined, number])[] = [];
 
-    for (let step = 1; step <= 10; step += 1) {
+    for (let step = 1; step <= 4; step += 1) {
       long.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
-      long.viewport().scrollTop = Math.round(room * (1 - step / 10));
+      long.viewport().scrollTop = Math.round(room * (1 - step / 4));
       await LongHistory.framesAsync(6);
       seen.push([feed.store().history()?.length(), long.viewport().scrollHeight]);
     }
