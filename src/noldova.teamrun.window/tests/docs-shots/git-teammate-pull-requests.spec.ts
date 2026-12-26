@@ -8,9 +8,10 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostItem, HostPullRequestHeads, HostReference, HostSignIn,
-  PullRequestHeadsQuery, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
-import { ChatMember, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostItem, HostItemList, HostPullRequestHeads, HostReference,
+  HostSignIn, PullRequestHeadsQuery, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { ChatMember, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams, TeammateIssueList,
+  TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -27,7 +28,7 @@ import { ChatPullRequests } from "../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { PushedPullRequests } from "../../src/app/services/pushed-pull-requests";
 
-describe("the git page's docs shot of the teammates' open pull requests", () => {
+describe("the git page's docs shot of the teammates' open work", () => {
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationMembersComponent>;
   let answers: Map<string, BranchPullRequest>;
@@ -60,6 +61,12 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     data.teammates = [TeammateFixture.plain("builder", "Builder"), TeammateFixture.plain("reviewer", "Reviewer"), TeammateFixture.plain("tester", "Tester")];
     data.members = data.teammates.map(t => new ChatMember(SampleData.conversation.id, t.id, SampleData.timestamp, null, false));
     const own = new Map([["builder", [231, 64, 229, 62]], ["reviewer", [230, 228]]]);
+    const issues = [PullRequestSamples.issue("trail-notes", 214, ReferenceState.Open, "Keep a note's photos when its trail is renamed"),
+      PullRequestSamples.issue("trail-notes", 209, ReferenceState.Open, "Show the distance in miles for people who choose it"),
+      PullRequestSamples.issue("trail-api", 61, ReferenceState.Open, "List the rules a note must follow")];
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues.map(t =>
+      PullRequestSamples.namedIssue(t.reference.number === 61 ? "reviewer" : "builder", t.reference.repository, t.reference.number))).toJson())
+      .answerModule("git-github.readReferences", () => new HostItemList(issues).toJson());
     context.answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answer(MethodName.TeammatePullRequestList, t => listOf(own.get(TeammateIdParams.fromJson(t).teammateId) ?? []).toJson())
       .answerModule("git-github.readSignIn", () => HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson())
@@ -78,7 +85,7 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     frame = document.createElement("div");
     frame.style.boxSizing = "border-box";
     frame.style.width = "640px";
-    frame.style.height = "460px";
+    frame.style.height = "560px";
     frame.style.padding = "8px";
     frame.style.zoom = "2";
     frame.style.backgroundColor = "var(--nol-panel)";
@@ -96,13 +103,13 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     AppearanceFixture.reset();
   });
 
-  it("shows the counts beside each teammate and the first one's card, its failing pull request first, in light and dark", async () => {
+  it("shows the counts beside each teammate and the first one's card, its failing pull request first and its issues last, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.selectConversation(SampleData.conversation.id);
-    await Wait.until(() => expect([...element().querySelectorAll(".count")].map(t => t.textContent.trim())).toEqual(["4", "1", "2", "1"]));
+    await Wait.until(() => expect([...element().querySelectorAll(".count")].map(t => t.textContent.trim())).toEqual(["2", "4", "1", "1", "2", "1"]));
     Required.of(element().querySelector<HTMLElement>(".counts")).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await Wait.until(() => expect(document.querySelectorAll(".card .title")).toHaveLength(4));
+    await Wait.until(() => expect(document.querySelectorAll(".card .title")).toHaveLength(5));
     const card = Required.of(document.querySelector<HTMLElement>(".card"));
     card.style.transformOrigin = "top left";
     card.style.transform = "scale(2)";

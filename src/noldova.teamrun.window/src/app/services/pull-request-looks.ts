@@ -29,13 +29,21 @@ export class PullRequestLooks {
   }
 
   public static groupOf(state: ReferenceState, count: number): PullRequestIconGroup {
-    const look = GitHubLooks.of(ReferenceKind.PullRequest, state);
-    if (Object.isNull(look))
-      throw new PullRequestLookMissingException(state);
-    return new PullRequestIconGroup(state, count, Resources.formatCssUrl(look.icon), Resources.formatLightDark(look.light.color, look.dark.color));
+    return PullRequestLooks.lookOf(ReferenceKind.PullRequest, state, count);
+  }
+
+  public static openIssue(): PullRequestIconGroup {
+    return PullRequestLooks.lookOf(ReferenceKind.Issue, ReferenceState.Open, 1);
   }
 
   public static labelOf(groups: readonly PullRequestIconGroup[]): string {
     return groups.map(t => Resources.formatPullRequestCount(t.state, t.count)).join(Resources.pullRequestCountSeparator);
+  }
+
+  private static lookOf(kind: ReferenceKind, state: ReferenceState, count: number): PullRequestIconGroup {
+    const look = GitHubLooks.of(kind, state);
+    if (Object.isNull(look))
+      throw new PullRequestLookMissingException(state);
+    return new PullRequestIconGroup(state, count, Resources.formatCssUrl(look.icon), Resources.formatLightDark(look.light.color, look.dark.color));
   }
 }

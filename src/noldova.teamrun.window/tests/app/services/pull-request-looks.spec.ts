@@ -23,6 +23,12 @@ describe("PullRequestLooks", () => {
     expect(PullRequestLooks.labelOf(groups)).toBe("1 open pull request, 2 draft pull requests, 1 closed pull request");
   });
 
+  it("gives an open issue GitHub's own icon and color", () => {
+    const [issue, pullRequest] = [PullRequestLooks.openIssue(), PullRequestLooks.groupOf(ReferenceState.Open, 1)];
+
+    expect([issue.mask.startsWith("url(\"data:image/svg+xml"), issue.mask === pullRequest.mask, issue.color === pullRequest.color]).toEqual([true, false, true]);
+  });
+
   it("refuses a state the GitHub module has no pull request look for", () => {
     expect(() => PullRequestLooks.groupOf(ReferenceState.ClosedDone, 1)).toThrow(PullRequestLookMissingException);
   });

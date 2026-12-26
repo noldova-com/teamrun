@@ -530,6 +530,11 @@ export class Resources {
   public static readonly unreadFoldersField: string = "unreadFolders";
   public static readonly undecidedField: string = "undecided";
   public static readonly commitIdsField: string = "commitIds";
+  public static readonly commitIdField: string = "commitId";
+  public static readonly unreadTextsField: string = "unreadTexts";
+  public static readonly issuesField: string = "issues";
+  public static readonly namedAtField: string = "namedAt";
+  public static readonly newestAtField: string = "newestAt";
   public static readonly isWholeField: string = "isWhole";
   public static readonly afterBranchField: string = "afterBranch";
   public static readonly forkPathField: string = "forkPath";

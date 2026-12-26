@@ -511,6 +511,59 @@ export class Resources {
   public static readonly notPutBackMigrationId: string = "20261225040000_NotPutBack";
   public static readonly organizationChatRespondersMigrationId: string = "20261225190000_OrganizationChatResponders";
   public static readonly chatInheritancesMigrationId: string = "20261226090000_ChatInheritances";
+  public static readonly teammateIssuesMigrationId: string = "20261226200000_TeammateIssues";
+  public static readonly createTeammateIssues: readonly string[] = [
+    "CREATE TABLE issueNames (teammateId TEXT NOT NULL, host TEXT NOT NULL, repository TEXT NOT NULL, number INTEGER NOT NULL, namedAt TEXT NOT NULL, "
+    + "PRIMARY KEY (teammateId, host, repository, number))",
+    "CREATE TABLE pullRequestTexts (url TEXT NOT NULL PRIMARY KEY, commitId TEXT NOT NULL, numbers TEXT NOT NULL, readAt TEXT NOT NULL, "
+    + "checkedAt TEXT NOT NULL)",
+    "CREATE TABLE settledIssues (issue TEXT NOT NULL PRIMARY KEY, settledAt TEXT NOT NULL)",
+    "CREATE TABLE earlierIssues (position TEXT NOT NULL PRIMARY KEY)",
+    "INSERT INTO earlierIssues (position) VALUES ('')"];
+  public static readonly nameIssue: string =
+    "INSERT INTO issueNames (teammateId, host, repository, number, namedAt) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teammates WHERE id = ?) "
+    + "ON CONFLICT(teammateId, host, repository, number) DO UPDATE SET namedAt = excluded.namedAt WHERE excluded.namedAt > issueNames.namedAt";
+  public static readonly selectIssueNames: string = "SELECT teammateId, host, repository, number, namedAt FROM issueNames";
+  public static readonly deleteTeammateIssueNames: string = "DELETE FROM issueNames WHERE teammateId = ?";
+  public static readonly selectTeammateBranches: string =
+    "SELECT teammateId, host, path, branch, max(pushedAt) AS namedAt FROM branchPushes WHERE teammateId IS NOT NULL AND isShared = 0 "
+    + "GROUP BY teammateId, host, path, branch";
+  public static readonly selectPullRequestIssues: string =
+    "SELECT p.teammateId, json_extract(p.json, '$.host') AS host, json_extract(p.json, '$.path') AS path, t.readAt AS namedAt, "
+    + "json_object('numbers', json(t.numbers)) AS json FROM pullRequestTexts t JOIN teammatePullRequests p ON p.url = t.url";
+  public static readonly selectPullRequestTexts: string =
+    "SELECT DISTINCT p.url, t.commitId, t.checkedAt FROM teammatePullRequests p LEFT JOIN pullRequestTexts t ON t.url = p.url "
+    + "WHERE p.url IN (SELECT value FROM json_each(?)) ORDER BY t.checkedAt";
+  public static readonly pullRequestTextAge: number = 1_800_000;
+  public static readonly checkPullRequestText: string = "UPDATE pullRequestTexts SET checkedAt = ? WHERE url = ? AND commitId = ? AND numbers = ?";
+  public static readonly savePullRequestText: string =
+    "INSERT INTO pullRequestTexts (url, commitId, numbers, readAt, checkedAt) VALUES (?, ?, ?, ?, ?) "
+    + "ON CONFLICT(url) DO UPDATE SET commitId = excluded.commitId, numbers = excluded.numbers, readAt = excluded.readAt, "
+    + "checkedAt = excluded.checkedAt";
+  public static readonly settleIssue: string =
+    "INSERT INTO settledIssues (issue, settledAt) VALUES (?, ?) ON CONFLICT(issue) DO UPDATE SET settledAt = max(settledAt, excluded.settledAt)";
+  public static readonly selectSettledIssues: string = "SELECT issue, settledAt FROM settledIssues";
+  public static readonly selectEarlierIssueMessages: string =
+    `SELECT id, json_extract(${Resources.formatStoredJson(null)}, '$.author') AS author, json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') AS teammateId, `
+    + `json_extract(${Resources.formatStoredJson(null)}, '$.inReplyTo') AS askedId FROM messages WHERE id > (SELECT position FROM earlierIssues) ORDER BY id LIMIT ?`;
+  public static readonly advanceEarlierIssues: string = "UPDATE earlierIssues SET position = ?";
+  public static readonly forgetEarlierIssues: string = "DELETE FROM earlierIssues";
+  public static readonly earlierIssuesStep: number = 5;
+  public static readonly authorColumn: string = "author";
+  public static readonly askedIdColumn: string = "askedId";
+  public static readonly urlColumn: string = "url";
+  public static readonly checkedAtColumn: string = "checkedAt";
+  public static readonly repositoryColumn: string = "repository";
+  public static readonly numberColumn: string = "number";
+  public static readonly numbersColumn: string = "numbers";
+  public static readonly namedAtColumn: string = "namedAt";
+  public static readonly issueColumn: string = "issue";
+  public static readonly settledAtColumn: string = "settledAt";
+  public static readonly issueAddressPattern: RegExp = /https?:\/\/([^/\s]{1,255})\/([\w.-]{1,100}\/[\w.-]{1,100})\/issues\/(\d{1,9})(?!\d)/g;
+  public static readonly issueNumberPattern: RegExp = /#(\d{1,9})(?!\w)/g;
+  public static readonly issueRepositoryPattern: RegExp = /(?:^|[^\w./&#-])((?:[\w.-]+\/)?[\w.-]+|)$/;
+  public static readonly issueRepositoryLength: number = 210;
+  public static readonly branchIssuePattern: RegExp = /(?<![A-Za-z0-9.])#?(?:(?:issue|gh)-?)?(\d{1,9})(?![A-Za-z0-9.])/gi;
   public static readonly notPutBackTable: string = "notPutBack";
   public static readonly saveNotPutBack: string =
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
@@ -3245,6 +3298,14 @@ export class Resources {
 
   public static formatPushesNotRecorded(messageId: string, reason: string): string {
     return `The pushes of the reply ${messageId} weren't recorded: ${reason}.`;
+  }
+
+  public static formatIssuesNotRecorded(messageId: string, reason: string): string {
+    return `The issues the message ${messageId} names weren't recorded: ${reason}.`;
+  }
+
+  public static formatEarlierIssuesNotRead(reason: string): string {
+    return `Reading the issues earlier messages name stopped and goes on at the next start: ${reason}`;
   }
 
   public static formatEarlierPushesNotRead(reason: string): string {

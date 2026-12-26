@@ -34,6 +34,7 @@ import { GitHubReferenceLinks } from "./github-reference-links";
 import { PullRequestAccess } from "./pull-request-access";
 import { PullRequestWatch } from "./pull-request-watch";
 import { RepositoryOrigins } from "./repository-origins";
+import { TeammateOpenIssues } from "./teammate-open-issues";
 import { TeammateOpenPullRequests } from "./teammate-open-pull-requests";
 
 export class ChatPullRequests {
@@ -90,6 +91,7 @@ export class ChatPullRequests {
     ChatPullRequests.lists.delete(context);
     if (!Object.isUndefined(lists))
       lists.stop();
+    TeammateOpenIssues.release(context);
     TeammateOpenPullRequests.release(context);
     ChatOpenPullRequests.release(context);
     PullRequestWatch.release(context);
