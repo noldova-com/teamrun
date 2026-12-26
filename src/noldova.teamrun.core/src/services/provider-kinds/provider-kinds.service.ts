@@ -12,6 +12,7 @@ import {
   ErrorCode,
   Event,
   EventName,
+  ModelListSource,
   type PlanUsage,
   type PlanUsageParams,
   type Provider,
@@ -46,6 +47,7 @@ import { ProviderKindInstallRun } from "../../models/provider-kind-install-run.j
 import type { ProviderUpdateRecord } from "../../models/provider-update-record.js";
 import { ProviderKindsRead } from "../../models/provider-kinds-read.js";
 import { Resources } from "../../resources.js";
+import { ModelListWaits } from "./model-list-waits.js";
 import { PlanUsageService } from "./plan-usage.service.js";
 import type { ProviderKindRegistry } from "./provider-kind-registry.js";
 import { UsageResetAttempt } from "./usage-reset-attempt.js";
@@ -65,6 +67,7 @@ export class ProviderKindsService implements IProviderKindsService {
   private readonly resetAttempts: Map<string, UsageResetAttempt> = new Map();
   private readonly resetUses: Map<string, Promise<UsageResetAnswer>> = new Map();
   private readonly catalogs: Map<string, ProviderModelList> = new Map();
+  private readonly listWaits: ModelListWaits;
   private readonly keepSetting: ((providerId: string, list: ProviderModelList) => void) | null;
   private readonly lastUpdates: Map<string, ProviderUpdateRecord> = new Map();
   private readonly checkListeners: ((checked: CheckedKind) => void)[] = [];
@@ -73,7 +76,7 @@ export class ProviderKindsService implements IProviderKindsService {
 
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
     planUsage: IPlanUsageService = new PlanUsageService(events), teammates: ITeammatesService | null = null, log: ILog | null = null,
-    keepSetting: ((providerId: string, list: ProviderModelList) => void) | null = null) {
+    keepSetting: ((providerId: string, list: ProviderModelList) => void) | null = null, listWaits: ModelListWaits = new ModelListWaits(events)) {
     this.registry = registry;
     this.providers = providers;
     this.events = events;
@@ -82,6 +85,7 @@ export class ProviderKindsService implements IProviderKindsService {
     this.teammates = teammates;
     this.log = log;
     this.keepSetting = keepSetting;
+    this.listWaits = listWaits;
     updateChecks.onAllowed(() => this.checkListed());
     registry.onDescriptorChanged(() => this.events.publish(new Event(EventName.ProviderKindsChanged, null)));
   }
@@ -106,7 +110,8 @@ export class ProviderKindsService implements IProviderKindsService {
     const provider = await this.resolveProviderAsync(params.kind, params.providerId);
     if (provider?.enabled === false)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id]);
-    const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, params.refresh, params.workingDirectory));
+    const wait = Object.isNull(provider) ? null : this.listWaits.waitOf(new ModelListSource(provider.id, params.workingDirectory));
+    const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, params.refresh, params.workingDirectory, wait));
     if (!Object.isNull(provider) && !list.partial && Object.isNull(params.workingDirectory)) {
       this.catalogs.set(provider.id, list);
       await this.keepExactModelsAsync(provider.id, list);
@@ -114,6 +119,10 @@ export class ProviderKindsService implements IProviderKindsService {
     }
     const planMode = adapter.planMode ?? null;
     return !Object.isNull(planMode) && list.modes.some(t => t.id === planMode) ? list.withPlanMode(planMode) : list;
+  }
+
+  public listModelListWaits(): readonly ModelListSource[] {
+    return this.listWaits.list();
   }
 
   public knownModelsOf(providerId: string | null): readonly ProviderModel[] {

@@ -143,10 +143,12 @@ test("a page's WebSocket to an allowed name that resolves to this computer is re
   try {
     const page = await app.openChatAsync();
     await app.nameLocalSitesAsync(local.origin);
-    await allowByNavigationAsync(app, page, `http://${service.name}/`);
-    await TeamRunApp.showTabAsync(page, "New tab");
-    await page.getByRole("button", { name: "Close New tab", exact: true }).click();
-    await expect(page.getByRole("tab", { name: "New tab", exact: true })).toHaveCount(0);
+    const refused = `http://${service.name}`;
+    const tab = `${refused}, TeamRun's browser doesn't open ${refused}`;
+    await allowByNavigationAsync(app, page, `${refused}/`);
+    await TeamRunApp.showTabAsync(page, tab, refused);
+    await page.getByRole("button", { name: `Close ${refused}`, exact: true }).click();
+    await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveCount(0);
 
     await LinkedSite.openAsync(page, `${local.origin}/`, "Failed");
     const resolved = await resolvedInViewsAsync(app);

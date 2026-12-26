@@ -72,15 +72,17 @@ export class SustainRouter {
 
   private async leftAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<readonly TeammateFallback[]> {
     const left: TeammateFallback[] = [];
-    for (const fallback of teammate.fallbacks)
+    for (const fallback of teammate.takeOvers)
       if (await this.usableAsync(fallback.providerId, transaction) && !await this.isEntryOutAsync(fallback, transaction))
         left.push(fallback);
     if (!teammate.resetsSoonestFirst)
       return left;
+    const own = left.filter(t => t === teammate.ownEntry);
+    const listed = left.filter(t => t !== teammate.ownEntry);
     const resets = new Map<TeammateFallback, number>();
-    for (const entry of left)
+    for (const entry of listed)
       resets.set(entry, this.soonestReset(await this.accountOfAsync(entry, transaction)));
-    return left.toSorted((a, b) => SustainRouter.compare(resets.get(a)!, resets.get(b)!));
+    return [...own, ...listed.toSorted((a, b) => SustainRouter.compare(resets.get(a)!, resets.get(b)!))];
   }
 
   private soonestReset(account: LimitedAccount): number {

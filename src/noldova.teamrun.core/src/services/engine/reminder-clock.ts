@@ -134,7 +134,7 @@ export class ReminderClock {
     if (!Object.isNull(openedAt) && reminder.isAwaitedFrom(reminder.sessionId, openedAt, now))
       return false;
     const refusal = reminder.isHeld ? Resources.reminderReplyStopped : await this.isProviderOffAsync(source) ? Resources.reminderProviderOff : null;
-    const isKept = !reminder.isMissed && !reminder.isExpired && reminder.reminder.isRestored
+    const isKept = !reminder.isMissed && !reminder.isLeft && !reminder.isExpired && reminder.reminder.isRestored
       && await this.sessionOfAsync(reminder, source) === reminder.sessionId;
     const canOpen = isKept && Object.isNull(openedAt) && this.tried.get(reminder.id) !== reminder.dueAt;
     if (now < reminder.dueAt + Resources.reminderLateness && !reminder.isMissed) {
@@ -170,9 +170,12 @@ export class ReminderClock {
   }
 
   private async sessionOfAsync(reminder: SessionReminder, source: Message): Promise<string | null> {
+    const { organizationChat, sessionReset } = await this.callbacks.requireChatAsync(reminder.chatId);
+    if (!Object.isNull(organizationChat) && organizationChat.teammateId !== reminder.teammateId)
+      return null;
     if (!Object.isNull(reminder.teammateId))
       return (await this.services.chats.findMemberAsync(new ChatMemberParams(reminder.chatId, reminder.teammateId)))?.nativeSessionId ?? null;
-    return (await this.callbacks.requireChatAsync(reminder.chatId)).sessionReset ? null
+    return sessionReset ? null
       : await this.services.messages.findResumableSessionAsync(reminder.chatId, reminder.kind, ReplyProvenance.of(source).providerId);
   }
 

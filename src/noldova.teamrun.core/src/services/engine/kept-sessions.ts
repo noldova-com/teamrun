@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChatIdParams, ChatRewindScope, type Chat, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
+import { ChatIdParams, ChatRewindScope, type Chat, type ChatMember, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
   DetailKind, ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, MessageStatus, PlainReplyReader, type Project } from "@noldova/teamrun.protocol";
 
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
@@ -19,13 +19,16 @@ import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
+import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { CheckpointRestore } from "../../models/checkpoint-restore.js";
 import { ForkRequest } from "../../models/fork-request.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
 import { RestoreBlock } from "../../models/restore-block.js";
 import { RestorePlan } from "../../models/restore-plan.js";
 import { RewoundChat } from "../../models/rewound-chat.js";
+import { TakenBackSession } from "../../models/taken-back-session.js";
 import { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -37,40 +40,48 @@ import type { EngineServices } from "./engine-services.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { ReplyRun } from "./reply-run.js";
+import type { SessionReminders } from "./session-reminders.js";
 
 export class KeptSessions {
   private readonly context: DatabaseContext;
   private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly providers: IProvidersService;
+  private readonly teammates: ITeammatesService;
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
   private readonly log: ILog | null;
   private readonly checkpoints: ReplyCheckpoints | null;
   private readonly removals: AttachmentRemovals;
   private readonly summaries: HandoverSummaries;
+  private readonly reminders: SessionReminders;
   private readonly nativeSessions: Map<string, Map<string, Set<string>>> = new Map();
+  private readonly leftSessions: Map<string, ReadonlySet<string>> = new Map();
   private readonly forgotten: Set<string> = new Set();
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly findOpenReplyAsync: IEngineCallbacks["findOpenReplyAsync"];
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
   private readonly requireWorkFolderAsync: IEngineCallbacks["requireWorkFolderAsync"];
+  private readonly nextSettingsAsync: IEngineCallbacks["nextSettingsAsync"];
 
-  public constructor(services: EngineServices, callbacks: IEngineCallbacks, summaries: HandoverSummaries) {
+  public constructor(services: EngineServices, callbacks: IEngineCallbacks, summaries: HandoverSummaries, reminders: SessionReminders) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
     this.providers = services.providers;
+    this.teammates = services.teammates;
     this.registry = services.registry;
     this.events = services.events;
     this.log = services.log;
     this.checkpoints = services.checkpoints;
     this.removals = new AttachmentRemovals(services.context, services.attachments, services.log);
     this.summaries = summaries;
+    this.reminders = reminders;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.findOpenReplyAsync = callbacks.findOpenReplyAsync;
     this.requireMessageAsync = callbacks.requireMessageAsync;
     this.requireWorkFolderAsync = callbacks.requireWorkFolderAsync;
+    this.nextSettingsAsync = callbacks.nextSettingsAsync;
   }
 
   public async rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
@@ -85,7 +96,7 @@ export class KeptSessions {
       const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
       const firstReply = await this.firstReplyAsync(going);
       const restored = params.restoreFiles && !Object.isUndefined(firstReply) ? await this.restoreAsync(folder, firstReply, going) : null;
-      const rewound = await this.removeFromAsync(chat.id, target.sequence, folder.path, going).catch((error: unknown) => {
+      const rewound = await this.removeFromAsync(chat, target.sequence, folder.path, going).catch((error: unknown) => {
         throw Object.isNullOrUndefined(restored?.files) ? error
           : new ServiceException(ErrorCode.Internal,
             Resources.formatRewindNotSavedAfterRestore(error instanceof Error ? error.message : String(error)), [], { cause: error });
@@ -120,14 +131,18 @@ export class KeptSessions {
     const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
     const firstReply = await this.firstReplyAsync(going);
     const replies = await this.countShownAsync(going, params);
-    const keepsSession = await this.keepsSessionAsync(target, folder.path, going);
+    const taken = await this.takenBackAsync(chat, target.sequence, folder.path, going);
+    const keepsSession = KeptSessions.keepsSession(taken);
+    const lost = taken.filter(t => t.isLost);
+    const lostTitle = lost.length === 0 ? null : Resources.formatSessionsLost(lost.map(t => t.name));
+    const lostReason = await this.lostReasonAsync(lost, target);
     if (!params.restoreFiles)
-      return new ChatRewindScope(null, replies, null, keepsSession);
+      return new ChatRewindScope(null, replies, null, keepsSession, lostTitle, lostReason);
     if (Object.isUndefined(firstReply))
-      return new ChatRewindScope(null, replies, Resources.noReplyToUndoReason, keepsSession);
+      return new ChatRewindScope(null, replies, Resources.noReplyToUndoReason, keepsSession, lostTitle, lostReason);
     const plan = await this.planRestoreAsync(folder, firstReply, going);
-    return plan instanceof RestorePlan ? new ChatRewindScope(plan.wholeFolderReason, replies, null, keepsSession)
-      : new ChatRewindScope(null, replies, plan.reason, keepsSession);
+    return plan instanceof RestorePlan ? new ChatRewindScope(plan.wholeFolderReason, replies, null, keepsSession, lostTitle, lostReason)
+      : new ChatRewindScope(null, replies, plan.reason, keepsSession, lostTitle, lostReason);
   }
 
   public async releaseFolderAsync(chatId: string, signal?: AbortSignal): Promise<void> {
@@ -209,6 +224,7 @@ export class KeptSessions {
     for (const [kind, sessionIds] of this.nativeSessions.get(chatId) ?? [])
       this.closeSessions(kind, [...sessionIds]);
     this.nativeSessions.delete(chatId);
+    this.leftSessions.delete(chatId);
     this.forgotten.add(chatId);
     await this.releaseScratchAsync(chatId);
   }
@@ -225,11 +241,12 @@ export class KeptSessions {
     this.nativeSessions.set(chatId, kinds);
   }
 
-  private closeSessions(kind: string, nativeSessionIds: readonly string[]): void {
+  private closeSessions(kind: string, nativeSessionIds: readonly string[], isLeft: boolean = false): void {
     if (!this.registry.has(kind))
       return;
     const adapter = this.registry.get(kind);
-    void Promise.resolve().then(() => adapter.closeSessions?.(nativeSessionIds)).catch((error: unknown) => {
+    void Promise.resolve().then(() => isLeft && !Object.isUndefined(adapter.leaveSessionsAsync)
+      ? adapter.leaveSessionsAsync(nativeSessionIds) : adapter.closeSessions?.(nativeSessionIds)).catch((error: unknown) => {
       this.log?.write(Resources.formatKeptSessionsNotClosed(kind, Resources.formatFailureKind(error)));
     });
   }
@@ -319,66 +336,168 @@ export class KeptSessions {
     return Object.isNull(folderId) || folderId === folder.id;
   }
 
-  private async removeFromAsync(chatId: string, sequence: number, workingDirectory: string, going: readonly Message[]): Promise<RewoundChat> {
-    const last = await this.lastKeptAsync(await this.messages.listOutlinesAsync(chatId, null), sequence);
-    const request = await this.isResetAfterAsync(last, sequence) ? null : await this.forkRequestAsync(workingDirectory, last, going);
-    const forked = Object.isNull(request) ? null : await this.tryForkAsync(request);
-    return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<RewoundChat> => {
-      const members = going.some(t => KeptSessions.isUnreadable(t))
-        ? (await this.chats.listMembersAsync(new ChatIdParams(chatId), transaction)).map(t => t.teammateId) : going.map(t => t.teammateId);
-      for (const teammateId of new Set(members.filter((id): id is string => !Object.isNull(id)))) {
+  private async removeFromAsync(target: Chat, sequence: number, workingDirectory: string, going: readonly Message[]): Promise<RewoundChat> {
+    const chatId = target.id;
+    const taken = await this.takenBackAsync(target, sequence, workingDirectory, going);
+    const forks = new Map<TakenBackSession, ForkedSession | null>();
+    for (const session of taken)
+      forks.set(session, Object.isNull(session.request) ? null : await this.tryForkAsync(session.request));
+    const left = new Map(taken.flatMap(t => [...t.left]));
+    const absent = new Set<TakenBackSession>();
+    const rewound = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<RewoundChat> => {
+      let chat = await this.chats.touchAsync(new ChatIdParams(chatId), transaction);
+      for (const [session, fork] of forks) {
+        const { teammateId, isUntouched } = session;
+        if (isUntouched)
+          continue;
+        if (Object.isNull(teammateId)) {
+          chat = await (Object.isNull(fork) ? this.chats.setSessionResetAsync(chatId, true, transaction)
+            : this.chats.setForkedSessionAsync(chatId, fork, transaction));
+          continue;
+        }
         const member = new ChatMemberParams(chatId, teammateId);
-        if (!Object.isNull(await this.chats.findMemberAsync(member, transaction)))
-          await this.chats.setMemberSessionAsync(member, null, false, undefined, transaction);
+        if (Object.isNull(await this.chats.findMemberAsync(member, transaction))) {
+          absent.add(session);
+          continue;
+        }
+        await (Object.isNull(fork) ? this.chats.setMemberSessionAsync(member, null, false, undefined, transaction)
+          : this.chats.setMemberForkAsync(member, fork, transaction));
       }
+      await this.reminders.leaveAsync(chatId, new Set(left.keys()), transaction);
       const gone = await this.chats.removeFromAsync(chatId, sequence, transaction);
       await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, KeptSessions.sentNamesOf(gone), transaction);
-      return new RewoundChat(gone, Object.isNull(forked)
-        ? await this.chats.setSessionResetAsync(chatId, true, transaction)
-        : await this.chats.setForkedSessionAsync(chatId, forked, transaction), !Object.isNull(forked));
+      const continued = taken.filter(t => !Object.isNull(t.last) && !absent.has(t));
+      return new RewoundChat(gone, chat, continued.length > 0
+        && continued.every(t => !t.isLost && (t.isUntouched || !Object.isNullOrUndefined(forks.get(t)))));
     });
+    this.leave(chatId, left);
+    for (const [{ teammateId, request, left: ended }, fork] of [...forks].filter(([t]) => !absent.has(t))) {
+      const session = [...ended.keys()].at(-1);
+      if (!Object.isNull(request) && !Object.isNull(fork))
+        this.log?.write(Resources.formatSessionForked(chatId, teammateId, request.nativeSessionId));
+      else if (!Object.isUndefined(session))
+        this.log?.write(Resources.formatSessionEnded(chatId, teammateId, session, Object.isNull(request) ? Resources.sessionRewoundReason
+          : Resources.sessionNotForkedReason));
+    }
+    return rewound;
   }
 
-  private async keepsSessionAsync(target: Message, workingDirectory: string, going: readonly Message[]): Promise<boolean | null> {
-    const history = await this.messages.listOutlinesAsync(target.chatId, null);
-    if (!history.some(t => t.sequence < target.sequence))
+  public isLeft(chatId: string, nativeSessionId: string | null | undefined): boolean {
+    return !Object.isNullOrUndefined(nativeSessionId) && this.leftSessions.get(chatId)?.has(nativeSessionId) === true;
+  }
+
+  private leave(chatId: string, sessions: ReadonlyMap<string, string>): void {
+    if (sessions.size === 0)
+      return;
+    this.leftSessions.set(chatId, new Set([...this.leftSessions.get(chatId) ?? [], ...sessions.keys()]));
+    for (const [nativeSessionId, kind] of sessions)
+      this.closeSessions(kind, [nativeSessionId], true);
+  }
+
+  private static keepsSession(taken: readonly TakenBackSession[]): boolean | null {
+    const continued = taken.filter(t => !Object.isNull(t.last));
+    return continued.length === 0 ? null : !continued.some(t => t.isLost);
+  }
+
+  private async lostReasonAsync(lost: readonly TakenBackSession[], target: Message): Promise<string | null> {
+    const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
+    let isWhole = true;
+    for (const { last } of lost)
+      isWhole &&= !Object.isNull(last) && await context.fitsWholeAsync(last, target);
+    const [only, ...others] = lost;
+    if (Object.isNullOrUndefined(only?.obstacle))
       return null;
-    if (going.some(t => t.author === MessageAuthor.Provider && t.inReplyTo === target.id && !Object.isNull(t.teammateId)))
+    return others.length > 0 ? Resources.formatSessionsLostReason(isWhole) : Resources.formatSessionLostReason(only.name, only.obstacle, isWhole);
+  }
+
+  private async takenBackAsync(chat: Chat, sequence: number, workingDirectory: string, going: readonly Message[]): Promise<readonly TakenBackSession[]> {
+    const history = await this.messages.listOutlinesAsync(chat.id, null);
+    const hidesReplies = going.some(t => KeptSessions.isUnreadable(t));
+    const taken: TakenBackSession[] = [];
+    for (const member of [null, ...await this.chats.listMembersAsync(new ChatIdParams(chat.id))]) {
+      const teammateId = member?.teammateId ?? null;
+      const replies = history.filter(t => t.author === MessageAuthor.Provider && t.teammateId === teammateId);
+      const removed = replies.filter(t => t.sequence >= sequence);
+      if (removed.length === 0 && (!hidesReplies || replies.length === 0 && Object.isNullOrUndefined(member?.nativeSessionId)))
+        continue;
+      const newest = replies.findLast(t => t.sequence < sequence && !KeptSessions.endedUnread(t));
+      const last = Object.isUndefined(newest) ? null : await this.messages.findAsync(newest.id);
+      const isContinued = !Object.isNull(last) && !await ParticipantContext.isResetSinceAsync(this.messages, last, sequence);
+      const isUntouched = !hidesReplies && removed.every(t => Object.isNullOrUndefined(t.provenance?.nativeSessionId));
+      const name = Object.isNull(teammateId) ? null : (await this.teammates.findAsync(teammateId))?.name ?? Resources.unknownTeammate;
+      const elsewhere = isContinued && await this.runsElsewhereAsync(chat, member, last, isUntouched) ? Resources.formatSessionElsewhere(name) : null;
+      const answer = isContinued && !isUntouched ? await this.forkRequestAsync(workingDirectory, last, removed, name, elsewhere) : elsewhere;
+      const request = answer instanceof ForkRequest ? answer : null;
+      taken.push(new TakenBackSession(teammateId, name, isContinued ? last : null, isUntouched, request, Object.isString(answer) ? answer : null,
+        isUntouched ? new Map() : KeptSessions.leftOf(replies, sequence, [member?.nativeSessionId, request?.nativeSessionId])));
+    }
+    return taken;
+  }
+
+  private async runsElsewhereAsync(chat: Chat, member: ChatMember | null, last: Message, isUntouched: boolean): Promise<boolean> {
+    const next = await this.nextSettingsAsync(chat, member);
+    const { providerId, requested: { kind } } = ReplyProvenance.of(last);
+    if (Object.isNull(next) || (next.requested.kind === kind && next.providerId === providerId))
       return false;
-    const last = await this.lastKeptAsync(history, target.sequence);
-    return await this.isResetAfterAsync(last, target.sequence) ? null : !Object.isNull(await this.forkRequestAsync(workingDirectory, last, going));
+    if (Object.isNull(member) || !next.carriesSession || next.requested.kind !== kind || (isUntouched && Object.isNull(member.nativeSessionId)))
+      return true;
+    const adapter = this.registry.get(kind);
+    return !adapter.descriptor.carriesSessions || Object.isUndefined(adapter.carrySession);
   }
 
-  private async lastKeptAsync(history: readonly Message[], sequence: number): Promise<Message | null> {
-    const newest = history.findLast(t => t.sequence < sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
-    return Object.isUndefined(newest) ? null : await this.messages.findAsync(newest.id);
+  private static leftOf(replies: readonly Message[], sequence: number, current: readonly (string | null | undefined)[]): ReadonlyMap<string, string> {
+    const left = new Map<string, string>();
+    for (const { sequence: place, provenance } of replies) {
+      const session = provenance?.nativeSessionId;
+      if (!Object.isNullOrUndefined(provenance) && !Object.isNullOrUndefined(session) && (place >= sequence || current.includes(session)))
+        left.set(session, provenance.requested.kind);
+    }
+    return left;
   }
 
-  private async isResetAfterAsync(last: Message | null, sequence: number): Promise<boolean> {
-    return !Object.isNull(last) && await ParticipantContext.isResetSinceAsync(this.messages, last, sequence);
+  private static endedUnread(reply: Message): boolean {
+    return Object.isNullOrUndefined(reply.provenance?.nativeSessionId)
+      || Object.isNull(reply.provenance.nativeTurnId) && reply.status !== MessageStatus.Completed;
   }
 
-  private async forkRequestAsync(workingDirectory: string, kept: Message | null, going: readonly Message[]): Promise<ForkRequest | null> {
-    const provenance = kept?.provenance;
-    if (Object.isNullOrUndefined(provenance) || Object.isNull(provenance.nativeSessionId) || Object.isNull(provenance.nativeTurnId)
-      || String.isNullOrWhitespace(provenance.nativeSessionId) || String.isNullOrWhitespace(provenance.nativeTurnId))
-      return null;
-    if (!this.registry.has(provenance.requested.kind) || !this.registry.get(provenance.requested.kind).descriptor.supportsFork)
-      return null;
-    if (going.some(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId) && !Object.isNullOrUndefined(t.provenance?.nativeSessionId)
-      && t.provenance.nativeSessionId !== provenance.nativeSessionId))
-      return null;
+  private async forkRequestAsync(workingDirectory: string, kept: Message, removed: readonly Message[],
+    name: string | null, elsewhere: string | null): Promise<ForkRequest | string> {
+    const provenance = ReplyProvenance.of(kept);
+    const { nativeSessionId, nativeTurnId, requested: { kind } } = provenance;
+    if (!this.registry.has(kind))
+      return Resources.formatSessionCannotGoBack(name);
+    const adapter = this.registry.get(kind);
+    if (!adapter.descriptor.supportsFork)
+      return Resources.formatNoSessionFork(adapter.descriptor.displayName);
+    if (Object.isNullOrUndefined(nativeSessionId) || Object.isNullOrUndefined(nativeTurnId)
+      || removed.some(t => !Object.isNullOrUndefined(t.provenance?.nativeSessionId)
+        && (t.provenance.requested.kind !== kind || t.provenance.providerId !== provenance.providerId)))
+      return Resources.formatSessionCannotGoBack(name);
+    if (!Object.isNull(elsewhere))
+      return elsewhere;
     const provider = Object.isNull(provenance.providerId) ? null : await this.providers.findAsync(provenance.providerId);
     if (!Object.isNull(provenance.providerId) && Object.isNull(provider))
-      return null;
-    return new ForkRequest(provider, workingDirectory, provenance.nativeSessionId, provenance.nativeTurnId, provenance.requested);
+      return Resources.formatSessionGone(name);
+    const request = new ForkRequest(provider, workingDirectory, nativeSessionId, nativeTurnId, provenance.requested);
+    return await this.hasSessionAsync(adapter, request) ? request : Resources.formatSessionGone(name);
+  }
+
+  private async hasSessionAsync(adapter: IProviderAdapter, request: ForkRequest): Promise<boolean> {
+    try {
+      return await adapter.hasSessionAsync?.(request.provider, request.nativeSessionId) !== false;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatSessionNotLookedUp(request.requested.kind, Resources.formatFailureKind(error)));
+      return true;
+    }
   }
 
   private async tryForkAsync(request: ForkRequest): Promise<ForkedSession | null> {
     try {
       const adapter = this.registry.get(request.requested.kind);
       const forked = await this.registry.usingAsync(adapter, () => adapter.forkSession(request));
-      return new ForkedSession(request.requested.kind, request.provider?.id ?? null, forked.nativeSessionId, forked.resumeAt);
+      return new ForkedSession(request.requested.kind, request.provider?.id ?? null, forked.nativeSessionId, forked.resumeAt)
+        .withOrigin(request.nativeSessionId);
     }
     catch {
       return null;

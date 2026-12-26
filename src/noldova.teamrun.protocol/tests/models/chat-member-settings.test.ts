@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatMemberSettings } from "@noldova/teamrun.protocol";
@@ -32,5 +33,20 @@ export class ChatMemberSettingsTests {
     const used = chosen.map(t => t.filledFrom(own));
 
     Assert.areEqual("haiku high fast,opus low fast,opus high standard", used.map(t => [t.model, t.effort, t.speed].join(" ")).join());
+  }
+
+  @TestMethod
+  public keepsTheProviderOnlyWhenItHasOneAndRefusesABlankOne(): void {
+    const elsewhere = new ChatMemberSettings(null, "low", null, "other");
+
+    const read = ChatMemberSettings.fromJson(elsewhere.toJson());
+    const own = new ChatMemberSettings("opus", null).toJson();
+    const filled = new ChatMemberSettings(null, "low", null, "other").filledFrom(new ChatMemberSettings("opus", "high"));
+
+    Assert.areEqual("other", read.providerId);
+    Assert.areEqual(JSON.stringify({ model: "opus", effort: null, speed: null }), JSON.stringify(own));
+    Assert.isNull(ChatMemberSettings.fromJson(own).providerId);
+    Assert.areEqual("opus low other", [filled.model, filled.effort, filled.providerId].join(" "));
+    Assert.throws(() => new ChatMemberSettings(null, null, null, " "), ArgumentException);
   }
 }

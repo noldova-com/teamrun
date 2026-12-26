@@ -266,7 +266,8 @@ export class TeammateDialogComponent {
   private readonly chatChoices: Signal<ChatOwnChoices | null> = computed(() => {
     const catalog = this.catalog();
     return Object.isNull(catalog) || this.loading() || this.providerId() !== this.teammate()?.providerId ? null
-      : new ChatOwnChoices(this.chatSettings(), catalog, new ChatMemberSettings(this.model(), this.effort(), this.speed()));
+      : new ChatOwnChoices(this.chatSettings(), catalog, new ChatMemberSettings(this.model(), this.effort(), this.speed(), this.providerId()),
+        this.store().providers());
   });
   protected readonly modelChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.modelNotes() ?? []);
   protected readonly effortChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.effortNotes() ?? []);

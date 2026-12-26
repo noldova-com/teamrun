@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, PlanReading, type ProfileSearch, SharedMcpFailure,
+import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type ISecretWait, type ITimer, type ITurnListener, NodeTimer, PlanReading, type ProfileSearch, SharedMcpFailure,
   SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type McpEndpoint, type TurnRequest, TurnOutcome, TurnResult,
   type TurnSteer, type TurnTools, UsageLimit, type WakeTurn }
   from "@noldova/teamrun.core";
@@ -159,8 +159,9 @@ export class AcpAdapter implements IProviderAdapter {
     return null;
   }
 
-  public async listModels(provider: Provider | null): Promise<ProviderModelList> {
-    const list = await this.listAgentModels(provider);
+  public async listModels(provider: Provider | null, _refresh: boolean = false, _workingDirectory: string | null = null,
+    wait: ISecretWait | null = null): Promise<ProviderModelList> {
+    const list = await this.listAgentModels(provider, wait);
     if (list.models.length > 0)
       this.listed.set(provider?.id ?? null, list.models);
     return this.withModes(list);
@@ -170,11 +171,11 @@ export class AcpAdapter implements IProviderAdapter {
     return new ProviderModelList(list.models, list.signedIn, list.empty, list.planName, list.awaitsTurn, this.agent.modes, this.agent.defaultMode);
   }
 
-  private async listAgentModels(provider: Provider | null): Promise<ProviderModelList> {
+  private async listAgentModels(provider: Provider | null, wait: ISecretWait | null): Promise<ProviderModelList> {
     const signedIn = this.agent.isSignedIn(provider);
     if (signedIn === false)
       return new ProviderModelList([], false);
-    const { client, environment } = await this.createClient(provider, null);
+    const { client, environment } = await this.createClient(provider, null, false, {}, null, null, this.shutdowns, [], false, false, true, wait);
     try {
       const initialized = await this.initializeSignedIn(client);
       if (Object.isNull(initialized))
@@ -421,7 +422,7 @@ export class AcpAdapter implements IProviderAdapter {
       const key = request.isolated ? null : AcpAdapter.keyOf(request, this.agent.extraFolderOption, approvedTools, await ServedToolNames.listAsync(request.tools, signal));
       const taken = await this.take(key, request, sender);
       const launched = taken ?? await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-        launchArguments, !request.isolated, request.isolated, request.delegates);
+        launchArguments, !request.isolated, request.isolated, request.delegates, listener.secretWait ?? null);
       client = turnClient.set(launched.client);
       launchEnvironment = launched.environment;
       const initialized = taken?.initialized ?? await this.initialize(client);
@@ -465,7 +466,7 @@ export class AcpAdapter implements IProviderAdapter {
         if (shutdowns !== this.shutdowns)
           throw failure;
         const relaunched = await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-          launchArguments, !request.isolated, request.isolated, request.delegates);
+          launchArguments, !request.isolated, request.isolated, request.delegates, listener.secretWait ?? null);
         client = turnClient.set(relaunched.client);
         launchEnvironment = relaunched.environment;
         await this.initialize(client);
@@ -1176,8 +1177,9 @@ export class AcpAdapter implements IProviderAdapter {
   private async createClient(provider: Provider | null, requested: RequestedSettings | null, signingIn: boolean = false,
     environment: Readonly<Record<string, string>> = {}, workingDirectory: string | null = null, approvedTools: readonly string[] | null = null,
     shutdowns: number = this.shutdowns, extraArguments: readonly string[] = [], chatTurn: boolean = false,
-    titleSession: boolean = false, delegates: boolean = true): Promise<LaunchedAcpClient> {
-    const base = await this.readBaseAsync();
+    titleSession: boolean = false, delegates: boolean = true, wait: ISecretWait | null = null): Promise<LaunchedAcpClient> {
+    const reading = this.readBaseAsync(wait);
+    const base = await (wait?.untilStoppedAsync(reading) ?? reading);
     if (shutdowns !== this.shutdowns)
       throw new ProviderStoppedException(Resources.formatStoppedForShutdown(this.descriptor.displayName));
     if (this.signingOut.has(provider?.id ?? null))
@@ -1186,8 +1188,11 @@ export class AcpAdapter implements IProviderAdapter {
       delegates);
   }
 
-  private async readBaseAsync(): Promise<NodeJS.ProcessEnv> {
-    await this.agent.prepareAsync?.();
+  private async readBaseAsync(wait: ISecretWait | null = null): Promise<NodeJS.ProcessEnv> {
+    const preparing = this.agent.prepareAsync?.();
+    if (!Object.isUndefined(preparing))
+      wait?.watch(preparing);
+    await preparing;
     return this.starter.readEnvironmentAsync(this.agent.baseEnvironment);
   }
 

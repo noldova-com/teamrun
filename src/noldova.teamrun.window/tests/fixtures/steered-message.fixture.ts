@@ -91,8 +91,8 @@ export class SteeredMessage {
     return this.steeredRow()?.querySelector<HTMLElement>("nol-message") ?? null;
   }
 
-  public hiddenRow(): HTMLElement | null {
-    return this.view.element().querySelector<HTMLElement>(".nol-virtual-list-slot-hidden");
+  public ownRow(id: string): HTMLElement | null {
+    return this.view.element().querySelector<HTMLElement>(`nol-teamrun-history-message[data-message-id="${id}"]:not(.steered-message)`);
   }
 
   public messageBox(id: string): DOMRect {

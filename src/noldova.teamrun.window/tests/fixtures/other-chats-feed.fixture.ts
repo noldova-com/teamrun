@@ -281,6 +281,13 @@ export class OtherChatsFeed {
     return this;
   }
 
+  public holdOtherThan(message: Message): () => void {
+    const held = new DeferredResponse();
+    this.context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === message.chatId
+      ? new MessagePage([message], false, false, 1).toJson() : held.promise.then(() => this.pageOf(t)));
+    return () => held.resolve(null);
+  }
+
   public tallRows(): this {
     this.view.element().append(Object.assign(document.createElement("style"), { textContent: OtherChatsFeed.tallRowStyle }));
     return this;

@@ -10,10 +10,13 @@ import { join } from "node:path";
 
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApiKeyVendor, AuthStatus, Provider } from "@noldova/teamrun.protocol";
+import { ModelListWaits, Resources as CoreResources, SecretWaitStoppedException } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
+import { ApiKeyVendor, AuthStatus, ModelListSource, Provider } from "@noldova/teamrun.protocol";
 import { PiApiKeys, type PiKeyHold, ProviderStoppedException, Resources, SignInException } from "@noldova/teamrun.providers";
 
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -139,6 +142,102 @@ export class PiApiKeysTests {
     Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, before);
     Assert.areEqual("1|", after);
     Assert.areEqual(Resources.piProviderReleased, refused.message);
+    Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
+  }
+
+  @TestMethod
+  public async saysNothingOfTheKeyringToAnyCallerWhileOnlyTheAuthFileIsLocked(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const keyed = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const plain = PiApiKeysTests.provider(directory, "pi-2");
+    PiApiKeysTests.writeAuth(keyed, {});
+    PiApiKeysTests.writeAuth(plain, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) } });
+    const locks = [keyed, plain].map(t => PiApiKeysTests.lockOf(t));
+    for (const lock of locks)
+      mkdirSync(lock);
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+    const waits = [0, 1, 2, 3].map(() => new HeldSecretWait());
+
+    const holding = waits.map((t, i) => keys.holdAsync(i < 2 ? keyed : plain, t.wait));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const pending = waits.map(t => t.pending);
+    for (const wait of waits)
+      await wait.tellAsync();
+    const isLocked = Object.keys(PiApiKeysTests.readAuth(plain)).length === 1 && Object.keys(PiApiKeysTests.readAuth(keyed)).length === 0;
+    for (const lock of locks)
+      rmdirSync(lock);
+    const holds = await Promise.all(holding);
+    const written = [keyed, plain].map(t => Object.keys(PiApiKeysTests.readAuth(t)).length);
+    for (const hold of holds)
+      await keys.releaseAsync(hold);
+
+    Assert.isTrue(isLocked);
+    Assert.areEqual("0,0,0,0", pending.join());
+    Assert.areEqual("0,0,0,0", waits.map(t => t.told.length).join());
+    Assert.areEqual("1,0", written.join());
+  }
+
+  @TestMethod
+  public async endsTheKeyringsWaitWithTheKeysReadThoughTheAuthFileIsStillLocked(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    PiApiKeysTests.writeAuth(provider, {});
+    const lock = PiApiKeysTests.lockOf(provider);
+    mkdirSync(lock);
+    const apiKeys = new NamedApiKeys();
+    const gate = new GateStep();
+    apiKeys.beforeRead = () => gate.opened;
+    const keys = new PiApiKeys(apiKeys, directory.resolve("keys"));
+    const timer = new ManualTimer();
+    const waits = new ModelListWaits({ publish: () => undefined }, timer);
+    const wait = waits.waitOf(new ModelListSource(provider.id, null));
+
+    const first = keys.holdAsync(provider, wait);
+    await Wait.until(() => timer.pending === 1, "The key read did not begin.");
+    timer.advance(CoreResources.secretWaitDelay);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const during = waits.list().length;
+    gate.open();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const after = waits.list().length;
+    const second = keys.holdAsync(provider, wait);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const joined = timer.pending;
+    const isLocked = Object.keys(PiApiKeysTests.readAuth(provider)).length === 0;
+    rmdirSync(lock);
+    for (const hold of await Promise.all([first, second]))
+      await keys.releaseAsync(hold);
+
+    Assert.isTrue(isLocked);
+    Assert.areEqual("1 0 0", `${during} ${after} ${joined}`);
+  }
+
+  @TestMethod
+  public async givesAHoldBackWhenItsTurnIsStoppedWhileTheKeyIsReadAndKeepsItForAnotherThatStillWaits(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const apiKeys = new NamedApiKeys();
+    const gate = new GateStep();
+    apiKeys.beforeRead = () => gate.opened;
+    const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const keys = new PiApiKeys(apiKeys, directory.resolve("keys"));
+    const stopped = new HeldSecretWait();
+    const staying = new HeldSecretWait();
+
+    const ending = Assert.throwsAsync(() => keys.holdAsync(provider, stopped.wait), SecretWaitStoppedException);
+    const holding = keys.holdAsync(provider, staying.wait);
+    await Wait.until(() => stopped.pending === 1 && staying.pending === 1, "The waits did not begin.");
+    await stopped.tellAsync();
+    await staying.tellAsync();
+    stopped.stop();
+    await ending;
+    gate.open();
+    const hold = await holding;
+    const read = await KeyCommandRun.runAsync(PiApiKeysTests.keyOf(provider, "anthropic").slice(1), KeyCommandRun.posixShell);
+    await keys.releaseAsync(hold);
+
+    Assert.areEqual("1 1", `${stopped.told.length} ${staying.told.length}`);
+    Assert.areEqual(`0|${NamedApiKeys.valueOf("k1")}`, read);
     Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
     Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
   }

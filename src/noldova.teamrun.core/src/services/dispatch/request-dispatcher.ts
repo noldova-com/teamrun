@@ -366,7 +366,7 @@ export class RequestDispatcher {
         if (isMoved || next.contextWindow !== current.contextWindow)
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs, current.fallbacks);
-        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, current))).toJson();
+        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.engine.updateTeammateAsync(params, current))).toJson();
       }
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
@@ -587,6 +587,8 @@ export class RequestDispatcher {
       case MethodName.ProviderSignInCancel:
         this.providers.cancelSignIn(ProviderIdParams.fromJson(payload));
         return null;
+      case MethodName.ModelListWaitList:
+        return this.kinds.listModelListWaits().map(t => t.toJson());
       case MethodName.ProviderSignInList:
         return this.providers.listSignIns().toJson();
       case MethodName.ProviderSignOut:
@@ -596,7 +598,7 @@ export class RequestDispatcher {
       case MethodName.ProviderOwnMcpServerList:
         return (await this.providers.listOwnMcpServersAsync(ProviderIdParams.fromJson(payload))).toJson();
       case MethodName.ProviderDelete:
-        await this.providers.deleteAsync(ProviderIdParams.fromJson(payload));
+        await this.engine.deleteProviderAsync(ProviderIdParams.fromJson(payload));
         return null;
       case MethodName.ProjectList:
         return (await this.projects.listAsync()).map(t => t.toJson());
@@ -951,7 +953,7 @@ export class RequestDispatcher {
   }
 
   private narrowedLaunches(params: TeammateUpdateParams, updated: Teammate): Teammate {
-    if (!Object.isUndefined(params.mode))
+    if (!Object.isUndefined(params.mode) || !Object.isUndefined(params.providerId))
       this.engine.cancelTeammateLaunches(params.teammateId);
     return updated;
   }

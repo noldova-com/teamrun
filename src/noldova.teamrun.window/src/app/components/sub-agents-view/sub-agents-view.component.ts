@@ -144,7 +144,7 @@ export class SubAgentsViewComponent {
     const preview = summary.preview;
     const author = this.formatter.authorLabel(preview, kinds, providers);
     const initials = this.formatter.authorInitials(preview.teammateId, author);
-    const isUnavailable = this.store.isReplyAuthorUnavailable(preview.teammateId);
+    const isUnavailable = this.store.isReplyAuthorUnavailable(preview.teammateId, preview.chatId);
     const catalog = this.store.loadedCatalogOf(preview);
     const stopRefusal = AbilityRefusal.of(kinds.find(t => t.id === preview.provenance?.requested.kind), ProviderAbility.StopSubAgent, Resources.stopSubAgentAction);
     return preview.details.filter(t => t.kind === DetailKind.SubAgent && Object.isNull(t.parentSequence)).flatMap(t => {

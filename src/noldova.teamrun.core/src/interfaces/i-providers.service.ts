@@ -38,7 +38,7 @@ export interface IProvidersService {
   listSignIns(): ProviderSignIns;
   signOutAsync(params: ProviderIdParams): Promise<Provider>;
   discoverAsync(params: ProviderProfileDiscoverParams): Promise<ProviderProfileDiscovery>;
-  deleteAsync(params: ProviderIdParams): Promise<void>;
+  deleteAsync(params: ProviderIdParams, leavingAsync?: (provider: Provider, transaction: SqlTransaction) => Promise<void>): Promise<void>;
   readFirstLaunchAsync(transaction?: SqlTransaction): Promise<FirstLaunch>;
   finishFirstLaunchAsync(): Promise<FirstLaunch>;
 }

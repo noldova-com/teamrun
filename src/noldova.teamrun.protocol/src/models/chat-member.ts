@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
 import { ChatMemberSettings } from "./chat-member-settings.js";
+import { ForkedSession } from "./forked-session.js";
 
 export class ChatMember {
   public readonly chatId: string;
@@ -22,6 +23,7 @@ export class ChatMember {
   public readonly mode: string | null;
   public readonly settings: ChatMemberSettings | null;
   public readonly sessionProviderId: string | null;
+  public readonly forkedSession: ForkedSession | null;
 
   public constructor(
     chatId: string,
@@ -31,7 +33,8 @@ export class ChatMember {
     resumedNativeSession: boolean,
     mode: string | null = null,
     settings: ChatMemberSettings | null = null,
-    sessionProviderId: string | null = null) {
+    sessionProviderId: string | null = null,
+    forkedSession: ForkedSession | null = null) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(teammateId, Resources.teammateIdField);
     ArgumentException.throwIfNullOrWhitespace(joinedAt, Resources.joinedAtField);
@@ -54,6 +57,7 @@ export class ChatMember {
     this.mode = mode;
     this.settings = settings;
     this.sessionProviderId = sessionProviderId;
+    this.forkedSession = forkedSession;
   }
 
   public static fromJson(value: unknown, path?: string): ChatMember {
@@ -66,7 +70,8 @@ export class ChatMember {
       reader.readBoolean(Resources.resumedNativeSessionField),
       reader.hasField(Resources.modeField) ? reader.readNullableString(Resources.modeField) : null,
       ChatMember.readSettings(reader),
-      reader.hasField(Resources.sessionProviderIdField) ? reader.readNullableString(Resources.sessionProviderIdField) : null);
+      reader.hasField(Resources.sessionProviderIdField) ? reader.readNullableString(Resources.sessionProviderIdField) : null,
+      ChatMember.readFork(reader));
   }
 
   public toJson(): JsonObject {
@@ -78,7 +83,8 @@ export class ChatMember {
       [Resources.resumedNativeSessionField]: this.resumedNativeSession,
       [Resources.modeField]: this.mode,
       [Resources.settingsField]: this.settings?.toJson() ?? null,
-      [Resources.sessionProviderIdField]: this.sessionProviderId
+      [Resources.sessionProviderIdField]: this.sessionProviderId,
+      ...Object.isNull(this.forkedSession) ? {} : { [Resources.forkedSessionField]: this.forkedSession.toJson() }
     };
   }
 
@@ -86,14 +92,24 @@ export class ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, nativeSessionId, resumedNativeSession, this.mode, this.settings, sessionProviderId);
   }
 
+  public withForkedSession(fork: ForkedSession): ChatMember {
+    return new ChatMember(this.chatId, this.teammateId, this.joinedAt, fork.nativeSessionId, true, this.mode, this.settings, fork.providerId, fork);
+  }
+
   public withMode(mode: string | null): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, mode, this.settings,
-      this.sessionProviderId);
+      this.sessionProviderId, this.forkedSession);
   }
 
   public withSettings(settings: ChatMemberSettings | null): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, this.mode, settings,
-      this.sessionProviderId);
+      this.sessionProviderId, this.forkedSession);
+  }
+
+  private static readFork(reader: JsonReader): ForkedSession | null {
+    const fork = reader.hasField(Resources.forkedSessionField) ? reader.readNullableObject(Resources.forkedSessionField) : null;
+
+    return Object.isNull(fork) ? null : ForkedSession.fromReader(fork);
   }
 
   private static readSettings(reader: JsonReader): ChatMemberSettings | null {

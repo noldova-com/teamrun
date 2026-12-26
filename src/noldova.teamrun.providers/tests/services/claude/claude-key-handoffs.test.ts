@@ -10,16 +10,20 @@ import { existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Resources as CoreResources, SecretWaitStoppedException } from "@noldova/teamrun.core";
 import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudeKeyHandoff, ClaudeKeyHandoffs, ApiKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
+import { GateStep } from "../../fixtures/gate-step.fixture.js";
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { RefusingServer } from "../../fixtures/refusing-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class ClaudeKeyHandoffsTests {
@@ -80,6 +84,31 @@ export class ClaudeKeyHandoffsTests {
     Assert.isTrue(notFound === missing);
     Assert.isTrue(other === broken);
     Assert.areEqual(7, keys.vendorsRead.length);
+  }
+
+  @TestMethod
+  public async saysThatItWaitsForAStoredKeyAndEndsAtAStopWithoutTheAnswer(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using folder = new TemporaryDirectory();
+    const keys = new NamedApiKeys();
+    keys.holding = new GateStep();
+    const handoffs = new ClaudeKeyHandoffs(keys, folder.resolve("keys"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged);
+    const waits = [new HeldSecretWait(), new HeldSecretWait(), new HeldSecretWait()];
+    const [unkeyed, keyed, masks] = waits;
+    if (Object.isUndefined(unkeyed) || Object.isUndefined(keyed) || Object.isUndefined(masks))
+      throw new Error("A wait is missing.");
+
+    const ending = [Assert.throwsAsync(() => handoffs.handOffAsync(host.createProvider(), null, {}, unkeyed.wait), SecretWaitStoppedException),
+      Assert.throwsAsync(() => handoffs.handOffAsync(host.createProvider().withApiKey("k1"), null, {}, keyed.wait), SecretWaitStoppedException),
+      Assert.throwsAsync(() => handoffs.keepStoredMasksAsync(masks.wait), SecretWaitStoppedException)];
+    await Wait.reachAsync(() => keys.held === 3, "The stored keys weren't read.");
+    for (const held of waits)
+      await held.tellAsync();
+    for (const held of waits)
+      held.stop();
+    await Promise.all(ending);
+
+    Assert.areEqual([CoreResources.keyringWaiting, CoreResources.keyringWaiting, CoreResources.keyringWaiting].join("|"), waits.flatMap(t => t.told).join("|"));
   }
 
   @TestMethod

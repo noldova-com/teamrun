@@ -16,6 +16,7 @@ export class FakeWindowSecrets extends DesktopWindowSecrets {
   public readonly removed: string[] = [];
   public refusal: string | null = null;
   public removalRefusal: string | null = null;
+  public hold: Promise<void> | null = null;
 
   public constructor() {
     super();
@@ -24,11 +25,12 @@ export class FakeWindowSecrets extends DesktopWindowSecrets {
     this.answer("isSetAsync", name => Promise.resolve(this.values.has(name)));
   }
 
-  private save(name: string, value: string): Promise<void> {
+  private async save(name: string, value: string): Promise<void> {
+    if (!Object.isNull(this.hold))
+      await this.hold;
     if (!Object.isNull(this.refusal))
-      return Promise.reject(new RuntimeRequestException(FailureCode.Unavailable, this.refusal));
+      throw new RuntimeRequestException(FailureCode.Unavailable, this.refusal);
     this.values.set(name, value);
-    return Promise.resolve();
   }
 
   private remove(name: string): Promise<void> {

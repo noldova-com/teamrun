@@ -23,6 +23,7 @@ import type {
   CommandMoveResult,
   OrganizationChat,
   Project,
+  ProviderIdParams,
   AttachmentContent,
   AttachmentInput,
   AttachmentReadParams,
@@ -65,6 +66,8 @@ import type {
   WaitingMessageEditParams,
   WaitingMessageIdParams,
   WaitingMessagesPayload,
+  Teammate,
+  TeammateUpdateParams,
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 
@@ -124,6 +127,8 @@ export interface IChatEngine {
   placeChatAsync(params: ChatPlaceParams): Promise<Chat>;
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
+  deleteProviderAsync(params: ProviderIdParams): Promise<void>;
+  updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
   owesWake(chatId: string): boolean;

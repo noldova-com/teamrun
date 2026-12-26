@@ -33,7 +33,7 @@ export class UnreachedLinesTests {
     Assert.isDefined(told);
     const text = [
       "Your last reply had a line for Alice, and it reached no one: a line that starts with `@<name>` "
-        + "never reaches a teammate that wrote to you from another chat.",
+        + "never reaches a teammate that wrote to you from another chat, and in an Organization chat it starts no one.",
       "TeamRun sent nothing. If it should arrive, send it with `teamrun_send_message`, or with `teamrun_message_report` to one of your direct reports: "
         + `@Alice is in chat ${asked.asking.id}. If your mode refuses that, say so to the person. If nothing needs to arrive, end your turn.`
     ].join("\n\n");

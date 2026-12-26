@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import {
+  type Chat,
   type ChatListParams,
   type ChatMember,
   ChatIdParams,
@@ -72,12 +73,27 @@ export class ReplySettingsReader {
         listed.push(await this.defaultOfAsync(id, new NextSettings(responder.providerId, responder.requested), models));
       for (const member of await this.chats.listMembersAsync(new ChatIdParams(id))) {
         const teammate = teammates.find(t => t.id === member.teammateId);
-        const provider = providers.find(t => t.id === teammate?.providerId);
+        const providerId = teammate?.inChat(member.settings).providerId;
+        const provider = providers.find(t => t.id === providerId);
         if (!Object.isUndefined(teammate) && !Object.isUndefined(provider) && this.registry.has(provider.kind))
           listed.push(await this.memberOfAsync(member, teammate, provider, models));
       }
     }
     return listed;
+  }
+
+  public async nextAsync(chat: Chat, member: ChatMember | null): Promise<NextSettings | null> {
+    if (Object.isNull(member)) {
+      const chosen = Object.isNullOrUndefined(chat.responder?.requested) ? chat.defaultResponder : chat.responder;
+      return Object.isNullOrUndefined(chosen?.requested) ? null : new NextSettings(chosen.providerId, chosen.requested);
+    }
+    const teammate = await this.teammates.findAsync(member.teammateId);
+    const provider = Object.isNull(teammate) ? null : await this.providers.findAsync(teammate.inChat(member.settings).providerId);
+    if (Object.isNull(teammate) || Object.isNull(provider) || !this.registry.has(provider.kind))
+      return null;
+    const prepared = await this.preparedAsync(member, teammate, provider);
+    return await this.replySustain.nextFallbackAsync(teammate, prepared, member.chatId)
+      ?? new NextSettings(provider.id, prepared, teammate.sustain);
   }
 
   public async readRunningAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings> {
@@ -115,16 +131,22 @@ export class ReplySettingsReader {
   }
 
   private async memberOfAsync(member: ChatMember, teammate: Teammate, provider: Provider, models: IKnownModels): Promise<ChatReplySettings> {
-    const prepared = (await this.teammateSettingsOfAsync(teammate, provider.kind, member.chatId, false))
-      .withPlanFirst(await this.plansFirstAsync(member.chatId, provider.kind, teammate.id));
+    const prepared = await this.preparedAsync(member, teammate, provider);
     const fallback = await this.replySustain.nextFallbackAsync(teammate, prepared, member.chatId);
     const next = fallback ?? new NextSettings(provider.id, prepared);
     return this.settingsOfAsync(member.chatId, teammate.id, next, ReplySettingsReader.chosenOf(member, next.requested, Object.isNull(fallback)), models);
   }
 
+  private async preparedAsync(member: ChatMember, teammate: Teammate, provider: Provider): Promise<RequestedSettings> {
+    return (await this.teammateSettingsOfAsync(teammate, provider.kind, member.chatId, false))
+      .withPlanFirst(await this.plansFirstAsync(member.chatId, provider.kind, teammate.id));
+  }
+
   private static chosenOf(member: ChatMember, next: RequestedSettings, isOwn: boolean): readonly string[] {
     const settings = isOwn ? member.settings : null;
     const chosen: string[] = [];
+    if (!Object.isNullOrUndefined(settings?.providerId))
+      chosen.push(ProtocolResources.providerField);
     if (!Object.isNullOrUndefined(settings?.model))
       chosen.push(ProtocolResources.modelField);
     if (!Object.isNullOrUndefined(settings?.effort))

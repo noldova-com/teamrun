@@ -296,6 +296,7 @@ export class NpmFoundInstallationTests {
         new NpmPinCase("0.174.0", null),
         new NpmPinCase("1.2.0", listed("0.9.0", "0.170.0", "0.171.0-beta.1", "0.169.5", "1.0.0", "1.2.0")),
         new NpmPinCase("0.180.0-beta.1", listed("0.175.0", "0.180.0-beta.1")),
+        new NpmPinCase("1.2.0", listed("0.176.0", "0.177.0+build.1", "0.178.00")),
         new NpmPinCase("1.2.0", listed("1.0.142", "1.2.0")),
         new NpmPinCase("1.2.0", Buffer.from(JSON.stringify({ name: PACKAGE, versions: { "0.172.0": {}, "0.173.0": { deprecated: "Use 0.172.0." } } }))),
         new NpmPinCase("1.2.0", Buffer.from("{"))
@@ -310,8 +311,8 @@ export class NpmFoundInstallationTests {
         updates.push(`${versions.latest} ${versions.update}`);
       }
 
-      Assert.areEqual("0.174.0 0.174.0|0.170.0 0.170.0|0.175.0 0.175.0|null null|0.172.0 0.172.0|null null", updates.join("|"));
-      Assert.areEqual([LATEST, LATEST, all, LATEST, all, LATEST, all, LATEST, all, LATEST, all].join(","), server.requests.map(t => t.split(" ")[0]).join(","));
+      Assert.areEqual("0.174.0 0.174.0|0.170.0 0.170.0|0.175.0 0.175.0|0.176.0 0.176.0|null null|0.172.0 0.172.0|null null", updates.join("|"));
+      Assert.areEqual([LATEST, LATEST, all, LATEST, all, LATEST, all, LATEST, all, LATEST, all, LATEST, all].join(","), server.requests.map(t => t.split(" ")[0]).join(","));
     });
   }
 

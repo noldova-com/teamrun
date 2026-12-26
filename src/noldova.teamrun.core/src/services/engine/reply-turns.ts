@@ -9,7 +9,7 @@
 import { randomBytes } from "node:crypto";
 
 import type { JsonValue } from "@noldova/context.json";
-import { ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
+import { type ChatMember, ChatMemberParams, DetailKind, Event, EventName, InstructionKey, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, ProviderIdParams, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
@@ -136,24 +136,25 @@ export class ReplyTurns {
     const member = Object.isNull(reply.teammateId) ? null
       : await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId));
     const asked = new Map<RequestedSettings, string | null>();
-    const { sustained, requested: settled, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context, async settings => {
+    const { sustained, requested: settled, handover, posted, noted, kept } = await this.replySustain.movedOfAsync(item, member, context, async settings => {
       const refusal = await this.handOffRefusalAsync(item, this.createRun(item, folder, settings), settings);
       asked.set(settings, refusal);
       return Object.isNull(refusal);
     });
     let requested = settled;
-    const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : null;
-    const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
+    const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : member?.forkedSession ?? null;
+    const matches = !Object.isNull(fork) && (fork.nativeSessionId === kept || fork.matches(requested.kind, item.provider?.id ?? null));
     const resume = Object.isNull(reply.teammateId)
-      ? (chat.sessionReset ? null : useFork ? fork.nativeSessionId
+      ? (chat.sessionReset ? null : matches ? fork.nativeSessionId
         : await this.messages.findResumableSessionAsync(reply.chatId, requested.kind, item.provider?.id ?? null))
       : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
+    const useFork = matches && resume === fork.nativeSessionId;
     const edits = await this.context.instructionEdits.readTextsAsync();
     const continued = Object.isNull(item.continued) ? null : await context.createContinuedAsync(item.continued);
-    const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, false, item.handOffs);
+    const fresh = await context.createAsync(item.continued ?? reply, item.trigger, null, null, item.handOffs);
     const freshPrompt = Object.isNull(continued) ? fresh : fresh + Resources.transcriptSeparator + continued;
     const prompt = Object.isNull(resume) ? handover?.text ?? freshPrompt
-      : continued ?? await context.createAsync(reply, item.trigger, resume, useFork, item.handOffs);
+      : continued ?? await context.createAsync(reply, item.trigger, resume, useFork ? fork : null, item.handOffs);
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
@@ -186,17 +187,16 @@ export class ReplyTurns {
       const ownCompact = compacts && this.ownCompactions.compactsItself(requested.kind, null);
       const refusal = compacts && !ownCompact ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
       const moved = sustained?.note ?? null;
-      const early = posted?.details.at(-1)?.sequence ?? null;
       if (!Object.isNull(handOffRefusal))
-        await (item.run.isCancelled ? run.endStoppedAsync() : run.answerAsync(handOffRefusal, moved, early));
+        await (item.run.isCancelled ? run.endStoppedAsync() : run.answerAsync(handOffRefusal, moved, noted));
       else if (!Object.isNull(refusal))
-        await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, early);
+        await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, noted);
       else if (compacts && Object.isNull(resume))
-        await run.answerAsync(Resources.nothingToCompact, moved, early);
+        await run.answerAsync(Resources.nothingToCompact, moved, noted);
       else if (ownCompact && !Object.isNull(item.provider) && !Object.isNull(resume)) {
-        if (!await this.compactNowAsync(item, item.provider, requested, folder, resume, context,
+        if (!await this.compactNowAsync(item, run, item.provider, requested, folder, resume, context,
           async (text, payload, keepAsync) => {
-            await run.answerAsync(text, moved, early, payload);
+            await run.answerAsync(text, moved, noted, payload);
             await keepAsync();
           }))
           await run.endStoppedAsync();
@@ -216,7 +216,7 @@ export class ReplyTurns {
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, memories, true, edits, signal => this.plannedServersAsync(item, folder, run, signal)), shared.notes, moved,
-          Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, early);
+          Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, noted);
         if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
       }
@@ -232,7 +232,10 @@ export class ReplyTurns {
           await this.replySustain.noteLimitAsync(item.provider, run);
           if (run.isSignInRefused && !Object.isNull(item.provider))
             this.track(reply.chatId, this.noteSignInRefusedAsync(item.provider.id));
-          this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
+          const session = (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId;
+          this.keptSessions.noteSession(reply.chatId, requested.kind, session);
+          if (!Object.isNullOrUndefined(session) && session !== resume)
+            this.log?.write(Resources.formatSessionBegan(reply.chatId, reply.teammateId, session, ReplyTurns.beganBecause(item, member, resume, useFork)));
           if (!compacts && !run.hasYielded)
             this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
         }
@@ -263,6 +266,14 @@ export class ReplyTurns {
       await this.republishFailedAsync(reply.id);
     await this.teammateHandOffs.handOffAsync(item, work);
     item.end();
+  }
+
+  private static beganBecause(item: ReplyWork, member: ChatMember | null, resume: string | null, isFork: boolean): string {
+    if (!Object.isNull(resume))
+      return isFork ? Resources.formatSessionForkBegan(resume) : Resources.formatSessionNotFound(resume);
+    if (!Object.isNull(item.continued))
+      return Resources.sessionUsageLimitReason;
+    return Object.isNullOrUndefined(member?.nativeSessionId) ? Resources.sessionFirstReason : Resources.sessionProviderChangedReason;
   }
 
   private async noteSignInRefusedAsync(providerId: string): Promise<void> {
@@ -342,11 +353,11 @@ export class ReplyTurns {
       this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
   }
 
-  private async compactNowAsync(item: ReplyWork, provider: Provider, requested: RequestedSettings, folder: WorkFolder, session: string,
+  private async compactNowAsync(item: ReplyWork, run: ReplyRun, provider: Provider, requested: RequestedSettings, folder: WorkFolder, session: string,
     context: ParticipantContext, answerAsync: (text: string, payload: JsonValue, keepAsync: () => Promise<void>) => Promise<void>): Promise<boolean> {
     const window = await this.messages.findWindowTokensAsync(provider.id, requested.model) ?? requested.contextWindow;
     return await this.ownCompactions.compactAsync(item.message, item.trigger.id, provider, requested, folder.path, session, window, context,
-      item.run.signal, answerAsync);
+      item.run.signal, answerAsync, run.notice);
   }
 
   private async isAwaitedAsync(reply: Message): Promise<boolean> {

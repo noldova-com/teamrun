@@ -145,6 +145,11 @@ export class ChildRuns {
     await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
   }
 
+  public stopReplies(messageIds: ReadonlySet<string>): void {
+    for (const run of [...this.subAgents.values()].filter(t => messageIds.has(t.messageId)))
+      void this.stopSubAgentAsync(run);
+  }
+
   public async stopSubAgentsAsync(): Promise<void> {
     await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
   }
@@ -541,7 +546,8 @@ export class ChildRuns {
   private async handedAsync(message: Message, teammate: Teammate, ceiling: number, ceilingName: string): Promise<HandedTeammate> {
     if (teammate.id === message.teammateId)
       throw new ServiceException(ErrorCode.InvalidParams, Resources.subAgentTeammateIsSelf, [teammate.id]);
-    const provider = await this.checkedAsync(await this.findProviderAsync(teammate.providerId));
+    const { providerId } = await this.services.chats.teammateInAsync(teammate, message.chatId);
+    const provider = await this.checkedAsync(await this.findProviderAsync(providerId));
     if (Object.isNull(provider) || !this.canReply(provider) || provider.authStatus === AuthStatus.Expired || provider.authStatus === AuthStatus.Error
       || provider.authStatus === AuthStatus.Unknown)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSubAgentTeammateUnavailable(teammate.name), [teammate.id]);

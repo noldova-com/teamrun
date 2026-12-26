@@ -69,6 +69,7 @@ Choose it to change them:
 - **Effort:** the provider's own levels; its default carries **Recommended**.
   With none chosen, the provider's own default applies.
 - **Speed:** only for a model with speeds, such as Standard and Fast.
+- **Provider:** any provider you're signed in to.
 
 The picker follows what you write: once you mention a teammate, it shows that teammate, and when you take the mention out, it shows the one before.
 With two or more teammates mentioned, it names them all, such as `@Bob, @Carol`, and its menu lists them, so you can open each one's model and permissions on its own.
@@ -78,10 +79,18 @@ For a named teammate, what you choose applies to that teammate in this chat only
 If the teammate follows the provider's default, you can choose that default in the list.
 If the teammate has its own model, choose that model again to follow the teammate, including later changes in **Edit teammate**.
 
+You can also let the teammate use another provider in this chat, for example one with usage left.
+Its other chats stay on its own provider.
+The teammate starts a new session there and first gets a handover of the chat.
+**Use @Reviewer's own settings**, with the teammate's name, goes back to its own provider, model and effort; it's there only while this chat differs from them.
+You can't change the provider while the teammate's reply runs.
+The teammate's permissions come along at the same level, never with more freedom.
+If the other provider has no mode that strict, TeamRun tells you, and you can choose permissions that allow more first.
+The same counts when you remove a provider that a chat still uses, and when you make the other provider the teammate's default.
+
 ![The three models available to Reviewer, with GPT-5.5-Mini checked](/screenshots/messages-teammate-model.png)
 
-**Make it @Codex's default** saves it to the teammate, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
-Without a teammate, the picker also lets you switch to another provider.
+**Make it @Codex's default** saves it to the teammate, the provider too, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
 
 Your message only ever goes to the teammate you chose.
 When that teammate can't answer, because its provider is signed out, turned off or deleted, the message box keeps your message, says why and offers **Providers**.
@@ -127,6 +136,7 @@ To message a whole team at once, with each teammate answering in its own chat, u
 A teammate can pass work to another teammate by addressing it at the start of its reply, or at the start of a line, such as `@Reviewer, please check this.` or `@Bob, @Carol: please check`.
 A name in the middle of a sentence, in quotation marks or in code hands nothing off.
 The teammate handed to answers in the same chat.
+In a teammate's [Organization chat](organization-messages.md#organization-chats) only that teammate answers, so there such a line starts no one.
 
 A chain of hand-offs stops at the **Teammate hand-offs** limit in [Settings](settings.md#replies), 4 by default; your own messages are never limited.
 At the limit, the chat says the chain stopped; mention a teammate to go on.
@@ -151,7 +161,8 @@ A message waits for the teammate's running reply to end.
 To stop or correct work that runs now, a teammate can mark its message as urgent; see [Urgent messages](#urgent-messages).
 When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
 Click **›** or press Enter on it to open a list with a row for each message, such as **From Bob** and the reply's first words, and again to fold it.
-A row says its own time only when it differs from the line's.
+The first row of an open line shows its time.
+Each row after it shows the time only when the minute changes.
 A short reply shows whole in its row; choose a longer one's **›** to read all of it, and again to fold it.
 A reply that failed or was stopped says so in its row, with the reason, such as **Bob · Failed: Out of disk**, also when the reply wrote nothing.
 Several replies that one stop ended share one row, such as **Bob · 3 replies stopped by you**, or the name of the teammate that stopped them.
@@ -339,6 +350,8 @@ These keys hold while you send with Enter.
 With **Send a message with** set to Ctrl+Enter, Enter's way takes Ctrl+Enter (Cmd+Enter on macOS), and **Stop and send** takes Ctrl+Shift+Enter (Cmd+Shift+Enter); Alt+Enter stays **Queue**.
 While a reply runs, the Send button turns into a button that names Enter's way, such as **Steer**, next to **Stop**.
 Its arrow opens **Other ways to send**, which lists each way with its key.
+**Stop and send**, and **Send now** for a waiting message, end the running replies and what is left of the same work, such as a second teammate's reply to the same message of yours.
+Other messages that wait for their turn, such as those from other chats, stay in their order and are answered after yours.
 **Stop** stops the reply without sending what you wrote.
 When a reply starts by itself just as you choose **Send**, your message waits as **Queue** does.
 
@@ -609,6 +622,10 @@ What you opened in the card stays open when another reply joins.
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats beside the time on the name row](/screenshots/messages-footer-joined.png)
 
 The time on the name row is the first reply's.
+A message shows when it arrived.
+A reply shows when it started, even if the message waited in the queue.
+While a reply waits, it shows when the message arrived.
+If it stops before it starts, it shows when it stopped.
 Point at a later reply, or move the focus into it, to see its own time, level with its first line.
 The time is to the left of the reply, and in a narrow window its **AM** or **PM** goes under it.
 Nothing moves as it comes and goes, and it stays away while the chat scrolls.

@@ -87,6 +87,7 @@ export class Resources {
   public static readonly modelValue: string = "model";
   public static readonly effortValue: string = "effort";
   public static readonly providerValue: string = "provider";
+  public static readonly deprecatedValues: readonly string[] = [Resources.kindValue, Resources.providerValue, Resources.modelValue, Resources.effortValue];
   public static readonly pendingValue: string = "pending";
   public static readonly providerIdValue: string = "providerId";
   public static readonly callerValue: string = "caller";
@@ -213,6 +214,10 @@ export class Resources {
   public static readonly textField: string = "text";
   public static readonly errorField: string = "error";
   public static readonly durationField: string = "durationMilliseconds";
+
+  public static formatDeprecatedOption(name: string): string {
+    return `--${name} is deprecated, and a later version of TeamRun refuses it: a teammate answers with its own provider, model and effort. Name one with @name or --teammate.\n`;
+  }
 
   public static formatQualifiedName(name: string): string {
     return `${Resources.moduleId}${Resources.nameSeparator}${name.charAt(0).toLowerCase()}${name.slice(1)}`;
@@ -508,12 +513,14 @@ export class Resources {
     return Resources.formatRequested(new RequestedSettings(Resources.ranField, ran.model, ran.effort), [], false).join(Resources.listSeparator);
   }
 
-  public static formatChatSettings(title: string, settings: ChatReplySettings): string {
+  public static formatChatSettings(title: string, settings: ChatReplySettings, provider: string): string {
     const requested = settings.requested;
     const chosen = new RequestedSettings(requested.kind, settings.isChosen(Resources.modelField) ? requested.model : null,
       settings.isChosen(Resources.effortField) ? requested.effort : null, settings.isChosen(Resources.speedField) ? requested.speed : null,
       settings.isChosen(Resources.modeField) ? requested.mode : null);
-    return `${Resources.detailIndent}in ${title} (${settings.chatId}) instead: ${Resources.formatRequested(chosen, [], false).join(Resources.listSeparator)}`;
+    const named = [...settings.isChosen(Resources.providerField) ? [Resources.formatSetting(Resources.providerField, provider, [])] : [],
+      ...Resources.formatRequested(chosen, [], false)];
+    return `${Resources.detailIndent}in ${title} (${settings.chatId}) instead: ${named.join(Resources.listSeparator)}`;
   }
 
   public static formatOwnSettings(teammate: Teammate, provider: string): string {

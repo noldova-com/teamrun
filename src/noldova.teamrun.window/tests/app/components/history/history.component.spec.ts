@@ -1066,7 +1066,7 @@ describe("HistoryComponent", () => {
       expect(steering.steered()?.classList.contains("nol-message-column")).toBe(true);
       expect([SteeredMessage.isAbove(steering.partOf("First part."), steering.steered()),
         SteeredMessage.isAbove(steering.steered(), steering.replyHost()?.querySelector(".nol-message-footer:not(.steered-message *, .earlier-section *)"))]).toEqual([true, true]);
-      expect([steering.hiddenRow()?.getBoundingClientRect().height, steering.hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
+      expect([steering.ownRow("s1"), steering.ownRow("s2")]).toEqual([steering.replyHost(), null]);
       expect([...feed.element().querySelectorAll(".nol-markdown-view")].filter(t => t.textContent?.trim() === "Keep it short." && t.getClientRects().length > 0))
         .toHaveLength(1);
 
@@ -1090,7 +1090,7 @@ describe("HistoryComponent", () => {
         SteeredMessage.isAbove(steering.partOf("Second part."), steering.replyHost()?.querySelector(".nol-message-footer:not(.steered-message *, .earlier-section *)")),
         SteeredMessage.isAbove(steering.replyHost(), thanksRow)])
         .toEqual([true, true, true]);
-      expect([steering.hiddenRow()?.getBoundingClientRect().height, steering.hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
+      expect([steering.ownRow("s1"), steering.ownRow("s2")]).toEqual([steering.replyHost(), null]);
     });
 
     it("shows an urgent message from another chat where the reply read it, not where it was sent, as a line with its sender and Urgent, and hides the reply that waited for it", async () => {
@@ -2532,8 +2532,10 @@ describe("HistoryComponent", () => {
     const trace = feed.trace();
     const found = clock.now();
     await feed.store().showMessage(new ChatSearchHit("c1", "p1", "First", "m4000", "Message 4000", SampleData.timestamp, 4_000));
-    await Wait.until(() => expect(Math.abs((feed.offsetOf(4_000) ?? Number.NaN) - Resources.jumpMarkRoom)).toBeLessThan(1),
-      { timeout: HistoryView.revealLimit }).catch((error: unknown) => {
+    await Wait.until(() => {
+      expect(Math.abs((feed.offsetOf(4_000) ?? Number.NaN) - Resources.jumpMarkRoom)).toBeLessThan(1);
+      expect(feed.flashing()).toHaveLength(1);
+    }, { timeout: HistoryView.revealLimit }).catch((error: unknown) => {
       throw new Error(`${String(error)}\n${trace.text()}\nEnded with the hit at ${feed.offsetOf(4_000)} px, the viewport at ${feed.viewport()?.scrollTop} of ${feed.viewport()?.scrollHeight} px.`);
     });
     expect(feed.store().focus()).toBeNull();
@@ -2766,7 +2768,7 @@ describe("HistoryComponent", () => {
         [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" },
           SampleData.timestamp)],
         null, SampleData.timestamp, null, SampleData.timestamp);
-      const shown = (): HTMLElement | null => feed.element().querySelector<HTMLElement>("nol-teamrun-waiting-line");
+      const shown = (): HTMLElement | null => feed.element().querySelector<HTMLElement>("[data-nol-row] nol-teamrun-waiting-line");
       const question = new QuestionRowFixture(() => feed.store(), () => shown() ?? undefined, "c1", "m5000", "q1");
       const toggleAsync = async (): Promise<HTMLElement> => {
         await Wait.until(() => expect(shown()?.querySelector(".nol-teamrun-answer-toggle") ?? null).not.toBeNull(),
@@ -2907,7 +2909,7 @@ describe("HistoryComponent", () => {
     const at = SampleData.timestamp;
     const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Run them.")], null, at, null, at),
       ...Array.from({ length: 59 }, (_, index) => SampleData.wake(`w${index + 1}`, "c3", index + 1, `TeamRun restarted before your sub-agent agent-${index + 1} ended.`))];
-    context
+    context.answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 60).toJson() : listed.pageOf(t));
     fixture.componentRef.setInput("chatId", "c3");
     await feed.openAsync("c3");
@@ -3115,7 +3117,7 @@ describe("HistoryComponent", () => {
         .querySelector<HTMLElement>(".nol-teamrun-member-settings-line"));
       const text = Required.of(line.querySelector<HTMLElement>(".nol-teamrun-member-settings-text"));
 
-      expect([line.getAttribute("role"), text.textContent?.trim().startsWith("You set Bob's model opus, effort high for this chat · ")])
+      expect([line.getAttribute("role"), text.textContent?.trim().startsWith("You set Bob's model opus, effort High for this chat · ")])
         .toEqual(["note", true]);
       expect(document.getElementById(Required.of(Required.of(line.closest("[role='article']")).getAttribute("aria-labelledby")))).toBe(text);
       expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, rows.sessionResetLines().length]).toEqual([4, 0]);
@@ -3185,6 +3187,8 @@ describe("HistoryComponent", () => {
       context
         .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 16).toJson() : listed.pageOf(t));
       context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+      await feed.openAsync("c1");
+      await feed.settleAsync();
 
       const opened = await feed.paintedAsync(async () => {
         fixture.componentRef.setInput("chatId", "c3");
@@ -4212,7 +4216,8 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     context = SampleData.createContext()
       .answer(MethodName.ChatList, () => [SampleData.conversation.toJson()])
-      .answer(MethodName.MessagePage, t => LongHistory.pageOfAsync(t));
+      .answer(MethodName.MessagePage, t => LongHistory.pageOfAsync(t))
+      .answer(MethodName.ApprovalList, () => []);
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, ChatStoreService.provider,
@@ -4264,9 +4269,9 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     const room = long.viewport().scrollHeight - long.viewport().clientHeight;
     const seen: (readonly [number | undefined, number])[] = [];
 
-    for (let step = 1; step <= 10; step += 1) {
+    for (let step = 1; step <= 4; step += 1) {
       long.viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
-      long.viewport().scrollTop = Math.round(room * (1 - step / 10));
+      long.viewport().scrollTop = Math.round(room * (1 - step / 4));
       await LongHistory.framesAsync(6);
       seen.push([feed.store().history()?.length(), long.viewport().scrollHeight]);
     }

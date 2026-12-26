@@ -155,7 +155,7 @@ export class BusyChat {
     ChangeSignal.notify();
     await this.duringTurn?.(label);
     const gate = this.gates.get(label);
-    if (Object.isUndefined(gate))
+    if (Object.isUndefined(gate) || signal.aborted)
       return;
     const stopped = Promise.withResolvers<void>();
     signal.addEventListener("abort", () => stopped.resolve(), { once: true });

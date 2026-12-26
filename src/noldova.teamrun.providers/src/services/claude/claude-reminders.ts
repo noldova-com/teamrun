@@ -9,8 +9,9 @@
 import type { SessionCronSummary } from "@anthropic-ai/claude-agent-sdk";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { CronSchedule, SemanticVersion, TurnReminder } from "@noldova/teamrun.core";
+import { CronSchedule, TurnReminder } from "@noldova/teamrun.core";
 
+import { ClaudeVersion } from "../../models/claude-version.js";
 import { Resources } from "../../resources.js";
 
 export class ClaudeReminders {
@@ -28,7 +29,7 @@ export class ClaudeReminders {
   }
 
   public noteVersion(version: string): void {
-    this.lifetime = SemanticVersion.parse(version).compareTo(SemanticVersion.parse(Resources.claudeLongRemindersVersion)) >= 0
+    this.lifetime = ClaudeVersion.isAtLeast(version, Resources.claudeLongRemindersVersion)
       ? Resources.reminderLifetime : Resources.earlierReminderLifetime;
   }
 

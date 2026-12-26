@@ -402,6 +402,7 @@ export class Resources {
   public static readonly rowRevealToken: string = "teamrun.rowReveal";
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
+  public static readonly listRowsSelector: string = ".nol-virtual-list-rows";
   public static readonly listRowSelector: string = "[data-nol-row]";
   public static readonly listArticleSelector: string = "[data-nol-row] > [role='article']";
   public static readonly lineButtonSelector: string = "nol-teamrun-work-line .work-open";
@@ -420,7 +421,6 @@ export class Resources {
   public static readonly innermostElementSelector: string = ":not(:has(*), .nol-message-run-limit *)";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly liveStepCardSelector: string = ".live-step-card";
-  public static readonly liveToggleSelector: string = ".step-live-toggle";
   public static readonly ownPartSelector: string = ":scope > nol-message .nol-message-content:not(.nol-message-part *) > .nol-message-part";
   public static readonly lowestPartHeight: number = 20;
   public static readonly partsPerFrame: number = 20;
@@ -1572,6 +1572,14 @@ export class Resources {
   public static readonly waitingChatGone: string = "a deleted chat";
   public static readonly waitingLineWaits: string = " is waiting for your answer, ";
   public static readonly waitingLineWaited: string = " waited for your answer, ";
+  public static readonly requestOutOfSightLabel: string = "Waiting for your answer";
+  public static readonly requestSightInset: number = 24;
+  public static readonly requestSightMargin: string = `-${Resources.requestSightInset}px 0px`;
+  public static readonly requestRoomProperty: string = "--nol-teamrun-request-room";
+  public static readonly scrollDownKeys: readonly string[] = ["ArrowDown", "PageDown", "End", " "];
+  public static readonly keyTakersSelector: string = "input, textarea, select, [contenteditable]";
+  public static readonly spaceTakersSelector: string = "button, summary, [role='button']";
+  public static readonly ownScrolls: readonly string[] = ["auto", "scroll"];
   public static readonly answerLineKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool];
   public static readonly answerLineHeadings: Readonly<Record<ApprovalKind, string | null>> = {
     [ApprovalKind.Command]: "Run a command",
@@ -1935,7 +1943,7 @@ export class Resources {
   public static readonly taskCommandLines: number = 8;
   public static readonly taskOutputLines: number = 16;
   public static readonly taskRoomProperty: string = "--nol-teamrun-tasks-room";
-  public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header, .tasks-more";
+  public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header";
   public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] :is(.nol-tool-call-quiet-toggle, .reminder-toggle), .tasks-toggle[aria-expanded=false], .tasks-empty";
   public static readonly clearFinishedPlansIcon: IconName = "clear_all";
   public static readonly clearFinishedPlansLabel: string = "Clear finished plans";
@@ -2570,6 +2578,12 @@ export class Resources {
   public static readonly copyFailed: string = "TeamRun couldn't copy to the clipboard.";
   public static readonly resetTokenLabel: string = "Reset token";
   public static readonly readingOutside: string = "Reading how outside agents connect…";
+  public static readonly apiKeySaving: string = "Saving the API key…";
+  public static readonly apiKeyRemoving: string = "Removing the API key…";
+  public static readonly keyringWaitDelay: number = 2_000;
+  public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
+  public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";
+  public static readonly keyringWaiting: string = "Waiting for the system's keyring. Look for its window, and answer it.";
   public static readonly outsideSetupTitle: string = "Settings for the outside agent";
   public static readonly outsideSetupHint: string = "Set the environment variable TEAMRUN_TOKEN to the token where the agent runs, then add TeamRun "
     + "to its MCP settings. These settings name the variable, not the token, so the token stays out of every file.";
@@ -3207,6 +3221,10 @@ export class Resources {
     return `${title}: ${line}`;
   }
 
+  public static formatOtherRequests(count: number): string {
+    return count === 1 ? "1 more waits" : `${count} more wait`;
+  }
+
   public static formatMoreFlags(count: number): string {
     return `${count} more`;
   }
@@ -3393,6 +3411,10 @@ export class Resources {
 
   public static formatTitleModelOption(provider: string, model: string): string {
     return `${provider}: ${model}`;
+  }
+
+  public static formatRequestCardSelector(approvalId: string): string {
+    return `[${Resources.approvalIdAttribute}="${CSS.escape(approvalId)}"]`;
   }
 
   public static formatApprovalKind(provider: string, kind: string): string {
@@ -3674,7 +3696,7 @@ export class Resources {
   }
 
   public static formatUseOwnSettings(teammate: string): string {
-    return `Use ${teammate}'s own model and effort`;
+    return `Use ${teammate}'s own settings`;
   }
 
   public static formatAnswerLineNext(heading: string | null): string {
@@ -3711,8 +3733,16 @@ export class Resources {
     return [...answers].map(([answer, count], index) => index > 0 ? `${count} ${answer}` : `${count} ${Resources.answeredRequest}${count === 1 ? String.empty : "s"} ${answer}`).join(", ");
   }
 
-  public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
-    const what = values.length === 0 ? `cleared ${teammate}'s model and effort for this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
+  public static formatOnlyInThisChat(settings: string, own: string): string {
+    return `${settings} in this chat, otherwise ${own}`;
+  }
+
+  public static formatMemberSettingsLine(teammate: string, by: string | null, provider: string | null, defaultOf: string | null, values: readonly string[],
+    time: string): string {
+    const chosen = values.length === 0 ? String.empty : ` with ${values.join(", ")}`;
+    const what = !Object.isNull(provider) ? `changed ${teammate} to ${provider}${chosen} in this chat`
+      : !Object.isNull(defaultOf) ? `changed ${teammate} to the default model of ${defaultOf} in this chat`
+      : values.length === 0 ? `changed ${teammate} back to their own settings in this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
     return `${by ?? "You"} ${what} · ${time}`;
   }
 

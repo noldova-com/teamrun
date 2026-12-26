@@ -100,6 +100,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly closedDocuments: DocumentMark[] = [];
   public readonly forgottenDocuments: DocumentMark[] = [];
   public readonly documents: DocumentContribution[] = [];
+  public readonly hasDocuments: Signal<boolean> = signal(false);
   public readonly placeholders: PlaceholderContribution[] = [];
   public readonly searchSources: SearchSourceContribution[] = [];
   public readonly settingsPages: SettingsPageContribution[] = [];
@@ -474,6 +475,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     this.shownViews.push(name);
   }
 
+  public closeWindowAsync(): Promise<void> {
+    throw new Error("The fixture closes no windows.");
+  }
+
   public hideViewDock(name: string, instance?: string): void {
     this.hiddenViewDocks.push(new ViewDockMark(name, instance ?? null));
   }
@@ -487,6 +492,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     const type = await load();
     this.palettes.push(type);
     return this.paletteHost?.(type) ?? null;
+  }
+
+  public openDialogAsync<T>(_load: () => Promise<Type<T>>, _initialFocus?: string): Promise<null> {
+    throw new Error("The fixture opens no dialogs of a part's own.");
   }
 
   public showInDialogAsync(name: string, options?: IViewDialogOptions): Promise<void> {

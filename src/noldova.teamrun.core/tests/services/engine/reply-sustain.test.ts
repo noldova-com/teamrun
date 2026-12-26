@@ -9,9 +9,9 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { AccountLimits, ChatEngine, InstructionsService, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
+import { AccountLimits, ChatEngine, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow,
   PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
@@ -1048,6 +1048,96 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async startsNoContinuationWhenTheChatIsStoppedWhileItsHandoverWaitsForASavedSecret(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const reading = Promise.withResolvers<void>();
+    host.adapter.readCompaction = (_provider, _session, wait): Promise<string | null> => {
+      reading.resolve();
+      return ReplySustainTests.waitAsync(wait);
+    };
+    await ReplySustainTests.ask(host, chat, bob, "first-ask");
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+
+    const asking = ReplySustainTests.ask(host, chat, bob, "limit-ask");
+    await reading.promise;
+    await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    await asking;
+
+    Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed].join(","), (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
+  }
+
+  @TestMethod
+  public async saysThatAMovedReplyWaitsForASavedSecretAsItReadsTheSessionsSummaryAndEndsItAtAStopWithoutAskingForOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const reading = Promise.withResolvers<void>();
+    host.adapter.readCompaction = async (_provider, _session, wait): Promise<string | null> => {
+      if ((await ReplySustainTests.repliesAsync(host, chat)).at(-1)?.status === MessageStatus.Failed)
+        return null;
+      const read = ReplySustainTests.waitAsync(wait);
+      reading.resolve();
+      return read;
+    };
+    await ReplySustainTests.compactedAsync(host, chat, bob);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+
+    const asking = ReplySustainTests.ask(host, chat, bob, "limit-ask");
+    await reading.promise;
+    host.timer.advance(Resources.secretWaitDelay);
+    await host.until("the note", async () => ReplySustainTests.waitNotesOf((await ReplySustainTests.repliesAsync(host, chat)).at(-1)) === 1);
+    await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    await asking;
+
+    Assert.areEqual(`${MessageStatus.Cancelled}|0`,
+      `${(await ReplySustainTests.repliesAsync(host, chat)).at(-1)?.status}|${host.adapter.requests.filter(t => t.isolated).length}`);
+  }
+
+  @TestMethod
+  public async saysThatAMovedReplyWaitsForASavedSecretAsItsSummaryIsWrittenAndAsksForTheSummaryAgainAfterAStop(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.readCompaction = (): Promise<string | null> => Promise.resolve(null);
+    await ReplySustainTests.compactedAsync(host, chat, bob);
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    let asked = Promise.withResolvers<void>();
+    let held = Promise.withResolvers<string | null>();
+    host.adapter.askIsolated = async (_request, listener): Promise<TurnResult> => {
+      const read = listener.secretWait?.awaitAsync(held.promise) ?? held.promise;
+      asked.resolve();
+      const text = await read;
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Text, String(text), null, null));
+      return new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null);
+    };
+    const sayAsync = async (): Promise<void> => {
+      await asked.promise;
+      host.timer.advance(Resources.secretWaitDelay);
+      await host.until("the note", async () => ReplySustainTests.waitNotesOf((await ReplySustainTests.repliesAsync(host, chat)).at(-1)) === 1);
+    };
+
+    const stopping = ReplySustainTests.ask(host, chat, bob, "limit-ask");
+    await sayAsync();
+    await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    await stopping;
+    const stopped = (await ReplySustainTests.repliesAsync(host, chat)).at(-1);
+    asked = Promise.withResolvers<void>();
+    held = Promise.withResolvers<string | null>();
+    const asking = ReplySustainTests.ask(host, chat, bob, "next-ask");
+    await sayAsync();
+    held.resolve("The work so far.");
+    await asking;
+
+    const reply = (await ReplySustainTests.repliesAsync(host, chat)).at(-1);
+    const moved = reply?.details.filter(t => JSON.stringify(t.payload).includes(`"source":"${Resources.sustainSource}"`)) ?? [];
+    Assert.areEqual(`${MessageStatus.Cancelled}|${MessageStatus.Completed}|1|1`,
+      `${stopped?.status}|${reply?.status}|${moved.length}|${ReplySustainTests.waitNotesOf(reply)}`);
+    Assert.isTrue(JSON.stringify(moved[0]?.payload).includes(Resources.sustainHandoverField));
+    Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes(Resources.formatHandoverSummary("The work so far.")) ?? false);
+    Assert.isFalse(host.log.lines.some(t => t.includes("OwnSummaryUnansweredException")));
+  }
+
+  @TestMethod
   public async asksBeforeAHandOffMovesToAFallbackThatMustSummarizeTheChatAndSendsNothingWhenDenied(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, false);
@@ -1795,6 +1885,23 @@ export class ReplySustainTests {
     const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
     return { chat, work, spare, bob };
+  }
+
+  private static async compactedAsync(host: CoreHost, chat: Chat, teammate: Teammate): Promise<void> {
+    await ReplySustainTests.ask(host, chat, teammate, "first-ask");
+    host.adapter.runsIsolated();
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    await ReplySustainTests.ask(host, chat, teammate, "compacting-ask");
+    host.adapter.extraDetails = [];
+  }
+
+  private static waitAsync(wait: ISecretWait | null | undefined): Promise<string | null> {
+    const read = new Promise<string | null>(() => undefined);
+    return (wait?.awaitAsync(read) ?? read).catch(() => null);
+  }
+
+  private static waitNotesOf(message: Message | undefined): number {
+    return message?.details.filter(t => t.text === Resources.secretWaitingOn(process.platform)).length ?? 0;
   }
 
   private static async cardsAsync(host: CoreHost, chat: Chat, teammate: Teammate): Promise<readonly Approval[]> {

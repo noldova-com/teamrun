@@ -22,6 +22,8 @@ import { NodeProcessStarter, PiRefusedException, PiRpcException, ProviderAbility
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
+import { GateStep } from "../../fixtures/gate-step.fixture.js";
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
@@ -293,6 +295,47 @@ export class PiAdapterTests {
     Assert.areEqual(JSON.stringify([AuthStatus.Error, Resources.piCheckReleased]), JSON.stringify([check.authStatus, check.error]));
     Assert.areEqual(1, releasing.length);
     Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
+  public async endsATurnStoppedWhileTheKeyringHoldsItsKeyAndStartsNoProgram(): Promise<void> {
+    await using host = new PiTestHost();
+    const keys = new NamedApiKeys();
+    const gate = new GateStep();
+    keys.beforeRead = () => gate.opened;
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, keys);
+    const held = new HeldSecretWait();
+    const listener = new RecordingTurnListener();
+    listener.secretWait = held.wait;
+
+    const running = adapter.runTurn(host.createRequest("Hi", host.createProvider().withApiKey("k1")), listener, held.signal);
+    await host.programs.untilAsync(() => held.pending === 1, "The key read did not begin.");
+    await held.tellAsync();
+    held.stop();
+    const ended = (await running).outcome;
+    gate.open();
+
+    Assert.areEqual(1, held.told.length);
+    Assert.areEqual(TurnOutcome.Interrupted, ended);
+    Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
+  public async saysThatAModelListWaitsForTheKeyring(): Promise<void> {
+    await using host = new PiTestHost();
+    const keys = new NamedApiKeys();
+    const gate = new GateStep();
+    keys.beforeRead = () => gate.opened;
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, keys);
+    const held = new HeldSecretWait();
+
+    const listing = adapter.listModels(host.createProvider().withApiKey("k1"), false, null, held.wait);
+    await host.programs.untilAsync(() => held.pending === 1, "The key read did not begin.");
+    await held.tellAsync();
+    gate.open();
+
+    Assert.isTrue((await listing).models.length > 0);
+    Assert.areEqual(1, held.told.length);
   }
 
   @TestMethod

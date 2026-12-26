@@ -25,9 +25,9 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
     await feed.openAsync();
     await feed.clickAsync(".work-open");
 
-    await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:02 PM", "no time | From Bob · Ready."]),
+    await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:02–12:03 PM", "12:02 PM | From Bob · Ready."]),
       MarkdownWait.coldImport);
-    expect([feed.rows(), feed.messageIds()]).toEqual([["1 message from Bob | 12:02 PM"], []]);
+    expect([feed.rows(), feed.messageIds()]).toEqual([["1 message from Bob | 12:02–12:03 PM"], []]);
   });
 
   it("opens a message with a note together with the empty reply to it, with no line of work without steps, and closes both, with only the last text shown", async () => {

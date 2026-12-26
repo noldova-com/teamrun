@@ -200,10 +200,10 @@
       ],
       "options": [
         { "name": "teammate", "description": "The teammate who answers, by name.", "type": "Text" },
-        { "name": "kind", "description": "The kind of provider, such as codex or claude, that answers when no teammate is named, in place of the default teammate; give it with --provider, one of that kind's providers.", "type": "Text" },
-        { "name": "model", "description": "The provider's model, at its own default effort unless --effort is given.", "type": "Text" },
-        { "name": "effort", "description": "The model's effort.", "type": "Text" },
-        { "name": "provider", "description": "The id of the provider that answers when no teammate is named. In place of the default teammate's, one of another kind answers with its own model and effort, and one of its kind keeps the default's model and effort only where that provider's models list them.", "type": "Text" }
+        { "name": "kind", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The kind of provider, such as codex or claude, that answers when no teammate is named, in place of the default teammate; give it with --provider, one of that kind's providers.", "type": "Text" },
+        { "name": "model", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The provider's model, at its own default effort unless --effort is given.", "type": "Text" },
+        { "name": "effort", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The model's effort.", "type": "Text" },
+        { "name": "provider", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The id of the provider that answers when no teammate is named. In place of the default teammate's, one of another kind answers with its own model and effort, and one of its kind keeps the default's model and effort only where that provider's models list them.", "type": "Text" }
       ],
       "examples": [
         { "arguments": "c41a @Reviewer please check the release notes", "description": "Asks the teammate Reviewer in chat c41a." },
@@ -220,10 +220,10 @@
       ],
       "options": [
         { "name": "teammate", "description": "The teammate who answers each message, by name.", "type": "Text" },
-        { "name": "kind", "description": "The kind of provider, such as codex or claude, that answers when no teammate is named, in place of the default teammate; give it with --provider, one of that kind's providers.", "type": "Text" },
-        { "name": "model", "description": "The provider's model, at its own default effort unless --effort is given.", "type": "Text" },
-        { "name": "effort", "description": "The model's effort.", "type": "Text" },
-        { "name": "provider", "description": "The id of the provider that answers when no teammate is named, as for send.", "type": "Text" }
+        { "name": "kind", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The kind of provider, such as codex or claude, that answers when no teammate is named, in place of the default teammate; give it with --provider, one of that kind's providers.", "type": "Text" },
+        { "name": "model", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The provider's model, at its own default effort unless --effort is given.", "type": "Text" },
+        { "name": "effort", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The model's effort.", "type": "Text" },
+        { "name": "provider", "description": "Deprecated, and refused by a later version; name a teammate with --teammate instead. The id of the provider that answers when no teammate is named, as for send.", "type": "Text" }
       ],
       "examples": [
         { "arguments": "c41a", "description": "Chats in chat c41a with the teammates each line names, or the default teammate." },

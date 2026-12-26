@@ -15,6 +15,7 @@ import {
   type ForkRequest,
   type IProviderAdapter,
   type IProviderKindInstallation,
+  type ISecretWait,
   type ISignInListener,
   type ITurnListener,
   type PlanReading,
@@ -52,7 +53,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public readonly requests: TurnRequest[] = [];
   public askIsolated?: (request: TurnRequest, listener: ITurnListener, signal: AbortSignal) => Promise<TurnResult | null>;
   public refreshDescriptorAsync?: () => Promise<void>;
-  public readCompaction?: (provider: Provider | null, nativeSessionId: string) => Promise<string | null>;
+  public readCompaction?: (provider: Provider | null, nativeSessionId: string, wait?: ISecretWait | null) => Promise<string | null>;
   public carrySession?: (from: Provider | null, to: Provider, nativeSessionId: string) => Promise<SessionCarry>;
   public retireProgramsAsync?: (replacesFiles: boolean) => Promise<void>;
   public compactSessionAsync?: (compaction: SessionCompaction, signal: AbortSignal) => Promise<void>;
@@ -82,6 +83,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public models: readonly string[] = ["fake-small", "fake-large"];
   public speeds: Readonly<Record<string, readonly string[]>> = {};
   public movingIds: Readonly<Record<string, readonly string[]>> = {};
+  public modelNames: Readonly<Record<string, string>> = {};
   public effortLevels: readonly string[] | null = ["medium", "high"];
   public contextWindows: Readonly<Record<string, ProviderContextWindows>> = {};
   public modeIds: readonly string[] = [];
@@ -105,6 +107,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
   public listModelsHold: Promise<void> | null = null;
+  public listModelsSecret: Promise<void> | null = null;
   public readonly refreshes: boolean[] = [];
   public signedIn: boolean | null = true;
   public detailTexts: readonly string[] = ["Working"];
@@ -152,6 +155,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public openSessionAsync?: (request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal) => Promise<void>;
   public sessionOpenedAt?: (nativeSessionId: string) => number | null;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;
+  public leaveSessionsAsync?: (nativeSessionIds: readonly string[]) => Promise<void>;
+  public hasSessionAsync?: (provider: Provider | null, nativeSessionId: string) => Promise<boolean>;
   public refusedPlans: readonly string[] = [];
   public planFailure: Error | null = null;
   public plansFirst?: (nativeSessionIds: readonly string[]) => Promise<readonly string[]> = nativeSessionIds => {
@@ -244,7 +249,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
     return this.modeIds[0] ?? null;
   }
 
-  public listModels(_provider: Provider | null, refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
+  public listModels(_provider: Provider | null, refresh: boolean = false, workingDirectory: string | null = null,
+    wait: ISecretWait | null = null): Promise<ProviderModelList> {
     this.refreshes.push(refresh);
     this.listedFolders.push(workingDirectory);
     ChangeSignal.notify();
@@ -253,9 +259,15 @@ export class FakeProviderAdapter implements IProviderAdapter {
 
     const list = new ProviderModelList(this.models.map((id, index) => {
       const speeds = (this.speeds[id] ?? []).map(t => new ProviderSpeed(t));
-      return new ProviderModel(id, id, "Fixture", this.effortLevels, index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null, null, null, {},
+      const name = this.modelNames[id] ?? id;
+      return new ProviderModel(id, name, "Fixture", this.effortLevels, index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null, null, null, {},
         this.movingIds[id] ?? []);
     }), this.signedIn, false, null, false, this.modes, this.defaultMode, false, null, this.listModelsPartial);
+    if (!Object.isNull(this.listModelsSecret)) {
+      const read = wait?.awaitAsync(this.listModelsSecret) ?? this.listModelsSecret;
+      ChangeSignal.notify();
+      return read.then(() => list);
+    }
     return Object.isNull(this.listModelsHold) ? Promise.resolve(list) : this.listModelsHold.then(() => list);
   }
 

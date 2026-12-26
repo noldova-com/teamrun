@@ -28,7 +28,8 @@ export class PageEditors {
       history.revision();
       for (const reply of store.workingReplies().filter(t => t.chatId === chatId).toSorted((a, b) => a.sequence - b.sequence)) {
         const message = history.find(reply.id) ?? reply;
-        const name = PageEditors.formatter.replyAuthor(message, store.kinds(), store.providers(), store.isReplyAuthorUnavailable(message.teammateId), store.teammateColor(message.teammateId)).name;
+        const name = PageEditors.formatter.replyAuthor(message, store.kinds(), store.providers(),
+          store.isReplyAuthorUnavailable(message.teammateId, message.chatId), store.teammateColor(message.teammateId)).name;
         for (const entry of PageEditors.formatter.activity(message)) {
           const step = PageCardComponent.stepOf(entry.detail.payload, entry.detail.text, entry.result?.text ?? null);
           if (!Object.isNull(step) && Object.isNull(step.page) && PageEditors.formatter.isStepRunning(message, entry))

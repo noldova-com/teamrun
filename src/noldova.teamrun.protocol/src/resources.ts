@@ -545,6 +545,7 @@ export class Resources {
   public static readonly sessionProviderIdField: string = "sessionProviderId";
   public static readonly nativeTurnIdField: string = "nativeTurnId";
   public static readonly resumeAtField: string = "resumeAt";
+  public static readonly originField: string = "origin";
   public static readonly startedAtField: string = "startedAt";
   public static readonly endedAtField: string = "endedAt";
   public static readonly summaryField: string = "summary";
@@ -701,6 +702,8 @@ export class Resources {
   public static readonly wholeFolderReasonField: string = "wholeFolderReason";
   public static readonly noRestoreReasonField: string = "noRestoreReason";
   public static readonly keepsSessionField: string = "keepsSession";
+  public static readonly lostSessionTitleField: string = "lostSessionTitle";
+  public static readonly lostSessionReasonField: string = "lostSessionReason";
   public static readonly chatField: string = "chat";
   public static readonly sentField: string = "sent";
   public static readonly waitingField: string = "waiting";
@@ -754,6 +757,7 @@ export class Resources {
   public static readonly movedField: string = "moved";
   public static readonly refusedField: string = "refused";
   public static readonly namesField: string = "names";
+  public static readonly defaultOfField: string = "defaultOf";
   public static readonly itemsField: string = "items";
   public static readonly existsField: string = "exists";
   public static readonly cleansUnusedField: string = "cleansUnused";

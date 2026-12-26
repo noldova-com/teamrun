@@ -427,9 +427,10 @@ export class ProvidersService implements IProvidersService {
     return new ProviderProfileDiscovery(found.profiles.filter(u => !ProvidersService.isUsed(u.profileDir, used)));
   }
 
-  public async deleteAsync(params: ProviderIdParams): Promise<void> {
+  public async deleteAsync(params: ProviderIdParams, leavingAsync?: (provider: Provider, transaction: SqlTransaction) => Promise<void>): Promise<void> {
     const removed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const provider = await this.requireAsync(params.providerId, transaction);
+      await leavingAsync?.(provider, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteProvider, [provider.id]));
       await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [provider.id]));
       await this.context.recordDeletionAsync(ChangeEntity.Provider, provider.id, transaction);

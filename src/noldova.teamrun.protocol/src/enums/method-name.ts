@@ -216,5 +216,6 @@ export enum MethodName {
   RunningSettingsRead = "RunningSettingsRead",
   DailyBackupRead = "DailyBackupRead",
   DailyBackupLetGo = "DailyBackupLetGo",
-  RestorableBackupRead = "RestorableBackupRead"
+  RestorableBackupRead = "RestorableBackupRead",
+  ModelListWaitList = "ModelListWaitList"
 }

@@ -34,6 +34,7 @@ import type {
   OrganizationChat,
   ChatPlace,
   RunOutput,
+  Teammate,
   TeammateChatSettings,
   TeammateIdParams
 } from "@noldova/teamrun.protocol";
@@ -47,15 +48,21 @@ export interface IChatsService extends IGitHubAccountAnswers {
   addMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember>;
   removeMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<void>;
   findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null>;
+  teammateInAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Teammate>;
   setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null,
     transaction?: SqlTransaction): Promise<ChatMember>;
+  setMemberForkAsync(params: ChatMemberParams, fork: ForkedSession, transaction?: SqlTransaction): Promise<ChatMember>;
   restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean>;
   setMemberModeAsync(params: ChatMemberModeParams, transaction?: SqlTransaction): Promise<ChatMember>;
   setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
+  moveMemberAsync(params: ChatMemberSettingsParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;
+  listMembersOnProviderAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
+  returnMemberAsync(params: ChatMemberParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;
   setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Chat>;
   approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction, isCurrent?: () => boolean): Promise<Chat>;
   reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
-  resetTeammateSessionsAsync(teammateId: string, transaction?: SqlTransaction): Promise<void>;
+  listMembersOfTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
+  resetTeammateSessionsAsync(teammateId: string, modes?: ReadonlyMap<string, string>, transaction?: SqlTransaction): Promise<void>;
   resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<void>;
   removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void>;
   listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;

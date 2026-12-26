@@ -12,7 +12,7 @@ import type { McpServerConfig, PermissionMode, PermissionResult, PostToolUseHook
   SDKResultMessage, SDKSystemMessage, SDKUserMessage, SlashCommand, StopHookInput } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, ReminderReport, Resources as CoreResources, SemanticVersion, TimeoutException,
+import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, ReminderReport, Resources as CoreResources, TimeoutException,
   TurnDetail, type TurnReminder, type TurnTools, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -25,6 +25,7 @@ import type { ClaudeLaunch } from "../../models/claude-launch.js";
 import { LaunchReach } from "../../models/launch-reach.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
+import { ClaudeVersion } from "../../models/claude-version.js";
 import { Resources } from "../../resources.js";
 import { Deadline } from "../deadline.js";
 import { DeltaStream } from "../delta-stream.js";
@@ -804,9 +805,9 @@ export class ClaudeChat {
       if (Object.isNull(this.init))
         this.readyAt = this.timer.now();
       this.init = message;
-      if (SemanticVersion.parse(message.claude_code_version).compareTo(SemanticVersion.parse(Resources.claudeStampingVersion)) >= 0)
+      if (ClaudeVersion.isAtLeast(message.claude_code_version, Resources.claudeStampingVersion))
         this.stamped = true;
-      if (SemanticVersion.parse(message.claude_code_version).compareTo(SemanticVersion.parse(Resources.claudeMessageStatesVersion)) >= 0)
+      if (ClaudeVersion.isAtLeast(message.claude_code_version, Resources.claudeMessageStatesVersion))
         this.tellsStates = true;
       this.steering.noteVersion(message.claude_code_version);
       this.reminders.noteVersion(message.claude_code_version);

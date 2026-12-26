@@ -30,6 +30,7 @@ import type {
   IProviderApiKeys,
   IProviderKindInstallation,
   IProviderTool,
+  ISecretWait,
   ISharedMcpSecrets,
   ISignInListener,
   ITimer,
@@ -67,7 +68,7 @@ import type {
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
-import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SteerHold } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SteerHold } from "@noldova/teamrun.protocol";
 import type {
   AcpAgentListing,
   AcpLocalCommandAddParams,
@@ -4368,6 +4369,10 @@ export declare class Resources {
    */
   public static readonly claudeSteeringVersion: string;
   /**
+   * The first Claude Code version that knows `--system-prompt-snapshot`; an older one refuses to start with it.
+   */
+  public static readonly claudePromptSnapshotVersion: string;
+  /**
    * How long a tool that reports no task runs before a message may move it, in milliseconds, so that a permission it asks for shows first.
    */
   public static readonly claudeSteerSettleTime: number;
@@ -5248,6 +5253,14 @@ export declare class Resources {
    */
   public static readonly claudeSummarizedThinkingDisplay: string;
   /**
+   * The Claude Code argument that says whether a conversation keeps its first system prompt: `system-prompt-snapshot`.
+   */
+  public static readonly claudePromptSnapshotArgument: string;
+  /**
+   * The value of that argument with which Claude Code reads the system prompt it is given anew: `off`.
+   */
+  public static readonly claudePromptSnapshotOff: string;
+  /**
    * Claude Code's instruction file, in the config folder and in each project folder.
    */
   public static readonly projectInstructionsFileName: string;
@@ -5758,6 +5771,22 @@ export declare class Resources {
    */
   public static readonly reviewCustomTarget: string;
   /**
+   * What a custom review target says to review the uncommitted changes, as Codex's own target for them does.
+   */
+  public static readonly reviewUncommittedPrompt: string;
+  /**
+   * What Codex calls the uncommitted changes in a review's `enteredReviewMode` item: `current changes`.
+   */
+  public static readonly reviewUncommittedHint: string;
+  /**
+   * What comes between a custom review target's text and the teammate's instructions.
+   */
+  public static readonly reviewContextStart: string;
+  /**
+   * What ends the teammate's instructions in a custom review target.
+   */
+  public static readonly reviewContextEnd: string;
+  /**
    * Name of a thread request's thread id: `threadId`.
    */
   public static readonly threadIdField: string;
@@ -5858,6 +5887,10 @@ export declare class Resources {
    * The app-server notification that names a turn as it starts, as a compaction's turn is named: `turn/started`.
    */
   public static readonly turnStartedNotification: string;
+  /**
+   * Name of the turn a started turn belongs to: `rootTurnId`; a review's own turn names the one `review/start` answered with, under which the review ends.
+   */
+  public static readonly rootTurnIdField: string;
   public static readonly turnPlanUpdatedNotification: string;
   public static readonly planField: string;
   public static readonly stepField: string;
@@ -5999,6 +6032,18 @@ export declare class Resources {
   public static readonly codexPlanModeDescription: string;
   /** The `turn/start` and `thread/resume` field that holds a turn's or thread's collaboration mode: `collaborationMode`. */
   public static readonly codexCollaborationModeField: string;
+  /**
+   * The field of `turn/start` that carries texts Codex adds to the thread when they change: `additionalContext`.
+   */
+  public static readonly codexAdditionalContextField: string;
+  /**
+   * The name of the teammate's instructions among those texts: `teamrun_instructions`.
+   */
+  public static readonly codexInstructionsContextKey: string;
+  /**
+   * The kind of a text that comes from the app and not from outside, which Codex adds as a developer message: `application`.
+   */
+  public static readonly codexApplicationContextKind: string;
   /** The collaboration mode field that names the mode: `mode`. */
   public static readonly codexModeField: string;
   /** The collaboration mode a turn after a plan turn goes back to: `default`. */
@@ -6123,7 +6168,6 @@ export declare class Resources {
   public static readonly cursorWindowsNodeName: string;
   public static readonly cursorScriptName: string;
   public static readonly cursorVersionsDirectoryName: string;
-  public static readonly cursorVersionPattern: RegExp;
   public static readonly cursorVersion: string;
   public static readonly cursorDownloadBase: string;
   public static readonly cursorArchiveName: string;
@@ -9292,6 +9336,12 @@ export declare class Resources {
    */
   public static formatCodexRenamed(name: string): string;
   /**
+   * Joins what a review looks at and the teammate's instructions, for a thread Codex still holds with older ones.
+   * @param prompt What to review.
+   * @param context The instructions as they are now.
+   */
+  public static formatCodexReviewContext(prompt: string, context: string): string;
+  /**
    * Says what a Codex review looks at, from its `enteredReviewMode` item.
    * @param hint What it reviews, such as `current changes`.
    * @returns The note.
@@ -9975,7 +10025,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or with no
    * maximum before one did, with the presets that fit; none when that window is below the minimum.
    */
-  public listModels(provider: Provider | null, _refresh?: boolean, workingDirectory?: string | null): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, _refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
    * Lists the user's MCP servers that Claude Code's `.claude.json` names, in the profile folder, or for the default profile in
@@ -10019,7 +10069,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @returns What `ClaudeCompactionReader` reads from the session's file, with the provider's key masked; for a provider with a key it first
    * reads the key to keep its mask, as after a restart no key may have been handed over yet, and gives `null` when that key can't be read.
    */
-  public readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
+  public readCompaction(provider: Provider | null, nativeSessionId: string, wait?: ISecretWait | null): Promise<string | null>;
 
   /**
    * Copies a session's file into another account's `CLAUDE_CONFIG_DIR`, at the same `projects/<folder>/<session>.jsonl`, through `SessionFileCarry`,
@@ -10056,6 +10106,13 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @returns The sessions whose chat didn't switch.
    */
   public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
+
+  /**
+   * Tells whether the session's file is still in the account's folder.
+   * @param provider The account, or `null` for the provider's own sign-in.
+   * @param nativeSessionId The session's id.
+   */
+  public hasSessionAsync(provider: Provider | null, nativeSessionId: string): Promise<boolean>;
 
   /**
    * Closes each open chat of these sessions once it runs no turn, background task or wake: an idle one now, a busy one when that work ends
@@ -10410,6 +10467,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
    */
   public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope?: ClaudeOutputScope);
 
+  public get secretWait(): ISecretWait | null;
   public onStartedAsync(start: TurnStart): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;
   public onThinking(): void;
@@ -10506,9 +10564,10 @@ export declare class ClaudeKeyHandoffs {
    * @param provider The provider whose key the process gets; `null` for none.
    * @param version Claude Code's version output; `null` when unread, which takes the helper route.
    * @param environment The environment Claude Code gets, whose profile folder's managed settings are checked; this process's by default.
+   * @param wait Waits for the keys on a turn's behalf; `null` by default.
    * @returns The handoff, or `ClaudeKeyHandoff.none` when the provider is `null` or has no key.
    */
-  public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff>;
+  public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv, wait?: ISecretWait | null): Promise<ClaudeKeyHandoff>;
 
   /**
    * Reads every stored Anthropic key only to keep its mask, as reading a compaction summary needs: the summary may quote a key the session ran on
@@ -10517,7 +10576,7 @@ export declare class ClaudeKeyHandoffs {
    * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value.
    * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the provider has a key and there's no key store.
    */
-  public keepMasksAsync(provider: Provider | null): Promise<void>;
+  public keepMasksAsync(provider: Provider | null, wait?: ISecretWait | null): Promise<void>;
 
   /**
    * Reads every stored Anthropic key again to keep its mask, before a turn reuses an open chat or starts on a provider with a server address, which
@@ -10525,7 +10584,7 @@ export declare class ClaudeKeyHandoffs {
    * @throws InvalidOperationException with `Resources.formatClaudeStoredKeyUnreadable` and the key store's message when a stored key can't be read.
    * Any other failure is thrown as it is.
    */
-  public keepStoredMasksAsync(): Promise<void>;
+  public keepStoredMasksAsync(wait?: ISecretWait | null): Promise<void>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.
@@ -12162,7 +12221,7 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @throws AppServerUnavailableException when the app-server cannot start or answer.
    * @throws AppServerException when the server answers with an error.
    */
-  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
    * Reads the provider's plan use now.
@@ -12276,6 +12335,13 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @returns The user message.
    */
   public formatQuestionReply(replyTo: string, question: string, answer: string): string;
+
+  /**
+   * Tells whether the session's file is still in the account's folder.
+   * @param provider The account, or `null` for the provider's own sign-in.
+   * @param nativeSessionId The session's id.
+   */
+  public hasSessionAsync(provider: Provider | null, nativeSessionId: string): Promise<boolean>;
 
   /**
    * Releases these threads where the adapter keeps them after their turns, without waiting for the idle limit: a kept thread is released now,
@@ -15183,7 +15249,7 @@ export declare class StartedProcess extends EventEmitter {
 
   /**
    * Whether another program still held the output open once the program itself had ended, such as a server it left running; known when
-   * `close` is emitted.
+   * `close` is emitted. What that program writes is still passed on, but such an output doesn't keep TeamRun's own process running.
    */
   public get isOutputHeld(): boolean;
 
@@ -15811,6 +15877,10 @@ export declare class LocalAdapter implements IProviderAdapter {
    */
   public savedSecretsUnavailable(): SharedMcpRefusal | null;
   /**
+   * Closes the shared MCP servers of the sessions a rewind left; their background commands run to their end.
+   */
+  public leaveSessionsAsync(nativeSessionIds: readonly string[]): Promise<void>;
+  /**
    * Closes the shared MCP servers the sessions' chats keep connected and stops their background commands.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
@@ -15901,11 +15971,13 @@ export declare class PiKeyHold {
   public readonly key: string;
   /** The provider as it was when the hold was made. */
   public readonly provider: Provider;
+  /** The read of its key, which ends before anything waits for the profile's file; gives the key's vendor, or `null` for a provider without a key. */
+  public readonly reading: Promise<ApiKeyVendor | null>;
   /** The entry once it's written, or `null` for a provider without a key. */
   public readonly ready: Promise<PiKeyEntry | null>;
   /** How many processes hold it. */
   public count: number;
-  public constructor(key: string, provider: Provider, ready: Promise<PiKeyEntry | null>);
+  public constructor(key: string, provider: Provider, reading: Promise<ApiKeyVendor | null>, ready: Promise<PiKeyEntry | null>);
 }
 
 /**
@@ -15939,11 +16011,13 @@ export declare class PiApiKeys {
   /**
    * Counts one more process for the provider's key and, for its first, writes the entry, or removes TeamRun's entries when it has no key.
    * @param provider The provider, or `null` for Pi's own default profile, which takes no key.
+   * @param wait Follows only the key's read, not the wait for the profile's file, and gives the hold back when the turn is stopped; `null` by
+   * default.
    * @returns The hold to release, or `null` when there's nothing to hold.
    * @throws SignInException when the person's own sign-in for the key's vendor is in the profile; ProviderStoppedException when the provider's
    * live row no longer has that key, or after `closeAsync`; a failed key read or lock throws as well.
    */
-  public holdAsync(provider: Provider | null): Promise<PiKeyHold | null>;
+  public holdAsync(provider: Provider | null, wait?: ISecretWait | null): Promise<PiKeyHold | null>;
 
   /**
    * Counts one process fewer and, after the last, removes the entry when it's still TeamRun's and revokes the grant; does nothing more for a
@@ -16045,7 +16119,7 @@ export declare class PiAdapter implements IProviderAdapter {
    * Pi's `get_available_models` as `provider/id` models, kept for each profile folder until `refresh`; a reasoning model takes the thinking levels
    * off to high, and Pi's current model is the default.
    */
-  public listModels(provider: Provider | null, refresh?: boolean): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
    * Runs an isolated turn, a chat's title or a handover summary: a Pi started with `--no-session`, `--no-tools` and `--no-extensions`, keeping only Pi's built-in
@@ -18133,7 +18207,7 @@ export declare class AcpAdapter implements IProviderAdapter {
    * refuses with `-32000`, and otherwise signed in, with the values of its `model` config option, if any, each with the descriptor's efforts.
    * Every list names the agent's modes and default mode.
    */
-  public listModels(provider: Provider | null): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
    * Adds the agent's modes and default mode to a list of its models.
@@ -20017,7 +20091,9 @@ export declare class CodexKeyTicket {
   /** The provider's release count in `CodexKeyDelivery` when the ticket was taken. */
   public readonly generation: number;
   public readonly signal: AbortSignal | null;
-  public constructor(provider: Provider | null, generation: number, signal?: AbortSignal | null);
+  /** Says that the caller waits for the key, or `null` when nobody watches it. */
+  public readonly wait: ISecretWait | null;
+  public constructor(provider: Provider | null, generation: number, signal?: AbortSignal | null, wait?: ISecretWait | null);
   /** Whether the caller's signal was aborted, so it no longer waits for the start. */
   public get isWithdrawn(): boolean;
 }
@@ -20043,8 +20119,10 @@ export declare class CodexKeyStart {
   public get hasAllExited(): boolean;
   /** Whether the start was ended, so that it launches nothing more. */
   public get isEnded(): boolean;
-  /** Adds a caller that reuses the start. */
+  /** Adds a caller that reuses the start, which says that it waits for the key when the start is reading it. */
   public join(ticket: CodexKeyTicket): void;
+  /** Waits for a read of the key, while each caller says what it waits for. */
+  public followAsync(reading: Promise<void>): Promise<void>;
   /** Adds an app-server the start launches. */
   public add(client: AppServerClient): void;
   /** Waits until every app-server the start has launched so far has exited. */
@@ -20062,8 +20140,8 @@ export declare class CodexKeyDelivery {
   public constructor(apiKeys: IProviderApiKeys | null);
   /** Whether the provider runs on an API key: it has one and no server address. */
   public static isKeyed(provider: Provider | null): boolean;
-  /** A ticket at the provider's current generation. */
-  public ticketOf(provider: Provider | null, signal?: AbortSignal | null): CodexKeyTicket;
+  /** A ticket at the provider's current generation, which keeps the caller's wait only for a provider that runs on an API key. */
+  public ticketOf(provider: Provider | null, signal?: AbortSignal | null, wait?: ISecretWait | null): CodexKeyTicket;
   public startOf(ticket: CodexKeyTicket, provider: Provider | null, isTrial?: boolean): CodexKeyStart;
   /** Throws `ProviderStoppedException` when TeamRun is closing, the keyed provider is turned off or it was released since the ticket. */
   public check(ticket: CodexKeyTicket): void;

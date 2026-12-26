@@ -51,7 +51,6 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 
 import { TeammateDialogComponent } from "../../../../src/app/components/teammate-dialog/teammate-dialog.component";
 import { CatalogReads } from "../../../../src/app/models/catalog-reads";
-import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -855,21 +854,6 @@ describe("TeammateDialogComponent", () => {
     await submit();
 
     expect(TeammateCreateParams.fromJson(context.parametersOf(MethodName.TeammateCreate)).contextWindow).toBe(300_000);
-  });
-
-  it("drops a composer's pending move for the teammate it saves, so the teammate keeps the dialog's provider", async () => {
-    const held = new DeferredResponse();
-    await create(new TeammateFixture(SampleData.createContext()).alice, t => t.answer(MethodName.ProviderModelCatalog, u =>
-      ProviderListModelsParams.fromJson(u).providerId === "a3" ? held.promise : SampleData.catalog([new ProviderModel("gpt-5", "gpt-5", "", ["high"], true, null, true)])));
-    const moved = store.moveTeammate("alice", new ProviderChoice("codex", "a3", "Personal", "Codex"));
-
-    await submit();
-    expect([store.teammateMoves().size, closes]).toEqual([0, 1]);
-    held.resolve(SampleData.catalog([]));
-    await moved;
-
-    expect([context.count(MethodName.TeammateUpdate), stored().providerId]).toEqual([0, "a1"]);
-    expect(store.teammate("alice")?.providerId).toBe("a1");
   });
 
   it("saves no speed for a teammate once another model is chosen", async () => {

@@ -92,7 +92,7 @@ export class ReplyPlacesTests {
   }
 
   @TestMethod
-  public async standsStopAndSendsMessageAfterTheRepliesItStoppedAndBeforeThePersonsOtherOnes(): Promise<void> {
+  public async standsStopAndSendsMessageAfterTheReplyItStoppedAndBeforeEveryWaitingOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
     chat.hold("first");
@@ -101,9 +101,9 @@ export class ReplyPlacesTests {
     await chat.sendFromOtherAsync("one");
     await chat.writeAsync("mine");
     await chat.writeAsync("now", MessageDelivery.StopAndSend);
-    await chat.endsAsync(3);
+    await chat.endsAsync(4);
 
-    Assert.areEqual("first,first>,one,one>,now,now>,mine,mine>", await chat.rowsAsync());
+    Assert.areEqual("first,first>,now,now>,mine,mine>,one,one>", await chat.rowsAsync());
     await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
   }
 

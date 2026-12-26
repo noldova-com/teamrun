@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { AuthStatus, type ChatMember, ChatMemberParams, DetailKind, Event, EventName, type Message, MessageDetail, type Provider,
+import { AuthStatus, type ChatMember, ChatMemberParams, Event, EventName, type Message, type Provider,
   RequestedSettings, type Teammate, TeammateFallback, type WrittenTime } from "@noldova/teamrun.protocol";
 
 import { SessionCarry } from "../../enums/session-carry.js";
@@ -18,6 +18,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
+import type { ISecretWait } from "../../interfaces/i-secret-wait.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { CarriedSession } from "../../models/carried-session.js";
@@ -31,6 +32,8 @@ import { TimedText } from "../../models/timed-text.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import { SecretWaitNotice } from "../secret-wait-notice.js";
+import { SecretWait } from "../secret-wait.js";
 import type { AccountLimits } from "../sustain/account-limits.js";
 import { ChatSummary } from "../sustain/chat-summary.js";
 import { HandoverNote } from "../sustain/handover-note.js";
@@ -38,6 +41,7 @@ import type { HandoverPrompt } from "../sustain/handover-prompt.js";
 import type { HandoverSummaries } from "../sustain/handover-summaries.js";
 import type { SustainAttempts } from "../sustain/sustain-attempts.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
+import { EarlyNotes } from "./early-notes.js";
 import type { EngineServices } from "./engine-services.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { ReplyPlaces } from "./reply-places.js";
@@ -103,8 +107,9 @@ export class ReplySustain {
       await this.attempts.triedAsync(item.chain, teammate.id));
   }
 
-  private async choiceOfAsync(teammate: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
+  private async choiceOfAsync(chosen: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
     tried: Iterable<string>): Promise<SustainChoice> {
+    const teammate = await this.chats.teammateInAsync(chosen, chatId);
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
     const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id));
     const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
@@ -123,7 +128,7 @@ export class ReplySustain {
     const { own, entry } = await this.choiceOfAsync(teammate, prepared, chatId, false, []);
     const provider = entry === own ? null : await this.providers.findAsync(entry.providerId);
     return Object.isNull(provider) ? null
-      : new NextSettings(provider.id, await this.fallbackSettingsAsync(teammate, entry, provider.kind, chatId, false));
+      : new NextSettings(provider.id, await this.fallbackSettingsAsync(teammate, entry, provider.kind, chatId, false), true);
   }
 
   private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {
@@ -154,7 +159,11 @@ export class ReplySustain {
   public async movedOfAsync(item: ReplyWork, member: ChatMember | null, context: ParticipantContext,
     approveAsync: (requested: RequestedSettings) => Promise<boolean>): Promise<MovedSettings> {
     let summary: Promise<ChatSummary | null> | null = null;
-    let posted: Message | null = null;
+    let noted: number | null = null;
+    const notes = new EarlyNotes(item.message, t => this.saveEarlyAsync(t), this.timer);
+    const notice = new SecretWaitNotice(async t => {
+      await notes.addAsync(t, null);
+    }, this.log, this.timer);
     for (;;) {
       const choice = await this.chosenAsync(item);
       const first = await this.sustainedAsync(item, choice, null);
@@ -164,24 +173,25 @@ export class ReplySustain {
       const teammateId = reply.teammateId;
       if (Object.isNull(teammateId) || Object.isNull(provider) || (Object.isNull(first) && Object.isNull(item.continued))
         || (Object.isNull(item.continued) && !Object.isNull(await this.sessionOnAsync(member, provider))))
-        return new MovedSettings(first, requested, null, posted, null);
+        return new MovedSettings(first, requested, null, await notes.settledAsync(), noted, null);
       const carried = await this.carryOfAsync(member, provider);
       const sustained = Object.isNull(carried) ? first : await this.sustainedAsync(item, choice, carried.carry);
       const note = sustained?.note ?? null;
       if (carried?.carry === SessionCarry.Carried)
-        return new MovedSettings(sustained, requested, null, posted, carried.sessionId);
+        return new MovedSettings(sustained, requested, null, await notes.settledAsync(), noted, carried.sessionId);
       if (Object.isNull(summary)) {
         const compacted = await context.compactedAsync(reply, item.continued);
         if (compacted && !await approveAsync(requested))
-          return new MovedSettings(sustained, requested, null, posted, null);
-        summary = compacted ? this.summaryOfAsync(item, teammateId, member, provider, requested, context, async () => {
-          posted = await this.postMovedAsync(reply, note);
+          return new MovedSettings(sustained, requested, null, await notes.settledAsync(), noted, null);
+        summary = compacted ? this.summaryOfAsync(item, teammateId, member, provider, requested, context, notice, async () => {
+          if (!Object.isNull(note))
+            noted = await notes.addAsync(note, { source: Resources.sustainSource });
         }) : Promise.resolve(null);
       }
       const handover = await context.createHandoverAsync(reply, item.trigger, item.continued, item.handOffs,
         await this.messages.findWindowTokensAsync(provider.id, requested.model), item.instructions, await summary);
       if (!Object.isNull(handover) || await this.triedElseRecordNoRoomAsync(item, teammateId, new TeammateFallback(provider.id, requested.model)))
-        return new MovedSettings(sustained, requested, handover, posted, null);
+        return new MovedSettings(sustained, requested, handover, await notes.settledAsync(), noted, null);
     }
   }
 
@@ -197,7 +207,8 @@ export class ReplySustain {
 
   public async continueAfterLimitAsync(item: ReplyWork, run: ReplyRun): Promise<ReplyWork | null> {
     const reply = item.message;
-    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    const called = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    const teammate = Object.isNull(called) ? null : await this.chats.teammateInAsync(called, reply.chatId);
     const failed = await this.messages.findAsync(reply.id);
     const provider = item.provider;
     if (Object.isNull(teammate) || !teammate.sustain || Object.isNull(provider) || Object.isNull(run.limit) || item.run.isCancelled || Object.isNull(failed))
@@ -215,7 +226,7 @@ export class ReplySustain {
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
     const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
     const summary = await context.compactedAsync(failed, failed)
-      ? await this.compactionOfAsync(await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id))) : null;
+      ? await this.compactionOfAsync(await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id)), run.secretWait) : null;
     for (let entry = await this.sustain.nextAsync(teammate, own, tried); ; entry = await this.sustain.nextAsync(teammate, own, tried)) {
       if (Object.isNull(entry)) {
         await this.noteAllOutAsync(run, teammate, own, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom), unkept);
@@ -253,14 +264,19 @@ export class ReplySustain {
     const providers = await this.providers.listAsync();
     const entries: string[] = [];
     const times: WrittenTime[] = [];
-    let named = false;
-    for (const entry of [own, ...teammate.fallbacks])
+    const named = new Set<string>();
+    let isDated = false;
+    for (const entry of [own, ...teammate.takeOvers]) {
+      const { key } = await this.sustain.accountOfAsync(entry);
+      if (!Object.isNull(teammate.ownEntry) && named.has(key))
+        continue;
+      named.add(key);
       for (const provider of providers.filter(t => t.id === entry.providerId)) {
         const account = this.stoppedAccountOf(provider, entry.model);
         if (await this.sustain.isEntryOutAsync(entry)) {
           const reset = await this.sustain.resetOfAsync(entry);
-          entries.push(Resources.formatSustainEntryReset(account, reset, now, !named && !Object.isNull(reset)));
-          named ||= !Object.isNull(reset);
+          entries.push(Resources.formatSustainEntryReset(account, reset, now, !isDated && !Object.isNull(reset)));
+          isDated ||= !Object.isNull(reset);
           if (!Object.isNull(reset))
             times.push(...TimedText.endingWith(Resources.formatSustainAllOut(entries), Resources.formatSustainResetTime(reset, now), reset).times);
         }
@@ -271,6 +287,7 @@ export class ReplySustain {
         else
           entries.push(await this.sustain.isTriedAsync(entry, tried) ? Resources.formatSustainEntryTried(account) : Resources.formatSustainEntryUnavailable(account));
       }
+    }
     await run.noteAllOutAsync(new TimedText(Resources.formatSustainAllOut(entries), times));
   }
 
@@ -315,8 +332,10 @@ export class ReplySustain {
   }
 
   private async summaryOfAsync(item: ReplyWork, teammateId: string, member: ChatMember | null, provider: Provider, requested: RequestedSettings,
-    context: ParticipantContext, askingAsync: () => Promise<void>): Promise<ChatSummary | null> {
-    const read = await this.compactionOfAsync(member);
+    context: ParticipantContext, notice: SecretWaitNotice, askingAsync: () => Promise<void>): Promise<ChatSummary | null> {
+    const read = await this.compactionOfAsync(member, new SecretWait(item.run.signal, notice));
+    if (item.run.isCancelled)
+      return null;
     const chatId = item.message.chatId;
     const window = await this.messages.findWindowTokensAsync(provider.id, requested.model);
     const asked = Object.isNull(read) ? await context.createSummaryPromptAsync(item.message, item.trigger, item.continued, window) : null;
@@ -326,20 +345,15 @@ export class ReplySustain {
     if (!Object.isNull(kept))
       return kept;
     await askingAsync();
-    return await this.summaries.writeAsync(chatId, teammateId, asked.through, provider, requested, asked.text, item.run.signal);
+    return await this.summaries.writeAsync(chatId, teammateId, asked.through, provider, requested, asked.text, item.run.signal, notice);
   }
 
-  private async postMovedAsync(reply: Message, note: string | null): Promise<Message | null> {
-    if (Object.isNull(note))
-      return null;
-    const posted = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Note, note, { source: Resources.sustainSource },
-      new Date(this.timer.now()).toISOString()));
-    await this.messages.updateAsync(posted);
-    this.events.publish(new Event(EventName.MessageUpdated, posted.toJson()));
-    return posted;
+  private async saveEarlyAsync(message: Message): Promise<void> {
+    await this.messages.updateAsync(message);
+    this.events.publish(new Event(EventName.MessageUpdated, message.toJson()));
   }
 
-  private async compactionOfAsync(member: ChatMember | null): Promise<ChatSummary | null> {
+  private async compactionOfAsync(member: ChatMember | null, wait: ISecretWait): Promise<ChatSummary | null> {
     if (Object.isNull(member) || Object.isNull(member.nativeSessionId))
       return null;
     const session = member.nativeSessionId;
@@ -348,7 +362,7 @@ export class ReplySustain {
     if (Object.isUndefined(provider))
       return null;
     try {
-      const text = await this.registry.get(provider.kind).readCompaction?.(provider, session) ?? null;
+      const text = await this.registry.get(provider.kind).readCompaction?.(provider, session, wait) ?? null;
       return Object.isNull(text) ? null : new ChatSummary(text, this.kindNameOf(provider), true);
     }
     catch (error) {

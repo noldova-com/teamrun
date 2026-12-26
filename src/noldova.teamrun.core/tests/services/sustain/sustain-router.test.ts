@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AccountLimits, LimitedAccount, SustainRouter } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import { ChatMemberSettings, Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -79,6 +79,21 @@ export class SustainRouterTests {
 
     Assert.areEqual("soon,soon,tied,late,unread", [await choice(["late", "soon", "tied"]), await choice(["soon", "late"]), await choice(["unread", "tied", "soon"]),
       await choice(["unset", "late"]), await choice(["unread", "unset"])].join(","));
+  }
+
+  @TestMethod
+  public async takesTheTeammatesOwnEntryBeforeTheListWhereTheChatChoseAnotherProviderThoughAnEntryResetsSooner(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const hour = SustainRouterTests.hour;
+    const { limits, router } = new RouterSetup(host, [SustainRouterTests.usage("late", [5 * hour]), SustainRouterTests.usage("soon", [hour])]);
+    const moved = SustainRouterTests.teammate(true, true, ["late", "soon"]).inChat(new ChatMemberSettings(null, null, null, "chat"));
+    const first = new TeammateFallback("chat", null, null);
+    await limits.recordAsync(new LimitedAccount("chat"), new Date(0).toISOString(), null);
+
+    const own = await router.chooseAsync(moved, first);
+    const next = await router.nextAsync(moved, first, new Set(["chat", "work"]));
+
+    Assert.areEqual("work,soon", [own.providerId, next?.providerId].join(","));
   }
 
   @TestMethod

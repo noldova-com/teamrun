@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChatMemberSettings, ProviderMode, ProviderModel, ProviderSpeed, TeammateChatSettings } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatMemberSettings, Provider, ProviderMode, ProviderModel, ProviderSpeed, TeammateChatSettings } from "@noldova/teamrun.protocol";
 
 import { ChatOwnChoices } from "../../../src/app/models/chat-own-choices";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
@@ -56,6 +56,19 @@ describe("ChatOwnChoices", () => {
     expect(notes(small, new ChatMemberSettings("small", null))).toEqual([[], [], [], []]);
     expect(notes(small, new ChatMemberSettings("large", null))).toEqual([[note("Large 5, Low effort, Fast speed")], [], [], []]);
     expect(notes(new ChatMemberSettings(null, null), new ChatMemberSettings(null, "high"))).toEqual([[], [note("High effort")], [], []]);
+  });
+
+  it("names the provider a chat uses instead of the teammate's own with its model, and leaves that chat out of the mode, effort and speed notes", () => {
+    const home = new Provider("p2", "claude", "Home", "D:/home", AuthStatus.LoggedIn, null, null, null, null, "t");
+    const read = (chosen: ChatMemberSettings): readonly (readonly string[])[] => {
+      const shown = new ChatOwnChoices([chat("Docs", "bypass", chosen)], catalog, new ChatMemberSettings("large", null, null, "p1"), [home]);
+      return [shown.modelNotes(), shown.effortNotes(), shown.speedNotes(), shown.modeNotes(null)];
+    };
+
+    expect(read(new ChatMemberSettings(null, null, null, "p2"))).toEqual([[note("Home")], [], [], []]);
+    expect(read(new ChatMemberSettings("opus", "high", "fast", "p2"))).toEqual([[note(`Home, ${ProviderModel.nameOf("opus")}, High effort, Fast speed`)], [],
+      [], []]);
+    expect(read(new ChatMemberSettings("small", null, null, "p1"))).toEqual([[note("Small 5")], [], [], [note("Bypass permissions")]]);
   });
 
   it("names three chats and counts the rest, naming a fourth when it is the last", () => {

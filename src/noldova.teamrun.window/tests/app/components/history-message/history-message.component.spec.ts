@@ -1177,7 +1177,9 @@ describe("HistoryMessageComponent", () => {
         const hidden = element().querySelector(".activity-step");
         context.changeSetting(Resources.showLiveStepSetting, true);
         fixture.detectChanges();
-        await click(element().querySelector(".step-live-toggle"));
+        await show(made(MessageStatus.Running, [...notes, earlier, detail(2, DetailKind.Command, text, step),
+          detail(3, DetailKind.Command, "> pwd", { tool: "Bash" })]));
+        await click(element().querySelector(".run-toggle"));
         await Wait.until(() => expect(titles()).toHaveLength(2));
         const listed = titles().at(-1);
 
@@ -1413,7 +1415,7 @@ describe("HistoryMessageComponent", () => {
       expect(read().map((t, i) => t === first[i])).toEqual([true, true]);
     }));
 
-    it("offers no list while its only step runs, stands the line for the run once a second step joins it, opens the run's list from the line, hides the line while the list is open and shows it again with the latest step when the list closes", async () => {
+    it("has no row while its only step runs, then holds each finished step, and stays open above the latest step as steps join", async () => {
       const pwd = detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" });
       const titles = (): string[] => callTitles();
       render(running(ls));
@@ -1421,32 +1423,33 @@ describe("HistoryMessageComponent", () => {
 
       await show(running(ls, edit));
       await frames(() => stepTitle() === "Edited a.ts");
-      expect(element().querySelector(".run-toggle")).toBeNull();
-      await click(one(".step-live-toggle"));
-      expect(line()).toBeNull();
-      expect(titles()).toEqual(["Listed the folder", "Edited a.ts"]);
+      expect([textOf(".run-toggle .run-text"), one(".run-toggle").getAttribute("aria-expanded")]).toEqual(["Listed the folder", "false"]);
+      await click(one(".run-toggle"));
+      expect(stepTitle()).toBe("Edited a.ts");
 
       await show(running(ls, edit, pwd));
-      expect(line()).toBeNull();
+      await frames(() => stepTitle() === "Check the working folder");
+      expect([textOf(".run-toggle .run-text"), one(".run-toggle").getAttribute("aria-expanded")]).toEqual(["Ran 1 command, edited 1 file", "true"]);
+      expect(titles()).toEqual(["Listed the folder", "Edited a.ts"]);
 
       await click(one(".run-toggle"));
       expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
       expect(stepTitle()).toBe("Check the working folder");
     });
 
-    it("keeps the line with the latest step while an earlier run is open, and hides it only while the live run is open", async () => {
+    it("keeps the line with the latest step while an earlier run and the live run are open", async () => {
       render(running(ls, detail(2, DetailKind.Text, "Now the edit."), detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" }),
         detail(4, DetailKind.Command, "> make all", { tool: "Bash", title: "Build all targets" })));
       await frames(() => stepTitle() === "Build all targets");
       const toggles = [...element().querySelectorAll<HTMLElement>(".run-toggle")];
 
       await click(toggles[0] ?? null);
-      expect(toggles.map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
-      expect([textOf(".run-toggle .run-text"), callTitles()]).toEqual(["Listed the folder", []]);
+      expect(toggles.map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+      expect([toggles.map(t => t.querySelector(".run-text")?.textContent), callTitles()]).toEqual([["Listed the folder", "Check the working folder"], []]);
       expect(stepTitle()).toBe("Build all targets");
 
-      await click(one(".step-live-toggle"));
-      expect(line()).toBeNull();
+      await click(toggles[1] ?? null);
+      expect([toggles.map(t => t.getAttribute("aria-expanded")), stepTitle()]).toEqual([["true", "true"], "Build all targets"]);
     });
 
     it("sets the icon at its content's start edge, 1rem wide, centred on its title, under its name row, after its own dot, and the step inside, in rem", async () => {
@@ -1596,7 +1599,8 @@ describe("HistoryMessageComponent", () => {
     const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" });
     const test = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", title: "Run the tests" });
     const build = detail(2, DetailKind.Command, "> npm run build", { tool: "Bash", title: "Build the app" });
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [ls, test]));
+    const deploy = detail(3, DetailKind.Command, "> npm run deploy", { tool: "Bash", title: "Deploy the app" });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [ls, test, build]));
     fixture.componentRef.setInput("revealsStep", 1);
     fixture.componentRef.setInput("flashStart", new Date());
     const rows = new CallRows(element(), CallRows.listed);
@@ -1605,9 +1609,9 @@ describe("HistoryMessageComponent", () => {
     await fixture.whenStable();
 
     await click(rows.toggle(1));
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [ls, test, build]));
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [ls, test, build, deploy]));
 
-    expect([one(".run-toggle").getAttribute("aria-expanded"), rows.opened().slice(0, 2)]).toEqual(["true", ["false", "false"]]);
+    expect([one(".run-toggle").getAttribute("aria-expanded"), rows.opened()]).toEqual(["true", ["false", "false", "false"]]);
   });
 
   it("opens the list that holds a short thought asked for, and leaves the thought as it is, since its row says it whole", async () => {
@@ -2289,6 +2293,7 @@ describe("HistoryMessageComponent", () => {
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withDecision("no", decidedAt).toJson());
     context.emit(EventName.ApprovalCreated, asking.toJson());
     await Wait.until(() => expect(element().querySelector("nol-teamrun-question-card")).not.toBeNull());
+    await click(element().querySelector(".run-toggle"));
     await click(element().querySelector(".step-live-toggle"));
     for (const row of rows().filter(u => u.querySelector(".call-row")?.getAttribute("aria-expanded") !== "true"))
       await click(row.querySelector(".call-row"));
@@ -2391,7 +2396,8 @@ describe("HistoryMessageComponent", () => {
         tool: "mcp__teamrun__browser_click", toolUseId: `tu-${ref}`, servedTool: "browser_click", servedInput: { ref },
         page: { url: "https://docs.example.com/pricing", title: "Pricing" }, element: { role: "button", name, isSecret: false } });
       await openConversation();
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval, [step(0, "e5", "Choose Team"), step(1, "e7", "Cancel")]));
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval, [step(0, "e5", "Choose Team"), step(1, "e7", "Cancel"),
+        step(2, "e9", "Help")]));
       context.emit(EventName.ApprovalUpdated, SampleData.approval.withDecision("no", decidedAt).toJson());
       await Wait.until(() => expect(cards()).toEqual([]));
       const asked = new Approval("ap2", "m2", ApprovalKind.Permission, "browser.click", "Click \"Cancel\" on docs.example.com",
@@ -2399,7 +2405,7 @@ describe("HistoryMessageComponent", () => {
         ApprovalStatus.Pending, null, SampleData.timestamp, null);
       context.emit(EventName.ApprovalCreated, asked.toJson());
       await Wait.until(() => expect(cards()).toHaveLength(1));
-      await click(element().querySelector(".step-live-toggle"));
+      await click(element().querySelector(".run-toggle"));
       const rows = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".calls > li")];
       const notes = (): (string | null)[] => rows().map(t => [...t.querySelectorAll(".call-title > span")].find(u => u.textContent?.includes("waiting for your answer"))?.textContent ?? null);
 
@@ -2570,10 +2576,9 @@ describe("HistoryMessageComponent", () => {
     held.resolve(null);
   });
 
-  it("shows a working reply's newest thought as its latest line, in its steps row once a text follows it, and its step title standing for its run once a step follows it", async () => {
+  it("shows a working reply's newest thought as its latest line, and in its own row once a text or a step follows it", async () => {
     const thought = detail(0, DetailKind.Reasoning, "Weighing a temporary project. Then the build.\n\nChecking the build first. Then the tests.");
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought]));
-    const titles = (): readonly string[] => new CallRows(element()).titles();
 
     expect([element().querySelector(".run-toggle"), textOf(".activity-step-title")]).toEqual([null, "Checking the build first."]);
 
@@ -2583,10 +2588,7 @@ describe("HistoryMessageComponent", () => {
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought, detail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" })]));
     await frames(() => textOf(".activity-step-title") === "Listed the folder");
-    expect(element().querySelector(".run-toggle")).toBeNull();
-    await click(element().querySelector(".step-live-toggle"));
-    await frames(() => titles().at(-1) === "Listed the folder");
-    expect(titles()).toEqual(["Weighing a temporary project.", "Listed the folder"]);
+    expect(textOf(".run-toggle .run-text")).toBe("Weighing a temporary project.");
   });
 
   it("shows a reply's plan as a one-line card with its title and progress in its place among its answers, never as a step, and updates it in place", async () => {
@@ -2684,7 +2686,7 @@ describe("HistoryMessageComponent", () => {
         .toEqual(["true", Resources.approvePlanLabel, 0]);
     });
 
-  it("offers Move to background on the live line of a running command its provider offered to move, at the line's end before its Running state, moves it once, offers it on an older running command's row in the open steps, which moves that one once too, and offers none on another step or provider",
+  it("offers Move to background on the live line of a running command its provider offered to move, at the line's end before its Running state, moves it once, offers it on an older running command once its row is open, which moves that one once too, and offers none on another step or provider",
     async () => {
       const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
       const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null,
@@ -2729,7 +2731,7 @@ describe("HistoryMessageComponent", () => {
       const both = reply("claude", MessageStatus.Running, [build, detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" })]);
       await open(both);
       await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
-      await click(element().querySelector<HTMLButtonElement>(".step-live-toggle"));
+      await click(element().querySelector<HTMLButtonElement>(".run-toggle"));
       await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-activity-block .step-move")).toHaveLength(1));
       expect(move()).toBeNull();
       const older = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block .step-move");

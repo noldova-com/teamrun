@@ -109,7 +109,7 @@ test("the git page's shots: a reply's pull request chip, then a run's, a commit'
   expect(app.unexpectedFailures).toEqual([]);
 });
 
-test("the git page's shot of a failed check's page: the run's jobs, the failed job's steps and the failed step's log at its error", async ({ app }) => {
+test("the git page's shot of a failed check's page: the run's jobs, Re-run, the failed job's steps and the failed step's log at its error", async ({ app }) => {
   const page = await Git.signInAsync(app, new DocsScene());
   const repository = GitRepository.create(app.work);
   repository.git("remote", "add", "origin", Git.REMOTE);
@@ -122,6 +122,7 @@ test("the git page's shot of a failed check's page: the run's jobs, the failed j
   const run = page.locator("nol-git-github-run").filter({ visible: true });
   await expect(run.locator(".job.on .name")).toHaveText(Git.FAILED_CHECK, { timeout: 60_000 });
   await expect(run.locator("nol-git-github-run-log")).toContainText("Process completed with exit code 1.", { timeout: 60_000 });
+  await expect(run.getByRole("button", { name: "Re-run", exact: true })).toBeEnabled();
   await ChatDocks.collapseDockAsync(page, "Left");
   await ChatDocks.collapseDockAsync(page, "Right");
   await page.mouse.move(0, 0);

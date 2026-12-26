@@ -30,13 +30,15 @@ export class MemberSettingsLineComponent implements ICopiedLine {
   protected readonly text: Signal<string> = computed(() => {
     const note = this.note();
     const values: string[] = [];
-    if (!Object.isNull(note.model))
-      values.push(`${Resources.modelValueName} ${ProviderModel.nameOf(note.model)}`);
+    if (!Object.isNull(note.model)) {
+      const model = ProviderModel.nameOf(note.model);
+      values.push(Object.isNull(note.provider) ? `${Resources.modelValueName} ${model}` : model);
+    }
     if (!Object.isNull(note.effort))
-      values.push(`${Resources.effortValueName} ${note.effort}`);
+      values.push(`${Resources.effortValueName} ${Resources.formatEffort(note.effort)}`);
     if (!Object.isNull(note.speed))
-      values.push(`${Resources.speedValueName} ${note.speed}`);
-    return Resources.formatMemberSettingsLine(note.teammateName, note.byName, values, this.times.time(note.createdAt));
+      values.push(`${Resources.speedValueName} ${Resources.formatEffort(note.speed)}`);
+    return Resources.formatMemberSettingsLine(note.teammateName, note.byName, note.provider, note.defaultOf, values, this.times.time(note.createdAt));
   });
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => [CopiedPart.block(this.text())]);
 }

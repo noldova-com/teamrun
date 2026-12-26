@@ -28,6 +28,7 @@ export class EventNameTests {
     Assert.areEqual("ApprovalUpdated", EventName.ApprovalUpdated);
     Assert.areEqual("ProviderUpdated", EventName.ProviderUpdated);
     Assert.areEqual("ProviderSignInsChanged", EventName.ProviderSignInsChanged);
+    Assert.areEqual("ModelListWaitsChanged", EventName.ModelListWaitsChanged);
     Assert.areEqual("ProviderKindInstallationChanged", EventName.ProviderKindInstallationChanged);
     Assert.areEqual("SignInLink", EventName.SignInLink);
     Assert.areEqual("ChatRewound", EventName.ChatRewound);

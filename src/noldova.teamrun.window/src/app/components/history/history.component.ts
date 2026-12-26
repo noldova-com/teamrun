@@ -68,6 +68,7 @@ import { GroupActivityService } from "../../services/group-activity.service";
 import { HistoryWarmUpService } from "../../services/history-warm-up.service";
 import { LightRowsService } from "../../services/light-rows.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
+import { RequestSightService } from "../../services/request-sight.service";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { CopiedMessageRow } from "../history-message/copied-message-row";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
@@ -75,6 +76,7 @@ import { HistoryWarmUpComponent } from "../history-warm-up/history-warm-up.compo
 import { LightMessageRow } from "../history-message/light-message-row";
 import { MemberSettingsLineComponent } from "../member-settings-line/member-settings-line.component";
 import { ReplyLineComponent } from "../reply-line/reply-line.component";
+import { RequestOutOfSightComponent } from "../request-out-of-sight/request-out-of-sight.component";
 import { SessionCompactedLineComponent } from "../session-compacted-line/session-compacted-line.component";
 import { SessionResetLineComponent } from "../session-reset-line/session-reset-line.component";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
@@ -84,10 +86,10 @@ import { WorkLineComponent } from "../work-line/work-line.component";
 
 @Component({
   selector: "nol-teamrun-history",
-  imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
+  imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, RequestOutOfSightComponent, SessionCompactedLineComponent,
     SessionResetLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
     WaitingLineComponent, WakeLineComponent, WorkLineComponent],
-  providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, CopiedLinesService, GroupActivityService, LightRowsService,
+  providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, CopiedLinesService, GroupActivityService, LightRowsService, RequestSightService,
     { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   host: { "class": "nol-type-scope", "(window:focus)": "returnFocus()" },
   templateUrl: "./history.component.html",
@@ -101,7 +103,7 @@ export class HistoryComponent implements IRowReveal {
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly list: Signal<VirtualListComponent<Message> | undefined> = viewChild<VirtualListComponent<Message>>(VirtualListComponent);
-  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  protected readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
   private readonly lightRows: LightRowsService = inject(LightRowsService);
@@ -113,7 +115,8 @@ export class HistoryComponent implements IRowReveal {
   private flashChatId: string | null = null;
   private isAtReveal: boolean = false;
   private leftFocusMove: (() => void) | null = null;
-  private readonly isOpening: WritableSignal<boolean> = signal(false);
+  protected readonly isOpening: WritableSignal<boolean> = signal(false);
+  protected readonly drawnChatId: WritableSignal<string> = signal(String.empty);
   private readonly opensAtMessage: WritableSignal<boolean> = signal(false);
   private readonly openingLength: WritableSignal<number> = signal(0);
 
@@ -608,6 +611,7 @@ export class HistoryComponent implements IRowReveal {
 
   private start(source: ConversationHistorySource): void {
     this.isOpening.set(true);
+    this.drawnChatId.set(this.chatId());
     this.opensAtMessage.set(this.store.opensAtMessage(this.chatId()));
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),

@@ -1688,7 +1688,12 @@ export declare enum MethodName {
    * Finds when the newest checked backup was made that TeamRun's damaged database can be restored from. Parameters: none. Result: that time as an
    * ISO 8601 date and time, or `null` while no read found damage, when no backup passed its check or when Noldova Desktop can't restore.
    */
-  RestorableBackupRead = "RestorableBackupRead"
+  RestorableBackupRead = "RestorableBackupRead",
+  /**
+   * Lists the model lists that have waited for a saved secret for two seconds or longer, such as while the system's keyring asks for the
+   * person's password. Parameters: none. Result: an array of `ModelListSource`.
+   */
+  ModelListWaitList = "ModelListWaitList"
 }
 
 /**
@@ -1916,7 +1921,12 @@ export declare enum EventName {
    */
   MessageSendAbandoned = "MessageSendAbandoned",
   /** A try to make the daily backup ended, so `DailyBackupRead` can answer something else. Payload: none. */
-  DailyBackupChanged = "DailyBackupChanged"
+  DailyBackupChanged = "DailyBackupChanged",
+  /**
+   * A provider's model list has waited for a saved secret for two seconds, or the secret's read ended. Payload: every list that waits now, as
+   * `ModelListWaitList` answers.
+   */
+  ModelListWaitsChanged = "ModelListWaitsChanged"
 }
 
 /**
@@ -2465,7 +2475,9 @@ export declare class Resources {
   /**
    * The memberSettingsSource protocol value: the `source` of the note a chat's model, effort and speed for a teammate posts as the chat's line,
    * whose payload names the teammate by `teammateId` and `teammateName`, the teammate that set them by `byTeammateId` and `byName`, both `null`
-   * for the person, and the values set as `settings`, `null` when they were cleared.
+   * for the person, and the values set as `settings`, `null` when they were cleared. `names` has the set model's, effort's and speed's names as
+   * the person sees them, and `provider`, on a change of provider, the one the teammate uses there now, `null` for its own.
+   * `defaultOf` has the chat's provider when the teammate went back to that provider's default model.
    */
   public static readonly memberSettingsSource: string;
   /**
@@ -2714,6 +2726,10 @@ export declare class Resources {
    * Name of the field listing the names of a scratch folder's items: `names`.
    */
   public static readonly namesField: string;
+  /**
+   * Name of the field with the provider whose default model a teammate went back to in a chat: `defaultOf`.
+   */
+  public static readonly defaultOfField: string;
   /**
    * Name of a scratch folder's field listing its items: `items`.
    */
@@ -3801,6 +3817,10 @@ export declare class Resources {
    */
   public static readonly resumeAtField: string;
   /**
+   * Name of a forked session's origin, the session it was forked from: `origin`.
+   */
+  public static readonly originField: string;
+  /**
    * Name of a status field: `status`.
    */
   public static readonly statusField: string;
@@ -4077,6 +4097,14 @@ export declare class Resources {
    * Name of a rewind scope's field that says whether the next reply still knows what was said before: `keepsSession`.
    */
   public static readonly keepsSessionField: string;
+  /**
+   * Name of a rewind scope's field that says which teammates will forget the chat: `lostSessionTitle`.
+   */
+  public static readonly lostSessionTitleField: string;
+  /**
+   * Name of a rewind scope's field that says why teammates will forget the chat: `lostSessionReason`.
+   */
+  public static readonly lostSessionReasonField: string;
   /**
    * Name of a rewind result's field holding the chat: `chat`.
    */
@@ -6624,6 +6652,10 @@ export declare class ForkedSession {
    * that forks when it resumes; `null` when the session is already forked.
    */
   public readonly resumeAt: string | null;
+  /**
+   * The provider's own id of the session it was forked from, whose replies it holds, or `null` when that isn't known.
+   */
+  public readonly origin: string | null;
 
   /**
    * Initializes the forked session.
@@ -6631,14 +6663,15 @@ export declare class ForkedSession {
    * @param providerId The provider id, or `null`.
    * @param nativeSessionId The forked session id; must not be blank.
    * @param resumeAt The turn to resume at and fork from, or `null`; `null` by default; must not be blank.
+   * @param origin The session it was forked from, or `null`; `null` by default; must not be blank.
    * @throws ArgumentException when a text is blank.
    */
-  public constructor(kind: string, providerId: string | null, nativeSessionId: string, resumeAt?: string | null);
+  public constructor(kind: string, providerId: string | null, nativeSessionId: string, resumeAt?: string | null, origin?: string | null);
 
   /**
    * Reads the forked session from untrusted JSON.
    * @param value The untrusted value, expected to carry `kind`, the nullable `providerId`,
-   * `nativeSessionId`, and the optional, nullable `resumeAt`.
+   * `nativeSessionId`, and the optional, nullable `resumeAt` and `origin`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The forked session.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -6647,9 +6680,16 @@ export declare class ForkedSession {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `kind`, `providerId`, `nativeSessionId`, `resumeAt`.
+   * @returns The object with `kind`, `providerId`, `nativeSessionId`, `resumeAt`, and `origin` when it is known.
    */
   public toJson(): JsonObject;
+
+  /**
+   * Returns a copy that names the session it was forked from.
+   * @param origin The session, or `null`.
+   * @returns The copy.
+   */
+  public withOrigin(origin: string | null): ForkedSession;
 
   /**
    * Returns whether a send on the given kind and provider continues this session.
@@ -8696,6 +8736,8 @@ export declare enum InstructionKey {
   RolePrompt = "RolePrompt",
   /** The role wrapper's line for a teammate with no role. */
   RoleNone = "RoleNone",
+  /** The wrapper of the instructions for a Codex session that goes on, which keeps the ones it began with. */
+  RoleChanged = "RoleChanged",
   /** The marker before a local model's summary of its session. */
   LocalSummary = "LocalSummary",
   /** The first line of a wake after work sent to another chat ended. */
@@ -13388,10 +13430,19 @@ export declare class ChatRewindScope {
    */
   public readonly noRestoreReason: string | null;
   /**
-   * Whether the next reply still knows what was said before, since the provider's session goes on: `false` when it starts fresh and is told it, `null`
+   * Whether every teammate whose reply goes still knows what was said before, since its session goes on: `false` when one starts fresh, `null`
    * when nothing was said before or a reset leaves nothing to tell, and from a runtime part that doesn't say.
    */
   public readonly keepsSession: boolean | null;
+  /**
+   * Which teammates will forget the chat with the rewind, as the dialog's warning starts; `null` when none does, and from a runtime part that
+   * doesn't say.
+   */
+  public readonly lostSessionTitle: string | null;
+  /**
+   * Why they will, and what they are told of the chat; `null` with the title.
+   */
+  public readonly lostSessionReason: string | null;
 
   /**
    * Initializes the scope.
@@ -13399,12 +13450,16 @@ export declare class ChatRewindScope {
    * @param replies How many replies the rewind removes; `null`, the default, when it isn't known.
    * @param noRestoreReason Why the restore would put back no files; `null`, the default, when it would.
    * @param keepsSession Whether the next reply still knows what was said before; `null`, the default, when there is nothing to say about it.
+   * @param lostSessionTitle Which teammates will forget the chat; `null` by default.
+   * @param lostSessionReason Why they will; `null` by default.
    */
-  public constructor(wholeFolderReason: string | null, replies?: number | null, noRestoreReason?: string | null, keepsSession?: boolean | null);
+  public constructor(wholeFolderReason: string | null, replies?: number | null, noRestoreReason?: string | null, keepsSession?: boolean | null,
+    lostSessionTitle?: string | null, lostSessionReason?: string | null);
 
   /**
    * Reads the scope from untrusted JSON.
-   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`, `noRestoreReason` and `keepsSession`.
+   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`, `noRestoreReason`, `keepsSession`,
+   * `lostSessionTitle` and `lostSessionReason`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -15608,6 +15663,29 @@ export declare class ProviderTool {
 }
 
 /**
+ * Names one model list: a provider's, read for one folder or for none, since a project's configuration can change what a provider lists.
+ */
+export declare class ModelListSource {
+  /** The `Provider`'s id. */
+  public readonly providerId: string;
+  /** The folder the list is read for, or `null` for no folder. */
+  public readonly workingDirectory: string | null;
+  /**
+   * @throws ArgumentException when `providerId` is blank.
+   */
+  public constructor(providerId: string, workingDirectory: string | null);
+  /** Text that is the same for two sources only when they name the same list. */
+  public get key(): string;
+  /**
+   * Reads the source from untrusted JSON.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ModelListSource;
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of `ProviderListModels`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -17769,6 +17847,8 @@ export declare class Teammate {
   public readonly fallbacks: readonly TeammateFallback[];
   /** Whether, after the teammate's own entry, the entry whose usage resets soonest goes first rather than the list's order; true by default. */
   public readonly resetsSoonestFirst: boolean;
+  /** The account, model and effort the teammate has as saved, on a copy `inChat` moved to the chat's provider; `null` otherwise, and never on the wire. */
+  public readonly ownEntry: TeammateFallback | null;
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -17790,7 +17870,13 @@ export declare class Teammate {
     usageHandOffs?: readonly string[],
     sustain?: boolean,
     fallbacks?: readonly TeammateFallback[],
-    resetsSoonestFirst?: boolean);
+    resetsSoonestFirst?: boolean,
+    ownEntry?: TeammateFallback | null);
+  /**
+   * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
+   * while `fallbacks` is empty.
+   */
+  public get takeOvers(): readonly TeammateFallback[];
   /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks` or `resetsSoonestFirst` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
   /**
@@ -17799,9 +17885,19 @@ export declare class Teammate {
    */
   public static sustainJson(sustain: boolean, fallbacks: readonly TeammateFallback[], resetsSoonestFirst: boolean): JsonObject;
   /**
+   * Returns the teammate as it answers in a chat.
+   * @param chosen The chat's own settings for the teammate, or `null` when it has none.
+   * @returns The teammate itself on its own provider; on another one a copy with the chat's provider, model, effort and speed and no permission mode or
+   * context window, and its own account, model and effort as `ownEntry`.
+   */
+  public inChat(chosen: ChatMemberSettings | null): Teammate;
+  /** Whether the chat's settings name another provider than the teammate's own. */
+  public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
+  /**
    * Returns the model, effort and speed the teammate's replies in a chat run with.
    * @param chosen The chat's own settings for the teammate, or `null` when it has none.
-   * @returns The chat's settings with each one left out filled from the teammate's own, where `null` is the provider's or the model's default.
+   * @returns The chat's settings with each one left out filled from the teammate's own, or as they are on another provider; `null` is the provider's or the
+   * model's default.
    */
   public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings;
   /** Returns the wire representation, with Sustain's fields as `sustainJson` gives them. */
@@ -17944,7 +18040,7 @@ export declare class TeammateUpdateParams {
   /**
    * An update that changes only the fields of `wanted` whose value differs from `teammate`'s own, `fallbacks` compared entry by entry, read on `readProviderId` when it sets the
    * model, effort, speed, mode or context window, or `null` when nothing differs, so a sender skips it; `readProviderId` is the provider whose values the
-   * sender showed, `teammate`'s own by default.
+   * sender showed, `teammate`'s own by default. With another provider, a mode in `wanted` is always named, also when it equals the teammate's own.
    */
   public static changing(teammate: Teammate, wanted: ITeammateChanges, readProviderId?: string): TeammateUpdateParams | null;
   /** Reads a wire value, a field it lacks left out, refuses a field it doesn't have, and reports malformed fields at their JSON path. */
@@ -18852,14 +18948,19 @@ export declare class ChatMemberSettings {
   /** The speed id, or `null` for the teammate's own speed; `null` by default. */
   public readonly speed: string | null;
   /**
-   * Creates a validated immutable value.
-   * @throws ArgumentException when the model, effort or speed is blank rather than null.
+   * The provider that answers for the teammate in this chat, or `null` for the teammate's own; `null` by default.
+   * On another provider than the teammate's own, a `null` model, effort or speed is that provider's default.
    */
-  public constructor(model: string | null, effort: string | null, speed?: string | null);
+  public readonly providerId: string | null;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the model, effort, speed or provider id is blank rather than null.
+   */
+  public constructor(model: string | null, effort: string | null, speed?: string | null, providerId?: string | null);
 
-  /** Reads a wire value, one without `speed` as `null`, and reports malformed fields at their JSON path. */
+  /** Reads a wire value, one without `speed` or `providerId` as `null`, and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMemberSettings;
-  /** Returns the settings replies in the chat run with: these, with each `null` filled from the teammate's own. */
+  /** Returns these settings with each `null` model, effort and speed filled from the given ones, which are of the same provider. */
   public filledFrom(own: ChatMemberSettings): ChatMemberSettings;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
@@ -18931,7 +19032,11 @@ export declare class ChatMember {
    */
   public readonly sessionProviderId: string | null;
   /**
-   * Creates a validated immutable value; the mode, the settings and the session's account are `null` by default.
+   * The fork a rewind made of the teammate's session, until its next reply runs in it, or `null`; its session is the native session.
+   */
+  public readonly forkedSession: ForkedSession | null;
+  /**
+   * Creates a validated immutable value; the mode, the settings, the session's account and the fork are `null` by default.
    * @throws ArgumentException when an id or the join time is blank, the native session, mode or session's account is blank rather than null, a
    * resumed session has none, or a session's account is given without a session.
    */
@@ -18943,13 +19048,22 @@ export declare class ChatMember {
     resumedNativeSession: boolean,
     mode?: string | null,
     settings?: ChatMemberSettings | null,
-    sessionProviderId?: string | null);
-  /** Reads a wire value, a stored one without `mode`, `settings` or `sessionProviderId` as `null`, and reports malformed fields at their JSON path. */
+    sessionProviderId?: string | null,
+    forkedSession?: ForkedSession | null);
+  /**
+   * Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId` or `forkedSession` as `null`, and reports malformed fields at
+   * their JSON path.
+   */
   public static fromJson(value: unknown, path?: string): ChatMember;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
-  /** Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by default. */
+  /**
+   * Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by
+   * default, and leaves a fork behind.
+   */
   public withSession(nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null): ChatMember;
+  /** Keeps the membership identity, join time, mode and settings while the teammate goes on in a fork of its session. */
+  public withForkedSession(fork: ForkedSession): ChatMember;
   /** Keeps everything else while replacing the chat's mode for the teammate. */
   public withMode(mode: string | null): ChatMember;
   /** Keeps everything else while replacing the chat's model, effort and speed for the teammate. */

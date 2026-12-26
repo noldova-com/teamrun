@@ -10,8 +10,10 @@ import { constants } from "node:fs";
 
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus,
-  type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus, UnusedFilesKind } from "@noldova/teamrun.protocol";
+import {
+  ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus, type Provider,
+  type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus, UnusedFilesKind
+} from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -229,7 +231,10 @@ export class Resources {
     + "AND json_extract(m.json, '$.nativeSessionId') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
   public static readonly selectMembersWithModelByProvider: string =
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
-    + "WHERE json_extract(t.json, '$.providerId') = ? AND json_extract(m.json, '$.settings.model') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+    + "WHERE COALESCE(json_extract(m.json, '$.settings.providerId'), json_extract(t.json, '$.providerId')) = ? "
+    + "AND json_extract(m.json, '$.settings.model') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
+  public static readonly selectMembersOnProvider: string =
+    "SELECT json FROM chatTeammates WHERE json_extract(json, '$.settings.providerId') = ? ORDER BY joinedAt, rowid";
   public static readonly selectChatsWithModelByProvider: string =
     "SELECT json FROM chats WHERE (json_extract(json, '$.responder.providerId') = ? AND json_extract(json, '$.responder.requested.model') IS NOT NULL) "
     + "OR (json_extract(json, '$.defaultResponder.providerId') = ? AND json_extract(json, '$.defaultResponder.requested.model') IS NOT NULL) ORDER BY createdAt, rowid";
@@ -637,6 +642,7 @@ export class Resources {
     [InstructionKey.ClaudeTaskEnded]: "A Claude background task ended",
     [InstructionKey.RolePrompt]: "Role inside the message",
     [InstructionKey.RoleNone]: "No role",
+    [InstructionKey.RoleChanged]: "Role in a Codex session that goes on",
     [InstructionKey.LocalSummary]: "Local model's summary",
     [InstructionKey.WakeChat]: "Work sent to another chat ended",
     [InstructionKey.WakeReply]: "A reply to work sent to another chat",
@@ -749,6 +755,7 @@ export class Resources {
     [InstructionKey.ClaudeTaskEnded]: "When a Claude background task ends after its turn",
     [InstructionKey.RolePrompt]: "Every turn of providers that take the role inside the message",
     [InstructionKey.RoleNone]: "Inside the message of a title or summary turn, which has no role, for a provider that takes the role there",
+    [InstructionKey.RoleChanged]: "When a Codex session goes on with a changed role, or goes on for the first time since TeamRun started",
     [InstructionKey.LocalSummary]: "After a local model's session is compacted",
     [InstructionKey.WakeChat]: "When work sent with wake_when_done ends",
     [InstructionKey.WakeReply]: "When work sent with wake_when_done ends",
@@ -933,6 +940,22 @@ export class Resources {
 
   public static formatWaitsForUpdate(name: string): string {
     return `${name} is being updated, so this reply starts when the update is done.`;
+  }
+
+  public static readonly secretWaitDelay: number = 2_000;
+  public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
+  public static readonly keyringWaiting: string = "Waiting for the system's keyring. Look for its window, and answer it.";
+  public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";
+  public static readonly secretWaitStopped: string = "The reply was stopped while it waited for a saved secret.";
+
+  public static secretWaitingOn(platform: string): string {
+    if (platform === Resources.windowsPlatform)
+      return Resources.secretWaiting;
+    return platform === Resources.macPlatform ? Resources.keychainWaiting : Resources.keyringWaiting;
+  }
+
+  public static formatSecretWaitNotTold(kind: string): string {
+    return `A reply couldn't say that it waits for a saved secret: ${kind}.`;
   }
 
   public static readonly providerUpdateWait: number = 24 * 60 * 60 * 1000;
@@ -1432,6 +1455,7 @@ export class Resources {
   public static readonly chatWakesMigrationId: string = "20261031220000_ChatWakes";
   public static readonly unnamedTask: string = "Background work";
   public static readonly stoppedTaskEnding: string = "ended while agents were stopped";
+  public static readonly leftTaskEnding: string = "ended in the session this chat had before the person rewound it";
   public static readonly updatedTaskEnding: string = "ended while TeamRun prepared an update";
   public static readonly chatWakesTable: string = "chatWakes";
   public static readonly insertChatWake: string = "INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
@@ -1471,6 +1495,7 @@ export class Resources {
   public static readonly missedField: string = "missed";
   public static readonly heldField: string = "held";
   public static readonly cancelledField: string = "cancelled";
+  public static readonly leftField: string = "left";
   public static readonly reminderCutLength: number = 900;
   public static readonly reminderCheckInterval: number = 30_000;
   public static readonly reminderLead: number = 180_000;
@@ -1484,6 +1509,7 @@ export class Resources {
   public static readonly unreachedIdsField: string = "unreachedIds";
   public static readonly startedByIdsField: string = "startedByIds";
   public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
+  public static readonly organizationChatHoldsOneTeammate: string = "Only its own teammate answers in an Organization chat, so no other teammate can be added to it.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
   public static readonly unopenedSessions: ReadonlyMap<SessionOpening, string> = new Map([
@@ -2245,10 +2271,7 @@ export class Resources {
   public static readonly deleteKind: string = "delete";
   public static readonly signInTimeout: number = 300_000;
   public static readonly percentScale: number = 100;
-  public static readonly versionSeparator: string = ".";
-  public static readonly versionPreReleaseSeparator: string = "-";
-  public static readonly versionBuildSeparator: string = "+";
-  public static readonly versionNumericPart: RegExp = /^\d+$/u;
+  public static readonly datedVersionPattern: RegExp = /^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-(\d{2})-(\d{2})-(\d{2}))?-([a-f0-9]+)$/u;
   public static readonly installFailed: string = "The install failed without saying why. Nothing was installed.";
   public static readonly abortEvent: string = "abort";
   public static readonly answerOptionId: string = "answer";
@@ -2347,6 +2370,16 @@ export class Resources {
   public static readonly deleteTimedOut: string = `its checkpoints weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds, so it is tried again at the next start`;
   public static readonly noCheckpointRefusal: string = "No checkpoint was taken before that reply, so no files were restored.";
   public static readonly checkpointFolderChangedRefusal: string = "The chat's folder has changed since that reply, so no files were restored.";
+  public static readonly sessionResetReason: string = "reset";
+  public static readonly sessionRewoundReason: string = "rewind";
+  public static readonly sessionNotForkedReason: string = "rewind, the provider could not go back in it";
+  public static readonly sessionCompactedReason: string = "compacted, a new session takes over";
+  public static readonly sessionProviderResetReason: string = "its provider was deleted or its folder changed";
+  public static readonly sessionTeammateChangedReason: string = "the teammate's provider changed";
+  public static readonly sessionProviderChangedReason: string = "the chat's provider for the teammate changed";
+  public static readonly sessionMemberLeftReason: string = "the teammate left the chat";
+  public static readonly sessionUsageLimitReason: string = "another provider took over after a usage limit";
+  public static readonly sessionFirstReason: string = "the teammate had none here";
   public static readonly wholeFolderReason: string = "TeamRun can't tell every file those replies changed, so the whole folder goes back. Your own changes since then are undone too.";
   public static readonly noFileCopyReason: string = "TeamRun saved no copy of the files before this message.";
   public static readonly folderChangedReason: string = "The chat's folder has changed since this message.";
@@ -2425,6 +2458,7 @@ export class Resources {
   public static readonly homeFolder: string = "~";
   public static readonly homeTargetPattern: RegExp = /^~[\\/]/u;
   public static readonly windowsPlatform: string = "win32";
+  public static readonly macPlatform: string = "darwin";
   public static readonly rootedWithoutDrivePattern: RegExp = /^[\\/](?![\\/])/u;
   public static readonly base64Encoding: BufferEncoding = "base64";
   public static readonly imagesDirectoryName: string = "images";
@@ -2960,6 +2994,10 @@ export class Resources {
 
   public static formatNoReportReply(name: string, chatId: string): string {
     return `${name} runs no reply in the chat "${chatId}".`;
+  }
+
+  public static formatRewoundTaskStopFailed(taskId: string, failureKind: string): string {
+    return `The background task ${taskId} of a reply a rewind removed could not be stopped: ${failureKind}.`;
   }
 
   public static formatTeammateTaskStopFailed(taskId: string, failureKind: string): string {
@@ -3530,8 +3568,68 @@ export class Resources {
     return `The folder of the chat ${chatId} was kept: ${reason}.`;
   }
 
+  public static formatSessionNotLookedUp(kind: string, reason: string): string {
+    return `Whether a ${kind} session still exists could not be read before a rewind: ${reason}.`;
+  }
+
+  public static formatNoSessionFork(displayName: string): string {
+    return `${displayName} can't go back to an earlier message`;
+  }
+
+  public static formatSessionCannotGoBack(name: string | null): string {
+    return `${name ?? "The default teammate"} can't go back to an earlier message`;
+  }
+
+  public static formatSessionGone(name: string | null): string {
+    return `What ${name ?? "the default teammate"} knew can't be found any more`;
+  }
+
+  public static formatSessionElsewhere(name: string | null): string {
+    return `${name ?? "The default teammate"} now uses another provider`;
+  }
+
+  public static formatSessionsLost(names: readonly (string | null)[]): string {
+    return `${Resources.formatNames(names.map(t => t ?? "The default teammate"))} will forget this chat.`;
+  }
+
+  public static formatSessionLostReason(name: string | null, obstacle: string, isWhole: boolean): string {
+    return `${obstacle}, so ${name ?? "the default teammate"} starts again and gets ${Resources.formatToldChat(isWhole)}.`;
+  }
+
+  public static formatSessionsLostReason(isWhole: boolean): string {
+    return `They can't go back to an earlier message, so they start again and get ${Resources.formatToldChat(isWhole)}.`;
+  }
+
+  private static formatToldChat(isWhole: boolean): string {
+    return isWhole ? "the chat again" : "only the latest part of the chat";
+  }
+
+  public static formatSessionEnded(chatId: string, teammateId: string | null, sessionId: string | null, reason: string): string {
+    return `${Resources.formatSessionOf(chatId, teammateId)} ended${Object.isNull(sessionId) ? String.empty : ` (${sessionId})`}: ${reason}.`;
+  }
+
+  public static formatSessionBegan(chatId: string, teammateId: string | null, sessionId: string, reason: string): string {
+    return `${Resources.formatSessionOf(chatId, teammateId)} began (${sessionId}): ${reason}.`;
+  }
+
+  public static formatSessionForked(chatId: string, teammateId: string | null, sessionId: string): string {
+    return `${Resources.formatSessionOf(chatId, teammateId)} goes back to an earlier reply (${sessionId}): ${Resources.sessionRewoundReason}.`;
+  }
+
+  public static formatSessionNotFound(sessionId: string): string {
+    return `the provider did not go on in ${sessionId}`;
+  }
+
+  public static formatSessionForkBegan(sessionId: string): string {
+    return `goes on from an earlier reply of ${sessionId}`;
+  }
+
+  private static formatSessionOf(chatId: string, teammateId: string | null): string {
+    return `The session of ${Object.isNull(teammateId) ? "the default teammate" : `the teammate ${teammateId}`} in the chat ${chatId}`;
+  }
+
   public static formatKeptSessionsNotClosed(kind: string, reason: string): string {
-    return `The ${kind} sessions a deleted chat kept open were not closed: ${reason}.`;
+    return `The ${kind} sessions a deleted or rewound chat kept open were not closed: ${reason}.`;
   }
 
   public static formatRestoreFinishing(root: string): string {
@@ -4220,7 +4318,7 @@ export class Resources {
 
   public static formatUnreachedWake(unreached: readonly UnreachedTeammate[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     return Resources.formatInstruction(InstructionKey.WakeUnreached, edits, new Map([[Resources.teammatesVariable, Resources.formatNames(unreached.map(t => t.name))],
-      [Resources.chatsVariable, unreached.map(t => `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator)]]));
+      [Resources.chatsVariable, unreached.map(t => Object.isNull(t.chatId) ? `@${t.name} has no chat in this organization` : `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator)]]));
   }
 
   public static formatHandOffStopped(names: readonly string[]): string {
@@ -4757,13 +4855,41 @@ export class Resources {
     return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
   }
 
-  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string {
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,
+    provider: string | null = null, defaultOf: string | null = null): string {
     const who = Object.isNull(by) ? "You" : by;
     if (cleared)
-      return `${who} cleared ${name}'s model and effort for this chat.`;
-    const parts = [Object.isNull(model) ? null : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`, Object.isNull(speed) ? null : `speed ${speed}`]
-      .filter(t => !Object.isNull(t));
-    return `${who} set ${name}'s ${parts.join(", ")} for this chat.`;
+      return `${who} changed ${name} back to their own settings in this chat.`;
+    if (!Object.isNull(defaultOf))
+      return `${who} changed ${name} to the default model of ${defaultOf} in this chat.`;
+    const moves = !Object.isNull(provider);
+    const parts = [Object.isNull(model) ? null : moves ? model : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`,
+      Object.isNull(speed) ? null : `speed ${speed}`].filter(t => !Object.isNull(t)).join(", ");
+    return moves ? `${who} changed ${name} to ${provider}${parts.length === 0 ? "" : ` with ${parts}`} in this chat.`
+      : `${who} set ${name}'s ${parts} for this chat.`;
+  }
+
+  public static formatRemovalModeNotKept(provider: Provider, name: string, chat: string, kind: string): string {
+    return `${provider.label} can't be removed yet: ${name} uses it in the chat "${chat}", and ${kind}, ${name}'s own provider, `
+      + `has no mode that allows as little as the one there. ${Resources.formatModeChoice(provider)} under Permissions in that chat first.`;
+  }
+
+  public static formatModeNotKept(name: string, kind: string, present: Provider | null): string {
+    return `${kind} has no mode that allows as little as ${name}'s mode in this chat. `
+      + `${Resources.formatModeChoice(present)} under Permissions first, or change the provider in Edit teammate.`;
+  }
+
+  public static formatTeammateModeNotKept(name: string, kind: string): string {
+    return `${kind} has no mode that allows as little as ${name}'s own mode. Choose the provider and its permissions in Edit teammate instead.`;
+  }
+
+  public static formatChatModeNotKept(name: string, kind: string, chat: string, present: Provider | null): string {
+    return `${kind} has no mode that allows as little as ${name}'s mode in the chat "${chat}". `
+      + `${Resources.formatModeChoice(present)} under Permissions in that chat first.`;
+  }
+
+  private static formatModeChoice(present: Provider | null): string {
+    return present?.enabled === false ? `Turn ${present.label} on again and choose a mode that allows more` : "Choose a mode that allows more";
   }
 
   public static formatMemberSettingsOutsideChat(chatId: string): string {
@@ -4885,7 +5011,8 @@ export class Resources {
       case InstructionKey.HandOff:
         return "To hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
           + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one. "
-          + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat.";
+          + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat. "
+          + "In an Organization chat only its own teammate answers, so there such a line starts no one: send a message to the other teammate's chat.";
       case InstructionKey.ReadTools:
         return "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
           + "each of its teammates uses there, which can differ from the teammate's own, "
@@ -4900,7 +5027,7 @@ export class Resources {
           + "list the projects, a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.",
         "`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
           + "which comes back to this chat as a new message: each teammate it addresses with `@<name>` at its start or at the start of a line "
-          + "answers it, and when it addresses none, that chat's chosen teammate does, or in an Organization chat the teammate it belongs to; "
+          + "answers it, and when it addresses none, that chat's chosen teammate does; in an Organization chat always the teammate it belongs to answers; "
           + "a name inside a sentence only mentions the teammate and starts no one.",
         "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, "
           + "so end your turn instead of waiting for them."].join("\n");
@@ -5017,6 +5144,9 @@ export class Resources {
           + `Task:\n\n${token(Resources.messageVariable)}`;
       case InstructionKey.RoleNone:
         return "No additional teammate role instructions.";
+      case InstructionKey.RoleChanged:
+        return "These are TeamRun's instructions for you as they are now. "
+          + `They replace all earlier ones from TeamRun, so a role or a rule that isn't here no longer holds:\n\n${token(Resources.roleVariable)}`;
       case InstructionKey.LocalSummary:
         return Resources.localSummaryHeading;
       case InstructionKey.WakeChat:
@@ -5038,7 +5168,7 @@ export class Resources {
         return `${ProtocolResources.wakeSubAgentLostOpening}${token(Resources.subAgentVariable)} ended, so no result came back and this chat wasn't woken.`;
       case InstructionKey.WakeUnreached:
         return [`Your last reply had a line for ${token(Resources.teammatesVariable)}, and it reached no one: a line that starts with \`@<name>\` `
-            + "never reaches a teammate that wrote to you from another chat.",
+            + "never reaches a teammate that wrote to you from another chat, and in an Organization chat it starts no one.",
           "TeamRun sent nothing. If it should arrive, send it with `teamrun_send_message`, or with `teamrun_message_report` to one of your direct reports: "
             + `${token(Resources.chatsVariable)}. If your mode refuses that, say so to the person. If nothing needs to arrive, end your turn.`]
           .join(Resources.transcriptSeparator);

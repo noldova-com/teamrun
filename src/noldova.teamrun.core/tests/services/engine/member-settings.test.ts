@@ -47,6 +47,7 @@ export class MemberSettingsTests {
   public async setsATeammatesModelAndEffortForTheChatPostsALineAndRunsItsNextTurnWithThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-large": ["fast"] };
+    host.adapter.modelNames = { "fake-large": "Fake Large" };
     const chat = await host.createChatAsync();
     const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
     await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
@@ -57,10 +58,10 @@ export class MemberSettingsTests {
     const line = (await MemberSettingsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
 
     Assert.areEqual("fake-large high fast", [member.settings?.model, member.settings?.effort, member.settings?.speed].join(" "));
-    Assert.areEqual(Resources.formatMemberSettings("Alice", null, "fake-large", "high", "fast", false), line?.details[0]?.text);
-    Assert.areEqual("You set Alice's model fake-large, effort high, speed fast for this chat.", line?.details[0]?.text);
+    Assert.areEqual(Resources.formatMemberSettings("Alice", null, "Fake Large", "High", "Fast", false), line?.details[0]?.text);
+    Assert.areEqual("You set Alice's model Fake Large, effort High, speed Fast for this chat.", line?.details[0]?.text);
     Assert.areEqual(JSON.stringify({ source: ProtocolResources.memberSettingsSource, teammateId: alice.id, teammateName: "Alice", byTeammateId: null, byName: null,
-      settings: { model: "fake-large", effort: "high", speed: "fast" } }), JSON.stringify(line?.details[0]?.payload));
+      settings: { model: "fake-large", effort: "high", speed: "fast" }, names: { model: "Fake Large", effort: "High", speed: "Fast" } }), JSON.stringify(line?.details[0]?.payload));
     Assert.isTrue(host.listener.count(EventName.MessageCreated) > before);
     const request = host.adapter.requests.at(-1);
     Assert.areEqual("fake-large high fast", [request?.requested.model, request?.requested.effort, request?.requested.speed].join(" "));
@@ -81,8 +82,8 @@ export class MemberSettingsTests {
 
     Assert.isNull(cleared.settings);
     Assert.isNull(empty.settings);
-    Assert.areEqual([Resources.formatMemberSettings("Alice", null, null, "high", null, false), Resources.formatMemberSettings("Alice", null, null, null, null, true),
-      Resources.formatMemberSettings("Alice", null, null, "medium", null, false), "You cleared Alice's model and effort for this chat."].join("|"), lines.join("|"));
+    Assert.areEqual([Resources.formatMemberSettings("Alice", null, null, "High", null, false), Resources.formatMemberSettings("Alice", null, null, null, null, true),
+      Resources.formatMemberSettings("Alice", null, null, "Medium", null, false), "You changed Alice back to their own settings in this chat."].join("|"), lines.join("|"));
   }
 
   @TestMethod
@@ -99,7 +100,7 @@ export class MemberSettingsTests {
     const line = (await MemberSettingsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
 
     Assert.areEqual("null high null", [member.settings?.model, member.settings?.effort, member.settings?.speed].map(String).join(" "));
-    Assert.areEqual("You set Alice's effort high for this chat.", line?.details[0]?.text);
+    Assert.areEqual("You set Alice's effort High for this chat.", line?.details[0]?.text);
     const request = host.adapter.requests.at(-1);
     Assert.areEqual("fake-large high fast", [request?.requested.model, request?.requested.effort, request?.requested.speed].join(" "));
   }
@@ -244,7 +245,7 @@ export class MemberSettingsTests {
     const line = (await MemberSettingsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
 
     Assert.areEqual(JSON.stringify({ source: ProtocolResources.memberSettingsSource, teammateId: bob.id, teammateName: "Bob", byTeammateId: alice.id, byName: "Alice",
-      settings: { model: "fake-large", effort: null, speed: null } }), JSON.stringify(line?.details[0]?.payload));
+      settings: { model: "fake-large", effort: null, speed: null }, names: { model: "fake-large", effort: null, speed: null } }), JSON.stringify(line?.details[0]?.payload));
     Assert.areEqual("Alice set Bob's model fake-large for this chat.", line?.details[0]?.text);
     Assert.areEqual(1, (await MemberSettingsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.TeamRun).length);
     Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.NotFound].join(","), refusals.join(","));
@@ -275,7 +276,7 @@ export class MemberSettingsTests {
     await MemberSettingsTests.askAsync(host, chat.id, "@Alice @Bob shorten them", alice, bob);
 
     Assert.areEqual("opus-5", member.settings?.model);
-    Assert.areEqual(Resources.formatMemberSettings("Alice", null, "opus-5", "high", null, false), line?.details[0]?.text);
+    Assert.areEqual(Resources.formatMemberSettings("Alice", null, "opus-5", "High", null, false), line?.details[0]?.text);
     Assert.areEqual("opus-5,opus-5", host.adapter.requests.slice(before).map(t => t.requested.model).join(","));
   }
 

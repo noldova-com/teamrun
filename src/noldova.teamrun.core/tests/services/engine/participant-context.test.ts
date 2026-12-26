@@ -679,7 +679,7 @@ export class ParticipantContextTests {
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
     const reply = ParticipantContextTests.turn(chat.id, 6, sent.id, MessageStatus.Pending, null, "bob");
 
-    const prompts = [await context.createAsync(reply, sent, null, false, [handOff]),
+    const prompts = [await context.createAsync(reply, sent, null, null, [handOff]),
       (await context.createHandoverAsync(reply, sent, null, [handOff], null, null))?.text,
       (await context.createHandoverAsync(reply, sent, null, [], null, null, new ChatSummary("The work so far.", "Bob", true)))?.text];
 

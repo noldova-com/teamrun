@@ -1,0 +1,39 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  max-height: 60%;
+  z-index: 2;
+  inset-block-end: 0;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column-reverse;
+  box-sizing: border-box;
+  min-height: 0;
+  margin-block-start: var(--nol-space-2);
+  overflow-y: auto;
+  padding-block-start: var(--nol-space-1);
+  background-color: var(--nol-panel);
+  scrollbar-gutter: stable;
+  pointer-events: auto;
+}
+
+.card.unplaced {
+  visibility: hidden;
+}
+
+nol-teamrun-waiting-line {
+  flex: none;
+}

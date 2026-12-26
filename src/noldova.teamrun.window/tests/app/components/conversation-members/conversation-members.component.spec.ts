@@ -467,6 +467,35 @@ describe("ConversationMembersComponent", () => {
     expect(data.members.map(t => t.teammateId)).toEqual(["bob"]);
   });
 
+  it("shows only its teammate and the folders button in an Organization chat, with no default teammate, no Add and no Remove, and counts no default's refusal", async () => {
+    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot("no flag for a chat")
+      : AbilityCell.works(AbilitySource.Outside)).toJson()]));
+    const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, ProviderAbilities.fromJson({ cells }));
+    await create(t => {
+      data.teammates = [new Teammate("alice", "Alice", null, "a2", Harness.Provider, null, null, "t", "t"), ...data.teammates.filter(u => u.id !== "alice")];
+      t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(),
+        new Provider("a2", "claude", "Home", "D:\\profiles\\home", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson()]);
+      t.answer(MethodName.ChatList, () => [new Chat(SampleData.conversation.id, null, "Organization · Alice", "t", "t", false, null, new ChatResponder("alice"), false, "D:\\own", false,
+        [], false, false, null, new OrganizationChat("my-organization", "alice")).toJson()]);
+      t.answer(MethodName.OrganizationList, () => []);
+      t.answer(MethodName.ProviderKindList, () => [codex.toJson(), SampleData.claude.toJson()]);
+    });
+    await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.organizationChat?.teammateId).toBe("alice"));
+    await Wait.until(() => expect(store.kinds().some(t => !Object.isNull(t.reasonAgainst(ProviderAbility.ExtraFolders)))).toBe(true));
+    await settle();
+
+    expect(avatars().map(t => t.textContent?.trim())).toEqual(["A"]);
+    expect(element().querySelector(".nol-teamrun-default")).toBeNull();
+    expect(element().querySelector(".nol-teamrun-add-member")).toBeNull();
+    expect(element().lastElementChild).toBe(folders.button());
+    member("Alice").click();
+    await settle();
+    expect(menuItems().map(labelOf)).toEqual([Resources.chatSettingsLabel, Resources.resetSessionLabel]);
+    member("Alice").click();
+    await settle();
+    expect((await folders.openAsync()).querySelector(".nol-teamrun-folder-refusal")).toBeNull();
+  });
+
   it("resets a member's session from its own menu, and the default teammate's from the default avatar's", async () => {
     await create();
     context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson());
@@ -569,6 +598,31 @@ describe("ConversationMembersComponent", () => {
       expect(ChatSettingsMenu.useOwn().getAttribute("aria-disabled")).toBe("true");
       menuItem("Fast").click();
       await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).length, ChatSettingsMenu.heldFor(store, "alice")]).toEqual([8, "gpt-5 high fast"]));
+    });
+
+    it("shows the provider the chat uses for the teammate, keeps it on a choice, and gives it up with Use own", async () => {
+      const home = new Provider("a3", "codex", "Home", "D:/home", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+      await create(t => {
+        ChatSettingsMenu.answerModelsOn(t);
+        t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), home.toJson()]);
+        data.members = [new ChatMember(SampleData.conversation.id, "alice", "t", null, false, null, new ChatMemberSettings("gpt-5", "low", null, "a3"))];
+      });
+      await parkPointerAsync();
+      PointerEventsFixture.enter(member("Alice"));
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Home · GPT-5 · Low in this chat, otherwise Codex · Work"));
+      PointerEventsFixture.leave(member("Alice"));
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
+
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf)).toContainEqual(new MenuRow("Low", "true")));
+      menuItem("High").click();
+      await Wait.until(() => expect(store.membersOf(SampleData.conversation.id)[0]?.settings).toEqual(new ChatMemberSettings("gpt-5", "high", null, "a3")));
+      await settle();
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      ChatSettingsMenu.useOwn().click();
+
+      await Wait.until(() => expect(ChatSettingsMenu.heldFor(store, "alice")).toBe("own"));
+      expect(store.teammateIn(SampleData.conversation.id, "alice")?.providerId).toBe(SampleData.provider.id);
     });
 
     it("sends nothing for a checked model, effort or speed chosen again, the teammate's own or the chat's, and then sends the next real change", async () => {
@@ -1263,6 +1317,19 @@ describe("ConversationMembersComponent", () => {
     beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
 
     afterEach(() => AppearanceFixture.reset());
+
+    it("is as high in an Organization chat, without Add and the default teammate, as in any other", async () => {
+      await create();
+      const height = element().getBoundingClientRect().height;
+      context.answer(MethodName.ChatList, () => [new Chat(SampleData.conversation.id, null, "Organization · Alice", "t", "t", false, null, null, false, null, false,
+        [], false, false, null, new OrganizationChat("my-organization", "alice")).toJson()]);
+      context.emit(EventName.StateResyncRequested, null);
+      await Wait.until(() => expect(element().querySelector(".nol-teamrun-add-member")).toBeNull());
+      await settle();
+
+      expect(element().getBoundingClientRect().height).toBe(height);
+      expect(height).toBeGreaterThan(folders.button().getBoundingClientRect().height);
+    });
 
     it("dims a missing main or extra folder's row as a disabled one and doesn't offer to show it, and keeps its other actions enabled in the colour of a present folder's", async () => {
       await create(t => folderChat.answerOn(t, ["/work/gone"]));

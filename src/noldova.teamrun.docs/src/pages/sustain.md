@@ -60,6 +60,10 @@ An entry whose sign-in has expired is still used; its turns fail with the sign-i
 At the start of each turn, the teammate's turn runs on the first entry that has usage left.
 So once the teammate's own entry has usage again, its next turn goes back to it by itself.
 
+In a chat where you chose another provider for the teammate, that provider comes first, then the teammate's own entry, and then the rest of the list.
+The chat keeps your choice, so the teammate answers on that provider again once it has usage.
+With Sustain off, or with no entry after the first, nothing takes over there either.
+
 A turn never changes entry while it runs.
 Each reply shows which account, model and effort answered it.
 
@@ -157,6 +161,8 @@ It applies at the start of a turn, when the teammate is out of usage and Sustain
 - The first teammate on the list with usage left answers the same message, under its own name, instructions and settings, and joins the chat if it isn't in it yet.
 - When no teammate on the list has usage left, the reply ends with a line that begins "Builder is out of usage, and no teammate it hands off to has usage left."
   Nothing more runs until you send again.
+
+In the teammate's [Organization chat](organization-messages.md#organization-chats) nobody takes over, since only that teammate answers there; Sustain works there as in any chat.
 
 Each such hand-off counts toward **Teammate hand-offs** in [Settings](settings.md).
 The work doesn't come back by itself: after the first teammate's usage resets, it answers only when it is asked again.

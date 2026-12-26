@@ -66,6 +66,8 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IPermissionDecider } from "../../interfaces/i-permission-decider.js";
+import type { ISecretWait } from "../../interfaces/i-secret-wait.js";
+import type { ITimer } from "../../interfaces/i-timer.js";
 import type { ITrackedSubAgent } from "../../interfaces/i-tracked-sub-agent.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
@@ -107,6 +109,9 @@ import { ProviderUseGate } from "../provider-kinds/provider-use-gate.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
 import { ChatScratchFolders } from "../chats/chat-scratch-folders.js";
+import { NodeTimer } from "../node-timer.js";
+import { SecretWaitNotice } from "../secret-wait-notice.js";
+import { SecretWait } from "../secret-wait.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
 import { ImageSizeReader } from "./image-size.reader.js";
@@ -215,6 +220,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private notes: number = 0;
   private hasUnansweredMessage: boolean = false;
   private readonly queuedSteers: Map<TurnSteer, Promise<void>> = new Map();
+  private secretNotice: SecretWaitNotice;
 
   public readonly ceiling: ModeCeiling;
 
@@ -273,6 +279,27 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.titles = titles;
     this.steerable = steerable;
     this.account = account;
+    this.secretNotice = this.createSecretNotice(new NodeTimer());
+  }
+
+  public get notice(): SecretWaitNotice {
+    return this.secretNotice;
+  }
+
+  public get secretWait(): ISecretWait {
+    return this.secretWaitOn(this.run.signal);
+  }
+
+  public secretWaitOn(signal: AbortSignal): ISecretWait {
+    return new SecretWait(signal, this.secretNotice);
+  }
+
+  public timeWith(timer: ITimer): void {
+    this.secretNotice = this.createSecretNotice(timer);
+  }
+
+  private createSecretNotice(timer: ITimer): SecretWaitNotice {
+    return new SecretWaitNotice(t => this.recordDetailAsync(new TurnDetail(DetailKind.Note, t, null, null)), this.log, timer);
   }
 
   public get limit(): UsageLimit | null {
@@ -1689,7 +1716,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.memberBefore = current;
     const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
-      || current.sessionProviderId !== account)
+      || current.sessionProviderId !== account || !Object.isNull(current.forkedSession) && Object.isNull(current.forkedSession.resumeAt))
       await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
     if (await ParticipantContext.isResetSinceAsync(this.messages, opened))
       await this.chats.setMemberSessionAsync(params, null, false, null);

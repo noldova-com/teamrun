@@ -20,6 +20,7 @@ import { DocsShot } from "../fixtures/docs-shot.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
 import { DocsTool } from "../fixtures/docs-tool.ts";
 import { DocsWindow } from "../fixtures/docs-window.ts";
+import { DownloadRecord } from "../fixtures/download-record.ts";
 import { LinkedSite } from "../fixtures/linked-site.ts";
 import { LocalServer } from "../fixtures/local-server.ts";
 import { StoredFilters } from "../fixtures/stored-filters.ts";
@@ -68,6 +69,8 @@ class Trails {
   public static readonly PHOTOS: string = "lake-path-photos.zip";
   public static readonly HOURS: string = "opening-hours.pdf";
   public static readonly RECEIVED: string = "9 of 24 MB";
+  public static readonly QUESTION: string = `trails.localhost:${Browser.PORT} wants to use your camera.`;
+  public static readonly CAMERA_SWITCH: string = "--use-fake-device-for-media-stream";
   private static readonly LINK: number = 40;
   private static readonly EDGE: number = 24;
   private static readonly MEGABYTE: number = 1_000_000;
@@ -353,29 +356,59 @@ test("the browser page's shots of the person's own tab: the list under the addre
     await field.press("Escape");
     await expect(field).toHaveValue(`${Trails.ORIGIN}/maps`);
 
-    await app.electronApp.evaluate(({ webContents }, { shown, file }) =>
-      webContents.getAllWebContents().find(t => t.getURL() === shown)?.executeJavaScript(`location.href = ${JSON.stringify(file)}; true`),
-    { shown: `${Trails.ORIGIN}/maps`, file: `/${Trails.HOURS}` });
-    const downloads = page.locator("nol-browser-downloads");
-    const allow = downloads.getByRole("button", { name: `Download: ${Trails.HOURS}`, exact: true });
-    await expect(allow).toBeVisible({ timeout: 30_000 });
-    await downloads.getByRole("button", { name: "Close downloads", exact: true }).click();
-    await expect(downloads).toHaveCount(0);
-    await Trails.pressAsync(app, page, 0);
-    await expect.poll(() => existsSync(path.join(folder, Trails.MAP)), { message: "the map is downloaded", timeout: 30_000 }).toBe(true);
-    await Trails.pressAsync(app, page, 1);
-    await page.getByRole("button", { name: "Downloads", exact: true }).click();
-    await expect(allow).toBeVisible();
-    await expect(downloads.getByRole("button", { name: `Open: ${Trails.MAP}`, exact: true })).toBeVisible();
-    await expect(downloads.getByRole("button", { name: `Pause: ${Trails.PHOTOS}`, exact: true })).toBeVisible();
-    await expect(downloads).toContainText(Trails.RECEIVED, { timeout: 30_000 });
-    await DocsShot.takeDownToAsync(app, "browser-downloads", pane, downloads);
+    await DownloadRecord.runAsync(app.electronApp, page, `${Trails.ORIGIN}/maps`, async record => {
+      await app.electronApp.evaluate(({ webContents }, { shown, file }) =>
+        webContents.getAllWebContents().find(t => t.getURL() === shown)?.executeJavaScript(`location.href = ${JSON.stringify(file)}; true`),
+      { shown: `${Trails.ORIGIN}/maps`, file: `/${Trails.HOURS}` });
+      const downloads = page.locator("nol-browser-downloads");
+      const allow = downloads.getByRole("button", { name: `Download: ${Trails.HOURS}`, exact: true });
+      await expect(allow).toBeVisible({ timeout: 30_000 });
+      await downloads.getByRole("button", { name: "Close downloads", exact: true }).click();
+      await expect(downloads).toHaveCount(0);
+      await Trails.pressAsync(app, page, 0);
+      await expect.poll(() => existsSync(path.join(folder, Trails.MAP)), { message: "the map is downloaded", timeout: 30_000 }).toBe(true);
+      await Trails.pressAsync(app, page, 1);
+      await page.getByRole("button", { name: "Downloads", exact: true }).click();
+      await expect(allow).toBeVisible();
+      await expect(downloads.getByRole("button", { name: `Open: ${Trails.MAP}`, exact: true })).toBeVisible();
+      await expect(downloads.getByRole("button", { name: `Pause: ${Trails.PHOTOS}`, exact: true })).toBeVisible();
+      await expect(downloads).toContainText(Trails.RECEIVED, { timeout: 30_000 });
+      await DocsShot.takeDownToAsync(app, "browser-downloads", pane, downloads);
 
-    for (const file of [Trails.HOURS, Trails.PHOTOS]) {
-      const cancel = downloads.getByRole("button", { name: `Cancel: ${file}`, exact: true });
-      await cancel.click();
-      await expect(cancel).toHaveCount(0);
-    }
+      for (const file of [Trails.HOURS, Trails.PHOTOS]) {
+        const cancel = downloads.getByRole("button", { name: `Cancel: ${file}`, exact: true });
+        await record.pressAsync(`Cancel: ${file}`);
+        await expect(cancel).toHaveCount(0);
+      }
+    });
+    expect(app.unexpectedFailures).toEqual([]);
+  }
+  finally {
+    await LocalServer.closeAsync(server);
+  }
+});
+
+test("the browser page's shot of a site that asks for the camera, in a tab of the person's own", async ({ app }) => {
+  const server = await Trails.serveAsync();
+  try {
+    await StoredFilters.writeAsync(app.dataFolder, News.RULES);
+    const page = await app.openChatAsync({}, [], [...DocsScene.SHOT_SWITCHES, Trails.CAMERA_SWITCH]);
+    await app.nameLocalSitesAsync(Trails.ORIGIN);
+    await ChatDocks.collapseDockAsync(page, "Left");
+    await ChatDocks.collapseDockAsync(page, "Right");
+    await Trails.openAsync(page, `${Trails.ORIGIN}/news`, Trails.NEWS);
+    const pane = page.locator("nol-browser-page:visible");
+    await DocsWindow.fitColumnAsync(app, pane);
+    await app.electronApp.evaluate(({ webContents }, shown) =>
+      webContents.getAllWebContents().find(t => t.getURL() === shown)?.executeJavaScript("void navigator.mediaDevices.getUserMedia({ video: true }).catch(() => null); true", true),
+    `${Trails.ORIGIN}/news`);
+    const question = page.getByRole("group", { name: Trails.QUESTION, exact: true });
+    await expect(question).toBeVisible({ timeout: 30_000 });
+    await page.locator(`${LinkedSite.FIELD}:visible`).blur();
+    await page.mouse.move(0, 0);
+    await DocsShot.takeDownToAsync(app, "browser-site-question", pane, question);
+    await question.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(question).toHaveCount(0);
     expect(app.unexpectedFailures).toEqual([]);
   }
   finally {

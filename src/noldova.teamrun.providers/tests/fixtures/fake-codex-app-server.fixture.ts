@@ -32,6 +32,7 @@ export class FakeCodexAppServer {
   private lastTurnSettings: unknown = null;
   private readonly collaborations: Map<string, unknown> = new Map();
   private readonly holding: Map<string, string> = new Map();
+  private readonly reviews: Map<string, string> = new Map();
   private readonly acceptedInterrupts: { threadId: string; turnId: string }[] = [];
   private subAgentResult: string | null = null;
   private afterSubAgentEnd: (() => void) | null = null;
@@ -711,9 +712,25 @@ export class FakeCodexAppServer {
     const turn = { threadId: String(params["threadId"]), turnId: `turn-${this.turnCounter}` };
     const target = params["target"] as Json;
     const entered = { id: "review-entered", type: "enteredReviewMode", review: target["type"] === "custom" ? String(target["instructions"]) : "current changes" };
-    this.respond(id, { turn: { id: turn.turnId }, reviewThreadId: turn.threadId });
-    this.notify("item/started", { ...turn, item: entered });
-    this.notify("item/completed", { ...turn, item: entered });
+    const respond = (): void => this.respond(id, { turn: { id: turn.turnId }, reviewThreadId: turn.threadId });
+    const enter = (): void => {
+      this.notify("item/started", { ...turn, item: entered });
+      this.notify("item/completed", { ...turn, item: entered });
+    };
+    const begin = (): void => this.notify("turn/started", { threadId: turn.threadId, turn: { id: `${turn.turnId}-review`, rootTurnId: turn.turnId, status: "inProgress" } });
+    const held = process.env["TEAMRUN_FAKE_CODEX_REVIEW"] ?? "";
+    if (held !== "") {
+      this.reviews.set(`${turn.turnId}-review`, turn.turnId);
+      const steps = held === "holdAnswer" ? [enter, respond, begin] : [respond, enter, begin];
+      const now = held === "holdAnswer" ? 1 : held === "holdStart" ? 2 : steps.length;
+      steps.slice(0, now).forEach(t => t());
+      if (now < steps.length)
+        this.onceReleased("review-held", () => steps.slice(now).forEach(t => t()));
+      return;
+    }
+    respond();
+    enter();
+    begin();
     this.notify("item/completed", { ...turn, item: { id: "review-exited", type: "exitedReviewMode", review: "No issues found." } });
     this.notify("item/completed", { ...turn, item: { id: "review-text", type: "agentMessage", text: JSON.stringify({ target, delivery: params["delivery"] ?? null }) } });
     this.notify("turn/completed", { threadId: turn.threadId, turn: { id: turn.turnId, status: "completed" } });
@@ -933,7 +950,7 @@ export class FakeCodexAppServer {
       this.respond(id, { turn: { id: turnId } });
       this.notify("item/completed", { threadId, turnId, item: { id: "input", type: "agentMessage",
         text: JSON.stringify(scenario === "attachments" ? input : { input, thread: this.lastThreadParams, archives: this.archives, names: this.names, nameTries: this.nameTries, unarchives: this.unarchives, unsubscribes: this.unsubscribes,
-          terminates: this.terminates }) } });
+          terminates: this.terminates, context: params["additionalContext"] ?? null }) } });
       this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
       return;
     }
@@ -1114,6 +1131,9 @@ export class FakeCodexAppServer {
     this.heldMove?.();
     this.heldMove = null;
     const threadId = String(params["threadId"]);
+    const reviewed = this.reviews.get(String(params["turnId"]));
+    if (reviewed !== undefined)
+      this.notify("turn/completed", { threadId, turn: { id: reviewed, rootTurnId: reviewed, status: "interrupted" } });
     const turnId = this.holding.get(threadId);
     if (turnId !== String(params["turnId"]))
       return;
@@ -1127,16 +1147,22 @@ export class FakeCodexAppServer {
     this.afterInterrupted = null;
   }
 
-  private streamOnceFlushHeld(turn: Json): void {
-    const held = join(String(process.env["CODEX_HOME"]), "flush-held");
+  private onceReleased(name: string, release: () => void): void {
+    const file = join(String(process.env["CODEX_HOME"]), name);
     const poll = setInterval(() => {
-      if (!existsSync(held))
+      if (!existsSync(file))
         return;
       clearInterval(poll);
+      release();
+    }, 10);
+  }
+
+  private streamOnceFlushHeld(turn: Json): void {
+    this.onceReleased("flush-held", () => {
       this.notify("item/agentMessage/delta", { ...turn, itemId: "late", delta: " and more" });
       this.notify("item/completed", { ...turn, item: { id: "late", type: "agentMessage", text: "Still writing and more" } });
       this.notify("account/rateLimits/updated", { rateLimits: { limitId: "codex", primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: null } } });
-    }, 10);
+    });
   }
 
   private emitWindowScenario(threadId: string, turnId: string): void {

@@ -51,6 +51,7 @@ import {
   MessageSendResult,
   MessageStatus,
   MethodName,
+  ModelListSource,
   NotPutBackList,
   ObservedSettings,
   OrganizationChat,
@@ -82,7 +83,6 @@ import {
   Resources as ProtocolResources,
   Teammate,
   TeammateMention,
-  TeammateUpdateParams,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -103,6 +103,7 @@ import { ComposerAttachment } from "../../../../src/app/models/composer-attachme
 import { ComposerBar } from "../../../../src/app/models/composer-bar";
 import { ComposerChoices } from "../../../../src/app/models/composer-choices";
 import { ComposerSettings } from "../../../../src/app/models/composer-settings";
+import { KeyringWait } from "../../../../src/app/models/keyring-wait";
 import { TeammateModelSettings } from "../../../../src/app/models/teammate-model-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
@@ -273,6 +274,19 @@ describe("ComposerComponent", () => {
     await click(Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-kind")));
     for (const label of path)
       await click(item(label));
+  };
+  const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+  const movedTo = (providerId: string, model: string | null, effort: string | null): object =>
+    ({ chatId: "c1", teammateId: "alice", settings: { model, effort, speed: null, providerId } });
+  const prepareMoved = async (settings: ChatMemberSettings): Promise<ChatStoreService> => {
+    const data = new TeammateFixture(context);
+    data.members = [new ChatMember("c1", "alice", "t", null, false, null, settings)];
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
+      .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["medium", "high"], true, null, true)]));
+    const store = await prepare();
+    remember(new ComposerSettings("codex", null, null, null, "alice"));
+    await render();
+    return store;
   };
   const rowsOf = (column: string): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>(`.nol-teamrun-composer-${column} button[nol-menu-item]`)];
   const labelOf = (row: HTMLElement): string => Required.of(Required.of(row.querySelector(".nol-menu-item-label")).textContent).trim();
@@ -560,14 +574,13 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(document.querySelector("input.nol-teamrun-teammate-name")).toBeNull());
   });
 
-  it("moves a named teammate to another enabled provider of its kind from its Provider row, clearing its permission mode and keeping a model the provider offers", async () => {
+  it("moves a named teammate to another enabled provider of its kind for this chat only, keeping a model the provider offers and the teammate's own provider", async () => {
     const data = new TeammateFixture(context);
     data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, "plan"), data.bob];
-    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     const old = new Provider("a4", "codex", "Old", "D:/old", AuthStatus.LoggedIn, null, null, null, null, "t", false);
-    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson(), old.toJson(), providerOf("claude").toJson()])
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson(), old.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
-    await prepare();
+    const store = await prepare();
     remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
@@ -577,30 +590,94 @@ describe("ComposerComponent", () => {
       .toEqual([["Personal · This computer", "false"], ["Work · This computer", "true"]]);
     await click(item("Personal · This computer"));
 
-    await Wait.until(() => expect(context.count(MethodName.TeammateUpdate)).toBe(1));
-    expect(context.parametersOf(MethodName.TeammateUpdate)).toEqual({ teammateId: "alice", providerId: "a3", mode: null, expectedProviderId: "a1" });
-    await Wait.until(() => expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderModelCatalog))
-      .map(t => ProviderListModelsParams.fromJson(t.parameters).providerId)).toContain("a3"));
+    await Wait.until(() => expect(chatSettings()).toEqual([movedTo("a3", "gpt-5", "high")]));
     await choose();
-    expect(providerRowLabel()).toBe("Personal · Codex");
-    expect(context.count(MethodName.TeammateUpdate)).toBe(1);
+    expect([providerRowLabel(), document.querySelector(".nol-teamrun-composer-scope")?.textContent?.trim()]).toEqual(["Personal · Codex",
+      Resources.formatAppliesInChat("Alice")]);
+    expect([context.count(MethodName.TeammateUpdate), store.teammate("alice")?.providerId]).toEqual([0, "a1"]);
+  });
+
+  it("puts a named teammate back on its own provider once that is chosen, keeping nothing for the chat", async () => {
+    const store = await prepareMoved(new ChatMemberSettings("gpt-5", "high", null, "a3"));
+
+    await chooseProvider("Work · This computer");
+
+    await Wait.until(() => expect(chatSettings()).toEqual([{ chatId: "c1", teammateId: "alice", settings: null }]));
+    await choose();
+    expect([providerRowLabel(), store.membersOf("c1")[0]?.settings]).toEqual(["Work · Codex", null]);
+  });
+
+  it.each([["another provider", "a3"], ["another effort", null]])("goes back to the teammate's own settings in a chat that chose %s, and offers it only until then", async (_choice, providerId) => {
+    const store = await prepareMoved(new ChatMemberSettings("gpt-5", "medium", null, providerId));
+    const own = Resources.formatUseOwnSettings("@Alice");
+    await choose();
+    const rows = labels();
+
+    await click(item(own));
+
+    await Wait.until(() => expect(chatSettings()).toEqual([{ chatId: "c1", teammateId: "alice", settings: null }]));
+    await Wait.until(() => expect(store.membersOf("c1")[0]?.settings).toBeNull());
+    await choose();
+    expect(rows.indexOf(own) - rows.indexOf(Resources.formatMakeDefault("Alice"))).toBe(1);
+    expect([labels().includes(own), providerRowLabel(), context.count(MethodName.TeammateUpdate)]).toEqual([false, "Work · Codex", 0]);
+  });
+
+  it("moves a named teammate to a provider of another kind for this chat, at a model that provider offers", async () => {
+    new TeammateFixture(context);
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
+      .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog([ProviderListModelsParams.fromJson(t).kind === "claude"
+        ? new ProviderModel("opus", "Opus 5.6", "", ["high"], true, null, true) : new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
+    const store = await prepare();
+    remember(new ComposerSettings("codex", null, null, null, "alice"));
+    await render();
+
+    await choose("Work · Claude Code");
+    await Wait.until(() => expect(chatSettings()).toEqual([movedTo("claude-1", null, null)]));
+    await choose();
+
+    expect([providerRowLabel(), rowsOf("models").map(labelOf), store.teammate("alice")?.providerId])
+      .toEqual(["Work · Claude Code", [Resources.formatProviderDefault("Claude Code", "Opus 5.6"), "Opus 5.6"], "a1"]);
+    await click(item("Opus 5.6"));
+    await Wait.until(() => expect(chatSettings().at(-1)).toEqual(movedTo("claude-1", "opus", null)));
+    await choose(Resources.formatProviderDefault("Claude Code", "Opus 5.6"));
+    await Wait.until(() => expect(chatSettings().at(-1)).toEqual(movedTo("claude-1", null, null)));
+  });
+
+  it("makes the chat's provider, model and effort the teammate's own, and then keeps nothing for the chat", async () => {
+    const store = await prepareMoved(new ChatMemberSettings("gpt-5", "medium", null, "a3"));
+
+    await choose(Resources.formatMakeDefault("Alice"));
+
+    await Wait.until(() => expect(chatSettings()).toEqual([{ chatId: "c1", teammateId: "alice", settings: null }]));
+    expect(context.allParametersOf(MethodName.TeammateUpdate)).toEqual([{ teammateId: "alice", providerId: "a3", effort: "medium", expectedProviderId: "a1" }]);
+    expect([store.teammate("alice")?.providerId, store.teammate("alice")?.effort]).toEqual(["a3", "medium"]);
+  });
+
+  it("opens the teammate's own form, with its own provider, from a chat it's on another provider in", async () => {
+    await prepareMoved(new ChatMemberSettings("gpt-5", "medium", null, "a3"));
+
+    await choose(Resources.formatEditTeammate("@Alice"));
+    await Wait.until(() => expect(document.querySelector<HTMLInputElement>("input.nol-teamrun-teammate-name")?.value).toBe("Alice"));
+    const shown = document.querySelector("nol-select.nol-teamrun-provider")?.textContent;
+    Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")).click();
+    await Wait.until(() => expect(document.querySelector("input.nol-teamrun-teammate-name")).toBeNull());
+
+    expect(shown).toContain("Work");
+    expect(shown).not.toContain("Personal");
   });
 
   it("starts a named teammate moved to a provider that doesn't offer its model at that provider's default model", async () => {
     new TeammateFixture(context);
-    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog([ProviderListModelsParams.fromJson(t).providerId === "a3"
         ? new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["low"], true, null, true) : new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
-    const store = await prepare();
+    await prepare();
     remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
     await chooseProvider("Personal · This computer");
 
-    await Wait.until(() => expect([store.teammate("alice")?.providerId, store.teammate("alice")?.model]).toEqual(["a3", null]));
-    expect([context.count(MethodName.TeammateUpdate), context.parametersOf(MethodName.TeammateUpdate)])
-      .toEqual([1, { teammateId: "alice", providerId: "a3", model: null, effort: null, expectedProviderId: "a1" }]);
+    await Wait.until(() => expect(chatSettings()).toEqual([movedTo("a3", null, null)]));
   });
 
   it("lets go of both its members' and its own model lists when it closes before they come", async () => {
@@ -618,261 +695,120 @@ describe("ComposerComponent", () => {
     expect(followed.mock.contexts.filter(t => !released.mock.contexts.includes(t))).toEqual([]);
   });
 
-  it("saves a named teammate's move once its new provider's models load, even when the person picks another responder meanwhile", async () => {
+  it("keeps a named teammate's model and effort when its new provider's models can't load", async () => {
     new TeammateFixture(context);
-    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
-    let release: () => void = () => undefined;
-    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
-      .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3"
-        ? new Promise<JsonValue>(resolve => release = () => resolve(SampleData.catalog([new ProviderModel("gpt-5-mini", "GPT-5 Mini", "", ["low"], true, null, true)])))
-        : SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
-    const store = await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
-    await render();
-
-    await chooseProvider("Personal · This computer");
-    await Wait.until(() => expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderModelCatalog))
-      .map(t => ProviderListModelsParams.fromJson(t.parameters).providerId)).toContain("a3"));
-    await choose(Resources.answerWithoutTeammateLabel);
-    expect(context.count(MethodName.TeammateUpdate)).toBe(0);
-    release();
-
-    await Wait.until(() => expect(store.teammate("alice")?.providerId).toBe("a3"));
-    expect([context.count(MethodName.TeammateUpdate), context.parametersOf(MethodName.TeammateUpdate)])
-      .toEqual([1, { teammateId: "alice", providerId: "a3", model: null, effort: null, expectedProviderId: "a1" }]);
-  });
-
-  it("keeps a named teammate's model, effort and speed when its new provider's models can't load", async () => {
-    new TeammateFixture(context);
-    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => {
         if (ProviderListModelsParams.fromJson(t).providerId === "a3")
           throw new Error("Personal is offline.");
         return SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]);
       });
-    const store = await prepare();
+    await prepare();
     remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
     await chooseProvider("Personal · This computer");
 
-    await Wait.until(() => expect(store.teammate("alice")?.providerId).toBe("a3"));
-    expect([context.count(MethodName.TeammateUpdate), store.teammate("alice")?.model, store.teammate("alice")?.effort, context.parametersOf(MethodName.TeammateUpdate)])
-      .toEqual([1, "gpt-5", "high", { teammateId: "alice", providerId: "a3" }]);
-  });
-
-  it("saves nothing for a named teammate deleted while its new provider's models load", async () => {
-    new TeammateFixture(context);
-    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
-    let release: () => void = () => undefined;
-    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
-      .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3"
-        ? new Promise<JsonValue>(resolve => release = () => resolve(SampleData.catalog([])))
-        : SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
-    const store = await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
-    await render();
-
-    await chooseProvider("Personal · This computer");
-    await Wait.until(() => expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderModelCatalog))
-      .map(t => ProviderListModelsParams.fromJson(t.parameters).providerId)).toContain("a3"));
-    expect(await store.deleteTeammate(Required.of(store.teammate("alice")))).toBe(true);
-    release();
-    await store.modelCatalogs.load("codex", "a3");
-    await fixture.whenStable();
-
-    expect([context.count(MethodName.TeammateUpdate), store.teammate("alice")]).toEqual([0, null]);
+    await Wait.until(() => expect(chatSettings()).toEqual([movedTo("a3", "gpt-5", "high")]));
   });
 
   describe("while a named teammate's move waits for its new provider's models", () => {
-    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     const lab = new Provider("a5", "codex", "Lab", "D:/lab", AuthStatus.LoggedIn, null, null, null, null, "t");
-    const updates = (): (string | undefined)[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.TeammateUpdate))
-      .map(t => TeammateUpdateParams.fromJson(t.parameters).providerId);
     let release: () => void = () => undefined;
 
     beforeEach(() => {
       new TeammateFixture(context);
+      const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["medium", "high"], true, null, true)]);
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson(), lab.toJson()])
         .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3"
-          ? new Promise<JsonValue>(resolve => release = () => resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)])))
-          : SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
+          ? new Promise<JsonValue>(resolve => release = () => resolve(catalog)) : catalog);
     });
 
-    const pickPersonal = async (store: ChatStoreService): Promise<void> => {
+    const pickPersonal = async (): Promise<ChatStoreService> => {
+      const store = await prepare();
+      remember(new ComposerSettings("codex", null, null, null, "alice"));
+      await render();
       await chooseProvider("Personal · This computer");
       await Wait.until(() => expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderModelCatalog))
         .map(t => ProviderListModelsParams.fromJson(t.parameters).providerId)).toContain("a3"));
       await choose();
-      expect([providerRowLabel(), store.teammate("alice")?.providerId]).toEqual(["Personal · Codex", "a1"]);
+      expect([providerRowLabel(), chatSettings()]).toEqual(["Personal · Codex", []]);
       await click(providerRow());
       expect([...Required.of(document.querySelectorAll("nol-menu")[1]).querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")]
-        .filter(t => t.getAttribute("aria-checked") === "true").map(t => Required.of(Required.of(t.querySelector(".nol-menu-item-label")).textContent).trim())).toEqual(["Personal · This computer"]);
+        .filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual(["Personal · This computer"]);
       await close();
+      return store;
     };
-
-    it("shows the picked provider, and a newer pick replaces it, so only the newer one saves", async () => {
-      const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, null, "alice"));
-      await render();
-      await pickPersonal(store);
-
-      await chooseProvider("Lab · This computer");
-      await Wait.until(() => expect(store.teammate("alice")?.providerId).toBe("a5"));
+    const settle = async (store: ChatStoreService): Promise<void> => {
       release();
       await store.modelCatalogs.load("codex", "a3");
       await fixture.whenStable();
+    };
 
-      expect([updates(), store.teammate("alice")?.providerId]).toEqual([["a5"], "a5"]);
+    it("saves the move for the chat it was picked in, also when the person picks another responder meanwhile", async () => {
+      const store = await pickPersonal();
+
+      await choose(Resources.answerWithoutTeammateLabel);
+      await settle(store);
+
+      await Wait.until(() => expect(chatSettings()).toEqual([movedTo("a3", "gpt-5", "high")]));
+    });
+
+    it("saves nothing for a teammate deleted meanwhile", async () => {
+      const store = await pickPersonal();
+
+      expect(await store.deleteTeammate(Required.of(store.teammate("alice")))).toBe(true);
+      await settle(store);
+
+      expect(chatSettings()).toEqual([]);
+    });
+
+    it("shows the picked provider, and a newer pick replaces it, so only the newer one saves", async () => {
+      const store = await pickPersonal();
+
+      await chooseProvider("Lab · This computer");
+      await Wait.until(() => expect(chatSettings()).toEqual([movedTo("a5", "gpt-5", "high")]));
+      await settle(store);
       await choose();
-      expect(providerRowLabel()).toBe("Lab · Codex");
+
+      expect([providerRowLabel(), chatSettings().length]).toEqual(["Lab · Codex", 1]);
     });
 
     it("cancels the move when the teammate's own provider is picked again, saving nothing", async () => {
-      const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, null, "alice"));
-      await render();
-      await pickPersonal(store);
+      const store = await pickPersonal();
 
       await chooseProvider("Work · This computer");
+      await settle(store);
       await choose();
-      expect(providerRowLabel()).toBe("Work · Codex");
-      await close();
-      release();
-      await store.modelCatalogs.load("codex", "a3");
-      await fixture.whenStable();
 
-      expect([updates(), store.teammate("alice")?.providerId]).toEqual([[], "a1"]);
+      expect([providerRowLabel(), chatSettings()]).toEqual(["Work · Codex", []]);
     });
-  });
 
-  describe("when a named teammate's effort and provider change at once", () => {
-    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
-    const saved = (): unknown[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.TeammateUpdate)).map(t => t.parameters);
-    const move = { teammateId: "alice", providerId: "a3" };
-    const medium = (chatId: string): object => ({ chatId, teammateId: "alice", settings: { model: "gpt-5", effort: "medium", speed: null } });
-    let releaseSave: () => void = () => undefined;
-    let releaseCatalog: () => void = () => undefined;
-    let saves = 0;
+    it("saves an effort picked meanwhile at once, and takes it along to the new provider", async () => {
+      const store = await pickPersonal();
 
-    const start = async (holdCatalog: boolean): Promise<ChatStoreService> => {
-      const data = new TeammateFixture(context);
-      data.members.push(new ChatMember("c2", "alice", "t", null, false));
-      const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["medium", "high"], true, null, true)]);
-      context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
-        .answer(MethodName.ProviderModelCatalog, t => holdCatalog && ProviderListModelsParams.fromJson(t).providerId === "a3"
-          ? new Promise<JsonValue>(resolve => releaseCatalog = () => resolve(catalog)) : catalog)
-        .answer(MethodName.TeammateUpdate, t => {
-          const params = TeammateUpdateParams.fromJson(t);
-          const teammate = params.applyTo(Required.of(data.teammates.find(u => u.id === params.teammateId)), "t");
-          data.teammates = data.teammates.map(u => u.id === teammate.id ? teammate : u);
-          saves += 1;
-          return saves === 1 ? new Promise<JsonValue>(resolve => releaseSave = () => resolve(teammate.toJson())) : teammate.toJson();
-        });
-      saves = 0;
-      const store = await prepare();
-      remember(new ComposerSettings("codex", null, null, null, "alice"));
-      await render();
-      return store;
-    };
-
-    it("saves an effort picked while the teammate's move saves for this chat only, leaving the teammate's own effort", async () => {
-      const store = await start(false);
-
-      await chooseProvider("Personal · This computer");
-      await Wait.until(() => expect(saves).toBe(1));
       await choose("Medium");
-      await Wait.until(() => expect(chatSettings()).toEqual([medium("c1")]));
-      releaseSave();
+      await Wait.until(() => expect(chatSettings()).toHaveLength(1));
+      await settle(store);
 
-      await Wait.until(() => expect(store.teammate("alice")?.providerId).toBe("a3"));
-      expect([saved(), store.teammate("alice")?.effort]).toEqual([[move], "high"]);
-    });
-
-    it("saves an effort picked while a move waits for its models for this chat at once, and the move after it", async () => {
-      const store = await start(true);
-
-      await chooseProvider("Personal · This computer");
-      await Wait.until(() => expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderModelCatalog))
-        .map(t => ProviderListModelsParams.fromJson(t.parameters).providerId)).toContain("a3"));
-      await choose("Medium");
-      await Wait.until(() => expect(chatSettings()).toEqual([medium("c1")]));
-      releaseCatalog();
-      await store.modelCatalogs.load("codex", "a3");
-      await Wait.until(() => expect(saves).toBe(1));
-      releaseSave();
-
-      await Wait.until(() => expect(store.teammate("alice")?.providerId).toBe("a3"));
-      expect([saved(), store.teammate("alice")?.effort]).toEqual([[move], "high"]);
-    });
-
-    it("saves an effort picked in another chat's composer while the teammate's move saves for that chat, and shows the move there", async () => {
-      context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(),
-        new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp, false, null, new ChatResponder("alice")).toJson()]);
-      const store = await start(false);
-
-      await chooseProvider("Personal · This computer");
-      await Wait.until(() => expect(saves).toBe(1));
-      const first = fixture;
-      await render("c2");
-      await choose();
-      expect([first.componentRef.hostView.destroyed, first.componentInstance === fixture.componentInstance]).toEqual([false, false]);
-      expect(providerRowLabel()).toBe("Personal · Codex");
-      await click(item("Medium"));
-      await Wait.until(() => expect(chatSettings()).toEqual([medium("c2")]));
-      releaseSave();
-
-      await Wait.until(() => expect(store.teammate("alice")?.providerId).toBe("a3"));
-      expect(saved()).toEqual([move]);
+      await Wait.until(() => expect(chatSettings())
+        .toEqual([{ chatId: "c1", teammateId: "alice", settings: { model: "gpt-5", effort: "medium", speed: null } }, movedTo("a3", "gpt-5", "medium")]));
     });
   });
 
-  it("saves a pick made while an earlier move saves after that save, so the later pick wins", async () => {
-    const data = new TeammateFixture(context);
-    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
-    let release: () => void = () => undefined;
-    let saves = 0;
-    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
-      .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]))
-      .answer(MethodName.TeammateUpdate, t => {
-        const params = TeammateUpdateParams.fromJson(t);
-        const teammate = params.applyTo(Required.of(data.teammates.find(u => u.id === params.teammateId)), "t");
-        data.teammates = data.teammates.map(u => u.id === teammate.id ? teammate : u);
-        saves += 1;
-        return saves === 1 ? new Promise<JsonValue>(resolve => release = () => resolve(teammate.toJson())) : teammate.toJson();
-      });
-    const store = await prepare();
-    remember(new ComposerSettings("codex", null, null, null, "alice"));
-    await render();
-
-    await chooseProvider("Personal · This computer");
-    await Wait.until(() => expect(saves).toBe(1));
-    await chooseProvider("Work · This computer");
-    expect(saves).toBe(1);
-    release();
-
-    await Wait.until(() => expect(saves).toBe(2));
-    await Wait.until(() => expect(store.teammate("alice")?.providerId).toBe("a1"));
-    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.TeammateUpdate))
-      .map(t => TeammateUpdateParams.fromJson(t.parameters).providerId)).toEqual(["a3", "a1"]);
-  });
-
-  it("keeps a named teammate on its provider and says why when Core refuses the move while one of its chats has an open reply", async () => {
+  it("keeps a named teammate on its provider and says why when Core refuses the move while the chat has an open reply", async () => {
     new TeammateFixture(context);
-    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     const refusal = "The chat \"c1\" already has a reply in progress.";
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]))
-      .refuse(MethodName.TeammateUpdate, ErrorCode.Conflict, refusal, "c1");
-    const store = await prepare();
+      .refuse(MethodName.ChatSetMemberSettings, ErrorCode.Conflict, refusal, "c1");
+    await prepare();
     remember(new ComposerSettings("codex", null, null, null, "alice"));
     await render();
 
     await chooseProvider("Personal · This computer");
 
-    await Wait.until(() => expect(context.noticeText()).toBe(Resources.formatTeammateError("Alice", refusal)));
-    expect([context.count(MethodName.TeammateUpdate), store.teammate("alice")?.providerId]).toEqual([1, "a1"]);
+    await Wait.until(() => expect(context.noticeText()).toBe(refusal));
     await choose();
     expect(providerRowLabel()).toBe("Work · Codex");
   });
@@ -3722,6 +3658,13 @@ describe("ComposerComponent", () => {
       box().dispatchEvent(new Event("input", { bubbles: true }));
     };
     const submitBy = async (way: string): Promise<void> => way === "Enter" ? key("Enter") : click(Required.of(sendButton()));
+    const waitingNote = (): Element | null => root().querySelector(".nol-teamrun-composer-secret-waiting");
+    const isFaded = (): boolean => !Object.isNull(root().querySelector(".nol-teamrun-composer-idle"));
+    const heldStop = (): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop");
+    const escape = async (): Promise<void> => {
+      box().addEventListener("keydown", t => fixture.componentInstance.stopOnEscape(t), { once: true });
+      await key("Escape");
+    };
     const unsentReasons = (): readonly (string | null)[] => context.shownNotices(Resources.messageNotSentNotice).map(t => t.text);
     const listTwoChats = (members: readonly ChatMember[]): void => void context
       .answer(MethodName.ChatList, () => [SampleData.conversation, new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp)].map(t => t.toJson()))
@@ -3796,6 +3739,64 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(box().value).toBe(""));
 
       expect([before, during, sent()[0]?.text, box().readOnly]).toEqual([[SendHold.ReadsModels, false], ["hello", true, true, 0], "hello", false]);
+    });
+
+    it("says that a message waits for the keyring only while its provider's list waits for a saved key, and sends it afterwards", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      const waits = async (ids: readonly string[]): Promise<string | undefined> => {
+        context.emit(EventName.ModelListWaitsChanged, ids.map(t => new ModelListSource(t, null).toJson()));
+        await fixture.whenStable();
+        return waitingNote()?.textContent;
+      };
+
+      const unsent = await waits(["a1"]);
+      await waits([]);
+      await submitBy("Enter");
+      const said = [await waits([]), await waits(["a2"]), await waits(["a1"]), await waits([])];
+      await waits(["a1"]);
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await Wait.until(() => expect(waitingNote()).toBeNull());
+
+      const words = KeyringWait.textOf(navigator.platform, Resources.secretWaiting);
+      expect([unsent, ...said]).toEqual([undefined, undefined, undefined, words, undefined]);
+      expect(sent()[0]?.text).toBe("hello");
+    });
+
+    it.each(["Stop", "Escape"])("gives a message that waits for the keyring back at once, without a reason, for %s", async way => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      await submitBy("Enter");
+      await escape();
+      const before = [heldStop(), box().readOnly, isFaded()];
+      context.emit(EventName.ModelListWaitsChanged, [new ModelListSource("a1", null).toJson()]);
+      await fixture.whenStable();
+      const isFadedWithWords = isFaded();
+
+      if (way === "Stop")
+        await click(Required.of(heldStop()));
+      else
+        await escape();
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+      const back = [box().value, sent().length, unsentReasons(), waitingNote(), heldStop()];
+      await submitBy("Enter");
+      const again = box().readOnly;
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(before).toEqual([null, true, true]);
+      expect(isFadedWithWords).toBe(false);
+      expect(back).toEqual(["hello", 0, [], null, null]);
+      expect(again).toBe(true);
     });
 
     it.each(["Enter", "a click on Send"])("sends once the models of every teammate the message names are read, for %s that came during the read", async way => {
@@ -5953,6 +5954,28 @@ describe("ComposerComponent", () => {
         expect([during, sent()[1]?.text, added()]).toEqual([[true, 1], "@Zoe look again", []]);
       });
 
+      it.each(["Stop", "Escape"])("gives back a message that waits for the keyring while an earlier stop still runs, for %s, and never sends it", async way => {
+        const stopping = new DeferredResponse();
+        context.answer(MethodName.RunningRepliesStop, () => stopping.promise);
+        await click(stopButton());
+        await write("@Zoe look again");
+        await escape();
+        const before = [stopButton().disabled, box().readOnly];
+        context.emit(EventName.ModelListWaitsChanged, [new ModelListSource("claude-1", null).toJson()]);
+        await fixture.whenStable();
+        const during = stopButton().disabled;
+
+        await (way === "Stop" ? click(stopButton()) : escape());
+        await Wait.until(() => expect(box().readOnly).toBe(false));
+        const back = [box().value, stopButton().disabled];
+        stopping.resolve([SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+        reading.resolve(catalog);
+        await Wait.until(() => expect(holds()).toBe(""));
+
+        expect([before, during, back]).toEqual([[true, true], false, ["@Zoe look again", true]]);
+        expect([box().value, sent().length, added(), context.shownNotices(Resources.messageNotSentNotice)]).toEqual(["@Zoe look again", 1, [], []]);
+      });
+
       it("keeps Send off after Stop while TeamRun also acts otherwise, and never sends what Enter asked for meanwhile", async () => {
         const stopping = new DeferredResponse();
         const acting = new DeferredResponse();
@@ -7177,7 +7200,7 @@ describe("ComposerComponent", () => {
       .toEqual(["Work · Claude Code", "claude-1", 0, true]);
   });
 
-  it("offers no provider of another kind while a teammate answers", async () => {
+  it("offers a teammate the providers of other kinds too", async () => {
     new TeammateFixture(context);
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()]);
     await prepare();
@@ -7186,10 +7209,10 @@ describe("ComposerComponent", () => {
     await ready();
 
     await choose();
-    const others = document.querySelectorAll(".nol-teamrun-other-provider").length;
+    const others = [...document.querySelectorAll<HTMLButtonElement>(".nol-teamrun-other-provider")].map(t => [labelOf(t), t.getAttribute("aria-disabled")]);
     await close();
 
-    expect(others).toBe(0);
+    expect(others).toEqual([["Work · Claude Code", null]]);
   });
 
   it("turns the model off with a reason for a provider that lists no models, and offers no effort levels of its own", async () => {
@@ -9354,6 +9377,54 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(summary()).toContain(model));
       expect(buttonLabel()?.endsWith(`${Resources.titleSeparator}${effort}`)).toBe(true);
     };
+
+    const waitsWith = async (...waiting: readonly ModelListSource[]): Promise<string | undefined> => {
+      context.emit(EventName.ModelListWaitsChanged, waiting.map(t => t.toJson()));
+      await fixture.whenStable();
+      return root().querySelector(".nol-teamrun-composer-secret-waiting")?.textContent;
+    };
+
+    it("says that a message waits for the keyring only for the list it waits for, while the other teammate's is read already", async () => {
+      const reading = new DeferredResponse();
+      new TeammateFixture(context).teammates.push(new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t"));
+      context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
+        .answer(MethodName.ProviderKindList, () => [following.toJson(), SampleData.claude.toJson()]).answer(MethodName.MessageSend, answered)
+        .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "claude-1" ? reading.promise : SampleData.catalog(listedAs("Config")));
+      const store = await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await ready();
+      const folder = store.folderOf("c1");
+      await type("@Bob @Zoe hello");
+      await key("Enter");
+
+      const said = [await waitsWith(new ModelListSource("a1", null), new ModelListSource("a1", folder)), await waitsWith(new ModelListSource("claude-1", folder)),
+        await waitsWith(new ModelListSource("claude-1", null))];
+      reading.resolve(SampleData.catalog(listedAs("Claude")));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(folder).not.toBeNull();
+      expect(said).toEqual([undefined, undefined, KeyringWait.textOf(navigator.platform, Resources.secretWaiting)]);
+    });
+
+    it("says nothing of the keyring while the same provider's list waits for it without the chat's folder, which the message doesn't wait for", async () => {
+      const reading = new DeferredResponse();
+      new TeammateFixture(context);
+      context.answer(MethodName.ProviderKindList, () => [following.toJson()]).answer(MethodName.MessageSend, answered)
+        .answer(MethodName.ProviderModelCatalog, t => Object.isNull(ProviderListModelsParams.fromJson(t).workingDirectory) ? SampleData.catalog(listedAs("Config")) : reading.promise);
+      const store = await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await fixture.whenStable();
+      await type("@Bob hello");
+      await key("Enter");
+
+      const said = [await waitsWith(new ModelListSource("a1", null)), await waitsWith(new ModelListSource("a1", store.folderOf("c1")))];
+      reading.resolve(SampleData.catalog(listedAs("Config")));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(said).toEqual([undefined, KeyringWait.textOf(navigator.platform, Resources.secretWaiting)]);
+    });
 
     it("shows the configuration's model and effort in a new chat, and what the chat's last reply reported once it has a thread, by its name", async () => {
       await start();

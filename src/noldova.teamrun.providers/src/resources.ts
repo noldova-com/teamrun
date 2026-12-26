@@ -1013,6 +1013,7 @@ export class Resources {
   public static readonly claudeStampingVersion: string = "2.1.246";
   public static readonly claudeMessageStatesVersion: string = "2.1.206";
   public static readonly claudeSteeringVersion: string = "2.1.286";
+  public static readonly claudePromptSnapshotVersion: string = "2.1.267";
   public static readonly claudeSteerSettleTime: number = 500;
   public static readonly claudeSteerReadLimit: number = 5_000;
   public static readonly claudeSteerUnanswered: string = "Claude Code ended before it said whether it read the message.";
@@ -1676,6 +1677,8 @@ export class Resources {
   public static readonly claudeStepLimitSubtype: string = "error_max_turns";
   public static readonly claudeThinkingDisplayArgument: string = "thinking-display";
   public static readonly claudeSummarizedThinkingDisplay: string = "summarized";
+  public static readonly claudePromptSnapshotArgument: string = "system-prompt-snapshot";
+  public static readonly claudePromptSnapshotOff: string = "off";
   public static readonly projectInstructionsFileName: string = "CLAUDE.md";
   public static readonly claudeProjectInstructionFiles: readonly string[] = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"];
   public static readonly claudeRulesFolder: string = "rules";
@@ -2175,6 +2178,11 @@ export class Resources {
   public static readonly reviewInstructionsField: string = "instructions";
   public static readonly reviewUncommittedTarget: string = "uncommittedChanges";
   public static readonly reviewCustomTarget: string = "custom";
+  public static readonly reviewUncommittedPrompt: string =
+    "Review the current code changes (staged, unstaged, and untracked files) and provide prioritized findings.";
+  public static readonly reviewUncommittedHint: string = "current changes";
+  public static readonly reviewContextStart: string = "\n\n<teamrun-instructions>\n";
+  public static readonly reviewContextEnd: string = "\n</teamrun-instructions>";
   public static readonly archivedMarker: string = "is archived";
   public static readonly activeWriterMarker: string = "active writer";
   public static readonly resumeRetryCount: number = 3;
@@ -2189,6 +2197,7 @@ export class Resources {
   public static readonly deltaField: string = "delta";
   public static readonly turnCompletedNotification: string = "turn/completed";
   public static readonly turnStartedNotification: string = "turn/started";
+  public static readonly rootTurnIdField: string = "rootTurnId";
   public static readonly turnPlanUpdatedNotification: string = "turn/plan/updated";
   public static readonly planField: string = "plan";
   public static readonly stepField: string = "step";
@@ -2269,6 +2278,9 @@ export class Resources {
   public static readonly codexPlanModeName: string = "Plan";
   public static readonly codexPlanModeDescription: string = "Reads and plans in Codex's plan mode, and changes nothing; commands and the web still ask first.";
   public static readonly codexCollaborationModeField: string = "collaborationMode";
+  public static readonly codexAdditionalContextField: string = "additionalContext";
+  public static readonly codexInstructionsContextKey: string = "teamrun_instructions";
+  public static readonly codexApplicationContextKind: string = "application";
   public static readonly codexModeField: string = "mode";
   public static readonly codexDefaultCollaboration: string = "default";
   public static readonly codexCollaborationSettingsField: string = "settings";
@@ -2342,7 +2354,6 @@ export class Resources {
   public static readonly cursorWindowsNodeName: string = "node.exe";
   public static readonly cursorScriptName: string = "index.js";
   public static readonly cursorVersionsDirectoryName: string = "versions";
-  public static readonly cursorVersionPattern: RegExp = /^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-(\d{2})-(\d{2})-(\d{2}))?-[a-f0-9]+$/;
   public static readonly cursorVersion: string = "2026.10.22-27dcf5f";
   public static readonly cursorDownloadBase: string = "https://downloads.cursor.com/lab/2026.10.22-27dcf5f/";
   public static readonly cursorArchiveName: string = "agent-cli-package.tar.gz";
@@ -4159,6 +4170,10 @@ export class Resources {
 
   public static formatCodexRenamed(name: string): string {
     return `Codex renamed this chat's session to "${name}".`;
+  }
+
+  public static formatCodexReviewContext(prompt: string, context: string): string {
+    return `${prompt}${Resources.reviewContextStart}${context}${Resources.reviewContextEnd}`;
   }
 
   public static formatCodexReviewStarted(hint: string): string {
