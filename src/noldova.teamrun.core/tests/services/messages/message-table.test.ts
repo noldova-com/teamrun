@@ -562,7 +562,8 @@ export class MessageTableTests {
     const gone = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(count, "gone"));
 
     Assert.areEqual(count + 1, one?.details.length);
-    Assert.areEqual(`${count}:one,${count + 1}:late,${count + 2}:Another needle,${count + 3}:Explore`, added?.details.slice(count).map(t => `${t.sequence}:${t.text}`).join());
+    Assert.areEqual(`${count}:one,${count + 1}:late,${count + 2}:Another needle,${count + 3}:Explore`,
+      added?.details.slice(count).map(t => `${t.sequence}:${t.text}`).join());
     Assert.areEqual("", rows);
     Assert.areEqual(JSON.stringify(added?.toJson()), stored);
     Assert.isNull(gone);
