@@ -175,6 +175,7 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     allow.click();
     expect(requests.decided()).toEqual([]);
     await Wait.until(() => expect(requests.row()?.textContent).toContain("Review"));
+    await requests.feed.view.settleAsync();
 
     requests.feed.view.element().style.width = "900px";
     await Wait.until(() => expect(requests.row()?.textContent).toContain("Allow"));
