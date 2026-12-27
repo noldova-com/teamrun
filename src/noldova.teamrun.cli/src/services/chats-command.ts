@@ -39,6 +39,7 @@ export class ChatsCommand extends TeamRunCommand {
     const providers = await this.client.listAsync(MethodName.ProviderList, null, signal, t => Provider.fromJson(t));
     const teammates = await this.client.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
     const open = await this.client.listAsync(MethodName.MessageListOpen, null, signal, t => Message.fromJson(t));
+    const started = open.filter(t => !Object.isNull(t.startedAt));
     const organizations = await this.client.listAsync(MethodName.OrganizationList, null, signal, t => Organization.fromJson(t));
     const rows: JsonObject[] = [];
     const lines: string[] = [];
@@ -47,7 +48,7 @@ export class ChatsCommand extends TeamRunCommand {
         t => ChatMember.fromJson(t));
       const names = NameOrder.sort(members.map(t => teammates.find(u => u.id === t.teammateId)?.name ?? t.teammateId), t => t);
       const used = NameOrder.sort(settings.filter(t => t.chatId === chat.id).map(t => new ListedReplySettings(t, teammates, providers)), t => t.name);
-      const replying = open.some(t => t.chatId === chat.id);
+      const replying = started.some(t => t.chatId === chat.id);
       const main = chat.mainFolderIn(roots.get(chat.projectId ?? String.empty) ?? null, organizations);
       rows.push({ ...chat.toJson(), [Resources.mainFolderField]: main, [Resources.teammatesField]: names, [Resources.replyingField]: replying,
         [Resources.settingsField]: used.map(t => t.toJson()) });

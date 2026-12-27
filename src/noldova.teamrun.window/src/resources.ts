@@ -1029,13 +1029,19 @@ export class Resources {
   public static readonly fullPercent: number = 100;
   public static readonly planPeriods: ReadonlyMap<PlanWindowName, string> = new Map([
     [PlanWindowName.FiveHour, "these 5 hours"],
-    [PlanWindowName.Weekly, "this week"]
+    [PlanWindowName.Daily, "today"],
+    [PlanWindowName.Weekly, "this week"],
+    [PlanWindowName.Monthly, "this month"],
+    [PlanWindowName.Yearly, "this year"]
   ]);
   public static readonly planWindowLabels: Readonly<Record<PlanWindowName, string>> = {
     [PlanWindowName.FiveHour]: "5-hour",
+    [PlanWindowName.Daily]: "Daily",
     [PlanWindowName.Weekly]: "Weekly",
     [PlanWindowName.WeeklyOpus]: "Weekly Opus",
     [PlanWindowName.WeeklySonnet]: "Weekly Sonnet",
+    [PlanWindowName.Monthly]: "Monthly",
+    [PlanWindowName.Yearly]: "Yearly",
     [PlanWindowName.MonthlyPremiumRequests]: "Monthly premium requests",
     [PlanWindowName.MonthlyChatRequests]: "Monthly chat requests",
     [PlanWindowName.MonthlyCompletions]: "Monthly completions",
@@ -1046,9 +1052,12 @@ export class Resources {
   };
   public static readonly planWindowShortLabels: Readonly<Record<PlanWindowName, string>> = {
     [PlanWindowName.FiveHour]: "5h",
+    [PlanWindowName.Daily]: "Day",
     [PlanWindowName.Weekly]: "Week",
     [PlanWindowName.WeeklyOpus]: "Opus week",
     [PlanWindowName.WeeklySonnet]: "Sonnet week",
+    [PlanWindowName.Monthly]: "Month",
+    [PlanWindowName.Yearly]: "Year",
     [PlanWindowName.MonthlyPremiumRequests]: "Premium",
     [PlanWindowName.MonthlyChatRequests]: "Chat",
     [PlanWindowName.MonthlyCompletions]: "Completions",

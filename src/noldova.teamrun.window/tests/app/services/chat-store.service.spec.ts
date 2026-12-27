@@ -104,6 +104,7 @@ import {
   ProviderMcpServerList,
   ProviderModel,
   ProviderSignIns,
+  ProviderApiKeySetParams,
   ProviderUpdateParams,
   ProviderKind,
   ProviderKindInstallation,
@@ -6413,6 +6414,45 @@ describe("ChatStoreService", () => {
     await store.setProviderEnabled("a1", false);
     expect(context.noticeText()).toBe("The runtime part stopped.");
     expect(store.enabledProviders().map(t => t.id)).toEqual(["a1"]);
+  });
+
+  it("checks a provider again only after its folder, server program, API key or server address changed, also where the change was told first", async () => {
+    let held = new Provider("a2", "claude", "Home", "D:\\h", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+    const kept = (changed: Provider): JsonValue => {
+      held = changed;
+      context.emit(EventName.ProviderUpdated, changed.toJson());
+      return changed.toJson();
+    };
+    const checked = async (change: () => Promise<boolean>): Promise<number> => {
+      const before = context.count(MethodName.ProviderCheck);
+      expect(await change()).toBe(true);
+      await Promise.resolve();
+      return context.count(MethodName.ProviderCheck) - before;
+    };
+    context.answer(MethodName.ProviderList, () => [held.toJson()]);
+    context.answer(MethodName.ProviderUpdate, t => {
+      const params = ProviderUpdateParams.fromJson(t);
+      return kept(held.withProfile(params.label, params.profileDir).withBinaryPath(params.binaryPath).withServerAddress(params.serverAddress));
+    });
+    context.answer(MethodName.ProviderApiKeySet, t => kept(held.withApiKey(ProviderApiKeySetParams.fromJson(t).apiKeyId)));
+    context.answer(MethodName.ProviderCheck, () => held.withCheck(AuthStatus.LoggedIn, null, null, SampleData.timestamp, null).toJson());
+    await store.initialize();
+    const none = (): void => undefined;
+
+    expect([
+      await checked(() => store.updateProvider("a2", "Office", "D:\\h")),
+      await checked(() => store.updateProvider("a2", "Office", "D:\\o")),
+      await checked(() => store.updateProvider("a2", "Office", "D:\\o", "D:\\server.exe")),
+      await checked(() => store.updateProvider("a2", "Office", "D:\\o", "D:\\server.exe", none, "https://models.example.com")),
+      await checked(() => store.updateProvider("a2", "Office", "D:\\o", "D:\\server.exe", none)),
+      await checked(() => store.setProviderApiKey("a2", "k1", none)),
+      await checked(() => store.setProviderApiKey("a2", "k1", none)),
+      await checked(() => store.setProviderApiKey("a2", null, none))
+    ]).toEqual([0, 1, 1, 1, 1, 1, 0, 1]);
+    await Wait.until(() => expect(store.providers()[0]?.authStatus).toBe(AuthStatus.LoggedIn));
+
+    held = held.withEnabled(false);
+    expect(await checked(() => store.updateProvider("a2", "Office", "D:\\p"))).toBe(0);
   });
 
   it("manages providers and lists models", async () => {

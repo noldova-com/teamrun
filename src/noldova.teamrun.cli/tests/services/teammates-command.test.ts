@@ -231,6 +231,19 @@ export class TeammatesCommandTests {
   }
 
   @TestMethod
+  public async saysThatATeammateAnswersOnlyOnceItsReplyHasBegunAlsoWhileItWaitsForADecision(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    context.answer("teamrun.messageListOpen", () => [SampleData.reply("m9", "c1", 4, MessageStatus.AwaitingApproval, [], SampleData.alice),
+      SampleData.reply("m10", "c1", 5, MessageStatus.Pending, [], SampleData.chat)].map(t => t.toJson()));
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    const rows = JsonReader.fromValue({ rows: result.value }).readObjectArray("rows");
+    Assert.areEqual("t1 true,t2 false", rows.slice(0, 2).map(t => `${t.readString("id")} ${String(t.readBoolean("answering"))}`).join(","));
+    Assert.isTrue(result.text.includes("t2  Chat GPT  Provider  provider Work (dev@example.com)  chats: Release (c1)  idle"), result.text);
+  }
+
+  @TestMethod
   public async listsOnlyTheOrganizationsTheCallingTeammateIsPlacedInAndNoneForACallWithNoTeammate(): Promise<void> {
     const context = await TeammatesCommandTests.activateAsync();
 

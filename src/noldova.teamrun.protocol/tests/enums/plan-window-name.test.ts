@@ -16,6 +16,6 @@ export class PlanWindowNameTests {
   public usesMemberNamesAsValues(): void {
     for (const [name, value] of Object.entries(PlanWindowName))
       Assert.areEqual(name, value);
-    Assert.areEqual(11, Object.values(PlanWindowName).length);
+    Assert.areEqual(14, Object.values(PlanWindowName).length);
   }
 }

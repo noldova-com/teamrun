@@ -2913,8 +2913,9 @@ export class Resources {
   public static readonly windowDurationMinsField: string = "windowDurationMins";
   public static readonly usedPercentField: string = "usedPercent";
   public static readonly resetsAtField: string = "resetsAt";
-  public static readonly codexFiveHourMinutes: number = 300;
-  public static readonly codexWeeklyMinutes: number = 10080;
+  public static readonly codexWindowMinutes: ReadonlyMap<PlanWindowName, number> = new Map([[PlanWindowName.FiveHour, 300], [PlanWindowName.Daily, 1440],
+    [PlanWindowName.Weekly, 10_080], [PlanWindowName.Monthly, 43_200], [PlanWindowName.Yearly, 525_600]]);
+  public static readonly codexWindowTolerance: number = 0.05;
   public static readonly millisecondsPerSecond: number = 1000;
   public static readonly percentScale: number = 100;
   public static readonly claudeModelUsageField: string = "modelUsage";
@@ -4187,6 +4188,10 @@ export class Resources {
       return `Waiting up to ${seconds}s`;
     const minutes = Math.floor(seconds / 60);
     return minutes < 60 ? `Waiting up to ${minutes}m ${seconds % 60}s` : `Waiting up to ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  }
+
+  public static formatViewedImage(path: string): string {
+    return `Viewed image: ${path}`;
   }
 
   public static formatWebSearch(query: string): string {

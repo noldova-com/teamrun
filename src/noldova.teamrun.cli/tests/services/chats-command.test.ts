@@ -57,6 +57,19 @@ export class ChatsCommandTests {
   }
 
   @TestMethod
+  public async saysThatAChatIsReplyingOnlyOnceAReplyInItHasBegun(): Promise<void> {
+    const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync());
+    context.answer("teamrun.chatList", () => [SampleData.release.toJson(), SampleData.notes.toJson()])
+      .answer("teamrun.messageListOpen", () => [SampleData.reply("m2", "c1", 1, MessageStatus.Pending), SampleData.reply("m3", "c2", 1, MessageStatus.Pending),
+        SampleData.reply("m4", "c2", 2, MessageStatus.AwaitingApproval)].map(t => t.toJson()));
+
+    const result = await context.runAsync("teamrun.listChats", { project: "p1" });
+
+    Assert.areEqual("c1  Release  teammates: Alice, Chat GPT  idle  main folder: /work/site\n"
+      + "c2  Notes  no teammates  replying  main folder: /work/docs", result.text);
+  }
+
+  @TestMethod
   public async namesAMemberNoLongerAmongTheTeammatesByItsId(): Promise<void> {
     const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
       .answer("teamrun.chatList", () => [SampleData.release.toJson()])
