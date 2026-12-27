@@ -678,7 +678,8 @@ export class ProvidersService implements IProvidersService {
   }
 
   private async changeAsync(providerId: string, change: (provider: Provider) => Provider): Promise<Provider> {
-    const [before, changed] = await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const before: Provider[] = [];
+    const changed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(providerId, transaction);
       const provider = change(current);
       const now = new Date().toISOString();
@@ -686,9 +687,11 @@ export class ProvidersService implements IProvidersService {
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
       await this.forgetLimitsAsync(current, provider, transaction);
-      return [current, provider] as const;
+      before.push(current);
+      return provider;
     });
-    this.accounts.settle(before, changed);
+    for (const previous of before)
+      this.accounts.settle(previous, changed);
     return changed;
   }
 
