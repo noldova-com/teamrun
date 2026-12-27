@@ -75,6 +75,7 @@ export class Resources {
   public static readonly titleAskTimeout: number = 60_000;
   public static readonly titleModelSeparator: string = "/";
   public static readonly titleSessionsDirectoryName: string = "title-sessions";
+  public static readonly modelDefaultName: string = "Model default";
   public static readonly titleNotKept: string = "A chat's title couldn't be kept.";
   public static readonly titleChoiceNotRead: string = "The Title model setting couldn't be read, so the chat's model names the chat.";
   public static readonly titleLabelPattern: RegExp =
