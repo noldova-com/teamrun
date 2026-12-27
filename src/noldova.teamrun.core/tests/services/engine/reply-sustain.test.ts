@@ -613,11 +613,12 @@ export class ReplySustainTests {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await ReplySustainTests.arrangeAsync(host, true);
     await ReplySustainTests.ask(host, chat, bob, "one");
+    const first = await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "I start the tests.", null);
     const [asked] = await host.messages.listAsync(new MessageListParams(chat.id, null));
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET json = json_set(json, '$.inReplyTo', NULL) WHERE id != ?",
       [String(asked?.id)]));
 
-    await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "", new UsageLimit(null));
+    await ReplySustainTests.wokenAsync(host, new TurnWake("item-2", "npm test"), "", new UsageLimit(null), null, first);
 
     Assert.areEqual(1, host.adapter.requests.length);
   }
