@@ -44,7 +44,7 @@ import type { WaitingEntry } from "../../models/waiting-entry";
 import type { WorkEntry } from "../../models/work-entry";
 import type { WorkLines } from "../../models/work-lines";
 import type { WorkRun } from "../../models/work-run";
-import type { WorkTally } from "../../models/work-tally";
+import { WorkTally } from "../../models/work-tally";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
@@ -127,7 +127,7 @@ export class WorkLineComponent implements ICopiedLine {
   private readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
   private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf, this.references()));
   private readonly entries: Signal<readonly WorkEntry[]> = computed(() => this.run().entries);
-  protected readonly tally: Signal<WorkTally> = computed(() => this.run().tally());
+  protected readonly tally: Signal<WorkTally> = computed(() => new WorkTally(this.entries()));
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
@@ -260,7 +260,7 @@ export class WorkLineComponent implements ICopiedLine {
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() =>
-    [...this.run().hasEntries() ? this.copiedHead() : [], ...this.showsWork() ? this.copiedWork() : [], ...this.shown().flatMap((t, index) => this.copiedEntry(t, index))]);
+    [...this.run().hasEntries ? this.copiedHead() : [], ...this.showsWork() ? this.copiedWork() : [], ...this.shown().flatMap((t, index) => this.copiedEntry(t, index))]);
 
   public constructor() {
     effect(onCleanup => {

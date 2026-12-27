@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, type Signal } from "@angular/core";
-
 import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import { WorkEntryKind } from "../enums/work-entry-kind";
@@ -20,25 +18,24 @@ import { WorkTally } from "./work-tally";
 export class WorkRun {
   public readonly id: string;
   public readonly replies: readonly Message[];
-  public readonly tally: Signal<WorkTally> = computed(() => new WorkTally(this.built()));
 
-  public constructor(public readonly first: Message, public readonly messages: readonly Message[], private readonly built: Signal<readonly WorkEntry[]>,
-    public readonly waiting: readonly WaitingEntry[] = [], public readonly follower: Message | null = null,
-    public readonly host: Message = first, public readonly hasEntries: Signal<boolean> = computed(() => built().length > 0)) {
+  public constructor(public readonly first: Message, public readonly messages: readonly Message[], public readonly hasEntries: boolean,
+    public readonly build: () => readonly WorkEntry[], public readonly waiting: readonly WaitingEntry[] = [], public readonly follower: Message | null = null,
+    public readonly host: Message = first, private readonly read: (run: WorkRun) => readonly WorkEntry[] = run => run.build()) {
     this.id = first.id;
     this.replies = messages.filter(t => t.author === MessageAuthor.Provider);
   }
 
   public get entries(): readonly WorkEntry[] {
-    return this.built();
+    return this.read(this);
   }
 
   public get requests(): readonly RequestEntry[] {
-    return this.tally().requests;
+    return new WorkTally(this.entries).requests;
   }
 
   public get listed(): readonly WorkEntry[] {
-    return this.tally().listed;
+    return new WorkTally(this.entries).listed;
   }
 
   public entryHolding(ids: readonly (string | null)[], step: number | null, text: string | null): WorkEntry | null {

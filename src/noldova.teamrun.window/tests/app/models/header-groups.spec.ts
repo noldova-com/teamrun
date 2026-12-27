@@ -130,7 +130,7 @@ describe("HeaderGroups", () => {
     const gone = reply(7);
 
     expect(groups.partOf(gone).members).toEqual([gone]);
-    expect(groups.partHolding(new WorkRun(gone, [gone], signal([])))).toBeNull();
+    expect(groups.partHolding(new WorkRun(gone, [gone], false, () => []))).toBeNull();
     expect(folds.foldsWhole(gone)).toBe(true);
   });
 
