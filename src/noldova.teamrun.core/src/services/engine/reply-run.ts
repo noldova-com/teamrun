@@ -1175,7 +1175,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       detail.parentItemId, detail.typed);
   }
 
-  private storeImage(detail: TurnDetail): TurnDetail {
+  private storeImage(detail: TurnDetail, sequence: number): TurnDetail {
     const payload = detail.payload;
     if (!ReplyRun.isJsonObject(payload))
       return detail;
@@ -1183,12 +1183,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const mediaType = payload[Resources.mediaTypeField];
     if (!Object.isString(data) || !Object.isString(mediaType))
       return detail;
-    const image = this.writeImage(data, mediaType, this.message.details.length);
+    const image = this.writeImage(data, mediaType, sequence);
     if (Object.isNull(image))
       return detail;
 
     return new TurnDetail(detail.kind, detail.text, { ...payload, [Resources.imageDataField]: null, ...image },
-      detail.providerItemId, null, detail.typed);
+      detail.providerItemId, detail.parentItemId, detail.typed);
   }
 
   private writeImage(data: string, mediaType: string, sequence: number): JsonObject | null {
@@ -2058,7 +2058,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.toolStarted?.();
     const id = reported.providerItemId;
     const known = Object.isNull(id) ? undefined : this.detailsByItem.get(id);
-    const prepared = this.stampScratch(this.storeImage(reported));
+    const prepared = this.stampScratch(this.storeImage(reported, known?.sequence ?? this.message.details.length));
     if (!Object.isNull(id))
       this.reportedByItem.set(id, prepared);
     const moved = this.noteDenial(prepared) ? this.passOnDeniedRecords() : [];
