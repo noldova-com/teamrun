@@ -6829,9 +6829,10 @@ export declare class Resources {
   public static readonly routedTeamRunToolPrefix: string;
   /**
    * An ACP title or routed tool name that names one of TeamRun's tools, in the recorded forms `teamrun__<tool>` (Grok), `teamrun-<tool>` (Copilot),
-   * `mcp__teamrun__<tool>` (Kimi Code), `mcp_teamrun.<tool>` (Vibe), `mcp_teamrun_<tool>` (fx) and `teamrun_<tool>` (Kilo and OpenCode 1), with the
-   * tool's name in its group. The last two forms count only for a tool whose own name starts with `browser_`, `computer_`, `git_`, `teamrun_` or
-   * `terminal_`, so that a bare `teamrun_list_chats` isn't read as `list_chats`.
+   * `mcp__teamrun__<tool>` (Kimi Code), `mcp_teamrun.<tool>` (Vibe), `mcp_teamrun_<tool>` (fx), `teamrun_<tool>` (Kilo and OpenCode 1),
+   * `teamrun · <tool>` (siGit Code) and `teamrun/<tool>` (fast-agent), with the tool's name in its group. The last four forms count only for a tool
+   * whose own name starts with `browser_`, `computer_`, `git_`, `teamrun_` or `terminal_`, so that a bare `teamrun_list_chats` isn't read as
+   * `list_chats`, nor a file's path such as `teamrun/notes` as a tool.
    */
   public static readonly acpTeamRunToolPattern: RegExp;
   /** A TeamRun tool's name: letters and digits joined by single `_`. */

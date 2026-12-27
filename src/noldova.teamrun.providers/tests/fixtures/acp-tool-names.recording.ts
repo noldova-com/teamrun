@@ -30,7 +30,11 @@ export class AcpToolNameRecording {
     ["opencode2", "OpenCode 2.6.7, two calls of an MCP server named teamrun with made-up text, each from a script for its own execute tool,"
       + " answered by a stub model, recorded 2026-12-26; session ids left out"],
     ["fx", "fx 0.0.21, three calls of an MCP server named teamrun with made-up text, answered by a stub model, recorded 2026-12-27; "
-      + "session ids left out"]
+      + "session ids left out"],
+    ["sigit", "siGit Code 1.7.12, two calls of an MCP server named teamrun with made-up text, answered by a stub model, recorded 2026-12-27; "
+      + "the calls' ids are made up"],
+    ["fast-agent", "fast-agent 0.10.66, two calls of an MCP server named teamrun with made-up text, answered by a stub model, recorded 2026-12-27; "
+      + "the calls' ids are made up"]
   ]);
   public static readonly messages: ReadonlyMap<string, readonly JsonObject[]> = new Map<string, readonly JsonObject[]>([
     ["claude", [
@@ -2006,6 +2010,252 @@ export class AcpToolNameRecording {
                 }
               }
             ]
+          }
+        }
+      }
+    ]],
+    ["sigit", [
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call-1",
+            "title": "teamrun · terminal_write",
+            "name": "mcp__teamrun__terminal_write",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "```json\n{\n  \"terminal_id\": \"t-1\",\n  \"keys\": \"made-up keys\"\n}\n```"
+                }
+              }
+            ],
+            "rawInput": {
+              "terminal_id": "t-1",
+              "keys": "made-up keys"
+            }
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-1",
+            "status": "in_progress",
+            "title": "teamrun · terminal_write"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-1",
+            "status": "completed",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "```\nDone.\n```"
+                }
+              }
+            ],
+            "rawOutput": "Done."
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call-2",
+            "title": "teamrun · browser_type",
+            "name": "mcp__teamrun__browser_type",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "```json\n{\n  \"reference\": \"e1\",\n  \"text\": \"made-up text\"\n}\n```"
+                }
+              }
+            ],
+            "rawInput": {
+              "reference": "e1",
+              "text": "made-up text"
+            }
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-2",
+            "status": "in_progress",
+            "title": "teamrun · browser_type"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-2",
+            "status": "completed",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "```\nDone.\n```"
+                }
+              }
+            ],
+            "rawOutput": "Done."
+          }
+        }
+      }
+    ]],
+    ["fast-agent", [
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "toolCallId": "call-1",
+            "title": "teamrun/terminal_write",
+            "kind": "edit",
+            "status": "pending",
+            "content": [],
+            "sessionUpdate": "tool_call"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "toolCallId": "call-1",
+            "status": "pending",
+            "title": "teamrun/terminal_write",
+            "sessionUpdate": "tool_call_update"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "toolCallId": "call-1",
+            "kind": "edit",
+            "status": "in_progress",
+            "title": "teamrun/terminal_write",
+            "content": [],
+            "rawInput": {
+              "terminal_id": "t-1",
+              "keys": "made-up keys"
+            },
+            "sessionUpdate": "tool_call_update"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "toolCallId": "call-1",
+            "status": "completed",
+            "title": "teamrun/terminal_write",
+            "content": [
+              {
+                "content": {
+                  "text": "Done.",
+                  "type": "text"
+                },
+                "type": "content"
+              }
+            ],
+            "rawInput": {
+              "terminal_id": "t-1",
+              "keys": "made-up keys"
+            },
+            "rawOutput": "Done.",
+            "sessionUpdate": "tool_call_update"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "toolCallId": "call-2",
+            "title": "teamrun/browser_type",
+            "kind": "other",
+            "status": "pending",
+            "content": [],
+            "sessionUpdate": "tool_call"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "toolCallId": "call-2",
+            "status": "pending",
+            "title": "teamrun/browser_type",
+            "sessionUpdate": "tool_call_update"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "toolCallId": "call-2",
+            "kind": "other",
+            "status": "in_progress",
+            "title": "teamrun/browser_type",
+            "content": [],
+            "rawInput": {
+              "reference": "e1",
+              "text": "made-up text"
+            },
+            "sessionUpdate": "tool_call_update"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "toolCallId": "call-2",
+            "status": "completed",
+            "title": "teamrun/browser_type",
+            "content": [
+              {
+                "content": {
+                  "text": "Done.",
+                  "type": "text"
+                },
+                "type": "content"
+              }
+            ],
+            "rawInput": {
+              "reference": "e1",
+              "text": "made-up text"
+            },
+            "rawOutput": "Done.",
+            "sessionUpdate": "tool_call_update"
           }
         }
       }

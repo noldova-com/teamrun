@@ -468,6 +468,8 @@ export class GeneralAcpAgentTests {
   @TestData("opencode")
   @TestData("vibe")
   @TestData("qwen")
+  @TestData("sigit")
+  @TestData("fast-agent")
   public async namesTheTeamRunToolAndKeepsNoTypedTextOfTheCallsEachAgentWasRecordedToSend(name: string): Promise<void> {
     const agent = new GeneralAcpAgent(name, name, COMMAND, {}, {}, LAUNCH);
 
