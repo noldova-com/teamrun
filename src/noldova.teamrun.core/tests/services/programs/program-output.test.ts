@@ -21,7 +21,7 @@ import { TestProgram } from "../../fixtures/test-program.fixture.js";
 @TestClass
 export class ProgramOutputTests {
   private static readonly LENGTH: number = 3_000_000;
-  private static readonly PIPED_LENGTH: number = 4000;
+  private static readonly PIPED_LENGTH: number = 68_000;
   private static readonly WRITES: number = 200;
   private static readonly PIECE_COST: number = 1;
 
@@ -61,7 +61,7 @@ export class ProgramOutputTests {
     ProgramOutput.pace(program.stdout, () => ready.promise);
     try {
       await Promise.all([once(program, "exit"), flooded]);
-      const before = output.split(" ").length;
+      const wasRead = output.includes("END");
       ready.resolve();
 
       await ProgramOutput.readRestAsync(program.stdout);
@@ -69,7 +69,7 @@ export class ProgramOutputTests {
       const [, body, end] = output.split(" ");
       const next = program.stdout.readableEnded ? "ended"
         : await Promise.race([once(program.stdout, "data").then(() => "output"), once(program.stdout, "end").then(() => "end")]);
-      Assert.areEqual(JSON.stringify([2, ProgramOutputTests.PIPED_LENGTH, "END", "output"]), JSON.stringify([before, body?.length, end, next]));
+      Assert.areEqual(JSON.stringify([false, ProgramOutputTests.PIPED_LENGTH, "END", "output"]), JSON.stringify([wasRead, body?.length, end, next]));
     }
     finally {
       program.stdout.destroy();
