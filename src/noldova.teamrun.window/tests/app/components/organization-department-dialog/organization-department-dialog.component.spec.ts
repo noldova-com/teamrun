@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { MethodName, Organization, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { MethodName, Organization, OrganizationParent, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -63,6 +63,19 @@ describe("OrganizationDepartmentDialogComponent", () => {
 
     expect(part.context.parametersOf(MethodName.DepartmentCreate)).toEqual(
       { organizationId: "my-organization", name: "Ops", typeId: "department", parent: { kind: "Department", id: "design" }, leaderId: null });
+    await part.cancelAsync();
+  });
+
+  it("opens without the error an earlier action left, such as a refused move", async () => {
+    let earlier: string | null = null;
+
+    part = await OrganizationDepartmentDialogPart.openAsync(SampleData.organizationOf([], []), undefined, async (context, organizations) => {
+      context.fail(MethodName.DepartmentMove, "A unit can't stand below itself.");
+      await organizations.moveDepartment("design", OrganizationParent.person);
+      earlier = organizations.actionError();
+    });
+
+    expect([earlier, part.text(".nol-teamrun-dialog-error")]).toEqual(["A unit can't stand below itself.", undefined]);
     await part.cancelAsync();
   });
 

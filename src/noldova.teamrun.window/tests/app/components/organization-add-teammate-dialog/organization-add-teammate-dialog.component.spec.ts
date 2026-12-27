@@ -73,7 +73,8 @@ describe("OrganizationAddTeammateDialogComponent", () => {
     await Wait.until(() => expect(document.querySelector("nol-teamrun-organization-add-teammate-dialog")).toBeNull());
     await DialogBackdrop.goneAsync();
   };
-  const open = async (parent: OrganizationParent, title: string, place: () => Promise<null> = () => Promise.resolve(null)): Promise<void> => {
+  const open = async (parent: OrganizationParent, title: string, place: () => Promise<null> = () => Promise.resolve(null),
+    before: (organizations: OrganizationStoreService) => Promise<void> = () => Promise.resolve()): Promise<void> => {
     context = SampleData.createContext().answer(MethodName.OrganizationList, () => [organization.toJson()]).answer(MethodName.TeammatePlace, t => {
       asked.push(new RecordedRequest(MethodName.TeammatePlace, t));
       return place();
@@ -85,6 +86,7 @@ describe("OrganizationAddTeammateDialogComponent", () => {
     const store = ChatStoreService.of(context);
     const organizations = new OrganizationStoreService(context, new OrganizationScope());
     await Wait.until(() => expect([store.loaded(), store.teammates().length, organizations.organization().placements.length]).toEqual([true, 4, 2]));
+    await before(organizations);
     OrganizationAddTeammateDialogComponent.open(TestBed.inject(DialogService), store, organizations, parent, title);
     await Wait.until(() => expect(element().querySelector(".nol-dialog-title")?.textContent?.trim()).toBe(title));
     await settle();
@@ -135,6 +137,20 @@ describe("OrganizationAddTeammateDialogComponent", () => {
     await closedAsync();
 
     expect(held).toEqual([true, true, true]);
+  });
+
+  it("opens without the error an earlier action left, such as a refused move", async () => {
+    let earlier: string | null = null;
+
+    await open(OrganizationParent.person, "Add teammate", undefined, async organizations => {
+      context.fail(MethodName.DepartmentMove, "A unit can't stand below itself.");
+      await organizations.moveDepartment("design", OrganizationParent.person);
+      earlier = organizations.actionError();
+    });
+
+    expect([earlier, element().querySelector(".nol-teamrun-dialog-error")]).toEqual(["A unit can't stand below itself.", null]);
+    cancel().click();
+    await closedAsync();
   });
 
   it("stays open saying why when the teammate can't be placed, and closes on Cancel or Escape without placing anyone", async () => {
