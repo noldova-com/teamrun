@@ -206,7 +206,7 @@ export class ClaudeSubAgents {
   }
 
   private static unseenOf(message: SDKTaskStartedMessage): IKnownClaudeSubAgent | undefined {
-    if (message.task_type !== Resources.claudeSubAgentTaskType || message.is_backgrounded !== true)
+    if (message.task_type !== Resources.claudeSubAgentTaskType || message.is_backgrounded !== true || Object.isUndefined(message.tool_use_id))
       return undefined;
     const agent = new SubAgent(message.task_id, ClaudeSubAgents.textOf(message, Resources.claudeSubagentTypeField),
       ClaudeSubAgents.textOf(message, Resources.descriptionField) ?? Resources.claudeSubAgentDescription, null, SubAgentStatus.Running, true);
