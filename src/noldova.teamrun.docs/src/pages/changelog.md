@@ -5,6 +5,58 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.45
+
+*December 27, 2026*
+
+A teammate now answers in every chat, sessions survive failed starts, and you can see each teammate's open issues.
+
+- **A teammate answers in every chat.**
+  There is no default teammate any more.
+  A new chat starts with the teammate you used last; with no teammate yet, TeamRun helps you make your first one.
+  A chat where the default teammate answered goes on with one of your teammates, with the provider, model, effort and permissions the chat had.
+  It never gets more permissions than the chat had or you gave that teammate; when none fit both, you choose them once before you send.
+- **Each teammate's open issues.**
+  They show beside its pull requests above the chat, in its card and in the Work view.
+  An issue is a teammate's when a message to it named the issue, and its own branch or pull request names it too.
+- **Dragging the scrollbar shows where you are.**
+  In a long chat, grey bars stand in the places of messages that aren't loaded yet, and the day and time show beside the scrollbar.
+- **Teammates keep their session.**
+  When a provider can't open a session because of a slow start, no network or a sign-in, TeamRun tries once more, and your next message goes on in the same session.
+  So does a teammate whose reply you stopped, or that ended because you quit TeamRun, right at its start.
+- **Your project's Claude Code setup.**
+  In a project you trusted in Claude Code, its instructions, skills, hooks and allow rules now work in TeamRun too, also when Claude Code uses its usual folder.
+  In a project you haven't trusted yet, a line in the reply says so and holds the command that opens Claude Code there.
+  A git repository inside a trusted folder needs its own trust, as in Claude Code.
+- **Right numbers for Claude.**
+  Each reply shows its own tokens and cost; before, it counted everything the chat had used so far.
+- **Codex follows your settings.**
+  A changed model, effort or speed works from the next message on, also in a chat in use and after a plan.
+- **Find in a selection.**
+  In a diff or a conflict in the Git view, the search and **Replace all** can keep to the part you selected.
+- **A calmer Git view.**
+  A diff opens at the line where you left it.
+  When you go to the next changed file, its name, the buttons and the diff change together.
+- **Undo is safer.**
+  Undoing a reply no longer deletes files in a folder that had been a file before, and it brings back a folder's old name.
+  In a conflict, undo puts every conflict back.
+- **Chats open sooner and stay in place.**
+  Steps and command output have their final height at once, so the messages below them no longer move.
+- **Less space on your disk.**
+  TeamRun keeps older versions of pages compressed, and each still opens exactly as it was.
+  It does this in the background in small steps, once a backup has been made and checked.
+- **Less work for your computer.**
+  Helpers that go on after a long reply ended no longer keep a processor core busy.
+- **In the terminal.**
+  `teamrun send` and `teamrun chat` no longer take `--kind`, `--provider`, `--model` and `--effort`, since the chat's teammate answers with its own.
+  Name another teammate with `@` instead, or one who is already in the chat with `--teammate`.
+- **Smaller fixes.**
+  Two chats side by side each show their own model, effort and permissions.
+  A new chat gets its name also when you change the model before the first message.
+  A teammate that waits for another's background work gets its result.
+  Unstaging a renamed file takes back its old name too, and **Commit and push** pushes only the branch you confirmed.
+  A chat keeps its chosen mode after a restart, and a reply that an update stopped shows the files it changed.
+
 ## 0.0.44
 
 *December 26, 2026*
