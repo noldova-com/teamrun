@@ -155,12 +155,12 @@ describe("WaitingLineComponent", () => {
         "· Allowed once by you"]);
   });
 
-  it("allows a Codex command from the line in the chat's own folder, names another folder there, and shows its folder and reason on the card", async () => {
+  it("allows a Codex command from the line in the chat's attached folder, names another folder there, and shows its folder and reason on the card", async () => {
     const chats = SampleData.attachedChats;
     const run = (cwd: string): Approval => ask("a1", ApprovalKind.Command, "Run command: npm test", { command: "npm test", cwd, reason: "To check" });
     const shown: unknown[] = [];
     const folders: (string | undefined)[] = [];
-    for (const cwd of ["/data/chats/c6", "/data"]) {
+    for (const cwd of ["E:/other", "/data"]) {
       part = await WaitingLinePart.createAsync(new WaitingNote("c6", "m2", "Bob", at), [run(cwd)], chats);
       await part.showAsync(1);
       await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
