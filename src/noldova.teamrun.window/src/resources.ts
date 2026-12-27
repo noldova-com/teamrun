@@ -2589,6 +2589,7 @@ export class Resources {
   public static readonly readingOutside: string = "Reading how outside agents connect…";
   public static readonly apiKeySaving: string = "Saving the API key…";
   public static readonly apiKeyRemoving: string = "Removing the API key…";
+  public static readonly removeApiKeyTitle: string = "Remove API key";
   public static readonly keyringWaitDelay: number = 2_000;
   public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
   public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";
@@ -5176,6 +5177,15 @@ export class Resources {
 
   public static formatApiKeyUsedBy(names: readonly string[]): string {
     return `Used by ${names.join(", ")}.`;
+  }
+
+  public static formatRemoveApiKey(label: string, providers: readonly string[]): string {
+    const question = `Remove the API key ${label}? TeamRun deletes its value for good, so if the vendor showed it only once, you'd need a new key.`;
+    if (providers.length === 0)
+      return question;
+    const names = Resources.formatNames(providers);
+    return providers.length === 1 ? `${question} The provider ${names} uses it and goes back to its own sign-in.`
+      : `${question} The providers ${names} use it and go back to their own sign-ins.`;
   }
 
   public static formatProviderApiKeyOption(label: string): string {

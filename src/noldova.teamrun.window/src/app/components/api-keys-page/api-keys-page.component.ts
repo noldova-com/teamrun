@@ -13,6 +13,7 @@ import { type ApiKey, ApiKeyVendor } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
+  DialogService,
   IconButtonComponent,
   SelectComponent,
   SelectOption,
@@ -21,10 +22,12 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { ConfirmRequest } from "../../models/confirm-request";
 import { KeyringWait } from "../../models/keyring-wait";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { OrganizationStoreService } from "../../services/organization-store.service";
+import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
 
 @Component({
   selector: "nol-teamrun-api-keys-page",
@@ -66,6 +69,7 @@ export class ApiKeysPageComponent {
   protected readonly reading: WritableSignal<boolean> = signal(false);
   protected readonly waiting: WritableSignal<string> = signal(String.empty);
   private readonly clock: ClockService = inject(ClockService);
+  private readonly dialogs: DialogService = inject(DialogService);
   private stopWaiting: () => void = () => undefined;
   protected readonly canAdd: Signal<boolean> = computed(() => !String.isNullOrWhitespace(this.label()) && !String.isNullOrWhitespace(this.value())
     && !Object.isNull(this.vendor()) && !this.store.isBusy());
@@ -82,7 +86,7 @@ export class ApiKeysPageComponent {
   protected describe(key: ApiKey): string {
     if (Object.isNull(key.vendor))
       return Resources.apiKeyVendorDropped;
-    const names = this.store.providers().filter(t => t.apiKeyId === key.id).map(t => t.label);
+    const names = this.usersOf(key);
     return Resources.formatApiKeyDescription(Resources.apiKeyVendorNames[key.vendor],
       names.length === 0 ? Resources.apiKeyUnused : Resources.formatApiKeyUsedBy(names));
   }
@@ -128,8 +132,19 @@ export class ApiKeysPageComponent {
       this.renaming.set(null);
   }
 
-  protected async remove(key: ApiKey): Promise<void> {
-    await this.waitForKeyring(this.store.removeApiKey(key.id, t => this.error.set(t)), Resources.apiKeyRemoving);
+  protected remove(key: ApiKey): void {
+    const dialog = this.dialogs.open(ConfirmDialogComponent, ".nol-teamrun-cancel");
+    dialog.componentRef?.setInput("request", new ConfirmRequest(Resources.removeApiKeyTitle, Resources.formatRemoveApiKey(key.label, this.usersOf(key)),
+      Resources.removeLabel, null, true));
+    dialog.componentInstance?.answered.subscribe(confirmed => {
+      dialog.close();
+      if (confirmed)
+        void this.waitForKeyring(this.store.removeApiKey(key.id, t => this.error.set(t)), Resources.apiKeyRemoving);
+    });
+  }
+
+  private usersOf(key: ApiKey): readonly string[] {
+    return this.store.providers().filter(t => t.apiKeyId === key.id).map(t => t.label);
   }
 
   protected async retry(): Promise<void> {
