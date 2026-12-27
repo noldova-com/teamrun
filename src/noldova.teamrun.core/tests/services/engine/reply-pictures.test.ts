@@ -259,7 +259,7 @@ export class ReplyPicturesTests {
   }
 
   private static storedPathOf(detail: MessageDetail): string | undefined {
-    return JsonReader.fromValue(detail.payload).readOptionalString("storedPath");
+    return detail.kind === DetailKind.Note ? JsonReader.fromValue(detail.payload).readOptionalString("storedPath") : undefined;
   }
 
   private static write(path: string, data: Buffer): void {
