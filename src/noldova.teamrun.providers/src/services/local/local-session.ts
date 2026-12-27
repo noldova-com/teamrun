@@ -25,7 +25,7 @@ export class LocalSession {
     const text = readFileSync(file, "utf8");
     try {
       const parsed = JsonReader.parseValue(text);
-      if (!Array.isArray(parsed))
+      if (!Array.isArray(parsed) || parsed.length === 0)
         return new LocalSavedSession([], LocalResources.formatSessionDamaged(file, LocalResources.sessionWithoutMessages));
       const history = LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t)));
       return new LocalSavedSession(LocalSession.markContext(history, t => t.withKnownContext()), null);

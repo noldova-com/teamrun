@@ -147,6 +147,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public forksWhenResuming: boolean = false;
   public reportsTurnIds: boolean = true;
   public unresumable: readonly string[] = [];
+  public emptied: readonly string[] = [];
   public readPlanUsage?: (provider: Provider | null) => Promise<PlanReading | null>;
   public useUsageResetAsync?: (provider: Provider, resetId: string | null, attemptKey: string) => Promise<UsageResetAnswer>;
   public sharedServerUnavailable?: (server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null) => SharedMcpRefusal | null;
@@ -295,7 +296,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
       : new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
     if (this.commandsAlone.some(t => t === request.command))
       listener.onCommandAlone?.();
-    await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(resume),
+    await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(resume) && !this.emptied.includes(resume),
       Object.isNull(request.instructions) ? null : RoleApplication.Instructions));
     await listener.onObservedAsync(observed);
     if (!Object.isNull(this.failWith))

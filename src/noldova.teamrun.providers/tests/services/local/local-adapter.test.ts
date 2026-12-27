@@ -1682,6 +1682,7 @@ export class LocalAdapterTests {
   @TestMethod
   @TestData(null, "There's no local session at FILE.")
   @TestData("{}", "The local session at FILE is damaged: it holds no list of messages.")
+  @TestData("[]", "The local session at FILE is damaged: it holds no list of messages.")
   @TestData("[{\"role\":", "The local session at FILE is damaged: ")
   public async startsAfreshWithTheWholeChatAndSaysWhyWhenTheResumedSessionIsGoneOrDamagedAsync(saved: string | null, reason: string): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "First." }, { text: "Second." });

@@ -140,6 +140,10 @@ export class LocalAdapter implements IProviderAdapter {
       const saved = Object.isNull(request.resumeNativeSessionId) ? null : LocalSession.open(file);
       const lostReason = Object.isNull(saved) ? null : saved.lostReason;
       const earlier = Object.isNull(saved) || !Object.isNull(lostReason) ? null : saved.history;
+      if (!Object.isNull(lostReason) && Object.isNull(request.freshPrompt) && request.prompt === LocalResources.commandsEnded) {
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatWakeWaits(lostReason), null, null));
+        return new TurnResult(TurnOutcome.Completed, sessionId, observed, null, null, null, null, null, false);
+      }
       if (!Object.isNull(lostReason))
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(lostReason), Resources.resumeNotePayload, null));
       await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(earlier)));

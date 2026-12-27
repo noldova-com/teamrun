@@ -53,6 +53,7 @@ import { TerminalSignIn } from "../terminal-sign-in.js";
 import { UsageValues } from "../usage-values.js";
 import { UsualFolder } from "../usual-folder.js";
 import { PiApiKeys } from "./pi-api-keys.js";
+import { PiChatlessSessions } from "./pi-chatless-sessions.js";
 import { PiRpcClient } from "./pi-rpc-client.js";
 import { PiTurn } from "./pi-turn.js";
 
@@ -86,7 +87,7 @@ export class PiAdapter implements IProviderAdapter {
   private readonly clients: Set<PiRpcClient> = new Set();
   private readonly running: Set<string> = new Set();
   private readonly closing: Set<string> = new Set();
-  private readonly sessionsWithoutChat: Set<string> = new Set();
+  private readonly sessionsWithoutChat: PiChatlessSessions;
   private readonly kept: Map<PiRpcClient, { readonly key: string; readonly sessionFile: string; readonly sender: string | null; readonly idle: Deadline }> =
     new Map();
   private readonly models: Map<string, readonly ProviderModel[]> = new Map();
@@ -113,6 +114,7 @@ export class PiAdapter implements IProviderAdapter {
     this.commands = new CommandSource(command, locate);
     this.environment = environment;
     this.extensionDirectory = extensionDirectory;
+    this.sessionsWithoutChat = new PiChatlessSessions(join(extensionDirectory, Resources.piChatlessFolder));
     this.starter = starter;
     this.runner = runner;
     this.timings = timings;
@@ -220,7 +222,9 @@ export class PiAdapter implements IProviderAdapter {
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, CoreResources.nothingToCompact, null, null));
           return new TurnResult(TurnOutcome.Completed, null, observed, null);
         }
-        if (!this.sessionsWithoutChat.has(resume))
+        if (this.sessionsWithoutChat.take(resume))
+          owed = resume;
+        else
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(Resources.formatPiSessionGone(resume)), Resources.resumeNotePayload, null));
         resume = null;
       }
@@ -270,7 +274,8 @@ export class PiAdapter implements IProviderAdapter {
         keeps = !signal.aborted;
         return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionFile, observed, null);
       }
-      owed = Object.isNull(alone) && !Object.isNull(resume) && this.sessionsWithoutChat.delete(resume) ? resume : null;
+      if (Object.isNull(alone) && !Object.isNull(resume) && this.sessionsWithoutChat.take(resume))
+        owed = resume;
       const prompt = await PiAdapter.messageOf(alone ?? Resources.formatRolePrompt(request.instructions, Object.isNull(resume) || !Object.isNull(owed)
         ? request.freshPrompt ?? request.prompt : request.prompt, request.instructionEdits), request.attachments);
       if (!Object.isNull(alone) && Object.isNull(resume))
@@ -302,6 +307,8 @@ export class PiAdapter implements IProviderAdapter {
       if (outcome === TurnOutcome.Completed && !Object.isNull(tools))
         await this.noteUnlistedToolsAsync(current, tools, request, listener);
       keeps = outcome === TurnOutcome.Completed && !request.isolated;
+      if (!prompted)
+        return this.unsentOwing(sessionFile, observed, owed);
       return new TurnResult(outcome, sessionFile, observed, outcome === TurnOutcome.Failed ? turn.error : null, turnId);
     }
     catch (error) {

@@ -216,6 +216,7 @@ export class Resources {
   public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
+  public static readonly piChatlessFolder: string = "sessions-without-chat";
   public static readonly piMinimumVersion: readonly number[] = [1, 1, 0];
   public static readonly piVersionPattern: RegExp = /^(\d+)\.(\d+)\.(\d+)/u;
   public static readonly piModeArgument: string = "--mode";
