@@ -11,7 +11,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
 import { ChatFolderAttachParams, ChatWrittenFolders, ChatWrittenFoldersParams, Chat, ChatListParams, ChatRewoundPayload, DetailEventPayload, DetailKind, EventName,
-  MessageDetail, MessagePageParams, MethodName } from "@noldova/teamrun.protocol";
+  MessageDetail, MessagePageParams, MethodName, Organization, OrganizationChat } from "@noldova/teamrun.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatGitRoots } from "../../../src/app/services/chat-git-roots";
@@ -194,6 +194,33 @@ describe("ChatGitRoots", () => {
 
     await Wait.until(() => expect(roots()).toEqual(["D:\\docs\\api", "D:\\repo"]));
     expect(asks()).toBe(1);
+  });
+
+  it("gives a chat its organization's default folder, and asks again whether that is a repository when it changes, not when another organization does", async () => {
+    folders.set("c3", ["D:\\api", "D:\\new"]);
+    await create("c1");
+    const organization = (id: string, folder: string): JsonValue =>
+      new Organization(id, id, folder, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson();
+    const owned = new Chat("c3", null, "Owned", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "D:\\chats\\c3", false, [], false, false,
+      null, new OrganizationChat("o1", "alice"));
+    context.answer(MethodName.OrganizationList, () => [organization("o1", "D:\\site"), organization("o2", "D:\\other")])
+      .answerModule(GitNames.scanRepositoriesMethod, t => new GitRepositoryScan(ScanEnd.Repository, [GitFolderParams.fromJson(t).folder]).toJson());
+    context.answer(MethodName.ChatList, t => [(Object.isNull(ChatListParams.fromJson(t).projectId) ? owned : SampleData.conversation).toJson()]);
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(store.conversation("c3")?.organizationChat).not.toBeNull());
+    await store.conversationInView("c3");
+    provide();
+    await Wait.until(() => expect(roots()).toEqual(["D:\\new", "D:\\api", "D:\\site"]));
+
+    context.emit(EventName.OrganizationChanged, organization("o2", "D:\\else"));
+    context.emit(EventName.OrganizationChanged, organization("o1", "D:\\new"));
+
+    await Wait.until(() => expect(roots()).toEqual(["D:\\new", "D:\\api"]));
+    expect(asks()).toBe(2);
+    await store.conversationInView("c1");
+    await Wait.until(() => expect(asks()).toBe(3));
+    context.emit(EventName.OrganizationChanged, organization("o1", "D:\\site"));
+    expect(asks()).toBe(3);
   });
 
   it("asks for only the running reply's folders when it changes a file, puts them ahead of the chat's, and asks nothing for a detail that changes none or another reply's", async () => {
