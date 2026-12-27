@@ -7,8 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { ModelNames, type ProviderContextWindows, type ProviderKind, type ProviderMode, ProviderModel, type ProviderSpeed,
-  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ChatMemberSettings, ModelNames, type ProviderContextWindows, type ProviderKind, type ProviderMode, ProviderModel, type ProviderSpeed,
+  Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 
@@ -151,6 +151,17 @@ export class ModelCatalog {
 
   public resolveEffort(model: string | null, effort: string | null): string | null {
     return !Object.isNull(effort) && this.effortLevelsOf(model).includes(effort) ? effort : null;
+  }
+
+  public chatChoiceOf(teammate: Teammate, chosen: ChatMemberSettings): ChatMemberSettings {
+    const model = this.modelOf(chosen.model ?? teammate.model);
+    if (!Object.isNull(chosen.providerId) || Object.isUndefined(model))
+      return chosen;
+    const { effort, speed } = teammate;
+    const lacksEffort = !Object.isNull(effort) && !Object.isNull(model.effortLevels) && !model.effortLevels.includes(effort);
+    const lacksSpeed = !Object.isNull(speed) && !model.speeds.some(t => t.id === speed);
+    return new ChatMemberSettings(chosen.model, chosen.effort, chosen.speed, chosen.providerId,
+      chosen.usesDefaultEffort || lacksEffort && Object.isNull(chosen.effort), chosen.usesDefaultSpeed || lacksSpeed && Object.isNull(chosen.speed));
   }
 
   private everyEffortLevel(): readonly string[] {

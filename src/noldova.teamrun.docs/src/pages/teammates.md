@@ -14,7 +14,7 @@ Each teammate's row has **Edit**, **New chat** (a new chat with that teammate) a
 A row can also say:
 
 - **Used up, resets** and a time, while its provider's plan is used up;
-- **Not in catalog**, when the provider no longer lists its model: choose another model;
+- **Not offered right now**, when the provider no longer lists its model: choose another model;
 - **Unavailable**, when its provider can't run it, such as a provider that was removed.
 
 ## Add a teammate

@@ -239,7 +239,7 @@ export class ReplyTurns {
             this.track(reply.chatId, this.noteSignInRefusedAsync(item.provider.id));
           const session = (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId;
           this.keptSessions.noteSession(reply.chatId, requested.kind, session);
-          if (!Object.isNullOrUndefined(session) && session !== resume)
+          if (!Object.isNullOrUndefined(session) && (session !== resume || run.hasBegunAnew))
             this.log?.write(Resources.formatSessionBegan(reply.chatId, String(reply.teammateId), session, ReplyTurns.beganBecause(item, member, resume, useFork)));
           if (!compacts && !run.hasYielded)
             this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
