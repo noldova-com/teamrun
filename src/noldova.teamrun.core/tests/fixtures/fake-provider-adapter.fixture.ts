@@ -134,6 +134,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public readonly limits: Map<string, UsageLimit> = new Map<string, UsageLimit>();
   public failWith: unknown = null;
   public failBeforeStart: boolean = false;
+  public unopened: string | null = null;
   public holdUntilAbort: boolean = false;
   public outcomeOnAbort: TurnOutcome = TurnOutcome.Interrupted;
   public writeFiles: Readonly<Record<string, string>> = {};
@@ -283,6 +284,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
     }
     if (this.failBeforeStart)
       throw new Error("Fixture failed before starting a session");
+    if (!Object.isNull(this.unopened) && !Object.isNull(request.resumeNativeSessionId))
+      return TurnResult.ofUnopenedSession(request.resumeNativeSessionId, new ObservedSettings(this.descriptor.id, null, null, "1.0.0"), this.unopened, this.action);
     const resume = this.unresumable.includes(request.resumeNativeSessionId ?? "") ? null : request.resumeNativeSessionId;
     if (resume !== request.resumeNativeSessionId)
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `Fixture could not resume ${request.resumeNativeSessionId}`, null, null));

@@ -24,6 +24,7 @@ import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exce
 import { ModelListException } from "../../exceptions/model-list.exception.js";
 import { ModelUnavailableException } from "../../exceptions/model-unavailable.exception.js";
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
+import { SessionUnopenedException } from "../../exceptions/session-unopened.exception.js";
 import { SettingUnavailableException } from "../../exceptions/setting-unavailable.exception.js";
 import { SignInException } from "../../exceptions/sign-in.exception.js";
 import { SignOutException } from "../../exceptions/sign-out.exception.js";
@@ -619,7 +620,8 @@ export class AcpAdapter implements IProviderAdapter {
           t => void this.stopKept(t));
       return new TurnResult(TurnOutcome.Completed, sessionId, confirmed ? observed : this.unconfirmed(observed, request.requested), null, turn.nativeTurnId);
     }
-    catch (error) {
+    catch (thrown) {
+      const error = SessionUnopenedException.reasonOf(thrown);
       step = Resources.turnStepHandled;
       if (!Object.isNull(client))
         await client.whenHandledAsync();
@@ -634,6 +636,9 @@ export class AcpAdapter implements IProviderAdapter {
       const failure = turn.contextFull ? Resources.formatContextFull(this.descriptor.displayName)
         : !Object.isNull(client) && this.stoppedForSignOut.has(client) ? Resources.formatTurnStoppedForSignOut(this.descriptor.displayName)
         : signedOut ? this.agent.formatSignIn(request.provider) : FailureDescriber.describeTurn(error);
+      if (thrown instanceof SessionUnopenedException && !Object.isNull(request.resumeNativeSessionId))
+        return TurnResult.ofUnopenedSession(request.resumeNativeSessionId, observed, failure, signedOut ? ReplyAction.SignIn : null,
+          limited ? new UsageLimit(null) : null, error instanceof AcpRequestException ? error.code : null);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Failed, sessionId, this.unconfirmed(observed, request.requested), signal.aborted ? null : failure,
         turn.nativeTurnId, signedOut ? ReplyAction.SignIn : !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null,
         limited && !signal.aborted ? new UsageLimit(null) : null, !signal.aborted && error instanceof AcpRequestException ? error.code : null);

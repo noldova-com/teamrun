@@ -257,6 +257,10 @@ export class FakeCodexAppServer {
         this.lastResumeParams = params;
         if (FakeCodexAppServer.startsMcpServers(params))
           this.fail(id, -32000, "the person's MCP servers would start");
+        else if (params["threadId"] === "vanishing" && !existsSync(join(String(process.env["CODEX_HOME"]), "vanished"))) {
+          writeFileSync(join(String(process.env["CODEX_HOME"]), "vanished"), String.empty);
+          process.exit(3);
+        }
         else if (params["threadId"] === "crashing")
           process.exit(3);
         else if (String(params["threadId"]).startsWith("steps-"))
@@ -277,6 +281,10 @@ export class FakeCodexAppServer {
             modelProvider: FakeCodexAppServer.threadProvider() });
         else if (params["threadId"] === "archived" || params["threadId"] === "stuck")
           this.fail(id, -32600, `session ${String(params["threadId"])} is archived. Run \`codex unarchive\` to unarchive it first.`);
+        else if (params["threadId"] === "flaky" && (this.busyTries += 1) < 2)
+          this.fail(id, -32603, "Internal error");
+        else if (params["threadId"] === "flaky")
+          this.respond(id, { thread: { id: "flaky" }, model: "gpt-5.6-sol", reasoningEffort: null, modelProvider: FakeCodexAppServer.threadProvider() });
         else if (params["threadId"] === "busy" && (this.busyTries += 1) < 3)
           this.fail(id, -32600, "thread busy already has an active writer");
         else if (params["threadId"] === "busy")

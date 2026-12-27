@@ -202,7 +202,8 @@ Choose **Refresh models** to try again.
 If you set a default model in Copilot's own settings, Copilot uses it instead of Auto, and doesn't tell TeamRun which.
 
 **A chat starts a new session.**
-When Copilot can't load a chat's session, TeamRun starts a new one with the chat's history.
+When Copilot no longer has a chat's session, TeamRun starts a new one with the chat's history.
+When Copilot only fails to open it, the reply fails with the reason, and your next message tries the same session again.
 
 ## Grok
 
