@@ -787,6 +787,34 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async givesAReplyThatGoesOnAtStartUpEveryToolAndKeepsTheComputerAwakeForItBeforeTheRestOfTheStart(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const adapter = new EarlyAdapter();
+
+    const next = await RuntimePartTests.goOnAfterUpdateAsync(directory, database, checkpoints, adapter);
+
+    const missing = ["teamrun_list_chats", "teamrun_open_panel", "teamrun_send_message", "teamrun_message_report", "teamrun_show_page", "teamrun_canvas_create"]
+      .filter(t => !adapter.listed.includes(t));
+    Assert.areEqual(1, adapter.turns);
+    Assert.areEqual("", missing.join(","), adapter.listed.join(","));
+    Assert.areEqual(RuntimeResources.replyAwake, adapter.awake.join(","));
+    Assert.areEqual(0, next.openAwake.size);
+  }
+
+  @TestMethod
+  public async postsAReplyThatFailsAtStartUpBeforeTheRestOfTheStart(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+
+    const next = await RuntimePartTests.goOnAfterUpdateAsync(directory, database, checkpoints, new FailingAdapter());
+
+    Assert.areEqual("teamrun.replyFailed Worker 1's reply failed", [...new Set(next.notifications.map(t => `${t.post.kind.text} ${t.post.title}`))].join("|"));
+  }
+
+  @TestMethod
   public async refusesASecondActivationAndRefusesAFailedCallWithItsCode(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -3706,6 +3734,40 @@ export class RuntimePartTests {
     Assert.areEqual(0, asker.asks.length);
   }
 
+  private static async goOnAfterUpdateAsync(directory: TemporaryDirectory, database: MemoryModuleDatabase, checkpoints: CheckpointsModule,
+    adapter: FailingAdapter | EarlyAdapter): Promise<RecordingPartContext> {
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const next = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const restarted = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.updates.answer("isPreparing", true);
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, adapter.descriptor.id, directory.path);
+    const params = (await RuntimePartTests.toTeammateAsync(context, chat.id, "While it updates", providerId)).toJson();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params, ShellClients.mainProcess);
+    await part.deactivateAsync();
+    if (adapter instanceof EarlyAdapter)
+      adapter.context = next;
+    const reconcile = ChatEngine.prototype.reconcileAsync;
+    ChatEngine.prototype.reconcileAsync = async function (this: ChatEngine): Promise<readonly Message[]> {
+      const interrupted = await reconcile.call(this);
+      await this.waitForIdle();
+      return interrupted;
+    };
+    try {
+      await restarted.activateAsync(next);
+    }
+    finally {
+      ChatEngine.prototype.reconcileAsync = reconcile;
+      await restarted.deactivateAsync();
+    }
+    return next;
+  }
+
   private static async providerIdAsync(context: RecordingPartContext, kind: string, folder: string): Promise<string> {
     const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate", new ProviderCreateParams(kind, "Work", join(folder, "profiles", kind)).toJson(), ShellClients.mainProcess);
     return IdentifiedResult.fromJson(provider).id;
@@ -4011,6 +4073,25 @@ class MentioningAdapter implements IProviderAdapter {
 
   public shutdown(): Promise<void> {
     return Promise.resolve();
+  }
+}
+
+class EarlyAdapter extends MentioningAdapter {
+  public readonly awake: string[] = [];
+  public listed: readonly string[] = [];
+  public context: RecordingPartContext | null = null;
+
+  public constructor() {
+    super();
+    this.handOffs = 0;
+  }
+
+  public override async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
+    const result = await super.runTurn(request, listener, signal);
+    Assert.isNotNull(request.tools, "The turn got no tools.");
+    this.listed = (await request.tools.host.listToolsAsync(signal)).map(t => JsonReader.fromValue(t).readString("name"));
+    this.awake.push(...this.context?.openAwake ?? []);
+    return result;
   }
 }
 
