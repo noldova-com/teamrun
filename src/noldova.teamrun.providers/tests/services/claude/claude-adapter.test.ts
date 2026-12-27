@@ -7,10 +7,10 @@
  */
 
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, truncateSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { createRequire } from "node:module";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 
 import type {
   AccountInfo, ApiKeySource, EffortLevel, HookJSONOutput, McpSetServersResult, ModelInfo, Options, SDKAssistantMessage, SDKResultMessage, SDKSystemMessage, Settings
@@ -947,6 +947,135 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify(["user", "user,project,local", "user,project,local", "user", "user", "user"]),
       JSON.stringify([missing, trusted, parent, declined, other, unreadable]));
     Assert.areEqual(1, log.lines.filter(t => t.startsWith("Claude's folder trust wasn't read")).length);
+  }
+
+  @TestMethod
+  public async endsAFoldersTrustAtAGitRepositoryInsideItAndGivesAListedWorktreeItsMainCheckouts(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const provider = host.createProvider();
+    const trusted = host.directory.resolve("trusted");
+    const checkout = join(trusted, "checkout");
+    const gitFolder = join(checkout, ".git", "worktrees", "side");
+    const folderOf = (name: string, git: string | null): string => {
+      const folder = join(trusted, name);
+      mkdirSync(join(folder, "inner"), { recursive: true });
+      if (!Object.isNull(git))
+        writeFileSync(join(folder, ".git"), git);
+      return folder;
+    };
+    for (const folder of [provider.profileDir, gitFolder, join(trusted, "clone", ".git"), join(trusted, "clone", "inner"), join(checkout, "inner")])
+      mkdirSync(folder, { recursive: true });
+    const side = folderOf("side", `gitdir: ${gitFolder}\n`);
+    const copied = folderOf("copied", `gitdir: ${gitFolder}\n`);
+    const module = folderOf("module", `gitdir: ${join(trusted, "elsewhere")}\n`);
+    const odd = folderOf("odd", "not a pointer\n");
+    const plain = folderOf("plain", null);
+    const posing = folderOf("posing", `gitdir: ${join(trusted, "posing", "git")}\n`);
+    mkdirSync(join(posing, "git"));
+    writeFileSync(join(gitFolder, "commondir"), "../..\n");
+    writeFileSync(join(gitFolder, "gitdir"), `${join(side, ".git")}\n`);
+    writeFileSync(join(posing, "git", "commondir"), `${join(checkout, ".git")}\n`);
+    writeFileSync(join(posing, "git", "gitdir"), `${join(posing, ".git")}\n`);
+    const adapter = host.createAdapter();
+    const trustedOf = async (marked: string, folders: readonly string[]): Promise<string> => {
+      writeFileSync(join(provider.profileDir, ".claude.json"),
+        JSON.stringify({ projects: { [realpathSync(marked).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } } }));
+      const names: string[] = [];
+      for (const folder of folders) {
+        host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-trust", "none", null, []), SdkMessages.success("s-trust", "done")]);
+        await adapter.runTurn(new TurnRequest(provider, folder, "Hi", new RequestedSettings("claude", null, null), null), new RecordingTurnListener(),
+          new AbortController().signal);
+        if (host.factory.lastOptions?.settingSources?.includes("project") === true)
+          names.push(relative(trusted, folder).replaceAll("\\", "/"));
+      }
+      return names.join(",");
+    };
+    const clone = join(trusted, "clone");
+    const all = [checkout, clone, side, copied, module, odd, plain, posing].flatMap(t => [t, join(t, "inner")]);
+
+    Assert.areEqual("plain,plain/inner", await trustedOf(trusted, all));
+    Assert.areEqual("clone,clone/inner", await trustedOf(clone, all));
+    Assert.areEqual("checkout,checkout/inner,side,side/inner", await trustedOf(checkout, all));
+    writeFileSync(join(gitFolder, "gitdir"), `${join(trusted, "moved", ".git")}\n`);
+    Assert.areEqual("checkout", await trustedOf(checkout, [checkout, side]));
+    renameSync(join(gitFolder, "gitdir"), join(gitFolder, "gone"));
+    Assert.areEqual("checkout", await trustedOf(checkout, [checkout, side]));
+    await adapter.shutdown();
+  }
+
+  @TestMethod
+  public async readsAFoldersTrustAgainForEachReplyOfAKeptChat(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const provider = host.createProvider();
+    const project = host.directory.resolve("project");
+    for (const folder of [provider.profileDir, project])
+      mkdirSync(folder, { recursive: true });
+    const adapter = host.createAdapter();
+    const mark = (isTrusted: boolean): void => writeFileSync(join(provider.profileDir, ".claude.json"),
+      JSON.stringify({ projects: { [realpathSync(host.directory.path).replaceAll("\\", "/")]: { hasTrustDialogAccepted: isTrusted } } }));
+    let resume: string | null = null;
+    const sourcesAsync = async (): Promise<string> => {
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-kept", "none", null, []), SdkMessages.success("s-kept", "done"), new WaitForCloseStep()]);
+      await adapter.runTurn(new TurnRequest(provider, project, "Hi", new RequestedSettings("claude", null, null), resume), new RecordingTurnListener(),
+        new AbortController().signal);
+      resume = "s-kept";
+      return String(host.factory.lastOptions?.settingSources?.join(","));
+    };
+
+    mark(true);
+    Assert.areEqual("user,project,local", await sourcesAsync());
+    mark(false);
+    Assert.areEqual("user", await sourcesAsync());
+    mark(true);
+    Assert.areEqual("user,project,local", await sourcesAsync());
+    mkdirSync(join(project, ".git"));
+    Assert.areEqual("user", await sourcesAsync());
+    await adapter.shutdown();
+  }
+
+  @TestMethod
+  @Timeout(180_000)
+  public async runsAProjectsHookInARealClaudeCodeTurnOnlyOnceThePersonTrustedThatProjectAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using model = await ScriptedMessagesServer.start();
+    const provider = host.createProvider().withServerAddress(model.address);
+    const marks = host.directory.resolve("marks.txt");
+    const hook = host.directory.resolve("hook.cjs");
+    const projects = host.directory.resolve("projects");
+    const project = join(projects, "project");
+    const clone = join(projects, "clone");
+    mkdirSync(provider.profileDir, { recursive: true });
+    mkdirSync(join(clone, ".git"), { recursive: true });
+    writeFileSync(marks, String.empty);
+    writeFileSync(hook, `require("node:fs").appendFileSync(${JSON.stringify(marks)}, process.argv[2] + "\\n");`);
+    for (const [folder, name] of [[project, "project"], [clone, "clone"]] as const) {
+      mkdirSync(join(folder, ".claude"), { recursive: true });
+      const command = `"${process.execPath.replaceAll("\\", "/")}" "${hook.replaceAll("\\", "/")}" ${name}`;
+      writeFileSync(join(folder, ".claude", "settings.json"), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command }] }] } }));
+    }
+    const exits: Promise<unknown>[] = [];
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), { ...process.env }, "0.0.1-test",
+      new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings);
+    const hooksOf = async (marked: string | null): Promise<string> => {
+      writeFileSync(join(provider.profileDir, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true,
+        projects: Object.isNull(marked) ? {} : { [realpathSync(marked).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } } }));
+      writeFileSync(marks, String.empty);
+      for (const folder of [project, clone]) {
+        const settings = new RequestedSettings("claude", LocalChatServer.MODEL, null, null, null, false, 32768);
+        const request = new TurnRequest(provider, folder, "Hello", settings, null);
+        const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(request, new RecordingTurnListener(),
+          new AbortController().signal));
+        Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
+      }
+      await adapter.shutdown();
+      return readFileSync(marks, "utf8").split("\n").filter(t => t.length > 0).join(",");
+    };
+
+    Assert.areEqual(String.empty, await hooksOf(null));
+    Assert.areEqual("project", await hooksOf(projects));
+    Assert.areEqual("clone", await hooksOf(clone));
+    await Promise.all(exits);
   }
 
   @TestMethod

@@ -54,13 +54,10 @@ export class ClaudeMcpServers {
 
   public static async trustsAsync(file: string, folder: string): Promise<boolean> {
     const { projects } = await ClaudeMcpServers.readAsync(file);
-    for (let current = realpathSync(folder); ; current = dirname(current)) {
-      const project = projects[current.replaceAll(Resources.windowsFolderSeparator, Resources.claudeProjectKeySeparator)];
-      if (ClaudeMcpServers.isRecord(project) && project[Resources.claudeTrustAcceptedField] === true)
-        return true;
-      if (dirname(current) === current)
-        return false;
-    }
+    return ClaudeMcpServers.trustingFoldersOf(realpathSync(folder)).some(t => {
+      const project = projects[t.replaceAll(Resources.windowsFolderSeparator, Resources.claudeProjectKeySeparator)];
+      return ClaudeMcpServers.isRecord(project) && project[Resources.claudeTrustAcceptedField] === true;
+    });
   }
 
   public static projectRootOf(folder: string): string {
@@ -106,12 +103,40 @@ export class ClaudeMcpServers {
     return ClaudeMcpServers.projectRootOf(folder).replaceAll(Resources.windowsFolderSeparator, Resources.claudeProjectKeySeparator);
   }
 
-  private static mainRootOf(root: string): string {
+  private static trustingFoldersOf(folder: string): readonly string[] {
+    const folders: string[] = [];
+    for (let current = folder; ; current = dirname(current)) {
+      folders.push(current);
+      if (existsSync(join(current, Resources.gitDirectoryName)))
+        return [...folders, ...ClaudeMcpServers.checkoutsListing(current)];
+      if (dirname(current) === current)
+        return folders;
+    }
+  }
+
+  private static checkoutsListing(root: string): readonly string[] {
+    const own = ClaudeMcpServers.gitFolderNamedIn(root);
+    const main = ClaudeMcpServers.mainRootOf(root);
+    const listed = Object.isNull(own) || main === root ? null : join(own, Resources.gitWorktreeLinkFile);
+    if (Object.isNull(own) || Object.isNull(listed) || !existsSync(listed))
+      return [];
+    const linked = resolve(own, readFileSync(listed, Resources.utf8Encoding).trim());
+    const isListed = existsSync(linked) && realpathSync.native(linked) === realpathSync.native(join(root, Resources.gitDirectoryName))
+      && realpathSync.native(dirname(own)) === join(realpathSync.native(main), Resources.gitDirectoryName, Resources.gitWorktreesFolderName);
+    return isListed ? [realpathSync(main)] : [];
+  }
+
+  private static gitFolderNamedIn(root: string): string | null {
     const marker = join(root, Resources.gitDirectoryName);
     if (statSync(marker, { throwIfNoEntry: false })?.isFile() !== true)
-      return root;
+      return null;
     const pointer = Resources.gitDirectoryLine.exec(readFileSync(marker, Resources.utf8Encoding));
-    const listed = Object.isNull(pointer) ? null : join(resolve(root, pointer[1]!), Resources.gitCommonDirectoryFile);
+    return Object.isNull(pointer) ? null : resolve(root, pointer[1]!);
+  }
+
+  private static mainRootOf(root: string): string {
+    const own = ClaudeMcpServers.gitFolderNamedIn(root);
+    const listed = Object.isNull(own) ? null : join(own, Resources.gitCommonDirectoryFile);
     if (Object.isNull(listed) || !existsSync(listed))
       return root;
     const common = resolve(dirname(listed), readFileSync(listed, Resources.utf8Encoding).trim());

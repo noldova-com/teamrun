@@ -811,7 +811,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
       throw new ToolsUnavailableException(Resources.formatToolsNotServed(this.descriptor.displayName));
     const stepLimit = request.isolated ? null : this.readStepLimit();
-    const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit);
+    const trusted = !request.isolated && await this.trustsAsync(request);
+    const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit, trusted);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
     const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy && !t.isReserved);
@@ -898,7 +899,6 @@ export class ClaudeAdapter implements IProviderAdapter {
     let query: IClaudeQuery;
     try {
       const reading = this.readsRoleAnewAsync(resume, command, environment);
-      const trusted = !request.isolated && await this.trustsAsync(request);
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
       await reading;
       this.throwIfStopped(shutdowns);
