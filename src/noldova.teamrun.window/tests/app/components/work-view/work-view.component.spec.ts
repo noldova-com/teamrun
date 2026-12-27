@@ -232,6 +232,23 @@ describe("WorkViewComponent", () => {
     expect(shown.texts("[role=status]")).toEqual([]);
   });
 
+  it("keeps the field and its text while the teammate's list changes", async () => {
+    const issues: TeammateIssue[] = [];
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues).toJson())
+      .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether);
+    const shown = await showAsync();
+    (await Wait.until(() => PartReads.one(shown.element, ".add-issue"))).click();
+    const field = await Wait.until(() => PartReads.inputOf(PartReads.one(shown.element, "nol-teamrun-issue-add input")));
+    field.value = "noldova-com/app#1";
+    field.dispatchEvent(new Event("input"));
+
+    issues.push(PullRequestSamples.namedIssue("t1", "app", 21));
+    context.emit(EventName.TeammateIssuesChanged, null);
+    await Wait.until(() => expect(shownGroups(shown).join()).toContain("Issue 21"));
+
+    expect([PartReads.one(shown.element, "nol-teamrun-issue-add input"), field.value]).toEqual([field, "noldova-com/app#1"]);
+  });
+
   it("closes the field of a group that is folded, and leaves it closed when the group opens again", async () => {
     const shown = await showAsync();
     (await Wait.until(() => PartReads.one(shown.element, ".add-issue"))).click();
