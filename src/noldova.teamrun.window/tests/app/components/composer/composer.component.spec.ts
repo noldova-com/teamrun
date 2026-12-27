@@ -1662,6 +1662,37 @@ describe("ComposerComponent", () => {
         expect([sent(), box().value, failure()]).toEqual([[], "", undefined]);
       });
 
+    it("takes the line about a sign-out away when the box moves to another chat", async () => {
+      await start(() => context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson()]));
+      await type("/logout");
+      await send();
+      await Wait.until(() => expect(failure()).toBe(Resources.logoutUnavailable));
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+
+      expect([note(), failure()]).toEqual([undefined, undefined]);
+    });
+
+    it.each([
+      { name: "ends", end: (reply: DeferredResponse): void => reply.resolve(
+        SampleData.provider.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson()) },
+      { name: "fails", end: (reply: DeferredResponse): void => reply.reject(new RuntimeRequestException(FailureCode.Internal, "Still signed in.")) }
+    ])("says nothing in another chat when a sign-out $name after the box moved there", async ({ end }) => {
+      const reply = new DeferredResponse();
+      await start(() => context.answer(MethodName.ProviderSignOut, () => reply.promise));
+      await confirmLogout();
+      await Wait.until(() => expect(context.count(MethodName.ProviderSignOut)).toBe(1));
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+
+      end(reply);
+      await reply.promise.catch(() => undefined);
+      await fixture.whenStable();
+
+      expect([note(), failure()]).toEqual([undefined, undefined]);
+    });
+
     it("keeps /logout in the box and signs nothing out when the person cancels", async () => {
       await start();
 
