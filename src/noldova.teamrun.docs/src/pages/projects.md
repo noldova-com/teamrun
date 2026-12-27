@@ -8,6 +8,7 @@ A chat can also have no project and work in a folder of its own.
 
 **Open folder** in the Explorer opens a folder as a project.
 Opening a project selects it, so **New chat** starts a chat there.
+A folder is one project, also when you open it through a link or type its path in other letter case.
 
 The Explorer lists:
 
