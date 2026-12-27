@@ -29,6 +29,7 @@ import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
 import { CrashDump } from "./crash-dump.ts";
 import { HangingStart } from "./hanging-start.ts";
+import { HiddenPage } from "./hidden-page.ts";
 import type { HolderListing } from "./holder-listing.ts";
 import { LaunchedApps } from "./launched-apps.ts";
 import { MachineState } from "./machine-state.ts";
@@ -783,11 +784,13 @@ export class TeamRunApp {
         continue;
       if (!Object.isNull(application))
         await TeamRunApp.endRefusedNavigationAsync(application, window.url());
-      const shot = await window.screenshot({ timeout: TeamRunApp.SNAPSHOT_TIMEOUT }).catch(() => null);
+      const isHidden = !Object.isNull(application)
+        && await TeamRunApp.withinAsync(HiddenPage.isHiddenAsync(application, window).catch(() => false), TeamRunApp.SNAPSHOT_TIMEOUT, false);
+      const shot = isHidden ? null : await window.screenshot({ timeout: TeamRunApp.SNAPSHOT_TIMEOUT }).catch(() => null);
       if (!Object.isNull(shot))
         await testInfo.attach(`window-${index}`, { body: shot, contentType: "image/png" });
       const tree = await window.locator("body").ariaSnapshot({ timeout: TeamRunApp.SNAPSHOT_TIMEOUT }).catch((error: unknown) => String(error));
-      await testInfo.attach(`window-${index}.txt`, { body: `${window.url()}\n${tree}`, contentType: "text/plain" });
+      await testInfo.attach(`window-${index}.txt`, { body: `${window.url()}${isHidden ? ` ${HiddenPage.NOTE}` : ""}\n${tree}`, contentType: "text/plain" });
       if (failed)
         process.stdout.write(`window ${index}, ${window.url()}:\n${tree}\n`);
       if (!failed)
