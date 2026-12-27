@@ -465,27 +465,16 @@ export class RuntimePart implements IRuntimePart {
         await scratchRules.noteRestoredAsync(transaction);
         context.database.settleRestored?.();
       });
-    await engine.reconcileAsync();
-    await providers.releaseAllAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
     const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(chats, database.owedRemovals), context.log);
     await pages.sweepAsync();
     this.pages = pages;
-    const connection = database.database.connection;
-    this.mover = new SpaceMover(connection, [new ChangeRecordMove(connection), new PageVersionMove(connection, pages)],
-      async () => await context.database.findCheckedBackupAsync?.() ?? null, new Date(performance.timeOrigin), this.quiet, new DiskRoom(context.moduleFolder),
-      context.log, this.databaseTimer);
     await pages.serveAsync(context, new NodeTimer());
-    const sweepStop = new AbortController();
-    this.sweepStop = sweepStop;
     const remotes = new PushRemotes(() => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories));
     const recorder = new PushRecorder(database, messages, remotes, events, context.log);
     this.subscriptions.push(events.subscribe(recorder));
     const issues = new IssueRecorder(database, messages, events, context.log);
     this.subscriptions.push(events.subscribe(issues));
-    this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
-      new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
-      new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal), issues.runAsync(sweepStop.signal)]).then(() => undefined);
     this.recorder = recorder;
     this.issues = issues;
     const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)), homedir());
@@ -500,23 +489,10 @@ export class RuntimePart implements IRuntimePart {
       notPutBack, new TeammateIssuesService(database, events));
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher, held), windows);
-    context.onClientClosed(t => clients.close(t));
-    context.onWindowKeys(t => drafts.sweepWritesAsync(t));
-    const outside = new OutsideSessions(context.settings, context.secrets, engine, events, new NodeTimer(),
-      () => this.endpoints(context.log), context.log, context.appWindows);
-    this.outside = outside;
-    await outside.startAsync();
-    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideConnectionRead), new OutsideConnectionMethod(() => outside.readAsync()));
-    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideTokenReset), new OutsideConnectionMethod(() => outside.resetAsync()));
-    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupRead), new DailyBackupMethod(context.dailyBackup));
-    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupLetGo),
-      new MainProcessMethod(new DailyBackupLetGoMethod(context.dailyBackup)));
-    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.RestorableBackupRead), new RestorableBackupMethod(context.database));
     for (const method of Object.values(MethodName).filter(t => !RuntimePart.UNDISPATCHED.has(t))) {
       const name = Resources.formatQualifiedName(context.moduleId, method);
       const handler = this.handlerOf(context, engine, providers, database, method,
         method === MethodName.WindowFocused ? clients : new DispatchedMethod(method, dispatcher, held));
-      context.registerMethod(name, handler);
       methods.set(name, handler);
     }
     await this.registerToolsAsync(context, methods, windows);
@@ -529,10 +505,6 @@ export class RuntimePart implements IRuntimePart {
     this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows, new WrittenTimes(context.settings));
     this.failures = failures;
-    const updates = new ProviderUpdates(database.providerUpdates, kinds, new ProviderUpdatesSetting(context.settings, updateChecks), new ProviderUpdateNotices(context),
-      new NodeTimer(), context.log, () => context.beginWork(Resources.installWork));
-    this.updates = updates;
-    await updates.startAsync();
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
     this.lasting = lasting;
@@ -541,6 +513,35 @@ export class RuntimePart implements IRuntimePart {
     const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
     this.waiting = waiting;
     this.subscriptions.push(events.subscribe(waiting));
+    await engine.reconcileAsync();
+    await providers.releaseAllAsync();
+    const connection = database.database.connection;
+    this.mover = new SpaceMover(connection, [new ChangeRecordMove(connection), new PageVersionMove(connection, pages)],
+      async () => await context.database.findCheckedBackupAsync?.() ?? null, new Date(performance.timeOrigin), this.quiet, new DiskRoom(context.moduleFolder),
+      context.log, this.databaseTimer);
+    const sweepStop = new AbortController();
+    this.sweepStop = sweepStop;
+    this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
+      new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
+      new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal), issues.runAsync(sweepStop.signal)]).then(() => undefined);
+    context.onClientClosed(t => clients.close(t));
+    context.onWindowKeys(t => drafts.sweepWritesAsync(t));
+    const outside = new OutsideSessions(context.settings, context.secrets, engine, events, new NodeTimer(),
+      () => this.endpoints(context.log), context.log, context.appWindows);
+    this.outside = outside;
+    await outside.startAsync();
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideConnectionRead), new OutsideConnectionMethod(() => outside.readAsync()));
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideTokenReset), new OutsideConnectionMethod(() => outside.resetAsync()));
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupRead), new DailyBackupMethod(context.dailyBackup));
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupLetGo),
+      new MainProcessMethod(new DailyBackupLetGoMethod(context.dailyBackup)));
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.RestorableBackupRead), new RestorableBackupMethod(context.database));
+    for (const [name, handler] of methods)
+      context.registerMethod(name, handler);
+    const updates = new ProviderUpdates(database.providerUpdates, kinds, new ProviderUpdatesSetting(context.settings, updateChecks), new ProviderUpdateNotices(context),
+      new NodeTimer(), context.log, () => context.beginWork(Resources.installWork));
+    this.updates = updates;
+    await updates.startAsync();
     context.dailyBackup.repairWith(new DailyBackupRepair(database, events));
     this.stoppedBackup = new StoppedBackupNotice(context, context.dailyBackup, new StoppedBackupStore(database), new WrittenTimes(context.settings));
     this.backupRelease = DailyBackupSetting.follow(context.settings, context.dailyBackup, events);

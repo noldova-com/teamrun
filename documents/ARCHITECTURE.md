@@ -807,6 +807,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
 ## The runtime part
 
 - Noldova Desktop Runtime loads `RuntimePart` and gives it the module's context; the part composes the engine over it and owns nothing else but the failed-reply notices.
+  Before the engine reconciles, which lets work of the last run go on, the part has registered its tools and its pages', and subscribed what follows replies: the work items, the sleep ask, the failed-reply notices, the waiting answers and the push and issue records.
+  So a reply that goes on at once finds every tool, and nothing it does goes unseen.
+  The methods a window or a program can call are registered only after that, since the engine would take a reply they start for one the last run left.
 - Each TeamRun method is a Noldova Desktop method named `teamrun.<method>`, with the method's first letter lowered, such as `teamrun.projectOpen`.
 - Each TeamRun event is published on a Noldova Desktop event channel named the same way, such as `teamrun.messageCreated`.
   The fields that name a chat are `chatId`, `shownChatId` and a rewind result's `chat`, and the chat methods and events say chat too, such as `teamrun.chatCreate`.
