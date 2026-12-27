@@ -949,6 +949,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The one exception is the values a person types into a local ACP command's variables, which are kept in the system's secret store and passed only to that command.
   A Pi provider set to an API key is the one case where TeamRun writes to a tool's credentials file, and only its own entry, which holds no key (see API keys below).
 - API keys: Settings, API keys lists, adds, renames and removes keys by vendor, and a provider whose tool takes one can be set to sign in with a key of one of its vendors instead of its own sign-in.
+  Removing a key asks first and names the providers that use it, since its value is gone for good and they go back to their own sign-in.
   A kind lists those vendors as `ProviderKind.apiKeyVendors`, from `ApiKeyVendor`'s Anthropic and OpenAI; Claude Code's is Anthropic, Codex's is OpenAI, Pi's are both, and the other kinds take none yet.
   Settings offers a new key only of a vendor some kind lists, and lists every key kept.
   A key of a vendor TeamRun no longer offers, such as Google, is still read and kept: `ApiKey.vendor` is null, Settings lists it as not used with only Remove, no provider can be set to it, and `ApiKeyStore` logs its vendor and id once.

@@ -162,7 +162,7 @@ A key saved under a vendor TeamRun no longer offers, such as Google, stays in th
 
 ![Settings › API keys: an Anthropic key used by a provider, and a Google key marked as not used with only Remove](/screenshots/settings-api-keys-dropped.png)
 
-Removal takes effect immediately, without confirmation, and switches every provider using the key back to its own sign-in.
+TeamRun asks before it removes a key, and names the providers that use it: they go back to their own sign-in.
 If your system's secret store is locked, removal is refused; unlock it and remove the key again.
 
 TeamRun keeps hiding a removed Anthropic key where Claude Code quoted it, such as in a session's summary.
