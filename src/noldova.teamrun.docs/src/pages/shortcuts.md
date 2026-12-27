@@ -77,6 +77,7 @@ Each works while a Git view is open and Git isn't busy there: Push when there's 
 | Key | What it does |
 |---|---|
 | Ctrl+T | New tab. Cmd+T on macOS. |
+| Alt+← / Alt+→ | Back / forward. Cmd+[ / Cmd+] on macOS. The mouse's back and forward buttons do the same, and on a Mac a swipe sideways with two fingers. |
 | Ctrl+F | Find on the page. Cmd+F on macOS. |
 | Ctrl+R, or F5 on Windows and Linux | Reload. Cmd+R on macOS. |
 | Ctrl+Shift+T | Open the tab you closed last again. Cmd+Shift+T on macOS. |

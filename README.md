@@ -130,11 +130,13 @@ Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes ab
 ## Providers
 
 Settings' page "What each provider can do" shows, for the provider the person picks, every ability TeamRun knows in groups: whether it works, and where from, or the reason it can't, isn't built yet or isn't checked yet; ARCHITECTURE.md's table shows the same answers for every provider at once.
-TeamRun runs each provider's own command-line tool, which keeps its own sign-in; TeamRun doesn't open a provider's credentials file or ask for its token, and stores no provider's sign-in; the values a person types into a local ACP command's variables are kept in the system's secret store and passed only to that command.
+TeamRun runs each provider's own command-line tool, which keeps its own sign-in; TeamRun asks for no provider's token and stores no provider's sign-in.
+It opens one provider's credentials file, Pi's `auth.json` in a provider's profile folder: Pi takes an API key only from there, so TeamRun adds and removes an entry of its own, which holds no key, and keeps every other entry as it is.
+The secrets a person gives TeamRun, such as an API key or a local ACP command's variables, are saved encrypted in TeamRun's data folder; the system's secret store protects the key that opens them, and each is passed only to the program it is for.
 To check a sign-in it asks the tool, and keeps the answer with the provider in its database: whether the provider is signed in, and the email or user name, plan, organization and sign-in method where the tool gives them.
 For OpenCode, Antigravity, Pi, fx and Muse Code it keeps only whether the provider is signed in.
 A reply keeps which provider, model, effort and speed served it and the tool's version, but none of the person's email, plan, organization or sign-in method, so signing out or removing the provider leaves none of them in a chat; updating TeamRun removes them from the replies it kept before, though earlier copies can stay in the database file's free space and in the backups Noldova Desktop keeps of the database, one from before the last update and one from before the last migration, until a later start replaces them.
-It looks at three sign-in files by name only, without opening them, to find profiles: whether OpenCode's `opencode/auth.json`, Pi's `auth.json` or Copilot's `config.json`, where Copilot can save its token when there's no keychain, is in a folder.
+To find profiles, it looks for three sign-in files by name only, and opens none of them for that: whether OpenCode's `opencode/auth.json`, Pi's `auth.json` or Copilot's `config.json`, where Copilot can save its token when there's no keychain, is in a folder.
 Antigravity's CLI keeps its sign-in in the computer's keychain, which TeamRun never reads; TeamRun asks the CLI whether it is signed in.
 To list the person's own MCP servers, it reads Claude's `.claude.json` whole, Copilot's `mcp-config.json`, `settings.json` and the `.mcp.json` and `.github/mcp.json` files from a chat's folder up to its git root and in its plugins, and asks Codex's `config/read`.
 These can hold secrets, such as a server's token, and `.claude.json` holds the person's account details and may hold Claude's own API key; TeamRun keeps only the servers' names.
@@ -681,7 +683,7 @@ That file holds the spec files that take 5 seconds or more, each with its averag
 When the parts' times drift apart, `npm run angular-times` writes the file again: with the GitHub CLI signed in, it takes each spec file's time from the test reports of `main`'s last three successful runs, which GitHub keeps for a day, and changes nothing when one is missing.
 A run of the window tests, a merged one included, lists each passed test that took 7 seconds or more of the usual limit of 15, or the same share of a limit of its own, slowest for its limit first: in the log and, in CI, in the job's summary and as a warning on the run.
 The list never fails the run, since a slow machine alone can fill it; a test that stays on it needs less to draw or a split, not a longer limit.
-In CI a part runs four spec files at once on every target: `angular-tests.yml` sets `VITEST_MAX_WORKERS` to 4, since a spec file often waits for the next frame, and Vitest alone runs one fewer than the machine has processors.
+In CI a part runs four spec files at once, and three on Windows arm64, where waits failed with four: `angular-tests.yml` sets `VITEST_MAX_WORKERS`, since a spec file often waits for the next frame, and Vitest alone runs one fewer than the machine has processors.
 `npm test -- angular --merge <folder>` merges the blob reports anywhere under the folder with Vitest's `--merge-reports` and `src/vitest.merge.config.mts`, and checks the merged run as a whole one: every spec file's result, the coverage thresholds and reporters `src/angular.json` gives, and the totals.
 A part's coverage also lists the files it never loaded, which Vitest reads from their source rather than from the Angular build, so their statements and functions don't line up with another part's entries for the same file; before the merge, `scripts/angular/loaded-part-coverage.ts` leaves out such an entry wherever another part loaded the file, and keeps them where no part did, so such a file still counts as not covered.
 `npm test -- --filter <text>` runs the checks that read whose titles hold the text, such as `--filter Concept` for Concept files and Concept folders, then the package tests that `@noldova/context.testing` selects by the text and the Angular specs whose paths hold it.
@@ -1013,7 +1015,8 @@ If the runner's limit ends the test first, the run writes at its end what each o
 The Window specs wait for a condition with `Wait.until`, from `src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts`, which checks it every millisecond.
 Its limit, a second unless the test sets another, counts only the time in which the page runs: a gap between two timer turns counts for 20 ms at most, so a task that holds the page doesn't use the wait up (#2252).
 The time of the wait's own checks counts in full.
-After a gap over 50 ms, the page also gets a frame and a turn before the wait may give up, so what the page does right after the hold still passes.
+Past the limit, the page also gets two frames, each with a turn, before the wait may give up.
+On a busy machine the browser can leave out frames for over a second while timers still run, and the history draws its first rows only once the browser has given it the list's size, which comes with a frame (#3003).
 A wait that fails says in its message how long the page was held, so a real freeze still shows.
 It ends after 10 seconds at the latest, or 2 seconds past a limit over 8 seconds, so with the limits up to 10 seconds it always ends before a test's default 15 seconds.
 A test that measures how fast something appears reads the clock itself and never takes `Wait.until`'s limit for it.
