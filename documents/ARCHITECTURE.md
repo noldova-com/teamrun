@@ -475,6 +475,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The headings use the kit section header's uppercase, smaller text, as `[uppercase]="true"` sets it.
   A drag released where it started saves no order, in the group, in a project, among the pins, the projects, the organizations, or a group's teammates or departments, and a drop moves the dragged row by its id, so a list change during the drag doesn't move another one.
   The order is kept in the view's layout under its own key, so it survives a restart and shows in every window, with Show more's chats behind the shown ones; a chat the order doesn't name, such as a new one, stands above the ordered ones, newest first, as in a project.
+  Chats and pins can be moved only once the whole chat list is in, since an order made from its first part would leave the older chats above the ordered ones.
   A chat's menu has Move to project… for a chat without a project and Move to another project… for one in a project, which open the other open projects, in the Projects order that `ProjectsLayoutService.ordered` gives, then Move to a folder….
   For a chat without a project, it counts the chat's files once the person picks a project or a folder and, when it holds some, asks first, naming how many it copies and that its own Git history isn't copied; it opens a chosen folder as a project only then, so a cancel opens nothing.
   A chat in a project moves without a count, as dragging it does.

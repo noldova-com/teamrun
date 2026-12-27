@@ -25,7 +25,10 @@ import {
   Chat,
   ChatCreateParams,
   ChatIdParams,
+  ChatListMark,
   ChatListParams,
+  ChatListPart,
+  ChatListPartParams,
   ChatMoveParams,
   ChatRenameParams,
   Department,
@@ -1617,6 +1620,34 @@ describe("ProjectsViewComponent", () => {
     await settle();
 
     expect(chats()).toEqual([scratch.title, older.title]);
+  });
+
+  it("moves a chat only once the whole list is in, so the older chats that come last stay behind the ordered ones", async () => {
+    const note = scratchOf("c6", "Note", "2026-09-12T08:00:00.000Z");
+    const older = scratchOf("c7", "Older note", "2026-09-01T08:00:00.000Z");
+    const rest = new DeferredResponse();
+    const created = create(t => t.answer(MethodName.ChatListPart, u => {
+      const { projectId, after } = ChatListPartParams.fromJson(u);
+      if (!Object.isNull(projectId))
+        return new ChatListPart([], null).toJson();
+      return Object.isNull(after) ? new ChatListPart([scratch, note], new ChatListMark(note.updatedAt, note.id)).toJson() : rest.promise;
+    }));
+    await Wait.until(() => expect(chats()).toEqual([scratch.title, note.title]));
+    const moveUp = async (): Promise<void> => {
+      conversationRow(note.title).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await settle();
+    };
+
+    await dragAsync(dragItemOf(conversationRow(note.title)), dragItemOf(conversationRow(scratch.title)));
+    await moveUp();
+    expect([store.loaded(), chats(), context.count(MethodName.ProjectsLayoutSave)]).toEqual([false, [scratch.title, note.title], 0]);
+
+    rest.resolve(new ChatListPart([older], null).toJson());
+    await created;
+    await dragAsync(dragItemOf(conversationRow(note.title)), dragItemOf(conversationRow(scratch.title)));
+
+    await Wait.until(() => expect(chats()).toEqual([note.title, scratch.title, older.title]));
+    expect(layout.layout().conversationOrderOf(Resources.chatsOrderKey)).toEqual([note.id, scratch.id, older.id]);
   });
 
   it("puts a new chat above the ordered chats, as in a project, and a chat the order names no longer leaves no gap", async () => {
