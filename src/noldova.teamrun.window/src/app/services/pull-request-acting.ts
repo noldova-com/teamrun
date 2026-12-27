@@ -34,7 +34,7 @@ export class PullRequestActing {
     const question = this.questionSignal();
     const actions = this.actionsSignal();
     return Object.isNull(question) || Object.isNull(actions) || question.commitId === actions.commitId ? null
-      : Resources.formatActingNewer(question.commitId, actions.commitId);
+      : Resources.formatActingNewer(actions.commitId);
   });
   private reading: number = 0;
   private readAt: number | null = null;

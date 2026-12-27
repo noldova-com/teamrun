@@ -177,7 +177,7 @@ describe("PullRequestRowComponent", () => {
     const item = fixture.componentInstance.item().item;
     fixture.componentRef.setInput("item", ChatPullRequest.ofItem(new HostItem(item.reference, item.kind, item.state, title, item.url, null, 1, null, 0,
       new HostChanges(1, 1, 1, "b1", "main", newer))));
-    await Wait.until(() => expect(questionText(".notice")).toBe("There's a newer commit now, 7dcb09b. Nothing was done for 4f2c91a."));
+    await Wait.until(() => expect(questionText(".notice")).toBe("There's a newer commit now, 7dcb09b. Nothing was done."));
     const offered = element().querySelector(".nol-teamrun-confirm");
     press("look-again");
     await Wait.until(() => expect(questionText(".commit")).toBe("Squash and merge into main, commit\u00A07dcb09b"));

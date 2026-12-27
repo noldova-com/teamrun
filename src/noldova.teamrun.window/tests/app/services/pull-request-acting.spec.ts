@@ -147,7 +147,7 @@ describe("PullRequestActing", () => {
     const told = [acting.question()?.commitId, acting.isOutdated(), acting.notice(), acted, sent().length];
     await acting.checkAsync();
 
-    expect(told).toEqual([seen, true, "There's a newer commit now, bbbbbbb. Nothing was done for aaaaaaa.", 1, 1]);
+    expect(told).toEqual([seen, true, "There's a newer commit now, bbbbbbb. Nothing was done.", 1, 1]);
     expect([acting.question()?.commitId, acting.isOutdated(), acting.notice(), acting.comment()]).toEqual([newer, false, null, "Keep the old format."]);
   });
 
@@ -164,7 +164,7 @@ describe("PullRequestActing", () => {
     await acting.checkAsync();
     await acting.confirmAsync();
 
-    expect(before).toEqual([seen, "There's a newer commit now, bbbbbbb. Nothing was done for aaaaaaa.", 0]);
+    expect(before).toEqual([seen, "There's a newer commit now, bbbbbbb. Nothing was done.", 0]);
     expect(sent()).toEqual([expect.objectContaining({ commitId: newer })]);
   });
 

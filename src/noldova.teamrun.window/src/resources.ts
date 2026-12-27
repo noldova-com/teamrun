@@ -3093,9 +3093,8 @@ export class Resources {
     }
   }
 
-  public static formatActingNewer(commitId: string, newer: string): string {
-    const [before, now] = [commitId, newer].map(t => t.slice(0, Resources.actingCommitLength));
-    return `There's a newer commit now, ${now}. Nothing was done for ${before}.`;
+  public static formatActingNewer(newer: string): string {
+    return `There's a newer commit now, ${newer.slice(0, Resources.actingCommitLength)}. Nothing was done.`;
   }
 
   public static formatActingCommit(question: PullRequestQuestion): string {
