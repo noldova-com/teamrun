@@ -44,6 +44,7 @@ Windows doesn't ask for a password, so there you may only see **Reading your sig
 ## Azure DevOps in the Git view
 
 For a repository on Azure DevOps, the Git view's Azure DevOps row shows your branch's pull request: its state, number and title, with **Open in Azure DevOps**, and its builds and policies.
+While the row shows and TeamRun's window is in front, it is read again about every 3 minutes, and about every 20 seconds while a build runs.
 Choose the pull request to open its page on Azure DevOps.
 A link to it in a chat, or its number in **My work items**, opens it in TeamRun, with its files, comments and votes.
 Under it, **My work items** opens your work items.
@@ -102,6 +103,7 @@ See [Keyboard shortcuts](shortcuts.md#in-the-git-view) for the keys they start w
 ## Why did a check fail?
 
 The Git view's GitHub row shows your branch's pull request with its checks.
+While the row shows and TeamRun's window is in front, it is read again about every 3 minutes, and about every 20 seconds while a check runs.
 Choose a check to see what it did: a page opens in TeamRun with the run's jobs on the left, and the steps of the chosen job beside them.
 The failed step is already open, and its log stands at the error, which is marked in red.
 Choose another job, or another step, to read its log.
