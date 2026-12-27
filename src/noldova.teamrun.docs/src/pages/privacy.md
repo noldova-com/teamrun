@@ -5,8 +5,8 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 
 ## What TeamRun keeps
 
-- **Your chats, teammates and settings** are in TeamRun's database on your computer, with the branches your teammates pushed and their pull requests.
-  Deleting a chat keeps a teammate's pushes and pull requests; deleting the teammate deletes them.
+- **Your chats, teammates and settings** are in TeamRun's database on your computer, with the branches your teammates pushed, their pull requests and the issues your messages to them named.
+  Deleting a chat keeps all three; deleting the teammate deletes them.
   This computer's own settings, such as **Check for updates** and the tray's, are kept in its device folder instead.
   Before an update installs and before TeamRun changes its database's layout, it keeps a backup of the database, and keeps only the last one of each.
   With [Daily backup](settings.md#data) on, it also makes one a day and keeps the newest that passed its check.
