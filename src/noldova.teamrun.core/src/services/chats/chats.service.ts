@@ -798,8 +798,10 @@ export class ChatsService implements IChatsService {
   public async forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void> {
     const members = (await transaction.queryAsync(new SqlQuery(Resources.selectMembersWithKeptSessionsByProvider, [providerId])))
       .map(t => ChatMember.fromJson(ChatsService.parse(t)));
-    for (const member of members)
+    for (const member of members) {
       await this.updateMemberAsync(new ChatMemberParams(member.chatId, member.teammateId), t => t.withoutKeptSession(providerId), transaction);
+      this.log?.write(Resources.formatSessionEnded(member.chatId, member.teammateId, member.keptSessionOn(providerId), Resources.sessionProviderResetReason));
+    }
   }
 
   public async removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {
