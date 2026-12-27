@@ -6927,7 +6927,8 @@ export class ClaudeAdapterTests {
     const down = (): FakeClaudeQuery => new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
     host.factory.next = down();
     host.factory.queued.push(down(), down(), new FakeClaudeQuery([SdkMessages.init("kept", "none", null, []), SdkMessages.success("kept", "ok")]));
-    const request = new TurnRequest(null, host.directory.path, "Continue", new RequestedSettings("claude", null, null), "kept", [], null, "full transcript", {}, compacts);
+    const request = new TurnRequest(null, host.directory.path, "Continue", new RequestedSettings("claude", null, null), "kept", [], null,
+      "full transcript", {}, compacts);
     const lost = new RecordingTurnListener();
     const found = new RecordingTurnListener();
 

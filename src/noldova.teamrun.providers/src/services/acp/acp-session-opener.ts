@@ -27,7 +27,8 @@ export class AcpSessionOpener {
     let current = client;
     for (let isTried = false; ; isTried = true) {
       try {
-        return new AcpSession(resumeId, true, JsonReader.fromValue(await current.request(method, { ...params, [Resources.sessionIdField]: resumeId }, timeout)));
+        const loaded = await current.request(method, { ...params, [Resources.sessionIdField]: resumeId }, timeout);
+        return new AcpSession(resumeId, true, JsonReader.fromValue(loaded));
       }
       catch (error) {
         if (signal.aborted)

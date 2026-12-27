@@ -285,7 +285,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (this.failBeforeStart)
       throw new Error("Fixture failed before starting a session");
     if (!Object.isNull(this.unopened) && !Object.isNull(request.resumeNativeSessionId))
-      return TurnResult.ofUnopenedSession(request.resumeNativeSessionId, new ObservedSettings(this.descriptor.id, null, null, "1.0.0"), this.unopened, this.action);
+      return TurnResult.ofUnopenedSession(request.resumeNativeSessionId, new ObservedSettings(this.descriptor.id, null, null, "1.0.0"),
+        this.unopened, this.action);
     const resume = this.unresumable.includes(request.resumeNativeSessionId ?? "") ? null : request.resumeNativeSessionId;
     if (resume !== request.resumeNativeSessionId)
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `Fixture could not resume ${request.resumeNativeSessionId}`, null, null));

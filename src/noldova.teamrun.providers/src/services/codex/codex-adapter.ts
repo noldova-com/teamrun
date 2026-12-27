@@ -722,7 +722,8 @@ export class CodexAdapter implements IProviderAdapter {
     catch (error) {
       grant.revoke();
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
-      return resumes ? this.failBefore(error, client, request, signal, isTried) : CodexAdapter.failUnsent(request, CodexAdapter.describeFor(request.provider, error), client.version);
+      return resumes ? this.failBefore(error, client, request, signal, isTried)
+        : CodexAdapter.failUnsent(request, CodexAdapter.describeFor(request.provider, error), client.version);
     }
 
     if (Object.isNull(started)) {
@@ -2058,7 +2059,8 @@ export class CodexAdapter implements IProviderAdapter {
     }
 
     try {
-      return await this.resumeTwiceAsync(client, CodexAdapter.keepsThread(request) && Object.isNull(requested.speed) ? CodexAdapter.withoutTier(params) : params, resumeId);
+      const keepsTier = !CodexAdapter.keepsThread(request) || !Object.isNull(requested.speed);
+      return await this.resumeTwiceAsync(client, keepsTier ? params : CodexAdapter.withoutTier(params), resumeId);
     }
     catch (error) {
       if (!client.isAlive)

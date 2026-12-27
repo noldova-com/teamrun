@@ -111,8 +111,9 @@ export class SessionResetsTests {
     const response = await SessionResetsTests.dispatchAsync(host, new ChatSessionResetParams(chat.id, alice.id, null, "session-1"));
 
     const session = { nativeSessionId: "session-1" };
+    const offered = JSON.stringify({ action: ReplyAction.NewSession, ...session });
     Assert.areEqual(`The provider gave no answer.|${JSON.stringify({ action: ReplyAction.SignIn, ...session })}`, signedOut);
-    Assert.areEqual(`${Resources.formatTurnFailedAgain("The provider gave no answer.")}|${JSON.stringify({ action: ReplyAction.NewSession, ...session })}`, first);
+    Assert.areEqual(`${Resources.formatTurnFailedAgain("The provider gave no answer.")}|${offered}`, first);
     Assert.areEqual(first, second);
     Assert.areEqual("session-1,session-1", [kept, after].join(","));
     Assert.areEqual("null,session-1,session-1,session-1,session-1,session-1", host.adapter.requests.map(t => String(t.resumeNativeSessionId)).join(","));
