@@ -265,8 +265,8 @@ export class WorkViewComponent {
     const items = new Map([...this.chatList().items.filter(t => t.isOpen), ...lists.flatMap(t => t.items)].reverse().map(t => [t.item.url, t]));
     const numbered = new Map(lists.flatMap(t => t.numbered).filter(t => !items.has(t.url)).map(t => [t.url, t]));
     const read = new Map([...this.chatList().items, ...lists.flatMap(t => t.asked)].map(t => [t.item.url, t]));
-    const kept = [...PullRequestActings.of(this.context).askedIn(chatId), ...lists.flatMap(t => t.asked)].map(t => t.item.url);
-    const asked = [...new Set(kept)].filter(t => !items.has(t)).flatMap(t => read.get(t) ?? PullRequestActings.of(this.context).askedAt(t) ?? []);
+    const kept = new Map([...PullRequestActings.of(this.context).askedIn(chatId), ...lists.flatMap(t => t.asked)].map(t => [t.item.url, t]));
+    const asked = [...kept].filter(([t]) => !items.has(t)).map(([t, shown]) => read.get(t) ?? shown);
     const open = [...items.values()].sort((a, b) => OpenPullRequestRecords.compare(a, b));
     const teammateIds = this.teammateIds();
     const groups = teammateIds.map(id => this.teammateGroup(id, open.filter(t => this.teammateLists.hasRecorded(id, t.item.url) === true),
