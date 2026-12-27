@@ -49,7 +49,7 @@ export class OrganizationChatComponent {
   private readonly replying: Signal<readonly string[]> = computed(() => [...this.sentTo()].filter(t => !Object.isNull(this.store.runningReplyOf(t))));
   private readonly running: Signal<boolean> = computed(() => this.sending() || this.replying().length > 0);
   private readonly errorSignal: WritableSignal<string | null> = linkedSignal({ source: () => this.target(), computation: (): string | null => null });
-  private earlier: Promise<void> = Promise.resolve();
+  private earlier: Promise<unknown> = Promise.resolve();
   private stops: number = 0;
 
   public readonly target: ModelSignal<OrganizationTarget> = model.required<OrganizationTarget>();
@@ -91,7 +91,8 @@ export class OrganizationChatComponent {
     this.organizations.organization().recipientsOf(this.target(), this.store.teammates().map(t => t.id)));
   protected readonly draftKey: Signal<string> = computed(() => Resources.formatOrganizationDraftKey(this.organizations.id(), this.target()));
   protected readonly missed: Signal<string | null> = computed(() => {
-    const names = this.keptDrafts.missedOf(this.draftKey()).flatMap(t => this.store.teammate(t)?.name ?? []);
+    const missed = this.keptDrafts.missedOf(this.draftKey());
+    const names = this.store.teammates().filter(t => missed.includes(t.id)).map(t => t.name);
     return names.length === 0 ? null : Resources.formatOrganizationMissed(names);
   });
   protected readonly fanOut: ComposerFanOut = new ComposerFanOut((text, attachments, sources) => this.sendToEach(text, attachments, sources),
@@ -198,7 +199,7 @@ export class OrganizationChatComponent {
     const recipients = this.recipients();
     const stops = this.stops;
     const sending = this.earlier.then(() => this.stops === stops && this.sendNext(key, recipients, text, attachments, sources));
-    this.earlier = sending.then(() => undefined, () => undefined);
+    this.earlier = Promise.allSettled([sending]);
     return sending;
   }
 
