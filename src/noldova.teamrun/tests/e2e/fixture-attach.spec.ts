@@ -9,7 +9,7 @@
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect } from "playwright/test";
+import { type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { HiddenPage } from "./fixtures/hidden-page.ts";
@@ -84,11 +84,46 @@ test("takes a picture of the window and the page that shows, and only the tree o
     const names = testInfo.attachments.map(t => t.name);
     const trees = testInfo.attachments.filter(t => /^window-\d+\.txt$/u.test(t.name)).map(t => {
       const [address, ...tree] = String(t.body).split("\n");
-      return [address, names.includes(t.name.replace(".txt", "")), tree.join("\n").trim().length > 0];
+      const known = ["button \"Settings\"", "heading \"One\"", "heading \"Two\""].filter(u => tree.join("\n").includes(u));
+      return [address, names.includes(t.name.replace(".txt", "")), known];
     });
 
-    expect(trees).toEqual(expect.arrayContaining([[page.url(), true, true], [site.urlOf("Two"), true, true], [`${site.urlOf("One")} ${HiddenPage.NOTE}`, false, true]]));
+    expect(trees).toEqual(expect.arrayContaining([[page.url(), true, ["button \"Settings\""]], [site.urlOf("Two"), true, ["heading \"Two\""]],
+      [`${site.urlOf("One")} ${HiddenPage.NOTE}`, false, ["heading \"One\""]]]));
     expect(trees.length).toBe(3);
+  }
+  finally {
+    await site.closeAsync();
+  }
+});
+
+test("tells a hidden page and the app's window apart while another page doesn't answer", async ({ app }) => {
+  const page = await app.openChatAsync();
+  const site = await LinkedSite.startAsync();
+  try {
+    await app.nameLocalSitesAsync(site.origin);
+    await site.openFirstAsync(page);
+    for (const step of LinkedSite.STEPS.slice(0, 1)) {
+      await site.pressAsync(app.electronApp, step);
+      await site.expectShownAsync(app.electronApp, page, step.to, LinkedSite.openedNameOf(step));
+    }
+    const pageOf = (title: string): Page => {
+      const found = app.electronApp.windows().find(t => t.url() === site.urlOf(title));
+      if (Object.isUndefined(found))
+        throw new Error(`No page shows ${site.urlOf(title)}.`);
+      return found;
+    };
+    const silent = pageOf("Two");
+    const session = await app.electronApp.context().newCDPSession(silent);
+    await session.send("Debugger.enable");
+    const paused = new Promise<void>(resolve => session.once("Debugger.paused", () => resolve()));
+    const answer = silent.evaluate("debugger; 'answered'");
+    await paused;
+
+    const hidden = [await HiddenPage.isHiddenAsync(app.electronApp, pageOf("One")), await HiddenPage.isHiddenAsync(app.electronApp, page)];
+    await session.detach();
+
+    expect([hidden, await answer]).toEqual([[true, false], "answered"]);
   }
   finally {
     await site.closeAsync();
