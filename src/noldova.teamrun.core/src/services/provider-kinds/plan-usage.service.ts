@@ -101,7 +101,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     const key = PlanUsageService.keyOf(kind, providerId, pool);
     const kept = this.usages.get(key);
     const latest = Object.isUndefined(kept) || kept.readAt <= readAt ? { windows, readAt } : kept;
-    const planned = !Object.isUndefined(plan) && (this.planReads.get(key) ?? "") <= readAt;
+    const planned = !Object.isUndefined(plan) && this.planReadOf(key) <= readAt;
     if (!Object.isUndefined(kept) && latest === kept && !planned)
       return kept;
     if (planned)
@@ -115,7 +115,11 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
 
   private isOtherPlan(kind: string, providerId: string | null, plan: string, readAt: string): boolean {
     return [...this.usages].some(([key, t]) => t.kind === kind && t.providerId === providerId && !Object.isNull(t.plan) && t.plan !== plan
-      && (this.planReads.get(key) ?? "") <= readAt);
+      && this.planReadOf(key) <= readAt);
+  }
+
+  private planReadOf(key: string): string {
+    return this.planReads.get(key) ?? "";
   }
 
   private forgetUses(kind: string, providerId: string | null): void {
