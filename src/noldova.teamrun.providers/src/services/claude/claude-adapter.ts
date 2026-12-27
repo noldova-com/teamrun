@@ -810,9 +810,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     const endpoint = request.tools?.endpoint ?? null;
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
       throw new ToolsUnavailableException(Resources.formatToolsNotServed(this.descriptor.displayName));
-    const stepLimit = request.isolated ? null : this.readStepLimit();
     const trust = request.isolated ? false : await this.trustsAsync(request);
     const trusted = trust === true;
+    const stepLimit = request.isolated ? null : this.readStepLimit();
     const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit, trusted);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
