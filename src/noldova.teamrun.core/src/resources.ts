@@ -988,7 +988,8 @@ export class Resources {
   public static readonly busyMoveRest: number = 3_000;
   public static readonly quietMilliseconds: number = 1_000;
   public static readonly backupWait: number = 60_000;
-  public static readonly selectAnyOpenReply: string = `SELECT 1 FROM messages WHERE ${Resources.isOpenReply} LIMIT 1`;
+  public static readonly selectAnyOpenReply: string =
+    `SELECT 1 FROM messages INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply} LIMIT 1`;
   public static readonly providerUpdatesMigrationId: string = "20261222220000_ProviderUpdates";
   public static readonly providerUpdatesTable: string = "providerUpdates";
   public static readonly selectProviderUpdates: string = "SELECT json FROM providerUpdates ORDER BY kind";
