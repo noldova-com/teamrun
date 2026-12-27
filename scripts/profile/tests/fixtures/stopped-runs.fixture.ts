@@ -60,7 +60,12 @@ export class StoppedRuns {
     return child;
   }
 
-  public async clearAsync(readProcesses: () => readonly RunningProcess[] = () => RunningProcess.readAll()): Promise<void> {
+  public listOpen(): readonly RunningProcess[] {
+    return this.children.filter(t => Object.isNull(t.exitCode) && Object.isNull(t.signalCode))
+      .map(t => new RunningProcess(Number(t.pid), t.spawnargs.join(" ")));
+  }
+
+  public async clearAsync(readProcesses: () => readonly RunningProcess[] = () => this.listOpen()): Promise<void> {
     await new OpeningLeftovers(this.root, readProcesses, t => this.log.push(t)).removeAsync();
   }
 
