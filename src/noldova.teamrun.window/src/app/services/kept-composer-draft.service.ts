@@ -21,6 +21,7 @@ import { GroupMiss } from "../models/group-miss";
 import { GroupSends } from "../models/group-sends";
 import { KeptDraft } from "../models/kept-draft";
 import { KeptDraftEntry } from "../models/kept-draft-entry";
+import { LeftDraft } from "../models/left-draft";
 import { ReturnedDrafts } from "../models/returned-drafts";
 
 export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
@@ -33,9 +34,10 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
 
   private readonly attachments: Map<string, readonly ComposerAttachment[]> = new Map();
   private readonly opened: Set<KeptDraft> = new Set();
-  private readonly takenOver: Set<string> = new Set();
+  private readonly left: WritableSignal<ReadonlyMap<string, readonly LeftDraft[]>> = signal(new Map());
   private readonly sends: Map<KeptDraft, ComposerDraft> = new Map();
   private readonly rests: Map<string, ComposerDraft> = new Map();
+  private readonly unsaved: Map<string, ComposerDraft> = new Map();
   private readonly reached: Map<string, Map<string, Set<string>>> = new Map();
   private readonly missed: WritableSignal<ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>> = signal(new Map());
   private readonly boxes: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
@@ -133,21 +135,50 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   }
 
   public takeOver(organizationId: string, keys: ReadonlyMap<string, string>): void {
-    if (this.takenOver.has(organizationId))
-      return;
-    this.takenOver.add(organizationId);
+    this.move(keys);
+    this.noteLeft(organizationId);
+  }
+
+  public leftOf(organizationId: string): readonly LeftDraft[] {
+    return this.left().get(organizationId) ?? [];
+  }
+
+  public putInBox(organizationId: string, left: LeftDraft, key: string): boolean {
+    const isMoved = this.move(new Map([[left.key, key]]));
+    this.noteLeft(organizationId);
+    return isMoved;
+  }
+
+  private move(keys: ReadonlyMap<string, string>): boolean {
     const entries = new Map(KeptComposerDraftService.read());
-    const old = [...entries].filter(([key]) => Resources.recipientsDraftKeyPattern.exec(key)?.[1] === organizationId);
-    if (old.length === 0)
-      return;
-    for (const [key] of old)
-      entries.delete(key);
-    KeptComposerDraftService.write(entries);
-    for (const [key, entry] of old) {
-      const target = keys.get(key);
-      if (!Object.isUndefined(target))
-        this.setRest(target, this.restOf(target).below(new ComposerDraft(target, entry.text, [])));
+    const boxes = new Map<string, ComposerDraft>();
+    for (const [from, to] of keys) {
+      const entry = entries.get(from);
+      if (Object.isUndefined(entry))
+        continue;
+      boxes.set(to, (boxes.get(to) ?? this.restOf(to)).below(new ComposerDraft(to, entry.text, [])));
+      entries.delete(from);
     }
+    if (boxes.size === 0)
+      return true;
+    for (const [key, box] of boxes)
+      KeptComposerDraftService.put(entries, key, this.fullOf(key, box));
+    if (!KeptComposerDraftService.write(entries))
+      return false;
+    for (const [key, box] of boxes) {
+      this.unsaved.delete(key);
+      this.note(key, this.fullOf(key, box));
+      this.showRest(key, box);
+    }
+    return true;
+  }
+
+  private noteLeft(organizationId: string): void {
+    const left = [...KeptComposerDraftService.read()].flatMap(([key, entry]) => {
+      const found = Resources.recipientsDraftKeyPattern.exec(key);
+      return found?.[1] === organizationId ? [new LeftDraft(key, String(found[2]).split(",").filter(t => t.length > 0), entry.text)] : [];
+    });
+    this.left.update(t => new Map(t).set(organizationId, left));
   }
 
   private takeBack(order: number, sent: ComposerDraft, rest: ComposerDraft): ComposerDraft {
@@ -166,35 +197,47 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   }
 
   private restOf(key: string): ComposerDraft {
-    return this.rests.get(key) ?? new ComposerDraft(key, KeptComposerDraftService.read().get(key)?.text ?? String.empty, this.attachments.get(key) ?? []);
+    return this.rests.get(key) ?? this.unsaved.get(key)
+      ?? new ComposerDraft(key, KeptComposerDraftService.read().get(key)?.text ?? String.empty, this.attachments.get(key) ?? []);
+  }
+
+  private fullOf(key: string, rest: ComposerDraft): ComposerDraft {
+    return this.sentOf(key).reduceRight((below, sent) => below.below(sent), rest);
   }
 
   private setRest(key: string, rest: ComposerDraft): void {
+    this.store(key, rest);
+    this.showRest(key, rest);
+  }
+
+  private showRest(key: string, rest: ComposerDraft): void {
     if (this.isSending(key))
       this.rests.set(key, rest);
-    this.store(key, rest);
     for (const shown of this.opened)
       if (shown.take().conversationId === key && !this.sends.has(shown))
         shown.show(rest);
   }
 
   private store(key: string, rest: ComposerDraft): void {
-    const draft = this.sentOf(key).reduceRight((below, sent) => below.below(sent), rest);
+    const draft = this.fullOf(key, rest);
+    this.note(key, draft);
+    const entries = new Map(KeptComposerDraftService.read());
+    if (!KeptComposerDraftService.put(entries, key, draft) || KeptComposerDraftService.write(entries))
+      this.unsaved.delete(key);
+    else
+      this.unsaved.set(key, rest);
+  }
+
+  private note(key: string, draft: ComposerDraft): void {
     if (draft.attachments.length > 0)
       this.attachments.set(key, draft.attachments);
     else
       this.attachments.delete(key);
     this.noteBox(key, this.isSending(key) || draft.isEmpty ? null : draft);
-    const entries = new Map(KeptComposerDraftService.read());
     if (!draft.isEmpty)
-      entries.set(key, KeptDraftEntry.of(draft));
-    else {
-      this.reached.delete(key);
-      this.missed.update(t => new Map([...t].filter(([other]) => other !== key)));
-      if (!entries.delete(key))
-        return;
-    }
-    KeptComposerDraftService.write(entries);
+      return;
+    this.reached.delete(key);
+    this.missed.update(t => new Map([...t].filter(([other]) => other !== key)));
   }
 
   private noteBox(key: string, draft: ComposerDraft | null): void {
@@ -224,13 +267,21 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
     return entries;
   }
 
-  private static write(entries: ReadonlyMap<string, KeptDraftEntry>): void {
+  private static put(entries: Map<string, KeptDraftEntry>, key: string, draft: ComposerDraft): boolean {
+    if (draft.isEmpty)
+      return entries.delete(key);
+    entries.set(key, KeptDraftEntry.of(draft));
+    return true;
+  }
+
+  private static write(entries: ReadonlyMap<string, KeptDraftEntry>): boolean {
     try {
       const stored = Object.fromEntries([...entries].map(([key, t]) => [key, t.toJson()]));
       globalThis.localStorage.setItem(Resources.keptComposerDraftsStorageKey, JSON.stringify(stored));
+      return true;
     }
     catch {
-      return;
+      return false;
     }
   }
 }

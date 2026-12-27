@@ -76,6 +76,13 @@ describe("Resources", () => {
     expect(Resources.formatOrganizationMissed(names, isInBox)).toBe(expected);
   });
 
+  it.each([
+    { names: [], expected: "You wrote this to a group without teammates, and it isn't sent:" },
+    { names: ["Alice", "Bob"], expected: "You wrote this to Alice and Bob, and it isn't sent:" }
+  ])("names whom a message an earlier version kept was written to: $names", ({ names, expected }) => {
+    expect(Resources.formatOrganizationLeftDraft(names)).toBe(expected);
+  });
+
   it("names one, two or more teammates whose replies stop, and says how many stop", () => {
     expect([["Ada"], ["Ada", "Bob"], ["Ada", "Bob", "Carol"]].map(t => [Resources.formatStopReplies(t.length), Resources.formatNames(t)]))
       .toEqual([[Resources.cancelReplyLabel, "Ada"], ["Stop both replies", "Ada and Bob"], ["Stop all 3 replies", "Ada, Bob and Carol"]]);

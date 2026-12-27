@@ -16,7 +16,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
   AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, Department, DetailKind, EventName, Harness,
-  Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
+  Message, MessageAttachment, MessageAuthor, MessageDelivery, MessageIdParams, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
   MessageStatus, MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, OrganizationTargetKind,
   Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
@@ -134,11 +134,18 @@ describe("OrganizationChatComponent", () => {
     element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.click();
   };
   const stopButton = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop");
-  const cancelled = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatCancel))
-    .map(t => ChatIdParams.fromJson(t.parameters).chatId);
+  const chatOfReply = (id: string): string => id.replace(/(?:-r\d*| .*)$/u, "");
+  const cancelled = (): string[] => context.requests.flatMap(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatCancel)
+    ? [ChatIdParams.fromJson(t.parameters).chatId]
+    : t.method === FakeWindowPartContext.qualify(MethodName.MessageCancel) ? [chatOfReply(MessageIdParams.fromJson(t.parameters).messageId)] : []);
+  const answerCancel = (): void => void context.answer(MethodName.MessageCancel, t => {
+    const { messageId } = MessageIdParams.fromJson(t);
+    return reply(chatOfReply(messageId), MessageStatus.Cancelled, messageId).toJson();
+  });
   const answerReplies = (): void => {
     context.answer(MethodName.MessageSend, t => new MessageSendResult(SampleData.userMessage, [reply(MessageSendParams.fromJson(t).chatId, MessageStatus.Running)]).toJson())
       .answer(MethodName.ChatCancel, t => [reply(ChatIdParams.fromJson(t).chatId, MessageStatus.Cancelled).toJson()]);
+    answerCancel();
   };
   const texts = (selector: string): string[] => [...element().querySelectorAll(selector)].map(t => Required.of(t.textContent).trim());
   const type = async (text: string): Promise<void> => {
@@ -744,6 +751,63 @@ describe("OrganizationChatComponent", () => {
       .toEqual({ [Resources.formatOrganizationDraftKey("my-organization", shown)]: "Before the update" });
   });
 
+  describe("a message an earlier version kept for a group that has other teammates by now", () => {
+    const old = "organization:my-organization:a-gone,alice,bob";
+    const long = `First line\n${"word ".repeat(400)}end`;
+    const stored = (): unknown => JSON.parse(Required.of(globalThis.localStorage.getItem(Resources.keptComposerDraftsStorageKey)));
+    const put = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-organization-left-draft button");
+    const key = Resources.formatOrganizationDraftKey("my-organization", OrganizationTarget.department("d1"));
+
+    beforeEach(async () => {
+      kept = [chatOf("alice"), chatOf("bob")];
+      globalThis.localStorage.setItem(Resources.keptComposerDraftsStorageKey, JSON.stringify({ [old]: long }));
+      await create(OrganizationTarget.department("d1"));
+      await Wait.until(() => expect(put()).not.toBeNull());
+    });
+
+    it("shows above the empty box with the teammates it was written to, within the panel, and goes into the box when asked to", async () => {
+      const line = Required.of(element().querySelector<HTMLElement>(".nol-teamrun-organization-left-draft"));
+      const text = Required.of(line.querySelector<HTMLElement>(".nol-teamrun-organization-left-text"));
+      const composer = Required.of(element().querySelector<HTMLElement>("nol-teamrun-composer"));
+      const edges = [Required.of(line.querySelector(".nol-teamrun-organization-left-to")), text, Required.of(put())].map(t => t.getBoundingClientRect().left);
+      const before = [texts(".nol-teamrun-organization-left-to"), box()?.value, sent(), stored(), new Set(edges).size,
+        text.scrollWidth <= text.clientWidth, line.getBoundingClientRect().bottom <= composer.getBoundingClientRect().top];
+
+      put()?.click();
+      await Wait.until(() => expect(box()?.value).toBe(long));
+      await Wait.until(() => expect(put()).toBeNull());
+
+      expect([before, put(), sent(), stored()]).toEqual([
+        [["You wrote this to Alice, Bob and a removed teammate, and it isn't sent:"], "", [], { [old]: long }, 1, true, true], null, [], { [key]: long }]);
+    });
+
+    it.each([ThemeMode.Light, ThemeMode.Dark])("starts where the names above it and the box below it do, in the %s theme", async mode => {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      onTestFinished(() => AppearanceFixture.reset());
+      element().style.width = "22rem";
+      const start = (selector: string): number => Required.of(element().querySelector(selector)).getBoundingClientRect().left;
+
+      await Wait.until(() => {
+        for (const selector of [".nol-teamrun-organization-left-to", ".nol-teamrun-organization-left-text", ".nol-teamrun-organization-left-draft button",
+          ".nol-teamrun-composer-card"])
+          AppearanceFixture.expectPixels(start(selector), start(".nol-teamrun-organization-recipient-name"));
+      });
+    });
+
+    it("stays and says why when it can't be put in the box", async () => {
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("The storage is full.");
+      });
+
+      put()?.click();
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-chat-error")).toEqual([Resources.organizationLeftDraftNotPut]));
+      write.mockRestore();
+
+      expect([box()?.value, texts(".nol-teamrun-organization-left-draft button"), stored()])
+        .toEqual(["", [Resources.organizationLeftDraftPut], { [old]: long }]);
+    });
+  });
+
   describe("a message whose file is still being prepared when the person looks elsewhere", () => {
     const department = OrganizationTarget.department("d1");
     let preparing: DeferredResponse;
@@ -933,7 +997,7 @@ describe("OrganizationChatComponent", () => {
       stopButton()?.click();
       await Wait.until(() => expect(stopButton()).toBeNull());
 
-      expect([ChatStoreService.of(context).waitingOf("org-alice"), cancelled(), arrived()]).toEqual([[], ["org-alice"], []]);
+      expect([ChatStoreService.of(context).waitingOf("org-alice"), cancelled(), arrived()]).toEqual([[], [], []]);
       preparing.resolve(prepared());
       await Wait.until(() => expect(arrived()).toEqual(["org-bob Read this plan.txt"]));
     });
@@ -1369,7 +1433,7 @@ describe("OrganizationChatComponent", () => {
         .toEqual([null, true, 0, ["org-alice", "org-bob"], ["org-alice", "org-bob"], "", true]);
     });
 
-    it("removes the message it queued for a recipient already replying before it stops that reply, so no new reply starts there after Stop", async () => {
+    it("removes the message it queued for a recipient already replying, and lets that reply go on", async () => {
       running = [reply("org-alice", MessageStatus.Running)];
       await create(OrganizationTarget.department("d1"));
       answerReplies();
@@ -1382,21 +1446,19 @@ describe("OrganizationChatComponent", () => {
         context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", []).toJson());
         return null;
       });
-      const order = (): string[] => context.requests.map(t => t.method).filter(t => [MethodName.WaitingMessageRemove, MethodName.ChatCancel]
-        .some(u => t === FakeWindowPartContext.qualify(u)));
       await type("Status?");
       await sendNow();
       await Wait.until(() => expect(queued()).toHaveLength(1));
       await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
 
       await stop();
-      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Stopped"]));
       await Wait.until(() => expect(stopButton()).toBeNull());
       const removed = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove))
         .map(t => WaitingMessageIdParams.fromJson(t.parameters).id);
 
-      expect([removed, order().at(0), cancelled().sort(), sent().map(t => t.chatId), ChatStoreService.of(context).waitingOf("org-alice")])
-        .toEqual([["w1"], FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove), ["org-alice", "org-bob"], ["org-bob"], []]);
+      expect([removed, cancelled(), sent().map(t => t.chatId), ChatStoreService.of(context).waitingOf("org-alice")])
+        .toEqual([["w1"], ["org-bob"], ["org-bob"], []]);
     });
 
     it("removes a message that Core queued behind a reply the window didn't know yet, so no new reply starts there after Stop", async () => {
@@ -1421,12 +1483,13 @@ describe("OrganizationChatComponent", () => {
       const text = box()?.value;
 
       await stop();
-      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Stopped"]));
       await Wait.until(() => expect(stopButton()).toBeNull());
       const removed = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove))
         .map(t => WaitingMessageIdParams.fromJson(t.parameters).id);
 
-      expect([text, removed, queued(), sent().map(t => t.chatId)]).toEqual(["", ["w1"], [], ["org-alice", "org-bob"]]);
+      expect([text, removed, queued(), sent().map(t => t.chatId), cancelled()])
+        .toEqual(["", ["w1"], [], ["org-alice", "org-bob"], ["org-bob"]]);
     });
 
     it("stops the replies while the removal of the message it queued still waits for the disk", async () => {
@@ -1446,12 +1509,12 @@ describe("OrganizationChatComponent", () => {
       await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
 
       await stop();
-      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
-      const whileWaiting = cancelled().sort();
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Stopped"]));
+      const whileWaiting = cancelled();
       removal.resolve(null);
       await Wait.until(() => expect(stopButton()).toBeNull());
 
-      expect(whileWaiting).toEqual(["org-alice", "org-bob"]);
+      expect(whileWaiting).toEqual(["org-bob"]);
     });
 
     it("sends to no recipient not yet started when Stop comes between sends, stops the reply already started, and takes a new message at once", async () => {
@@ -1500,13 +1563,11 @@ describe("OrganizationChatComponent", () => {
       context.answer(MethodName.MessageSend, t => {
         const chatId = MessageSendParams.fromJson(t).chatId;
         return chatId === "org-bob" ? saving.promise : new MessageSendResult(SampleData.userMessage, [reply(chatId, MessageStatus.Running)]).toJson();
-      }).answer(MethodName.ChatCancel, t => {
-        const chatId = ChatIdParams.fromJson(t).chatId;
-        if (chatId !== "org-bob")
-          return [reply(chatId, MessageStatus.Cancelled).toJson()];
+      }).answer(MethodName.ChatCancel, () => {
         saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
         return [];
       });
+      answerCancel();
       await type("Status?");
       await sendNow();
       await Wait.until(() => expect(sent()).toHaveLength(2));
@@ -1524,10 +1585,8 @@ describe("OrganizationChatComponent", () => {
       context.answer(MethodName.MessageSend, t => {
         const chatId = MessageSendParams.fromJson(t).chatId;
         return chatId === "org-bob" ? saving.promise : new MessageSendResult(SampleData.userMessage, [reply(chatId, MessageStatus.Running)]).toJson();
-      }).answer(MethodName.ChatCancel, t => {
-        const chatId = ChatIdParams.fromJson(t).chatId;
-        return chatId === "org-bob" ? [] : [reply(chatId, MessageStatus.Cancelled).toJson()];
-      });
+      }).answer(MethodName.ChatCancel, () => []);
+      answerCancel();
       await type("Status?");
       await sendNow();
       await Wait.until(() => expect(sent()).toHaveLength(2));
@@ -1544,32 +1603,272 @@ describe("OrganizationChatComponent", () => {
         .toEqual([[["org-bob", "org-alice"], true], ["org-bob", "org-alice"], "", "Replying"]);
     });
 
-    it("also stops the replies to a message sent while an earlier Stop is still ending the replies before it", async () => {
-      const expectReplying = (): void => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]);
-      const chatIds = ["org-alice", "org-bob"];
+    it("leaves a reply that started in a chat of an earlier group alone, and shows no Stop for it", async () => {
+      kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
+      organization = SampleData.organizationOf([design, new Department("d2", "Review", "department", OrganizationParent.person, "reviewer", 1, "c", "u")],
+        [...placed("alice", "bob"), new TeammatePlacement("reviewer", OrganizationParent.department("d2"), 0)]);
       await create(OrganizationTarget.department("d1"));
-      const stopping = new DeferredResponse();
-      context.answer(MethodName.MessageSend, t => {
-        const { chatId, text } = MessageSendParams.fromJson(t);
-        return new MessageSendResult(SampleData.userMessage, [reply(chatId, MessageStatus.Running, `${chatId} ${text}`)]).toJson();
-      }).answer(MethodName.ChatCancel, () => stopping.promise);
+      answerReplies();
       await type("Status?");
       await sendNow();
-      await Wait.until(expectReplying);
-      await stop();
-      await Wait.until(() => expect(cancelled()).toEqual(chatIds));
-      chatIds.forEach(t => context.emit(EventName.MessageUpdated, reply(t, MessageStatus.Cancelled, `${t} Status?`).toJson()));
-      await type("And now?");
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+      ["org-alice", "org-bob"].forEach(t => context.emit(EventName.MessageUpdated, reply(t, MessageStatus.Completed).toJson()));
+      await Wait.until(() => expect(stopButton()).toBeNull());
+      context.emit(EventName.MessageCreated, reply("org-alice", MessageStatus.Running, "org-alice-r2").toJson());
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replied"]));
+      const afterOwn = stopButton();
+      fixture.componentRef.setInput("target", OrganizationTarget.department("d2"));
+      await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual(["Goes to 1 teammate"]));
+      const preparing = new DeferredResponse();
+      context.answer(MethodName.AttachmentPrepare, () => preparing.promise);
+      pick("plan.txt");
+      await type("Read this");
       await sendNow();
-      await Wait.until(() => expect(sent()).toHaveLength(4));
-      await Wait.until(expectReplying);
 
-      stopping.resolve([]);
-      await Wait.until(() => expect(chatIds.some(t => ChatStoreService.of(context).isStopping(t))).toBe(false));
-      await fixture.whenStable();
       await stop();
+      await Wait.until(() => expect(stopButton()).toBeNull());
 
-      await Wait.until(() => expect(cancelled()).toEqual([...chatIds, ...chatIds]));
+      expect([afterOwn, box()?.value, cancelled(), sent().length, ChatStoreService.of(context).runningReplyOf("org-alice")?.id])
+        .toEqual([null, "Read this", [], 2, "org-alice-r2"]);
+      preparing.resolve(new MessageAttachment("plan.txt", "text/plain", 4, "D:/data/attachments/drafts/plan.txt").toJson());
+      await Wait.until(() => expect(context.count(MethodName.AttachmentDiscard)).toBe(1));
+    });
+
+    describe("a waiting copy of the message", () => {
+      const removed = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove))
+        .map(t => WaitingMessageIdParams.fromJson(t.parameters).id);
+      let waiting: readonly WaitingMessage[];
+      let isShown: boolean;
+      const showWaiting = (messages: readonly WaitingMessage[]): void => {
+        waiting = messages;
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", messages).toJson());
+      };
+      const answerRemoval = (): void => void context.answer(MethodName.WaitingMessageRemove, t => {
+        showWaiting(waiting.filter(u => u.id !== WaitingMessageIdParams.fromJson(t).id));
+        return null;
+      });
+
+      beforeEach(async () => {
+        waiting = [];
+        isShown = true;
+        running = [reply("org-alice", MessageStatus.Running, "org-alice-r9")];
+        await create(OrganizationTarget.department("d1"));
+        answerReplies();
+        context.answer(MethodName.WaitingMessageAdd, t => {
+          const params = WaitingMessageAddParams.fromJson(t);
+          const added = new WaitingMessage(`w${context.count(MethodName.WaitingMessageAdd)}`, params.delivery, params.message, SampleData.timestamp);
+          if (isShown)
+            showWaiting([...waiting, added]);
+          return added.toJson();
+        });
+      });
+
+      it("keeps Stop when it couldn't be withdrawn, and the next Stop withdraws it", async () => {
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(new RuntimeRequestException(FailureCode.Internal, "The disk is full.")));
+
+        await stop();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Stopped"]));
+        await Wait.until(() => expect(stopButton()?.disabled).toBe(false));
+        const failed = [removed(), waiting.map(t => t.id)];
+        answerRemoval();
+        await stop();
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect([failed, removed(), waiting, cancelled()]).toEqual([[["w1"], ["w1"]], ["w1", "w1"], [], ["org-bob"]]);
+      });
+
+      it.each([
+        { name: "before Stop", isEndedFirst: true },
+        { name: "while it is withdrawn", isEndedFirst: false }
+      ])("keeps Stop and holds Send until it is gone though the window doesn't list it, also when the other reply ends $name", async ({ isEndedFirst }) => {
+        const removal = new DeferredResponse();
+        const isSendOff = (): boolean | undefined => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.disabled;
+        isShown = false;
+        context.fail(MethodName.WaitingMessageList, "Busy").answer(MethodName.WaitingMessageRemove, () => removal.promise);
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        if (isEndedFirst) {
+          context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+          await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replied"]));
+        }
+
+        await stop();
+        await Wait.until(() => expect(removed()).toEqual(["w1"]));
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", isEndedFirst ? "Replied" : "Stopped"]));
+        await type("And now?");
+        const during = [isSendOff(), stopButton()?.disabled];
+        removal.reject(new RuntimeRequestException(FailureCode.Internal, "The disk is full."));
+        await Wait.until(() => expect(stopButton()?.disabled).toBe(false));
+        answerRemoval();
+        await stop();
+        await Wait.until(() => expect(stopButton()).toBeNull());
+        await Wait.until(() => expect(isSendOff()).toBe(false));
+
+        expect([during, removed(), cancelled()]).toEqual([[true, true], ["w1", "w1"], isEndedFirst ? [] : ["org-bob"]]);
+      });
+
+      it("offers no Stop for it once Core says that it waits no more", async () => {
+        const list = new DeferredResponse();
+        isShown = false;
+        context.answer(MethodName.WaitingMessageList, () => list.promise);
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replied"]));
+        const before = stopButton()?.disabled;
+
+        list.resolve(new WaitingMessagesPayload("org-alice", []).toJson());
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect([before, removed()]).toEqual([false, []]);
+      });
+
+      it("holds the next message until its withdrawal is over, and the next Stop withdraws only that one's copy", async () => {
+        const removal = new DeferredResponse();
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.answer(MethodName.WaitingMessageRemove, () => removal.promise);
+        await stop();
+        await Wait.until(() => expect(removed()).toEqual(["w1"]));
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Stopped"]));
+        await type("And now?");
+        const isHeld = element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.disabled;
+
+        showWaiting([]);
+        removal.resolve(null);
+        answerRemoval();
+        await sendNow();
+        await Wait.until(() => expect(waiting.map(t => t.id)).toEqual(["w2"]));
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        await stop();
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect([isHeld, removed(), waiting]).toEqual([true, ["w1", "w2"], []]);
+      });
+    });
+
+    it.each([
+      { name: "a reply it started", isQueued: false, ended: [["org-alice", "org-bob"], []] },
+      { name: "a copy of it that waits", isQueued: true, ended: [["org-bob"], ["w1"]] }
+    ])("ends nothing of an earlier message while a later one's file is prepared, and offers Stop for it again, with $name", async ({ isQueued, ended }) => {
+      kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
+      organization = SampleData.organizationOf([design, new Department("d2", "Review", "department", OrganizationParent.person, "reviewer", 1, "c", "u")],
+        [...placed("alice", "bob"), new TeammatePlacement("reviewer", OrganizationParent.department("d2"), 0)]);
+      running = isQueued ? [reply("org-alice", MessageStatus.Running, "org-alice-r9")] : [];
+      await create(OrganizationTarget.department("d1"));
+      answerReplies();
+      context.answer(MethodName.WaitingMessageAdd, t => {
+        const params = WaitingMessageAddParams.fromJson(t);
+        const waiting = new WaitingMessage("w1", params.delivery, params.message, SampleData.timestamp);
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", [waiting]).toJson());
+        return waiting.toJson();
+      }).answer(MethodName.WaitingMessageRemove, () => {
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", []).toJson());
+        return null;
+      });
+      const endings = (): readonly string[][] => [cancelled(), context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove))
+        .map(t => WaitingMessageIdParams.fromJson(t.parameters).id)];
+      await type("Status?");
+      await sendNow();
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+      fixture.componentRef.setInput("target", OrganizationTarget.department("d2"));
+      await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual(["Goes to 1 teammate"]));
+      const preparing = new DeferredResponse();
+      context.answer(MethodName.AttachmentPrepare, () => preparing.promise);
+      pick("plan.txt");
+      await type("Read this");
+      await sendNow();
+      await Wait.until(() => expect(context.count(MethodName.AttachmentPrepare)).toBe(1));
+
+      await stop();
+      await Wait.until(() => expect(box()?.readOnly).toBe(false));
+      await Wait.until(() => expect(stopButton()?.disabled).toBe(false));
+      const during = [box()?.value, ...endings()];
+      preparing.resolve(new MessageAttachment("plan.txt", "text/plain", 4, "D:/data/attachments/drafts/plan.txt").toJson());
+      await Wait.until(() => expect(context.count(MethodName.AttachmentDiscard)).toBe(1));
+      await stop();
+      await Wait.until(() => expect(stopButton()).toBeNull());
+
+      expect([during, endings()]).toEqual([["Read this", [], []], ended]);
+    });
+
+    describe("while an earlier Stop is still ending the replies before it", () => {
+      const chatIds = ["org-alice", "org-bob"];
+      let stops: Map<string, DeferredResponse>;
+      const endStops = async (...ended: readonly string[]): Promise<void> => {
+        ended.forEach(t => stops.get(t)?.resolve(reply(t, MessageStatus.Cancelled, `${t} Status?`).toJson()));
+        await Wait.until(() => expect(ended.some(t => ChatStoreService.of(context).isCancelling(`${t} Status?`))).toBe(false));
+        await fixture.whenStable();
+      };
+
+      beforeEach(async () => {
+        stops = new Map();
+        await create(OrganizationTarget.department("d1"));
+        context.answer(MethodName.MessageSend, t => {
+          const { chatId, text } = MessageSendParams.fromJson(t);
+          return new MessageSendResult(SampleData.userMessage, [reply(chatId, MessageStatus.Running, `${chatId} ${text}`)]).toJson();
+        }).answer(MethodName.ChatCancel, () => []).answer(MethodName.MessageCancel, t => {
+          const { messageId } = MessageIdParams.fromJson(t);
+          const chatId = chatOfReply(messageId);
+          if (messageId.endsWith("And now?"))
+            return reply(chatId, MessageStatus.Cancelled, messageId).toJson();
+          const ending = new DeferredResponse();
+          stops.set(chatId, ending);
+          return ending.promise;
+        });
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        await stop();
+        await Wait.until(() => expect(cancelled()).toEqual(chatIds));
+        chatIds.forEach(t => context.emit(EventName.MessageUpdated, reply(t, MessageStatus.Cancelled, `${t} Status?`).toJson()));
+        await type("And now?");
+      });
+
+      it.each([
+        { name: "both chats", ended: chatIds },
+        { name: "one chat", ended: ["org-alice"] },
+        { name: "no chat", ended: [] }
+      ])("stops the replies to a second message once the earlier Stop ended in $name", async ({ ended }) => {
+        await sendNow();
+        await Wait.until(() => expect(sent()).toHaveLength(4));
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        await endStops(...ended);
+
+        await stop();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
+        await endStops(...chatIds);
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect(cancelled()).toEqual([...chatIds, ...chatIds]);
+      });
+
+      it.each([
+        { name: "before", isStopFirst: true },
+        { name: "after", isStopFirst: false }
+      ])("sends a stopped second message to no later recipient when the earlier Stop ends $name its first delivery", async ({ isStopFirst }) => {
+        const saving = new DeferredResponse();
+        context.answer(MethodName.MessageSend, () => saving.promise);
+        await sendNow();
+        await Wait.until(() => expect(sent()).toHaveLength(3));
+
+        await stop();
+        if (isStopFirst)
+          await endStops(...chatIds);
+        saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
+        await Wait.until(() => expect(box()?.readOnly).toBe(false));
+        await endStops(...chatIds);
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect([sent().map(t => `${t.chatId} ${t.text}`), box()?.value])
+          .toEqual([["org-alice Status?", "org-bob Status?", "org-alice And now?"], "And now?"]);
+      });
     });
 
     it("stops the reply the first recipient started while the second one's chat is still opening, and sends nothing there", async () => {

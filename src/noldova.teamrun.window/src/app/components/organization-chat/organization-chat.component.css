@@ -111,3 +111,33 @@
   color: var(--nol-text-muted);
   font-size: var(--nol-text-small);
 }
+
+.nol-teamrun-organization-left {
+  flex: none;
+  max-height: 40%;
+  overflow-y: auto;
+}
+
+.nol-teamrun-organization-left-draft {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nol-space-2);
+  padding: var(--nol-space-3);
+}
+
+.nol-teamrun-organization-left-to {
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+}
+
+.nol-teamrun-organization-left-text {
+  display: -webkit-box;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}

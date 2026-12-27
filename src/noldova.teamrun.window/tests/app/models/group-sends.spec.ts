@@ -14,13 +14,40 @@ import { Wait } from "../../fixtures/wait.fixture";
 
 describe("GroupSends", () => {
   const marked = (sends: GroupSends): GroupSends => {
-    sends.sentTo.set(new Set(["org-alice"]));
+    sends.replies.set(new Set(["r1"]));
     sends.skipped.set(new Set(["bob"]));
     sends.stopAsked.set(true);
     return sends;
   };
-  const marksOf = (sends: GroupSends): unknown[] => [[...sends.sentTo()], [...sends.skipped()], sends.stopAsked()];
-  const kept = [["org-alice"], ["bob"], true];
+  const marksOf = (sends: GroupSends): unknown[] => [[...sends.replies()], [...sends.skipped()], sends.stopAsked()];
+  const kept = [["r1"], ["bob"], true];
+
+  it("keeps a newer Stop when an earlier one ends", () => {
+    const sends = new GroupSends();
+    sends.askStop();
+    const earlier = sends.lastStop;
+    sends.askStop();
+
+    sends.endStop(earlier);
+    const isKept = sends.stopAsked();
+    sends.endStop(sends.lastStop);
+
+    expect([isKept, sends.stopAsked()]).toEqual([true, false]);
+  });
+
+  it("is preparing only while a send waits and none is being delivered", async () => {
+    const sends = new GroupSends();
+    const before = sends.isPreparing;
+    const sending = sends.next(() => Promise.resolve(true));
+    const waiting = sends.isPreparing;
+    sends.sending.set(true);
+    const delivering = sends.isPreparing;
+    sends.sending.set(false);
+    await sending;
+    await Wait.until(() => expect(sends.pending()).toBe(0));
+
+    expect([before, waiting, delivering, sends.isPreparing]).toEqual([false, true, false, false]);
+  });
 
   it("lets go of the last send's marks when a panel opens while no other is open and nothing is sent", () => {
     const sends = marked(new GroupSends());

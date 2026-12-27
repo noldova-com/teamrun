@@ -405,6 +405,7 @@ export class ChatStoreService {
   private readonly whileReplyingSignal: WritableSignal<MessageDelivery> = signal(MessageDelivery.Steer);
   private readonly noticesSignal: WritableSignal<ReadonlyMap<string, readonly WaitingNotice[]>> = signal(new Map());
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
+  private readonly followedSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly snapshots: Set<Map<string, Event>> = new Set();
   private readonly answeredHere: Set<string> = new Set();
   private readonly readReplies: Set<string> = new Set();
@@ -2010,6 +2011,28 @@ export class ChatStoreService {
     }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
   }
 
+  public followWaiting(waiting: WaitingMessage): void {
+    this.followedSignal.update(t => new Map(t).set(waiting.id, waiting.chatId));
+    if (!this.waitingOf(waiting.chatId).some(t => t.id === waiting.id))
+      void this.loadWaiting(waiting.chatId).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
+  }
+
+  public mayWait(waiting: WaitingMessage): boolean {
+    return this.followedSignal().has(waiting.id) || this.waitingOf(waiting.chatId).some(t => t.id === waiting.id);
+  }
+
+  public withdrawWaiting(waiting: WaitingMessage): Promise<boolean> {
+    return this.perform(async () => {
+      try {
+        await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
+      }
+      catch (error) {
+        if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, waiting.id))
+          throw error;
+      }
+    }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
+  }
+
   public sendWaitingNow(waiting: WaitingMessage): Promise<boolean> {
     return this.perform(async () => {
       await this.request(MethodName.WaitingMessageSendNow, new WaitingMessageIdParams(waiting.id).toJson());
@@ -2102,12 +2125,12 @@ export class ChatStoreService {
     return this.cancellingSignal().has(messageId) || [...this.stoppingSignal().values()].some(t => t.includes(messageId));
   }
 
-  public async cancel(messageId: string): Promise<boolean> {
+  public async cancel(messageId: string, conversationId: string | null = null): Promise<boolean> {
     if (this.isCancelling(messageId))
       return false;
     this.cancellingSignal.update(t => new Set([...t, messageId]));
     try {
-      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId), null, this.stopsSignal);
+      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId), conversationId, this.stopsSignal);
     }
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
@@ -3275,8 +3298,9 @@ export class ChatStoreService {
 
   private async loadWaiting(conversationId: string): Promise<void> {
     const events = this.beginSnapshot();
+    const followed = untracked(this.followedSignal);
     try {
-      this.setWaiting(WaitingMessagesPayload.fromJson(await this.request(MethodName.WaitingMessageList, new ChatIdParams(conversationId).toJson())));
+      this.setWaiting(WaitingMessagesPayload.fromJson(await this.request(MethodName.WaitingMessageList, new ChatIdParams(conversationId).toJson())), followed);
       this.replaySnapshot(events);
     }
     finally {
@@ -3284,7 +3308,11 @@ export class ChatStoreService {
     }
   }
 
-  private setWaiting(payload: WaitingMessagesPayload): void {
+  private unfollowGone(chatId: string, messages: readonly WaitingMessage[], followed: ReadonlyMap<string, string>): void {
+    this.followedSignal.update(t => new Map([...t].filter(([id]) => followed.get(id) !== chatId || messages.some(u => u.id === id))));
+  }
+
+  private setWaiting(payload: WaitingMessagesPayload, followed: ReadonlyMap<string, string> = untracked(this.followedSignal)): void {
     const ticket = (this.waitingReads.get(payload.chatId) ?? 0) + 1;
     this.waitingReads.set(payload.chatId, ticket);
     this.waitingSignal.update(t => new Map(t).set(payload.chatId, payload.messages));
@@ -3292,17 +3320,21 @@ export class ChatStoreService {
     this.steerableSignal.update(t => new Map(t).set(payload.chatId, payload.steerableReplyIds));
     this.slowQueuesSignal.update(t => new Set([...[...t].filter(u => u !== payload.chatId), ...payload.isSending ? [payload.chatId] : []]));
     if (payload.hasLater)
-      void this.readWaitingAsync(payload.chatId, payload.messages, ticket).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
+      void this.readWaitingAsync(payload.chatId, payload.messages, ticket, followed).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
+    else
+      this.unfollowGone(payload.chatId, payload.messages, followed);
   }
 
-  private async readWaitingAsync(chatId: string, held: readonly WaitingMessage[], ticket: number): Promise<void> {
+  private async readWaitingAsync(chatId: string, held: readonly WaitingMessage[], ticket: number, followed: ReadonlyMap<string, string>): Promise<void> {
     const params = new WaitingListParams(chatId, held.at(-1)?.id ?? null);
     const read = WaitingMessagesPayload.fromJson(await this.request(MethodName.WaitingMessageList, params.toJson()));
     const messages = [...held, ...read.messages.filter(t => !held.some(u => u.id === t.id))];
     if (read.hasLater && messages.length > held.length)
-      await this.readWaitingAsync(chatId, messages, ticket);
-    else if (this.waitingReads.get(chatId) === ticket)
+      await this.readWaitingAsync(chatId, messages, ticket, followed);
+    else if (this.waitingReads.get(chatId) === ticket) {
       this.waitingSignal.update(t => new Map(t).set(chatId, messages));
+      this.unfollowGone(chatId, messages, followed);
+    }
   }
 
   private keepsMembers(conversationId: string): boolean {
@@ -4286,6 +4318,7 @@ export class ChatStoreService {
   private forgetDeleted(conversationId: string): void {
     this.deletedIds.add(conversationId);
     this.forgetTerminals(conversationId);
+    this.unfollowGone(conversationId, [], untracked(this.followedSignal));
     this.linkedFolders.delete(conversationId);
     this.linkedFiles.delete(conversationId);
     this.membersTickets.delete(conversationId);
