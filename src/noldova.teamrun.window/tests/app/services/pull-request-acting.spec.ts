@@ -189,8 +189,6 @@ describe("PullRequestActing", () => {
     follow(seen);
     acting.ask(PullRequestAction.Approve);
     follow(seen);
-    follow(newer);
-    follow(seen);
     const quiet = context.requestCount(readMethod);
     context.answerModule(readMethod, lost);
     follow(newer);
