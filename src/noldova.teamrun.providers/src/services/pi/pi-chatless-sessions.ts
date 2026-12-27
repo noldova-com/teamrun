@@ -26,12 +26,12 @@ export class PiChatlessSessions {
     writeFileSync(this.markOf(sessionFile), sessionFile, { mode: 0o600 });
   }
 
-  public take(sessionFile: string): boolean {
-    const mark = this.markOf(sessionFile);
-    if (!existsSync(mark))
-      return false;
-    rmSync(mark, { force: true });
-    return true;
+  public has(sessionFile: string): boolean {
+    return existsSync(this.markOf(sessionFile));
+  }
+
+  public remove(sessionFile: string): void {
+    rmSync(this.markOf(sessionFile), { force: true });
   }
 
   private markOf(sessionFile: string): string {
