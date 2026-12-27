@@ -73,6 +73,32 @@ export class PageVersionMoveTests {
   }
 
   @TestMethod
+  public async endsAtOnceWithoutAPage(): Promise<void> {
+    using pages = new PagesHarness();
+
+    Assert.isFalse(await new PageVersionMove(pages.connection, pages.pages).moveNextAsync());
+  }
+
+  @TestMethod
+  public async looksThroughPackedVersionsInPartsUntilItFindsOneToPack(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.database.run("INSERT INTO pages (id, chatId, json, updatedAt) VALUES ('old', 'other', '{}', '2026-12-27T00:00:00.000Z')");
+    pages.database.run("INSERT INTO pageVersions (pageId, version, chatId, json, html, createdAt, base, packed) "
+      + "WITH RECURSIVE n (v) AS (SELECT 1 UNION ALL SELECT v + 1 FROM n WHERE v < 600) SELECT 'old', v, 'other', '{}', '', '2026-12-27T00:00:00.000Z', 10, x'00' FROM n");
+    const id = await PageVersionMoveTests.showAsync(pages);
+    await PageVersionMoveTests.editAsync(pages, id, 1, 2);
+    const move = new PageVersionMove(pages.connection, pages.pages);
+
+    const taken = [await move.moveNextAsync(), await move.moveNextAsync()];
+    const early = pages.database.readAll("SELECT version FROM pageVersions WHERE pageId <> 'old' AND packed IS NOT NULL").length;
+    taken.push(await move.moveNextAsync(), await move.moveNextAsync());
+
+    Assert.areEqual("true,true,true,false", taken.join());
+    Assert.areEqual(0, early);
+    Assert.areEqual("1", pages.database.readAll("SELECT version FROM pageVersions WHERE pageId <> 'old' AND packed IS NOT NULL").map(t => String(t["version"])).join());
+  }
+
+  @TestMethod
   public async readsTheRestAfterTheOldestVersionsWent(): Promise<void> {
     using pages = new PagesHarness();
     const id = await PageVersionMoveTests.showAsync(pages);
