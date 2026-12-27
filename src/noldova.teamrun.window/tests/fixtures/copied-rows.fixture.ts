@@ -45,22 +45,35 @@ export class CopiedRows {
   }
 
   public undrawnAsync(): Promise<readonly CopiedRowPair[]> {
+    const list = this.list();
+    const rows = this.rows();
     return Promise.all(this.slots().map(async slot => {
       const row = Required.of(slot.dataset["nolRow"]);
-      const copy = await this.copyOfAsync(Number(row));
+      const copy = await CopiedRows.copyAsync(list, rows, Number(row));
       const markdown = Object.isNull(slot.querySelector("details:not([open])")) ? copy?.markdown ?? CopiedRows.missing : CopiedRows.closed;
       return new CopiedRowPair(row, copy?.text ?? CopiedRows.missing, markdown);
     }));
   }
 
-  public async copyOfAsync(row: number): Promise<VirtualRowCopy | null> {
-    const source = this.host.query(By.directive(VirtualListComponent)).injector.get(VirtualListComponent).source();
-    const rows = Required.of(this.host.query(By.css(".nol-virtual-list-row > *"))).injector.get(VirtualRowDirective);
-    const item: unknown = source.knownAt(row) ?? (await source.readAsync(row, row + 1, new AbortController().signal))[0];
-    return rows.hidden()(item) ? CopiedRows.hidden : Required.of(rows.copied())(item);
+  public copyOfAsync(row: number): Promise<VirtualRowCopy | null> {
+    return CopiedRows.copyAsync(this.list(), this.rows(), row);
+  }
+
+  private list(): VirtualListComponent<unknown> {
+    return this.host.query(By.directive(VirtualListComponent)).injector.get<VirtualListComponent<unknown>>(VirtualListComponent);
+  }
+
+  private rows(): VirtualRowDirective<unknown> {
+    return Required.of(this.host.query(By.css(".nol-virtual-list-row > *"))).injector.get<VirtualRowDirective<unknown>>(VirtualRowDirective);
   }
 
   private slots(): readonly HTMLElement[] {
     return [...PartReads.elementOf(this.host.nativeElement).querySelectorAll<HTMLElement>(".nol-virtual-list-slot")];
+  }
+
+  private static async copyAsync(list: VirtualListComponent<unknown>, rows: VirtualRowDirective<unknown>, row: number): Promise<VirtualRowCopy | null> {
+    const source = list.source();
+    const item: unknown = source.knownAt(row) ?? (await source.readAsync(row, row + 1, new AbortController().signal))[0];
+    return rows.hidden()(item) ? CopiedRows.hidden : Required.of(rows.copied())(item);
   }
 }
