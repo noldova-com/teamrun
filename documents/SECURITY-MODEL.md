@@ -39,15 +39,22 @@ It trusts a release source only as far as the checks below go.
 ## Credentials
 
 - TeamRun runs each provider's own program, which keeps its own sign-in.
-  TeamRun doesn't open a provider's credentials file or ask for its token, stores no provider's sign-in, and never writes a provider's credentials to its database, its logs, its fixtures or a pull request.
+  TeamRun asks for no provider's token, stores no provider's sign-in, and never writes a provider's credentials to its database, its logs, its fixtures or a pull request.
+- TeamRun opens one provider's credentials file: Pi's `auth.json`, in the profile folder of a provider set up in TeamRun.
+  Pi takes an API key only from there, so while a Pi provider runs on a key saved in TeamRun, the file has an entry of TeamRun's that names a helper command, never the key.
+  TeamRun reads the file each time it starts Pi, also for a provider without a key, to find and remove an entry of its own that was left behind.
+  It changes only its own entry, keeps every other one, such as the person's own sign-in, as it is, and stores and logs nothing it reads there (`PiAuthFile`, `PiApiKeys`).
 - The Antigravity CLI keeps its sign-in in the computer's keychain, the system's keyring; TeamRun never reads it, and neither checks nor removes a token file.
   That one sign-in is shared by every Antigravity profile and the person's own `agy`, as a probe on macOS showed, so TeamRun takes one Antigravity provider per computer, and its Sign out says it signs the person's own `agy` out too; on Linux and Windows the same is assumed, not yet checked.
   A test, `src/noldova.teamrun.providers/tests/services/antigravity/antigravity-credentials.test.ts`, fails when any source of TeamRun's Antigravity code names a token file, a keychain or a credential store.
-- To find profiles, TeamRun looks at three sign-in files by name only, without opening them: OpenCode's `opencode/auth.json`, Pi's `auth.json` and Copilot's `config.json`.
+- To find profiles, TeamRun looks for three sign-in files by name only, and opens none of them for that: OpenCode's `opencode/auth.json`, Pi's `auth.json` and Copilot's `config.json`.
 - To list the person's own MCP servers, TeamRun reads settings files that can hold secrets, as the README lists, and keeps only the servers' names.
 - TeamRun chooses by name which environment variables a provider's program gets.
   The Antigravity CLI gets none of the person's credential-like variables, none named for Google, Gemini or Antigravity, no `BROWSER`, and no temporary folder of the person's: its temporary folder points into the provider's profile.
-- The values the person gives TeamRun itself, such as a local ACP command's variables, are kept in the system's secret store and passed only to the program they are for.
+- The secrets the person gives TeamRun itself, such as an API key or a local ACP command's variables, are saved encrypted in TeamRun's data folder, in Noldova Desktop's database.
+  The system's secret store protects the key that opens them: the Keychain on macOS, DPAPI on Windows, and the Secret Service or KWallet on Linux.
+  Without one, a secret isn't saved at all.
+  Each is passed only to the program it is for.
 
 ## Signed-in state
 

@@ -13,7 +13,8 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   When a saved message lost part of its data, the older daily backup stays until that is brought back or you let the backup go in Settings.
 - **Provider accounts.**
   Each provider's own tool keeps its sign-in.
-  If you choose a [saved key for Claude Code](providers.md#claude-code), TeamRun hands it to Claude Code.
+  If you choose a saved key for [Claude Code](providers.md#claude-code), [Codex](providers.md#codex) or [Pi](providers.md#pi), TeamRun hands it to that tool.
+  For Pi, TeamRun opens the profile's sign-in file, `auth.json`, whenever it starts Pi: it adds or removes only an entry of its own, which holds no key, and keeps nothing it reads there.
   Antigravity's CLI keeps its sign-in in your computer's keychain, which TeamRun never reads; TeamRun asks the CLI whether it is signed in.
 - **What a sign-in check answers:** whether a provider is signed in, and the email or user name, plan, organization and sign-in method where the provider's tool gives them.
   For OpenCode, Antigravity, Pi, fx and Muse Code it keeps only whether the provider is signed in.
