@@ -2509,6 +2509,12 @@ export declare class Resources {
    */
   public static readonly sessionResetSource: string;
   /**
+   * The sessionChangedSource protocol value: the `source` of the note that says why a teammate's next reply in a chat doesn't go on in its last
+   * session there: its own provider changed, that provider's profile folder or server address changed, or it took over a chat that had no
+   * teammate. Its payload names the teammate by `teammateId` and `teammateName`.
+   */
+  public static readonly sessionChangedSource: string;
+  /**
    * The wentAheadSource protocol value: the `source` of the note that tells a reply waits on the person while later replies in its chat go ahead.
    * In a manager's chat it's TeamRun's own message, whose payload names the waiting reply by `messageId`, its chat by `chatId` and its teammate by
    * `teammateName`; a note written before 0.0.28 names the chat alone.

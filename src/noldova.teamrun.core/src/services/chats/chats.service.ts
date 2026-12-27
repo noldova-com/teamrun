@@ -775,7 +775,7 @@ export class ChatsService implements IChatsService {
     }
   }
 
-  public async resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<void> {
+  public async resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<readonly ChatMember[]> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.resetProviderSessionsAsync(providerId, t));
     const [open] = await this.table.queryAsync(new MessageQuery(Resources.selectOpenReplyByProvider, [providerId], MessageReach.all), transaction);
@@ -793,6 +793,7 @@ export class ChatsService implements IChatsService {
       this.noteEnded(member, Resources.sessionProviderResetReason);
     }
     await this.forgetKeptSessionsAsync(providerId, transaction);
+    return members.filter(t => !Object.isNull(t.nativeSessionId));
   }
 
   public async forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void> {

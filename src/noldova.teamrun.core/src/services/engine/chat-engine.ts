@@ -88,6 +88,7 @@ import {
   Resources as ProtocolResources,
   type Provider,
   type ProviderIdParams,
+  type ProviderUpdateParams,
   type WrittenImageReadParams,
   WrittenImageReader,
   SubAgent,
@@ -152,6 +153,7 @@ import { Guid } from "../../models/guid.js";
 import { ManagerChat } from "../../models/manager-chat.js";
 import { MemberSettingsChange } from "../../models/member-settings-change.js";
 import { MemberSettingsLine } from "../../models/member-settings-line.js";
+import { SessionChangedLine } from "../../models/session-changed-line.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { MovedTeammate } from "../../models/moved-teammate.js";
 import { OfferedChoice } from "../../models/offered-choice.js";
@@ -375,7 +377,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.providers = providers;
     this.teammates = teammates;
     this.registry = registry;
-    this.heirs = new ChatHeirs(context, chats, messages, providers, teammates, registry, log);
+    this.heirs = new ChatHeirs(context, chats, messages, providers, teammates, registry, log, async (chatId, line, transaction) => {
+      const placed = await this.insertLineAsync(chatId, line, transaction);
+      return () => this.places.tellInserted(placed);
+    });
     this.modeGate = new ModeGate(kind => this.registry.get(kind), item => this.modeGateCeilingAsync(item));
     this.events = events;
     this.wakes = new ChatWakes(context, messages, log, () => this.changeWork());
@@ -837,7 +842,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         ? await this.chats.moveMemberAsync(chosen, mode, transaction)
         : await this.chats.setMemberSettingsAsync(chosen, transaction);
       const line = new MemberSettingsLine(teammate, sender?.teammateId ?? null, sender?.name ?? null, choice, named, isMoved);
-      return new MemberSettingsChange(updated, await this.insertSettingsLineAsync(chat.id, line, transaction));
+      return new MemberSettingsChange(updated, await this.insertLineAsync(chat.id, line, transaction));
     });
     if (!Object.isNull(change.line))
       this.places.tellInserted(change.line);
@@ -860,16 +865,42 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
             [provider.id, chat.id, teammate.id]);
         }
         await this.chats.returnMemberAsync(new ChatMemberParams(member.chatId, teammate.id), mode, transaction);
-        lines.push(await this.insertSettingsLineAsync(member.chatId, new MemberSettingsLine(teammate, null, null, null, null, true), transaction));
+        lines.push(await this.insertLineAsync(member.chatId, new MemberSettingsLine(teammate, null, null, null, null, true), transaction));
       }
     });
     for (const line of lines)
       this.places.tellInserted(line);
   }
 
-  public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate> {
-    return this.teammates.updateAsync(params, checked, (current, next, transaction) =>
-      this.movedTeammateAsync(current, next, !Object.isUndefined(params.mode), transaction));
+  public async updateProviderAsync(params: ProviderUpdateParams): Promise<Provider> {
+    const lines: PlacedMessage[] = [];
+    const updated = await this.providers.updateAsync(params, async (before, after, members, transaction) => {
+      for (const member of members) {
+        const teammate = await this.requireTeammateAsync(member.teammateId, transaction);
+        lines.push(await this.insertLineAsync(member.chatId, SessionChangedLine.ofMovedProvider(teammate, before, after), transaction));
+      }
+    });
+    for (const line of lines)
+      this.places.tellInserted(line);
+    return updated;
+  }
+
+  public async updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate> {
+    const lines: PlacedMessage[] = [];
+    const updated = await this.teammates.updateAsync(params, checked, async (current, next, transaction) => {
+      const moved = await this.movedTeammateAsync(current, next, !Object.isUndefined(params.mode), transaction);
+      const provider = await this.requireProviderAsync(next.providerId, transaction);
+      for (const member of await this.chats.listMembersOfTeammateAsync(current.id, transaction)) {
+        const hasAnswered = !Object.isNull(member.nativeSessionId) || member.keptSessions.length > 0;
+        const line = SessionChangedLine.ofOwnProvider(next, provider, !Object.isNull(member.keptSessionOn(provider.id)));
+        if (hasAnswered && Object.isNullOrUndefined(member.settings?.providerId))
+          lines.push(await this.insertLineAsync(member.chatId, line, transaction));
+      }
+      return moved;
+    });
+    for (const line of lines)
+      this.places.tellInserted(line);
+    return updated;
   }
 
   private async movedTeammateAsync(current: Teammate, next: Teammate, isModeChosen: boolean, transaction: SqlTransaction): Promise<MovedTeammate> {
@@ -929,7 +960,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return next;
   }
 
-  private insertSettingsLineAsync(chatId: string, line: MemberSettingsLine, transaction: SqlTransaction): Promise<PlacedMessage> {
+  private insertLineAsync(chatId: string, line: MemberSettingsLine | SessionChangedLine, transaction: SqlTransaction): Promise<PlacedMessage> {
     const now = new Date().toISOString();
     return this.places.insertAsync(chatId, sequence => new Message(Guid.createVersion7().toString(), chatId, sequence, MessageAuthor.TeamRun, null,
       MessageStatus.Completed, [line.toDetail(now)], null, now, null, now), transaction);
@@ -989,8 +1020,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return await this.requireOfferedAsync(teammate.inChat(given), asked);
   }
 
-  private async requireProviderAsync(id: string): Promise<Provider> {
-    const provider = await this.providers.findAsync(id);
+  private async requireProviderAsync(id: string, transaction?: SqlTransaction): Promise<Provider> {
+    const provider = await this.providers.findAsync(id, transaction);
     if (Object.isNull(provider))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatProviderNotFound(id), [id]);
     return provider;

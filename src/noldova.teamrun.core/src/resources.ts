@@ -5070,6 +5070,20 @@ export class Resources {
     return Object.isNull(by) ? `Context reset for ${name}.` : `Context reset for ${name} by ${by}.`;
   }
 
+  public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string {
+    const next = isKept ? `goes on in the session ${name} had there, or starts a new one when that no longer fits` : "starts a new session";
+    return `${name}'s provider changed to ${provider}, so the next reply in this chat ${next}.`;
+  }
+
+  public static formatSessionProviderMoved(name: string, provider: string, isFolder: boolean): string {
+    return `The ${isFolder ? "profile folder" : "server address"} of ${provider} changed, so ${name}'s next reply in this chat starts a new session.`;
+  }
+
+  public static formatSessionTakenOver(name: string, goesOn: boolean): string {
+    return `${name} took over this chat, so the next reply ${goesOn ? "goes on in another session than" : "starts a new session instead of"} `
+      + `the one ${name} last had here.`;
+  }
+
   public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,
     provider: string | null = null, defaultOf: string | null = null): string {
     const who = Object.isNull(by) ? "You" : by;

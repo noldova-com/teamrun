@@ -226,6 +226,7 @@ export { MemberToken } from "../models/member-token.js";
 export { FileSnapshot } from "../models/file-snapshot.js";
 export { DiffRun } from "../models/diff-run.js";
 export { MemberSettingsLine } from "../models/member-settings-line.js";
+export { SessionChangedLine } from "../models/session-changed-line.js";
 export { OfferedChoice } from "../models/offered-choice.js";
 export { DiffHunk } from "../models/diff-hunk.js";
 export { LineDiff } from "../services/line-diff.js";

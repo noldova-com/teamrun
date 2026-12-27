@@ -113,7 +113,8 @@ The **⋯** at a row's end has only what applies:
 - **Remove…**: asks first, and names the teammates who use it.
   Its folder and sign-in stay on your computer.
 
-A different profile folder clears the last sign-in check, and chats with that provider start fresh sessions.
+A different profile folder clears the last sign-in check.
+After a different profile folder or server address, chats with that provider start fresh sessions, and a line in each of them says so.
 
 ### Sign out in a terminal
 
