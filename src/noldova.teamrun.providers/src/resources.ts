@@ -3089,6 +3089,7 @@ export class Resources {
   public static readonly claudeDelegationTools: readonly string[] = [...Resources.claudeAgentTools, "Workflow", "RemoteTrigger", "Skill"];
   public static readonly claudeSubagentTypeField: string = "subagent_type";
   public static readonly claudeRunInBackgroundField: string = "run_in_background";
+  public static readonly claudeNoticeModel: string = "<synthetic>";
   public static readonly claudeAgentCompletedStatus: string = "completed";
   public static readonly claudeAgentLaunchedStatus: string = "async_launched";
   public static readonly claudeAgentIdField: string = "agentId";
