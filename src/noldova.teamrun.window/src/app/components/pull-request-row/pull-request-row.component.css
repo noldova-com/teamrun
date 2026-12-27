@@ -193,6 +193,10 @@
 }
 
 @container nol-teamrun-work (width >= 60rem) {
+  .question {
+    margin-block-end: var(--nol-space-2);
+  }
+
   .act {
     inset-block-start: calc((var(--nol-row-height) - var(--nol-icon-button-target)) / 2);
   }
@@ -209,7 +213,7 @@
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr) 9rem 7rem;
     column-gap: var(--nol-space-4);
-    padding-inline-end: var(--nol-space-5);
+    padding-inline-end: var(--nol-icon-button-target);
     align-items: center;
     min-height: var(--nol-row-height);
   }

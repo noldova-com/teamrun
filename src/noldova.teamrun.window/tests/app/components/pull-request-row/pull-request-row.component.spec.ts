@@ -131,6 +131,25 @@ describe("PullRequestRowComponent", () => {
     expect([before, sent().length]).toEqual([true, 0]);
   });
 
+  it("keeps its menu's button beside the line counts in a wide panel, and gives the text of requested changes the question's whole width", async () => {
+    const panel = document.createElement("div");
+    panel.style.container = "nol-teamrun-work / inline-size";
+    panel.style.width = "70rem";
+    element().replaceWith(panel);
+    panel.append(element());
+    onTestFinished(() => panel.remove());
+    fixture.componentRef.setInput("hasLines", true);
+    await openMenuAsync(actionsOf(null, [MergeMethod.Squash]));
+    const edges = [PartReads.one(element(), ".lines").getBoundingClientRect().right, more().getBoundingClientRect().left];
+    row("request-changes").click();
+    await Wait.until(() => PartReads.one(element(), ".nol-teamrun-comment"));
+    const box = PartReads.one(element(), ".box");
+    const inside = box.clientWidth - 2 * Number.parseFloat(getComputedStyle(box).paddingInlineStart);
+
+    expect(edges[0]).toBeLessThanOrEqual(edges[1] ?? 0);
+    expect(PartReads.one(element(), ".nol-teamrun-comment").getBoundingClientRect().width).toBeCloseTo(inside, 0);
+  });
+
   it("names the ways to merge in a submenu, and asks twice before a merge that skips a rule", async () => {
     await openMenuAsync(actionsOf(PullRequestBlock.Own, [MergeMethod.Squash, MergeMethod.Merge], [failed]));
     expect(menu()).toEqual(["Merge and skip the rules…", "Close…", Resources.actingOwnNote]);

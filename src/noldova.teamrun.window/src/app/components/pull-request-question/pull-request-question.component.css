@@ -38,6 +38,10 @@
   padding-inline-start: var(--nol-space-4);
 }
 
+.nol-teamrun-comment {
+  --nol-text-field-width: 100%;
+}
+
 .notice {
   color: var(--nol-warning);
 }
