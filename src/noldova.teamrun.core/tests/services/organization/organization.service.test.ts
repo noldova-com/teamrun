@@ -11,7 +11,7 @@ import { ChangeOperation } from "@noldova/context.data";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, OrganizationService } from "@noldova/teamrun.core";
 import {
-  ChatCreateParams, type Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, ErrorCode, Harness,
+  type Chat, ChatCreateParams, ChatPlace, type Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, ErrorCode, Harness,
   NodeTypeCreateParams, NodeTypeIdParams, NodeTypeUpdateParams, type Organization, OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationLayoutSaveParams, OrganizationMoveParams, OrganizationNodeKind, OrganizationParent,
   OrganizationUpdateParams, Resources, type Teammate, TeammateCreateParams, TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
@@ -250,6 +250,34 @@ export class OrganizationServiceTests {
     Assert.areEqual("Ada,Ada,Bob", takenOut);
     Assert.areEqual("none,none,Bob", await ownersAsync());
     Assert.areEqual("Insert,Insert,Insert,Update,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Chat));
+  }
+
+  @TestMethod
+  public async keepsTheOrganizationsFolderOnChatsThatWorkedInItWhenTheirTeammateOrTheOrganizationIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [ada, bob] = [await OrganizationServiceTests.teammateAsync(host, "Ada"), await OrganizationServiceTests.teammateAsync(host, "Bob")];
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", "/work/studio"));
+    for (const teammate of [ada, bob])
+      await host.organization.placeAsync(new TeammatePlaceParams(studio.id, teammate.id, OrganizationParent.person, 0));
+    const project = await host.openProjectAsync();
+    const boundAsync = (projectId: string | null, teammateId: string): Promise<Chat> =>
+      host.chats.createAsync(new ChatCreateParams(projectId, "Chat", teammateId), undefined, new OrganizationChat(studio.id, teammateId));
+    const placedAsync = (projectId: string | null, teammateId: string): Promise<Chat> =>
+      host.chats.createAsync(new ChatCreateParams(projectId, "Chat", null, new ChatPlace(studio.id, OrganizationParent.teammate(teammateId))));
+    const ofAda = [await boundAsync(null, ada.id), await boundAsync(project.id, ada.id), await placedAsync(null, ada.id),
+      await placedAsync(project.id, ada.id)];
+    const ofStudio = [await boundAsync(null, bob.id), await placedAsync(null, bob.id)];
+    const attachedAsync = async (chats: readonly Chat[]): Promise<string> =>
+      (await Promise.all(chats.map(t => host.chats.findAsync(t.id)))).map(t => t?.attachedFolder ?? "none").join(",");
+
+    const before = await attachedAsync([...ofAda, ...ofStudio]);
+    await host.context.database.connection.runInTransactionAsync(t => host.organization.removeTeammateAsync(ada.id, t));
+    const afterTeammate = await attachedAsync([...ofAda, ...ofStudio]);
+    await host.organization.deleteOrganizationAsync(new OrganizationIdParams(studio.id));
+
+    Assert.areEqual("none,none,none,none,none,none", before);
+    Assert.areEqual("/work/studio,none,/work/studio,none,none,none", afterTeammate);
+    Assert.areEqual("/work/studio,none,/work/studio,none,/work/studio,/work/studio", await attachedAsync([...ofAda, ...ofStudio]));
   }
 
   @TestMethod

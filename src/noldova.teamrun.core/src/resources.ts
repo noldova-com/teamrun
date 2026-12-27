@@ -1173,10 +1173,9 @@ export class Resources {
     + "json_object('teammateId', json_extract(payload, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IS NOT NULL "
     + "AND json_extract(payload, '$.responder.teammateId') IS NOT json_extract(payload, '$.organizationChat.teammateId')";
-  public static readonly freeChatsOfGoneTeammates: string = "UPDATE chats SET json = json_remove(json, '$.organizationChat') "
-    + "WHERE json_extract(json, '$.organizationChat.teammateId') NOT IN (SELECT id FROM teammates)";
-  public static readonly freeChatsOfGoneTeammatesInChanges: string = "UPDATE __changes SET payload = json_remove(payload, '$.organizationChat') "
-    + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') NOT IN (SELECT id FROM teammates)";
+  public static readonly freeChatsOfGoneTeammates: string = Resources.formatChatsFreed("chats", "json", String.empty);
+  public static readonly freeChatsOfGoneTeammatesInChanges: string = Resources.formatChatsFreed("__changes", "payload",
+    "entity = 'Chat' AND json_valid(payload) AND ");
   public static readonly leaveChatsTheirInheritance: readonly string[] = [Resources.formatInheritance("chats", "json", String.empty),
     Resources.formatInheritance("__changes", "payload", "entity = 'Chat' AND json_valid(payload) AND ")];
   public static readonly dropDefaultsOfTeammateChats: readonly string[] = [Resources.formatDefaultsDrop("chats", "json", String.empty),
@@ -3898,6 +3897,15 @@ export class Resources {
       + `'sessionReset', ${flag("$.sessionReset")}, 'forkedSession', json(coalesce(json_extract(${column}, '$.forkedSession'), 'null')), `
       + `'planApproved', ${flag("$.approvedResponderPlan")}), '$.responder', json('null')), ${Resources.defaultsOfChats}) `
       + `WHERE ${condition}json_extract(${column}, '$.responder.teammateId') IS NULL AND json_extract(${column}, '$.organizationChat.teammateId') IS NULL`;
+  }
+
+  private static formatChatsFreed(table: string, column: string, condition: string): string {
+    const folder = `(SELECT json_extract(o.json, '$.folder') FROM organizations o `
+      + `WHERE o.id = json_extract(${table}.${column}, '$.organizationChat.organizationId'))`;
+    return `UPDATE ${table} SET ${column} = json_remove(CASE WHEN json_extract(${column}, '$.projectId') IS NULL `
+      + `AND json_extract(${column}, '$.attachedFolder') IS NULL `
+      + `AND ${folder} IS NOT NULL THEN json_set(${column}, '$.attachedFolder', ${folder}) ELSE ${column} END, '$.organizationChat') `
+      + `WHERE ${condition}json_extract(${column}, '$.organizationChat.teammateId') NOT IN (SELECT id FROM teammates)`;
   }
 
   private static formatDefaultsDrop(table: string, column: string, condition: string): string {

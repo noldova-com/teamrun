@@ -5272,7 +5272,7 @@ export declare class Resources {
   public static readonly giveOrganizationChatsTheirTeammate: string;
   /** Does the same in the change feed's payloads of those chats. */
   public static readonly giveOrganizationChatsTheirTeammateInChanges: string;
-  /** Makes the Organization chats of teammates that no longer exist ordinary chats. */
+  /** Makes the Organization chats of teammates that no longer exist ordinary chats, with the organization's folder attached to those that worked in it. */
   public static readonly freeChatsOfGoneTeammates: string;
   /** Does the same in the change feed's payloads of those chats. */
   public static readonly freeChatsOfGoneTeammatesInChanges: string;
@@ -12595,6 +12595,7 @@ export declare class DiskRoom {
 
 /**
  * Makes the Organization chats of teammates deleted before a deletion did so itself ordinary chats, in the chats and in the change feed.
+ * A chat that worked in its organization's folder gets that folder attached.
  */
 export declare class FreedOrganizationChatsMigration extends SqlMigration {
   /**

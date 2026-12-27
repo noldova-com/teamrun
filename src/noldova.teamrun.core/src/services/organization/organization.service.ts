@@ -100,7 +100,7 @@ export class OrganizationService implements IOrganizationService {
       for (const department of organization.departments)
         await this.context.recordDeletionAsync(ChangeEntity.Department, department.id, transaction);
       await this.freeOrganizationChatsAsync(new SqlQuery(Resources.selectOrganizationChats, [organization.id]), transaction);
-      await this.replaceChatPlacesAsync(organization.id, () => true, null, transaction);
+      await this.replaceChatPlacesAsync(organization, () => true, null, transaction);
       const layout = Resources.formatOrganizationLayoutPreference(organization.id);
       const previous = await this.readLayoutAsync(params, transaction);
       if (!Object.isNull(previous)) {
@@ -179,7 +179,7 @@ export class OrganizationService implements IOrganizationService {
       const department = OrganizationService.require(organization, params.departmentId);
       const node = OrganizationParent.department(department.id);
       await this.liftChildrenAsync(organization, node, department.parent, transaction);
-      await this.replaceChatPlacesAsync(organization.id, t => t.equals(node),
+      await this.replaceChatPlacesAsync(organization, t => t.equals(node),
         department.parent.kind === OrganizationNodeKind.Person ? null : department.parent, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteDepartment, [department.id]));
       await this.context.recordDeletionAsync(ChangeEntity.Department, department.id, transaction);
@@ -272,8 +272,10 @@ export class OrganizationService implements IOrganizationService {
   }
 
   private async freeOrganizationChatsAsync(query: SqlQuery, transaction: SqlTransaction): Promise<void> {
+    const folders = new Map((await this.listAsync(transaction)).map(t => [t.id, t.folder]));
     for (const record of await transaction.queryAsync(query)) {
-      const chat = Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson()).withoutOrganizationChat();
+      const bound = Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
+      const chat = OrganizationService.keepingFolder(bound, folders.get(String(bound.organizationChat?.organizationId))).withoutOrganizationChat();
       const json = JSON.stringify(chat.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chat.updatedAt, chat.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Update, json, transaction);
@@ -310,18 +312,24 @@ export class OrganizationService implements IOrganizationService {
     const node = OrganizationParent.teammate(teammateId);
     await this.stopLeadingAsync(organization, teammateId, null, transaction);
     await this.liftChildrenAsync(organization, node, placement.parent, transaction);
-    await this.replaceChatPlacesAsync(organization.id, t => t.equals(node), null, transaction);
+    await this.replaceChatPlacesAsync(organization, t => t.equals(node), null, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteTeammatePlacement, [organization.id, teammateId]));
     await this.context.recordDeletionAsync(ChangeEntity.TeammatePlacement, Resources.formatTeammatePlacementKey(organization.id, teammateId), transaction);
   }
 
-  private async replaceChatPlacesAsync(organizationId: string, matches: (parent: OrganizationParent) => boolean, parent: OrganizationParent | null,
+  private static keepingFolder(chat: Chat, folder: string | null | undefined): Chat {
+    return Object.isNullOrUndefined(folder) || !Object.isNull(chat.projectId) || !Object.isNull(chat.attachedFolder) ? chat
+      : chat.withAttachedFolder(folder, chat.updatedAt);
+  }
+
+  private async replaceChatPlacesAsync(organization: Organization, matches: (parent: OrganizationParent) => boolean, parent: OrganizationParent | null,
     transaction: SqlTransaction): Promise<void> {
-    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectPlacedChats, [organizationId]))) {
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectPlacedChats, [organization.id]))) {
       const chat = Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
       if (Object.isNull(chat.place) || !matches(chat.place.parent))
         continue;
-      const placed = chat.withPlace(Object.isNull(parent) ? null : new ChatPlace(organizationId, parent), chat.updatedAt);
+      const placed = Object.isNull(parent) ? OrganizationService.keepingFolder(chat, organization.folder).withPlace(null, chat.updatedAt)
+        : chat.withPlace(new ChatPlace(organization.id, parent), chat.updatedAt);
       const json = JSON.stringify(placed.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, placed.updatedAt, placed.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, placed.id, ChangeOperation.Update, json, transaction);
