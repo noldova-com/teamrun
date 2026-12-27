@@ -884,6 +884,25 @@ describe("TeamRun's commands", () => {
       { name: "teamrun.conversation", instance: "c7", title: Resources.untitledConversation, options: { breadcrumb: [] } }]);
   });
 
+  it("marks the chat a notice names as opening, so its page waits for the messages as for a chat opened from the list", async () => {
+    const page = new DeferredResponse();
+    await load(t => {
+      withConversations(t);
+      t.answer(MethodName.MessagePage, u => MessagePageParams.fromJson(u).chatId === "c2" ? page.promise : SampleData.page([], false, false).toJson());
+    });
+    context.hasDocuments.set(true);
+    const steps: string[] = [];
+
+    await command(Resources.openChatCommand).runAsync({ [Resources.chatIdArgument]: "c2" });
+    const read = store.openingReadAsync().then(() => steps.push(`waited ${String(store.isHistoryLoaded("c2"))}`));
+    await new Promise<number>(resolve => requestAnimationFrame(resolve));
+    steps.push("read");
+    page.resolve(SampleData.page([], false, false).toJson());
+    await read;
+
+    expect(steps).toEqual(["read", "waited true"]);
+  });
+
   it("opens the chat a notice an earlier version posted names as conversationId, and the chatId over it", async () => {
     await load(withConversations);
     const open = command(Resources.openChatCommand);
