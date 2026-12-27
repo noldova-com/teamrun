@@ -58,6 +58,18 @@ describe("ChatOwnChoices", () => {
     expect(notes(new ChatMemberSettings(null, null), new ChatMemberSettings(null, "high"))).toEqual([[], [note("High effort")], [], []]);
   });
 
+  it("names a chat that leaves the effort or speed to the model, unless the dialog shows the model's own", () => {
+    const left = new ChatMemberSettings(null, null, null, null, true, true);
+    const [effort, speed] = [note("Model default effort"), note("Model default speed")];
+
+    expect(notes(new ChatMemberSettings("large", "high", "fast"), left)).toEqual([[], [effort], [speed], []]);
+    expect(notes(new ChatMemberSettings("small", "high", "fast"), new ChatMemberSettings("small", null, null, null, true, true))).toEqual([[], [effort], [speed], []]);
+    expect(notes(new ChatMemberSettings("large", "medium", "standard"), left)).toEqual([[], [], [], []]);
+    expect(notes(new ChatMemberSettings("large", null), left)).toEqual([[], [], [], []]);
+    expect(notes(new ChatMemberSettings("small", null), left)).toEqual([[], [], [], []]);
+    expect(notes(new ChatMemberSettings("small", "high", "fast"), new ChatMemberSettings("large", null, null, null, true, true)).slice(1)).toEqual([[], [], []]);
+  });
+
   it("names the provider a chat uses instead of the teammate's own with its model, and leaves that chat out of the mode, effort and speed notes", () => {
     const home = new Provider("p2", "claude", "Home", "D:/home", AuthStatus.LoggedIn, null, null, null, null, "t");
     const read = (chosen: ChatMemberSettings): readonly (readonly string[])[] => {
