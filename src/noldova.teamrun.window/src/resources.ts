@@ -11,7 +11,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, type FilesNotPutBack,
-  MessageDelivery, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
+  MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -216,6 +216,9 @@ export class Resources {
   public static readonly maximumShownImages: number = 4;
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
+  public static readonly recipientsDraftKeyPattern: RegExp = /^organization:([^:]*):[^:]*$/u;
+  public static readonly keptDraftTextField: string = "text";
+  public static readonly keptDraftFilesField: string = "files";
   public static readonly kindField: string = "kind";
   public static readonly modelField: string = "model";
   public static readonly effortField: string = "effort";
@@ -3897,8 +3900,12 @@ export class Resources {
     return count === 1 ? "Goes to 1 teammate" : `Goes to ${count} teammates`;
   }
 
-  public static formatOrganizationFanOutKey(organizationId: string, teammateIds: readonly string[]): string {
-    return `organization:${organizationId}:${teammateIds.join(",")}`;
+  public static formatOrganizationRecipientsKey(organizationId: string, teammateIds: readonly string[]): string {
+    return `organization:${organizationId}:${[...teammateIds].sort().join(",")}`;
+  }
+
+  public static formatOrganizationDraftKey(organizationId: string, target: OrganizationTarget): string {
+    return `organization:${organizationId}:${target.kind}:${String(target.id)}`;
   }
 
   public static formatOrganizationChatKey(organizationId: string, teammateId: string): string {
