@@ -153,9 +153,10 @@ An OpenCode model listing also runs `opencode models --verbose`, and each model 
 TeamRun reads up to 16M characters of that list, far more than the 512K it keeps of other commands, since a signed-in list runs to about 1.3K characters a model.
 A model with no levels, such as an OpenCode model with no variants or any Cursor model, offers no effort: unless one was chosen before, the composer shows no Effort menu and the teammate dialog's Effort field is disabled.
 Over ACP each Cursor model is one fixed variant, and Cursor refuses any other.
-The Teammates table marks a model missing from the provider's current list "Not offered right now" on a line under it, the teammate dialog marks it "(not offered right now)", and neither marks one while the provider lists no models.
+The Teammates table marks a model missing from the provider's current list "Not offered right now" on a line under it, and marks nothing while the provider lists no models.
+The teammate dialog marks a saved model "(not offered right now)" whenever the list it has doesn't name it, also while that list is empty or couldn't be read.
 Grok lists only its built-in models, `grok-4.6` and `grok-4.5`, until it loads the provider's catalog, which its start waits on for 5 seconds and then keeps loading; when its first answer lists only those, TeamRun asks it for its catalog with `x.ai/models/list`, which waits up to 10 seconds more, as Grok's own `grok models` does, and TeamRun waits up to 15 seconds for its answer.
-A list still of only those is taken as not yet loaded, so TeamRun marks nothing, the composer says the list came back empty, and a turn on another model fails saying to try again.
+A list still of only those is taken as not yet loaded, so the Teammates table marks nothing, the composer says the list came back empty, and a turn on another model fails saying to try again.
 
 ### Codex
 
