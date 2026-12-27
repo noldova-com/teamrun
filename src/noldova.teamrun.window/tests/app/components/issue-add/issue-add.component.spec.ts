@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { Component, signal, type WritableSignal } from "@angular/core";
-import { HostAccount, HostItemList, HostReference, HostReferenceList, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
+import { HostAccount, HostItem, HostItemList, HostReference, HostReferenceList, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatWrittenFolders, CreatedPullRequestList, MethodName, PullRequestsMatch, TeammateIssueGiveParams, TeammateIssueList } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
@@ -14,10 +14,12 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { IssueAddComponent } from "../../../../src/app/components/issue-add/issue-add.component";
+import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
 import { TeammateOpenIssues } from "../../../../src/app/services/teammate-open-issues";
+import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -60,6 +62,23 @@ describe("IssueAddComponent", () => {
     return failure();
   };
   const closes = (): number => page.fixture.componentInstance.closes;
+  const shutAsync = async (): Promise<void> => {
+    page.fixture.componentInstance.isOpen.set(false);
+    await Wait.until(() => expect(page.element.querySelector("input")).toBeNull());
+  };
+  const reopenAsync = async (): Promise<void> => {
+    await shutAsync();
+    ChatPullRequests.release(context);
+    page.fixture.componentInstance.isOpen.set(true);
+    await Wait.until(() => expect(document.activeElement).toBe(field()));
+  };
+  const statusOn = (branch: string | null): GitStatus => new GitStatus(branch, "a".repeat(40), null, [], false, "f", null,
+    new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https));
+  const createdElsewhere = (): void => {
+    context.answer(MethodName.CreatedPullRequestList, () => new CreatedPullRequestList([PullRequestSamples.created(SampleData.conversation.id, "web", 5, "page")])
+      .toJson());
+  };
+  const notices = (): readonly string[] => context.shownNotices(Resources.chatActionFailedNotice).map(t => `${t.title}: ${t.text ?? ""}`);
 
   beforeEach(async () => {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
@@ -75,8 +94,7 @@ describe("IssueAddComponent", () => {
         return null;
       })
       .answerModule("git.scanRepositories", () => new GitRepositoryScan(ScanEnd.Repository, ["D:\\work\\app"]).toJson())
-      .answerModule("git.status", () => new GitStatus("feature", "a".repeat(40), null, [], false, "f", null,
-        new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https)).toJson())
+      .answerModule("git.status", () => statusOn("feature").toJson())
       .answerModule("git-github.readSignIn", () => HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson())
       .answerModule("git-github.readRepositoryOrigin", PullRequestSamples.noFork)
       .answerModule("git-github.readPullRequestHeads", () => PullRequestSamples.heads("app", []).toJson())
@@ -125,6 +143,41 @@ describe("IssueAddComponent", () => {
     await addAsync("#12");
 
     await Wait.until(() => expect(given).toEqual(["https://github.com/noldova-com/app/issues/12 t1"]));
+  });
+
+  it("reads a number as an issue of a repository without a checked-out branch, and asks for the repository when the chat has another one", async () => {
+    context.answerModule("git.status", () => statusOn(null).toJson());
+    await reopenAsync();
+    await addAsync("12");
+    await Wait.until(() => expect(given).toEqual(["https://github.com/noldova-com/app/issues/12 t1"]));
+
+    createdElsewhere();
+    await reopenAsync();
+    expect(await refusedAsync("13")).toBe("This chat works in several repositories, so name the issue's too, such as owner/repository#12.");
+    expect(given).toHaveLength(1);
+  });
+
+  it("asks for the repository and says why when one of the chat's couldn't be read, instead of taking the other", async () => {
+    createdElsewhere();
+    context.answerModule("git.status", () => Promise.reject(PullRequestSamples.failure("The folder is locked.")));
+    await reopenAsync();
+
+    expect(await refusedAsync("12"))
+      .toBe("Name the issue's repository too, such as owner/repository#12. Couldn't read the branch of D:\\work\\app: The folder is locked.");
+    expect(given).toEqual([]);
+  });
+
+  it("gives an issue under GitHub's own name for it", async () => {
+    context.answerModule("git-github.readReference", t => {
+      const { owner, repository, number } = HostReference.fromJson(t);
+      return new HostItem(new HostReference("git-github", owner, repository, number), ReferenceKind.Issue, ReferenceState.Open, "Fix the login page",
+        `https://github.com/noldova-com/app/issues/${number}`, null, 1, null, 0, null).toJson();
+    });
+
+    await addAsync("Noldova-com/App#7");
+
+    await Wait.until(() => expect(closes()).toBe(1));
+    expect(given).toEqual(["https://github.com/noldova-com/app/issues/7 t1"]);
   });
 
   it("asks for the repository when the chat has several, or none, or no chat is open", async () => {
@@ -191,7 +244,21 @@ describe("IssueAddComponent", () => {
     expect([closes(), pressed.defaultPrevented]).toEqual([1, true]);
   });
 
-  it("still gives the issue when the field closes meanwhile, and keeps a refusal then to itself", async () => {
+  it("still gives the issue of a number when the field closes before the chat's repository is known", async () => {
+    const status = new DeferredResponse();
+    context.answerModule("git.status", () => status.promise);
+    await reopenAsync();
+    await addAsync("12");
+    await shutAsync();
+    expect(given).toEqual([]);
+
+    status.resolve(statusOn("feature").toJson());
+
+    await Wait.until(() => expect(given).toEqual(["https://github.com/noldova-com/app/issues/12 t1"]));
+    expect([closes(), notices()]).toEqual([0, []]);
+  });
+
+  it("still gives the issue when the field closes meanwhile, and says a refusal then in a notification", async () => {
     const answers = [new DeferredResponse(), new DeferredResponse()];
     let asked = 0;
     context.answerModule("git-github.readReference", () => Promise.resolve(answers[asked++]?.promise ?? null));
@@ -206,7 +273,8 @@ describe("IssueAddComponent", () => {
     page.fixture.componentInstance.isOpen.set(false);
     await Wait.until(() => expect(page.element.querySelector("input")).toBeNull());
     answers[1]?.resolve(null);
-    await answers[1]?.promise;
+    await Wait.until(() => expect(notices()).toEqual([`${Resources.chatActionTitles[ChatAction.GiveIssue] ?? ""}: `
+      + "TeamRun can't find noldova-com/app#404 on GitHub, or your sign-in may not read it."]));
     page.fixture.componentInstance.isOpen.set(true);
     await Wait.until(() => expect(document.activeElement).toBe(field()));
 

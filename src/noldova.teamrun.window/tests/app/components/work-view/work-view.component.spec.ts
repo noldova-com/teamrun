@@ -182,6 +182,38 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect(shown.element.querySelector(".add-issue")).toBeNull());
   });
 
+  it("says where an issue of another repository shows once it is given, until the field opens again", async () => {
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList([]).toJson())
+      .answerModule("git-github.readReference", () => PullRequestSamples.issue("other", 22).toJson())
+      .answer(MethodName.TeammateIssueGive, () => null);
+    const shown = await showAsync();
+    const add = await Wait.until(() => PartReads.one(shown.element, ".add-issue"));
+    add.click();
+    const field = await Wait.until(() => PartReads.inputOf(PartReads.one(shown.element, "nol-teamrun-issue-add input")));
+    field.value = "noldova-com/other#22";
+    field.dispatchEvent(new Event("input"));
+    PartReads.one(shown.element, "nol-teamrun-issue-add button").click();
+
+    await Wait.until(() => expect(shown.texts("[role=status]"))
+      .toEqual(["noldova-com/other#22 is given. This chat doesn't work in its repository, so it shows under All chats."]));
+    PartReads.one(shown.element, ".add-issue").click();
+    await Wait.until(() => expect(shown.element.querySelector("nol-teamrun-issue-add")).not.toBeNull());
+    expect(shown.texts("[role=status]")).toEqual([]);
+  });
+
+  it("closes the field of a group that is folded, and leaves it closed when the group opens again", async () => {
+    const shown = await showAsync();
+    (await Wait.until(() => PartReads.one(shown.element, ".add-issue"))).click();
+    await Wait.until(() => expect(shown.element.querySelector("nol-teamrun-issue-add")).not.toBeNull());
+
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shown.element.querySelector(".add-issue")).toBeNull());
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shown.element.querySelector(".add-issue")).not.toBeNull());
+
+    expect(shown.element.querySelector("nol-teamrun-issue-add")).toBeNull();
+  });
+
   it("says no chat is open until one is shown", async () => {
     page = await PullRequestViewPage.renderAsync(WorkViewComponent, context);
 

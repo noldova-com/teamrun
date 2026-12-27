@@ -2341,6 +2341,7 @@ export class Resources {
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
     [ChatAction.EndFlag]: "Couldn't end the flag",
     [ChatAction.EndNotPutBack]: "Couldn't end the note about files not put back",
+    [ChatAction.GiveIssue]: "Couldn't give the issue",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
     [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };
@@ -3219,6 +3220,14 @@ export class Resources {
 
   public static formatRemoveIssueFrom(name: string): string {
     return `Remove from ${name}`;
+  }
+
+  public static formatIssueRepositoriesUnread(reason: string): string {
+    return `Name the issue's repository too, such as owner/repository#12. ${reason}`;
+  }
+
+  public static formatIssueGivenElsewhere(name: string): string {
+    return `${name} is given. This chat doesn't work in its repository, so it shows under All chats.`;
   }
 
   public static formatIssueNotFound(name: string): string {

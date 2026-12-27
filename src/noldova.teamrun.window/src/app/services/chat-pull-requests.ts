@@ -158,7 +158,8 @@ export class ChatPullRequests {
     if (!entry.sourced())
       return new ChatPullRequestList(TeammateSourceState.Reading, [], repositories, [], [], true);
     const items = new Map<string, ChatPullRequest>();
-    const failures = [...entry.failures(), ...ChatPullRequests.listed(Resources.createdFailureKey, this.createdFailure(), () => this.readCreatedAgain())];
+    const unreadHomes = [...entry.failures(), ...ChatPullRequests.listed(Resources.createdFailureKey, this.createdFailure(), () => this.readCreatedAgain())];
+    const failures = [...unreadHomes];
     let isPending = !entry.isComplete();
     for (const { branch, read } of entry.followed()) {
       const answer = read();
@@ -175,7 +176,7 @@ export class ChatPullRequests {
     const branches = entry.followed().map(t => t.branch);
     const state = sorted.length > 0 ? TeammateSourceState.Shown : isPending ? TeammateSourceState.Reading
       : failures.length > 0 ? TeammateSourceState.Failed : TeammateSourceState.Shown;
-    return new ChatPullRequestList(state, sorted, repositories, branches, failures, isPending);
+    return new ChatPullRequestList(state, sorted, repositories, branches, failures, isPending, [...branches, ...entry.detached()], unreadHomes);
   }
 
   private static listed(key: string, failure: string | null, retry: () => void): readonly SourceFailure[] {
@@ -278,27 +279,30 @@ export class ChatPullRequests {
       if (!Object.isNull(root) && !repositories.includes(root))
         repositories.push(root);
     }
-    const checkedOut: PullRequestBranch[] = [];
+    const heads: PullRequestBranch[] = [];
     for (const repository of repositories) {
       const branch = await this.branchOfAsync(entry, repository, failures, kept);
       if (!Object.isNull(branch))
-        checkedOut.push(branch);
+        heads.push(branch);
     }
+    const checkedOut = heads.filter(t => t.branch.length > 0);
+    const detached = heads.filter(t => t.branch.length === 0);
     const recorded = (this.created.get(entry.chatId) ?? []).map(t => PullRequestBranch.recorded(t.host, t.path, t.branch, t.number));
     if (reading !== entry.reading)
       return;
     if (!entry.sourced())
-      this.show(entry, repositories, [...checkedOut, ...recorded], failures);
+      this.show(entry, repositories, [...checkedOut, ...recorded], detached, failures);
     const originals = await this.originalsOfAsync(checkedOut, failures, kept);
     if (reading !== entry.reading)
       return;
-    this.show(entry, repositories, [...checkedOut, ...recorded, ...originals], failures);
+    this.show(entry, repositories, [...checkedOut, ...recorded, ...originals], detached, failures);
     entry.isComplete.set(true);
   }
 
   private show(entry: ChatPullRequestsEntry, repositories: readonly string[], branches: readonly PullRequestBranch[],
-    failures: readonly SourceFailure[]): void {
+    detached: readonly PullRequestBranch[], failures: readonly SourceFailure[]): void {
     this.followBranches(entry, [...new Map(branches.map(t => [t.key, t])).values()]);
+    entry.detached.set(detached);
     entry.repositories.set(repositories);
     entry.failures.set([...failures]);
     entry.sourced.set(true);
@@ -464,7 +468,7 @@ export class ChatPullRequests {
   private async readBranchAsync(repository: string): Promise<PullRequestBranch | null> {
     const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(repository).toJson()));
     const home = GitHubReferenceLinks.homeOf(status.remote);
-    return Object.isNull(home) || Object.isNull(status.branch) ? null : new PullRequestBranch(Resources.gitHubReferenceHost, home, status.branch);
+    return Object.isNull(home) ? null : new PullRequestBranch(Resources.gitHubReferenceHost, home, status.branch ?? String.empty);
   }
 
   private logged(failure: string): string {

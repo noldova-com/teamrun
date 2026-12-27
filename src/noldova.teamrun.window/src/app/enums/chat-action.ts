@@ -71,5 +71,6 @@ export enum ChatAction {
   KeepRunOutput = "KeepRunOutput",
   ShowRequests = "ShowRequests",
   EndFlag = "EndFlag",
-  EndNotPutBack = "EndNotPutBack"
+  EndNotPutBack = "EndNotPutBack",
+  GiveIssue = "GiveIssue"
 }
