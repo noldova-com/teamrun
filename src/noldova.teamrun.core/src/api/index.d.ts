@@ -4681,6 +4681,8 @@ export declare class Resources {
   public static readonly titleModelSeparator: string;
   /** The folder under the data directory where title sessions run. */
   public static readonly titleSessionsDirectoryName: string;
+  /** What a chat's line calls an effort or speed left to the model. */
+  public static readonly modelDefaultName: string;
   /** The log line when a title that arrived couldn't be kept. */
   public static readonly titleNotKept: string;
   /** Logged when reading the Title model setting fails, which leaves the chat's model to name the chat. */
@@ -5282,6 +5284,10 @@ export declare class Resources {
   public static readonly giveOrganizationChatsTheirTeammate: string;
   /** Does the same in the change feed's payloads of those chats. */
   public static readonly giveOrganizationChatsTheirTeammateInChanges: string;
+  /** Makes the Organization chats of teammates that no longer exist ordinary chats, with the organization's folder attached to those that worked in it. */
+  public static readonly freeChatsOfGoneTeammates: string;
+  /** Does the same in the change feed's payloads of those chats. */
+  public static readonly freeChatsOfGoneTeammatesInChanges: string;
   /** The created pull requests migration's fixed id: `20261212090000_CreatedPullRequests`. */
   public static readonly createdPullRequestsMigrationId: string;
   /** The table of the pull requests teammates opened through the GitHub module's tool: one row per chat and page, with its `CreatedPullRequest` JSON. */
@@ -5584,6 +5590,8 @@ export declare class Resources {
   public static readonly chatInheritancesMigrationId: string;
   /** The space moves migration's fixed id: `20261226230000_SpaceMoves`. */
   public static readonly spaceMovesMigrationId: string;
+  /** The id of {@link FreedOrganizationChatsMigration}. */
+  public static readonly freedOrganizationChatsMigrationId: string;
   /** Creates `spaceMoves`: what `SpaceMover` and its moves write down about themselves, each a number under a name. */
   public static readonly createSpaceMoves: string;
   /** The column of a number `spaceMoves` holds. */
@@ -6156,6 +6164,8 @@ export declare class Resources {
   public static readonly giveChatFlagsToHeir: string;
   /** Gives the default teammate's reminders in a chat to the teammate who goes on there. */
   public static readonly giveChatRemindersToHeir: string;
+  /** Selects the JSON of a teammate's Organization chats, in every organization, oldest first: `teammateId`. */
+  public static readonly selectTeammateOrganizationChats: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -12623,6 +12633,22 @@ export declare class DiskRoom {
 }
 
 /**
+ * Makes the Organization chats of teammates deleted before a deletion did so itself ordinary chats, in the chats and in the change feed.
+ * A chat that worked in its organization's folder gets that folder attached.
+ */
+export declare class FreedOrganizationChatsMigration extends SqlMigration {
+  /**
+   * Uses the fixed freed Organization chats migration id.
+   */
+  public constructor();
+
+  /**
+   * Updates the chats, then the change feed's payloads.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
  * Creates `spaceMoves` and owes the change records' move.
  */
 export declare class SpaceMovesMigration extends SqlMigration {
@@ -17414,11 +17440,11 @@ export declare class OfferedChoice {
    */
   public readonly model: string | null;
   /**
-   * The chosen effort's name, or `null` with none chosen.
+   * The chosen effort's name, `Resources.modelDefaultName` when the model's default is chosen and it has levels, or `null` with none chosen.
    */
   public readonly effort: string | null;
   /**
-   * The chosen speed's name, or `null` with none chosen.
+   * The chosen speed's name, `Resources.modelDefaultName` when the model's default is chosen and it has speeds, or `null` with none chosen.
    */
   public readonly speed: string | null;
 
@@ -20613,7 +20639,8 @@ export interface IOrganizationService {
   saveLayoutAsync(params: OrganizationLayoutSaveParams): Promise<JsonObject>;
 
   /**
-   * Takes a teammate being deleted out of every organization and clears its leadership, in the deleting transaction.
+   * Takes a teammate being deleted out of every organization, clears its leadership and makes its Organization chats ordinary chats, in the
+   * deleting transaction.
    * @param teammateId The teammate's id.
    * @param transaction The deleting transaction.
    * @returns The ids of the organizations it was placed in.
@@ -24719,8 +24746,8 @@ export declare class OfferedSettings {
    * @param list The provider's model list.
    * @param ownModel The teammate's own model, or `null` for the provider's default.
    * @param settings The settings to check.
-   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
-   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out, unless they use the model's default; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out, unless they use the model's default; none by default.
    * @returns The reason, which names what the provider offers, or `null`.
    */
   public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
@@ -24732,8 +24759,8 @@ export declare class OfferedSettings {
    * @param list The provider's model list.
    * @param ownModel The teammate's own model, or `null` for the provider's default.
    * @param settings The settings to check.
-   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
-   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out, unless they use the model's default; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out, unless they use the model's default; none by default.
    * @returns The refused setting's field, `model`, `effort` or `speed`, with the reason, or `null`.
    */
   public static settingRefusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
