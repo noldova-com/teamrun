@@ -10,7 +10,7 @@ import { isAbsolute, resolve } from "node:path";
 import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   ChatFindHit,
@@ -28,7 +28,9 @@ import {
   ChatMemberParams,
   type ChatCreateParams,
   ChatIdParams,
+  ChatListMark,
   type ChatListParams,
+  type ChatListPartParams,
   type ChatMoveParams,
   type ChatRenameParams,
   ChatResponder,
@@ -64,6 +66,7 @@ import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import { Guid } from "../../models/guid.js";
+import { JsonObjects } from "../../models/json-objects.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
@@ -92,6 +95,17 @@ export class ChatsService implements IChatsService {
   public async listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]> {
     const records = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectChatsByProject, [params.projectId]));
     return records.map(t => this.read(t));
+  }
+
+  public async listPartAsync(params: ChatListPartParams): Promise<JsonObject> {
+    const limit = Resources.chatListPartSize + 1;
+    const query = Object.isNull(params.after) ? new SqlQuery(Resources.selectFirstChats, [params.projectId, limit])
+      : new SqlQuery(Resources.selectNextChats, [params.projectId, params.after.updatedAt, params.after.id, limit]);
+    const records = await this.context.database.connection.queryAsync(query);
+    const part = records.slice(0, Resources.chatListPartSize);
+    const last = records.length > part.length ? part.at(-1) : undefined;
+    const next = Object.isUndefined(last) ? null : new ChatListMark(last.readString(Resources.updatedAtColumn), last.readString(Resources.idColumn));
+    return { [ProtocolResources.chatsField]: part.map(t => this.readStored(t, params.projectId)), [ProtocolResources.nextField]: next?.toJson() ?? null };
   }
 
   public async listRecentAsync(limit: number): Promise<readonly Chat[]> {
@@ -1064,6 +1078,15 @@ export class ChatsService implements IChatsService {
 
   private static parse(record: DataRecord): unknown {
     return JsonReader.parse(record.readString(Resources.jsonColumn)).toJson();
+  }
+
+  private readStored(record: DataRecord, projectId: string | null): JsonObject {
+    const stored: JsonValue = JSON.parse(record.readString(Resources.jsonColumn));
+    const chat: JsonObject = JsonObjects.is(stored) ? stored : {};
+    if (!Object.isNull(projectId))
+      return chat;
+    const own = this.context.chatFolders.pathOf(record.readString(Resources.idColumn));
+    return { ...chat, [ProtocolResources.folderField]: chat[ProtocolResources.attachedFolderField] ?? own, [ProtocolResources.ownFolderField]: own };
   }
 
   private read(record: DataRecord): Chat {
