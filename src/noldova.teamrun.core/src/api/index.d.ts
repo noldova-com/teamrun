@@ -1779,8 +1779,8 @@ export interface IPlanUsageService {
   forgetLimitAsync(providerId: string): Promise<void>;
 
   /**
-   * Drops everything kept of a provider's plan use, its limit pools' stops included, once the provider runs on another account, and publishes
-   * `PlanUsageCleared`. A plan read that names another plan than the one kept does the same by itself, before it is kept.
+   * Drops everything kept of a provider's plan use, its limit pools' stops and the stored limit of an account without pools included, once the
+   * provider runs on another account, and publishes `PlanUsageCleared`. A plan read that names another plan than the one kept does the same by itself, before it is kept.
    * @param kind The kind's id.
    * @param providerId The `Provider` id.
    */

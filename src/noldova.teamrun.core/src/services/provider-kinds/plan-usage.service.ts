@@ -27,7 +27,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   private readonly stops: Map<string, LimitStop> = new Map();
   private readonly accounts: Map<string, number> = new Map();
   private limits: AccountLimits | null = null;
-  private writes: Promise<void> = Promise.resolve();
+  private writes: Promise<unknown> = Promise.resolve();
 
   public constructor(events: IEventSink, timer: ITimer = new NodeTimer()) {
     this.events = events;
@@ -36,10 +36,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
 
   public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null,
     resets: UsageResets | null = null): PlanUsage {
-    if (!Object.isUndefined(plan) && !Object.isNull(plan) && this.isOtherPlan(kind, providerId, plan, readAt)) {
+    if (!Object.isUndefined(plan) && !Object.isNull(plan) && this.isOtherPlan(kind, providerId, plan, readAt))
       this.forgetUses(kind, providerId);
-      this.write(providerId, null, null);
-    }
     const recorded = [...new Set(windows.map(t => t.pool))]
       .map(t => this.recordPool(kind, providerId, t, windows.filter(u => u.pool === t), readAt, plan, resets));
     return recorded[0] ?? this.recordPool(kind, providerId, null, windows, readAt, plan, resets);
@@ -78,8 +76,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     this.limits = limits;
   }
 
-  public whenKeptAsync(): Promise<void> {
-    return this.writes;
+  public async whenKeptAsync(): Promise<void> {
+    await this.writes;
   }
 
   public list(): readonly PlanUsage[] {
@@ -133,7 +131,14 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
         this.planReads.delete(key);
         this.usages.delete(key);
       }
+    this.forgetStoredLimit(providerId);
     this.events.publish(new Event(EventName.PlanUsageCleared, new PlanUsageParams(kind, providerId).toJson()));
+  }
+
+  private forgetStoredLimit(providerId: string | null): void {
+    if (Object.isNull(this.limits) || Object.isNull(providerId))
+      return;
+    this.writes = Promise.allSettled([this.writes, this.limits.forgetAsync(new LimitedAccount(providerId, null))]);
   }
 
   private hold(kind: string, providerId: string | null, pool: string | null, stop: LimitStop): void {
@@ -164,7 +169,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     this.write(providerId, pool, stop);
   }
 
-  private write(providerId: string | null, pool: string | null, stop: LimitStop | null): void {
+  private write(providerId: string | null, pool: string, stop: LimitStop | null): void {
     const limits = this.limits;
     if (Object.isNull(limits) || Object.isNull(providerId))
       return;

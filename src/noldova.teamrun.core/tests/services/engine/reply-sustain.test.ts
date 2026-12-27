@@ -130,6 +130,43 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  @TestData("none", "Spare")
+  @TestData("account", "Work")
+  @TestData("plan", "Work")
+  public async keepsNoLimitOfAnAccountOrPlanLeftWhileTheLimitsProviderIsRead(left: string, next: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await host.planUsage.restoreAsync(new AccountLimits(host.context), []);
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await host.providers.checkAsync(new ProviderIdParams(work.id));
+    host.planUsage.record("fake", work.id, [], new Date(0).toISOString(), "pro");
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(host.timer.now() + ReplySustainTests.hour).toISOString()));
+    const findAsync = host.providers.findAsync.bind(host.providers);
+    let isChanged = false;
+    host.providers.findAsync = async (id, transaction) => {
+      const found = await findAsync(id, transaction);
+      if (isChanged || id !== work.id || !Object.isUndefined(transaction)
+        || !(await host.messages.listAsync(new MessageListParams(chat.id, null))).some(t => t.status === MessageStatus.Failed))
+        return found;
+      isChanged = true;
+      if (left === "account") {
+        host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("other@example.com", "plus"), "1.0.0", null);
+        await host.providers.checkAsync(new ProviderIdParams(work.id));
+      }
+      else if (left === "plan")
+        host.planUsage.record("fake", work.id, [], new Date().toISOString(), "plus");
+      return found;
+    };
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await host.planUsage.whenKeptAsync();
+    host.adapter.limits.delete(work.id);
+    await ReplySustainTests.ask(host, chat, bob, "two");
+
+    Assert.isTrue(isChanged);
+    Assert.areEqual(next, host.adapter.requests.at(-1)?.provider?.label);
+  }
+
+  @TestMethod
   public async keepsNoLateReportOfAPlanAReadShowedLeftAndCountsThoseOfTheNewOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await host.planUsage.restoreAsync(new AccountLimits(host.context), []);
