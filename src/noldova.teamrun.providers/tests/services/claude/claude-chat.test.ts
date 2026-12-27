@@ -4395,6 +4395,45 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async showsAndAsksForASubAgentOfAnEarlierQueryThatIsGivenMoreWork(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const ask = new ToolAskStep("Bash", { command: "npm test" }, "toolu_b", "task-a");
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-2799", "none", null, []),
+      new StampedStep(SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("toolu_send", "SendMessage",
+        { to: "task-a", message: "Now run the tests" })], "claude-opus-5")),
+      SdkMessages.taskStarted("s-2799", "task-a", "toolu_send", true, "Explore the parser", "local_agent"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("toolu_send", "Resuming agent")], null, { success: true }),
+      new StampedStep(SdkMessages.success("s-2799", "Asked it for more")),
+      { ...SdkMessages.assistant("44444444-4444-4444-4444-444444444444", [SdkMessages.toolUse("toolu_b", "Bash", { command: "npm test" })],
+        "claude-haiku-5", "toolu_a"), agent_id: "task-a" },
+      ask,
+      { ...SdkMessages.user("55555555-5555-5555-5555-555555555555", [SdkMessages.toolResult("toolu_b", "All pass")], "toolu_a"), agent_id: "task-a" },
+      SdkMessages.taskNotification("s-2799", "task-a", "completed", host.directory.resolve("missing.output")),
+      new WaitForCloseStep()
+    ]);
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = "allow";
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("Ask it for more"), listener, new AbortController().signal);
+      await Wait.until(() => listener.taskEnds.length === 1, "The continued sub-agent did not end.");
+      const agents = listener.details.filter(t => t.kind === DetailKind.SubAgent);
+      const steps = ["44444444-4444-4444-4444-444444444444:0", "55555555-5555-5555-5555-555555555555:0"];
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual("allow", ask.result?.behavior);
+      Assert.areEqual("Explore the parser", listener.asks.map(t => (t.payload as Record<string, unknown>)["subAgent"]).join());
+      Assert.areEqual("Running,Running,Completed", agents.map(t => SubAgent.fromJson(t.payload).status).join());
+      Assert.areEqual("task-a,task-a,task-a", agents.map(t => t.providerItemId).join());
+      Assert.areEqual("task-a,task-a", steps.map(t => listener.details.find(d => d.providerItemId === t)?.parentItemId).join());
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async dropsTheWakeOfATaskWhoseEndIsStillBeingSavedWhenItsChatCloses(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

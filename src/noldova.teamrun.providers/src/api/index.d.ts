@@ -5508,6 +5508,14 @@ export declare class Resources {
    * The type of a Claude Code task that runs an MCP tool moved to the background: `mcp_task`.
    */
   public static readonly claudeMcpTaskType: string;
+  /**
+   * The type of a Claude Code task that runs a sub-agent: `local_agent`.
+   */
+  public static readonly claudeSubAgentTaskType: string;
+  /**
+   * The field of a sub-agent's own message that holds its task's id: `agent_id`.
+   */
+  public static readonly claudeMessageAgentIdField: string;
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent";
   /**
    * The background task status of each status Claude Code ends a task with.
@@ -11384,6 +11392,15 @@ export declare class ClaudeSubAgents {
   public of(toolUseId: string): IClaudeSubAgent | undefined;
 
   /**
+   * Finds the sub-agent a message of the query comes from: by the tool call that started it, or by the message's `agent_id`, since a sub-agent
+   * continued in a new query still names a tool call only the old one saw.
+   * @param message The message.
+   * @returns The sub-agent, or `undefined` when the message is the main thread's or its sub-agent isn't followed.
+   */
+  public ofMessage(message: import("@anthropic-ai/claude-agent-sdk").SDKAssistantMessage | import("@anthropic-ai/claude-agent-sdk").SDKPartialAssistantMessage |
+    import("@anthropic-ai/claude-agent-sdk").SDKUserMessage | import("@anthropic-ai/claude-agent-sdk").SDKUserMessageReplay): IClaudeSubAgent | undefined;
+
+  /**
    * Tells, once for each call, whether a sub-agent moved to the background after it had started outside it.
    * @param toolUseId The id of the tool call that started it.
    * @returns Whether it moved since it was last asked for.
@@ -11433,6 +11450,8 @@ export declare class ClaudeSubAgents {
    * The task starts once on its reply's listener, naming the sub-agent, with the query's `stopTask` as its stop, and ends there once
    * with the sub-agent.
    * A task Claude Code marks `owned_by_subagent`, such as a sub-agent's own shell command, is kept as the sub-agent's and starts nowhere.
+   * A sub-agent's background task no tool call here started, as when a sub-agent of an earlier query is given more work, starts a new sub-agent
+   * from what the message says.
    * @param message The message.
    * @param query The query that runs the task.
    * @param running The turn that runs now and so takes over a sub-agent that had ended and is given more work, or `undefined` when none runs.

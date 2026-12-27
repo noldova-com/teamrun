@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import type { SDKTaskNotificationMessage, SDKTaskProgressMessage, SDKTaskStartedMessage, SDKTaskUpdatedMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKAssistantMessage, SDKPartialAssistantMessage, SDKTaskNotificationMessage, SDKTaskProgressMessage, SDKTaskStartedMessage, SDKTaskUpdatedMessage,
+  SDKUserMessage, SDKUserMessageReplay } from "@anthropic-ai/claude-agent-sdk";
 import { TaskEnd, TaskStart, TurnDetail } from "@noldova/teamrun.core";
 import { type BackgroundTaskStatus, DetailKind, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 
@@ -37,6 +38,12 @@ export class ClaudeSubAgents {
 
   public of(toolUseId: string): IClaudeSubAgent | undefined {
     return this.agents.get(toolUseId);
+  }
+
+  public ofMessage(message: SDKAssistantMessage | SDKPartialAssistantMessage | SDKUserMessage | SDKUserMessageReplay): IClaudeSubAgent | undefined {
+    const started = Object.isNull(message.parent_tool_use_id) ? undefined : this.agents.get(message.parent_tool_use_id);
+    const agentId = ClaudeSubAgents.fieldOf(message, Resources.claudeMessageAgentIdField);
+    return started ?? this.ofTask(Object.isString(agentId) ? agentId : undefined);
   }
 
   public takeMoved(toolUseId: string): boolean {
@@ -159,7 +166,7 @@ export class ClaudeSubAgents {
   }
 
   private async continueAsync(message: SDKTaskStartedMessage, running: ClaudeTurn | undefined): Promise<IClaudeSubAgent | undefined> {
-    const known = this.known.get(message.task_id);
+    const known = this.known.get(message.task_id) ?? ClaudeSubAgents.unseenOf(message);
     if (Object.isUndefined(known) || Object.isUndefined(running))
       return undefined;
     const { toolUseId, type, description, model } = known.agent;
@@ -196,6 +203,14 @@ export class ClaudeSubAgents {
         }
     }
     await entry.owner.turnListener.onDetailAsync(new TurnDetail(DetailKind.SubAgent, entry.agent.description, entry.agent.toJson(), entry.itemId, entry.parentItemId));
+  }
+
+  private static unseenOf(message: SDKTaskStartedMessage): IKnownClaudeSubAgent | undefined {
+    if (message.task_type !== Resources.claudeSubAgentTaskType || message.is_backgrounded !== true)
+      return undefined;
+    const agent = new SubAgent(message.task_id, ClaudeSubAgents.textOf(message, Resources.claudeSubagentTypeField),
+      ClaudeSubAgents.textOf(message, Resources.descriptionField) ?? Resources.claudeSubAgentDescription, null, SubAgentStatus.Running, true);
+    return { itemId: message.task_id, plan: new ClaudePlan(), agent };
   }
 
   private static fieldOf(value: unknown, field: string): unknown {

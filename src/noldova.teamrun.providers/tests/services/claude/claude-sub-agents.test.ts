@@ -213,6 +213,37 @@ export class ClaudeSubAgentsTests {
   }
 
   @TestMethod
+  public async startsASubAgentOfAnEarlierQueryFromItsTasksMessage(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const agents = new ClaudeSubAgents();
+    const query = new FakeClaudeQuery([]);
+    const message = SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Found it")], "claude-haiku-5", "toolu_old");
+    const again = { ...SdkMessages.taskStarted("s", "task-a", "toolu_send", true, "One", "local_agent"), subagent_type: "Explore" };
+
+    const others = [await agents.handleStartedAsync(again, query),
+      await agents.handleStartedAsync(SdkMessages.taskStarted("s", "task-b", "toolu_b", true, "Shell", "local_bash"), query, turn),
+      await agents.handleStartedAsync(SdkMessages.taskStarted("s", "task-c", "toolu_c", false, "Skill", "local_agent"), query, turn)];
+    const matched = [await agents.handleStartedAsync(again, query, turn),
+      await agents.handleStartedAsync(SdkMessages.taskStarted("s", "task-d", undefined, true, " ", "local_agent"), query, turn)];
+    const found = [message, { ...message, agent_id: "task-a" }, { ...message, agent_id: "task-x" }].map(t => agents.ofMessage(t)?.itemId);
+    await listener.taskStarts[0]?.stop();
+    await agents.handleNotificationAsync(SdkMessages.taskNotification("s", "task-a", "completed", "out"));
+
+    Assert.areEqual("false,false,false", others.join());
+    Assert.areEqual("true,true", matched.join());
+    Assert.areEqual(",task-a,", found.join());
+    Assert.areEqual(JSON.stringify([["task-a", null, "Explore", "One", null, "Running", true],
+      ["task-d", null, null, Resources.claudeSubAgentDescription, null, "Running", true], ["task-a", null, "Explore", "One", null, "Completed", true]]),
+    JSON.stringify(listener.details.map(t => {
+      const agent = SubAgent.fromJson(t.payload);
+      return [t.providerItemId, t.parentItemId, agent.type, agent.description, agent.model, agent.status, agent.isBackground];
+    })));
+    Assert.areEqual(JSON.stringify(["task-a"]), JSON.stringify(query.stoppedTasks));
+    Assert.areEqual(JSON.stringify([["task-a", "Completed"]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
+  }
+
+  @TestMethod
   public async notesADeniedAskUnderTheSubAgentApartForEachToolUse(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));

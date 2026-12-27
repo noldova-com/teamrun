@@ -625,9 +625,8 @@ export class ClaudeChat {
     else if (message.type !== Resources.userMessageType)
       this.usage.noteWork();
     this.clearGrace();
-    const parent = message.type === Resources.resultMessageType ? null : message.parent_tool_use_id;
-    if (!Object.isNull(parent)) {
-      await this.subAgents.of(parent)?.owner.handle(message, query);
+    if (message.type !== Resources.resultMessageType && !Object.isNull(message.parent_tool_use_id)) {
+      await this.subAgents.ofMessage(message)?.owner.handle(message, query);
       return;
     }
     const unstamped = message.type === Resources.userMessageType || ClaudeChat.stampsOf(message).length === 0;
