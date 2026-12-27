@@ -2453,7 +2453,7 @@ describe("ComposerComponent", () => {
         await type("Ask @Bo");
         await Wait.until(() => expect(names()).toEqual(["Bob"]));
         await key("Enter");
-        await store.updateTeammate("bob", new TeammateUpdateParams("bob", "Robert", undefined, undefined, undefined, undefined, undefined));
+        await ChatStoreService.of(context).updateTeammate("bob", new TeammateUpdateParams("bob", "Robert", undefined, undefined, undefined, undefined, undefined));
         await fixture.whenStable();
 
         await click(button("answer"));
@@ -3494,7 +3494,7 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(names()).toEqual(["Bob"]));
     await key("Enter");
 
-    await store.updateTeammate("bob", new TeammateUpdateParams("bob", "Robert", undefined, undefined, undefined, undefined, undefined));
+    await ChatStoreService.of(context).updateTeammate("bob", new TeammateUpdateParams("bob", "Robert", undefined, undefined, undefined, undefined, undefined));
     await fixture.whenStable();
     const shown = summary();
     await send();
