@@ -42,7 +42,7 @@
       "teamrun.backgroundTaskOutput", "teamrun.backgroundTasksCleared", "teamrun.plansCleared", "teamrun.projectsLayoutUpdated", "teamrun.projectFolderChanged", "teamrun.attachedFolderChanged", "teamrun.usedTeammatesChanged",
       "teamrun.panelRequested", "teamrun.windowReloadRequested", "teamrun.waitingMessagesChanged", "teamrun.remindersChanged", "teamrun.personFlagsChanged", "teamrun.organizationChanged", "teamrun.organizationRemoved", "teamrun.organizationLayoutUpdated",
       "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.messagesMoved", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped", "teamrun.pageAnswered",
-      "teamrun.apiKeysChanged", "teamrun.instructionsChanged", "teamrun.dailyBackupChanged",
+      "teamrun.apiKeysChanged", "teamrun.instructionsChanged", "teamrun.dailyBackupChanged", "teamrun.outsideConnectionChanged",
       "teamrun.notPutBackChanged"
     ],
     "commands": [

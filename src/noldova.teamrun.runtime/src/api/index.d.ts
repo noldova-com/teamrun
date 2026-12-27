@@ -3594,10 +3594,11 @@ export declare class OutsideSessions implements IMcpEndpointHost {
    * @param endpointOf Makes the endpoint each time the sessions start listening.
    * @param log Takes a line when the port can't be opened.
    * @param appWindows The app's windows, whose change, a window opening or closing or the main process connecting or going, applies a token read that waited again.
+   * @param sink Gets `OutsideConnectionChanged` each time changed settings start to be applied, were applied, or the token was reset, until `closeAsync`.
    */
   public constructor(settings: IModuleSettings, secrets: IModuleSecrets, outside: IOutsideMessages,
     events: IEventSubscriptions, timer: ITimer, endpointOf: () => McpHttpEndpoint, log: ILog,
-    appWindows: IAppWindowChanges);
+    appWindows: IAppWindowChanges, sink: IEventSink);
 
   /**
    * Follows both settings and the app's windows from now on and, without waiting, starts applying them: when the sessions are on,

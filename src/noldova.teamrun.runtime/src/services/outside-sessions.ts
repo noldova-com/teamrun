@@ -13,13 +13,23 @@ import { type IModuleSecrets, type IModuleSettings, MethodFailureException } fro
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
+  type IEventSink,
   type ILog,
   type IOutsideMessages,
   type ITimer,
   type OutsideReply,
   Resources as CoreResources
 } from "@noldova/teamrun.core";
-import { ErrorCode, McpServer, type McpToolCallParams, type McpToolListParams, MessageSender, OutsideConnection } from "@noldova/teamrun.protocol";
+import {
+  ErrorCode,
+  Event,
+  EventName,
+  McpServer,
+  type McpToolCallParams,
+  type McpToolListParams,
+  MessageSender,
+  OutsideConnection
+} from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IAppWindowChanges } from "../interfaces/i-app-window-changes.js";
@@ -38,6 +48,7 @@ export class OutsideSessions implements IMcpEndpointHost {
   private readonly endpointOf: () => McpHttpEndpoint;
   private readonly log: ILog;
   private readonly appWindows: IAppWindowChanges;
+  private readonly sink: IEventSink;
   private unfollowWindows: () => void = () => undefined;
   private waitingForApp: boolean = false;
   private appChanges: number = 0;
@@ -53,7 +64,7 @@ export class OutsideSessions implements IMcpEndpointHost {
 
   public constructor(settings: IModuleSettings, secrets: IModuleSecrets, outside: IOutsideMessages,
     events: IEventSubscriptions, timer: ITimer, endpointOf: () => McpHttpEndpoint, log: ILog,
-    appWindows: IAppWindowChanges) {
+    appWindows: IAppWindowChanges, sink: IEventSink) {
     this.settings = settings;
     this.secrets = secrets;
     this.outside = outside;
@@ -62,6 +73,7 @@ export class OutsideSessions implements IMcpEndpointHost {
     this.endpointOf = endpointOf;
     this.log = log;
     this.appWindows = appWindows;
+    this.sink = sink;
   }
 
   private get enabled(): boolean {
@@ -198,6 +210,7 @@ export class OutsideSessions implements IMcpEndpointHost {
 
   private applyLater(): void {
     void this.applyAsync().catch((error: unknown) => this.log.write(Resources.formatOutsideNotApplied(CoreResources.formatFailureKind(error))));
+    this.publishChange();
   }
 
   private applyOnceAppChanges(): void {
@@ -215,7 +228,14 @@ export class OutsideSessions implements IMcpEndpointHost {
   private async queueAsync(work: () => Promise<void>): Promise<void> {
     const next = this.applying.then(work);
     this.applying = next.catch(() => undefined);
+    await this.applying;
+    this.publishChange();
     await next;
+  }
+
+  private publishChange(): void {
+    if (!this.closed)
+      this.sink.publish(new Event(EventName.OutsideConnectionChanged, null));
   }
 
   private async resetNowAsync(): Promise<void> {
