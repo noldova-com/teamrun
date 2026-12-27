@@ -37,6 +37,7 @@ import { EditPatch } from "../../models/edit-patch.js";
 import { ReadStep } from "../../models/read-step.js";
 import { RequestSummary } from "../../models/request-summary.js";
 import { ShellStep } from "../../models/shell-step.js";
+import type { TailBuffer } from "../../models/tail-buffer.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
 import { TypedCall } from "../../models/typed-call.js";
@@ -193,9 +194,10 @@ export class ClaudeTurn {
     return this.currentError;
   }
 
-  public readAccountRefusal(stderr: string): void {
+  public async readAccountRefusalAsync(stderr: TailBuffer, limit: number, signal: AbortSignal): Promise<void> {
     this.accountRefused = !this.started && this.currentOutcome === TurnOutcome.Failed
-      && [String(this.currentError), stderr].some(t => Resources.claudeAccountRefusalPattern.test(t));
+      && (Resources.claudeAccountRefusalPattern.test(String(this.currentError))
+        || await stderr.holdsAsync(Resources.claudeAccountRefusalPattern, limit, signal));
   }
 
   public async finishAsync(): Promise<void> {

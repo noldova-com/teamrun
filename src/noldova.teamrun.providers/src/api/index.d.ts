@@ -2327,6 +2327,15 @@ export declare class TailBuffer {
   public push(chunk: string): void;
 
   /**
+   * Waits until the kept chunks hold a pattern, for a limited time.
+   * @param pattern What to look for.
+   * @param limit How long to wait, in milliseconds.
+   * @param signal Ends the wait.
+   * @returns Whether they hold it.
+   */
+  public holdsAsync(pattern: RegExp, limit: number, signal: AbortSignal): Promise<boolean>;
+
+  /**
    * Returns the kept chunks joined.
    * @returns The text.
    */
@@ -9041,6 +9050,11 @@ export declare class Resources {
   public static readonly claudeAccountRefusalPattern: RegExp;
 
   /**
+   * How long a turn whose session didn't open waits for that line on stderr, in milliseconds.
+   */
+  public static readonly claudeRefusalWait: number;
+
+  /**
    * The cause TeamRun tells in place of Claude Code's own words when it refuses another account's session.
    */
   public static readonly claudeAccountRefused: string;
@@ -12082,10 +12096,13 @@ export declare class ClaudeTurn {
   public get isAccountRefused(): boolean;
 
   /**
-   * Reads from the turn's error and from what Claude Code wrote to stderr whether it refused another account's session, for a turn that failed before it started.
-   * @param stderr What Claude Code wrote to stderr.
+   * Reads from the turn's error and from what Claude Code writes to stderr whether it refused another account's session, for a turn that failed before it
+   * started. stderr can arrive after the answer, so it waits for that line, up to the limit.
+   * @param stderr What Claude Code writes to stderr.
+   * @param limit How long to wait for the line, in milliseconds.
+   * @param signal Ends the wait.
    */
-  public readAccountRefusal(stderr: string): void;
+  public readAccountRefusalAsync(stderr: TailBuffer, limit: number, signal: AbortSignal): Promise<void>;
 
   /**
    * The context window the result reported for the turn's model, or `null` before the result or when it lacks one.

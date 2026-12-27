@@ -3977,7 +3977,8 @@ export class Resources {
     /^(?:error_during_execution: )?no message found with message\.uuid of: [\w-]+$/iu
   ];
   public static readonly claudeAccountRefusalPattern: RegExp =
-    /^(?:error_during_execution: )?(?:failed to resume session: )?this session was started with [^\n]+, and this run would send its history using /imu;
+    /^(?:error_during_execution: )?(?:failed to resume session: )?this session [^\n]+, and this run would send its history using /imu;
+  public static readonly claudeRefusalWait: number = 500;
   public static readonly claudeAccountRefused: string = "Claude Code continues a session only on the account or API key that started it.";
   public static readonly acpResourceNotFoundPattern: RegExp = /^resource not found(?:: (?<id>\S+?))?\.?$/iu;
   public static readonly acpUriField: string = "uri";

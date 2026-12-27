@@ -7087,14 +7087,16 @@ export class ClaudeAdapterTests {
   @TestData("answer", "an API key", false)
   @TestData("answer", "someone@example.com", true)
   @TestData("bare answer", "someone@example.com", false)
+  @TestData("late, after a bare answer", "someone@example.com", false)
   @TestData("exit", "someone@example.com", false)
+  @TestData("late, after the exit", "someone@example.com", false)
   public async goesOnInANewSessionWithoutShowingAnAddressWhenClaudeCodeRefusesAnotherAccountsSession(place: string, owner: string, compacts: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const refusal = `This session was started with ${owner}, and this run would send its history using other@example.com\nTo continue where it started, sign in.`;
-    const refused = new FakeClaudeQuery([place === "exit" ? new FailureStep(new Error("Claude Code process exited with code 1"))
+    const refused = new FakeClaudeQuery([place.endsWith("exit") ? new FailureStep(new Error("Claude Code process exited with code 1"))
       : SdkMessages.failure("kept", "error_during_execution", place === "answer" ? [refusal] : [])]);
     if (place !== "answer")
-      refused.stderrLines.push("A warning\n", `Failed to resume session: ${refusal}\n`);
+      (place.startsWith("late") ? refused.lateStderrLines : refused.stderrLines).push("A warning\n", `Failed to resume session: ${refusal}\n`);
     host.factory.next = refused;
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("fresh", "none", null, []), SdkMessages.success("fresh", "ok")]));
     const listener = new RecordingTurnListener();
