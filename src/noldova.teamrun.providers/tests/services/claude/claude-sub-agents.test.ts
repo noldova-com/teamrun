@@ -227,13 +227,14 @@ export class ClaudeSubAgentsTests {
       await agents.handleStartedAsync(SdkMessages.taskStarted("s", "task-e", undefined, true, "Nobody's", "local_agent"), query, turn)];
     const matched = [await agents.handleStartedAsync(again, query, turn),
       await agents.handleStartedAsync(SdkMessages.taskStarted("s", "task-d", "toolu_d", true, " ", "local_agent"), query, turn)];
-    const found = [message, { ...message, agent_id: "task-a" }, { ...message, agent_id: "task-x" }].map(t => agents.ofMessage(t)?.itemId);
+    const found = [message, { ...message, agent_id: "task-a" }, { ...message, agent_id: "task-x" }, { ...message, parent_tool_use_id: null }]
+      .map(t => agents.ofMessage(t)?.itemId);
     await listener.taskStarts[0]?.stop();
     await agents.handleNotificationAsync(SdkMessages.taskNotification("s", "task-a", "completed", "out"));
 
     Assert.areEqual("false,false,false,false", others.join());
     Assert.areEqual("true,true", matched.join());
-    Assert.areEqual(",task-a,", found.join());
+    Assert.areEqual(",task-a,,", found.join());
     Assert.areEqual(JSON.stringify([["task-a", null, "Explore", "One", null, "Running", true],
       ["task-d", null, null, Resources.claudeSubAgentDescription, null, "Running", true], ["task-a", null, "Explore", "One", null, "Completed", true]]),
     JSON.stringify(listener.details.map(t => {
