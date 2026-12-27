@@ -1799,7 +1799,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A send belongs to the organization, the target and the recipients of the moment Send is pressed: `ComposerFanOut.start` takes them, with the send's place in the order, before the composer prepares the files, and `FanOutSend` hands the message over once it's ready.
   A second message to a group waits until the first one is over, and goes back into the box when Stop comes meanwhile.
   Stop shows from the press of Send and ends each of a send's waits at once (`GroupSends.stopped`), for its files, for an earlier send, for a recipient's earlier message and for a chat still opening: a message nobody has yet goes back into its box, and otherwise its replies stop and its queued copies are withdrawn, without waiting for a delivery that is still being taken back.
-  A Stop ends each reply once, so one that starts in a recipient's chat afterwards goes on, and it begins no further file (`FanOutSend.isOver`).
+  Stop ends only the replies the send itself started, by their ids (`GroupSends.replies`), and withdraws only its messages that still wait (`GroupSends.queued`), so any other reply in a recipient's chat goes on; the button goes away once those are done.
+  A queued copy that Core has started since is a reply like any other: Core doesn't say which reply came from it, so Stop leaves it alone (#3065).
+  Each Stop clears only its own mark, so one that ends late doesn't undo a newer one, and it begins no further file (`FanOutSend.isOver`).
   Messages that come back into the same box stand in the order they were sent (`ReturnedDrafts`), as long as the person hasn't changed the box in between.
   `SendOrderService` keeps the order within each chat for the group's sends and the composer's own alike, so a message without a file never arrives before one sent earlier whose files are still being prepared; a send that fails leaves its place.
   When a file can't be prepared, `SendFailureService` keeps the reason for the box the message was sent from, which alone shows it, until its files change or it's sent again.

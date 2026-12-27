@@ -22,12 +22,16 @@ export class GroupSends {
   public readonly sending: WritableSignal<boolean> = signal(false);
   public readonly delivering: WritableSignal<string | null> = signal(null);
   public readonly stopAsked: WritableSignal<boolean> = signal(false);
-  public readonly sentTo: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  public readonly replies: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly skipped: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  public readonly queued: Map<string, WaitingMessage> = new Map();
+  public readonly queued: WritableSignal<readonly WaitingMessage[]> = signal([]);
 
   public get stopped(): Promise<null> {
     return this.stop.promise;
+  }
+
+  public get lastStop(): number {
+    return this.stops;
   }
 
   public enter(): void {
@@ -57,9 +61,9 @@ export class GroupSends {
 
   public clear(): void {
     this.stopAsked.set(false);
-    this.sentTo.set(new Set());
+    this.replies.set(new Set());
     this.skipped.set(new Set());
-    this.queued.clear();
+    this.queued.set([]);
   }
 
   public askStop(): void {
@@ -67,6 +71,11 @@ export class GroupSends {
     this.stopAsked.set(true);
     this.stop.resolve(null);
     this.stop = new PendingValue();
+  }
+
+  public endStop(stop: number): void {
+    if (stop === this.stops)
+      this.stopAsked.set(false);
   }
 
   private end(): void {

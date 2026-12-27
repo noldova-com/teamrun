@@ -2102,12 +2102,12 @@ export class ChatStoreService {
     return this.cancellingSignal().has(messageId) || [...this.stoppingSignal().values()].some(t => t.includes(messageId));
   }
 
-  public async cancel(messageId: string): Promise<boolean> {
+  public async cancel(messageId: string, conversationId: string | null = null): Promise<boolean> {
     if (this.isCancelling(messageId))
       return false;
     this.cancellingSignal.update(t => new Set([...t, messageId]));
     try {
-      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId), null, this.stopsSignal);
+      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId), conversationId, this.stopsSignal);
     }
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));

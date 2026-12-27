@@ -16,7 +16,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
   AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, Department, DetailKind, EventName, Harness,
-  Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
+  Message, MessageAttachment, MessageAuthor, MessageDelivery, MessageIdParams, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
   MessageStatus, MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, OrganizationTargetKind,
   Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
@@ -134,11 +134,18 @@ describe("OrganizationChatComponent", () => {
     element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.click();
   };
   const stopButton = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop");
-  const cancelled = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatCancel))
-    .map(t => ChatIdParams.fromJson(t.parameters).chatId);
+  const chatOfReply = (id: string): string => id.replace(/(?:-r\d*| .*)$/u, "");
+  const cancelled = (): string[] => context.requests.flatMap(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatCancel)
+    ? [ChatIdParams.fromJson(t.parameters).chatId]
+    : t.method === FakeWindowPartContext.qualify(MethodName.MessageCancel) ? [chatOfReply(MessageIdParams.fromJson(t.parameters).messageId)] : []);
+  const answerCancel = (): void => void context.answer(MethodName.MessageCancel, t => {
+    const { messageId } = MessageIdParams.fromJson(t);
+    return reply(chatOfReply(messageId), MessageStatus.Cancelled, messageId).toJson();
+  });
   const answerReplies = (): void => {
     context.answer(MethodName.MessageSend, t => new MessageSendResult(SampleData.userMessage, [reply(MessageSendParams.fromJson(t).chatId, MessageStatus.Running)]).toJson())
       .answer(MethodName.ChatCancel, t => [reply(ChatIdParams.fromJson(t).chatId, MessageStatus.Cancelled).toJson()]);
+    answerCancel();
   };
   const texts = (selector: string): string[] => [...element().querySelectorAll(selector)].map(t => Required.of(t.textContent).trim());
   const type = async (text: string): Promise<void> => {
@@ -768,6 +775,7 @@ describe("OrganizationChatComponent", () => {
 
       put()?.click();
       await Wait.until(() => expect(box()?.value).toBe(long));
+      await Wait.until(() => expect(put()).toBeNull());
 
       expect([before, put(), sent(), stored()]).toEqual([
         [["You wrote this to Alice, Bob and a removed teammate, and it isn't sent:"], "", [], { [old]: long }, 1, true, true], null, [], { [key]: long }]);
@@ -976,7 +984,7 @@ describe("OrganizationChatComponent", () => {
       stopButton()?.click();
       await Wait.until(() => expect(stopButton()).toBeNull());
 
-      expect([ChatStoreService.of(context).waitingOf("org-alice"), cancelled(), arrived()]).toEqual([[], ["org-alice"], []]);
+      expect([ChatStoreService.of(context).waitingOf("org-alice"), cancelled(), arrived()]).toEqual([[], [], []]);
       preparing.resolve(prepared());
       await Wait.until(() => expect(arrived()).toEqual(["org-bob Read this plan.txt"]));
     });
@@ -1412,7 +1420,7 @@ describe("OrganizationChatComponent", () => {
         .toEqual([null, true, 0, ["org-alice", "org-bob"], ["org-alice", "org-bob"], "", true]);
     });
 
-    it("removes the message it queued for a recipient already replying before it stops that reply, so no new reply starts there after Stop", async () => {
+    it("removes the message it queued for a recipient already replying, and lets that reply go on", async () => {
       running = [reply("org-alice", MessageStatus.Running)];
       await create(OrganizationTarget.department("d1"));
       answerReplies();
@@ -1425,21 +1433,19 @@ describe("OrganizationChatComponent", () => {
         context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", []).toJson());
         return null;
       });
-      const order = (): string[] => context.requests.map(t => t.method).filter(t => [MethodName.WaitingMessageRemove, MethodName.ChatCancel]
-        .some(u => t === FakeWindowPartContext.qualify(u)));
       await type("Status?");
       await sendNow();
       await Wait.until(() => expect(queued()).toHaveLength(1));
       await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
 
       await stop();
-      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Stopped"]));
       await Wait.until(() => expect(stopButton()).toBeNull());
       const removed = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove))
         .map(t => WaitingMessageIdParams.fromJson(t.parameters).id);
 
-      expect([removed, order().at(0), cancelled().sort(), sent().map(t => t.chatId), ChatStoreService.of(context).waitingOf("org-alice")])
-        .toEqual([["w1"], FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove), ["org-alice", "org-bob"], ["org-bob"], []]);
+      expect([removed, cancelled(), sent().map(t => t.chatId), ChatStoreService.of(context).waitingOf("org-alice")])
+        .toEqual([["w1"], ["org-bob"], ["org-bob"], []]);
     });
 
     it("removes a message that Core queued behind a reply the window didn't know yet, so no new reply starts there after Stop", async () => {
@@ -1464,12 +1470,13 @@ describe("OrganizationChatComponent", () => {
       const text = box()?.value;
 
       await stop();
-      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Stopped"]));
       await Wait.until(() => expect(stopButton()).toBeNull());
       const removed = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove))
         .map(t => WaitingMessageIdParams.fromJson(t.parameters).id);
 
-      expect([text, removed, queued(), sent().map(t => t.chatId)]).toEqual(["", ["w1"], [], ["org-alice", "org-bob"]]);
+      expect([text, removed, queued(), sent().map(t => t.chatId), cancelled()])
+        .toEqual(["", ["w1"], [], ["org-alice", "org-bob"], ["org-bob"]]);
     });
 
     it("stops the replies while the removal of the message it queued still waits for the disk", async () => {
@@ -1489,12 +1496,12 @@ describe("OrganizationChatComponent", () => {
       await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
 
       await stop();
-      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
-      const whileWaiting = cancelled().sort();
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Stopped"]));
+      const whileWaiting = cancelled();
       removal.resolve(null);
       await Wait.until(() => expect(stopButton()).toBeNull());
 
-      expect(whileWaiting).toEqual(["org-alice", "org-bob"]);
+      expect(whileWaiting).toEqual(["org-bob"]);
     });
 
     it("sends to no recipient not yet started when Stop comes between sends, stops the reply already started, and takes a new message at once", async () => {
@@ -1543,13 +1550,11 @@ describe("OrganizationChatComponent", () => {
       context.answer(MethodName.MessageSend, t => {
         const chatId = MessageSendParams.fromJson(t).chatId;
         return chatId === "org-bob" ? saving.promise : new MessageSendResult(SampleData.userMessage, [reply(chatId, MessageStatus.Running)]).toJson();
-      }).answer(MethodName.ChatCancel, t => {
-        const chatId = ChatIdParams.fromJson(t).chatId;
-        if (chatId !== "org-bob")
-          return [reply(chatId, MessageStatus.Cancelled).toJson()];
+      }).answer(MethodName.ChatCancel, () => {
         saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
         return [];
       });
+      answerCancel();
       await type("Status?");
       await sendNow();
       await Wait.until(() => expect(sent()).toHaveLength(2));
@@ -1567,10 +1572,8 @@ describe("OrganizationChatComponent", () => {
       context.answer(MethodName.MessageSend, t => {
         const chatId = MessageSendParams.fromJson(t).chatId;
         return chatId === "org-bob" ? saving.promise : new MessageSendResult(SampleData.userMessage, [reply(chatId, MessageStatus.Running)]).toJson();
-      }).answer(MethodName.ChatCancel, t => {
-        const chatId = ChatIdParams.fromJson(t).chatId;
-        return chatId === "org-bob" ? [] : [reply(chatId, MessageStatus.Cancelled).toJson()];
-      });
+      }).answer(MethodName.ChatCancel, () => []);
+      answerCancel();
       await type("Status?");
       await sendNow();
       await Wait.until(() => expect(sent()).toHaveLength(2));
@@ -1587,32 +1590,108 @@ describe("OrganizationChatComponent", () => {
         .toEqual([[["org-bob", "org-alice"], true], ["org-bob", "org-alice"], "", "Replying"]);
     });
 
-    it("also stops the replies to a message sent while an earlier Stop is still ending the replies before it", async () => {
-      const expectReplying = (): void => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]);
-      const chatIds = ["org-alice", "org-bob"];
+    it("leaves a reply that started in a chat of an earlier group alone, and shows no Stop for it", async () => {
+      kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
+      organization = SampleData.organizationOf([design, new Department("d2", "Review", "department", OrganizationParent.person, "reviewer", 1, "c", "u")],
+        [...placed("alice", "bob"), new TeammatePlacement("reviewer", OrganizationParent.department("d2"), 0)]);
       await create(OrganizationTarget.department("d1"));
-      const stopping = new DeferredResponse();
-      context.answer(MethodName.MessageSend, t => {
-        const { chatId, text } = MessageSendParams.fromJson(t);
-        return new MessageSendResult(SampleData.userMessage, [reply(chatId, MessageStatus.Running, `${chatId} ${text}`)]).toJson();
-      }).answer(MethodName.ChatCancel, () => stopping.promise);
+      answerReplies();
       await type("Status?");
       await sendNow();
-      await Wait.until(expectReplying);
-      await stop();
-      await Wait.until(() => expect(cancelled()).toEqual(chatIds));
-      chatIds.forEach(t => context.emit(EventName.MessageUpdated, reply(t, MessageStatus.Cancelled, `${t} Status?`).toJson()));
-      await type("And now?");
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+      ["org-alice", "org-bob"].forEach(t => context.emit(EventName.MessageUpdated, reply(t, MessageStatus.Completed).toJson()));
+      await Wait.until(() => expect(stopButton()).toBeNull());
+      context.emit(EventName.MessageCreated, reply("org-alice", MessageStatus.Running, "org-alice-r2").toJson());
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replied"]));
+      const afterOwn = stopButton();
+      fixture.componentRef.setInput("target", OrganizationTarget.department("d2"));
+      await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual(["Goes to 1 teammate"]));
+      const preparing = new DeferredResponse();
+      context.answer(MethodName.AttachmentPrepare, () => preparing.promise);
+      pick("plan.txt");
+      await type("Read this");
       await sendNow();
-      await Wait.until(() => expect(sent()).toHaveLength(4));
-      await Wait.until(expectReplying);
 
-      stopping.resolve([]);
-      await Wait.until(() => expect(chatIds.some(t => ChatStoreService.of(context).isStopping(t))).toBe(false));
-      await fixture.whenStable();
       await stop();
+      await Wait.until(() => expect(stopButton()).toBeNull());
 
-      await Wait.until(() => expect(cancelled()).toEqual([...chatIds, ...chatIds]));
+      expect([afterOwn, box()?.value, cancelled(), sent().length, ChatStoreService.of(context).runningReplyOf("org-alice")?.id])
+        .toEqual([null, "Read this", [], 2, "org-alice-r2"]);
+      preparing.resolve(new MessageAttachment("plan.txt", "text/plain", 4, "D:/data/attachments/drafts/plan.txt").toJson());
+      await Wait.until(() => expect(context.count(MethodName.AttachmentDiscard)).toBe(1));
+    });
+
+    describe("while an earlier Stop is still ending the replies before it", () => {
+      const chatIds = ["org-alice", "org-bob"];
+      let stops: Map<string, DeferredResponse>;
+      const endStops = async (...ended: readonly string[]): Promise<void> => {
+        ended.forEach(t => stops.get(t)?.resolve(reply(t, MessageStatus.Cancelled, `${t} Status?`).toJson()));
+        await Wait.until(() => expect(ended.some(t => ChatStoreService.of(context).isCancelling(`${t} Status?`))).toBe(false));
+        await fixture.whenStable();
+      };
+
+      beforeEach(async () => {
+        stops = new Map();
+        await create(OrganizationTarget.department("d1"));
+        context.answer(MethodName.MessageSend, t => {
+          const { chatId, text } = MessageSendParams.fromJson(t);
+          return new MessageSendResult(SampleData.userMessage, [reply(chatId, MessageStatus.Running, `${chatId} ${text}`)]).toJson();
+        }).answer(MethodName.ChatCancel, () => []).answer(MethodName.MessageCancel, t => {
+          const { messageId } = MessageIdParams.fromJson(t);
+          const chatId = chatOfReply(messageId);
+          if (messageId.endsWith("And now?"))
+            return reply(chatId, MessageStatus.Cancelled, messageId).toJson();
+          const ending = new DeferredResponse();
+          stops.set(chatId, ending);
+          return ending.promise;
+        });
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        await stop();
+        await Wait.until(() => expect(cancelled()).toEqual(chatIds));
+        chatIds.forEach(t => context.emit(EventName.MessageUpdated, reply(t, MessageStatus.Cancelled, `${t} Status?`).toJson()));
+        await type("And now?");
+      });
+
+      it.each([
+        { name: "both chats", ended: chatIds },
+        { name: "one chat", ended: ["org-alice"] },
+        { name: "no chat", ended: [] }
+      ])("stops the replies to a second message once the earlier Stop ended in $name", async ({ ended }) => {
+        await sendNow();
+        await Wait.until(() => expect(sent()).toHaveLength(4));
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        await endStops(...ended);
+
+        await stop();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
+        await endStops(...chatIds);
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect(cancelled()).toEqual([...chatIds, ...chatIds]);
+      });
+
+      it.each([
+        { name: "before", isStopFirst: true },
+        { name: "after", isStopFirst: false }
+      ])("sends a stopped second message to no later recipient when the earlier Stop ends $name its first delivery", async ({ isStopFirst }) => {
+        const saving = new DeferredResponse();
+        context.answer(MethodName.MessageSend, () => saving.promise);
+        await sendNow();
+        await Wait.until(() => expect(sent()).toHaveLength(3));
+
+        await stop();
+        if (isStopFirst)
+          await endStops(...chatIds);
+        saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
+        await Wait.until(() => expect(box()?.readOnly).toBe(false));
+        await endStops(...chatIds);
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect([sent().map(t => `${t.chatId} ${t.text}`), box()?.value])
+          .toEqual([["org-alice Status?", "org-bob Status?", "org-alice And now?"], "And now?"]);
+      });
     });
 
     it("stops the reply the first recipient started while the second one's chat is still opening, and sends nothing there", async () => {

@@ -14,13 +14,26 @@ import { Wait } from "../../fixtures/wait.fixture";
 
 describe("GroupSends", () => {
   const marked = (sends: GroupSends): GroupSends => {
-    sends.sentTo.set(new Set(["org-alice"]));
+    sends.replies.set(new Set(["r1"]));
     sends.skipped.set(new Set(["bob"]));
     sends.stopAsked.set(true);
     return sends;
   };
-  const marksOf = (sends: GroupSends): unknown[] => [[...sends.sentTo()], [...sends.skipped()], sends.stopAsked()];
-  const kept = [["org-alice"], ["bob"], true];
+  const marksOf = (sends: GroupSends): unknown[] => [[...sends.replies()], [...sends.skipped()], sends.stopAsked()];
+  const kept = [["r1"], ["bob"], true];
+
+  it("keeps a newer Stop when an earlier one ends", () => {
+    const sends = new GroupSends();
+    sends.askStop();
+    const earlier = sends.lastStop;
+    sends.askStop();
+
+    sends.endStop(earlier);
+    const isKept = sends.stopAsked();
+    sends.endStop(sends.lastStop);
+
+    expect([isKept, sends.stopAsked()]).toEqual([true, false]);
+  });
 
   it("lets go of the last send's marks when a panel opens while no other is open and nothing is sent", () => {
     const sends = marked(new GroupSends());
