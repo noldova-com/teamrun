@@ -8,8 +8,8 @@
 
 import type { JsonObject } from "@noldova/context.json";
 import { CliCommandResult } from "@noldova/desktop.cli";
-import { Chat, ChatIdParams, ChatListParams, ChatMember, ChatReplySettings, Message, MethodName, NameOrder, ProjectListing, Provider,
-  Teammate } from "@noldova/teamrun.protocol";
+import { Chat, ChatIdParams, ChatListParams, ChatMember, ChatReplySettings, Message, MethodName, NameOrder, Organization, ProjectListing,
+  Provider, Teammate } from "@noldova/teamrun.protocol";
 
 import { ListedReplySettings } from "../models/listed-reply-settings.js";
 import { Resources } from "../resources.js";
@@ -39,6 +39,7 @@ export class ChatsCommand extends TeamRunCommand {
     const providers = await this.client.listAsync(MethodName.ProviderList, null, signal, t => Provider.fromJson(t));
     const teammates = await this.client.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
     const open = await this.client.listAsync(MethodName.MessageListOpen, null, signal, t => Message.fromJson(t));
+    const organizations = await this.client.listAsync(MethodName.OrganizationList, null, signal, t => Organization.fromJson(t));
     const rows: JsonObject[] = [];
     const lines: string[] = [];
     for (const chat of chats) {
@@ -47,7 +48,7 @@ export class ChatsCommand extends TeamRunCommand {
       const names = NameOrder.sort(members.map(t => teammates.find(u => u.id === t.teammateId)?.name ?? t.teammateId), t => t);
       const used = NameOrder.sort(settings.filter(t => t.chatId === chat.id).map(t => new ListedReplySettings(t, teammates, providers)), t => t.name);
       const replying = open.some(t => t.chatId === chat.id);
-      const main = roots.get(chat.projectId ?? String.empty) ?? chat.folder;
+      const main = chat.mainFolderIn(roots.get(chat.projectId ?? String.empty) ?? null, organizations);
       rows.push({ ...chat.toJson(), [Resources.mainFolderField]: main, [Resources.teammatesField]: names, [Resources.replyingField]: replying,
         [Resources.settingsField]: used.map(t => t.toJson()) });
       lines.push(Resources.formatChat(chat, main, names, replying), ...used.filter(t => !t.isOwn).map(t => t.toString()));

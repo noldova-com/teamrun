@@ -79,7 +79,7 @@ export class SharedChat implements AsyncDisposable {
       "2026-12-20T00:00:00Z", true, false, null, null, this.server.address);
     const request = new TurnRequest(provider, this.directory.path, "Go.", new RequestedSettings("local", null, null, null,
       Object.isUndefined(options.mode) ? "ask" : options.mode, options.planFirst === true),
-      options.resume ?? null, [], null, null, {}, false, options.tools ?? null, servers, null, undefined, values, null, options.isolated === true, null, false, null, [], null,
+      options.resume ?? null, [], null, options.freshPrompt ?? null, {}, false, options.tools ?? null, servers, null, undefined, values, null, options.isolated === true, null, false, null, [], null,
       true, undefined, async () => {
         await options.onSelecting?.();
         return new SharedMcpSelection(planned, [], values);

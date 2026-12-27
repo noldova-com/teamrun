@@ -16,7 +16,7 @@ import { ForkRequest, HeldDatabases, Resources as CoreResources, SessionCompacti
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
-import { AppServerClientInfo, ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
+import { AppServerClientInfo, ForkUnavailableException, LocalAdapter, ProcessCommand, Resources, UsageValues } from "@noldova/teamrun.providers";
 
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
 import { CleanUp } from "../../fixtures/clean-up.fixture.js";
@@ -1583,14 +1583,30 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async startsAfreshWhenTheResumedSessionHasNoFileOrNoListOfMessagesAsync(): Promise<void> {
+  @TestData(null, "There's no local session at FILE.")
+  @TestData("{}", "The local session at FILE is damaged: it holds no list of messages.")
+  @TestData("[]", "The local session at FILE is damaged: it holds no list of messages.")
+  @TestData("[{\"role\":", "The local session at FILE is damaged: ")
+  public async startsAfreshWithTheWholeChatAndSaysWhyWhenTheResumedSessionIsGoneOrDamagedAsync(saved: string | null, reason: string): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "First." }, { text: "Second." });
-    LocalAdapterTests.save(turn, "listless", {});
+    const file = turn.models.resolve("local-sessions", "lost.json");
+    mkdirSync(turn.models.resolve("local-sessions"), { recursive: true });
+    if (!Object.isNull(saved))
+      writeFileSync(file, saved);
+    const listener = new RecordingTurnListener();
 
-    await turn.runAsync({ prompt: "Unsaved?", resume: "unsaved" });
-    await turn.runAsync({ prompt: "Listless?", resume: "listless" });
+    const first = await turn.runAsync({ prompt: "Go on.", freshPrompt: "The whole chat, then: go on.", resume: "lost", listener });
+    const notes = listener.details.filter(t => t.kind === DetailKind.Note);
+    const second = await turn.runAsync({ prompt: "And now?", freshPrompt: "The whole chat again.", resume: first.nativeSessionId, listener });
 
-    Assert.areEqual(JSON.stringify([["user Unsaved?"], ["user Listless?"]]),
+    Assert.areEqual(1, notes.length);
+    Assert.isTrue(String(notes[0]!.text).startsWith(Resources.formatResumeFailed(reason.replace("FILE", file))), String(notes[0]!.text));
+    Assert.areEqual(JSON.stringify(Resources.resumeNotePayload), JSON.stringify(notes[0]!.payload));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "lost", TurnOutcome.Completed, "lost"]),
+      JSON.stringify([first.outcome, first.nativeSessionId, second.outcome, second.nativeSessionId]));
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(listener.starts.map(t => t.resumedNativeSession)));
+    Assert.areEqual(1, listener.details.filter(t => t.kind === DetailKind.Note).length);
+    Assert.areEqual(JSON.stringify([["user The whole chat, then: go on."], ["user The whole chat, then: go on.", "assistant First.", "user And now?"]]),
       JSON.stringify([0, 1].map(t => turn.server.messages(t).map(m => `${String(m["role"])} ${String(m["content"])}`))));
   }
 
@@ -1738,7 +1754,37 @@ export class LocalAdapterTests {
     const after = await turn.runAsync({ listener, signal: listener.controller.signal });
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Interrupted]), JSON.stringify([before.outcome, after.outcome]));
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([before.isSent, after.isSent]));
     Assert.areEqual(1, turn.server.bodies.length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async countsAMessageAsNotSentWhenItsTurnFailedBeforeTheModelsFirstAnswerAsync(isDown: boolean): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First answer." }, ...isDown ? [] : [{ error: "Out of memory" }], { text: "Last answer." });
+
+    const first = await turn.runAsync({ prompt: "First question." });
+    const resume = first.nativeSessionId;
+    const failed = await turn.runAsync(isDown ? { prompt: "Second question.", resume, address: ClosedPort.address } : { prompt: "Second question.", resume });
+    const last = await turn.runAsync({ prompt: "Second and last question.", resume });
+
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Completed, true], [TurnOutcome.Failed, false], [TurnOutcome.Completed, true]]),
+      JSON.stringify([first, failed, last].map(t => [t.outcome, t.isSent])));
+    Assert.areEqual(JSON.stringify([resume, resume]), JSON.stringify([failed.nativeSessionId, last.nativeSessionId]));
+    Assert.areEqual(JSON.stringify(["user First question.", "assistant First answer.", "user Second and last question."]),
+      JSON.stringify(turn.server.messages(isDown ? 1 : 2).map(t => `${String(t["role"])} ${String(t["content"])}`)));
+  }
+
+  @TestMethod
+  public async countsAMessageAsSentWhenItsTurnFailedAfterTheModelsFirstAnswerAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "list_files", arguments: {} }] }, { error: "Out of memory" }, { text: "Last answer." });
+
+    const failed = await turn.runAsync({ prompt: "First question." });
+    await turn.runAsync({ prompt: "Go on.", resume: failed.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, true]), JSON.stringify([failed.outcome, failed.isSent]));
+    Assert.areEqual(JSON.stringify(["user", "assistant", "tool", "user"]), JSON.stringify(turn.server.messages(2).map(t => t["role"])));
   }
 
   @TestMethod

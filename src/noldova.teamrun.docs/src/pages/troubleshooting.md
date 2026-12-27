@@ -42,7 +42,7 @@ When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or a
 Open the teammate or the composer's model menu, choose **Refresh models**, and pick a model.
 Claude Code and Codex say this in their own words.
 
-**"Not in catalog".**
+**"Not offered right now".**
 The Teammates table marks a teammate's model that the provider no longer lists.
 Choose a model the provider lists.
 
