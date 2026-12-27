@@ -10,7 +10,7 @@ import { computed, type Signal, signal, type Type, type WritableSignal } from "@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { FailureCode, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope } from "@noldova/desktop.protocol";
+import { FailureCode, type KeptText, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope } from "@noldova/desktop.protocol";
 import {
   type AccentEdgeReach,
   type AccentEdgeSide,
@@ -206,6 +206,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     return () => {
       this.unsavedTexts.delete(registration);
     };
+  }
+
+  public readKeptTextsAsync(): Promise<readonly KeptText[]> {
+    return Promise.reject(new Error("The fixture keeps no texts."));
+  }
+
+  public forgetKeptTextAsync(_key: string): Promise<void> {
+    return Promise.reject(new Error("The fixture keeps no texts."));
   }
 
   public registerSelectionSource(_element: HTMLElement, _source: ISelectionSource): () => void {
