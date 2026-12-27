@@ -598,10 +598,11 @@ export class WorkFoldersTests {
   }
 
   @TestMethod
-  public async runsAChatOfADeletedOrganizationInItsOwnFolder(): Promise<void> {
+  public async goesOnInTheOrganizationsFolderWithAChatOfADeletedOrganization(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const ada = await WorkFoldersTests.teammateAsync(host);
-    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", WorkFoldersTests.organizationFolder(host, "studio")));
+    const folder = WorkFoldersTests.organizationFolder(host, "studio");
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", folder));
     const chat = new OrganizationChat(studio.id, ada.id);
     const opened = await host.engine.openOrganizationChatAsync(chat);
     await host.organization.deleteOrganizationAsync(new OrganizationIdParams(studio.id));
@@ -609,7 +610,7 @@ export class WorkFoldersTests {
     await host.engine.sendAsync(new MessageSendParams(opened.id, "Still here", null, null, [], [], ada.id));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(opened.folder, host.adapter.requests[0]?.workingDirectory);
+    Assert.areEqual(folder, host.adapter.requests[0]?.workingDirectory);
     Assert.isFalse(host.adapter.requests[0]?.prompt.includes(Resources.organizationNoDepartment) ?? true);
   }
 
