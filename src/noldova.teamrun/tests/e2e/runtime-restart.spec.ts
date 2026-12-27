@@ -70,11 +70,13 @@ for (const isWhole of [false, true]) {
 
     await endAsync();
     await expect(app.page.getByText(CUT_OFF, { exact: true })).toHaveCount(1, { timeout: 60_000 });
+    await expect(answerOf("First half")).toHaveCount(1);
     await app.sendAsync(`${CodexDouble.HOLD_PREFIX}Second half`);
     await expect(answerOf("Second half")).toHaveCount(1, { timeout: 60_000 });
 
     await endAsync();
     await expect(app.page.getByText(CUT_OFF, { exact: true })).toHaveCount(2, { timeout: 60_000 });
+    await expect(answerOf("Second half")).toHaveCount(1);
     await app.sendAsync(`${CodexDouble.REPLY_PREFIX}Goes on`);
     await expect(answerOf("Goes on")).toHaveCount(1, { timeout: 60_000 });
 

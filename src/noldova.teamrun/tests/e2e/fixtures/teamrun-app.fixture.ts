@@ -459,11 +459,12 @@ export class TeamRunApp {
   public async endByForceAsync(): Promise<void> {
     const runtime = this.runtimeProcesses();
     const pid = await this.electronApp.evaluate(() => process.pid);
-    ProcessControl.stop(pid);
+    if (process.platform === "win32")
+      ProcessControl.stop(pid);
+    else
+      ProcessControl.stopGroup(pid);
     TeamRunApp.stopAlive(runtime);
     await this.waitForExitAsync();
-    if (process.platform !== "win32")
-      ProcessControl.stopGroup(pid);
   }
 
   private static argumentsOf(pid: number): readonly string[] {
