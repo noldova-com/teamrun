@@ -176,7 +176,11 @@ export class ChatHeirs {
   }
 
   private static settingsOf(heir: Teammate, requested: RequestedSettings, provider: Provider): ChatMemberSettings {
-    return new ChatMemberSettings(requested.model, requested.effort, requested.speed, provider.id === heir.providerId ? null : provider.id);
+    const { model, effort, speed } = requested;
+    const isElsewhere = provider.id !== heir.providerId;
+    const keepsDefaults = !isElsewhere && !Object.isNull(model);
+    return new ChatMemberSettings(model, effort, speed, isElsewhere ? provider.id : null, keepsDefaults && Object.isNull(effort) && !Object.isNull(heir.effort),
+      keepsDefaults && Object.isNull(speed) && !Object.isNull(heir.speed));
   }
 
   private async withinBothAsync(heir: Teammate, member: ChatMember | null, requested: RequestedSettings, adapter: IProviderAdapter, picked: string | null,
