@@ -3035,6 +3035,8 @@ export declare class Resources {
   public static readonly acpResourceLinkType: string;
   public static readonly acpSessionCapabilitiesField: string;
   public static readonly acpResumeCapabilityField: string;
+  public static readonly acpLoadSessionCapabilityField: string;
+  public static readonly acpKeepsNoSessions: string;
   public static readonly acpCloseCapabilityField: string;
   public static readonly acpAdditionalDirectoriesField: string;
   public static readonly profileMarker: string;
@@ -4640,6 +4642,7 @@ export declare class Resources {
   public static readonly acpPendingStatus: string;
   public static readonly acpInProgressStatus: string;
   public static readonly acpAuthRequiredCode: number;
+  public static readonly acpResourceNotFoundCode: number;
   public static readonly acpRegistryWebsiteField: string;
   public static readonly acpRegistryRepositoryField: string;
   public static readonly acpLocalSecretsField: string;
@@ -8992,6 +8995,28 @@ export declare class Resources {
    * The payload of the note for a native session that could not be resumed, which marks it as a note about the chat rather than a step.
    */
   public static readonly resumeNotePayload: JsonObject;
+
+  /**
+   * What a provider says of a session it can't find or read, naming it: each pattern's group `id` holds the session it speaks of, which has to be the
+   * opened one, since an error text can quote what something else, such as an MCP server, says of a session of its own.
+   */
+  public static readonly namedSessionLossPatterns: readonly RegExp[];
+
+  /**
+   * The providers' whole sentences for a session they can't find or read that don't name it. Only an answer that is nothing but the sentence counts.
+   */
+  public static readonly exactSessionLossPatterns: readonly RegExp[];
+  public static readonly acpResourceNotFoundPattern: RegExp;
+  public static readonly acpUriField: string;
+  public static readonly acpPathNotFound: string;
+  public static readonly acpPathNotFoundCode: string;
+
+  /**
+   * Formats the name some ACP agents, such as Qwen Code, give a session in their answer for a missing resource.
+   * @param sessionId The session's id.
+   * @returns The name.
+   */
+  public static formatAcpSessionResource(sessionId: string): string;
 
   /**
    * Formats a Cursor turn's error for a refusal Cursor sent as its answer.
@@ -14061,6 +14086,50 @@ export declare class UsageValues {
    * The window, or `null` when it has no name or its use can't be read.
    */
   public static window(name: PlanWindowName | null, usedPercent: JsonValue | undefined, resetsAt: string | null): PlanWindow | null;
+}
+
+/**
+ * A native session its provider says is gone, or can't read, so that the turn goes on in a new one.
+ */
+export declare class SessionLoss {
+  /**
+   * Creates the loss.
+   * @param sessionId The lost native session.
+   * @param reason What the provider said.
+   */
+  public constructor(sessionId: string, reason: string);
+
+  /**
+   * Whether an answer says that the opened session is gone: it names that session, or is nothing but a provider's known sentence for a missing one.
+   * Words about another session, such as one of an MCP server's that an error text quotes, don't count.
+   * @param answer The provider's answer.
+   * @param sessionId The session being opened.
+   * @returns Whether the session is gone.
+   */
+  public static isSaidIn(answer: string, sessionId: string): boolean;
+
+  /**
+   * Whether an ACP agent's refusal says that the opened session is gone, by its message as `isSaidIn` reads it, by its code for a missing resource
+   * that is this session or has no name, or by a text that stands directly in its data and names the session. An error nested in the data never counts.
+   * @param refusal The agent's refusal.
+   * @param sessionId The session being opened.
+   * @returns Whether the session is gone.
+   */
+  public static isSaidBy(refusal: AcpRequestException, sessionId: string): boolean;
+
+  /**
+   * Whether a provider's word that a session is gone can be believed in a folder: only while the folder is there, since a provider can say the same of a
+   * session whose folder is missing, such as one on a network drive that isn't connected.
+   * @param folder The chat's folder.
+   * @returns Whether it is there.
+   */
+  public static canBeJudgedInAsync(folder: string): Promise<boolean>;
+
+  /**
+   * Adds the note that a new session was started, with the reason and the lost session's id in its payload.
+   * @param listener Where the note goes.
+   */
+  public tellAsync(listener: ITurnListener): Promise<void>;
 }
 
 /**
@@ -21326,25 +21395,26 @@ export declare class AcpSubAgents {
  */
 export declare class AcpSessionOpener {
   /**
-   * Loads the session to resume with `session/load`, or with `session/resume` when `resume` is set, or starts one with `session/new` when there is none.
-   * When the load fails for any reason and the turn isn't aborted, it adds a note naming the cause and starts a new session instead.
-   * When the agent exited or was stopped during the load, the new session opens in the agent that `reopen` starts.
-   * When `startsNew` is false, as for a compaction, it starts no session and adds no note, and returns null instead.
+   * Opens the session to resume with `method`, or starts one with `session/new` when there is none.
+   * When `method` is null, or the agent answers that the session is gone or that it has no `session/load` at all, it adds a note naming the cause and
+   * starts a new session instead, or, when `startsNew` is false, as for a compaction, starts no session, adds no note and returns null.
+   * When the load fails for any other reason and the turn isn't aborted, it tries once more in the agent that `reopen` starts.
    * @param client The started, initialized and signed-in client.
    * @param params The session's parameters, such as `cwd` and `mcpServers`; the load adds the session id.
    * @param resumeId The native session to resume, or `null`.
    * @param listener Where the note goes.
    * @param signal The turn's abort signal.
    * @param timeout Milliseconds each request may take.
-   * @param reopen Stops the exited agent and returns a new one, started, initialized and signed in; it throws the load's failure when no new agent may start,
-   * such as after the adapter shut down, even while the exited agent was stopping.
-   * @param resume Whether to load the session with `session/resume` instead of `session/load`.
-   * @param startsNew Whether to start a new session when there is none to resume or its load fails; true when left out.
-   * @returns The session, and whether it is the resumed one; null when there was none to resume and `startsNew` is false.
-   * @throws Error when the load fails after an abort, when `reopen` throws, or when `session/new` fails.
+   * @param reopen Stops the agent and returns a new one, started, initialized and signed in; it throws the load's failure when no new agent may start,
+   * such as after the adapter shut down, even while the agent was stopping.
+   * @param method `session/load`, also when left out, `session/resume`, or null for an agent that says it can open no earlier session.
+   * @param startsNew Whether to start a new session when there is none to resume or it is gone; true when left out.
+   * @returns The session, and whether it is the resumed one; null when there was none to resume or it is gone and `startsNew` is false.
+   * @throws Error when the load fails twice or after an abort, when `reopen` throws, or when `session/new` fails.
    */
   public static open(client: AcpClient, params: Record<string, JsonValue>, resumeId: string | null, listener: ITurnListener,
-    signal: AbortSignal, timeout: number, reopen: (failure: unknown) => Promise<AcpClient>, resume?: boolean, startsNew?: boolean): Promise<AcpSession | null>;
+    signal: AbortSignal, timeout: number, reopen: (failure: unknown) => Promise<AcpClient>, method?: string | null,
+    startsNew?: boolean): Promise<AcpSession | null>;
 }
 
 /**

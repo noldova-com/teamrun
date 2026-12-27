@@ -47,6 +47,7 @@ import type { ExecutableVersionReader } from "../executables/executable-version.
 import { JsonlTail } from "../jsonl-tail.js";
 import { ScratchFolder } from "../scratch-folder.js";
 import { SessionFileCarry } from "../session-file-carry.js";
+import { SessionLoss } from "../session-loss.js";
 import { TerminalSignIn } from "../terminal-sign-in.js";
 import { UsualFolder } from "../usual-folder.js";
 import { SharedMcpLaunch } from "../mcp/shared-mcp-launch.js";
@@ -434,15 +435,31 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (request.compacts && Object.isNull(resume))
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, new ObservedSettings(Resources.claudeKindId, null, null, null));
     const prompt = request.compacts ? CoreResources.compactCommand : request.prompt;
-    const turn = await this.runQuery(command, request, served, resume, prompt, effort, profileDir, listener, signal, shutdowns);
-    if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
-      return this.remember(request, turn);
+    let turn: ClaudeTurn;
+    let reason: string;
+    for (let isTried = false; ; isTried = true) {
+      turn = await this.runQuery(command, request, served, resume, prompt, effort, profileDir, listener, signal, shutdowns);
+      if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
+        return this.remember(request, turn);
+      reason = String(turn.error);
+      if (SessionLoss.isSaidIn(ClaudeAdapter.withoutStderr(reason), resume) && await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
+        break;
+      if (isTried) {
+        const failed = turn.toResult();
+        return TurnResult.ofUnopenedSession(resume, failed.observed, reason, failed.action, failed.limit);
+      }
+    }
 
     if (request.compacts)
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, turn.toResult().observed);
-    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(turn.error!), Resources.resumeNotePayload, null));
+    await new SessionLoss(resume, reason).tellAsync(listener);
     const fresh = await this.runQuery(command, request, served, null, request.freshPrompt ?? request.prompt, effort, profileDir, listener, signal, shutdowns);
     return this.remember(request, fresh);
+  }
+
+  private static withoutStderr(reason: string): string {
+    const heading = reason.indexOf(`${Resources.lineSeparator}${Resources.stderrHeading}${Resources.lineSeparator}`);
+    return heading < 0 ? reason : reason.slice(0, heading);
   }
 
   private async withListedSpeed(request: TurnRequest, signal: AbortSignal): Promise<TurnRequest | null> {
@@ -757,7 +774,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         signal.removeEventListener(Resources.abortEvent, onAbort);
         if (!Object.isNull(alone) && Object.isNull(resume) && !Object.isNull(turn.sessionId))
           this.sessionsWithoutChat.add(turn.sessionId);
-        if (withChat && !turn.isSent)
+        if (withChat && (!turn.isSent || !turn.hasStarted && turn.outcome === TurnOutcome.Failed))
           this.sessionsWithoutChat.add(resume);
         stopWait.stop();
         if (!Object.isNull(chat.sessionId)) {

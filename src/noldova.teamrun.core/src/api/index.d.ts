@@ -12245,6 +12245,11 @@ export declare class TurnResult {
    * message still carries everything the provider missed.
    */
   public readonly isSent: boolean;
+  /**
+   * Whether the turn failed because its native session couldn't be opened, though the provider didn't say that the session is gone. The session
+   * stays the teammate's, and after a second such failure in a row the reply offers a new one.
+   */
+  public readonly isSessionUnopened: boolean;
 
   /**
    * Initializes the result.
@@ -12257,11 +12262,25 @@ export declare class TurnResult {
    * @param limit The usage limit a failed turn reached, or `null` (the default).
    * @param code The provider's numeric error code for a failed turn, or `null` (the default).
    * @param isSent Whether the message was sent to the provider, `true` by default.
+   * @param isSessionUnopened Whether the native session couldn't be opened, `false` by default.
    * @throws ArgumentException when a failed turn has no error or another turn has one, a turn that didn't fail offers an action, reaches a
    * limit or has a code, or a non-null session or turn id is blank.
    */
   public constructor(outcome: TurnOutcome, nativeSessionId: string | null, observed: ObservedSettings, error: string | null, nativeTurnId?: string | null,
-    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null, isSent?: boolean);
+    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null, isSent?: boolean, isSessionUnopened?: boolean);
+
+  /**
+   * Creates the result of a turn whose native session couldn't be opened, so its message wasn't sent and the teammate keeps the session.
+   * @param nativeSessionId The session that couldn't be opened, which must not be blank.
+   * @param observed The observed settings.
+   * @param error Why it couldn't be opened.
+   * @param action The action the failed turn offers, or `null` (the default).
+   * @param limit The usage limit the turn reached, or `null` (the default).
+   * @param code The provider's numeric error code, or `null` (the default).
+   * @returns The result.
+   */
+  public static ofUnopenedSession(nativeSessionId: string, observed: ObservedSettings, error: string, action?: ReplyAction | null, limit?: UsageLimit | null,
+    code?: number | null): TurnResult;
 }
 
 /**

@@ -244,7 +244,7 @@ export class CursorAdapterTests {
 
     Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
     Assert.areEqual(Resources.formatResumeFailed("Invalid params: Session \"unsaved\" not found"), listener.texts[0]);
-    Assert.areEqual(JSON.stringify({ source: "resume" }), JSON.stringify(listener.details[0]?.payload));
+    Assert.areEqual(JSON.stringify({ source: "resume", nativeSessionId: "unsaved" }), JSON.stringify(listener.details[0]?.payload));
   }
 
   @TestMethod

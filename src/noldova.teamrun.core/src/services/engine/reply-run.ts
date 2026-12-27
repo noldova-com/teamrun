@@ -121,6 +121,7 @@ import { AbortableWait } from "./abortable-wait.js";
 import { ImageSizeReader } from "./image-size.reader.js";
 import { CommandWrites } from "./command-writes.js";
 import { EvidenceDetails } from "./evidence-details.js";
+import { FailedSession } from "./failed-session.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { OwedWakes } from "./owed-wakes.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
@@ -1611,10 +1612,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async isFailedAgainAsync(result: TurnResult): Promise<boolean> {
-    if (!Object.isNull(result.limit) || !Object.isNull(result.action) || !this.provenance.resumedNativeSession)
+    const session = this.failedSessionOf(result);
+    if (!Object.isNull(result.limit) || !Object.isNull(result.action) || Object.isNull(session))
       return false;
     const earlier = await this.messages.findLastReplyAsync(this.message.chatId, this.message.teammateId, this.message.sequence);
-    return earlier?.status === MessageStatus.Failed && earlier.provenance?.nativeSessionId === this.provenance.nativeSessionId;
+    return !Object.isNull(earlier) && earlier.status === MessageStatus.Failed && FailedSession.of(earlier) === session;
+  }
+
+  private failedSessionOf(result: TurnResult): string | null {
+    return result.isSessionUnopened ? result.nativeSessionId : this.provenance.resumedNativeSession ? this.provenance.nativeSessionId : null;
   }
 
   private offersNewSession(): boolean {
@@ -1649,7 +1655,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const action = fresh ? ReplyAction.NewSession : result.action;
     const payload: JsonObject = {
       ...(Object.isNull(action) ? {} : { [ProtocolResources.actionField]: action }),
-      ...(fresh ? { [ProtocolResources.nativeSessionIdField]: this.provenance.nativeSessionId } : {}),
+      ...(fresh || result.isSessionUnopened ? { [ProtocolResources.nativeSessionIdField]: this.failedSessionOf(result) } : {}),
       ...(Object.isUndefined(usage) ? {} : { [ProtocolResources.usedUpField]: true, [ProtocolResources.usedUpUntilField]: usage.usedUpUntil }),
       ...(stopped ? { [Resources.sustainStoppedField]: true } : {}),
       ...(failure.times.length === 0 ? {} : { [ProtocolResources.timesField]: failure.times.map(t => t.toJson()) })

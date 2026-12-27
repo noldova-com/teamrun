@@ -193,7 +193,7 @@ TeamRun starts Copilot with `--model` set to the chosen model, whose id must sta
 A known limit: someone who set a default model in Copilot's own settings gets that model, not Auto, and Copilot doesn't say which over ACP.
 The effort picker offers the chosen model's levels, and for Auto, which lists none of its own, whether chosen as Copilot's default or as the Auto row Copilot lists, every level a listed model offers, from lowest to highest; TeamRun starts Copilot with `--reasoning-effort` set to the chosen level, so a new choice applies from the next turn, and leaves it out while no level is chosen.
 `minimal` needs Copilot CLI 1.0.69 or later.
-A chat resumes its Copilot session with `session/load`; when Copilot can't load it, TeamRun starts a new session with the chat's history.
+A chat resumes its Copilot session with `session/load`; when Copilot no longer has it, TeamRun starts a new session with the chat's history.
 
 ### Antigravity
 
