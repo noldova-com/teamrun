@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, realpathSync, renameSync, symlinkSync } from "node:fs";
+import { mkdirSync, realpathSync, renameSync, rmdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
@@ -1773,7 +1773,9 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const folder = join(host.directory.path, "alpha");
     mkdirSync(folder);
-    symlinkSync(folder, join(host.directory.path, "alias"), "junction");
+    const alias = await host.openProjectAsync("alias");
+    rmdirSync(alias.rootPath);
+    symlinkSync(folder, alias.rootPath, "junction");
     const tokens: string[] = [];
     const held = Promise.withResolvers<void>();
     const helpers = (): string[] => host.adapter.requests.map(t => t.prompt).filter(t => t.endsWith("."));
