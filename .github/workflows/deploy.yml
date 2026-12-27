@@ -148,7 +148,7 @@ jobs:
     name: Build the release's docs
     needs: find
     if: needs.find.outputs.digest == '' && inputs.environment == 'staging'
-    uses: noldova-com/.github/.github/workflows/docs-image.yml@6aa193b5125dc457282bda7d5d4b4a4d348e9160 # v2.70.0
+    uses: noldova-com/.github/.github/workflows/docs-image.yml@9e81310696b70f1624deae6c94c227384f5f83dc # v2.71.0
     permissions:
       contents: read
       packages: write
@@ -208,7 +208,7 @@ jobs:
     name: Move the environment's label
     needs: [image, approve]
     if: ${{ !cancelled() && needs.image.result == 'success' && needs.approve.result == 'success' }}
-    uses: noldova-com/.github/.github/workflows/move-image-label.yml@6aa193b5125dc457282bda7d5d4b4a4d348e9160 # v2.70.0
+    uses: noldova-com/.github/.github/workflows/move-image-label.yml@9e81310696b70f1624deae6c94c227384f5f83dc # v2.71.0
     permissions:
       packages: write
     with:
@@ -220,7 +220,7 @@ jobs:
     name: Mark the image staging approved
     needs: [image, move]
     if: ${{ !cancelled() && inputs.environment == 'staging' && needs.move.result == 'success' }}
-    uses: noldova-com/.github/.github/workflows/move-image-label.yml@6aa193b5125dc457282bda7d5d4b4a4d348e9160 # v2.70.0
+    uses: noldova-com/.github/.github/workflows/move-image-label.yml@9e81310696b70f1624deae6c94c227384f5f83dc # v2.71.0
     permissions:
       packages: write
     with:
