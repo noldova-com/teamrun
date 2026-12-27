@@ -22,7 +22,7 @@ export class TeammateIssuesService implements ITeammateIssuesService {
   }
 
   public async listAsync(): Promise<TeammateIssueList> {
-    return new TeammateIssueList(await this.context.issues.listAsync());
+    return new TeammateIssueList(await this.context.issues.listAsync(), this.context.issues.unreadCommits);
   }
 
   public async saveTextAsync(params: PullRequestTextParams): Promise<void> {

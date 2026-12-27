@@ -10,5 +10,7 @@ import type { PushRemote } from "../models/push-remote.js";
 
 export interface IPushRemotes {
   readonly isReady: boolean;
+  readonly hasMessages: boolean;
   readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+  readMessagesAsync(folder: string, remote: string, branch: string, commitId: string): Promise<readonly string[] | null>;
 }

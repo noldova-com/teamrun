@@ -667,6 +667,7 @@ export class Resources {
   public static readonly headFailureSource: string = "head";
   public static readonly originFailureSource: string = "origin";
   public static readonly issueFailureSource: string = "issues";
+  public static readonly commitFailureSource: string = "commits";
   public static readonly pullRequestTextFailureSource: string = "pullRequestTexts";
   public static readonly issuePathSeparator: string = ", ";
   public static readonly teammateNoDocuments: string = "None";
@@ -3057,6 +3058,10 @@ export class Resources {
 
   public static formatPullRequestTextUnread(url: string, reason: string): string {
     return `Couldn't read which issues the pull request ${url} names: ${reason}`;
+  }
+
+  public static formatCommitsUnread(folder: string): string {
+    return `Couldn't read the commits pushed from ${folder}, so some issues may be missing.`;
   }
 
   public static formatPushLogUnread(folder: string): string {

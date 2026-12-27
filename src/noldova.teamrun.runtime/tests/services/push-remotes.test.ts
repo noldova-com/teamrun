@@ -45,4 +45,34 @@ export class PushRemotesTests {
     const failing = new PushRemotes(() => PushRemotesTests.repositoriesOf(() => Promise.reject(new Error("broken"))));
     await Assert.throwsAsync(() => failing.readAsync("/a", "origin"), Error);
   }
+
+  @TestMethod
+  public async readsThePushedMessagesOfAGitModuleThatGivesThem(): Promise<void> {
+    let answer: () => Promise<readonly string[] | null> = () => Promise.resolve(["Fix #12"]);
+    let found: IGitRepositories | null = null;
+    const remotes = new PushRemotes(() => found);
+    const early = [remotes.hasMessages, await remotes.readMessagesAsync("/a", "origin", "fix", "f1")];
+    found = PushRemotesTests.repositoriesOf(() => Promise.resolve(null));
+    const older = [remotes.hasMessages, await remotes.readMessagesAsync("/a", "origin", "fix", "f1")];
+    const asked: string[] = [];
+    found = {
+      readRemoteAsync: () => Promise.resolve(null),
+      readPushedMessagesAsync: (folder, remote, branch, commit) => {
+        asked.push(`${folder} ${remote}/${branch} ${commit}`);
+        return answer();
+      }
+    };
+
+    const messages = await remotes.readMessagesAsync("/a", "origin", "fix", "f1");
+    answer = () => Promise.reject(new MethodFailureException(new Failure(FailureCode.NotFound, "No repository.")));
+    const outside = await remotes.readMessagesAsync("/b", "origin", "fix", "f1");
+    answer = () => Promise.reject(new Error("broken"));
+
+    Assert.areEqual("false,,false,", [...early, ...older].join());
+    Assert.isTrue(remotes.hasMessages);
+    Assert.areEqual("Fix #12", messages?.join());
+    Assert.isNull(outside);
+    Assert.areEqual("/a origin/fix f1,/b origin/fix f1", asked.join());
+    await Assert.throwsAsync(() => remotes.readMessagesAsync("/a", "origin", "fix", "f1"), Error);
+  }
 }

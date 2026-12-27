@@ -25,15 +25,32 @@ export class PushRemotes implements IPushRemotes {
     return !Object.isNull(this.find());
   }
 
+  public get hasMessages(): boolean {
+    return !Object.isUndefined(this.find()?.readPushedMessagesAsync);
+  }
+
   public async readAsync(folder: string, remote: string): Promise<PushRemote | null> {
     try {
       const address = await this.find()?.readRemoteAsync(folder, remote, AbortSignal.timeout(Resources.pushRemoteTimeout)) ?? null;
       return Object.isNull(address) || Object.isNull(address.host) || Object.isNull(address.path) ? null : new PushRemote(address.host, address.path);
     }
     catch (error) {
-      if (error instanceof MethodFailureException && error.failure.code === FailureCode.NotFound)
-        return null;
-      throw error;
+      return PushRemotes.outsideRepository(error);
     }
+  }
+
+  public async readMessagesAsync(folder: string, remote: string, branch: string, commitId: string): Promise<readonly string[] | null> {
+    try {
+      return await this.find()?.readPushedMessagesAsync?.(folder, remote, branch, commitId, AbortSignal.timeout(Resources.pushRemoteTimeout)) ?? null;
+    }
+    catch (error) {
+      return PushRemotes.outsideRepository(error);
+    }
+  }
+
+  private static outsideRepository(error: unknown): null {
+    if (error instanceof MethodFailureException && error.failure.code === FailureCode.NotFound)
+      return null;
+    throw error;
   }
 }

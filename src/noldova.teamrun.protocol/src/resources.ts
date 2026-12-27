@@ -530,6 +530,7 @@ export class Resources {
   public static readonly repositoriesField: string = "repositories";
   public static readonly unmatchedBranchesField: string = "unmatchedBranches";
   public static readonly unreadFoldersField: string = "unreadFolders";
+  public static readonly unreadCommitsField: string = "unreadCommits";
   public static readonly undecidedField: string = "undecided";
   public static readonly commitIdsField: string = "commitIds";
   public static readonly commitIdField: string = "commitId";

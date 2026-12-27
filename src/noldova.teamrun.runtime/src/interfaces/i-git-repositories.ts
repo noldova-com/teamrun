@@ -9,5 +9,6 @@
 import type { IGitRemoteAddress } from "./i-git-remote-address.js";
 
 export interface IGitRepositories {
+  readPushedMessagesAsync?(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[] | null>;
   readRemoteAsync(folder: string, name: string, signal: AbortSignal): Promise<IGitRemoteAddress | null>;
 }

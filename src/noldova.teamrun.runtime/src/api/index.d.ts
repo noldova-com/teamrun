@@ -266,6 +266,16 @@ export interface IGitRemoteAddress {
  */
 export interface IGitRepositories {
   /**
+   * Reads the messages of the commits a push brought to a remote branch; missing in a Git module that doesn't give them.
+   * @param folder The folder.
+   * @param remote The remote's name, such as `origin`.
+   * @param branch The branch's name on the remote.
+   * @param commit The pushed commit.
+   * @param signal Withdraws the call.
+   * @returns The messages, or `null` when the repository doesn't hold the commit.
+   */
+  readPushedMessagesAsync?(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[] | null>;
+  /**
    * Reads one remote of the repository that holds a folder.
    * @param folder The folder.
    * @param name The remote's name, such as `origin`.
@@ -3262,7 +3272,9 @@ export declare class PushRemotes implements IPushRemotes {
   /** @param find Finds the Git module's repositories, or gives `null` while the module isn't running. */
   public constructor(find: () => IGitRepositories | null);
   public get isReady(): boolean;
+  public get hasMessages(): boolean;
   public readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+  public readMessagesAsync(folder: string, remote: string, branch: string, commitId: string): Promise<readonly string[] | null>;
 }
 
 /**

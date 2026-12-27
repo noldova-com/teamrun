@@ -267,7 +267,8 @@ import type {
   OrganizationLayoutSaveParams,
   OrganizationUpdateParams,
   WrittenTime,
-  LinkTarget
+  LinkTarget,
+  UnreadCommits
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -5394,6 +5395,8 @@ export declare class Resources {
   public static readonly owedPushesWait: number;
   /** How long after its start a reply stays owed only because the push log of a clone can't be read: one day. */
   public static readonly unreadPushLogLimit: number;
+  /** How old a push can be for its commits' messages to be read. */
+  public static readonly unreadCommitsLimit: number;
   /** Notes that a reply's pushes are still to be recorded. */
   public static readonly owePushes: string;
   /** Notes that a reply's pushes are recorded. */
@@ -22945,8 +22948,12 @@ export declare class PushRemote {
 export interface IPushRemotes {
   /** Whether addresses can be read yet. */
   readonly isReady: boolean;
+  /** Whether the messages of pushed commits can be read: not before the Git module runs, and not with one that doesn't give them. */
+  readonly hasMessages: boolean;
   /** Reads a remote's address, or `null` when the clone has no such remote or its address names no repository. */
   readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+  /** Reads the messages of the commits a push brought to a remote branch, or `null` when the clone or the commit is gone. */
+  readMessagesAsync(folder: string, remote: string, branch: string, commitId: string): Promise<readonly string[] | null>;
 }
 
 /** A checkout and its shared Git folder, which every worktree of one clone has in common. */
@@ -23728,11 +23735,53 @@ export declare class IssueStore {
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
   /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
+  /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate. */
+  public get unreadCommits(): readonly UnreadCommits[];
+  /** Keeps them; whether they changed. */
+  public noteUnreadCommits(unread: readonly UnreadCommits[]): boolean;
+  /** Lists the pushes of teammates whose commits' messages weren't read, the newest first, none older than `Resources.unreadCommitsLimit`. */
+  public listUnreadPushesAsync(now: number): Promise<readonly UnreadPush[]>;
+  /** Keeps the issue numbers a push's commits name; whether there are any. */
+  public savePushTextAsync(push: UnreadPush, messages: readonly string[]): Promise<boolean>;
   /**
    * Forgets what messages named to a deleted teammate, the texts of pull requests no other teammate has and the settled issues no other teammate has.
    * The teammate's pushes and pull requests are removed first.
    */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** A teammate's push whose commits' messages weren't read yet. */
+export declare class UnreadPush {
+  /** The push's id. */
+  public readonly id: string;
+  /** The teammate that pushed. */
+  public readonly teammateId: string;
+  /** The repository's host, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on it. */
+  public readonly path: string;
+  /** The remote's name in the clone. */
+  public readonly remote: string;
+  /** The branch's name on the remote. */
+  public readonly branch: string;
+  /** The pushed commit. */
+  public readonly commitId: string;
+  /** The checkout the push came from. */
+  public readonly folder: string;
+  public constructor(id: string, teammateId: string, host: string, path: string, remote: string, branch: string, commitId: string, folder: string);
+}
+
+/**
+ * Reads the messages of the commits teammates pushed in the last `Resources.unreadCommitsLimit` and keeps the issue numbers they name: after each push,
+ * and every `Resources.owedPushesWait` those it couldn't read.
+ */
+export declare class CommitTextReader implements IEventListener {
+  public constructor(context: DatabaseContext, remotes: IPushRemotes, events: IEventSink, log: ILog, signal: AbortSignal, timer?: ITimer);
+  public onEvent(event: Event): void;
+  /** Settles when the pushes heard of so far are read. */
+  public whenIdleAsync(): Promise<void>;
+  /** Reads until the signal ends it. */
+  public runAsync(): Promise<void>;
 }
 
 /** Records which issues messages name to teammates: a reply's question when the reply starts, and a message that goes into a running reply. */
@@ -23768,6 +23817,14 @@ export declare class TeammateIssuesMigration extends SqlMigration {
   /** Uses the fixed migration id. */
   public constructor();
   /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Creates the table for the issue numbers pushed commits name. */
+export declare class PushTextsMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Creates the table. */
   public override apply(builder: MigrationBuilder): void;
 }
 

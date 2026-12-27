@@ -3318,9 +3318,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The numbers of one branch on github.com go in one call.
   A pull request the repository's list has as open never disappears: while no read has its title, its row shows its repository and number and opens it.
   The same counts and card, and the Work view's groups, also show a teammate's open issues (#1453).
-  A teammate has an issue once a message to it named the issue and its own work names it too: a branch it pushed, or the title or text of a pull request its record has; the text of its commits isn't read.
+  A teammate has an issue once a message to it named the issue and its own work names it too: a branch it pushed, the title or text of a pull request its record has, or the message of a commit it pushed.
   `IssueRecorder` in Core notes the issues of the message a reply answers, and of one steered into a running reply, in `issueNames`, with the repository when the text says it; a teammate's own message names it none.
   It reads the messages saved before in the background, five at a time with rests, and `earlierIssues` keeps how far it got until all are read, so this happens once.
+  `CommitTextReader` reads the messages of the commits each recorded push brought, through `readPushedMessagesAsync` of the Git module's `git.repositories`, after each push and every half hour, for the pushes of the last seven days.
+  `pushTexts` keeps only the issue numbers of each push, so a push is read once, and a commit the clone no longer holds counts as read.
+  A clone it can't read is told with the list, `unreadCommits`, until it can be read; a Git module without that read leaves the commits out.
   `TeammateIssueList` joins the names with the work at each read, so the order in which they come doesn't matter.
   An issue's address names its host too, so it counts only on that host.
   A number counts only in the repository of the push or the pull request that names it too, never in one the message named otherwise, and an issue that fits two teammates belongs to the one named last.

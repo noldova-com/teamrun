@@ -12,7 +12,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { HostAccount, HostingNames, type HostItem, HostItemList, HostReference, HostReferenceList, HostSignIn,
   ReferenceState } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, TeammateIssue, TeammateIssueList } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, TeammateIssue, TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
 
 import type { OpenIssueList } from "../../../src/app/models/open-issue-list";
 import { TeammateOpenIssues } from "../../../src/app/services/teammate-open-issues";
@@ -206,6 +206,15 @@ describe("TeammateOpenIssues", () => {
     signIn = HostSignIn.signedOut();
     context.emitModule("git-github.signInChanged", signIn.toJson());
     await Wait.until(() => expect([list().isPending, list().items]).toEqual([false, []]));
+  });
+
+  it("says whose pushed commits couldn't be read, beside the issues", async () => {
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues, [new UnreadCommits("t1", "/work/app")]).toJson());
+    const [list, other] = [lists.follow("t1"), lists.follow("t2")];
+    await readAsync(list);
+
+    expect([shown(list), list().failures, other().failures])
+      .toEqual([[1, 2], ["Couldn't read the commits pushed from /work/app, so some issues may be missing."], []]);
   });
 
   it("says when the sign-in couldn't be checked and checks it again when asked", async () => {
