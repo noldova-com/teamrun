@@ -1087,8 +1087,8 @@ export class ClaudeAdapterTests {
       writeFileSync(config, text);
       host.factory.next = new FakeClaudeQuery([SdkMessages.init(session, "none", null, []), SdkMessages.success(session, "done")]);
       const listener = new RecordingTurnListener();
-      await adapter.runTurn(new TurnRequest(provider, folder, "Hi", new RequestedSettings("claude", null, null), resume, [], null, null, {}, isolated),
-        listener, new AbortController().signal);
+      await adapter.runTurn(new TurnRequest(provider, folder, "Hi", new RequestedSettings("claude", null, null), resume, [], null, null, {}, false,
+        null, [], null, undefined, SharedMcpValues.none, null, isolated), listener, new AbortController().signal);
       return listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|");
     };
     const trusting = JSON.stringify({ projects: { [realpathSync(project).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } } });
