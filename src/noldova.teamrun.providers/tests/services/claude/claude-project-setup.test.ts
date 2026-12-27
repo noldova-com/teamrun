@@ -9,7 +9,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ClaudeProjectSetup, Resources } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -54,10 +54,21 @@ export class ClaudeProjectSetupTests {
       ClaudeProjectSetup.trustCommandOf("/work/app", "/own/o'neil", t)]);
 
     const posix = ["cd '/work/it'\\''s here' && claude", "cd '/work/app' && CLAUDE_CONFIG_DIR='/own/o'\\''neil' claude"];
-    const windows = ["cd '/work/it''s here'; claude", "cd '/work/app'; $env:CLAUDE_CONFIG_DIR = '/own/o''neil'; claude"];
+    const windows = ["Set-Location -LiteralPath '/work/it''s here'; if ($?) { claude }",
+      "Set-Location -LiteralPath '/work/app'; if ($?) { $env:CLAUDE_CONFIG_DIR = '/own/o''neil'; claude }"];
     Assert.areEqual(JSON.stringify([posix, posix, windows]), JSON.stringify(commands));
     Assert.areEqual("This project's instructions, skills, hooks and settings aren't loaded, since it isn't trusted in Claude Code yet. "
       + "To load them, run `claude` in its folder once and accept the question.\nclaude", Resources.formatClaudeProjectUntrusted("claude"));
+  }
+
+  @TestMethod
+  @TestData("C:\\work\\app [old]", "C:\\work\\app [old]")
+  @TestData("C:\\Anna\u2019s app", "C:\\Anna\u2019\u2019s app")
+  @TestData("C:\\'\u2018\u2019\u201a\u201b", "C:\\''\u2018\u2018\u2019\u2019\u201a\u201a\u201b\u201b")
+  public opensOnlyTheProjectsOwnFolderInPowerShell(folder: string, quoted: string): void {
+    Assert.areEqual(`Set-Location -LiteralPath '${quoted}'; if ($?) { claude }`, ClaudeProjectSetup.trustCommandOf(folder, null, "win32"));
+    Assert.areEqual(`Set-Location -LiteralPath 'C:\\app'; if ($?) { $env:CLAUDE_CONFIG_DIR = '${quoted}'; claude }`,
+      ClaudeProjectSetup.trustCommandOf("C:\\app", folder, "win32"));
   }
 
   private static isIn(directory: TemporaryDirectory, folder: string): boolean {

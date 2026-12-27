@@ -3759,11 +3759,11 @@ export class Resources {
 
   public static formatWindowsClaudeTrustCommand(folder: string, ownFolder: string | null): string {
     const assignment = Object.isNull(ownFolder) ? String.empty : `$env:CLAUDE_CONFIG_DIR = ${Resources.quotePowerShell(ownFolder)}; `;
-    return `cd ${Resources.quotePowerShell(folder)}; ${assignment}claude`;
+    return `Set-Location -LiteralPath ${Resources.quotePowerShell(folder)}; if ($?) { ${assignment}claude }`;
   }
 
   private static quotePowerShell(value: string): string {
-    return `'${value.replaceAll("'", "''")}'`;
+    return `'${value.replaceAll(/['\u2018-\u201b]/gu, "$&$&")}'`;
   }
 
   public static formatClaudeServerNotSet(name: string, error: string): string {
