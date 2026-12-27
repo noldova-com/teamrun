@@ -84,6 +84,7 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+  ChatListPartParams,
  ChatReplySettings,
  ProviderModel,
  RunningSettings,
@@ -2268,6 +2269,14 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @returns The conversations.
    */
   listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
+
+  /**
+   * Reads one part of a project's conversations, or of those without a project, the ones changed last first. It takes each one as it is
+   * stored and adds its folders, without checking it, so that a long list holds other requests only for a moment.
+   * @param params The project id, or `null`, and the place the part starts after, or `null` for the first part.
+   * @returns The JSON of a `ChatListPart`.
+   */
+  listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
 
   /**
    * Lists the conversations of every project and those without one that hold a message, the one with the latest message first.
@@ -7509,6 +7518,18 @@ export declare class Resources {
    * Selects a project's conversations' JSON, oldest first: `projectId`.
    */
   public static readonly selectChatsByProject: string;
+  /**
+   * Selects a project's conversations changed last, the newest change first: `projectId`, the limit.
+   */
+  public static readonly selectFirstChats: string;
+  /**
+   * Selects the conversations after a place in that order: `projectId`, the place's `updatedAt` and `id`, the limit.
+   */
+  public static readonly selectNextChats: string;
+  /**
+   * The most conversations one part of the list holds.
+   */
+  public static readonly chatListPartSize: number;
   /**
    * Selects each folder attached to a conversation without a project once, the one of the oldest conversation first.
    */
@@ -15523,6 +15544,11 @@ export declare class ChatsService implements IChatsService {
    * @inheritdoc
    */
   public listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
 
   /**
    * @inheritdoc

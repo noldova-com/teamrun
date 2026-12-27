@@ -33,6 +33,8 @@ import {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+  ChatListPart,
+  ChatListPartParams,
   ChatMoveParams,
   ChatPlace,
   ChatRenameParams,
@@ -344,6 +346,35 @@ export class ChatsServiceTests {
     Assert.areEqual(`${site} false|${site} true|${site} false`, [listedPresent, listedMissing, listedBack].join("|"));
     Assert.areEqual(`${site} true,${site} false,${site} true,${site} false`, ChatsServiceTests.attachedChanges(host).join(","));
     Assert.areEqual(`${site} false`, await ChatsServiceTests.listAttachedAsync(host));
+  }
+
+  @TestMethod
+  public async listsEveryChatInPartsFromTheOneChangedLastWithoutHoldingOneTwice(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const own = await host.chats.createAsync(new ChatCreateParams(project.id, null));
+    const attached = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await ChatsServiceTests.attachAsync(host, attached.id, ChatsServiceTests.folder(join(host.directory.path, "site"), {}));
+    await host.context.database.connection.runInTransactionAsync(async transaction => {
+      for (let index = 0; index < Resources.chatListPartSize; index++) {
+        const time = new Date(Date.UTC(2026, 0, 1) + Math.floor(index / 3) * 1000).toISOString();
+        const chat = new Chat(`chat-${String(index * 7 % Resources.chatListPartSize).padStart(4, "0")}`, null, `Chat ${index}`, time, time);
+        await transaction.executeAsync(new SqlQuery(Resources.insertChat, [chat.id, null, JSON.stringify(chat.toJson()), time, time]));
+      }
+    });
+
+    const first = await ChatsServiceTests.partAsync(host, new ChatListPartParams(null));
+    const second = await ChatsServiceTests.partAsync(host, new ChatListPartParams(null, first.next));
+    const inProject = await ChatsServiceTests.partAsync(host, new ChatListPartParams(project.id));
+    const whole = await host.chats.listAsync(new ChatListParams(null));
+    const chats = [...first.chats, ...second.chats];
+    const expected = whole.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt) || (a.id < b.id ? 1 : -1));
+
+    Assert.areEqual(`${Resources.chatListPartSize} 1 null`, `${first.chats.length} ${second.chats.length} ${second.next}`);
+    Assert.areEqual(attached.id, chats[0]?.id);
+    Assert.areEqual(JSON.stringify(expected.map(t => t.toJson())), JSON.stringify(chats.map(t => t.toJson())));
+    Assert.areEqual(JSON.stringify([(await host.chats.findAsync(own.id))?.toJson()]), JSON.stringify(inProject.chats.map(t => t.toJson())));
+    Assert.isNull(inProject.next);
   }
 
   @TestMethod
@@ -2197,6 +2228,10 @@ export class ChatsServiceTests {
       activity.leave(rewind);
       waits.mock.restore();
     }
+  }
+
+  private static async partAsync(host: CoreHost, params: ChatListPartParams): Promise<ChatListPart> {
+    return ChatListPart.fromJson(await ChatsServiceTests.succeedAsync(host, MethodName.ChatListPart, params.toJson()));
   }
 
   private static async listAttachedAsync(host: CoreHost): Promise<string> {

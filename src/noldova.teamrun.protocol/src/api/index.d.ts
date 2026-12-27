@@ -1069,6 +1069,11 @@ export declare enum MethodName {
    */
   ChatList = "ChatList",
   /**
+   * Lists a project's chats, or the chats without a project, one part after another, the chats changed last first.
+   * Parameters: `ChatListPartParams`. Result: `ChatListPart`.
+   */
+  ChatListPart = "ChatListPart",
+  /**
    * Lists a project's empty chats, or the empty ones without a project: no message, and no draft text, attachment or missing
    * file. Parameters: `ChatListParams`. Result: an array of `Chat`.
    */
@@ -2262,6 +2267,8 @@ export declare class Resources {
   public static readonly titleChosenField: string;
   /** Name of a chat's field for the existing folder a person attached to it: `attachedFolder`. */
   public static readonly attachedFolderField: string;
+  /** Name of a chat's field for the folder its teammates work in: `folder`. */
+  public static readonly folderField: string;
   /** Name of a chat's field for the extra folders its teammates can use beside its main folder: `extraFolders`. */
   public static readonly extraFoldersField: string;
   /** Name of a chat's field for the GitHub accounts a person allowed though another is the default: `allowedGitHubAccounts`. */
@@ -11694,6 +11701,140 @@ export declare class ChatListParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `projectId`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A place in a project's chat list, newest change first: the last chat a part gave. The next part starts after it.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatListMark {
+  /**
+   * When the chat was last changed, as an ISO 8601 text.
+   */
+  public readonly updatedAt: string;
+
+  /**
+   * The `Chat` id, which orders chats changed at the same moment.
+   */
+  public readonly id: string;
+
+  /**
+   * Initializes the place.
+   * @param updatedAt When the chat was last changed.
+   * @param id The `Chat` id.
+   * @throws ArgumentException when `updatedAt` or `id` is blank.
+   */
+  public constructor(updatedAt: string, id: string);
+
+  /**
+   * Reads the place from untrusted JSON.
+   * @param value The untrusted value, expected to carry `updatedAt` and `id`, both strings.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The place.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatListMark;
+
+  /**
+   * Reads the place from a reader.
+   * @param reader The reader of the place's object.
+   * @returns The place.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): ChatListMark;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `updatedAt` and `id`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatListPart`: whose chats, and where the part starts.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatListPartParams {
+  /**
+   * The `Project` id, or `null` for the chats without a project.
+   */
+  public readonly projectId: string | null;
+
+  /**
+   * The place the part starts after, or `null` for the first part.
+   */
+  public readonly after: ChatListMark | null;
+
+  /**
+   * Initializes the parameters.
+   * @param projectId The `Project` id, or `null` for the chats without a project.
+   * @param after The `next` of the part before, or `null` for the first part, the default.
+   * @throws ArgumentException when `projectId` is blank.
+   */
+  public constructor(projectId: string | null, after?: ChatListMark | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `projectId`, a string or `null`, and `after`, a place or `null`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatListPartParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `projectId` and `after`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One part of a project's chat list, the chats changed last first.
+ * @remarks
+ * A chat that changes while the parts are read moves to the list's front, so it can come in no later part; its event tells the reader.
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatListPart {
+  /**
+   * The part's chats, the one changed last first.
+   */
+  public readonly chats: readonly Chat[];
+
+  /**
+   * The place the next part starts after, or `null` when this is the last one.
+   */
+  public readonly next: ChatListMark | null;
+
+  /**
+   * Initializes the part.
+   * @param chats The part's chats, the one changed last first.
+   * @param next The place the next part starts after, or `null` when this is the last one.
+   */
+  public constructor(chats: readonly Chat[], next: ChatListMark | null);
+
+  /**
+   * Reads the part from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chats`, an array of `Chat`, and `next`, a place or `null`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The part.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatListPart;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chats` and `next`.
    */
   public toJson(): JsonObject;
 }
