@@ -12,10 +12,11 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
-import { Chat, ChatListParams, EventName, MethodName, Teammate } from "@noldova/teamrun.protocol";
+import { type Chat, EventName, MethodName, Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ListNotArrayException } from "../exceptions/list-not-array.exception";
+import { ChatListReading } from "./chat-list-reading";
 import type { ChatStoreService } from "./chat-store.service";
 import { EngineResync } from "./engine-resync";
 
@@ -91,12 +92,12 @@ export class OrganizationTabChats {
 
   private async readOnceAsync(): Promise<void> {
     try {
-      const [listedTeammates, listedChats] = await Promise.all([this.listAsync(MethodName.TeammateList, null),
-        this.listAsync(MethodName.ChatList, new ChatListParams(null).toJson())]);
+      const reading = new ChatListReading(null, t => this.context.requestAsync(Resources.formatQualifiedName(MethodName.ChatListPart), t));
+      const [listedTeammates] = await Promise.all([this.listAsync(MethodName.TeammateList, null), reading.readFirstAsync()]);
+      await reading.readRestAsync();
       const teammates = listedTeammates.map(t => Teammate.fromJson(t));
-      const chats = listedChats.map(t => Chat.fromJson(t));
       this.teammatesSignal.set(teammates);
-      this.chatsSignal.set(chats);
+      this.chatsSignal.set(reading.chats);
     }
     catch (error) {
       if (!(error instanceof RuntimeRequestException || error instanceof ListNotArrayException || error instanceof JsonException

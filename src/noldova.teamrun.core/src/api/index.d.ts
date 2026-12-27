@@ -84,6 +84,7 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+  ChatListPartParams,
  ChatReplySettings,
  ProviderModel,
  RunningSettings,
@@ -2278,6 +2279,14 @@ export interface IChatsService extends IGitHubAccountAnswers {
   listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
 
   /**
+   * Reads one part of a project's conversations, or of those without a project, the ones changed last first. It takes each one as it is
+   * stored and adds its folders, without checking it, so that a long list holds other requests only for a moment.
+   * @param params The project id, or `null`, and the place the part starts after, or `null` for the first part.
+   * @returns The JSON of a `ChatListPart`.
+   */
+  listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
+
+  /**
    * Lists the conversations of every project and those without one that hold a message, the one with the latest message first.
    * @param limit How many to list at most.
    * @returns The conversations.
@@ -2747,13 +2756,21 @@ export interface IMessagesService {
   readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange>;
   /**
    * Hides a chat's finished plans from its Plan panel: each provider reply with a plan that is approved, or whose reply is no longer pending,
-   * running or awaiting approval and isn't the chat's last reply waiting for its plan's approval. Each is stored in `clearedPlans` with its
-   * latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
-   * @param chat The chat, which decides whether its last reply waits for approval.
+   * running or awaiting approval and whose plan doesn't wait for the person's approval, as `isPlanWaitingAsync` tells.
+   * Each is stored in `clearedPlans` with its latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
+   * @param chat The chat, which decides whether a reply's plan waits for approval.
    * @param transaction The transaction to write in, or a new one.
    * @returns The chat, the time of the clear and the cleared replies' ids, possibly none.
    */
   clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
+
+  /**
+   * Reads whether nothing after a plan's reply ended the plan's wait for the person's approval, as `PlanWait.goesOnAfter` tells of each message.
+   * @param reply The reply whose plan waits.
+   * @param transaction The transaction to read in.
+   * @returns Whether the plan can still be approved, by the messages after it.
+   */
+  isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
 
   /**
    * Finds the conversation's reply that is pending, running, or awaiting approval.
@@ -7541,6 +7558,22 @@ export declare class Resources {
    */
   public static readonly selectChatsByProject: string;
   /**
+   * Selects a project's conversations changed last, the newest change first: `projectId`, the limit.
+   */
+  public static readonly selectFirstChats: string;
+  /**
+   * Selects the conversations after a place in that order: `projectId`, the place's `updatedAt` and `id`, the limit.
+   */
+  public static readonly selectNextChats: string;
+  /**
+   * The most conversations one part of the list holds.
+   */
+  public static readonly chatListPartSize: number;
+  /**
+   * Selects each folder attached to a conversation without a project once, the one of the oldest conversation first.
+   */
+  public static readonly selectAttachedFolders: string;
+  /**
    * Selects the JSON of every conversation that holds a message, the one with the latest message first: the limit.
    */
   public static readonly selectRecentChats: string;
@@ -8381,6 +8414,14 @@ export declare class Resources {
    * Why the Rewind dialog's box is off when the rewind removes no reply.
    */
   public static readonly noReplyToUndoReason: string;
+  /**
+   * What the Rewind dialog says of a message sent into a running reply: the rewind goes back to the message that the reply answers.
+   */
+  public static readonly rewindToAskedReason: string;
+  /**
+   * What the Rewind dialog says of a message sent into a running reply that no message asked for: the rewind goes back to the reply's start.
+   */
+  public static readonly rewindToReplyReason: string;
   /**
    * Why a rewind restored no files, in plain words, by the checkpoints module's outcome.
    */
@@ -15605,6 +15646,11 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
+  public listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
+
+  /**
+   * @inheritdoc
+   */
   public listRecentAsync(limit: number): Promise<readonly Chat[]>;
 
   /**
@@ -15900,6 +15946,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
+
+  /**
+   * @inheritdoc
+   */
+  public isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
 
   /**
    * @inheritdoc

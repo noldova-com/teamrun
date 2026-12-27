@@ -1056,12 +1056,12 @@ describe("ConversationMembersComponent", () => {
         await Wait.until(() => expect(OrganizationCatalog.of(context).listed()).toBe(true));
         await folders.openAsync();
         const before = mainSection();
-        const reads = context.count(MethodName.ChatList);
+        const reads = context.count(MethodName.ChatListPart);
         FoldersMenu.action("site", Resources.detachFolderLabel).click();
         await ConfirmDialogPart.openedAsync();
         await ConfirmDialogPart.answerAsync(true);
         await Wait.until(() => expect(store.conversation(record.id)?.attachedFolder).toBeNull());
-        const extraReads = context.count(MethodName.ChatList) - reads;
+        const extraReads = context.count(MethodName.ChatListPart) - reads;
         await run(record.withFolder(shared));
         await settle();
         await folders.openAsync();

@@ -51,6 +51,7 @@ export interface IMessagesService {
   endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
+  isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
   hasStartedAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean>;
   findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
