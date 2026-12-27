@@ -537,12 +537,15 @@ export class Resources {
   public static readonly pullRequestTextAge: number = 1_800_000;
   public static readonly checkPullRequestText: string = "UPDATE pullRequestTexts SET checkedAt = ? WHERE url = ? AND commitId = ? AND numbers = ?";
   public static readonly savePullRequestText: string =
-    "INSERT INTO pullRequestTexts (url, commitId, numbers, readAt, checkedAt) VALUES (?, ?, ?, ?, ?) "
+    "INSERT INTO pullRequestTexts (url, commitId, numbers, readAt, checkedAt) SELECT ?, ?, ?, ?, ? "
+    + "WHERE EXISTS (SELECT 1 FROM teammatePullRequests WHERE url = ?) "
     + "ON CONFLICT(url) DO UPDATE SET commitId = excluded.commitId, numbers = excluded.numbers, readAt = excluded.readAt, "
     + "checkedAt = excluded.checkedAt";
+  public static readonly deleteUnusedPullRequestTexts: string = "DELETE FROM pullRequestTexts WHERE url NOT IN (SELECT url FROM teammatePullRequests)";
   public static readonly settleIssue: string =
     "INSERT INTO settledIssues (issue, settledAt) VALUES (?, ?) ON CONFLICT(issue) DO UPDATE SET settledAt = max(settledAt, excluded.settledAt)";
   public static readonly selectSettledIssues: string = "SELECT issue, settledAt FROM settledIssues";
+  public static readonly deleteOtherSettledIssues: string = "DELETE FROM settledIssues WHERE issue NOT IN (SELECT value FROM json_each(?))";
   public static readonly selectEarlierIssueMessages: string =
     `SELECT id, json_extract(${Resources.formatStoredJson(null)}, '$.author') AS author, json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') AS teammateId, `
     + `json_extract(${Resources.formatStoredJson(null)}, '$.inReplyTo') AS askedId FROM messages WHERE id > (SELECT position FROM earlierIssues) ORDER BY id LIMIT ?`;

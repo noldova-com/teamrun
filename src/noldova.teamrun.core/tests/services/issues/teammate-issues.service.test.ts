@@ -133,6 +133,52 @@ export class TeammateIssuesServiceTests {
     Assert.areEqual("Bob:noldova-com/app#13", settled);
   }
 
+  @TestMethod
+  public async keepsTheTextAndTheSettledIssueOfADeletedTeammateWhileAnotherNeedsThemAndTakesNoneAfterwards(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const issues = new IssueRecorder(host.context, host.messages, host.events, host.log);
+    using _subscription = host.events.subscribe(issues);
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const [bob, cid] = [await PushRecording.teammateAsync(host, "Bob"), await PushRecording.teammateAsync(host, "Cid")];
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    await TeammateIssuesServiceTests.pushAsync(host, chat, bob, clone, "@Bob take #12 and #13", "bob-12", "bob-13");
+    await TeammateIssuesServiceTests.pushAsync(host, chat, cid, clone, "@Cid take #12", "cid-12");
+    await issues.whenIdleAsync();
+    const [own, shared] = [PushRecording.openedOf(3, "bob-13"), PushRecording.openedOf(4, "cid-12")];
+    await PushRecording.matchAsync(host, "noldova-com/app", own, shared);
+    const asked = new TeammateIssueList([12, 13].map(t => new TeammateIssue(bob.id, "github.com", "noldova-com/app", t, "2026-01-01T00:00:00.000Z",
+      "2026-01-01T00:00:00.000Z")));
+    const answerAsync = async (): Promise<string> => {
+      for (const { head } of [own, shared])
+        await TeammateIssuesServiceTests.succeedAsync(host, MethodName.PullRequestTextSave,
+          new PullRequestTextParams("github.com", "noldova-com/app", head.url, PushedClone.commit, "Closes #12").toJson());
+      await TeammateIssuesServiceTests.succeedAsync(host, MethodName.IssuesSettle, asked.toJson());
+      return await TeammateIssuesServiceTests.keptAsync(host);
+    };
+
+    const both = await answerAsync();
+    await TeammateIssuesServiceTests.succeedAsync(host, MethodName.TeammateDelete, new TeammateIdParams(bob.id).toJson());
+    const one = await TeammateIssuesServiceTests.keptAsync(host);
+    const heard = TeammateIssuesServiceTests.changesOf(host);
+    const late = await answerAsync();
+    const unheard = TeammateIssuesServiceTests.changesOf(host);
+    await TeammateIssuesServiceTests.succeedAsync(host, MethodName.TeammateDelete, new TeammateIdParams(cid.id).toJson());
+    const none = await TeammateIssuesServiceTests.keptAsync(host);
+
+    const [twelve, thirteen] = [12, 13].map(t => `["github.com","noldova-com/app",${t}]`);
+    Assert.areEqual([own.head.url, shared.head.url, twelve, thirteen].join(" "), both);
+    Assert.areEqual([shared.head.url, twelve].join(" "), one);
+    Assert.areEqual(one, late);
+    Assert.areEqual(heard, unheard);
+    Assert.areEqual("", none);
+  }
+
+  private static async keptAsync(host: CoreHost): Promise<string> {
+    return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT name FROM (SELECT 1 AS part, url AS name FROM pullRequestTexts "
+      + "UNION ALL SELECT 2, issue FROM settledIssues) ORDER BY part, name"))).map(t => t.readString("name")).join(" ");
+  }
+
   private static async pushAsync(host: CoreHost, chat: Chat, teammate: Teammate, clone: PushedClone, text: string, ...branches: readonly string[]): Promise<void> {
     await PushRecording.recorderOf(host).recordAsync(await PushRecording.askAsync(host, chat, text, teammate,
       PushRecording.ended(`git push origin ${branches.join(" ")}`, "a"), () => {

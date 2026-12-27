@@ -5296,8 +5296,12 @@ export declare class Resources {
   public static readonly pullRequestTextAge: number;
   public static readonly checkPullRequestText: string;
   public static readonly savePullRequestText: string;
+  /** Forgets the texts of the pull requests no teammate has any more. */
+  public static readonly deleteUnusedPullRequestTexts: string;
   public static readonly settleIssue: string;
   public static readonly selectSettledIssues: string;
+  /** Forgets every settled issue but the given ones: a JSON array of their keys. */
+  public static readonly deleteOtherSettledIssues: string;
   public static readonly selectEarlierIssueMessages: string;
   public static readonly advanceEarlierIssues: string;
   public static readonly forgetEarlierIssues: string;
@@ -23672,13 +23676,16 @@ export declare class IssueStore {
    */
   public listUnreadTextsAsync(params: PullRequestsMatchParams, now: number, transaction: SqlTransaction): Promise<readonly string[]>;
   /**
-   * Keeps the numbers of the issues a pull request's text names in its own repository; the text itself isn't kept.
+   * Keeps the numbers of the issues a pull request's text names in its own repository while a teammate has the pull request; the text itself isn't kept.
    * @returns Whether the numbers or the commit are new.
    */
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
-  /** Keeps that numbers are closed issues or pull requests, up to what named them last when the host was asked. */
+  /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
-  /** Forgets what messages named to a deleted teammate. */
+  /**
+   * Forgets what messages named to a deleted teammate, the texts of pull requests no other teammate has and the settled issues no other teammate has.
+   * The teammate's pushes and pull requests are removed first.
+   */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 }
 
