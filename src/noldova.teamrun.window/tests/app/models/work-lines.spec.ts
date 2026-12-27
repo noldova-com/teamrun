@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
@@ -42,10 +43,10 @@ describe("WorkLines", () => {
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
 
-  const rowsOf = (messages: readonly Message[]): SourceRows => {
+  const rowsOf = (messages: readonly Message[], canJoin: () => boolean = () => true): SourceRows => {
     const source = new ConversationHistorySource(new MessagePage(messages, false, false, messages.length), () => Promise.resolve([]));
     return new SourceRows(source, new SourceChoices(), store, TestBed.inject(FormatterService), new SourceLabels(store, OrganizationCatalog.of(context)),
-      () => false, t => FormatterService.wakeReceivedOf(t), () => [], () => true, () => false);
+      () => false, t => FormatterService.wakeReceivedOf(t), () => [], canJoin, () => false);
   };
 
   beforeEach(() => {
@@ -59,6 +60,35 @@ describe("WorkLines", () => {
     TimeFormatService.release(context);
     ChatDetails.release(context);
     ChatStoreService.release(context);
+  });
+
+  it("builds a line's entries only once they are read, and knows without them that it has some", () => {
+    const steps = vi.spyOn(TestBed.inject(FormatterService), "sentOf");
+    const wake = HistorySamples.chatWake("m0", 0, null);
+    const { work, shape } = rowsOf([wake, answer([SampleData.detail(0, DetailKind.Command, "$ npm test")])]);
+    const run = Required.of(work.runOf(wake));
+    shape();
+    const before = [run.messages.length, run.hasEntries];
+    steps.mockClear();
+    const kinds = run.entries.map(t => t.kind);
+
+    expect(before).toEqual([2, true]);
+    expect([kinds.includes(WorkEntryKind.Command), steps.mock.calls.length]).toEqual([true, 1]);
+  });
+
+  it("has no entries for a line that is gone, alone or with the reply that joined it", () => {
+    const canJoin = signal(true);
+    const wake = HistorySamples.chatWake("m0", 0, null);
+    const reply = answer([SampleData.detail(0, DetailKind.Text, "The retry is in.")]);
+    const { source, work } = rowsOf([wake, reply], canJoin);
+    const run = Required.of(work.runOf(wake));
+    const joined = Required.of(work.lineWith(reply));
+    const before = [run.entries.length > 0, joined.entries.length > 0];
+    canJoin.set(false);
+    const apart = joined.entries;
+    source.removeFrom(0);
+
+    expect([before, apart, run.entries]).toEqual([[true, true], [], []]);
   });
 
   it("opens and closes an entry of a line, opens a line's entries for its message, and nothing for a message outside every line", () => {

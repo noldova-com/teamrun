@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <div class="work-heading">
-@if (run().entries.length > 0) {
+@if (run().hasEntries) {
   <div #head class="work-head" [class.has-tools]="part() !== null && !showsWork()">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
@@ -16,8 +16,8 @@ LICENSE file in the root directory of this source tree.
           <span class="work-cut work-worker" [attr.data-least]="resources.leastCutOf(worker())"><span class="work-room"><span class="work-fixed">{{ worker() }}</span></span></span>
         }
         <span class="work-cut work-count" [attr.data-least]="resources.leastCutOf(count())"><span class="work-room"><span
-          class="work-fixed">{{ count() }}@if (run().received > 0) {<span class="work-from">{{ resources.groupedFrom }}</span>}</span></span></span>
-        <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(run().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()" [hasTime]="saysWorking()"></span></span></span>
+          class="work-fixed">{{ count() }}@if (tally().received > 0) {<span class="work-from">{{ resources.groupedFrom }}</span>}</span></span></span>
+        <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(tally().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()" [hasTime]="saysWorking()"></span></span></span>
         @if (namesWork()) {
           <span class="work-joint">{{ resources.workSeparator }}</span>
           <span class="work-cut work-worker" [attr.data-least]="resources.leastCutOf(worker())"><span class="work-room"><span class="work-fixed">{{ worker() }}</span></span></span>
@@ -32,10 +32,10 @@ LICENSE file in the root directory of this source tree.
   </button>
   </div>
 }
-@if (showsWork() || (part() !== null && run().entries.length > 0)) {
+@if (showsWork() || (part() !== null && run().hasEntries)) {
   <nol-teamrun-line-work [class.work-live]="showsWork()" [class.work-idle]="!showsWork()" [replies]="working()" [counted]="counted()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
-    [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())">
-    @if (run().entries.length > 0 && part() !== null) {
+    [line]="run().hasEntries ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())">
+    @if (run().hasEntries && part() !== null) {
       <span class="work-tools" [class.shown]="showsTools()">
         @if (tools.isCopyable() && clipboard; as writer) {
           <button type="button" nol-icon-button class="work-copy" [icon]="copied.shown() ? resources.copiedGlyph : resources.copyGlyph" [label]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel"
