@@ -71,7 +71,7 @@ export class DeletedRowsTests {
     await host.context.issues.saveTextAsync(text, new Date().toISOString());
     const settled = new TeammateIssueList(await host.context.issues.listAsync());
     await host.context.issues.settleAsync(settled);
-    await host.context.issues.giveAsync(new IssueAddress("github.com", "noldova-com/app", 7341), bob.id, new Date().toISOString());
+    await host.context.issues.giveAsync(new IssueAddress("github.com", "noldova-com/app", 7341), bob.id, new Date(Date.now() + 1000).toISOString());
     await DeletedRowsTests.fillAsync(host, before, bob, reply);
     const during = await DeletedRowsTests.rowsAsync(host);
 
