@@ -970,6 +970,7 @@ export class ChatsService implements IChatsService {
     let read = 0;
     while (read < count) {
       await StepPace.yieldAsync();
+      signal?.throwIfAborted();
       const started = performance.now();
       const selected = new MessageQuery(Resources.selectSearchHits, [step.readString(Resources.foundRowsColumn), Math.min(rows, count - read), read, pattern], MessageReach.none);
       hits.push(...await this.context.database.connection.runInTransactionAsync(async transaction => {
