@@ -665,6 +665,7 @@ export class Resources {
   public static readonly offsetField: string = "offset";
   public static readonly isEndField: string = "isEnd";
   public static readonly nextField: string = "next";
+  public static readonly afterField: string = "after";
   public static readonly contentPathRoot: string = "$";
   public static readonly contentPathEscape: string = "\\";
   public static readonly contentPathSpecialPattern: RegExp = /["\\]/gu;

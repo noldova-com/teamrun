@@ -84,6 +84,7 @@ import {
   ChatCancelParams,
   ChatIdParams,
   ChatListParams,
+  ChatListPartParams,
   OwnReminderCancelParams,
   OwnReminderListParams,
   ReminderCancelParams,
@@ -617,6 +618,8 @@ export class RequestDispatcher {
       }
       case MethodName.ChatList:
         return (await this.chats.listAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.ChatListPart:
+        return await this.chats.listPartAsync(ChatListPartParams.fromJson(payload));
       case MethodName.ChatListEmpty:
         return (await this.chats.listEmptyAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatCreate:

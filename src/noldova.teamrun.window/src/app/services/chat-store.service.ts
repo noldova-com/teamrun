@@ -225,6 +225,7 @@ import { UnsentMessage } from "../models/unsent-message";
 import type { ProviderAction } from "../types/provider-action";
 import { BackgroundTaskStoreService } from "./background-task-store.service";
 import { ChatDetails } from "./chat-details";
+import { ChatListReading } from "./chat-list-reading";
 import { ClippedContentService } from "./clipped-content.service";
 import { ClockService } from "./clock.service";
 import { ErrorNotices } from "./error-notices";
@@ -3317,9 +3318,28 @@ export class ChatStoreService {
   }
 
   private async loadConversations(projectId: string): Promise<void> {
-    const listed = await this.request(MethodName.ChatList, new ChatListParams(projectId).toJson());
-    const conversations = ChatStoreService.readArray(listed, Chat.fromJson);
-    this.conversationsByProjectSignal.update(t => new Map(t).set(projectId, conversations));
+    const reading = this.chatListReading(projectId);
+    await reading.readFirstAsync();
+    await reading.readRestAsync();
+    this.conversationsByProjectSignal.update(t => new Map(t).set(projectId, reading.chats));
+  }
+
+  private chatListReading(projectId: string | null): ChatListReading {
+    return new ChatListReading(projectId, t => this.request(MethodName.ChatListPart, t));
+  }
+
+  private showFirstChats(readings: readonly ChatListReading[]): void {
+    const listed = new Map(readings.map(t => [t.projectId, t.chats]));
+    this.conversationsByProjectSignal.set(ChatStoreService.withChats(listed, this.chatsOutside(listed)));
+  }
+
+  private chatsOutside(listed: ReadonlyMap<string | null, readonly Chat[]>): readonly Chat[] {
+    const ids = new Set([...listed.values()].flat().map(t => t.id));
+    return [...this.conversationsByProjectSignal().values()].flat().filter(t => !ids.has(t.id));
+  }
+
+  private static withChats(listed: ReadonlyMap<string | null, readonly Chat[]>, added: readonly Chat[]): ReadonlyMap<string | null, readonly Chat[]> {
+    return new Map([...listed].map(([projectId, chats]) => [projectId, [...chats, ...added.filter(t => t.projectId === projectId)]]));
   }
 
   private reloadCatalog(): Promise<boolean> {
@@ -3413,11 +3433,24 @@ export class ChatStoreService {
       const listings = ChatStoreService.readArray(listed, ProjectListing.fromJson);
       const attached = ChatStoreService.readArray(listedAttached, AttachedFolderState.fromJson);
       const projects = listings.map(t => t.project);
-      const conversations = new Map<string | null, readonly Chat[]>();
-      await Promise.all([...projects.map(t => t.id), null].map(async t => {
-        const listed = await this.request(MethodName.ChatList, new ChatListParams(t).toJson());
-        conversations.set(t, ChatStoreService.readArray(listed, Chat.fromJson).filter(u => u.projectId === t));
-      }));
+      const show = (): void => {
+        this.setProviders(providers);
+        this.runningSignInsSignal.set(new Set(signIns.providerIds));
+        this.modelListWaitsSignal.set(new Set(waits.map(t => t.key)));
+        this.setTeammates(teammates);
+        this.usedTeammatesSignal.set(used.teammateIds);
+        this.projectsSignal.set(projects);
+        this.missingFoldersSignal.set(new Set(listings.filter(t => t.folderMissing).map(t => t.project.id)));
+        this.missingAttachedFoldersSignal.set(new Set(attached.filter(t => t.folderMissing).map(t => t.folder)));
+      };
+      const readings = [...projects.map(t => t.id), null].map(t => this.chatListReading(t));
+      await Promise.all(readings.map(t => t.readFirstAsync()));
+      if (!this.loadedSignal() && !this.disposed && readings.some(t => !t.isWhole)) {
+        show();
+        this.showFirstChats(readings);
+      }
+      await Promise.all(readings.map(t => t.readRestAsync()));
+      const conversations = new Map(readings.map(t => [t.projectId, t.chats.filter(u => u.projectId === t.projectId)]));
       const open = ChatStoreService.readArray(await this.request(MethodName.MessageListOpen, null), Message.fromJson);
       const approvals = await this.readApprovals(MethodName.ApprovalListPending, t => new ApprovalPendingParams(t).toJson(), []);
       const resyncing = !this.loadedSignal() || this.resyncRequested;
@@ -3425,20 +3458,11 @@ export class ChatStoreService {
         ? ChatStoreService.readArray(await this.request(MethodName.ProviderKindInstallationList, null), ProviderKindInstallation.fromJson) : null;
       if (this.disposed)
         return;
-      this.setProviders(providers);
-      this.runningSignInsSignal.set(new Set(signIns.providerIds));
-      this.modelListWaitsSignal.set(new Set(waits.map(t => t.key)));
+      show();
       if (!Object.isNull(installations))
         this.installationsSignal.set(ChatStoreService.keyed(installations, t => t.kind));
-      this.setTeammates(teammates);
-      this.usedTeammatesSignal.set(used.teammateIds);
-      this.projectsSignal.set(projects);
-      this.missingFoldersSignal.set(new Set(listings.filter(t => t.folderMissing).map(t => t.project.id)));
-      this.missingAttachedFoldersSignal.set(new Set(attached.filter(t => t.folderMissing).map(t => t.folder)));
-      const existing = new Set([...conversations.values()].flat().map(t => t.id));
-      const dropped = [...this.conversationsByProjectSignal().values()].flat().filter(t => !existing.has(t.id));
-      conversations.forEach((listed, projectId) => conversations.set(projectId, [...listed, ...dropped.filter(t => t.projectId === projectId)]));
-      this.conversationsByProjectSignal.set(conversations);
+      const dropped = this.chatsOutside(conversations);
+      this.conversationsByProjectSignal.set(ChatStoreService.withChats(conversations, dropped));
       const checks = await Promise.all(dropped.map(t => this.confirmDropped(t.id).catch((u: unknown) => u)));
       this.replaceWorking(open, ChatStoreService.messagesOf(events));
       this.thinkingSignal.update(t => new Set([...t].filter(u => this.workingSignal().has(u))));

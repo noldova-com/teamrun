@@ -89,6 +89,7 @@ export enum MethodName {
   ProjectsLayoutRead = "ProjectsLayoutRead",
   ProjectsLayoutSave = "ProjectsLayoutSave",
   ChatList = "ChatList",
+  ChatListPart = "ChatListPart",
   ChatListEmpty = "ChatListEmpty",
   ChatCreate = "ChatCreate",
   ChatRename = "ChatRename",
