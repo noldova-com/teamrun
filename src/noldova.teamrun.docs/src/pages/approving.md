@@ -557,8 +557,8 @@ The red error says it once: the reply's header doesn't add **Failed**.
   To keep working, see [When usage runs out](sustain.md).
   Grok's answer that its usage balance is exhausted counts as a used-up plan too.
   A reply stopped at a usage limit keeps what the provider said after the stopped line.
-- When the provider can't open the teammate's session, for example because it starts slowly or there's no network, TeamRun tries once more.
-  If that fails too, the reply ends with the reason, and your next message tries the same session again.
+- When the provider can't open the teammate's session, for example because it starts slowly or there's no network, TeamRun tries once more with most providers.
+  If it still can't, the reply ends with the reason, and your next message tries the same session again.
   When the provider says that the session is gone, the teammate starts a new one, and the chat says so.
 - When a reply fails again in the session the teammate's last reply failed in, the error says so, with Grok's or the agent's own words.
   **Start a new session** starts that teammate's next reply in a new session, as **Reset session** in the chat's teammates does.

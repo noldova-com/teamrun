@@ -209,7 +209,7 @@ Its card shows the item's state, number, title, repository and author, and each 
 Text written as `owner/repository#123` counts too.
 A bare `#123` counts as an item of the chat's repository, when the folder's Git remote is on `github.com`.
 
-The message's text stays as typed, so Copy keeps the plain link.
+The message's text stays as typed, so **Copy message** keeps the plain link.
 Signed out of GitHub, offline, or with the GitHub module off, a link stays a plain link, and nothing asks you to sign in.
 Once you sign in, or the module starts, the chips come back.
 
