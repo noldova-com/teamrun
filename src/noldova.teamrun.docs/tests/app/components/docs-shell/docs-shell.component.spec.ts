@@ -17,6 +17,7 @@ import "@noldova/context.core";
 
 import { routes } from "../../../../src/app/app.routes";
 import { DocsShellComponent } from "../../../../src/app/components/docs-shell/docs-shell.component";
+import { DocsGroup } from "../../../../src/app/enums/docs-group";
 import { DocsCatalog } from "../../../../src/app/models/docs-catalog";
 import { Resources } from "../../../../src/resources";
 import { DocsFixture } from "../../../fixtures/docs.fixture";
@@ -825,6 +826,86 @@ describe("DocsShellComponent", () => {
 
     await DocsFixture.untilAsync(() => expect(heading(fixture)).toBe("ACP agents"));
     expect(host.querySelector(".nol-site-docs-search-results")).toBeNull();
+  });
+
+  it("finds a word in a guide page's text, showing its section and the word marked, and opens that section on a click and on Enter", async () => {
+    const fixture = await renderAsync("/");
+    const host = DocsFixture.host(fixture);
+    const field = DocsFixture.one(host, "input[type=search]");
+    const searchAsync = async (): Promise<HTMLElement> => {
+      await userEvent.fill(field, "sha256");
+      await DocsFixture.untilAsync(() => expect(DocsFixture.all(host, ".nol-site-docs-search-title").map(t => t.textContent.trim())).toEqual(["Install"]));
+      return DocsFixture.one(host, ".nol-site-docs-search-option");
+    };
+
+    const option = await searchAsync();
+    expect([DocsFixture.one(option, ".nol-site-docs-search-section").textContent.trim(), DocsFixture.all(option, "mark").map(t => t.textContent)])
+      .toEqual(["Checking a download", ["sha256"]]);
+    expect(DocsFixture.one(option, ".nol-site-docs-search-snippet").textContent).toContain("Every file on a release has a .sha256 file");
+    await userEvent.click(DocsFixture.one(option, "a"));
+    await DocsFixture.routedAsync(TestBed.inject(Router), "/install#checking-a-download");
+    await DocsFixture.untilAsync(() => expect(DocsFixture.one(host, "#checking-a-download").textContent.trim()).toBe("Checking a download"));
+
+    await TestBed.inject(Router).navigateByUrl("/");
+    await searchAsync();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await DocsFixture.routedAsync(TestBed.inject(Router), "/install#checking-a-download");
+  });
+
+  it("finds the guide's pages by title, menu group, heading and text, in any order of the words, and finds no Markdown marks", async () => {
+    const host = DocsFixture.host(await renderAsync("/"));
+    const field = DocsFixture.one(host, "input[type=search]");
+    const list = ".nol-site-docs-search-results";
+    const searchAsync = async (query: string): Promise<readonly (readonly string[])[]> => {
+      await userEvent.fill(field, String.empty);
+      await DocsFixture.untilAsync(() => expect(host.querySelector(list)).toBeNull());
+      await userEvent.fill(field, query);
+      await DocsFixture.untilAsync(() => expect(host.querySelector(list)).not.toBeNull());
+      return DocsFixture.all(host, ".nol-site-docs-search-result").map(t => [
+        DocsFixture.one(t, ".nol-site-docs-search-title").textContent.trim(),
+        t.querySelector(".nol-site-docs-search-section")?.textContent.trim() ?? String.empty,
+        String(t.getAttribute("href"))
+      ]);
+    };
+    const start = DocsCatalog.pages.filter(t => t.group === DocsGroup.Start).map(t => t.title);
+
+    expect((await searchAsync(" Install ")).slice(0, 2)).toEqual([["Install", "", "/install"],
+      ["Providers and sign-in", "When you install it yourself", "/providers#when-you-install-it-yourself"]]);
+    expect((await searchAsync("START")).slice(0, start.length).map(t => t[0])).toEqual(start);
+    expect(await searchAsync("1. Add a provider")).toContainEqual(["Getting started", "1. Add a provider", "/getting-started#1-add-a-provider"]);
+    const sent = await searchAsync("message send");
+    expect(sent[0]?.slice(0, 2)).toEqual(["Write to your teammates", "Send a message"]);
+    expect(await searchAsync("send message")).toEqual(sent);
+    const common = (await searchAsync("the")).map(t => t[0]);
+    expect(new Set(common).size).toBe(common.length);
+    for (const mark of ["](", "![", "**", "``", "| ---"])
+      expect(await searchAsync(mark), mark).toEqual([]);
+    expect((await searchAsync("`")).map(t => t[0]).sort()).toEqual(DocsCatalog.pages.filter(t => t.text.includes("\\`")).map(t => t.title).sort());
+  });
+
+  it("lists exactly the second- and third-level headings of every guide page on its outline, each linking to its heading, none for a page without them, and every link to a section among them", async () => {
+    const host = DocsFixture.host(await renderAsync("/"));
+    const outline = "nav[aria-labelledby=\"nol-site-docs-outline-title\"]";
+    const sections = new Set<string>();
+
+    for (const page of DocsCatalog.pages) {
+      await TestBed.inject(Router).navigateByUrl(page.link);
+      await DocsFixture.untilAsync(() => {
+        const main = DocsFixture.one(host, "main");
+        expect(DocsFixture.one(main, "h1").textContent.trim()).toBe(page.title);
+        expect(DocsFixture.all(main, ".nol-markdown-blocks > *").length).toBeGreaterThan(0);
+        const own = DocsFixture.all(main, ".nol-markdown-heading[role=heading]").filter(t => ["2", "3"].includes(String(t.getAttribute("aria-level"))));
+        const links = DocsFixture.all(host, `${outline} a`);
+        expect(links.map(t => t.textContent.trim())).toEqual(own.map(t => t.textContent.trim()));
+        expect(links.map(t => new URL(String(t.getAttribute("href")), document.baseURI).hash)).toEqual(own.map(t => `#${t.id}`));
+        expect(Object.isNull(host.querySelector(outline))).toBe(own.length === 0);
+      });
+      for (const link of DocsFixture.all(host, `${outline} a`))
+        sections.add(`${page.link}${new URL(String(link.getAttribute("href")), document.baseURI).hash}`);
+    }
+    const links = DocsCatalog.pages.flatMap(t => [...t.text.matchAll(/\]\(https:\/\/teamrun\.noldova\.dev(\/[^)\s]*#[^)\s]*)\)/gu)].map(u => String(u[1])));
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.filter(t => !sections.has(t))).toEqual([]);
   });
 
   it("shows the TeamRun page at the site's root", async () => {
