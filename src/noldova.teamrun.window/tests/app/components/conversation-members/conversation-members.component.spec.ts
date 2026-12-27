@@ -219,7 +219,7 @@ describe("ConversationMembersComponent", () => {
         new ProviderModel("gpt-other", "Other", "Fixture", ["low", "high"], false, null, true, "high")]));
       u.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1",
         [new PlanWindow(PlanWindowName.FiveHour, 100, null, null, null, false, null, "other")], "2026-10-22T09:00:00.000Z", null, true).toJson()]);
-      data.members = [new ChatMember(SampleData.conversation.id, "alice", "t", new ChatMemberSettings("gpt-other", "low"), false)];
+      data.members = [new ChatMember(SampleData.conversation.id, "alice", "t", null, false, null, new ChatMemberSettings("gpt-other", "low"))];
     });
 
     PointerEventsFixture.enter(member("Alice"));
