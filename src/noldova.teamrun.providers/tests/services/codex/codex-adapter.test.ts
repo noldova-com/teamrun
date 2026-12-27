@@ -4894,7 +4894,8 @@ export class CodexAdapterTests {
   public async givesASessionUpWhenAnAppServerOfItsOwnSaysThatItIsGone(isKeyed: boolean, reason: string): Promise<void> {
     await using host = new CodexTestHost();
     const provider = isKeyed ? host.createProvider().withApiKey("k1") : host.createProvider();
-    const adapter = isKeyed ? CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter)) : host.createAdapter();
+    const adapter = isKeyed ? CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter))
+      : host.createAdapter();
     const listener = new RecordingTurnListener();
 
     const result = await adapter.runTurn(host.createRequest("complete", provider, "vanishing"), listener, new AbortController().signal);
