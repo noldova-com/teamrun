@@ -16,6 +16,7 @@ import { AttachmentInput, ChatIdParams, DraftSaveParams, ErrorCode, EventName, M
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
 import { ComposerDraft } from "../../../src/app/models/composer-draft";
+import { KeptMessage } from "../../../src/app/models/kept-message";
 import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ComposerDraftService } from "../../../src/app/services/composer-draft.service";
@@ -38,6 +39,7 @@ describe("ComposerDraftService", () => {
   let store: ChatStoreService;
   let stored: StoredDrafts;
   let clock: FakeClock;
+  const kept = (chatId: string, text: string, revision: number = 0): KeptText => new KeptText(chatId, chatId, new KeptMessage(text, revision, null).toString());
   let services: DraftServices;
 
   beforeEach(() => {
@@ -742,44 +744,73 @@ describe("ComposerDraftService", () => {
     drafts.watchEdit(new ComposerDraft("c4", "an edit", []), new Promise<boolean>(() => undefined), () => false);
 
     expect([[...context.textReaders.values()].map(t => t().toJson()), context.unsavedTexts.size]).toEqual([[
-      { key: "c1", name: `Your unsent message in “${SampleData.conversation.title}”`, text: "hello", hasFiles: false },
-      { key: "c2", name: "Your unsent message in “Untitled”", text: "with a file", hasFiles: true }
+      { key: "c1", name: `Your unsent message in “${SampleData.conversation.title}”`, text: new KeptMessage("hello", 0, null).toString(), hasFiles: false },
+      { key: "c2", name: "Your unsent message in “Untitled”", text: new KeptMessage("with a file", 0, null).toString(), hasFiles: true }
     ], 4]);
   });
 
   it("puts the messages kept on the device back into their chats once, beside what the chat holds, and removes them from the device once they are saved", async () => {
     stored.store("c1", "Hello wor");
-    stored.store("c2", "newer text with the kept words");
+    stored.store("c2", "newer text\nthe kept words");
     stored.store("c3", "stored");
-    context.keptTexts = [new KeptText("c1", "One", "Hello world"), new KeptText("c2", "Two", "the kept words"), new KeptText("c3", "Three", "kept"),
-      new KeptText("c4", "Four", "first"), new KeptText("c4", "Four", "second"), new KeptText("c4", "Four", "first")];
+    stored.store("c5", "a small red car");
+    context.keptTexts = [kept("c1", "Hello world", 1), kept("c2", "the kept words"), kept("c3", "kept"), kept("c4", "first"), kept("c4", "second"), kept("c4", "first"),
+      kept("c5", "a red car", 1)];
     const held = stored.holdSave();
     const box = await DraftBox.openAsync(services.provide());
-    await Wait.until(() => expect(context.forgottenTexts).toHaveLength(3));
-
-    held.resolve(null);
     await Wait.until(() => expect(context.forgottenTexts).toHaveLength(4));
 
-    expect(["c1", "c2", "c3", "c4"].map(t => stored.textOf(t))).toEqual(["Hello world", "newer text with the kept words", "stored\n\nkept", "first\n\nsecond"]);
-    expect([box.text, [...context.forgottenTexts].sort()]).toEqual(["Hello world", ["c1", "c2", "c3", "c4"]]);
+    held.resolve(null);
+    await Wait.until(() => expect(context.forgottenTexts).toHaveLength(5));
+
+    expect(["c1", "c2", "c3", "c4", "c5"].map(t => stored.textOf(t)))
+      .toEqual(["Hello world", "newer text\nthe kept words", "stored\n\nkept", "first\n\nsecond", "a red car"]);
+    expect([box.text, [...context.forgottenTexts].sort()]).toEqual(["Hello world", ["c1", "c2", "c3", "c4", "c5"]]);
   });
 
-  it("keeps a message on the device while its chat's draft can't be read, and removes it once a later save stores it", async () => {
+  it("keeps a message on the device while its chat's draft can't be read, also when something typed meanwhile is cleared, and puts it back at the next read", async () => {
     stored.refusesReads = true;
-    context.keptTexts = [new KeptText("c1", "One", "kept")];
+    context.keptTexts = [kept("c1", "kept")];
     const drafts = services.provide();
-    await Wait.until(() => expect(context.unsavedTexts.size).toBe(1));
-    const early = context.forgottenTexts.length;
+    await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
+    const box = new DraftBox(drafts);
+    await expect(box.opened).rejects.toThrow(DraftUnreadableException);
+    box.type("more");
+    box.type("");
+    const early = [context.unsavedTexts.size, context.forgottenTexts.length];
 
     stored.refusesReads = false;
+    await DraftBox.openAsync(drafts);
     await drafts.save();
 
-    expect([early, stored.textOf("c1"), context.forgottenTexts]).toEqual([0, "kept", ["c1"]]);
+    expect([early, box.text, stored.textOf("c1"), context.forgottenTexts]).toEqual([[1, 0], "kept", "kept", ["c1"]]);
+  });
+
+  it("keeps a message whole and puts it back once when the app quits again before it is saved, and when its save reached the disk without an answer", async () => {
+    const box = await DraftBox.openAsync(services.provide());
+    stored.losesSaves = true;
+    box.type("Hello wor");
+    await box.draft.flush();
+    box.type("Hello world");
+    context.keptTexts = [...context.textReaders.values()].map(t => t());
+    stored.losesSaves = false;
+    stored.holdSave();
+    const startAgain = (): ComposerDraftService =>
+      ComposerDraftService.of(context, new ChatStoreService(context), new FakeClock(Date.parse(SampleData.timestamp)), Resources.draftSaveInterval);
+    const second = await DraftBox.openAsync(startAgain());
+    await Wait.until(() => expect(second.text).toBe("Hello world"));
+    second.type("Hello world!");
+    context.keptTexts = [...context.textReaders.values()].slice(-1).map(t => t());
+
+    startAgain();
+    await Wait.until(() => expect(context.forgottenTexts).toEqual(["c1"]));
+
+    expect(stored.textOf("c1")).toBe("Hello world!");
   });
 
   it("removes a message kept for a chat that is gone, and shows it nowhere", async () => {
     context.refuse(MethodName.ChatListMembers, ErrorCode.NotFound, "The chat was not found.", "c9");
-    context.keptTexts = [new KeptText("c9", "One", "kept")];
+    context.keptTexts = [kept("c9", "kept")];
 
     const drafts = services.provide();
     await Wait.until(() => expect(context.forgottenTexts).toEqual(["c9"]));
@@ -790,7 +821,7 @@ describe("ComposerDraftService", () => {
   it("removes a kept message whose chat is deleted while its draft is read, and saves nothing of it", async () => {
     await store.initialize();
     const read = stored.holdRead();
-    context.keptTexts = [new KeptText("c1", "One", "kept")];
+    context.keptTexts = [kept("c1", "kept")];
     const drafts = services.provide();
     await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
 

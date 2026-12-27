@@ -43,12 +43,6 @@ export class ComposerDraft {
     return new ComposerDraft(this.conversationId, ComposerDraft.join(above.text, this.text), [...above.attachments, ...this.attachments]);
   }
 
-  public holding(text: string): ComposerDraft {
-    if (this.text.includes(text))
-      return this;
-    return new ComposerDraft(this.conversationId, text.includes(this.text) ? text : ComposerDraft.join(this.text, text), this.attachments);
-  }
-
   public merged(before: ComposerDraft, after: ComposerDraft): ComposerDraft {
     const old = before.text.split(Resources.lineSeparator);
     const now = after.text.split(Resources.lineSeparator);

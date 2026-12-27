@@ -9,7 +9,7 @@
 import { type FactoryProvider, InjectionToken, inject } from "@angular/core";
 
 import "@noldova/context.core";
-import { KeptText } from "@noldova/desktop.protocol";
+import type { KeptText } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources";
@@ -19,6 +19,7 @@ import type { IComposerDrafts } from "../interfaces/i-composer-drafts";
 import type { IDraftView } from "../interfaces/i-draft-view";
 import { ChatDraft } from "../models/chat-draft";
 import type { ComposerDraft } from "../models/composer-draft";
+import { KeptMessage } from "../models/kept-message";
 import { ChatStoreService } from "./chat-store.service";
 import { ClockService } from "./clock.service";
 
@@ -102,13 +103,13 @@ export class ComposerDraftService implements IComposerDrafts {
   private async restoreAsync(): Promise<void> {
     await this.tryKeptAsync(async () => {
       const kept = await this.context.readKeptTextsAsync();
-      await Promise.all([...new Set(kept.map(t => t.key))].map(id => this.tryKeptAsync(() => this.restoreDraftAsync(id, kept.filter(t => t.key === id).map(t => t.text)))));
+      await Promise.all([...new Set(kept.map(t => t.key))].map(id => this.tryKeptAsync(() => this.restoreDraftAsync(id, kept.filter(t => t.key === id).map(t => KeptMessage.parse(t.text))))));
     });
   }
 
-  private async restoreDraftAsync(conversationId: string, texts: readonly string[]): Promise<void> {
+  private async restoreDraftAsync(conversationId: string, kept: readonly KeptMessage[]): Promise<void> {
     if (await this.store.confirmConversation(conversationId))
-      await this.draftOf(conversationId).restoreAsync(texts);
+      await this.draftOf(conversationId).restoreAsync(kept);
     else
       await this.context.forgetKeptTextAsync(conversationId);
   }
@@ -122,13 +123,11 @@ export class ComposerDraftService implements IComposerDrafts {
     }
   }
 
-  private registerUnsaved(read: (() => ComposerDraft) | null): () => void {
-    return Object.isNull(read) ? this.context.registerUnsavedText() : this.context.registerUnsavedText(() => this.keptOf(read()));
-  }
-
-  private keptOf(draft: ComposerDraft): KeptText {
-    this.handedOver.add(draft.conversationId);
-    return new KeptText(draft.conversationId, Resources.formatKeptMessageName(this.titleOf(draft.conversationId)), draft.text, draft.attachments.length > 0);
+  private registerUnsaved(conversationId: string, read: ((name: string) => KeptText) | null): () => void {
+    return Object.isNull(read) ? this.context.registerUnsavedText() : this.context.registerUnsavedText(() => {
+      this.handedOver.add(conversationId);
+      return read(Resources.formatKeptMessageName(this.titleOf(conversationId)));
+    });
   }
 
   private isHandedOver(): boolean {
@@ -166,7 +165,7 @@ export class ComposerDraftService implements IComposerDrafts {
     const found = this.drafts.get(conversationId);
     if (!Object.isUndefined(found))
       return found;
-    const draft = new ChatDraft(conversationId, this.store, this.clock, this.saveInterval, t => this.registerUnsaved(t),
+    const draft = new ChatDraft(conversationId, this.store, this.clock, this.saveInterval, t => this.registerUnsaved(conversationId, t),
       () => void this.tryKeptAsync(() => this.context.forgetKeptTextAsync(conversationId)), () => void this.drafts.delete(conversationId));
     this.drafts.set(conversationId, draft);
     return draft;

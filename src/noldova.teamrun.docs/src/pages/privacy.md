@@ -11,6 +11,11 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   Before an update installs and before TeamRun changes its database's layout, it keeps a backup of the database, and keeps only the last one of each.
   With [Daily backup](settings.md#data) on, it also makes one a day and keeps the newest that passed its check.
   When a saved message lost part of its data, the older daily backup stays until that is brought back or you let the backup go in Settings.
+- **An unsent message that couldn't be saved** when you closed the window or quit is kept in `kept-texts.json` in TeamRun's device folder, with its chat's title and id, as plain text and not encrypted.
+  Other people's accounts on this computer can't read it, except an administrator's.
+  When TeamRun runs as administrator on Windows, the file is `elevated-kept-texts.json`.
+  TeamRun removes the text once it's saved with the chat, sent or cleared, or when it finds at the next start that the chat was deleted; the file goes with its last text.
+  Until then it stays there, however long that takes.
 - **Provider accounts.**
   Each provider's own tool keeps its sign-in.
   If you choose a [saved key for Claude Code](providers.md#claude-code), TeamRun hands it to Claude Code.
@@ -54,7 +59,7 @@ Older ones are removed once TeamRun has started successfully, and the backup a s
 The secrets you give TeamRun are there too, encrypted, as above.
 
 What belongs to this computer is in a device folder of its own, in your system's local application data: `Noldova/TeamRun` on Windows and macOS, `noldova/teamrun` on Linux.
-It holds this computer's random identity and last appearance, the tray and update settings, the date of the last update check marked `daily`, and each installation's record.
+It holds this computer's random identity and last appearance, the tray and update settings, the date of the last update check marked `daily`, each installation's record, and any unsent message that couldn't be saved.
 **Show in folder**, in Settings › TeamRun › **Data folder**, shows the database.
 
 ## What TeamRun sends to Noldova

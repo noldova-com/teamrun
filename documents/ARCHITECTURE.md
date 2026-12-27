@@ -527,7 +527,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When more was typed since the error, in any chat, that close counts as a first one again; text merged in from another window's draft doesn't count as typed.
   A page that is blocked saves nothing, so the window tells Noldova Desktop beforehand that it holds unsaved text: a `ChatDraft` calls `registerUnsavedText()` as soon as its text isn't what is saved, and releases it once the text is saved, sent or cleared, or its chat is deleted.
   With that call it gives a function that returns the text, so a close or a quit that can't save it, because the window or the runtime doesn't answer, keeps it on the device in Noldova Desktop, under the chat's id; its files aren't kept.
-  At the next start `ComposerDraftService` reads what was kept and puts each text into its chat's draft: it takes the place of a stored draft it holds, stays out when the draft already holds it, and else goes below it.
+  With the text goes the revision of the draft it was changed from, and the id of a save that got no answer.
+  At the next start `ComposerDraftService` reads what was kept and puts each text into its chat's draft once that draft is read: it takes the place of the draft it was changed from and of one whose lines it holds, stays out when the draft already holds its lines, and else goes below it.
   It leaves the device once the draft is saved, or when the chat is gone.
   A draft of files alone and a waiting message's edit being saved are registered without a text, so the person reads that they will be lost.
   Each chat's draft has a registration of its own, and text typed after a save gets a new one, so **Close anyway** for one text doesn't cover another one started later.
