@@ -91,10 +91,11 @@ export class LocalShellTests {
   public async givesLettersOfAnyLanguageAsUtf8Async(): Promise<void> {
     using directory = new TemporaryDirectory();
     writeFileSync(directory.resolve("grüße я.txt"), String.empty);
+    const older = "[Console]::OutputEncoding = [Text.Encoding]::ASCII; ";
     const command = "(Get-ChildItem).Name; cmd /c dir /b\nZz-Missingя";
 
     await LocalShellTests.eachProgramAsync(async program => {
-      const [before, after] = await Promise.all([command, LocalShell.modules + command]
+      const [before, after] = await Promise.all([older + command, older + LocalShell.modules + command]
         .map(t => LocalShellTests.runAsync(program, t, directory.path, LocalShellTests.RESTRICTED)));
 
       Assert.isFalse(String(before?.[0]).includes("grüße"), String(before?.[0]));

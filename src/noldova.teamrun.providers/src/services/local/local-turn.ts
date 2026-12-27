@@ -329,7 +329,7 @@ export class LocalTurn {
       answer = await this.sendAsync(step, true, LocalResources.againAttempt);
     }
     if (this.toolsAsText) {
-      const parsed = LocalToolText.parse(answer.content);
+      const parsed = LocalToolText.parse(answer.content, answer.isCut);
       answer = answer.withCalls(parsed.text, parsed.calls);
     }
     await this.stream.flushAsync();

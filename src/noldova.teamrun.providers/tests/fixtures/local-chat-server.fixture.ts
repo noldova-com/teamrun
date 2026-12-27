@@ -128,7 +128,7 @@ export class LocalChatServer implements AsyncDisposable {
         type: "exceed_context_size_error", n_ctx: this.contextSize } })];
     const answer = isSummary ? this.summary : this.answers.shift() ?? { text: "Done." };
     if (!Object.isUndefined(answer.error))
-      return [500, "application/json", JSON.stringify({ error: { message: answer.error } })];
+      return [answer.status ?? 500, "application/json", JSON.stringify({ error: { message: answer.error } })];
     if (!Object.isUndefined(answer.raw))
       return [200, "text/event-stream", answer.raw];
     if (!Object.isUndefined(answer.events))

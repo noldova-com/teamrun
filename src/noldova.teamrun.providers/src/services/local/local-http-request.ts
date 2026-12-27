@@ -21,7 +21,15 @@ export class LocalHttpRequest {
     const { promise, resolve, reject } = Promise.withResolvers<Response>();
     const open = url.protocol === Resources.httpsProtocol ? openHttps : openHttp;
     const request = open(url, { agent: false, method, headers: Object.fromEntries(new Headers(sent)), signal },
-      message => resolve(LocalHttpRequest.responseOf(message)));
+      message => {
+        try {
+          resolve(LocalHttpRequest.responseOf(message));
+        }
+        catch (error) {
+          message.destroy();
+          reject(new Error(LocalResources.formatUnreadable(Number(message.statusCode)), { cause: error }));
+        }
+      });
     request.on(Resources.errorEvent, (error: NodeJS.ErrnoException) =>
       reject(signal.aborted ? signal.reason : new Error(LocalResources.formatUnanswered(String(error.code)), { cause: error })));
     request.end(body);

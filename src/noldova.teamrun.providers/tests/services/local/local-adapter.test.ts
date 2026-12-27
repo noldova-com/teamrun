@@ -1839,14 +1839,58 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async runsNoCallThatWasCutBeforeItsArgumentsAndGoesOnAsync(): Promise<void> {
-    const call = { index: 0, id: "call-a", function: { name: "list_files" } };
-    await using turn = await LocalTurn.startAsync({ events: [{ choices: [{ delta: { tool_calls: [call] }, finish_reason: "length" }] }] });
+  @TestData(String.empty)
+  @TestData(" \n")
+  @TestData("{\"path\": \"su")
+  public async runsNoCallThatWasCutInItsArgumentsButTheOneBeforeItAsync(args: string): Promise<void> {
+    const calls = [String.empty, args].map((t, index) => ({ index, id: `call-${String(index)}`, function: { name: "list_files", arguments: t } }));
+    await using turn = await LocalTurn.startAsync({ events: [{ choices: [{ delta: { tool_calls: calls }, finish_reason: "length" }] }] });
+    writeFileSync(turn.directory.resolve("seen.txt"), "seen");
 
     const result = await turn.runAsync({});
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.areEqual(LocalResources.brokenCall, turn.server.messages(1).at(-1)?.["content"]);
+    Assert.areEqual(JSON.stringify(["seen.txt", LocalResources.brokenCall]), JSON.stringify(turn.server.messages(1).slice(-2).map(t => t["content"])));
+  }
+
+  @TestMethod
+  @TestData("<function=list_files>", "length")
+  @TestData("<function=list_files><parameter=path>sub", "length")
+  @TestData("<function=list_files><parameter=path>sub</parameter>", "length")
+  @TestData("<function=list_files><parameter=path>sub</function></tool_call>", "stop")
+  @TestData("{\"name\": \"list_files\", \"arguments\": {\"path\": \"su", "length")
+  public async runsNoCallWrittenAsTextThatEndsInItsMiddleButTheOneBeforeItAsync(text: string, reason: string): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ error: "Failed to parse tool call" }, LocalAdapterTests.afterAWholeCall(text, reason));
+    writeFileSync(turn.directory.resolve("seen.txt"), "seen");
+
+    const result = await turn.runAsync({});
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    const results = turn.server.messages(2).slice(-2).map(t => String(t["content"]));
+    Assert.areEqual(JSON.stringify(["seen.txt", LocalResources.brokenCall]), JSON.stringify(results.map(t => t.slice(t.indexOf("\n") + 1))));
+  }
+
+  @TestMethod
+  @TestData("<function=list_files></function>", 2)
+  @TestData("{\"name\": \"list_files\"}", 2)
+  @TestData("{\"na", 1)
+  public async runsTheLastCallWrittenAsTextInACutAnswerWhenItIsWholeAsync(text: string, count: number): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ error: "Failed to parse tool call" }, LocalAdapterTests.afterAWholeCall(text, "length"));
+
+    await turn.runAsync({});
+
+    const results = turn.server.messages(2).map(t => String(t["content"])).filter(t => t.startsWith("Result of "));
+    Assert.areEqual(count, results.length);
+    Assert.isFalse(results.some(t => t.includes(LocalResources.brokenCall)));
+  }
+
+  @TestMethod
+  public async saysThatAnAnswerWithAStatusOutsideHttpsRangeCouldntBeReadAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ error: "Odd.", status: 600 });
+
+    const result = await turn.runAsync({});
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The server's answer couldn't be read (status 600)."]), JSON.stringify([result.outcome, result.error]));
   }
 
   @TestMethod
@@ -2266,6 +2310,11 @@ export class LocalAdapterTests {
   private static calling(native: boolean, ...inputs: readonly string[]): ILocalChatServerAnswer {
     return native ? { events: inputs.map((t, index) => ({ choices: [{ delta: { tool_calls: [{ index, id: `call-${String(index)}`, function: { name: "list_files", arguments: t } }] } }] })) }
       : { text: inputs.map(t => `<tool_call>\n{"name": "list_files", "arguments": ${t}}\n</tool_call>`).join("\n") };
+  }
+
+  private static afterAWholeCall(text: string, reason: string): ILocalChatServerAnswer {
+    const content = `<tool_call><function=list_files></function></tool_call><tool_call>${text}`;
+    return { events: [{ choices: [{ delta: { content }, finish_reason: reason }] }] };
   }
 
   private static fill(turn: LocalTurn, count: number, length: number): void {

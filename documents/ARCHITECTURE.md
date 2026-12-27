@@ -3399,6 +3399,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A model server's list is read for at most 200 models, four at a time; an answer must end with `[DONE]` or a finish reason, or the turn fails as cut off, and an answer line over 16 MB or more than 64 tool calls fails it too.
   An answer without a tool call whose finish reason is `length` fails the turn as well, so neither the person nor a teammate that waits takes it as whole; what came stays in the reply and the session, so the next message can ask for the rest.
   With a tool call the turn goes on: a call whose arguments were cut isn't run, and the model is told so.
+  That holds for the last call of such an answer when its arguments are blank, and for a call written as text that ends in its middle; the calls before it run.
+  A call written as text with a parameter that isn't closed is never run, wherever the answer ended.
   A cut summary is taken as it is, since most of it is better than none.
   Each turn's user message is stored with the turn's id, never sent to the model, so a fork keeps the conversation up to the end of the turn it forks at; a turn the session doesn't hold can't be forked.
   An isolated question, a chat's title or a handover's or compaction's summary, gets one answer: tool calls in it aren't run, and without a chosen level it's asked with thinking off where the model can turn it off, or else at the lowest of `effortOrder`'s levels the server names; with neither, the server's own setting holds.

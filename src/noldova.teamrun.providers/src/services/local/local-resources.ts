@@ -409,6 +409,10 @@ export class LocalResources {
     return `The server closed the connection or couldn't be reached (${code}).`;
   }
 
+  public static formatUnreadable(status: number): string {
+    return `The server's answer couldn't be read (status ${String(status)}).`;
+  }
+
   public static formatAnswered(status: number, text: string): string {
     return `The model's server answered ${String(status)}: ${text}`;
   }

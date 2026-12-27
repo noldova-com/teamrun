@@ -17,6 +17,6 @@ export class LocalToolCallDraft {
   public arguments: string = String.empty;
 
   public toCall(isCut: boolean): LocalToolCall {
-    return new LocalToolCall(this.id, this.name, isCut && this.arguments.length === 0 ? LocalResources.cutArguments : this.arguments);
+    return new LocalToolCall(this.id, this.name, isCut && this.arguments.trim().length === 0 ? LocalResources.cutArguments : this.arguments);
   }
 }
