@@ -46,7 +46,6 @@ export class GeneralAcpAgent implements IAcpAgent {
   private readonly prepare: (() => Promise<void>) | null;
   private learnedModes: readonly ProviderMode[] = [];
   private learnedDefault: string | null = null;
-  private hasReadModes: boolean = false;
 
   public readonly descriptor: ProviderKind;
   public readonly baseEnvironment: NodeJS.ProcessEnv;
@@ -56,6 +55,7 @@ export class GeneralAcpAgent implements IAcpAgent {
   public readonly authMeta: JsonObject | null = null;
   public readonly initializeMeta: JsonObject | null = null;
   public readonly stopReasons: readonly string[] = [Resources.acpRefusal];
+  public readonly learnsModes: boolean = true;
   public readonly prefersResume: boolean = true;
   public readonly forkMethods: readonly string[] = [];
   public readonly sendsResourceLinks: boolean = true;
@@ -108,10 +108,6 @@ export class GeneralAcpAgent implements IAcpAgent {
     return this.learnedDefault;
   }
 
-  public get knowsModes(): boolean {
-    return this.hasReadModes;
-  }
-
   public async prepareAsync(): Promise<void> {
     await this.prepare?.();
   }
@@ -125,7 +121,7 @@ export class GeneralAcpAgent implements IAcpAgent {
       UsualFolder.startFolder(workingDirectory, this.launchDirectory));
   }
 
-  public readSession(session: JsonReader): void {
+  public readSession(session: JsonReader, resumed: boolean = false): void {
     let learned: AcpSessionModes | null;
     try {
       learned = GeneralAcpAgent.modesOf(session);
@@ -133,9 +129,8 @@ export class GeneralAcpAgent implements IAcpAgent {
     catch {
       return;
     }
-    this.hasReadModes = true;
     if (!Object.isNull(learned))
-      this.learn(learned.modes, learned.current);
+      this.learn(learned.modes, learned.current, resumed);
   }
 
   public mcpToolOf(tool: JsonReader): AcpMcpTool | null {
@@ -225,13 +220,13 @@ export class GeneralAcpAgent implements IAcpAgent {
     return Resources.formatGeneralAcpStopped(this.descriptor.displayName, reason);
   }
 
-  private learn(modes: readonly ProviderMode[], current: string | null): void {
+  private learn(modes: readonly ProviderMode[], current: string | null, resumed: boolean): void {
     const [first] = modes;
     if (Object.isUndefined(first))
       return;
     this.learnedModes = modes;
     if (Object.isNull(this.learnedDefault) || !modes.some(t => t.id === this.learnedDefault))
-      this.learnedDefault = !Object.isNull(current) && modes.some(t => t.id === current) ? current : first.id;
+      this.learnedDefault = resumed ? null : !Object.isNull(current) && modes.some(t => t.id === current) ? current : first.id;
   }
 
   private static modesOf(session: JsonReader): AcpSessionModes | null {

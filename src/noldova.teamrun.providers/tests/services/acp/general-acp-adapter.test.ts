@@ -58,25 +58,78 @@ export class GeneralAcpAdapterTests {
   }
 
   @TestMethod
-  @TestData("plan", "ask,plan", null, "Completed", "mode=plan\n")
-  @TestData("ask", "ask,plan", null, "Completed", "")
-  @TestData(null, "ask,plan", null, "Completed", "")
-  @TestData("gone", "ask,plan", Resources.formatModeUnavailable("Devin", "gone"), "Failed", "")
-  @TestData("plan", "", null, "Completed", "")
-  @TestData("plan", null, Resources.formatModesUnknown("Devin"), "Failed", "")
-  public async goesOnInTheModeChosenForTheChatWithAnAgentWhoseModesArentKnownYet(mode: string | null, modes: string | null, error: string | null, outcome: string,
-    sets: string): Promise<void> {
+  @TestData("saved", "plan", "ask,plan", "ask,plan", "sent", "mode=plan\n")
+  @TestData("saved", "plan", "ask,plan", "omitted", "sent", "mode=plan\n")
+  @TestData("saved", "ask", "ask,plan", "ask,plan", "sent", "")
+  @TestData("saved", "gone", "ask,plan", "ask,plan", "unavailable", "")
+  @TestData("saved", "plan", "ask,build", "ask,plan", "unavailable", "")
+  @TestData("saved", "plan", "", "ask,plan", "unknown", "")
+  @TestData("saved", "plan", "omitted", "ask,plan", "sent", "mode=plan\n")
+  @TestData("saved", "plan", null, "ask,plan", "sent", "mode=plan\n")
+  @TestData("saved", "plan", "omitted", "ask,build", "unavailable", "")
+  @TestData("saved", "plan", "omitted", "omitted", "unknown", "")
+  @TestData("saved", "plan", "omitted", null, "unknown", "")
+  @TestData("saved", "plan", null, "", "unknown", "")
+  @TestData("saved", "plan", "unreadable", "unreadable", "unknown", "")
+  @TestData("missing", "plan", null, "ask,plan", "sent", "mode=plan\n")
+  @TestData("missing", "plan", null, "ask,build", "unavailable", "")
+  @TestData("missing", "plan", null, "omitted", "unknown", "")
+  @TestData("missing", "plan", null, "", "unknown", "")
+  @TestData(null, "plan", null, "ask,plan", "sent", "mode=plan\n")
+  @TestData(null, "plan", null, "ask,build", "unavailable", "")
+  @TestData(null, "plan", null, "omitted", "unknown", "")
+  @TestData(null, "plan", null, null, "unknown", "")
+  @TestData(null, "plan", null, "", "unknown", "")
+  @TestData("saved", null, "ask,plan", "ask,plan", "sent", "")
+  @TestData("saved", null, "omitted", "omitted", "sent", "")
+  @TestData("missing", null, null, "", "sent", "")
+  @TestData(null, null, null, null, "sent", "")
+  public async sendsAMessageOnlyWhenItsOwnSessionRunsInTheModeChosenForTheChat(resume: string | null, mode: string | null, resumed: string | null, created: string | null,
+    ending: string, sets: string): Promise<void> {
     await using host = new GrokTestHost();
     const [prompts, changes] = ["prompts.txt", "sets.txt"].map(t => join(host.directory.path, t));
-    const listed = Object.isNull(modes) ? "none" : modes.length === 0 ? null
-      : { currentModeId: "ask", availableModes: modes.split(",").map(t => ({ id: t, name: t })) };
-    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, { ...host.environment, TEAMRUN_FAKE_ACP_MODES: JSON.stringify(listed),
-      TEAMRUN_FAKE_ACP_PROMPTS: String(prompts), TEAMRUN_FAKE_ACP_SETS: String(changes) }, host.directory.path));
+    const adapter = GeneralAcpAdapterTests.listing(host, resumed, created, { TEAMRUN_FAKE_ACP_PROMPTS: String(prompts), TEAMRUN_FAKE_ACP_SETS: String(changes) });
+    const error = ending === "sent" ? null : ending === "unknown" ? Resources.formatModesUnknown("Devin") : Resources.formatModeUnavailable("Devin", String(mode));
 
-    const result = await adapter.runTurn(host.request("hello", "saved", null, null, null, mode), new RecordingTurnListener(), new AbortController().signal);
+    const result = await adapter.runTurn(host.request("hello", resume, null, null, null, mode), new RecordingTurnListener(), new AbortController().signal);
 
-    Assert.areEqual(JSON.stringify([outcome, "saved", error, Object.isNull(error), sets]), JSON.stringify([result.outcome, result.nativeSessionId, result.error,
-      existsSync(String(prompts)), existsSync(String(changes)) ? readFileSync(String(changes), "utf8") : String.empty]));
+    Assert.areEqual(JSON.stringify([ending === "sent" ? TurnOutcome.Completed : TurnOutcome.Failed, error, ending === "sent", ending === "sent", sets]),
+      JSON.stringify([result.outcome, result.error, result.isSent, existsSync(String(prompts)),
+        existsSync(String(changes)) ? readFileSync(String(changes), "utf8") : String.empty]));
+  }
+
+  @TestMethod
+  public async refusesAModeItsSessionDoesntListOnEveryMessageAndGoesOnInOneItLists(): Promise<void> {
+    await using host = new GrokTestHost();
+    const prompts = join(host.directory.path, "prompts.txt");
+    const adapter = GeneralAcpAdapterTests.listing(host, "ask,build", "ask,build", { TEAMRUN_FAKE_ACP_PROMPTS: prompts });
+    const run = async (mode: string): Promise<string> => {
+      const result = await adapter.runTurn(host.request("hello", "saved", null, null, null, mode), new RecordingTurnListener(), new AbortController().signal);
+      return JSON.stringify([result.outcome, result.nativeSessionId, result.error, result.isSent, existsSync(prompts)]);
+    };
+    const refused = JSON.stringify([TurnOutcome.Failed, "saved", Resources.formatModeUnavailable("Devin", "plan"), false, false]);
+
+    const unread = await run("plan");
+    const again = await run("plan");
+    await adapter.listModels(null);
+    const listed = `${adapter.learnsModes} ${adapter.modes.map(t => t.id).join(",")}`;
+    const known = await run("plan");
+    const corrected = await run("build");
+
+    Assert.areEqual([refused, refused, "true ask,build", refused].join("|"), [unread, again, listed, known].join("|"));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "saved", null, true, true]), corrected);
+  }
+
+  @TestMethod
+  public async countsAMessageAsNotSentWhenTheAgentRefusesTheModeChosenForTheChat(): Promise<void> {
+    await using host = new GrokTestHost();
+    const prompts = join(host.directory.path, "prompts.txt");
+    const adapter = GeneralAcpAdapterTests.listing(host, "omitted", "ask,plan", { TEAMRUN_FAKE_ACP_PROMPTS: prompts, TEAMRUN_FAKE_ACP_SET_MODE: "fail" });
+
+    const result = await adapter.runTurn(host.request("hello", "saved", null, null, null, "plan"), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "saved", true, false, false]),
+      JSON.stringify([result.outcome, result.nativeSessionId, result.error?.includes("Mode refused"), result.isSent, existsSync(prompts)]));
   }
 
   @TestMethod
@@ -387,6 +440,13 @@ export class GeneralAcpAdapterTests {
 
     Assert.isTrue(terminals.length > 0);
     Assert.areEqual(String.empty, terminals.filter(t => GeneralAcpAdapterTests.isRunning(t.processId)).map(t => t.processId).join(","));
+  }
+
+  private static listing(host: GrokTestHost, resumed: string | null, created: string | null, environment: Readonly<Record<string, string>>): AcpAdapter {
+    const answerOf = (modes: string | null): string => modes === "omitted" ? "omit" : JSON.stringify(Object.isNull(modes) || modes === "unreadable" ? modes
+      : { currentModeId: "ask", availableModes: modes.split(",").filter(t => t.length > 0).map(t => ({ id: t, name: t })) });
+    return host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, { ...host.environment, ...environment,
+      TEAMRUN_FAKE_ACP_RESUMED_MODES: answerOf(resumed), TEAMRUN_FAKE_ACP_MODES: answerOf(created) }, host.directory.path));
   }
 
   private static running(): RecordingTurnListener {

@@ -59,7 +59,7 @@ export class TeammateRepliesTests {
   }
 
   @TestMethod
-  public async runsATeammateInTheModeItsChatChoseWhileItsProviderListsItAndInItsOwnOtherwiseEachTeammateKeepingItsOwn(): Promise<void> {
+  public async runsATeammateInTheModeItsChatChoseWhileItsProviderListsItOrLearnsItsModesAndInItsOwnOtherwiseEachTeammateKeepingItsOwn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan", "bypass"];
     const chat = await host.createChatAsync();
@@ -83,15 +83,20 @@ export class TeammateRepliesTests {
     const chosen = await send(chat.id);
     const elsewhere = await send(other.id);
     const listed = host.adapter.modeIds;
+    host.adapter.learnsModes = true;
     host.adapter.modeIds = [];
-    const unknown = await send(chat.id);
+    const unread = await send(chat.id);
+    host.adapter.modeIds = ["plan"];
+    const learned = [await send(chat.id), await send(chat.id)].join(",");
+    host.adapter.learnsModes = false;
     host.adapter.modeIds = listed;
     await choose(ada, "gone");
     const unlisted = await send(chat.id);
     await choose(ada, null);
     const cleared = await send(chat.id);
 
-    Assert.areEqual(["plan,null", "bypass,ask", "plan,null", "bypass,ask", "plan,ask", "plan,ask"].join("|"), [joined, chosen, elsewhere, unknown, unlisted, cleared].join("|"));
+    Assert.areEqual(["plan,null", "bypass,ask", "plan,null", "bypass,ask", "bypass,ask,bypass,ask", "plan,ask", "plan,ask"].join("|"),
+      [joined, chosen, elsewhere, unread, learned, unlisted, cleared].join("|"));
   }
 
   @TestMethod

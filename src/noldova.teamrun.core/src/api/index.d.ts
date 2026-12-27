@@ -927,6 +927,12 @@ export interface IProviderAdapter {
   readonly takesNotes?: boolean;
 
   /**
+   * Whether the adapter learns its `modes` from its sessions, so that they can be empty, or out of date, before a turn has opened one. Core then keeps the mode
+   * chosen for a chat whether `modes` lists it or not, and the adapter fails a turn whose session can't run in it. Absent or `false` when `modes` is always whole.
+   */
+  readonly learnsModes?: boolean;
+
+  /**
    * The mode a plan-first turn starts in, one of `modes`, read-only; the turn goes on in its requested `mode` once the person approves its plan.
    * Absent or `null` when the provider has none, and then a chat's Plan first doesn't apply to its replies.
    */

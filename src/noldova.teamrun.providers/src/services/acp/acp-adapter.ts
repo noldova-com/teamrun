@@ -131,6 +131,10 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.modes;
   }
 
+  public get learnsModes(): boolean {
+    return this.agent.learnsModes === true;
+  }
+
   public get defaultMode(): string | null {
     return this.agent.defaultMode;
   }
@@ -512,13 +516,10 @@ export class AcpAdapter implements IProviderAdapter {
       const options = AcpConfigOption.readAll(started);
       if (!Object.isNull(options))
         this.logOptions(options);
-      const chosenMode = this.agent.knowsModes === false ? request.requested.mode : null;
-      if (!resumed)
-        this.agent.readSession?.(started);
-      else if (!Object.isNull(chosenMode))
+      if (!resumed || this.learnsModes)
+        this.agent.readSession?.(started, resumed);
+      if (resumed && this.learnsModes && !Object.isNull(request.requested.mode) && this.agent.modes.length === 0)
         await this.learnModesAsync(request.provider, signal, listener.secretWait ?? null);
-      if (!Object.isNull(chosenMode))
-        this.requireMode(chosenMode);
       if (Object.isNull(options)) {
         observed = await this.selectModel(client, sessionId, started, resumed, request.requested, observed);
         await this.selectMode(client, sessionId, started, [], resumed, request.requested);
@@ -634,6 +635,8 @@ export class AcpAdapter implements IProviderAdapter {
           : this.reportPlanAfterFailure(client, request.provider, listener, error));
       if (!prompted && signal.aborted)
         return this.unsentOwing(sessionId, this.unconfirmed(observed, request.requested), owedChat, owedHome);
+      if (!prompted)
+        this.oweAgain(owedChat, owedHome);
       const signedOut = !signal.aborted && !turn.contextFull && !(!Object.isNull(client) && this.stoppedForSignOut.has(client))
         && this.isSignInRefusal(error);
       const failure = turn.contextFull ? Resources.formatContextFull(this.descriptor.displayName)
@@ -641,7 +644,7 @@ export class AcpAdapter implements IProviderAdapter {
         : signedOut ? this.agent.formatSignIn(request.provider) : FailureDescriber.describeTurn(error);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Failed, sessionId, this.unconfirmed(observed, request.requested), signal.aborted ? null : failure,
         turn.nativeTurnId, signedOut ? ReplyAction.SignIn : !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null,
-        limited && !signal.aborted ? new UsageLimit(null) : null, !signal.aborted && error instanceof AcpRequestException ? error.code : null);
+        limited && !signal.aborted ? new UsageLimit(null) : null, !signal.aborted && error instanceof AcpRequestException ? error.code : null, prompted);
     }
     finally {
       listener.onSteerable?.(null);
@@ -1135,13 +1138,16 @@ export class AcpAdapter implements IProviderAdapter {
     const switching = !Object.isNull(switchedTo);
     const session = !Object.isUndefined(wanted) && this.runsInDefault(wanted.id) ? defaultMode : wanted;
     const chosenUnrestricted = wanted?.unrestricted === true;
+    const chosen = this.learnsModes ? requested.mode : null;
     let current = options;
     const option = current.find(t => t.category === Resources.acpModeCategory);
     const modes = started.hasField(Resources.acpModesField) ? started.readNullableObject(Resources.acpModesField) : null;
     const listed = Object.isUndefined(option) ? modes?.readObjectArray(Resources.acpAvailableModesField).map(t => t.readNonBlankString(Resources.idField)) ?? []
       : option.values;
-    const unlisted = Object.isUndefined(option) && Object.isNull(modes) && this.agent.takesUnlistedModes === true;
+    const unlisted = Object.isUndefined(option) && Object.isNull(modes) && (this.agent.takesUnlistedModes === true || resumed && !Object.isNull(chosen));
     const offered = unlisted ? this.agent.modes.map(t => t.id) : listed;
+    if (!Object.isNull(chosen) && (wanted?.id !== chosen || !offered.includes(chosen)))
+      throw this.modeRefusalOf(offered, chosen);
     const assumed = resumed ? null : this.agent.defaultMode;
     let mode = unlisted ? assumed : Object.isUndefined(option) ? modes?.readOptionalString(Resources.acpCurrentModeField) ?? null : option.currentValue;
     if (!Object.isUndefined(session) && offered.includes(session.id)) {
@@ -1174,13 +1180,13 @@ export class AcpAdapter implements IProviderAdapter {
       signal.removeEventListener(Resources.abortEvent, stop);
     }
     signal.throwIfAborted();
+    if (this.agent.modes.length === 0)
+      throw new SettingUnavailableException(Resources.formatModesUnknown(this.descriptor.displayName));
   }
 
-  private requireMode(mode: string): void {
-    if (this.agent.knowsModes === false)
-      throw new SettingUnavailableException(Resources.formatModesUnknown(this.descriptor.displayName));
-    if (this.agent.modes.length > 0 && !this.agent.modes.some(t => t.id === mode))
-      throw new SettingUnavailableException(Resources.formatModeUnavailable(this.descriptor.displayName, mode));
+  private modeRefusalOf(offered: readonly string[], mode: string): SettingUnavailableException {
+    return new SettingUnavailableException(offered.length === 0 ? Resources.formatModesUnknown(this.descriptor.displayName)
+      : Resources.formatModeUnavailable(this.descriptor.displayName, mode));
   }
 
   private runsInDefault(mode: string): boolean {
@@ -1575,11 +1581,15 @@ export class AcpAdapter implements IProviderAdapter {
   }
 
   private unsentOwing(sessionId: string | null, observed: ObservedSettings, owedChat: string | null, owedHome: string | null): TurnResult {
+    this.oweAgain(owedChat, owedHome);
+    return AcpAdapter.unsent(sessionId, observed);
+  }
+
+  private oweAgain(owedChat: string | null, owedHome: string | null): void {
     if (!Object.isNull(owedChat))
       this.sessionsWithoutChat.add(owedChat);
     if (!Object.isNull(owedHome))
       this.sessionsWithoutHome.add(owedHome);
-    return AcpAdapter.unsent(sessionId, observed);
   }
 
   private wakeResult(reason: string, sessionId: string, observed: ObservedSettings): TurnResult {
