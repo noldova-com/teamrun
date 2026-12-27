@@ -872,6 +872,7 @@ export class ClaudeAdapterTests {
     const repository = folder("repo");
     const pointed = folder("repo", ".git", "worktrees", "tree");
     const worktree = folder("tree");
+    const unlisted = folder("unlisted");
     const barePointed = folder("bare", "worktrees", "tree");
     const bareWorktree = folder("bareTree");
     const submodule = folder("module");
@@ -879,7 +880,9 @@ export class ClaudeAdapterTests {
     const plain = folder("plain");
     const empty = folder("empty");
     writeFileSync(join(pointed, "commondir"), "../..\n");
+    writeFileSync(join(pointed, "gitdir"), `${join(realpathSync(worktree), ".git")}\n`);
     writeFileSync(join(worktree, ".git"), `gitdir: ${realpathSync(pointed)}\n`);
+    writeFileSync(join(unlisted, ".git"), `gitdir: ${realpathSync(pointed)}\n`);
     writeFileSync(join(barePointed, "commondir"), "../..\n");
     writeFileSync(join(bareWorktree, ".git"), `gitdir: ${realpathSync(barePointed)}\n`);
     writeFileSync(join(submodule, ".git"), "gitdir: ../repo/.git/modules/module\n");
@@ -891,6 +894,7 @@ export class ClaudeAdapterTests {
       mcpServers: { both: { args: ["user"] }, person: { args: ["user"] } },
       projects: {
         [keyOf(repository)]: { mcpServers: { both: { args: ["local"] }, inRepository: { args: ["local"] }, teamrun: { args: ["local"] } } },
+        [keyOf(unlisted)]: local("inUnlisted"),
         [keyOf(bareWorktree)]: local("inBare"),
         [keyOf(submodule)]: local("inModule"),
         [keyOf(odd)]: local("inOdd"),
@@ -911,12 +915,13 @@ export class ClaudeAdapterTests {
     Assert.areEqual(inRepository, await serversIn(repository));
     Assert.areEqual(inRepository, await serversIn(folder("repo", "sub")));
     Assert.areEqual(inRepository, await serversIn(worktree));
+    Assert.areEqual("both:user,person:user,inUnlisted:local", await serversIn(unlisted));
     Assert.areEqual("both:user,person:user,inBare:local", await serversIn(bareWorktree));
     Assert.areEqual("both:user,person:user,inModule:local", await serversIn(submodule));
     Assert.areEqual("both:user,person:user,inOdd:local", await serversIn(odd));
     Assert.areEqual("both:user,person:user,inPlain:local", await serversIn(plain));
     Assert.areEqual("both:user,person:user", await serversIn(empty));
-    Assert.areEqual("both,person,inRepository,inBare,inModule,inOdd,inPlain", (await adapter.listOwnMcpServers(provider)).map(t => t.name).join());
+    Assert.areEqual("both,person,inRepository,inUnlisted,inBare,inModule,inOdd,inPlain", (await adapter.listOwnMcpServers(provider)).map(t => t.name).join());
     await adapter.shutdown();
   }
 
