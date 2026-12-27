@@ -1013,7 +1013,8 @@ If the runner's limit ends the test first, the run writes at its end what each o
 The Window specs wait for a condition with `Wait.until`, from `src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts`, which checks it every millisecond.
 Its limit, a second unless the test sets another, counts only the time in which the page runs: a gap between two timer turns counts for 20 ms at most, so a task that holds the page doesn't use the wait up (#2252).
 The time of the wait's own checks counts in full.
-After a gap over 50 ms, the page also gets a frame and a turn before the wait may give up, so what the page does right after the hold still passes.
+Past the limit, the page also gets two frames, each with a turn, before the wait may give up.
+On a busy machine the browser can leave out frames for over a second while timers still run, and the history draws its first rows only after a frame (#3003).
 A wait that fails says in its message how long the page was held, so a real freeze still shows.
 It ends after 10 seconds at the latest, or 2 seconds past a limit over 8 seconds, so with the limits up to 10 seconds it always ends before a test's default 15 seconds.
 A test that measures how fast something appears reads the clock itself and never takes `Wait.until`'s limit for it.

@@ -12,15 +12,15 @@ export class HeldPageClock {
   private static readonly INTERVAL: number = 1;
   private static readonly LONGEST_COUNTED: number = 20;
   private static readonly SHORTEST_HOLD: number = 50;
+  private static readonly LAST_FRAMES: number = 2;
 
   public readonly stop: () => void;
   private readonly page: PageTime;
   private last: number;
   private counted: number = 0;
   private held: number = 0;
-  private holds: number = 0;
-  private drawnHolds: number = 0;
-  private awaitedHold: number | null = null;
+  private isFrameAsked: boolean = false;
+  private isDrawn: boolean = false;
   private checks: number = 0;
 
   public constructor(page: PageTime = PageTime.shared) {
@@ -44,8 +44,11 @@ export class HeldPageClock {
     this.tick();
     if (this.checks < 2 || this.counted < duration)
       return false;
-    this.awaitedHold ??= this.holds;
-    return this.drawnHolds >= this.awaitedHold;
+    if (!this.isFrameAsked) {
+      this.isFrameAsked = true;
+      this.draw(HeldPageClock.LAST_FRAMES);
+    }
+    return this.isDrawn;
   }
 
   public explain(error: unknown): unknown {
@@ -62,11 +65,17 @@ export class HeldPageClock {
   private tick(): void {
     const gap = this.takeGap();
     this.counted += Math.min(gap, HeldPageClock.LONGEST_COUNTED);
-    if (gap <= HeldPageClock.SHORTEST_HOLD)
-      return;
-    this.held += gap;
-    const hold = ++this.holds;
-    this.page.onFrame(() => this.page.onTurn(() => this.drawnHolds = hold));
+    if (gap > HeldPageClock.SHORTEST_HOLD)
+      this.held += gap;
+  }
+
+  private draw(frames: number): void {
+    this.page.onFrame(() => this.page.onTurn(() => {
+      if (frames > 1)
+        this.draw(frames - 1);
+      else
+        this.isDrawn = true;
+    }));
   }
 
   private takeGap(): number {
