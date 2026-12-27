@@ -278,8 +278,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     }, wait);
   }
 
-  public listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]> {
-    return ClaudeMcpServers.listInAsync(this.configFileOf(provider));
+  public async listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]> {
+    return await ClaudeMcpServers.listInAsync(this.configFileOf(provider, await this.runner.readEnvironmentAsync(this.baseEnvironment)));
   }
 
   public async readPlanUsage(provider: Provider | null): Promise<PlanReading | null> {
@@ -882,7 +882,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       served = { url: endpoint.url, token: endpoint.issueKept() };
     let passed: readonly string[] = [];
     const withheld = Object.isNull(served) && ClaudeAdapter.startsOwnServers(request);
-    const fromProject = withheld ? await this.projectServerNamesOf(request) : [];
+    const fromProject = withheld ? await this.projectServerNamesOf(request, base) : [];
     const chat = new ClaudeChat(launch, this.timings.interruptTimeout, this.timings.streamInterval, this.timings.wakeGrace, t => {
       this.chats.delete(t);
       if (!Object.isNull(endpoint))
@@ -927,7 +927,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     this.chats.add(chat);
     this.chatProviders.set(chat, request.provider?.id ?? null);
     try {
-      const own = await this.ownServersOf(request, environment);
+      const own = await this.ownServersOf(request, base, environment);
       const others = ClaudeAdapter.serversOf(request, served, environment);
       const servers = { ...own, ...others };
       passed = Object.keys(servers);
@@ -982,22 +982,25 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private folderOf(provider: Provider | null): string {
-    return provider?.profileDir ?? UsualFolder.of(this.baseEnvironment, Resources.claudeConfigDirVariable, String.empty, this.homeDirectory);
+    return provider?.profileDir ?? UsualFolder.of(this.baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, this.homeDirectory);
   }
 
-  private configFileOf(provider: Provider | null): string {
-    return join(this.folderOf(provider), Resources.claudeConfigFile);
+  private configFileOf(provider: Provider | null, passed: NodeJS.ProcessEnv): string {
+    const folder = this.ownFolderOf(passed, provider?.profileDir ?? null)
+      ?? UsualFolder.of(passed, Resources.claudeConfigDirVariable, String.empty, this.homeDirectory);
+    return join(folder, Resources.claudeConfigFile);
   }
 
   private static startsOwnServers(request: TurnRequest): boolean {
     return request.provider?.ownMcpServers === true && !request.isolated;
   }
 
-  private async ownServersOf(request: TurnRequest, environment: Readonly<Record<string, string | undefined>>): Promise<Record<string, McpServerConfig>> {
+  private async ownServersOf(request: TurnRequest, passed: NodeJS.ProcessEnv,
+    environment: Readonly<Record<string, string | undefined>>): Promise<Record<string, McpServerConfig>> {
     if (!ClaudeAdapter.startsOwnServers(request))
       return {};
     try {
-      return await ClaudeMcpServers.readInAsync(this.configFileOf(request.provider), request.workingDirectory, environment);
+      return await ClaudeMcpServers.readInAsync(this.configFileOf(request.provider, passed), request.workingDirectory, environment);
     }
     catch (error) {
       this.diagnostics.write(Resources.formatClaudeOwnServersUnread(this.diagnostics.describe(error)));
@@ -1005,9 +1008,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  private async projectServerNamesOf(request: TurnRequest): Promise<readonly string[]> {
+  private async projectServerNamesOf(request: TurnRequest, passed: NodeJS.ProcessEnv): Promise<readonly string[]> {
     try {
-      return await ClaudeMcpServers.projectServerNamesAsync(this.configFileOf(request.provider), request.workingDirectory);
+      return await ClaudeMcpServers.projectServerNamesAsync(this.configFileOf(request.provider, passed), request.workingDirectory);
     }
     catch (error) {
       this.diagnostics.write(Resources.formatClaudeProjectServersUnread(this.diagnostics.describe(error)));
@@ -1033,7 +1036,8 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   private async trustsAsync(request: TurnRequest): Promise<boolean | null> {
     try {
-      return await ClaudeMcpServers.trustsAsync(this.configFileOf(request.provider), request.workingDirectory);
+      const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
+      return await ClaudeMcpServers.trustsAsync(this.configFileOf(request.provider, passed), request.workingDirectory);
     }
     catch (error) {
       this.diagnostics.write(Resources.formatClaudeTrustUnread(this.diagnostics.describe(error)));

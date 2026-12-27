@@ -66,6 +66,21 @@ Only you can choose an unrestricted mode: a teammate's message can't start a tur
 In a read-only mode, such as Plan, Ask or Read Only, the teammate can look but not change anything.
 TeamRun's own tools that would change something are refused there, not asked about.
 
+## Projects you trusted in Claude Code
+
+In a project you trusted in Claude Code, a Claude teammate works with that project's setup, as Claude Code does in your terminal: its instructions, skills, commands, sub-agents, hooks and permission rules.
+So its hooks run on your computer, and a command that its allow rules cover runs without asking you.
+
+- **To trust a project,** start `claude` in its folder and accept the question there.
+  For a provider in a folder of its own, start it with `CLAUDE_CONFIG_DIR` set to that folder.
+  TeamRun never trusts one for you; until you do, the teammate uses only your own Claude Code settings.
+- **What it covers:** a trusted folder counts for everything below it, except a Git repository inside it, which needs its own trust.
+  A Git worktree has the trust of its main checkout.
+  An allow rule in a project's `.claude/settings.json` counts only when you trusted that project itself, not just a folder above it.
+- **To take it back,** open Claude Code's `.claude.json`, find the project's folder under `projects`, and set `hasTrustDialogAccepted` to `false`.
+  The file is in your home folder, or in the provider's folder when that isn't `~/.claude`.
+  It counts from the teammate's next reply.
+
 ## Plan first
 
 When the provider has a plan mode and the chosen mode isn't read-only, **Permissions in this chat** offers **Plan first**: "Plans for your approval before it changes anything".
