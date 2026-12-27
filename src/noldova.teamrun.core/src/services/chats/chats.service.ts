@@ -658,9 +658,12 @@ export class ChatsService implements IChatsService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.restoreMemberSessionAsync(expected, before, t));
     const params = new ChatMemberParams(before.chatId, before.teammateId);
-    if ((await this.findMemberAsync(params, transaction))?.nativeSessionId !== expected)
+    const current = await this.findMemberAsync(params, transaction);
+    if (current?.nativeSessionId !== expected)
       return false;
     await this.updateMemberAsync(params, t => t.withSessionsOf(before), transaction);
+    if (before.nativeSessionId !== current.nativeSessionId)
+      this.noteEnded(current, Resources.sessionUnsentReason);
     return true;
   }
 

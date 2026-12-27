@@ -2527,6 +2527,8 @@ export class Resources {
   public static readonly sessionTeammateChangedReason: string = "the teammate's provider changed";
   public static readonly sessionProviderChangedReason: string = "the chat's provider for the teammate changed";
   public static readonly sessionMemberLeftReason: string = "the teammate left the chat";
+  public static readonly sessionUnsentReason: string = "its first message was never sent, so the one before it goes on";
+  public static readonly sessionInheritedReason: string = "the teammate goes on in the session this chat had without a teammate";
   public static readonly sessionUsageLimitReason: string = "another provider took over after a usage limit";
   public static readonly sessionFirstReason: string = "the teammate had none here";
   public static readonly wholeFolderReason: string = "TeamRun can't tell every file those replies changed, so the whole folder goes back. Your own changes since then are undone too.";

@@ -2962,6 +2962,8 @@ export class ChatEngineTests {
     const next = host.adapter.requests.at(-1);
     Assert.areEqual(JSON.stringify([kept, kept, true]), JSON.stringify([member?.nativeSessionId, next?.resumeNativeSessionId,
       next?.prompt.includes("book the hall for Thursday")]));
+    const unsent = answeredBefore ? "session-2" : "session-1";
+    Assert.isTrue(host.log.lines.includes(Resources.formatSessionEnded(chat.id, ana.id, unsent, Resources.sessionUnsentReason)));
   }
 
   @TestMethod
@@ -3050,11 +3052,21 @@ export class ChatEngineTests {
   }
 
   @TestMethod
-  @TestData("stop")
-  @TestData("quit")
-  @TestData("throw")
-  @TestData("fail")
-  public async keepsATeammatesSessionWhenItsReplyEndsBeforeTheProviderNamesOne(how: string): Promise<void> {
+  @TestData("stop", null, true)
+  @TestData("stop", null, false)
+  @TestData("stop", "session-1", true)
+  @TestData("stop", "session-1", false)
+  @TestData("quit", null, true)
+  @TestData("quit", null, false)
+  @TestData("quit", "session-1", true)
+  @TestData("quit", "session-1", false)
+  @TestData("fail", null, true)
+  @TestData("fail", null, false)
+  @TestData("fail", "session-1", true)
+  @TestData("fail", "session-1", false)
+  @TestData("throw", null, true)
+  @TestData("refuse", null, true)
+  public async keepsATeammatesSessionWhenItsReplyEndsBeforeItsProviderBegins(how: string, named: string | null, isSent: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
@@ -3063,28 +3075,27 @@ export class ChatEngineTests {
     await host.engine.waitForIdle();
     const run = host.adapter.runTurn.bind(host.adapter);
     const started = Promise.withResolvers<void>();
+    const startless = how === "fail" || how === "refuse";
     host.adapter.runTurn = async (_request, _listener, signal) => {
       const stopped = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
       started.resolve();
-      if (how !== "fail")
+      if (!startless)
         await stopped;
-      if (how === "throw")
+      if (how === "throw" || how === "refuse")
         throw new Error("The program ended");
-      const outcome = how === "fail" ? TurnOutcome.Failed : TurnOutcome.Interrupted;
-      return new TurnResult(outcome, null, new ObservedSettings(null, null, null, null), how === "fail" ? "The program did not start" : null);
+      return new TurnResult(startless ? TurnOutcome.Failed : TurnOutcome.Interrupted, named, new ObservedSettings(null, null, null, null),
+        startless ? "The program did not start" : null, null, null, null, null, isSent);
     };
 
     const cut = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana book the hall for Thursday", null, null, [], [ana.id]));
     await started.promise;
     if (how === "quit")
       await host.engine.shutdown();
-    else if (how !== "fail")
+    else if (!startless)
       await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(cut)));
     await host.engine.waitForIdle();
-    const reply = await host.messages.findAsync(ChatEngineTests.replyId(cut));
     const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, ana.id));
-    Assert.areEqual(JSON.stringify([null, "session-1", provider.id]), JSON.stringify([reply?.provenance?.nativeSessionId, member?.nativeSessionId,
-      member?.sessionProviderId]));
+    Assert.areEqual(JSON.stringify(["session-1", provider.id]), JSON.stringify([member?.nativeSessionId, member?.sessionProviderId]));
     if (how === "quit")
       return;
 
@@ -3092,7 +3103,7 @@ export class ChatEngineTests {
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana go on", null, null, [], [ana.id]));
     await host.engine.waitForIdle();
     const next = host.adapter.requests.at(-1);
-    Assert.areEqual(JSON.stringify(["session-1", true, false]), JSON.stringify([next?.resumeNativeSessionId,
+    Assert.areEqual(JSON.stringify(["session-1", Object.isNull(named) || !isSent, false]), JSON.stringify([next?.resumeNativeSessionId,
       next?.prompt.includes("book the hall for Thursday"), next?.prompt.includes("plan the launch")]));
   }
 

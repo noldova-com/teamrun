@@ -14,6 +14,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
+import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
@@ -31,17 +32,19 @@ export class ChatHeirs {
   private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
   private readonly registry: ProviderKindRegistry;
+  private readonly log: ILog | null;
   private readonly used: UsedTeammates;
   private readonly searches: Map<string, Promise<Chat | null>> = new Map();
 
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, providers: IProvidersService, teammates: ITeammatesService,
-    registry: ProviderKindRegistry) {
+    registry: ProviderKindRegistry, log: ILog | null) {
     this.context = context;
     this.chats = chats;
     this.messages = messages;
     this.providers = providers;
     this.teammates = teammates;
     this.registry = registry;
+    this.log = log;
     this.used = new UsedTeammates(context);
   }
 
@@ -116,6 +119,7 @@ export class ChatHeirs {
     const isThere = !Object.isNull(provider) && provider.kind === requested?.kind && this.registry.has(provider.kind);
     if (!Object.isNull(requested) && !isThere && !replaces)
       return chat;
+    const own = (await this.chats.findMemberAsync(params, transaction))?.nativeSessionId ?? null;
     let kept: RequestedSettings | null = null;
     if (!Object.isNull(requested) && isThere) {
       const adapter = this.registry.get(provider.kind);
@@ -137,8 +141,12 @@ export class ChatHeirs {
           fork.withOrigin((await this.messages.findLastProvenanceAsync(chatId, null, transaction))?.nativeSessionId ?? null), new Set(), transaction);
       else {
         const session = left.sessionReset ? null : await this.messages.findResumableSessionAsync(chatId, provider.kind, provider.id, transaction);
-        await this.chats.setMemberSessionAsync(params, session, !Object.isNull(session), provider.id, transaction);
+        if (!Object.isNull(session))
+          await this.chats.setMemberSessionAsync(params, session, true, provider.id, transaction);
       }
+      const next = (await this.chats.findMemberAsync(params, transaction))?.nativeSessionId;
+      if (!Object.isNull(own) && own !== next)
+        this.log?.write(Resources.formatSessionEnded(chatId, heir.id, own, Resources.sessionInheritedReason));
     }
     await transaction.executeAsync(new SqlQuery(Resources.giveChatFlagsToHeir, [heir.id, chatId]));
     await transaction.executeAsync(new SqlQuery(Resources.giveChatRemindersToHeir, [heir.id, heir.id, chatId]));

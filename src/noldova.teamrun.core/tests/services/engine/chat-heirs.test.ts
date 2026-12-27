@@ -150,6 +150,29 @@ export class ChatHeirsTests {
   }
 
   @TestMethod
+  @TestData(null, "own-session", false)
+  @TestData("session-1", "session-1", true)
+  @TestData("own-session", "own-session", false)
+  public async endsTheHeirsOwnSessionOnlyForTheChatsAndSaysSo(left: string | null, expected: string, isLogged: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const requested = new RequestedSettings("fake", "fake-large", "high");
+    const chat = await OldChat.createAsync(host, new ChatInheritance(requested, work.id));
+    const params = new ChatMemberParams(chat.id, alice.id);
+    await host.chats.addMemberAsync(params);
+    await host.chats.setMemberSessionAsync(params, "own-session", true, work.id);
+    if (!Object.isNull(left))
+      await host.messages.insertAsync(ChatHeirsTests.answered(chat, 1, requested, work.id, left));
+
+    const member = await ChatHeirsTests.memberAfterAsync(host, chat, alice);
+
+    Assert.areEqual(`fake-large high null ${expected} ${work.id}`, ChatHeirsTests.describe(member));
+    const line = Resources.formatSessionEnded(chat.id, alice.id, "own-session", Resources.sessionInheritedReason);
+    Assert.areEqual(isLogged, host.log.lines.includes(line));
+  }
+
+  @TestMethod
   public async givesTheChatsProviderSettingsAndSessionToTheHeirInThisChatOnly(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
@@ -462,7 +485,7 @@ export class ChatHeirsTests {
   }
 
   private static heirs(host: CoreHost): ChatHeirs {
-    return new ChatHeirs(host.context, host.chats, host.messages, host.providers, host.teammates, host.registry);
+    return new ChatHeirs(host.context, host.chats, host.messages, host.providers, host.teammates, host.registry, host.log);
   }
 
   private static teammateAsync(host: CoreHost, name: string, provider: Provider, mode: string | null = null): Promise<Teammate> {
