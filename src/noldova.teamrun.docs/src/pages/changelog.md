@@ -16,13 +16,15 @@ A teammate now answers in every chat, sessions survive failed starts, and you ca
   A new chat starts with the teammate you used last; with no teammate yet, TeamRun helps you make your first one.
   A chat where the default teammate answered goes on with one of your teammates, with the provider, model, effort and permissions the chat had.
   It never gets more permissions than the chat had or you gave that teammate; when none fit both, you choose them once before you send.
+  The teammates you already have don't use what the default teammate noted about your projects.
 - **Each teammate's open issues.**
   They show beside its pull requests above the chat, in its card and in the Work view.
   An issue is a teammate's when a message to it named the issue, and its own branch or pull request names it too.
 - **Dragging the scrollbar shows where you are.**
   In a long chat, grey bars stand in the places of messages that aren't loaded yet, and the day and time show beside the scrollbar.
 - **Teammates keep their session.**
-  When a provider can't open a session because of a slow start, no network or a sign-in, TeamRun tries once more, and your next message goes on in the same session.
+  When a provider can't open a session because of a slow start, no network or a sign-in, TeamRun tries once more.
+  If that fails too, the reply ends with the reason, and your next message goes on in the same session.
   So does a teammate whose reply you stopped, or that ended because you quit TeamRun, right at its start.
 - **Your project's Claude Code setup.**
   In a project you trusted in Claude Code, its instructions, skills, hooks and allow rules now work in TeamRun too, also when Claude Code uses its usual folder.
