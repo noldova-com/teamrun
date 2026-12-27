@@ -826,7 +826,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModeRequired(teammate.name), [chat.id, teammate.id]);
       const held = member.settings;
       isMoved = teammate.inChat(held).providerId !== teammate.inChat(settings).providerId;
-      if (!isMoved && held?.model === settings?.model && held?.effort === settings?.effort && held?.speed === settings?.speed)
+      if (!isMoved && held?.model === settings?.model && held?.effort === settings?.effort && held?.speed === settings?.speed
+        && held?.usesDefaultEffort === settings?.usesDefaultEffort && held?.usesDefaultSpeed === settings?.usesDefaultSpeed)
         return new MemberSettingsChange(member, null);
       const chosen = new ChatMemberSettingsParams(chat.id, teammate.id, settings);
       const mode = isMoved ? await this.movedModeAsync(teammate, member, provider?.kind ?? null, transaction) : null;
@@ -982,9 +983,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (Object.isNull(given))
       return null;
     const isElsewhere = teammate.isOnAnotherProvider(given);
-    if (!isElsewhere && Object.isNull(given.model) && Object.isNull(given.effort) && Object.isNull(given.speed))
+    if (!isElsewhere && Object.isNull(given.model) && Object.isNull(given.effort) && Object.isNull(given.speed)
+      && !given.usesDefaultEffort && !given.usesDefaultSpeed)
       return null;
-    const asked = new ChatMemberSettings(given.model, given.effort, given.speed, isElsewhere ? given.providerId : null);
+    const asked = new ChatMemberSettings(given.model, given.effort, given.speed, isElsewhere ? given.providerId : null,
+      !isElsewhere && given.usesDefaultEffort, !isElsewhere && given.usesDefaultSpeed);
     return await this.requireOfferedAsync(teammate.inChat(given), asked);
   }
 
@@ -1557,8 +1560,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const refusal = OfferedSettings.refusalOf(provider.label, list, teammate.model, settings, teammate.effort, teammate.speed);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
-    return new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId),
-      teammate.model, new ModelNames(list.models));
+    return new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId,
+      settings.usesDefaultEffort, settings.usesDefaultSpeed), teammate.model, new ModelNames(list.models));
   }
 
   private canReply(provider: Provider | null): boolean {

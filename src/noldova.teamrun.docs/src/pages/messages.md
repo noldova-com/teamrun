@@ -86,6 +86,7 @@ The permissions button's menu lists them too, for each one's permissions.
 The button shows the permissions they share, or **Mixed permissions**, and warns while any of them can act without asking.
 
 What you choose applies to that teammate in this chat only.
+A model that doesn't offer the teammate's own effort or speed uses its own default.
 If the teammate follows the provider's default, you can choose that default in the list.
 If the teammate has its own model, choose that model again to follow the teammate, including later changes in **Edit teammate**.
 

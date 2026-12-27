@@ -314,6 +314,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Choosing the teammate's default always clears a chat's mode, also when that mode is the default by now, by its row in the list or, when the list doesn't hold it, by a row of its own.
 - A teammate's model, effort and speed in one chat are its membership's `ChatMember.settings`, set with `ChatSetMemberSettings`; `null` follows the teammate's own, and a set one runs every reply of that teammate in the chat, a hand-off's reply included, on its model, effort and speed, each filled from the teammate's own where it is `null`.
   `Teammate.settingsWith` is that one rule, which the engine, the message box, the members bar and Edit teammate share.
+- An effort or speed the chat leaves to the model is `usesDefaultEffort` or `usesDefaultSpeed` in those settings, in the JSON only when it's `true`, beside a `null` value.
+  The teammate's own then doesn't count there: the reply starts without that setting, and the model's own default applies.
+  The window sends them for a model whose list lacks the teammate's own effort or speed, and for **Model default** as the speed of a teammate with one of its own.
+  A choice without them is still checked with the teammate's own and refused, so a teammate's tool or the command line learns what the model offers.
 - A teammate's provider in one chat is `ChatMemberSettings.providerId`, in the JSON only when it's set; without one the chat uses the teammate's own.
   `Teammate.inChat` gives the teammate as that chat runs it, on the chat's provider with only the chat's model, effort and speed, and without the teammate's own mode and context window, which belong to its own provider; the engine, the wakes, the hand-offs and the window all ask it.
   `ChatEngine.setMemberSettingsAsync` moves it: it refuses with a conflict while a reply in the chat is open, puts the teammate's session aside, and carries the mode over with the same authority or less, as a usage hand-off does.

@@ -4673,6 +4673,8 @@ export declare class Resources {
   public static readonly titleModelSeparator: string;
   /** The folder under the data directory where title sessions run. */
   public static readonly titleSessionsDirectoryName: string;
+  /** What a chat's line calls an effort or speed left to the model. */
+  public static readonly modelDefaultName: string;
   /** The log line when a title that arrived couldn't be kept. */
   public static readonly titleNotKept: string;
   /** Logged when reading the Title model setting fails, which leaves the chat's model to name the chat. */
@@ -17378,11 +17380,11 @@ export declare class OfferedChoice {
    */
   public readonly model: string | null;
   /**
-   * The chosen effort's name, or `null` with none chosen.
+   * The chosen effort's name, `Resources.modelDefaultName` when the model's default is chosen and it has levels, or `null` with none chosen.
    */
   public readonly effort: string | null;
   /**
-   * The chosen speed's name, or `null` with none chosen.
+   * The chosen speed's name, `Resources.modelDefaultName` when the model's default is chosen and it has speeds, or `null` with none chosen.
    */
   public readonly speed: string | null;
 
@@ -24680,8 +24682,8 @@ export declare class OfferedSettings {
    * @param list The provider's model list.
    * @param ownModel The teammate's own model, or `null` for the provider's default.
    * @param settings The settings to check.
-   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
-   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out, unless they use the model's default; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out, unless they use the model's default; none by default.
    * @returns The reason, which names what the provider offers, or `null`.
    */
   public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
@@ -24693,8 +24695,8 @@ export declare class OfferedSettings {
    * @param list The provider's model list.
    * @param ownModel The teammate's own model, or `null` for the provider's default.
    * @param settings The settings to check.
-   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
-   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out, unless they use the model's default; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out, unless they use the model's default; none by default.
    * @returns The refused setting's field, `model`, `effort` or `speed`, with the reason, or `null`.
    */
   public static settingRefusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,

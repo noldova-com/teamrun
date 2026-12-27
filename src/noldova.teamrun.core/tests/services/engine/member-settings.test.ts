@@ -136,6 +136,34 @@ export class MemberSettingsTests {
   }
 
   @TestMethod
+  public async setsAModelWithoutTheTeammatesOwnEffortAndSpeedAtTheModelsDefaultsAndRunsItsNextTurnWithNeither(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.speeds = { "fake-large": ["fast"] };
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", "Role", provider.id, Harness.Provider, "fake-large", "max", "fast"));
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    const choices = [new ChatMemberSettings("fake-small", null, null, null, true, true), new ChatMemberSettings("fake-small", null, null, null, true, true),
+      new ChatMemberSettings("fake-large", null, null, null, true), new ChatMemberSettings(null, "high", null, null, false, true),
+      new ChatMemberSettings(null, null, null, null, true, true)];
+    const ran: string[] = [];
+
+    for (const choice of choices) {
+      const answer = await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, alice.id, choice));
+      Assert.areEqual(JSON.stringify(choice.toJson()), JSON.stringify(ChatMember.fromJson(answer.payload).settings?.toJson()));
+      await MemberSettingsTests.askAsync(host, chat.id, "@Alice shorten them", alice);
+      const requested = host.adapter.requests.at(-1)?.requested;
+      ran.push([requested?.model, requested?.effort, requested?.speed].map(String).join(" "));
+    }
+    const lines = (await MemberSettingsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.TeamRun).map(t => t.details[0]?.text);
+
+    Assert.areEqual("fake-small null null|fake-small null null|fake-large null fast|fake-large high null|fake-large null null", ran.join("|"));
+    Assert.areEqual(["You set Alice's model fake-small, effort Model default for this chat.",
+      "You set Alice's model fake-large, effort Model default for this chat.", "You set Alice's effort High, speed Model default for this chat.",
+      "You set Alice's effort Model default, speed Model default for this chat."].join("|"), lines.join("|"));
+  }
+
+  @TestMethod
   public async refusesAModelEffortOrSpeedTheProviderDoesNotOfferWithAReasonAndChangesNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-small": ["fast"] };

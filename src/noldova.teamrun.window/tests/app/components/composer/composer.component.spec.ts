@@ -1404,6 +1404,35 @@ describe("ComposerComponent", () => {
     expect(data.members).toEqual([]);
   });
 
+  it("leaves the effort and speed to a model that lacks the teammate's own, and lets Model default stand over its own speed", async () => {
+    const data = new TeammateFixture(context);
+    data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "max", "t", "t", "fast")];
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+      new ProviderModel("gpt-5", "GPT-5", "", ["low", "max"], true, null, true, "low", {}, [new ProviderSpeed("fast", "Fast")]),
+      new ProviderModel("gpt-5-mini", "GPT-5 mini", "", ["low", "medium"], false, null, true, "medium", {}, [new ProviderSpeed("quick", "Quick")]),
+      new ProviderModel("gpt-5-nano", "GPT-5 nano", "", [], false, null, true)]));
+    await prepare();
+    await render();
+    const defaults = { usesDefaultEffort: true, usesDefaultSpeed: true };
+    const picked: object[] = [];
+
+    for (const [label, settings] of new Map<string, object | null>([
+      ["GPT-5 nano", { model: "gpt-5-nano", effort: null, speed: null, ...defaults }],
+      ["GPT-5 mini", { model: "gpt-5-mini", effort: null, speed: null, ...defaults }],
+      ["Quick", { model: "gpt-5-mini", effort: null, speed: "quick", usesDefaultEffort: true }],
+      [Resources.modelDefaultSpeed, { model: "gpt-5-mini", effort: null, speed: null, ...defaults }],
+      ["Low", { model: "gpt-5-mini", effort: "low", speed: null, usesDefaultSpeed: true }],
+      ["GPT-5", null]])) {
+      await choose(label);
+      picked.push({ chatId: "c1", teammateId: "alice", settings });
+      await Wait.until(() => expect(chatSettings()).toEqual(picked));
+    }
+    await choose(Resources.modelDefaultSpeed);
+
+    await Wait.until(() => expect(chatSettings().at(-1))
+      .toEqual({ chatId: "c1", teammateId: "alice", settings: { model: "gpt-5", effort: "max", speed: null, usesDefaultSpeed: true } }));
+  });
+
   it("keeps the chat's own model for its teammate when making them its default fails", async () => {
     new TeammateFixture(context);
     await prepare();
