@@ -9002,8 +9002,16 @@ export declare class Resources {
    */
   public static readonly exactSessionLossPatterns: readonly RegExp[];
   public static readonly acpResourceNotFoundPattern: RegExp;
+  public static readonly acpUriField: string;
   public static readonly acpPathNotFound: string;
   public static readonly acpPathNotFoundCode: string;
+
+  /**
+   * Formats the name some ACP agents, such as Qwen Code, give a session in their answer for a missing resource.
+   * @param sessionId The session's id.
+   * @returns The name.
+   */
+  public static formatAcpSessionResource(sessionId: string): string;
 
   /**
    * Formats a Cursor turn's error for a refusal Cursor sent as its answer.
@@ -14096,8 +14104,8 @@ export declare class SessionLoss {
   public static isSaidIn(answer: string, sessionId: string): boolean;
 
   /**
-   * Whether an ACP agent's refusal says that the opened session is gone, by its message as `isSaidIn` reads it, by its code for a missing resource,
-   * or by a text that stands directly in its data and names the session. An error nested in the data never counts.
+   * Whether an ACP agent's refusal says that the opened session is gone, by its message as `isSaidIn` reads it, by its code for a missing resource
+   * that is this session or has no name, or by a text that stands directly in its data and names the session. An error nested in the data never counts.
    * @param refusal The agent's refusal.
    * @param sessionId The session being opened.
    * @returns Whether the session is gone.

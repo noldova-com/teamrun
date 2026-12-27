@@ -3969,10 +3969,15 @@ export class Resources {
     /^(?:invalid params: |thread\/resume: )?(?:(?:session|thread) not found|invalid session id(?:: invalid [^\n]+)?)\.?(?: \(code -?\d+\))?$/iu,
     /^(?:error_during_execution: )?no message found with message\.uuid of: [\w-]+$/iu
   ];
-  public static readonly acpResourceNotFoundPattern: RegExp = /^resource not found\.?$/iu;
+  public static readonly acpResourceNotFoundPattern: RegExp = /^resource not found(?:: (?<id>\S+?))?\.?$/iu;
+  public static readonly acpUriField: string = "uri";
   public static readonly acpPathNotFound: string = "Path not found.";
   public static readonly acpPathNotFoundCode: string = "FS_NOT_FOUND";
   public static readonly resumeNotePayload: JsonObject = { [ProtocolResources.sourceField]: ProtocolResources.resumeSource };
+
+  public static formatAcpSessionResource(sessionId: string): string {
+    return `session:${sessionId}`;
+  }
 
   public static formatCursorRefused(refusal: string): string {
     return `Cursor refused the turn: ${refusal}.`;

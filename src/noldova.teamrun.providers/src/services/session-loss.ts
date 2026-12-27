@@ -33,10 +33,16 @@ export class SessionLoss {
     const { message, code, data } = refusal;
     if (SessionLoss.isSaidIn(message, sessionId))
       return true;
-    const isMissing = code === Resources.acpResourceNotFoundCode && Resources.acpResourceNotFoundPattern.test(message);
+    const missing = code === Resources.acpResourceNotFoundCode ? Resources.acpResourceNotFoundPattern.exec(message) : null;
+    const names = [sessionId, Resources.formatAcpSessionResource(sessionId)];
+    const named = missing?.groups?.["id"];
+    if (!Object.isUndefined(named))
+      return names.includes(named);
+    if (Object.isString(data))
+      return SessionLoss.isNamedIn(data, sessionId);
     if (!SessionLoss.isJsonObject(data))
-      return isMissing && Object.isNull(data);
-    return isMissing && data[Resources.sessionIdField] === sessionId
+      return !Object.isNull(missing) && Object.isNull(data);
+    return !Object.isNull(missing) && names.some(t => t === data[Resources.sessionIdField] || t === data[Resources.acpUriField])
       || message === Resources.acpPathNotFound && data[Resources.codeField] === Resources.acpPathNotFoundCode
       || Object.values(data).some(t => Object.isString(t) && SessionLoss.isNamedIn(t, sessionId));
   }
