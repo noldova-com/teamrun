@@ -4227,8 +4227,8 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
 - The turn gets every answer, and the stored approval keeps the answers to the questions that aren't secret, so a secret answer never reaches the database, an event or `list-approvals`.
   A question a turn posts, whose answer goes back as the chat's next message, keeps and sends only the answers that aren't secret, and an answer of secrets alone sends nothing.
   Such an answer's approval is marked unsent until its message is stored; `AnswerMark` clears the mark in the transaction that stores the message and its replies, so a runtime that ends at any moment sends the answer once after the next start.
-  A send that is taken back sets the mark again only in the transaction that really removes the message.
-  The transaction that then keeps the answer in Waiting first removes that message, if it is still there, and clears the mark, so a removal tried again later, or by the chat's next send, finds no message and leaves the mark cleared.
+  A send that is taken back sets the mark again only in the transaction that really takes it back: that one removes the message and its replies, or, when another message already stands after them, keeps the message and cancels its replies.
+  The transaction that then keeps the answer in Waiting first takes the send back in the same way, if that hasn't happened yet, and clears the mark in either case, so a try made again later, or by the chat's next send, finds the message gone or its replies cancelled and leaves the mark cleared.
   Its `MessageSendParams.answersQuestion` says that it goes to the teammate that asked, so a teammate its text names is neither started nor checked against its mentions.
   An edit of such an answer while it waits keeps that and the teammate that asked, and doesn't choose the named teammate for the chat.
   When its send is refused, Core takes the unsent mark off the approval and keeps the answer as a waiting message with the refusal's reason, in one transaction, as after a restore (`PermissionAsks.keepRefusedAsync`).
