@@ -115,15 +115,21 @@ test("tells a hidden page and the app's window apart while another page doesn't 
     };
     const silent = pageOf("Two");
     const session = await app.electronApp.context().newCDPSession(silent);
-    await session.send("Debugger.enable");
-    const paused = new Promise<void>(resolve => session.once("Debugger.paused", () => resolve()));
-    const answer = silent.evaluate("debugger; 'answered'");
-    await paused;
+    const seen: (boolean | null)[] = [];
+    let answer: Promise<unknown> = Promise.resolve();
+    try {
+      await session.send("Debugger.enable");
+      const paused = new Promise<boolean>(resolve => session.once("Debugger.paused", () => resolve(true)));
+      answer = silent.evaluate("debugger; 'answered'").catch((error: unknown) => String(error));
+      seen.push(await TeamRunApp.withinAsync(paused, 10_000, null));
+      for (const asked of [pageOf("One"), page])
+        seen.push(await TeamRunApp.withinAsync(HiddenPage.isHiddenAsync(app.electronApp, asked), 10_000, null));
+    }
+    finally {
+      await session.detach();
+    }
 
-    const hidden = [await HiddenPage.isHiddenAsync(app.electronApp, pageOf("One")), await HiddenPage.isHiddenAsync(app.electronApp, page)];
-    await session.detach();
-
-    expect([hidden, await answer]).toEqual([[true, false], "answered"]);
+    expect([...seen, await answer]).toEqual([true, true, false, "answered"]);
   }
   finally {
     await site.closeAsync();
