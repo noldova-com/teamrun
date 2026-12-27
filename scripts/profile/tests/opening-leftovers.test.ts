@@ -62,12 +62,15 @@ describe("OpeningLeftovers", () => {
     assert.equal(existsSync(folder), false);
   });
 
-  it("sees that program in the system's list, also when the terminal's width would cut its command line before the folder", async () => {
+  it("goes by the system's own list, also when the terminal's width would cut the program's command line before the folder", async () => {
     const width = process.env["COLUMNS"];
     const folder = await runs.startStoppedAsync();
-    await runs.openWithAsync(folder);
+    const app = await runs.openWithAsync(folder);
     process.env["COLUMNS"] = "80";
     try {
+      await runs.clearAsync(() => RunningProcess.readAll());
+      assert.ok(existsSync(path.join(folder, "released", "chats.db")));
+      await StoppedRuns.endAsync(app);
       await runs.clearAsync(() => RunningProcess.readAll());
     }
     finally {
@@ -77,8 +80,8 @@ describe("OpeningLeftovers", () => {
         process.env["COLUMNS"] = width;
     }
 
-    assert.ok(existsSync(path.join(folder, "released", "chats.db")));
-    assert.deepEqual(runs.log, [`left ${folder} alone: a program still uses it`]);
+    assert.equal(existsSync(folder), false);
+    assert.deepEqual(runs.log, [`left ${folder} alone: a program still uses it`, `removed ${folder}, which a stopped run left`]);
   });
 
   it("leaves a killed run's folder when the running programs can't be listed", async () => {
