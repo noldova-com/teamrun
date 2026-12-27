@@ -48,3 +48,22 @@ test("the window that stayed open shows what came while the runtime was gone, an
   await page.locator("nol-teamrun-projects-view").getByRole("button", { name: "New chat", exact: true }).click();
   await expect(TeamRunApp.tabOf(page, "New chat")).toHaveCount(1, { timeout: 60_000 });
 });
+
+test("a teammate goes on in its session after the runtime was ended by force in the middle of its first reply", async ({ app }) => {
+  const page = await app.openChatAsync();
+  const messageOf = (text: string): Locator => page.locator("nol-teamrun-history-message").filter({ has: page.getByText(text, { exact: true }) });
+  await app.sendAsync(`${CodexDouble.HOLD_PREFIX}Half done`);
+  await expect(messageOf("Half done")).toHaveCount(1, { timeout: 60_000 });
+
+  TeamRunApp.stopAlive(app.runtimeProcesses());
+
+  await expect(page.getByText("The runtime stopped before this reply ended.", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await app.sendAsync(`${CodexDouble.REPLY_PREFIX}Goes on`);
+  await expect(messageOf("Goes on")).toHaveCount(1, { timeout: 60_000 });
+  const chatId = /"id":"([0-9a-f-]{36})"/.exec(app.run(["teamrun", "list-chats", "--json"]))?.[1] ?? "";
+  const messages = app.run(["teamrun", "list-messages", chatId, "--json"]);
+  const sessions = [...messages.matchAll(/"nativeSessionId":"([^"]+)","resumedNativeSession":(true|false)/gu)].map(t => t.slice(1).join(" "));
+  expect(sessions).toHaveLength(2);
+  expect(sessions[0]).toMatch(/ false$/);
+  expect(sessions[1]).toBe(sessions[0]?.replace(/false$/, "true"));
+});
