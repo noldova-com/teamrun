@@ -26,7 +26,8 @@ export class ProgramOutputTests {
 
   @TestMethod
   public async readsAllThatAnEndedProgramWroteWhileAProgramItLeftHoldsItsOutput(): Promise<void> {
-    const program = spawn(process.execPath, ["-e", ProgramOutputTests.scriptOf("setTimeout(() => undefined, 90000)")], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    const script = ProgramOutputTests.scriptOf("setTimeout(() => undefined, 90000)");
+    const program = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     let output = String.empty;
     program.stdout.setEncoding("utf8").on("data", (text: string) => output += text);
     await once(program, "exit");
@@ -62,7 +63,8 @@ export class ProgramOutputTests {
       await ProgramOutput.readRestAsync(program.stdout);
 
       const [, body, end] = output.split(" ");
-      const next = program.stdout.readableEnded ? "ended" : await Promise.race([once(program.stdout, "data").then(() => "output"), once(program.stdout, "end").then(() => "end")]);
+      const next = program.stdout.readableEnded ? "ended"
+        : await Promise.race([once(program.stdout, "data").then(() => "output"), once(program.stdout, "end").then(() => "end")]);
       Assert.areEqual(JSON.stringify([ProgramOutputTests.LENGTH, "END", "output"]), JSON.stringify([body?.length, end, next]));
     }
     finally {
