@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SiteDocsGroup } from "@noldova/ui.components.angular/site/docs";
+
 import { Resources } from "../../resources";
 import { DocsGroup } from "../enums/docs-group";
-import { DocsMenuGroup } from "./docs-menu-group";
 import { DocsPage } from "./docs-page";
 import { DocsPageText } from "./docs-page-text";
 
@@ -49,8 +50,8 @@ export class DocsCatalog {
     DocsCatalog.changelog,
     DocsCatalog.page(Resources.websitePrivacyTitle, "website-privacy", DocsGroup.Reference)
   ];
-  public static readonly menuGroups: readonly DocsMenuGroup[] = Object.values(DocsGroup)
-    .map(t => new DocsMenuGroup(Resources.groupLabels[t], DocsCatalog.pages.filter(u => u.group === t)))
+  public static readonly menuGroups: readonly SiteDocsGroup[] = Object.values(DocsGroup)
+    .map(t => new SiteDocsGroup(Resources.groupLabels[t], DocsCatalog.pages.filter(u => u.group === t)))
     .filter(t => t.pages.length > 0);
 
   private static page(title: string, path: string, group: DocsGroup, file: string = path): DocsPage {
