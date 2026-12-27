@@ -786,6 +786,6 @@ describe("ComposerDraftService", () => {
   });
 
   it("names a chat with a very long title by its start", () => {
-    expect(Resources.formatUnsentMessage("a".repeat(201))).toBe(`Your unsent message in “${"a".repeat(200)}…”`);
+    expect(Resources.formatKeptMessageName("a".repeat(201))).toBe(`Your unsent message in “${"a".repeat(200)}…”`);
   });
 });

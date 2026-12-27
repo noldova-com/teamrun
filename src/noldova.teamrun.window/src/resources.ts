@@ -3865,7 +3865,7 @@ export class Resources {
     return `Your unsent ${titles.length === 1 ? "message" : "messages"} in ${named} couldn't be saved. ${why}`;
   }
 
-  public static formatUnsentMessage(title: string): string {
+  public static formatKeptMessageName(title: string): string {
     const points = [...title];
     const named = points.length > Resources.keptTitleLimit ? `${points.slice(0, Resources.keptTitleLimit).join(String.empty)}${Resources.ellipsis}` : title;
     return `Your unsent message in “${named}”`;

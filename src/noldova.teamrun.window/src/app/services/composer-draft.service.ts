@@ -125,7 +125,7 @@ export class ComposerDraftService implements IComposerDrafts {
   }
 
   private keptOf(draft: ComposerDraft): KeptText {
-    return new KeptText(draft.conversationId, Resources.formatUnsentMessage(this.titleOf(draft.conversationId)), draft.text, draft.attachments.length > 0);
+    return new KeptText(draft.conversationId, Resources.formatKeptMessageName(this.titleOf(draft.conversationId)), draft.text, draft.attachments.length > 0);
   }
 
   private tell(told: ReadonlySet<ChatDraft>): readonly ChatDraft[] {
