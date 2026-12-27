@@ -9033,6 +9033,17 @@ export declare class Resources {
    * The providers' whole sentences for a session they can't find or read that don't name it. Only an answer that is nothing but the sentence counts.
    */
   public static readonly exactSessionLossPatterns: readonly RegExp[];
+
+  /**
+   * How a line starts in which Claude Code refuses to continue a session that another account or API key started. The line goes on with an account's address,
+   * so it is never shown.
+   */
+  public static readonly claudeAccountRefusalPattern: RegExp;
+
+  /**
+   * The cause TeamRun tells in place of Claude Code's own words when it refuses another account's session.
+   */
+  public static readonly claudeAccountRefused: string;
   public static readonly acpResourceNotFoundPattern: RegExp;
   public static readonly acpUriField: string;
   public static readonly acpPathNotFound: string;
@@ -12064,6 +12075,17 @@ export declare class ClaudeTurn {
    * Whether Claude started the session, by sending its init message; a resume that fails before it starts a fresh session.
    */
   public get hasStarted(): boolean;
+
+  /**
+   * Whether Claude Code refused to continue the session because another account or API key started it.
+   */
+  public get isAccountRefused(): boolean;
+
+  /**
+   * Reads from the turn's error and from what Claude Code wrote to stderr whether it refused another account's session, for a turn that failed before it started.
+   * @param stderr What Claude Code wrote to stderr.
+   */
+  public readAccountRefusal(stderr: string): void;
 
   /**
    * The context window the result reported for the turn's model, or `null` before the result or when it lacks one.

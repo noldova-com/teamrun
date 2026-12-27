@@ -7083,6 +7083,60 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData("answer", "someone@example.com", false)
+  @TestData("answer", "an API key", false)
+  @TestData("answer", "someone@example.com", true)
+  @TestData("bare answer", "someone@example.com", false)
+  @TestData("exit", "someone@example.com", false)
+  public async goesOnInANewSessionWithoutShowingAnAddressWhenClaudeCodeRefusesAnotherAccountsSession(place: string, owner: string, compacts: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const refusal = `This session was started with ${owner}, and this run would send its history using other@example.com\nTo continue where it started, sign in.`;
+    const refused = new FakeClaudeQuery([place === "exit" ? new FailureStep(new Error("Claude Code process exited with code 1"))
+      : SdkMessages.failure("kept", "error_during_execution", place === "answer" ? [refusal] : [])]);
+    if (place !== "answer")
+      refused.stderrLines.push("A warning\n", `Failed to resume session: ${refusal}\n`);
+    host.factory.next = refused;
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("fresh", "none", null, []), SdkMessages.success("fresh", "ok")]));
+    const listener = new RecordingTurnListener();
+
+    const result = await host.createAdapter().runTurn(new TurnRequest(null, host.directory.path, "Continue", new RequestedSettings("claude", null, null), "kept", [],
+      null, "full transcript", {}, compacts), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, compacts ? null : "fresh", null]), JSON.stringify([result.outcome, result.nativeSessionId, result.error]));
+    Assert.areEqual(compacts ? "/compact" : "Continue,full transcript", host.factory.promptTexts.join(","));
+    Assert.areEqual(compacts ? "There's no session to compact."
+      : "The native session could not be resumed, so a fresh one was started: Claude Code continues a session only on the account or API key that started it.",
+      listener.texts[0]);
+    Assert.isFalse(JSON.stringify([listener.texts, listener.details, result]).includes("@example.com"));
+  }
+
+  @TestMethod
+  @TestData("answer")
+  @TestData("exit")
+  public async keepsASessionThatClaudeCodeRefusesForAnotherReason(place: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const refusal = "This session was started with a newer version of Claude Code";
+    const refuse = (): FakeClaudeQuery => {
+      const query = new FakeClaudeQuery([place === "answer" ? SdkMessages.failure("kept", "error_during_execution", [refusal])
+        : new FailureStep(new Error("Claude Code process exited with code 1"))]);
+      if (place === "exit")
+        query.stderrLines.push(`Failed to resume session: ${refusal}\n`);
+      return query;
+    };
+    host.factory.next = refuse();
+    host.factory.queued.push(refuse());
+    const listener = new RecordingTurnListener();
+
+    const failed = await host.createAdapter().runTurn(ClaudeAdapterTests.resumeRequest(host, "kept"), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "kept", false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.isTrue(failed.error?.includes(refusal) ?? false, String(failed.error));
+    Assert.areEqual("kept,kept", host.factory.optionsList.map(t => t.resume).join(","));
+    Assert.areEqual(0, listener.details.length);
+  }
+
+  @TestMethod
   public async reportsTheFreshSessionsFailureAfterAFailedResume(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

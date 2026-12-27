@@ -77,6 +77,7 @@ export class ClaudeTurn {
   private interrupted: boolean = false;
   private readonly stopped: AbortController = new AbortController();
   private started: boolean = false;
+  private accountRefused: boolean = false;
   private sent: boolean = false;
   private billed: boolean = false;
   private approvalCounter: number = 0;
@@ -184,8 +185,17 @@ export class ClaudeTurn {
     return this.started;
   }
 
+  public get isAccountRefused(): boolean {
+    return this.accountRefused;
+  }
+
   public get error(): string | null {
     return this.currentError;
+  }
+
+  public readAccountRefusal(stderr: string): void {
+    this.accountRefused = !this.started && this.currentOutcome === TurnOutcome.Failed
+      && [String(this.currentError), stderr].some(t => Resources.claudeAccountRefusalPattern.test(t));
   }
 
   public async finishAsync(): Promise<void> {
