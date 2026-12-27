@@ -448,7 +448,7 @@ export class ProvidersServiceTests {
   @TestData("sign-in", AuthStatus.LoggedOut)
   @TestData("sign-in", AuthStatus.LoggedIn)
   public async keepsTheAnswerOfTheNewerCheckWhenAnOlderOneAnswersLast(start: string, late: AuthStatus): Promise<void> {
-    await using host = await CoreHost.createAsync();
+    await using host = await CoreHost.createAsync(false, true);
     const provider = await host.createProviderAsync();
     const params = new ProviderIdParams(provider.id);
     const held = Promise.withResolvers<SignInCheck>();
