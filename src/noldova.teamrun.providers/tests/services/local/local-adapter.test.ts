@@ -44,6 +44,7 @@ export class LocalAdapterTests {
   private static readonly ROOM_MADE: string =
     "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.";
   private static readonly NO_ROOM: string = "Stopped: this reply no longer fits the model's context, even without its earlier work.";
+  private static readonly BROKEN_CALL: string = "The arguments of this call weren't a whole JSON object, so it wasn't run. Call the tool again with all of them.";
   private static readonly SUMMARY_HEADING: string = "--- TeamRun's summary of this session so far ---";
 
   @TestMethod
@@ -271,6 +272,99 @@ export class LocalAdapterTests {
 
     Assert.areEqual(`${TurnOutcome.Failed} ${CoreResources.heldDatabaseRefused}`, `${result.outcome} ${result.error}`);
     Assert.areEqual(0, turn.server.bodies.length);
+  }
+
+  @TestMethod
+  public async keepsEarlierImagesFromAModelThatCantSeeThemAndShowsThemAgainToOneThatCanAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "A dot." }, { text: "Blind." }, { text: "Still blind." }, { text: "A dot again." }, { text: "Blind again." });
+    const image = { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw==" } };
+    const blind = (): void => void turn.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: false } });
+    const [picture] = LocalAdapterTests.attach(turn).filter(t => t.isImage);
+    turn.seeImages();
+    const first = await turn.runAsync({ prompt: "Look.", attachments: [picture!] });
+    const resume = first.nativeSessionId;
+
+    blind();
+    const outcomes = [(await turn.runAsync({ prompt: "And now?", resume })).outcome, (await turn.runAsync({ prompt: "Still?", resume })).outcome];
+    turn.seeImages();
+    outcomes.push((await turn.runAsync({ prompt: "Look again.", resume })).outcome);
+    blind();
+    await turn.runAsync({ prompt: "Gone?", resume });
+
+    const looks = [0, 1, 2, 3, 4].map(t => turn.server.messages(t)[0]?.["content"]);
+    const seen = JSON.stringify([{ type: "text", text: "Look." }, image]);
+    const left = JSON.stringify("Look.\n\n[1 image is left out here, since this model can't see images.]");
+    Assert.areEqual(JSON.stringify([seen, left, left, seen, left]), JSON.stringify(looks.map(t => JSON.stringify(t))));
+    Assert.isTrue(outcomes.every(t => t === TurnOutcome.Completed), JSON.stringify(outcomes));
+    Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => "This model can't see images, so it isn't shown the earlier ones in this chat.")),
+      JSON.stringify(LocalAdapterTests.notesOf(turn)));
+  }
+
+  @TestMethod
+  public async saysHowManyEarlierImagesItLeftOutAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "Blind." });
+    const image = { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw==" } };
+    LocalAdapterTests.save(turn, "pictured", [{ role: "user", content: [{ type: "text", text: "Compare." }, image, image] }, { role: "assistant", content: "Alike." }]);
+
+    await turn.runAsync({ prompt: "Sure?", resume: "pictured" });
+    await turn.adapter.closeSessions(["pictured"]);
+    await turn.runAsync({ prompt: "Really?", resume: "pictured" });
+
+    Assert.areEqual("Compare.\n\n[2 images are left out here, since this model can't see images.]", turn.server.messages(0)[0]?.["content"]);
+    Assert.areEqual(2, LocalAdapterTests.notesOf(turn).length);
+  }
+
+  @TestMethod
+  @TestData(null, "list_files", null)
+  @TestData("read-only", "read_file", ["a.txt", "b.txt"])
+  @TestData("plan", "list_files", 5)
+  public async tellsTheModelOfAPathThatIsntTextAndGoesOnAsync(mode: string | null, name: string, path: JsonValue): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name, arguments: { path } }] }, { text: "Done." });
+
+    const result = await turn.runAsync({ mode });
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, null]), JSON.stringify([result.outcome, result.error]));
+    Assert.isTrue(LocalAdapterTests.toldAt(turn, 1).includes("path"), LocalAdapterTests.toldAt(turn, 1));
+    Assert.areEqual(0, turn.listener.asks.length);
+    Assert.areEqual("Done.", turn.listener.details.at(-1)?.text);
+  }
+
+  @TestMethod
+  @TestData("list_files", "{\"path\": \"a")
+  @TestData("run_command", "{\"command\": \"echo made > made.txt")
+  @TestData("update_plan", "{\"steps\": [")
+  @TestData("ask_person", "[1]")
+  public async runsNoCallWhoseArgumentsArentWholeAndSendsThemBackAsValidJsonAsync(name: string, broken: string): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ events: [LocalAdapterTests.callEvent({ index: 0, id: "call-a", function: { name, arguments: broken } })] },
+      { text: "Done." }, { text: "Later." });
+
+    const first = await turn.runAsync({ mode: "allow-all" });
+    await turn.runAsync({ prompt: "Go on.", resume: first.nativeSessionId });
+
+    const sent = JSON.stringify([{ id: "call-a", type: "function", function: { name, arguments: "{}" } }]);
+    Assert.areEqual(TurnOutcome.Completed, first.outcome);
+    Assert.areEqual(LocalAdapterTests.BROKEN_CALL, LocalAdapterTests.toldAt(turn, 1));
+    Assert.areEqual(JSON.stringify([sent, sent]), JSON.stringify([1, 2].map(t => JSON.stringify(turn.server.messages(t).find(m => m["role"] === "assistant")?.["tool_calls"]))));
+    Assert.areEqual(0, turn.listener.questionAsks.length);
+    Assert.isFalse(existsSync(turn.directory.resolve(LocalAdapterTests.MADE)));
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData("call-0")
+  public async showsEachStepOfAServerThatGivesItsCallsNoIdOrTheSameOneAsync(id: string | null): Promise<void> {
+    const list = { events: [LocalAdapterTests.callEvent({ index: 0, ...Object.isNull(id) ? {} : { id }, function: { name: "list_files", arguments: "{}" } })] };
+    await using turn = await LocalTurn.startAsync(list, list, { text: "Done." }, list, { text: "Done again." });
+
+    const first = await turn.runAsync({});
+    await turn.runAsync({ prompt: "Again.", resume: first.nativeSessionId });
+
+    const steps = turn.listener.details.filter(t => t.text.startsWith("list_files"));
+    const history = turn.server.messages(4);
+    const asked = history.filter(t => t["role"] === "assistant").flatMap(t => (t["tool_calls"] ?? []) as readonly { readonly id: string }[]).map(t => t.id);
+    Assert.areEqual(3, new Set(steps.map(t => t.providerItemId)).size);
+    Assert.areEqual(3, new Set(asked).size);
+    Assert.areEqual(JSON.stringify(asked), JSON.stringify(history.filter(t => t["role"] === "tool").map(t => t["tool_call_id"])));
   }
 
   @TestMethod
@@ -1502,8 +1596,9 @@ export class LocalAdapterTests {
 
     const tools = turn.server.messages(1).slice(2);
     Assert.areEqual(TurnOutcome.Completed, outcome);
-    Assert.areEqual(JSON.stringify(["call-x", "call_1", "call_2"]), JSON.stringify(tools.map(t => t["tool_call_id"])));
-    Assert.areEqual(JSON.stringify(["seen.txt", "seen.txt"]), JSON.stringify([tools[0]?.["content"], tools[2]?.["content"]]));
+    Assert.areEqual("call-x", tools[0]?.["tool_call_id"]);
+    Assert.areEqual(3, new Set(tools.map(t => t["tool_call_id"])).size);
+    Assert.areEqual(JSON.stringify(["seen.txt", LocalAdapterTests.BROKEN_CALL]), JSON.stringify([tools[0]?.["content"], tools[2]?.["content"]]));
     Assert.isTrue(String(tools[1]?.["content"]).startsWith("EISDIR"), String(tools[1]?.["content"]));
     Assert.areEqual(1, turn.listener.usages.length);
     Assert.isTrue(turn.listener.details.some(t => t.kind === DetailKind.Reasoning && t.text === "Thinking."));
@@ -1561,6 +1656,8 @@ export class LocalAdapterTests {
   @TestMethod
   public async resumesASavedSessionWithContentPartsToolCallsAndToolResultsAndWritesThemAsTextAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ error: "Failed to parse tool call" }, { text: "Finished." });
+    turn.seeImages();
+    const sendable = [["call-a", "list_files"], ["call-b", "read_file"]].map(([id, name]) => ({ id, type: "function", function: { name, arguments: "{}" } }));
     const parts: readonly JsonObject[] = [{ type: "text", text: "Be brief." }, { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw==" } }];
     const calls: readonly JsonObject[] = [{ id: "call-a", type: "function", function: { name: "list_files", arguments: "" } },
       { id: "call-b", type: "function", function: { name: "read_file", arguments: "{broken" } }];
@@ -1572,7 +1669,7 @@ export class LocalAdapterTests {
 
     const sent = turn.server.messages(0);
     Assert.areEqual(TurnOutcome.Completed, outcome);
-    Assert.areEqual(JSON.stringify([parts, calls, "call-a"]), JSON.stringify([sent[0]?.["content"], sent[2]?.["tool_calls"], sent[3]?.["tool_call_id"]]));
+    Assert.areEqual(JSON.stringify([parts, sendable, "call-a"]), JSON.stringify([sent[0]?.["content"], sent[2]?.["tool_calls"], sent[3]?.["tool_call_id"]]));
     const written = turn.server.messages(1);
     Assert.isTrue(String(written[0]?.["content"]).startsWith("Be brief.\n\n# Tools"));
     const asked = ["Listing.", ...[{ name: "list_files", arguments: {} }, { name: "read_file", arguments: {} }]

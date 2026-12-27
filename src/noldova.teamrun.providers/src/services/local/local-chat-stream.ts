@@ -126,7 +126,7 @@ export class LocalChatStream {
   }
 
   private answer(): LocalChatAnswer {
-    const calls = this.calls.filter(t => t.name.length > 0).map((t, index) => t.toCall(index));
+    const calls = this.calls.filter(t => t.name.length > 0).map(t => t.toCall());
     return new LocalChatAnswer(this.content, this.reasoning, calls, this.promptTokens, this.completionTokens);
   }
 

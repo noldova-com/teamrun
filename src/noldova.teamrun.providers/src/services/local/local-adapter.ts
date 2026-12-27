@@ -21,6 +21,7 @@ import type { ILeftoverSweep } from "../../interfaces/i-leftover-sweep.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import type { AppServerClientInfo } from "../../models/app-server-client-info.js";
+import type { LocalChatMessage } from "../../models/local-chat-message.js";
 import { LocalEndpoint } from "../../models/local-endpoint.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -57,6 +58,7 @@ export class LocalAdapter implements IProviderAdapter {
   private readonly turns: Map<string, LocalTurn> = new Map<string, LocalTurn>();
   private readonly running: Map<string, Promise<TurnResult>> = new Map<string, Promise<TurnResult>>();
   private readonly fileThinkings: Map<string, LocalThinking> = new Map<string, LocalThinking>();
+  private readonly imagesUnseen: Set<string> = new Set<string>();
   private server: LlamaServerProcess | null = null;
   private starting: Promise<LlamaServerProcess> | null = null;
   private using: number = 0;
@@ -151,6 +153,7 @@ export class LocalAdapter implements IProviderAdapter {
         await listener.onObservedAsync(observed);
       }
       const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
+      await this.noteUnseenImagesAsync(sessionId, sees, earlier ?? [], listener);
       const commands = this.commands.beginTurn(sessionId, request, listener);
       const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
         thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared,
@@ -172,6 +175,17 @@ export class LocalAdapter implements IProviderAdapter {
       if (leased)
         this.release();
     }
+  }
+
+  private async noteUnseenImagesAsync(sessionId: string, sees: boolean, earlier: readonly LocalChatMessage[], listener: ITurnListener): Promise<void> {
+    if (sees) {
+      this.imagesUnseen.delete(sessionId);
+      return;
+    }
+    if (this.imagesUnseen.has(sessionId) || !earlier.some(t => t.imageCount > 0))
+      return;
+    this.imagesUnseen.add(sessionId);
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.earlierImagesUnseen, null, null));
   }
 
   private release(): void {
@@ -214,6 +228,8 @@ export class LocalAdapter implements IProviderAdapter {
   }
 
   public async closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
+    for (const sessionId of nativeSessionIds)
+      this.imagesUnseen.delete(sessionId);
     await Promise.all([this.shared.closeAsync(nativeSessionIds), this.commands.closeAsync(nativeSessionIds)]);
   }
 

@@ -33,6 +33,9 @@ export class LocalResources {
     "LC_ALL", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES"];
   public static readonly authorizationHeader: string = "authorization";
   public static readonly sessionsFolderName: string = "local-sessions";
+  public static readonly earlierImagesUnseen: string = "This model can't see images, so it isn't shown the earlier ones in this chat.";
+  public static readonly noArguments: string = "{}";
+  public static readonly brokenCall: string = "The arguments of this call weren't a whole JSON object, so it wasn't run. Call the tool again with all of them.";
   public static readonly sessionWithoutMessages: string = "it holds no list of messages.";
   public static readonly modelExtension: string = ".gguf";
   public static readonly loopback: string = "127.0.0.1";
@@ -453,6 +456,10 @@ export class LocalResources {
 
   public static formatImagesUnseen(names: readonly string[]): string {
     return `This model can't see images, so it got only the path of ${names.join(", ")}.`;
+  }
+
+  public static formatImagesLeftOut(count: number): string {
+    return `[${count === 1 ? "1 image is" : `${String(count)} images are`} left out here, since this model can't see images.]`;
   }
 
   public static formatFile(name: string, text: string, id: string): string {
