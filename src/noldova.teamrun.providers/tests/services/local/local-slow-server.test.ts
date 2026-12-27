@@ -1,0 +1,109 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { SharedMcpFailureKind, TurnOutcome } from "@noldova/teamrun.core";
+import { SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+
+import { ClosedPort } from "../../fixtures/closed-port.fixture.js";
+import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
+import { SharedChat } from "../../fixtures/shared-chat.fixture.js";
+import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+
+@TestClass
+export class LocalSlowServerTests {
+  private static readonly SHORT_LIMITS: string = `await fetch("data:,ready");
+    const [first, second] = ["1", "2"].map(t => Symbol.for("undici.globalDispatcher." + t));
+    const Agent = globalThis[second].constructor;
+    class ShortLimits extends Agent {
+      dispatch(options, handler) {
+        const isSlow = ["/held", "/v1/chat/completions", "/mcp"].includes(options.path);
+        return super.dispatch(isSlow ? { ...options, headersTimeout: 200, bodyTimeout: 200 } : options, handler);
+      }
+    }
+    globalThis[first] = new ShortLimits();
+    globalThis[second] = new ShortLimits();`;
+
+  @TestMethod
+  @TestData("waitForModelAsync(false)", "TypeError: fetch failed", "Done at last.")
+  @TestData("waitForModelAsync(true)", "TypeError: terminated", "Done at last.")
+  @TestData("waitForToolAsync()", "TypeError: fetch failed", "count 1")
+  public async waitsForAnAnswerLongerThanTheRuntimesOwnRequestsDoAsync(step: string, control: string, text: string): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const url = new URL("../../fixtures/slow-local-turn.fixture.js", import.meta.url).href;
+    const script = `${LocalSlowServerTests.SHORT_LIMITS}
+      const { SlowLocalTurn } = await import(${JSON.stringify(url)});
+      console.log(JSON.stringify(await SlowLocalTurn.${step}));`;
+    const run = spawn(process.execPath, ["--input-type=module", "-e", script], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, TMPDIR: directory.path, TEMP: directory.path, TMP: directory.path } });
+    let told = String.empty;
+    let errors = String.empty;
+    run.stdout.setEncoding("utf8").on("data", (part: string) => told += part);
+    run.stderr.setEncoding("utf8").on("data", (part: string) => errors += part);
+
+    await once(run, "close");
+
+    Assert.areEqual(JSON.stringify([control, TurnOutcome.Completed, text]), told.trim(), errors);
+  }
+
+  @TestMethod
+  public async saysThatAnAnswerBrokeOffWhenTheServerClosesTheConnectionAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync({ text: "Lost." });
+    chat.server.beforeEnd = async (path, begin): Promise<void> => {
+      if (path !== "/v1/chat/completions")
+        return;
+      await begin();
+      chat.server.drop();
+    };
+
+    const result = await chat.runAsync([]);
+
+    Assert.areEqual(`${TurnOutcome.Failed} The model server's answer ended before it finished.`, `${result.outcome} ${String(result.error)}`);
+  }
+
+  @TestMethod
+  public async saysThatTheServerClosedTheConnectionBeforeItsAnswerAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync({ text: "Lost." });
+    chat.server.beforeEnd = (path): Promise<void> => {
+      if (path === "/v1/chat/completions")
+        chat.server.drop();
+      return Promise.resolve();
+    };
+
+    const result = await chat.runAsync([]);
+
+    Assert.areEqual(`${TurnOutcome.Failed} The server closed the connection or couldn't be reached (ECONNRESET).`, `${result.outcome} ${String(result.error)}`);
+  }
+
+  @TestMethod
+  public async leavesOutASharedServerWhoseSecureAddressNothingAnswersAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync({ text: "Done." });
+    const server = new SharedMcpServerDefinition("web", SharedMcpTransport.Http, null, [], [], `https://127.0.0.1:${String(ClosedPort.number)}/mcp`, [], null);
+
+    const result = await chat.runAsync([server]);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(`web ${SharedMcpFailureKind.Connection}`, chat.listener.sharedFailures.map(t => `${t.server} ${t.kind}`).join());
+  }
+
+  @TestMethod
+  public async endsASharedServersSessionThatAnswersWithoutContentAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync({ text: "Done." });
+    web.deleteStatus = 204;
+
+    await chat.runAsync([web.definitionOf("web")]);
+    await chat.adapter.shutdown();
+
+    Assert.areEqual(1, web.countOf("DELETE"));
+  }
+}

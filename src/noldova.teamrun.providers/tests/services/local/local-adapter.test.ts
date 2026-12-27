@@ -651,7 +651,7 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  @TestData({ text: " " }, "Stopped: this reply filled the model's context, and the model wrote no summary to go on from.", 0)
+  @TestData({ text: " " }, "Stopped: this reply filled the model's context, and the model wrote no summary to go on from. A new session goes on without the earlier messages.", 0)
   @TestData({ reasoning: "Weighing what matters.", text: "Summary of the work." },
     "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.", 1)
   public async summarizesBeforeARequestThatWouldNotFitAndShowsTheSummaryAsThinkingAsync(summary: ILocalChatServerAnswer, note: string, answered: number):
@@ -718,8 +718,8 @@ export class LocalAdapterTests {
     await turn.runAsync({ prompt: "Fourth question.", resume: first.nativeSessionId });
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([silent.outcome, failed.outcome]));
-    Assert.areEqual(JSON.stringify(["Stopped: this reply filled the model's context, and the model wrote no summary to go on from.",
-      `Stopped: this reply filled the model's context, and asking the model for a summary failed: The model's server answered 500: ${JSON.stringify({ error: {
+    Assert.areEqual(JSON.stringify(["Stopped: this reply filled the model's context, and the model wrote no summary to go on from. A new session goes on without the earlier messages.",
+      `Stopped: this reply filled the model's context, and asking the model for a summary failed. A new session goes on without the earlier messages. The reason: The model's server answered 500: ${JSON.stringify({ error: {
         message: "Out of memory" } })}`]), JSON.stringify(LocalAdapterTests.notesOf(turn)));
     Assert.areEqual("user First question.", `${String(turn.server.messages(3)[0]?.["role"])} ${String(turn.server.messages(3)[0]?.["content"])}`);
   }

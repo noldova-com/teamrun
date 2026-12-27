@@ -16022,6 +16022,8 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly planMode: string;
   public readonly planExitKind: string;
   public readonly takesTeamRunTools: boolean;
+  /** `true`: the person's own computer or server writes the summary, and may take long. */
+  public readonly hasSlowSummaries: boolean;
   /**
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
    * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;

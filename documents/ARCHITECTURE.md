@@ -2024,6 +2024,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ChatEngine` stops a chat's compactions before a session reset or a rewind writes anything and in `forgetAsync`, stops and waits for all of them on `shutdown`, and `waitForIdle` waits for them; a stopped compaction posts nothing.
   The note and the kept summary are written in one transaction that checks the stop first, so a reset can't come between them and its divider always follows the note.
   It then posts a TeamRun note whose payload has the `sessionCompacted` source, the teammate, the summary, `compaction: true`, and the covered reply's sequence and time as `throughSequence` and `throughAt`.
+  An adapter with `hasSlowSummaries`, as Local models, gets as long as it needs for that summary, others `Resources.ownSummaryTimeout`; once a next message has waited `Resources.ownCompactionWaitLimit` for the compaction, a summary still being written is given up, and the message's turn starts.
   `/compact` writes the same note as its reply's answer instead, through `ReplyRun.answerAsync`, and a stopped `/compact` reply ends as stopped.
   `ParticipantContext` takes the note as that teammate's latest compaction point, covering the chat up to `throughSequence`, so a message posted while the summary was written stays after it.
   The window shows the note as a separator line naming the covered time, with the summary in a disclosure under it whose open state the row's `MessageControlState` keeps.
@@ -3404,6 +3405,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A full session is shortened mid-turn: the model summarizes the dropped messages in a request of its own, with no tools, and the session then holds the instructions, the summary, the message being answered and the newest steps that fit.
   A server that refuses a request for its size gets it once more after the same shortening, which also sets the window TeamRun counts with when the server named none; a turn that still doesn't fit, or gets no summary, ends with a note, which its session keeps with the message, so the chat goes on and can be forked there.
   A summary request the server refuses for its size is sent again with half the transcript, down to an eighth.
+  Neither an answer nor a summary has a time limit, since a slow model can read for many minutes before its first word: the person's stop ends the wait.
+  Node's `fetch` gives up after 300 seconds without the start of an answer or its next piece, so a request to the model or to a shared HTTP server goes through `LocalHttpRequest`, on `node:http` and a connection of its own.
   The session marks where the summary starts in its first message, so the next one takes its place however the person edits its heading.
   A tool's result goes to the model cut in the middle to at most a quarter of the window, while the chat shows it whole; an image counts as 1,600 tokens.
   A local model has no tool of its own that speaks MCP, so TeamRun is the client of its shared MCP servers, `LocalMcpServers`, with the MCP SDK's `Client`.

@@ -290,11 +290,10 @@ export class LocalTurn {
   }
 
   private async summarizeAsync(cut: LocalHistoryCut, edits: ReadonlyMap<string, string>): Promise<LocalChatAnswer | null> {
-    const limited = AbortSignal.any([this.signal, AbortSignal.timeout(CoreResources.ownSummaryTimeout)]);
     for (const share of LocalResources.transcriptShares)
       try {
         const prompt = LocalChatMessage.user(CoreResources.formatOwnSummaryPrompt(cut.transcriptOf(share), edits));
-        return await LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, [prompt], [], new LocalSummaryListener(this.listener), limited, this.thinking);
+        return await LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, [prompt], [], new LocalSummaryListener(this.listener), this.signal, this.thinking);
       }
       catch (error) {
         if (!LocalRoom.isRefusal(error))

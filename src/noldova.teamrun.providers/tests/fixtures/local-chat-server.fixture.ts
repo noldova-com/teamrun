@@ -26,6 +26,7 @@ export class LocalChatServer implements AsyncDisposable {
   public readonly summaryBodies: Record<string, unknown>[] = [];
   public summary: ILocalChatServerAnswer = { text: "Summary of the work." };
   public beforeSummary: () => void = () => undefined;
+  public beforeEnd: (path: string, begin: () => Promise<void>) => Promise<void> = () => Promise.resolve();
   public refusedSummaries: number = 0;
   public contextSize: number | null = null;
   public countTokens: (request: string) => number | null = () => 10;
@@ -33,11 +34,12 @@ export class LocalChatServer implements AsyncDisposable {
 
   private constructor() {
     this.server = createServer((request, response) => {
-      void this.answerAsync(request).then(([status, type, body]) => {
+      void this.answerAsync(request).then(async ([status, type, body]) => {
         response.statusCode = status;
         response.setHeader("content-type", type);
         if (status === 307)
           response.setHeader("location", `${String(this.movedTo)}${String(request.url)}`);
+        await this.beforeEnd(String(request.url), () => new Promise(resolve => response.write(": waiting\n\n", () => resolve())));
         response.end(body);
       });
     });
@@ -56,6 +58,10 @@ export class LocalChatServer implements AsyncDisposable {
   public get address(): string {
     const { port } = this.server.address() as AddressInfo;
     return `http://127.0.0.1:${String(port)}`;
+  }
+
+  public drop(): void {
+    this.server.closeAllConnections();
   }
 
   public answer(...answers: readonly ILocalChatServerAnswer[]): this {

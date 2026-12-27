@@ -15,6 +15,7 @@ import type { LocalChatMessage } from "../../models/local-chat-message.js";
 import type { LocalChatTool } from "../../models/local-chat-tool.js";
 import type { LocalEndpoint } from "../../models/local-endpoint.js";
 import { LocalToolCallDraft } from "../../models/local-tool-call-draft.js";
+import { LocalHttpRequest } from "./local-http-request.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalChatStream {
@@ -42,14 +43,14 @@ export class LocalChatStream {
       ...tools.length === 0 ? {} : { [LocalResources.toolsField]: tools.map(t => t.toJson()) },
       ...thinking
     };
-    const response = await fetch(`${endpoint.address}${LocalResources.chatPath}`,
-      { method: LocalResources.postMethod, headers: endpoint.headers, redirect: LocalResources.noRedirects, body: JSON.stringify(body), signal });
+    const response = await LocalHttpRequest.sendAsync(`${endpoint.address}${LocalResources.chatPath}`, LocalResources.postMethod, endpoint.headers,
+      JSON.stringify(body), signal);
     if (!response.ok || Object.isNull(response.body))
       throw new Error(LocalResources.formatAnswered(response.status, (await response.text()).slice(0, LocalResources.answeredLength)));
     const stream = new LocalChatStream(listener, response.status);
     const decoder = new TextDecoder();
     let buffer = String.empty;
-    for await (const chunk of response.body) {
+    for await (const chunk of LocalChatStream.piecesOf(response.body)) {
       buffer += decoder.decode(chunk, { stream: true });
       let end = buffer.indexOf("\n");
       while (end >= 0) {
@@ -128,6 +129,15 @@ export class LocalChatStream {
   private answer(): LocalChatAnswer {
     const calls = this.calls.filter(t => t.name.length > 0).map(t => t.toCall());
     return new LocalChatAnswer(this.content, this.reasoning, calls, this.promptTokens, this.completionTokens);
+  }
+
+  private static async *piecesOf(body: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
+    try {
+      yield* body;
+    }
+    catch (error) {
+      throw new Error(LocalResources.answerCut, { cause: error });
+    }
   }
 
   private static textOf(reader: JsonReader, field: string): string {

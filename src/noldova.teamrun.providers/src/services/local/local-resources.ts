@@ -102,7 +102,7 @@ export class LocalResources {
     "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.";
   public static readonly filesLeftOut: string = "The text of the added files no longer fits the model's context, so TeamRun left it out and the model has their paths.";
   public static readonly noRoom: string = "Stopped: this reply no longer fits the model's context, even without its earlier work.";
-  public static readonly noSummary: string = "Stopped: this reply filled the model's context, and the model wrote no summary to go on from.";
+  public static readonly noSummary: string = "Stopped: this reply filled the model's context, and the model wrote no summary to go on from. A new session goes on without the earlier messages.";
   public static readonly chatIdPattern: RegExp = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
   public static readonly thinkingOff: string = "off";
   public static readonly toolTextNote: string =
@@ -158,6 +158,7 @@ export class LocalResources {
   public static readonly dataField: string = "data";
   public static readonly idField: string = "id";
   public static readonly postMethod: string = "POST";
+  public static readonly emptyStatuses: readonly number[] = [204, 205, 304];
   public static readonly noRedirects: NonNullable<RequestInit["redirect"]> = "error";
   public static readonly jsonHeaders: Readonly<Record<string, string>> = { "content-type": "application/json" };
   public static readonly studioModelsPath: string = "/api/v0/models";
@@ -398,6 +399,10 @@ export class LocalResources {
     return `llama-server wasn't ready after ${String(seconds)} s.`;
   }
 
+  public static formatUnanswered(code: string): string {
+    return `The server closed the connection or couldn't be reached (${code}).`;
+  }
+
   public static formatAnswered(status: number, text: string): string {
     return `The model's server answered ${String(status)}: ${text}`;
   }
@@ -432,7 +437,8 @@ export class LocalResources {
   }
 
   public static formatSummaryFailed(reason: string): string {
-    return `Stopped: this reply filled the model's context, and asking the model for a summary failed: ${reason}`;
+    return "Stopped: this reply filled the model's context, and asking the model for a summary failed. "
+      + `A new session goes on without the earlier messages. The reason: ${reason}`;
   }
 
   public static formatCurrentMessage(text: string): string {

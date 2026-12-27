@@ -52,6 +52,7 @@ export class LocalAdapter implements IProviderAdapter {
   public readonly planMode: string = LocalResources.planMode;
   public readonly planExitKind: string = LocalResources.submitPlan;
   public readonly takesTeamRunTools: boolean = true;
+  public readonly hasSlowSummaries: boolean = true;
   private readonly sources: LocalSources;
   private readonly shared: LocalMcpServers;
   private readonly commands: LocalCommands;
