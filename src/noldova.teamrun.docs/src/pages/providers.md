@@ -506,4 +506,4 @@ The summary's instructions are **Summary of a chat** and **Summary of a chat: no
 ## When a model isn't offered
 
 When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply fails and says to refresh the models and choose one in the teammate's dialog or the composer's model picker.
-The Teammates table marks a model missing from the provider's current list **Not in catalog**.
+The Teammates table marks a model missing from the provider's current list **Not offered right now**.

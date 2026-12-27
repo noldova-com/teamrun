@@ -136,6 +136,7 @@ export { UsedTeammates } from "../services/teammates/used-teammates.js";
 export { DefaultNotes } from "../services/teammates/default-notes.js";
 export { ChatInheritancesMigration } from "../models/migrations/chat-inheritances-migration.js";
 export { SpaceMovesMigration } from "../models/migrations/space-moves-migration.js";
+export { FreedOrganizationChatsMigration } from "../models/migrations/freed-organization-chats-migration.js";
 export { OrganizationChatRespondersMigration } from "../models/migrations/organization-chat-responders-migration.js";
 export { OrganizationChatTitlesMigration } from "../models/migrations/organization-chat-titles-migration.js";
 export { PlanRepliesIndexMigration } from "../models/migrations/plan-replies-index-migration.js";

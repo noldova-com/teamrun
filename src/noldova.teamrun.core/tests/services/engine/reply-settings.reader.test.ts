@@ -117,6 +117,20 @@ export class ReplySettingsReaderTests {
   }
 
   @TestMethod
+  public async namesAnEffortAndASpeedLeftToTheModelAsChosenInTheChat(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const main = await host.createProviderAsync("fake", "Main");
+    const alice = await ReplySettingsReaderTests.sustainedAsync(host, main, await host.createProviderAsync("fake", "Spare"));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, null, null, null, true, true)));
+
+    const [own] = await ReplySettingsReaderTests.listAsync(host, chat);
+
+    Assert.areEqual(JSON.stringify([null, null, ["effort", "speed"]]), JSON.stringify([own?.requested.effort, own?.requested.speed, own?.chosen]));
+  }
+
+  @TestMethod
   public async givesTheFallbackALimitMovesTheNextReplyTo(): Promise<void> {
     await using host = await ReplySettingsReaderTests.hostAsync();
     const chat = await host.createChatAsync();

@@ -261,13 +261,13 @@ describe("TeammatesViewComponent", () => {
     ["can't be reached", (): JsonValue => {
       throw new Error("offline");
     }, "gpt-5"]
-  ])("marks a teammate's model as not in the catalog only when its provider %s", async (_, catalog, shown) => {
+  ])("marks a teammate's model as not offered right now only when its provider %s", async (_, catalog, shown) => {
     await create(t => t.answer(MethodName.ProviderModelCatalog, catalog));
     await Wait.until(() => expect(context.count(MethodName.ProviderModelCatalog)).toBe(1));
     await settle();
 
     expect(texts(".nol-teamrun-model-name")).toEqual(["gpt-5", Resources.providerDefaultModel, Resources.providerDefaultModel]);
-    expect(texts(".nol-teamrun-model-note")).toEqual(shown === "gpt-5" ? [] : [Resources.notInCatalogNote]);
+    expect(texts(".nol-teamrun-model-note")).toEqual(shown === "gpt-5" ? [] : [Resources.notOfferedNote]);
     expect(row("Alice").querySelector("nol-avatar")?.getAttribute("aria-label")).toBe(`Alice · Codex · Work · ${shown} · High`);
   });
 
@@ -280,7 +280,7 @@ describe("TeammatesViewComponent", () => {
   ])("asks a teammate's provider for its models again after $cause, while the providers are still being read, and drops the note once the new list has its model", async ({ resync }) => {
     let models = [new ProviderModel("gpt-5-mini", "gpt-5-mini", "Fixture", ["high"], true, null, true)];
     await create(t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models)));
-    await Wait.until(() => expect(texts(".nol-teamrun-model-note")).toEqual([Resources.notInCatalogNote]));
+    await Wait.until(() => expect(texts(".nol-teamrun-model-note")).toEqual([Resources.notOfferedNote]));
     const asked = context.count(MethodName.ProviderModelCatalog);
     models = [...models, new ProviderModel("gpt-5", "gpt-5", "Fixture", ["high"], false, null, true)];
     const providers = new DeferredResponse();
@@ -709,7 +709,7 @@ describe("TeammatesViewComponent", () => {
         expect(getComputedStyle(note).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
     });
 
-    it("puts a model's not-in-catalog note under its name, at its start, so the note never widens the table and a narrow pane keeps the row's buttons in view", async () => {
+    it("puts a model's not-offered note under its name, at its start, so the note never widens the table and a narrow pane keeps the row's buttons in view", async () => {
       await create(t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5-mini", "gpt-5-mini", "Fixture", ["high"], true, null, true)])));
       await Wait.until(() => expect(element().querySelector(".nol-teamrun-model-note")).not.toBeNull());
       const name = part(row("Alice"), ".nol-teamrun-model-name");
