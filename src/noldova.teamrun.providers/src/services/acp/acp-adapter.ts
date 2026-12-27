@@ -1135,7 +1135,7 @@ export class AcpAdapter implements IProviderAdapter {
     const listed = Object.isUndefined(option) ? modes?.readObjectArray(Resources.acpAvailableModesField).map(t => t.readNonBlankString(Resources.idField)) ?? []
       : option.values;
     const own = !Object.isNull(chosen) && listed.includes(chosen) ? new ProviderMode(chosen, chosen) : null;
-    const wanted = own ?? this.agent.modes.find(t => t.id === requested.mode) ?? defaultMode;
+    const wanted = this.agent.modes.find(t => t.id === requested.mode) ?? own ?? defaultMode;
     const switchedTo = !Object.isNull(permission) && wanted?.id === permission.mode ? wanted : null;
     const switching = !Object.isNull(switchedTo);
     const session = !Object.isUndefined(wanted) && this.runsInDefault(wanted.id) ? defaultMode : wanted;
