@@ -2305,6 +2305,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Core writes to its log why a session began also when it began again under the same id, which a turn's start tells with `resumedNativeSession`.
   Pi's sessions that only ran a command so far stand in `Resources.piChatlessFolder`, one file each, so that also after a restart the next message brings the whole chat, without the note when Pi never wrote the session.
   Such a file is removed only once a message with the whole chat went to Pi, and one for a command that didn't go is removed again.
+  One that can't be removed changes nothing of the turn's result: TeamRun no longer counts it and tries again at that session's next message, so at most the first message after a restart brings the whole chat once more.
   Whether Pi refused a `prompt` is settled when its process has ended after a stop, since the refusal may come until then.
   What a local model's session holds is adjusted only as it's sent: images go as a line that says they were left out to a model that can't see them, and stay in the session for one that can, and a tool call whose arguments aren't a whole JSON object goes with empty ones, since some servers refuse the whole request for it.
   Such a call isn't run, and a call without an id, or with one the session or the reply already used, gets a new one, since the reply's steps are told apart by it.

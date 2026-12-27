@@ -16,22 +16,32 @@ import { Resources } from "../../resources.js";
 
 export class PiChatlessSessions {
   private readonly folder: string;
+  private readonly kept: Set<string> = new Set();
 
   public constructor(folder: string) {
     this.folder = folder;
   }
 
   public add(sessionFile: string): void {
+    this.kept.delete(sessionFile);
     mkdirSync(this.folder, { recursive: true });
     writeFileSync(this.markOf(sessionFile), sessionFile, { mode: 0o600 });
   }
 
   public has(sessionFile: string): boolean {
-    return existsSync(this.markOf(sessionFile));
+    if (this.kept.has(sessionFile))
+      this.remove(sessionFile);
+    return !this.kept.has(sessionFile) && existsSync(this.markOf(sessionFile));
   }
 
   public remove(sessionFile: string): void {
-    rmSync(this.markOf(sessionFile), { force: true });
+    try {
+      rmSync(this.markOf(sessionFile), { force: true });
+      this.kept.delete(sessionFile);
+    }
+    catch {
+      this.kept.add(sessionFile);
+    }
   }
 
   private markOf(sessionFile: string): string {
