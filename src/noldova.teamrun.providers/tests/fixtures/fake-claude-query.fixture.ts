@@ -85,6 +85,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public serverStatusAnswers: number = 0;
   public readonly stoppedTasks: string[] = [];
   public readonly stderrLines: string[] = [];
+  public readonly lateStderrLines: string[] = [];
+  public onEnded: (() => void) | null = null;
   public readonly takenBack: string[] = [];
   public takeBack: Promise<boolean> = Promise.resolve(true);
   public interruptCount: number = 0;
@@ -105,6 +107,12 @@ export class FakeClaudeQuery implements IClaudeQuery {
     if (!Object.isNull(this.prompt) && !Object.isString(this.prompt))
       void this.read(this.prompt);
     for (const step of this.steps) {
+      if (step === this.steps.at(-1) && (this.lateStderrLines.length > 0 || !Object.isNull(this.onEnded)))
+        setImmediate(() => {
+          for (const line of this.lateStderrLines)
+            this.options?.stderr?.(line);
+          this.onEnded?.();
+        });
       if (step instanceof WaitForInputStep) {
         while (this.inputs.length <= this.answered)
           await this.inputChanged.promise;

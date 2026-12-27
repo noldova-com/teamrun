@@ -35,6 +35,7 @@ export class ProviderTimingsTests {
     Assert.areEqual(1_800_000, timings.idleLimit);
     Assert.areEqual(60_000, timings.stopReportWait);
     Assert.areEqual(10_000, timings.commandMoveWait);
+    Assert.areEqual(500, timings.refusalWait);
     Assert.areEqual("killWait", Assert.throws(() => new ProviderTimings(1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1), ArgumentOutOfRangeException).parameterName);
     Assert.areEqual("abortGrace", Assert.throws(() => new ProviderTimings(1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1), ArgumentOutOfRangeException).parameterName);
     Assert.areEqual("streamInterval", Assert.throws(() => new ProviderTimings(1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1), ArgumentOutOfRangeException).parameterName);
@@ -51,6 +52,8 @@ export class ProviderTimingsTests {
     Assert.areEqual("stopReportWait", Assert.throws(() => new ProviderTimings(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0), ArgumentOutOfRangeException)
       .parameterName);
     Assert.areEqual("commandMoveWait", Assert.throws(() => new ProviderTimings(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0), ArgumentOutOfRangeException)
+      .parameterName);
+    Assert.areEqual("refusalWait", Assert.throws(() => new ProviderTimings(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0), ArgumentOutOfRangeException)
       .parameterName);
   }
 }

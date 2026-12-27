@@ -37,6 +37,7 @@ import { EditPatch } from "../../models/edit-patch.js";
 import { ReadStep } from "../../models/read-step.js";
 import { RequestSummary } from "../../models/request-summary.js";
 import { ShellStep } from "../../models/shell-step.js";
+import type { TailBuffer } from "../../models/tail-buffer.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
 import { TypedCall } from "../../models/typed-call.js";
@@ -77,6 +78,7 @@ export class ClaudeTurn {
   private interrupted: boolean = false;
   private readonly stopped: AbortController = new AbortController();
   private started: boolean = false;
+  private accountRefused: boolean = false;
   private sent: boolean = false;
   private billed: boolean = false;
   private approvalCounter: number = 0;
@@ -184,8 +186,20 @@ export class ClaudeTurn {
     return this.started;
   }
 
+  public get isAccountRefused(): boolean {
+    return this.accountRefused;
+  }
+
   public get error(): string | null {
     return this.currentError;
+  }
+
+  public async readAccountRefusalAsync(stderr: TailBuffer, limit: number, signal: AbortSignal): Promise<void> {
+    this.accountRefused = !this.started && this.currentOutcome === TurnOutcome.Failed
+      && (Resources.claudeAccountRefusalPattern.test(String(this.currentError))
+        || await stderr.holdsAsync(Resources.claudeAccountRefusalPattern, limit, signal));
+    if (signal.aborted && this.currentOutcome === TurnOutcome.Failed)
+      this.currentOutcome = TurnOutcome.Interrupted;
   }
 
   public async finishAsync(): Promise<void> {

@@ -441,6 +441,10 @@ export class ClaudeAdapter implements IProviderAdapter {
       turn = await this.runQuery(command, request, served, resume, prompt, effort, profileDir, listener, signal, shutdowns);
       if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
         return this.remember(request, turn);
+      if (turn.isAccountRefused) {
+        reason = Resources.claudeAccountRefused;
+        break;
+      }
       reason = String(turn.error);
       if (SessionLoss.isSaidIn(ClaudeAdapter.withoutStderr(reason), resume) && await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
         break;
@@ -788,6 +792,8 @@ export class ClaudeAdapter implements IProviderAdapter {
         }
       }
 
+      if (!Object.isNull(resume) && !SessionLoss.isSaidIn(ClaudeAdapter.withoutStderr(String(turn.error)), resume))
+        await turn.readAccountRefusalAsync(chat.stderr, this.timings.refusalWait, signal);
       return turn;
     }
     catch (error) {
