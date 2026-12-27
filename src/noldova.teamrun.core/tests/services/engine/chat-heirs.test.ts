@@ -214,6 +214,25 @@ export class ChatHeirsTests {
   }
 
   @TestMethod
+  @TestData("high", "fast", "fake-large", null, null, false, "null null true true")
+  @TestData("high", null, "fake-large", null, null, false, "null null true false")
+  @TestData(null, "fast", "fake-large", null, null, false, "null null false true")
+  @TestData("high", "fast", "fake-large", "low", "slow", false, "low slow false false")
+  @TestData("high", "fast", null, null, null, false, "null null false false")
+  @TestData("high", "fast", "fake-large", null, null, true, "null null false false")
+  public async keepsTheModelsOwnEffortAndSpeedWhereTheTeammateHasOthers(ownEffort: string | null, ownSpeed: string | null, model: string | null,
+    effort: string | null, speed: string | null, isElsewhere: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", "Helps.", work.id, Harness.Provider, "fake-small", ownEffort, ownSpeed));
+    const chat = await OldChat.createAsync(host, new ChatInheritance(new RequestedSettings("fake", model, effort, speed), isElsewhere ? spare.id : work.id));
+
+    const settings = (await ChatHeirsTests.memberAfterAsync(host, chat, alice))?.settings;
+
+    Assert.areEqual(expected, [settings?.effort, settings?.speed, settings?.usesDefaultEffort, settings?.usesDefaultSpeed].map(String).join(" "));
+  }
+
+  @TestMethod
   public async keepsTheProviderAndSettingsOfTheChatsLastReplyThoughItWasStopped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
