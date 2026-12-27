@@ -3888,7 +3888,7 @@ export class Resources {
   }
 
   public static formatOrganizationMissed(names: readonly string[]): string {
-    return `This message didn't reach ${new Intl.ListFormat("en-US").format(names)}. Send it again to reach ${names.length === 1 ? "that teammate" : "them"}.`;
+    return `This message didn't reach ${Resources.formatNames(names)}. Send it again to reach ${names.length === 1 ? "that teammate" : "them"}.`;
   }
 
   public static formatOrganizationReach(count: number): string {
