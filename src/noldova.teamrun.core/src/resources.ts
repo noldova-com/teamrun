@@ -4948,6 +4948,10 @@ export class Resources {
     return `No teammate has ${path}#${number}.`;
   }
 
+  public static formatIssueChangedHands(teammate: string, path: string, number: number): string {
+    return `${teammate} got ${path}#${number} in the meantime, so TeamRun changed nothing. Do it again if you still want to.`;
+  }
+
   public static formatTeammateNotFound(id: string): string {
     return `Teammate not found: ${id}.`;
   }

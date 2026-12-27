@@ -1338,6 +1338,7 @@ export declare enum MethodName {
   IssuesSettle = "IssuesSettle",
   /**
    * Gives an issue to a teammate, whoever has it now, or takes it from the teammate that has it. It counts from then on, before any work on the issue.
+   * With `seenTeammateId`, it fails with `ErrorCode.Conflict` and changes nothing when another teammate has the issue by then.
    * Payload: `TeammateIssueGiveParams`. Result: none.
    */
   TeammateIssueGive = "TeammateIssueGive",
@@ -2115,6 +2116,8 @@ export declare class Resources {
   public static readonly actionField: string;
   /** Wire field name. */
   public static readonly teammateIdField: string;
+  /** Wire field name of `TeammateIssueGiveParams.seenTeammateId`. */
+  public static readonly seenTeammateIdField: string;
   /** Wire field name of `MessageSender.outside`. */
   public static readonly outsideField: string;
   /** Wire field name of `MessageSender.commandLine`. */
@@ -22109,14 +22112,17 @@ export declare class TeammateIssueGiveParams {
   public readonly issue: string;
   /** The teammate that gets it, or `null` to take it from the one that has it. */
   public readonly teammateId: string | null;
+  /** The teammate that had it when the change was chosen, `null` for nobody, or `undefined` when that wasn't known, and then nothing is checked. */
+  public readonly seenTeammateId: string | null | undefined;
 
   /**
    * Initializes them.
    * @param issue The issue as a person writes it: its address, or `owner/repository#12` for one on GitHub.
    * @param teammateId The teammate that gets it, or `null` to take it from the one that has it.
+   * @param seenTeammateId The teammate that had it when the change was chosen, `null` for nobody, or `undefined` when that wasn't known.
    * @throws ArgumentException When a text is blank.
    */
-  public constructor(issue: string, teammateId: string | null);
+  public constructor(issue: string, teammateId: string | null, seenTeammateId?: string | null);
 
   /**
    * Validates and creates them from a parsed JSON value.

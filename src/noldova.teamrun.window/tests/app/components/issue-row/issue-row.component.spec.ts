@@ -70,8 +70,8 @@ describe("IssueRowComponent", () => {
     expect(getComputedStyle(more).opacity).toBe("1");
     const taken: (string | null)[] = [];
     context.answer(MethodName.TeammateIssueGive, t => {
-      const { issue, teammateId } = TeammateIssueGiveParams.fromJson(t);
-      taken.push(issue, teammateId);
+      const { issue, teammateId, seenTeammateId } = TeammateIssueGiveParams.fromJson(t);
+      taken.push(issue, teammateId, seenTeammateId ?? null);
       return Promise.reject(PullRequestSamples.failure("The connection is closed."));
     });
 
@@ -81,7 +81,7 @@ describe("IssueRowComponent", () => {
     item.click();
 
     await Wait.until(() => expect(PartReads.text(element(), "[role=alert]")).toBe("The connection is closed."));
-    expect(taken).toEqual(["https://github.com/noldova-com/trail-notes/issues/214", null]);
+    expect(taken).toEqual(["https://github.com/noldova-com/trail-notes/issues/214", null, "t1"]);
     const failures = UnhandledRejections.catch();
     onTestFinished(() => failures.stop());
     const fault = new RangeError("Not a read failure.");

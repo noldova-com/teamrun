@@ -46,20 +46,22 @@ export class IssueRowComponent {
     void this.context.openLinkAsync(this.item().url);
   }
 
-  protected remove(): void {
-    void this.removeAsync();
+  protected remove(teammateId: string): void {
+    void this.removeAsync(teammateId);
   }
 
-  private async removeAsync(): Promise<void> {
+  private async removeAsync(teammateId: string): Promise<void> {
     const add = this.host.closest(Resources.issueOwnerSelector)?.querySelector<HTMLElement>(Resources.addIssueSelector);
     this.failure.set(null);
     try {
-      await TeammateOpenIssues.of(this.context).takeAsync(IssueAddress.ofItem(this.item()));
+      await TeammateOpenIssues.of(this.context).takeAsync(IssueAddress.ofItem(this.item()), teammateId);
       add?.focus();
     }
     catch (error) {
       if (!TeammateOpenIssues.isExpected(error))
         throw error;
+      if (TeammateOpenIssues.isConflict(error))
+        add?.focus();
       this.failure.set(error.message);
     }
   }

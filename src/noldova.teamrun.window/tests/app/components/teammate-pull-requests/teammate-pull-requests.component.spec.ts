@@ -7,9 +7,10 @@
  */
 
 import { Component, signal, type WritableSignal } from "@angular/core";
+import { RuntimeRequestException } from "@noldova/desktop.window";
 import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostItem, HostPullRequestHeads, HostReference, HostSignIn, ReferenceKind,
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, PullRequestsMatch, PushedRepository, TeammateIssueList, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+import { ErrorCode, EventName, MethodName, PullRequestsMatch, PushedRepository, TeammateIssueList, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page as screen, userEvent } from "vitest/browser";
@@ -276,6 +277,29 @@ describe("TeammatePullRequestsComponent", () => {
 
     await Wait.until(() => expect(texts(card, ".title")).toEqual(["Issue 8"]));
     await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(card, ".add-issue")));
+  });
+
+  it("leaves an issue with the teammate that got it meanwhile, and moves the focus on from the row that goes", async () => {
+    let holders = ["t1", "t1"];
+    nameIssues(7, 8);
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(holders.map((t, index) => PullRequestSamples.namedIssue(t, "app", index + 7))).toJson())
+      .answer(MethodName.TeammateIssueGive, () => {
+        holders = ["t2", "t1"];
+        return Promise.reject(new RuntimeRequestException(ErrorCode.Conflict, "Bob got it in the meantime."));
+      });
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["issues 2"]));
+    const card = openCard();
+    await Wait.until(() => expect(document.activeElement).toBe(card));
+
+    PartReads.one(card, "nol-teamrun-issue-row .actions").focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(document.activeElement?.textContent.trim()).toBe("Remove from Builder"));
+    await userEvent.keyboard("{Enter}");
+
+    await Wait.until(() => expect(texts(card, ".title")).toEqual(["Issue 8"]));
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(card, ".add-issue")));
+    expect(card.querySelector("[role=alert]")).toBeNull();
   });
 
   it("shows only issues for a teammate with no pull request, and says when they couldn't be read", async () => {

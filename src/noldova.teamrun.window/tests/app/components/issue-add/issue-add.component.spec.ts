@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { Component, signal, type WritableSignal } from "@angular/core";
+import { RuntimeRequestException } from "@noldova/desktop.window";
 import { HostAccount, HostItem, HostItemList, HostReference, HostReferenceList, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
-import { ChatWrittenFolders, CreatedPullRequestList, MethodName, PullRequestsMatch, TeammateIssueGiveParams, TeammateIssueList } from "@noldova/teamrun.protocol";
+import {
+  ChatWrittenFolders, CreatedPullRequestList, ErrorCode, EventName, MethodName, PullRequestsMatch, TeammateIssueGiveParams, TeammateIssueList
+} from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -178,6 +181,32 @@ describe("IssueAddComponent", () => {
 
     await Wait.until(() => expect(closes()).toBe(1));
     expect(given).toEqual(["https://github.com/noldova-com/app/issues/7 t1"]);
+  });
+
+  it("says who had the issue when Add was pressed, not who has it once the host has answered, and gives it at the next try", async () => {
+    const lists = TeammateOpenIssues.of(context);
+    let holder = "t2";
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList([PullRequestSamples.namedIssue(holder, "app", 7)]).toJson());
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(lists.listed).toHaveLength(1));
+    const answer = new DeferredResponse();
+    const seen: (string | null | undefined)[] = [];
+    context.answerModule("git-github.readReference", () => answer.promise)
+      .answer(MethodName.TeammateIssueGive, t => {
+        const { seenTeammateId } = TeammateIssueGiveParams.fromJson(t);
+        seen.push(seenTeammateId);
+        return seenTeammateId === holder ? null : Promise.reject(new RuntimeRequestException(ErrorCode.Conflict, "Bob got it in the meantime."));
+      });
+    await addAsync("noldova-com/app#7");
+    holder = "t3";
+    context.emit(EventName.TeammateIssuesChanged, null);
+    await Wait.until(() => expect(lists.listed.map(t => t.teammateId)).toEqual(["t3"]));
+    answer.resolve(PullRequestSamples.issue("app", 7).toJson());
+    await Wait.until(() => expect(failure()).toBe("Bob got it in the meantime."));
+    button().click();
+    await Wait.until(() => expect(closes()).toBe(1));
+
+    expect([seen, list().items]).toEqual([["t2", "t3"], []]);
   });
 
   it("asks for the repository when the chat has several, or none, or no chat is open", async () => {
