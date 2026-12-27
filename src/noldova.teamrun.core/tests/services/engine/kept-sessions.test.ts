@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { DeleteFolderOutcome, type DeleteFolderRequest, DeleteFolderResult, RestoreOutcome } from "@noldova/checkpoints.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { JsonReader } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, OwedRemovalKind, ProjectActivity, Resources, TimeoutException } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -317,6 +317,7 @@ export class KeptSessionsTests {
   @TestData("elsewhere", "elsewhere,reply,steered", "none", Resources.rewindToAskedReason)
   @TestData("outside", "outside,reply,steered", "none", Resources.rewindToAskedReason)
   @TestData("woken", "woken,reply,steered", "none", Resources.rewindToAskedReason)
+  @TestData("reminded", "reminded,reply,steered", "none", Resources.rewindToAskedReason)
   @TestData("beside", "beside,reply,steered", "beside", Resources.rewindToAskedReason)
   @TestData("missing", "steered", "none", null)
   public async goesBackToWhereTheReplyAMessageWasSentIntoBeganAndOffersOnlyThePersonsOwnWordsBack(asked: string | null, removed: string, draft: string,
@@ -327,13 +328,15 @@ export class KeptSessionsTests {
     await host.engine.waitForIdle();
     const earlier = Listed.at(first.replies, 0);
     const senders: Readonly<Record<string, MessageSender>> = { elsewhere: new MessageSender("c9", "t9", "Ada"),
-      outside: new MessageSender("c9", null, "Ada", true), beside: new MessageSender(chat.id, null, "Ada") };
+      outside: new MessageSender("c9", null, "Ada", true), beside: new MessageSender(chat.id, null, "Ada"),
+      reminded: new MessageSender(chat.id, null, "TeamRun") };
     const wakeReplies = [{ name: "Ada", status: MessageStatus.Completed, text: "Done" }];
-    const payload = asked === "woken" ? { source: ProtocolResources.chatWakeSource, wakeChatId: "c9", wakeReplies } : null;
+    const payloads: Readonly<Record<string, JsonValue>> = { woken: { source: ProtocolResources.chatWakeSource, wakeChatId: "c9", wakeReplies },
+      reminded: { source: ProtocolResources.chatWakeSource } };
     const answered = asked === "reply" ? earlier.id : asked;
     if (!Object.isNull(asked) && !["reply", "missing"].includes(asked))
       await host.messages.insertAsync(new Message(asked, chat.id, earlier.sequence + 1, MessageAuthor.User, null, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Text, "Ask", payload, "t")], null, "t", null, "t", [], null, null, [], senders[asked] ?? null));
+        [new MessageDetail(0, DetailKind.Text, "Ask", payloads[asked] ?? null, "t")], null, "t", null, "t", [], null, null, [], senders[asked] ?? null));
     if (asked !== "missing")
       await host.messages.insertAsync(new Message("reply", chat.id, earlier.sequence + 2, MessageAuthor.Provider, answered, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Text, "Done", null, "t")], earlier.provenance, "t", "t", "t"));

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatIdParams, ChatRewindScope, type Chat, type ChatMember, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
   DetailKind, ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, MessageStatus, PlainReplyReader, type Project,
-  type Provider, ReplyDivision, ReplyStartReader } from "@noldova/teamrun.protocol";
+  type Provider, ReplyDivision } from "@noldova/teamrun.protocol";
 
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
@@ -41,6 +41,7 @@ import type { HandoverSummaries } from "../sustain/handover-summaries.js";
 import type { EngineServices } from "./engine-services.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
+import { ReplyOrigins } from "./reply-origins.js";
 import { ReplyRun } from "./reply-run.js";
 import type { SessionReminders } from "./session-reminders.js";
 
@@ -277,7 +278,7 @@ export class KeptSessions {
 
   private static isPersons(message: Message): boolean {
     const { sender } = message;
-    return message.author === MessageAuthor.User && !new ReplyStartReader().isFromAnotherChat(message)
+    return message.author === MessageAuthor.User && !ReplyOrigins.isNotice(message)
       && (Object.isNull(sender) || !sender.outside && sender.chatId === message.chatId);
   }
 
