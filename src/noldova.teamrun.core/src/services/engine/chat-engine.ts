@@ -1246,7 +1246,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const plan = ReplyPlan.ofDetails(reply.details);
       const teammateId = reply.teammateId ?? chat?.responder?.teammateId ?? null;
       if (!reply.awaitsPlanApproval(chat) || Object.isNull(plan) || Object.isNull(plan.title) || Object.isNull(teammateId)
-        || await this.messages.nextSequenceAsync(reply.chatId, transaction) !== reply.sequence + 1)
+        || !await this.messages.isPlanWaitingAsync(reply, transaction))
         throw new ServiceException(ErrorCode.Conflict, Resources.formatPlanNotAwaitingApproval(reply.id), [reply.id]);
       const approved = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Plan, plan.title,
         new ReplyPlan([], null, plan.text, false, true).toJson(), new Date().toISOString()));
@@ -1263,7 +1263,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     catch (error) {
       await this.context.database.connection.runInTransactionAsync(async transaction => {
-        if (await this.messages.nextSequenceAsync(reply.chatId, transaction) !== reply.sequence + 1)
+        if (!await this.messages.isPlanWaitingAsync(reply, transaction))
           return;
         await this.messages.updateEndedAsync(reply, transaction);
         await this.chats.reopenPlanAsync(reply.chatId, teammateId, transaction);

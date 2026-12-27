@@ -5246,6 +5246,38 @@ describe("ComposerComponent", () => {
     expect(box().value).toBe("");
   });
 
+  it("types the text of a paste whose picture only shows that text, as Excel copies cells, and attaches a picture or file that stands for itself", async () => {
+    await prepare();
+    await render();
+    const pasted: [boolean, number][] = [];
+    for (const [name, text] of [["image.png", "Name\tHours\r\nAna\t8\r\n"], ["image.png", " \n"], ["image.png", "image.png"], ["image.png", "/home/ana/image.png"],
+      ["report.png", "report.png"], ["notes.txt", "Notes"]] as const) {
+      const transfer = transferOf([new File(["a"], name, { type: name.endsWith(".png") ? "image/png" : "text/plain" })]);
+      transfer.setData(Resources.pastedTextMediaType, text);
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer });
+      box().dispatchEvent(paste);
+      await fixture.whenStable();
+      pasted.push([paste.defaultPrevented, rows().length]);
+    }
+
+    expect(pasted).toEqual([[false, 0], [true, 1], [true, 2], [true, 3], [true, 4], [true, 5]]);
+  });
+
+  it("attaches every file of a paste of several, one named image.png among them, beside the names or paths file managers write", async () => {
+    await prepare();
+    await render();
+    const files = [new File(["a"], "image.png", { type: "image/png" }), new File(["b"], "notes.txt", { type: "text/plain" })];
+
+    for (const text of ["image.png\nnotes.txt", "/home/ana/image.png\n/home/ana/notes.txt"]) {
+      const transfer = transferOf(files);
+      transfer.setData(Resources.pastedTextMediaType, text);
+      box().dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+      await fixture.whenStable();
+    }
+
+    expect(rows()).toHaveLength(4);
+  });
+
   it("takes files chosen, pasted and dropped, keeps them when sending fails, then sends a message of files alone", async () => {
     context.fail(MethodName.MessageSend, "Disconnected");
     await prepare();
@@ -6063,6 +6095,20 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([escape.defaultPrevented, context.count(MethodName.RunningRepliesStop)]).toEqual([false, 0]);
+    });
+
+    it("types the text of cells pasted during an edit rather than refusing their picture", async () => {
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      const transfer = transferOf([new File(["a"], "image.png", { type: "image/png" })]);
+      transfer.setData(Resources.pastedTextMediaType, "Ana\t8");
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer });
+
+      box().dispatchEvent(paste);
+      await fixture.whenStable();
+
+      expect([paste.defaultPrevented, root().querySelector(".nol-teamrun-composer-files-refused")]).toEqual([false, null]);
     });
 
     it("refuses a file pasted during an edit with a note, hides Add files, and saves the edit with the message's own files", async () => {

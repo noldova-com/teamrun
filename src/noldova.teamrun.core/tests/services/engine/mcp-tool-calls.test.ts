@@ -16,6 +16,8 @@ import {
   AbilitySource,
   type Chat,
   ChatMemberModeParams,
+  ChatMemberSettings,
+  ChatMemberSettingsParams,
   ChatPlanFirstParams,
   ChatRenameParams,
   ChatCreateParams,
@@ -582,6 +584,10 @@ export class McpToolCallsTests {
     const first = await planned(await asked());
     const own = await approve(first);
     const teammates = await approve(await planned(new MessageSendParams(chat.id, "Tidy", null, null, [], [], ada.id)));
+    const kept = await planned(new MessageSendParams(chat.id, "Tidy", null, null, [], [], ada.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, ada.id, new ChatMemberSettings("fake-large", null)));
+    const changed = await approve(kept);
+    const model = host.adapter.requests.at(-1)?.requested.model;
     const twice = await McpToolCallsTests.rejection(host.engine.approvePlanAsync(new MessageIdParams(first)));
     const open = await planned(await asked());
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, false));
@@ -592,6 +598,8 @@ export class McpToolCallsTests {
 
     Assert.areEqual(JSON.stringify(["# Tidy", true, true, false, 1, Resources.planApprovedPrompt, [await host.answererAsync(chat.id)], true, false, true]), own);
     Assert.areEqual(JSON.stringify(["# Tidy", true, true, false, 1, Resources.planApprovedPrompt, [ada.id], true, false, true]), teammates);
+    Assert.areEqual(teammates, changed);
+    Assert.areEqual("fake-large", model);
     Assert.areEqual(JSON.stringify([ErrorCode.Conflict, ErrorCode.Conflict, ErrorCode.Conflict, ErrorCode.NotFound]),
       JSON.stringify([twice.info.name, off.info.name, superseded.info.name, missing.info.name]));
     Assert.areEqual(Resources.formatPlanNotAwaitingApproval(open), superseded.message);

@@ -76,8 +76,8 @@ export class ProjectsService implements IProjectsService {
   }
 
   public async listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]> {
-    const chats = await this.chats.listAsync(new ChatListParams(null));
-    const folders = [...new Set(chats.flatMap(t => Object.isNull(t.projectId) && !Object.isNull(t.attachedFolder) ? [t.attachedFolder] : []))];
+    const records = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectAttachedFolders));
+    const folders = records.map(t => t.readString(Resources.folderColumn));
     await this.folders.withinListWaitAsync(Promise.all(folders.map(t => this.checkAttachedFolderAsync(t))));
 
     return folders.map(t => new AttachedFolderState(t, this.missingAttachedFolders.has(t)));

@@ -23,6 +23,10 @@ export class FakeChatsService implements IChatsService {
     return Promise.resolve(this.services.chats.find(t => t.id === chatId) ?? null);
   }
 
+  public listPartAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
   public listAsync(params: ChatListParams): Promise<readonly Chat[]> {
     return Promise.resolve(this.services.chats.filter(t => t.projectId === params.projectId));
   }

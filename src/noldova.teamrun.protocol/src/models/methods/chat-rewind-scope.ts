@@ -18,15 +18,18 @@ export class ChatRewindScope {
   public readonly keepsSession: boolean | null;
   public readonly lostSessionTitle: string | null;
   public readonly lostSessionReason: string | null;
+  public readonly startReason: string | null;
 
   public constructor(wholeFolderReason: string | null, replies: number | null = null, noRestoreReason: string | null = null,
-    keepsSession: boolean | null = null, lostSessionTitle: string | null = null, lostSessionReason: string | null = null) {
+    keepsSession: boolean | null = null, lostSessionTitle: string | null = null, lostSessionReason: string | null = null,
+    startReason: string | null = null) {
     this.wholeFolderReason = wholeFolderReason;
     this.replies = replies;
     this.noRestoreReason = noRestoreReason;
     this.keepsSession = keepsSession;
     this.lostSessionTitle = lostSessionTitle;
     this.lostSessionReason = lostSessionReason;
+    this.startReason = startReason;
   }
 
   public static fromJson(value: unknown, path?: string): ChatRewindScope {
@@ -36,7 +39,8 @@ export class ChatRewindScope {
       reader.hasField(Resources.noRestoreReasonField) ? reader.readNullableString(Resources.noRestoreReasonField) : null,
       Object.isNullOrUndefined(reader.toJson()[Resources.keepsSessionField]) ? null : reader.readBoolean(Resources.keepsSessionField),
       reader.hasField(Resources.lostSessionTitleField) ? reader.readNullableString(Resources.lostSessionTitleField) : null,
-      reader.hasField(Resources.lostSessionReasonField) ? reader.readNullableString(Resources.lostSessionReasonField) : null);
+      reader.hasField(Resources.lostSessionReasonField) ? reader.readNullableString(Resources.lostSessionReasonField) : null,
+      reader.hasField(Resources.startReasonField) ? reader.readNullableString(Resources.startReasonField) : null);
   }
 
   public toJson(): JsonObject {
@@ -46,7 +50,8 @@ export class ChatRewindScope {
       [Resources.noRestoreReasonField]: this.noRestoreReason,
       [Resources.keepsSessionField]: this.keepsSession,
       [Resources.lostSessionTitleField]: this.lostSessionTitle,
-      [Resources.lostSessionReasonField]: this.lostSessionReason
+      [Resources.lostSessionReasonField]: this.lostSessionReason,
+      [Resources.startReasonField]: this.startReason
     };
   }
 }

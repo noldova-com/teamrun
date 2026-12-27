@@ -7,6 +7,7 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
+import type { JsonObject } from "@noldova/context.json";
 import type {
   ChatFindParams,
   ChatFindResult,
@@ -22,6 +23,7 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+  ChatListPartParams,
   ChatMoveParams,
   ChatRenameParams,
   ChatResponderParams,
@@ -72,6 +74,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
   removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void>;
   listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
+  listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
   listRecentAsync(limit: number): Promise<readonly Chat[]>;
   listEmptyAsync(params: ChatListParams): Promise<readonly Chat[]>;
   touchAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Chat>;
