@@ -3370,6 +3370,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Before a teammate's tool gives one, `IssueGiveTool` reads it with the GitHub module's service `git-github.references`, found as an optional dependency's service, for at most ten seconds: one that isn't there, a closed one and a pull request are refused with the reason, since no window would show them.
   GitHub answers "not found" also for a repository the account can't read, so the tool then asks whether GitHub shows the repository, and refuses the issue only when it does.
   When the repository isn't shown, or the read fails for another reason, such as nobody being signed in, the issue is given and the answer says that it couldn't be read, and why: a teammate may read it with its own tools.
+  A deleted issue is given with that note too, since GitHub answers 410 for it and not 404.
   `issueDecisions` keeps the last of these for each issue, and it holds: whatever a later message names or a later push brings, the issue stays with that teammate until somebody gives it again, takes it away or it is closed.
   One that was taken away, or whose teammate was deleted, stays with nobody until somebody gives it again, also when it was closed meanwhile: it isn't in the list, so no window asks for its state.
   What TeamRun finds by itself counts only for the other issues, and for a given one that was closed and is open again, there only with what came after the decision.
