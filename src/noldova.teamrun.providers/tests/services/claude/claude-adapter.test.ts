@@ -1147,6 +1147,15 @@ export class ClaudeAdapterTests {
     Assert.areEqual("user,project,local|named|named", await read(named, undefined));
     Assert.areEqual("user,project,local|named|named", await read(named, named));
     Assert.areEqual("user||", await read(usual, named));
+    for (const folder of [usual, named])
+      writeFileSync(join(folder, ".config.json"), String.empty);
+    Assert.areEqual("user,project,local|docs|docs", await read(usual, undefined));
+    Assert.areEqual("user,project,local|named|named", await read(named, undefined));
+    writeFileSync(join(usual, ".config.json"), configOf("older"));
+    writeFileSync(join(named, ".config.json"), JSON.stringify({ mcpServers: { older: { command: "older" } } }));
+    Assert.areEqual("user,project,local|older|older", await read(usual, undefined));
+    Assert.areEqual("user|older|older", await read(named, undefined));
+    Assert.areEqual("user|older|older", await read(named, named));
   }
 
   @TestMethod

@@ -1455,6 +1455,7 @@ export class Resources {
   public static readonly codexHomeFolderName: string = ".codex";
   public static readonly claudeHomeFolderName: string = ".claude";
   public static readonly claudeConfigFile: string = ".claude.json";
+  public static readonly claudeOlderConfigFile: string = ".config.json";
   public static readonly maximumConfigurationMegabytes: number = 32;
   public static readonly maximumConfigurationBytes: number = Resources.maximumConfigurationMegabytes * 1024 * 1024;
   public static readonly claudeMcpServersField: string = "mcpServers";

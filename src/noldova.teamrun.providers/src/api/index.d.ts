@@ -5093,6 +5093,10 @@ export declare class Resources {
    * servers: `.claude.json` and `mcpServers`.
    */
   public static readonly claudeConfigFile: string;
+  /**
+   * The file an older Claude Code kept instead, in its config folder; Claude Code still uses it, and not `.claude.json`, while it is there and not empty.
+   */
+  public static readonly claudeOlderConfigFile: string;
   public static readonly claudeMcpServersField: string;
   /**
    * The field of a provider's own MCP file that names the person's servers, and the file's name in Cursor's, Pi's and fx's

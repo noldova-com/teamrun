@@ -78,7 +78,9 @@ So its hooks run on your computer, and a command that its allow rules cover runs
   A Git worktree has the trust of its main checkout.
   An allow rule in a project's `.claude/settings.json` counts only when you trusted that project itself, not just a folder above it.
 - **To take it back,** open Claude Code's `.claude.json`, find the project's folder under `projects`, and set `hasTrustDialogAccepted` to `false`.
+  Do the same for each trusted folder above the project, up to its Git repository, and for a worktree's main checkout, since their trust covers the project too.
   The file is in your home folder, or in the provider's folder when that isn't `~/.claude`.
+  If Claude Code's folder still holds a `.config.json` from an older version that isn't empty, Claude Code uses that one instead.
   It counts from the teammate's next reply.
 
 ## Plan first

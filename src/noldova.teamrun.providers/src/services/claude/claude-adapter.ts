@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -986,9 +986,12 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private configFileOf(provider: Provider | null, passed: NodeJS.ProcessEnv): string {
-    const folder = this.ownFolderOf(passed, provider?.profileDir ?? null)
-      ?? UsualFolder.of(passed, Resources.claudeConfigDirVariable, String.empty, this.homeDirectory);
-    return join(folder, Resources.claudeConfigFile);
+    const own = this.ownFolderOf(passed, provider?.profileDir ?? null);
+    const older = join(own ?? UsualFolder.of(passed, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, this.homeDirectory),
+      Resources.claudeOlderConfigFile);
+    const found = statSync(older, { throwIfNoEntry: false });
+    return !Object.isUndefined(found) && found.size > 0 ? older
+      : join(own ?? UsualFolder.of(passed, Resources.claudeConfigDirVariable, String.empty, this.homeDirectory), Resources.claudeConfigFile);
   }
 
   private static startsOwnServers(request: TurnRequest): boolean {
