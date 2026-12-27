@@ -1134,7 +1134,8 @@ describe("HistoryComponent", () => {
         .toEqual(["Copy message", Resources.rewindLabel]);
       expect([steering.partBox(".nol-message-copy").width > 0, steering.partBox(".nol-teamrun-rewind").right <= steering.partBox(".nol-message-copy").left])
         .toEqual([true, true]);
-      expect([steering.partBox("nol-teamrun-image-preview").height > 0, steering.part(".nol-message-attachment")]).toEqual([true, null]);
+      await Wait.until(() => expect(steering.partBox("nol-teamrun-image-preview").height).toBeGreaterThan(0));
+      expect(steering.part(".nol-message-attachment")).toBeNull();
     });
 
     it.each([true, false])("lists files from both parts once under the final part, with stored summaries: %s", async hasSummaries => {
