@@ -1978,7 +1978,7 @@ export class ChatStoreService {
     answeredFlagIds: readonly string[]): Promise<boolean> {
     const message = waiting.message;
     const params = new MessageSendParams(message.chatId, text, message.requested, message.providerId, attachments,
-      mentioned, message.responderTeammateId, null, false, answeredFlagIds);
+      mentioned, message.responderTeammateId, null, false, answeredFlagIds, false, message.answersQuestion);
     return this.perform(async () => {
       await this.request(MethodName.WaitingMessageEdit, new WaitingMessageEditParams(waiting.id, params).toJson());
     }, this.actionFailed(ChatAction.EditWaiting, waiting.id, waiting.chatId), waiting.chatId);
