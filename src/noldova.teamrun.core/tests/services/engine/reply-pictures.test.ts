@@ -65,7 +65,7 @@ export class ReplyPicturesTests {
 
     const reply = await ReplyPicturesTests.sendAsync(host, chat);
 
-    const files = reply.details.map(t => ReplyPicturesTests.storedPathOf(t)).filter(t => !Object.isNull(t));
+    const files = reply.details.map(t => ReplyPicturesTests.storedPathOf(t)).filter(t => !Object.isUndefined(t));
     Assert.areEqual("first picture, second picture, third picture", files.map(t => readFileSync(t, "utf8")).join(", "));
   }
 
