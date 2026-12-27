@@ -1863,6 +1863,7 @@ export class Resources {
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly sustainStoppedBeforeWriting: string =
     "Your last turn stopped at a usage limit before it wrote anything. Answer the message above from the start.";
+  public static readonly sustainWokenStopped: string = "It stopped at a usage limit before it wrote anything. Go on from there.";
   public static readonly indexMessageText: string =
     `INSERT INTO messageText (rowid, text) SELECT m.rowid, ${Resources.formatMessageText("m")} FROM messages m WHERE ${Resources.formatSettled("m")}`;
   public static readonly createMessageText: readonly string[] = [
@@ -2091,6 +2092,12 @@ export class Resources {
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";
   public static readonly selectChatsByProject: string = "SELECT json FROM chats WHERE projectId IS ? ORDER BY createdAt, rowid";
+  public static readonly selectFirstChats: string = "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? ORDER BY updatedAt DESC, id DESC LIMIT ?";
+  public static readonly selectNextChats: string =
+    "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND (updatedAt, id) < (?, ?) ORDER BY updatedAt DESC, id DESC LIMIT ?";
+  public static readonly chatListPartSize: number = 1000;
+  public static readonly selectAttachedFolders: string = "SELECT json_extract(json, '$.attachedFolder') AS folder FROM chats "
+    + "WHERE projectId IS NULL AND json_extract(json, '$.attachedFolder') IS NOT NULL GROUP BY folder ORDER BY MIN(createdAt), MIN(rowid)";
   public static readonly selectRecentChats: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
   public static readonly selectChatsWithoutMessagesByProject: string =
@@ -2562,6 +2569,8 @@ export class Resources {
   public static readonly noFileCopyReason: string = "TeamRun saved no copy of the files before this message.";
   public static readonly folderChangedReason: string = "The chat's folder has changed since this message.";
   public static readonly noReplyToUndoReason: string = "There is no reply to undo.";
+  public static readonly rewindToAskedReason: string = "This message went into a running reply, so the rewind goes back to the message that reply answers.";
+  public static readonly rewindToReplyReason: string = "This message went into a running reply, so the rewind goes back to the start of that reply.";
   public static readonly restoreRefusals: ReadonlyMap<string, string> = new Map([
     ["CheckpointMissing", "The checkpoint taken before that reply is gone, so no files were restored."],
     ["FolderMissing", "The project's folder is missing, so no files were restored."],
@@ -2917,6 +2926,10 @@ export class Resources {
 
   public static formatSustainReturned(kind: string, label: string, model: string | null): string {
     return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because its usage reset`;
+  }
+
+  public static formatSustainWoken(note: string): string {
+    return `Your last turn started by itself, after you answered the message above: ${note}`;
   }
 
   public static formatSustainContinued(written: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
@@ -5108,6 +5121,20 @@ export class Resources {
 
   public static formatSessionReset(name: string, by: string | null): string {
     return Object.isNull(by) ? `Context reset for ${name}.` : `Context reset for ${name} by ${by}.`;
+  }
+
+  public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string {
+    const next = isKept ? `goes on in the session ${name} had there, or starts a new one when that no longer fits` : "starts a new session";
+    return `${name}'s provider changed to ${provider}, so the next reply in this chat ${next}.`;
+  }
+
+  public static formatSessionProviderMoved(name: string, provider: string, isFolder: boolean): string {
+    return `The ${isFolder ? "profile folder" : "server address"} of ${provider} changed, so ${name}'s next reply in this chat starts a new session.`;
+  }
+
+  public static formatSessionTakenOver(name: string, goesOn: boolean): string {
+    return `${name} took over this chat, so the next reply ${goesOn ? "goes on in another session than" : "starts a new session instead of"} `
+      + `the one ${name} last had here.`;
   }
 
   public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,

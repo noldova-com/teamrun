@@ -15,6 +15,7 @@ import type { LocalChatMessage } from "../../models/local-chat-message.js";
 import type { LocalChatTool } from "../../models/local-chat-tool.js";
 import type { LocalEndpoint } from "../../models/local-endpoint.js";
 import { LocalToolCallDraft } from "../../models/local-tool-call-draft.js";
+import { LocalHttpRequest } from "./local-http-request.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalChatStream {
@@ -24,6 +25,7 @@ export class LocalChatStream {
   private content: string = String.empty;
   private reasoning: string = String.empty;
   private finished: boolean = false;
+  private isCut: boolean = false;
   private promptTokens: number | null = null;
   private completionTokens: number | null = null;
 
@@ -42,14 +44,14 @@ export class LocalChatStream {
       ...tools.length === 0 ? {} : { [LocalResources.toolsField]: tools.map(t => t.toJson()) },
       ...thinking
     };
-    const response = await fetch(`${endpoint.address}${LocalResources.chatPath}`,
-      { method: LocalResources.postMethod, headers: endpoint.headers, redirect: LocalResources.noRedirects, body: JSON.stringify(body), signal });
+    const response = await LocalHttpRequest.sendAsync(`${endpoint.address}${LocalResources.chatPath}`, LocalResources.postMethod, endpoint.headers,
+      JSON.stringify(body), signal);
     if (!response.ok || Object.isNull(response.body))
       throw new Error(LocalResources.formatAnswered(response.status, (await response.text()).slice(0, LocalResources.answeredLength)));
     const stream = new LocalChatStream(listener, response.status);
     const decoder = new TextDecoder();
     let buffer = String.empty;
-    for await (const chunk of response.body) {
+    for await (const chunk of LocalChatStream.piecesOf(response.body)) {
       buffer += decoder.decode(chunk, { stream: true });
       let end = buffer.indexOf("\n");
       while (end >= 0) {
@@ -85,8 +87,11 @@ export class LocalChatStream {
     }
     const choices = event.hasField(LocalResources.choicesField) ? event.readObjectArray(LocalResources.choicesField) : [];
     const [choice] = choices;
-    if (!Object.isUndefined(choice) && LocalChatStream.textOf(choice, LocalResources.finishReasonField).length > 0)
+    const reason = Object.isUndefined(choice) ? String.empty : LocalChatStream.textOf(choice, LocalResources.finishReasonField);
+    if (reason.length > 0) {
       this.finished = true;
+      this.isCut = reason === LocalResources.lengthReason;
+    }
     if (Object.isUndefined(choice) || !choice.hasField(LocalResources.deltaField))
       return;
     const delta = choice.readObject(LocalResources.deltaField);
@@ -126,8 +131,17 @@ export class LocalChatStream {
   }
 
   private answer(): LocalChatAnswer {
-    const calls = this.calls.filter(t => t.name.length > 0).map((t, index) => t.toCall(index));
-    return new LocalChatAnswer(this.content, this.reasoning, calls, this.promptTokens, this.completionTokens);
+    const calls = this.calls.map((t, index) => t.toCall(this.isCut && index === this.calls.length - 1)).filter(t => t.name.length > 0);
+    return new LocalChatAnswer(this.content, this.reasoning, calls, this.promptTokens, this.completionTokens, this.isCut);
+  }
+
+  private static async *piecesOf(body: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
+    try {
+      yield* body;
+    }
+    catch (error) {
+      throw new Error(LocalResources.answerCut, { cause: error });
+    }
   }
 
   private static textOf(reader: JsonReader, field: string): string {

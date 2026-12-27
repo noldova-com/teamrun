@@ -20,10 +20,14 @@ import {
   ChatCreateParams,
   ChatRewindParams,
   type ChatRewindResult,
+  DetailKind,
+  Message,
   MessageAuthor,
+  MessageDetail,
   MessageIdParams,
   MessageSendParams,
   type MessageSendResult,
+  MessageStatus,
   MethodName,
   ObservedSettings,
   Request,
@@ -32,6 +36,7 @@ import {
 
 import { CheckpointedFolder } from "../../fixtures/checkpointed-folder.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class ReplyCheckpointsTests {
@@ -216,6 +221,34 @@ export class ReplyCheckpointsTests {
     Assert.areEqual("1 null,1 null,1 null", rewinds.map(t => `${t.restoredFiles} ${t.restoreRefusal}`).join(","));
     Assert.areEqual("notes,site,docs,home", [notes, site, docs, home].map(t => readFileSync(join(t, "base.txt"), "utf8")).join(","));
     Assert.areEqual([notes, site, home].join(","), host.checkpoints.restores.map(t => t.folder.path).join(","));
+  }
+
+  @TestMethod
+  public async goesBackToTheMessageAReplyAnswersWithItsFilesAndItsMemoryWhenTheMessageWasSentIntoThatReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const site = ReplyCheckpointsTests.folder(join(host.directory.path, "site"), { "base.txt": "one" });
+    await ReplyCheckpointsTests.attachAsync(host, chat.id, site);
+    host.adapter.writeFiles = { "base.txt": "two" };
+    const asked = await host.engine.sendAsync(await ReplyCheckpointsTests.paramsAsync(host, chat.id, "Do A"));
+    await host.engine.waitForIdle();
+    const reply = Listed.at(asked.replies, 0);
+    await host.messages.insertAsync(new Message("steered", chat.id, reply.sequence + 1, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Also do B", { steeredInto: reply.id }, "t")], null, "t", null, "t"));
+    host.adapter.writeFiles = {};
+
+    const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, "steered", true));
+    const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, "steered", true));
+    await host.engine.sendAsync(await ReplyCheckpointsTests.paramsAsync(host, chat.id, "Do C"));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`1 null ${Resources.rewindToAskedReason}`, `${scope.replies} ${scope.noRestoreReason} ${scope.startReason}`);
+    Assert.areEqual([asked.sent.id, reply.id, "steered"].join(","), rewound.removedMessageIds.join(","));
+    Assert.areEqual(`1 null ${asked.sent.id}`, `${rewound.restoredFiles} ${rewound.restoreRefusal} ${rewound.draft?.id}`);
+    Assert.areEqual("one", readFileSync(join(site, "base.txt"), "utf8"));
+    const next = host.adapter.requests.at(-1);
+    Assert.isNull(next?.resumeNativeSessionId ?? null);
+    Assert.areEqual("false,false,true", ["Do A", "Also do B", "Do C"].map(t => String(next?.prompt.includes(t))).join(","));
   }
 
   @TestMethod

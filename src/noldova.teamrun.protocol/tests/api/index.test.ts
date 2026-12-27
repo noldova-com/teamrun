@@ -314,6 +314,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
     Assert.isDefined(api.ReplyDivision);
+    Assert.isDefined(api.PlanWait);
     Assert.isDefined(api.ReplyStartReader);
     Assert.isDefined(api.PlainReplyReader);
     Assert.isDefined(api.ImageHeader);
@@ -326,7 +327,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ObservedSettings);
     Assert.isDefined(api.Project);
     Assert.isDefined(api.ProjectIdParams);
+    Assert.isDefined(api.ChatListMark);
     Assert.isDefined(api.ChatListParams);
+    Assert.isDefined(api.ChatListPart);
+    Assert.isDefined(api.ChatListPartParams);
     Assert.isDefined(api.ProjectOpenParams);
     Assert.isDefined(api.ProtocolVersion);
     Assert.isDefined(api.Provenance);

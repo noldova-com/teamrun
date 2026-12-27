@@ -166,6 +166,7 @@ With **Plan first** on for a chat (see [Permissions and plans](permissions.md#pl
 ![An Approve the plan card with the start of a plan, formatted, a Show all button under it, and Approve plan and Keep planning](/screenshots/approving-plan-card.png)
 
 Writing to the teammate instead of approving starts another planning turn.
+Choosing another model, effort or speed for the teammate leaves the plan waiting, so you can still approve it.
 A refused plan shows **Not approved**, and an approved one **Approved**.
 
 Plan first holds for each teammate on its own: once a teammate's plan is approved, its later replies run as usual, while the others still plan first.

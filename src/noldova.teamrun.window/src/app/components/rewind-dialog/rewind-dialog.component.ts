@@ -40,8 +40,13 @@ export class RewindDialogComponent implements OnInit {
   private readonly scope: WritableSignal<ChatRewindScope | null> = signal(null);
   protected readonly noRestoreReason: Signal<string | null> = computed(() => this.scope()?.noRestoreReason ?? null);
   protected readonly restores: Signal<boolean> = computed(() => this.restoreFiles() && Object.isNull(this.noRestoreReason()));
+  private readonly startReason: Signal<string | null> = computed(() => this.scope()?.startReason ?? null);
+  protected readonly restoreLabel: Signal<string> = computed(() =>
+    Object.isNull(this.startReason()) ? Resources.restoreFilesLabel : Resources.restoreFilesThereLabel);
   protected readonly removes: Signal<string> = computed(() => {
-    const removed = Resources.formatRewindRemoved(this.scope()?.replies ?? 0);
+    const replies = this.scope()?.replies ?? 0;
+    const start = this.startReason();
+    const removed = Object.isNull(start) ? Resources.formatRewindRemoved(replies) : `${start} ${Resources.formatRewindRemovedFromThere(replies)}`;
     const keepsSession = this.scope()?.keepsSession ?? null;
     return Object.isNull(keepsSession) || !Object.isNull(this.lostSessionNote()) ? removed
       : `${removed} ${keepsSession ? Resources.rewindKeepsSessionText : Resources.rewindFreshSessionText}`;
@@ -103,7 +108,7 @@ export class RewindDialogComponent implements OnInit {
     if (Object.isNull(result))
       return;
     this.closed.emit();
-    store.offerRewoundDraft(this.message());
+    store.offerRewoundDraft(result.draft ?? this.message());
   }
 
   private startProgress(): void {

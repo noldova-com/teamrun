@@ -33,6 +33,7 @@ import { FailureDescriber } from "../failure-describer.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
 import { TypedCallReader } from "../typed-call.reader.js";
+import { LocalCallIds } from "./local-call-ids.js";
 import type { LocalChatCommands } from "./local-chat-commands.js";
 import { LocalChatStream } from "./local-chat-stream.js";
 import { LocalFiles } from "./local-files.js";
@@ -74,6 +75,7 @@ export class LocalTurn {
   private readonly history: LocalChatMessage[] = [];
   private readonly plan: LocalPlan;
   private readonly questions: LocalQuestions;
+  private readonly callIds: LocalCallIds = new LocalCallIds();
   private mode: string;
   private shared: readonly LocalMcpTool[];
   private serves: boolean;
@@ -125,19 +127,23 @@ export class LocalTurn {
       const answer = await this.answerInRoomAsync(step);
       if (Object.isNull(answer))
         return;
-      this.history.push(LocalChatMessage.assistant(answer.content, answer.toolCalls));
+      const calls = this.callIds.take(answer.toolCalls);
+      const isEndCut = answer.isCut && calls.length === 0 && !this.request.isolated;
+      this.history.push(LocalChatMessage.assistant(isEndCut && answer.content.trim().length === 0 ? LocalResources.answerTooLong : answer.content, calls));
       this.save();
-      if (answer.toolCalls.length === 0 || this.request.isolated)
+      if (isEndCut)
+        throw new Error(LocalResources.answerTooLong);
+      if (calls.length === 0 || this.request.isolated)
         return;
       const results: LocalToolResult[] = [];
-      for (const call of answer.toolCalls) {
+      for (const call of calls) {
         results.push(await this.callAsync(call));
         this.save(LocalTurn.imagesOf(results));
       }
       this.history.push(...LocalTurn.imagesOf(results));
-      const times = this.repeats.add(answer.toolCalls, results);
+      const times = this.repeats.add(calls, results);
       if (times >= LocalResources.maxRepeats) {
-        await this.endAsync(LocalResources.formatRepeated(answer.toolCalls.map(t => t.name), times));
+        await this.endAsync(LocalResources.formatRepeated(calls.map(t => t.name), times));
         return;
       }
     }
@@ -160,6 +166,7 @@ export class LocalTurn {
     const request = this.request;
     if (!Object.isNull(earlier))
       this.history.push(...earlier);
+    this.callIds.noteEarlier(this.history);
     await this.listToolsAsync();
     const instructions = Object.isNull(request.tools) && !Object.isNull(request.instructionsWithoutTools) ? request.instructionsWithoutTools
       : request.instructions;
@@ -214,7 +221,7 @@ export class LocalTurn {
     if (this.request.isolated)
       return await this.answerAsync(step);
     const cut = this.room.cutOf(this.history, this.id);
-    if (this.room.isFull(this.history) && cut.dropped.length > 0 && !await this.makeRoomAsync(cut))
+    if (this.room.isFull(this.sent) && cut.dropped.length > 0 && !await this.makeRoomAsync(cut))
       return null;
     const first = await this.answerUnlessRefusedAsync(step) ?? await this.answerWithoutFilesAsync(step);
     if (!Object.isNull(first))
@@ -239,7 +246,7 @@ export class LocalTurn {
       if (!LocalRoom.isRefusal(error))
         throw error;
       await this.stream.flushAsync();
-      this.room.refuse(this.history);
+      this.room.refuse(this.sent);
       return null;
     }
   }
@@ -286,11 +293,10 @@ export class LocalTurn {
   }
 
   private async summarizeAsync(cut: LocalHistoryCut, edits: ReadonlyMap<string, string>): Promise<LocalChatAnswer | null> {
-    const limited = AbortSignal.any([this.signal, AbortSignal.timeout(CoreResources.ownSummaryTimeout)]);
     for (const share of LocalResources.transcriptShares)
       try {
         const prompt = LocalChatMessage.user(CoreResources.formatOwnSummaryPrompt(cut.transcriptOf(share), edits));
-        return await LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, [prompt], [], new LocalSummaryListener(this.listener), limited, this.thinking);
+        return await LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, [prompt], [], new LocalSummaryListener(this.listener), this.signal, this.thinking);
       }
       catch (error) {
         if (!LocalRoom.isRefusal(error))
@@ -323,11 +329,11 @@ export class LocalTurn {
       answer = await this.sendAsync(step, true, LocalResources.againAttempt);
     }
     if (this.toolsAsText) {
-      const parsed = LocalToolText.parse(answer.content);
+      const parsed = LocalToolText.parse(answer.content, answer.isCut);
       answer = answer.withCalls(parsed.text, parsed.calls);
     }
     await this.stream.flushAsync();
-    this.room.count(this.history, answer.promptTokens);
+    this.room.count(this.sent, answer.promptTokens);
     const used = this.usage.add(answer.promptTokens, answer.completionTokens);
     if (!Object.isNull(used))
       await this.listener.onUsageAsync(used);
@@ -337,8 +343,12 @@ export class LocalTurn {
   private sendAsync(step: number, asText: boolean, attempt: string): Promise<LocalChatAnswer> {
     const shown = new LocalStepListener(this.listener, this.stream, `${this.id}-text-${String(step)}${attempt}`,
       `${this.id}-thought-${String(step)}${attempt}`, asText);
-    const messages = asText ? LocalToolText.withPrompt(this.history, this.tools) : this.history;
+    const messages = asText ? LocalToolText.withPrompt(this.sent, this.tools) : this.sent;
     return LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, messages, asText ? [] : this.tools, shown, this.signal, this.thinking);
+  }
+
+  private get sent(): readonly LocalChatMessage[] {
+    return this.sees ? this.history : this.history.map(t => t.withoutImages());
   }
 
   private get workingMode(): string {
@@ -396,12 +406,12 @@ export class LocalTurn {
   }
 
   private async callAsync(call: LocalToolCall): Promise<LocalToolResult> {
-    if (call.name === LocalQuestions.askPerson) {
+    if (call.isWhole && call.name === LocalQuestions.askPerson) {
       const answered = await this.questions.askAsync(call);
       this.tell(call, answered);
       return answered;
     }
-    if (LocalPlan.owns(call.name) && this.tools.some(t => t.name === call.name)) {
+    if (call.isWhole && LocalPlan.owns(call.name) && this.tools.some(t => t.name === call.name)) {
       const planned = await this.planAsync(call);
       this.tell(call, planned);
       return planned;
@@ -421,7 +431,7 @@ export class LocalTurn {
     const target = Object.isNull(command) ? path : command;
     const summary = target.length === 0 && Object.isNull(command) ? call.name : `${call.name}: ${target.slice(0, LocalResources.summaryLength)}`;
     const shared = this.shared.find(t => t.name === call.name);
-    const isServed = !own && Object.isUndefined(shared) && this.tools.some(t => t.name === call.name);
+    const isServed = call.isWhole && !own && Object.isUndefined(shared) && this.tools.some(t => t.name === call.name);
     const isTerminal = isServed && TerminalToolReader.isStepTool(call.name);
     const served = !isServed || Object.isNull(typed.input) ? {}
       : { [ProtocolResources.servedToolField]: call.name, [ProtocolResources.servedInputField]: typed.input };
@@ -451,8 +461,15 @@ export class LocalTurn {
   private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, shared: LocalMcpTool | undefined,
     kind: ApprovalKind | null, summary: RequestSummary): Promise<LocalToolResult> {
     const offered = this.tools.some(t => t.name === call.name);
-    const outside = own && this.confined && LocalTools.readsOutside(call.name, JsonReader.fromValue(input), this.request.workingDirectory,
-      this.otherFolders);
+    if (offered && !call.isWhole)
+      return LocalToolResult.failed(LocalResources.brokenCall);
+    let outside: boolean;
+    try {
+      outside = own && this.confined && LocalTools.readsOutside(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.otherFolders);
+    }
+    catch (error) {
+      return LocalToolResult.failed(FailureDescriber.describe(error));
+    }
     const askKind = !offered ? null : outside ? ApprovalKind.Tool : own ? kind : this.free.has(call.name) ? null : ApprovalKind.Tool;
     if ((this.asks || outside) && !Object.isNull(askKind) && !await this.allowedAsync(call.id, askKind, call.name, summary, input))
       return LocalToolResult.denied(LocalResources.deniedOutput);

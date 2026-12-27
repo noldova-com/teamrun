@@ -9,9 +9,9 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatHeirs, ParticipantContext, Resources, UsedTeammates } from "@noldova/teamrun.core";
+import { ChatHeirs, ParticipantContext, Resources, type SessionChangedLine, UsedTeammates } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatCreateParams, ChatIdParams, ChatInheritance, type ChatMember, ChatMemberModeParams, ChatMemberParams, ChatResponder, ChatResponderParams, DetailKind, ForkedSession, Harness, Message, MessageAuthor, MessageDetail,
+  type Chat, ChatCreateParams, ChatIdParams, ChatInheritance, type ChatMember, ChatMemberModeParams, ChatMemberParams, ChatResponder, ChatResponderParams, DetailKind, EventName, ForkedSession, Harness, Message, MessageAuthor, MessageDetail,
   MessageListParams, MessageSender, MessageSendParams, MessageStatus, ObservedSettings, type Provider, Provenance, RequestedSettings, type Teammate, TeammateCreateParams, TeammateIdParams, TeammateMention
 } from "@noldova/teamrun.protocol";
 
@@ -165,11 +165,40 @@ export class ChatHeirsTests {
     if (!Object.isNull(left))
       await host.messages.insertAsync(ChatHeirsTests.answered(chat, 1, requested, work.id, left));
 
-    const member = await ChatHeirsTests.memberAfterAsync(host, chat, alice);
+    const lines: string[] = [];
+    const member = await ChatHeirsTests.memberAfterAsync(host, chat, alice, lines);
 
+    Assert.areEqual(isLogged ? Resources.formatSessionTakenOver("Alice", true) : String.empty, lines.join("|"));
     Assert.areEqual(`fake-large high null ${expected} ${work.id}`, ChatHeirsTests.describe(member));
     const line = Resources.formatSessionEnded(chat.id, alice.id, "own-session", Resources.sessionInheritedReason);
     Assert.areEqual(isLogged, host.log.lines.includes(line));
+  }
+
+  @TestMethod
+  public async leavesALineInTheChatOnceTheTeammateHasItAndTellsTheWindows(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync();
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const requested = new RequestedSettings("fake", "fake-large", "high");
+    const chat = await OldChat.createAsync(host, new ChatInheritance(requested, work.id));
+    const params = new ChatMemberParams(chat.id, alice.id);
+    await host.chats.addMemberAsync(params);
+    await host.chats.setMemberSessionAsync(params, "own-session", true, work.id);
+    await host.messages.insertAsync(ChatHeirsTests.answered(chat, 1, requested, work.id, "session-1"));
+    const told: string[] = [];
+    host.events.subscribe({
+      onEvent: event => {
+        if (event.name === EventName.MessageCreated)
+          told.push(Message.fromJson(event.payload).id);
+      }
+    });
+
+    await host.engine.goOnAsync(chat.id);
+    await host.engine.goOnAsync(chat.id);
+
+    const lines = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.TeamRun);
+    Assert.areEqual(Resources.formatSessionTakenOver("Alice", true), lines.flatMap(t => t.details.map(d => d.text)).join("|"));
+    Assert.areEqual(lines.map(t => t.id).join(","), told.join(","));
   }
 
   @TestMethod
@@ -186,8 +215,10 @@ export class ChatHeirsTests {
       await host.chats.setMemberSessionAsync(params, "there", true, work.id);
     await host.chats.setMemberSessionAsync(params, "own-session", true, spare.id);
 
-    const member = await ChatHeirsTests.memberAfterAsync(host, chat, alice);
+    const lines: string[] = [];
+    const member = await ChatHeirsTests.memberAfterAsync(host, chat, alice, lines);
 
+    Assert.areEqual(Resources.formatSessionTakenOver("Alice", isKeptThere), lines.join("|"));
     Assert.areEqual(expected, `${member?.nativeSessionId} ${member?.sessionProviderId === work.id ? "work" : member?.sessionProviderId}`);
     Assert.areEqual("own-session", member?.keptSessionOn(spare.id));
     Assert.isFalse(host.log.lines.some(t => t.includes(Resources.sessionInheritedReason)));
@@ -505,16 +536,19 @@ export class ChatHeirsTests {
     return new FarProviders(await host.createProviderAsync(), await host.createProviderAsync("cloud", "Far"));
   }
 
-  private static heirs(host: CoreHost): ChatHeirs {
-    return new ChatHeirs(host.context, host.chats, host.messages, host.providers, host.teammates, host.registry, host.log);
+  private static heirs(host: CoreHost, lines: string[] = []): ChatHeirs {
+    return new ChatHeirs(host.context, host.chats, host.messages, host.providers, host.teammates, host.registry, host.log,
+      (_chatId: string, line: SessionChangedLine) => Promise.resolve(() => {
+        lines.push(line.toDetail("t").text);
+      }));
   }
 
   private static teammateAsync(host: CoreHost, name: string, provider: Provider, mode: string | null = null): Promise<Teammate> {
     return host.teammates.createAsync(new TeammateCreateParams(name, "Helps.", provider.id, Harness.Provider, null, null, null, mode));
   }
 
-  private static async memberAfterAsync(host: CoreHost, chat: Chat, teammate: Teammate): Promise<ChatMember | null> {
-    await ChatHeirsTests.heirs(host).goOnAsync(chat.id);
+  private static async memberAfterAsync(host: CoreHost, chat: Chat, teammate: Teammate, lines: string[] = []): Promise<ChatMember | null> {
+    await ChatHeirsTests.heirs(host, lines).goOnAsync(chat.id);
     return host.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id));
   }
 

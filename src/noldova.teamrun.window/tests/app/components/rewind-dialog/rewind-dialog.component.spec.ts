@@ -16,7 +16,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 import type { MockInstance } from "vitest";
 
 import { RewindDialogComponent } from "../../../../src/app/components/rewind-dialog/rewind-dialog.component";
-import type { RewoundDraft } from "../../../../src/app/models/rewound-draft";
+import { RewoundDraft } from "../../../../src/app/models/rewound-draft";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
@@ -123,6 +123,28 @@ describe("RewindDialogComponent", () => {
 
     await Wait.until(() => expect(text()).toBe(removed));
     expect(note()).toBeNull();
+  });
+
+  it.each([
+    { replies: 0, removed: "Back to the first message. This removes everything from there on." },
+    { replies: 1, removed: "Back to the first message. This removes everything from there on, including 1 reply." },
+    { replies: 2, removed: "Back to the first message. This removes everything from there on, including 2 replies." }
+  ])("says before the rewind where it goes back to for a message sent into a running reply, with $replies replies removed", async ({ replies, removed }) => {
+    await create(scoped(new ChatRewindScope(null, replies, null, null, null, null, "Back to the first message.")));
+
+    await Wait.until(() => expect(text()).toBe(removed));
+    expect(field(".nol-teamrun-restore-files").textContent?.trim()).toBe(Resources.restoreFilesThereLabel);
+  });
+
+  it("removes everything from the message the rewind went back to, and offers that one back instead of the chosen one", async () => {
+    await create(t => t.answer(MethodName.ChatRewind, () =>
+      new ChatRewindResult(SampleData.conversation, ["m1", "m2"], null, true, null, SampleData.userMessage).toJson()), true, SampleData.reply);
+
+    await submit();
+
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ChatRewindParams("c1", "m2", true).toJson());
+    expect(ids()).toEqual([]);
+    expect(store.rewoundDraft()).toEqual(RewoundDraft.of(SampleData.userMessage));
   });
 
   it("is described by what a rewind removes and keeps, under the title, when Rewind takes the first focus", async () => {

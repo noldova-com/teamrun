@@ -176,6 +176,7 @@ The dialog says how many of the replies you see go.
 A reply to a background task that shows nothing isn't counted, but Rewind goes back over it too.
 The message and everything after it are removed, and the message comes back into the message box, ready to edit and send again.
 If the box already held a draft, TeamRun asks whether to replace it.
+A message you sent into a running reply can't be taken back alone: Rewind goes back to the message that reply answers, and the dialog says so.
 
 The restore covers only the paths the removed replies changed.
 A file changed by something else, such as a pull or your own edit, stays as it is.

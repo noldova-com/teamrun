@@ -75,7 +75,8 @@ export class OwnCompactions {
     if (Object.isUndefined(pending))
       return;
     const waited = new AbortController();
-    const limit = this.timer.delayAsync(Resources.ownCompactionWaitLimit, AbortSignal.any([signal, waited.signal])).then(() => undefined, () => undefined);
+    const limit = this.timer.delayAsync(Resources.ownCompactionWaitLimit, AbortSignal.any([signal, waited.signal]))
+      .then(() => pending.giveUp.abort(), () => undefined);
     try {
       await Promise.race([pending.work, limit]);
     }
@@ -90,7 +91,7 @@ export class OwnCompactions {
       return;
     const pending = new PendingCompaction(reply.chatId);
     this.pending.set(key, pending);
-    pending.work = this.compactAfterAsync(reply, provider, requested, folder, context, pending.stop.signal)
+    pending.work = this.compactAfterAsync(reply, provider, requested, folder, context, pending)
       .then(() => undefined, (error: unknown) => this.log?.write(Resources.formatOwnCompactionUnposted(reply.chatId, Resources.formatFailureKind(error))))
       .finally(() => {
         if (this.pending.get(key) === pending)
@@ -101,9 +102,9 @@ export class OwnCompactions {
   public async compactAsync(reply: Message, triggerId: string | null, provider: Provider, requested: RequestedSettings, folder: string, session: string,
     windowTokens: number | null, context: ParticipantContext, signal: AbortSignal,
     answerAsync: (text: string, payload: JsonObject, keepAsync: (transaction?: SqlTransaction) => Promise<void>) => Promise<void>,
-    notice: SecretWaitNotice | null = null): Promise<boolean> {
+    notice: SecretWaitNotice | null = null, giveUp: AbortSignal = signal): Promise<boolean> {
     const askedAt = new Date().toISOString();
-    const compacted = await this.compactSessionAsync(reply, triggerId, provider, requested, folder, session, windowTokens, context, signal, notice);
+    const compacted = await this.compactSessionAsync(reply, triggerId, provider, requested, folder, session, windowTokens, context, signal, notice, giveUp);
     const teammateId = reply.teammateId;
     if (signal.aborted || Object.isNull(teammateId))
       return false;
@@ -150,7 +151,8 @@ export class OwnCompactions {
   }
 
   private async compactAfterAsync(reply: Message, provider: Provider, requested: RequestedSettings, folder: string, context: ParticipantContext,
-    signal: AbortSignal): Promise<void> {
+    pending: PendingCompaction): Promise<void> {
+    const signal = pending.stop.signal;
     const done = await this.messages.findAsync(reply.id);
     const session = done?.provenance?.nativeSessionId;
     if (Object.isNullOrUndefined(done) || done.status !== MessageStatus.Completed || Object.isNullOrUndefined(session))
@@ -163,24 +165,26 @@ export class OwnCompactions {
     if (used < SessionCompaction.limitOf(window) || await ParticipantContext.isResetSinceAsync(this.messages, done))
       return;
     await this.compactAsync(done, null, provider, requested, folder, session, window, context, signal,
-      (text, payload, keepAsync) => this.postAsync(done, text, payload, keepAsync, signal));
+      (text, payload, keepAsync) => this.postAsync(done, text, payload, keepAsync, signal), null, pending.giveUp.signal);
   }
 
   private async compactSessionAsync(reply: Message, triggerId: string | null, provider: Provider, requested: RequestedSettings, folder: string,
     session: string, windowTokens: number | null, context: ParticipantContext, signal: AbortSignal,
-    notice: SecretWaitNotice | null): Promise<SummaryPrompt | string> {
+    notice: SecretWaitNotice | null, giveUp: AbortSignal): Promise<SummaryPrompt | string> {
     const name = reply.teammateName;
     try {
       const window = windowTokens ?? Resources.handoverDefaultWindowTokens;
       const prompt = await context.createCompactionPromptAsync(reply, triggerId, window);
       if (Object.isNull(prompt))
         return Resources.formatOwnCompactionFailed(name, Resources.ownCompactionNoRoom);
-      const limited = AbortSignal.any([signal, AbortSignal.timeout(Resources.ownSummaryTimeout)]);
-      const summary = await this.summaries.askAsync(provider, requested, prompt.text, limited, notice);
+      const adapter = this.registry.get(requested.kind);
+      const isSlow = adapter.hasSlowSummaries === true;
+      const limited = isSlow ? signal : AbortSignal.any([signal, AbortSignal.timeout(Resources.ownSummaryTimeout)]);
+      const summary = await this.summaries.askAsync(provider, requested, prompt.text, AbortSignal.any([limited, giveUp]), notice,
+        isSlow ? null : Resources.ownSummaryTimeout);
       signal.throwIfAborted();
       if (Object.isNull(summary))
         return Resources.formatOwnCompactionFailed(name, Resources.ownCompactionUnanswered);
-      const adapter = this.registry.get(requested.kind);
       if (!Object.isUndefined(adapter.compactSessionAsync)) {
         const edits = await this.context.instructionEdits.readTextsAsync();
         const compaction = new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary, edits), SessionCompaction.keptOf(window), edits);
