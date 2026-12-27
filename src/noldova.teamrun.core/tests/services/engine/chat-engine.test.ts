@@ -16,7 +16,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { CaptureOutcome, ChangeStatus, CompareMethod, CompareOutcome, PreviewOutcome, RestoreOutcome } from "@noldova/checkpoints.protocol";
-import { ApprovalAsk, ApprovalsService, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, TurnResult,
+import { ApprovalAsk, ApprovalsService, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, TurnResult, TurnStart,
   UsageLimit } from "@noldova/teamrun.core";
 import {
   Approval,
@@ -3064,6 +3064,7 @@ export class ChatEngineTests {
   @TestData("fail", null, false)
   @TestData("fail", "session-1", true)
   @TestData("fail", "session-1", false)
+  @TestData("begin", null, true)
   @TestData("throw", null, true)
   @TestData("refuse", null, true)
   public async keepsATeammatesSessionWhenItsReplyEndsBeforeItsProviderBegins(how: string, named: string | null, isSent: boolean): Promise<void> {
@@ -3076,8 +3077,10 @@ export class ChatEngineTests {
     const run = host.adapter.runTurn.bind(host.adapter);
     const started = Promise.withResolvers<void>();
     const startless = how === "fail" || how === "refuse";
-    host.adapter.runTurn = async (_request, _listener, signal) => {
+    host.adapter.runTurn = async (_request, listener, signal) => {
       const stopped = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+      if (how === "begin")
+        await listener.onStartedAsync(new TurnStart(null, false));
       started.resolve();
       if (!startless)
         await stopped;
