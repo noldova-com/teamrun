@@ -3554,6 +3554,37 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async givesAHelperThatWaitedBehindAnotherTheSharedServersAfterTheReplyEndedAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.sharedServerUnavailable = () => null;
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, (await host.providerOfAsync()).id, true));
+    const held = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return request.prompt === "First." ? held.promise : undefined;
+      for (const description of ["First", "Second"])
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", description, `${description}.`));
+      return undefined;
+    };
+    const servers = (): string => JSON.stringify(host.adapter.requests.filter(t => t.prompt.endsWith("."))
+      .map(t => `${t.prompt} ${t.sharedServers.map(u => u.name).join()}`));
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.until("the reply's end", async () => await ChildRunsTests.statusAsync(host, reply.id) === MessageStatus.Completed, host.runs());
+    await host.until("the first helper", () => host.adapter.requests.some(t => t.prompt === "First."));
+    const before = servers();
+    held.resolve();
+    await host.until("the second helper", () => host.adapter.requests.some(t => t.prompt === "Second."));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["First. search"]), before);
+    Assert.areEqual(JSON.stringify(["First. search", "Second. search"]), servers());
+  }
+
+  @TestMethod
   public async refusesATeammateWhoseProviderIsntInstalledOrWhoseSignInExpired(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ChildRunsTests.ladder(host, "ask");
