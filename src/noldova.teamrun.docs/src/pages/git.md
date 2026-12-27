@@ -69,6 +69,15 @@ Choose **Show 12 unchanged lines**, for example, to see the lines between two ch
 
 ![A diff's header with the path src, app, greeting.ts, and app's list open: format.ts and greeting.ts, the open file, checked](/screenshots/git-diff-path.png)
 
+Open a file's diff again, and you're back at the line where you left it.
+TeamRun remembers this for the last 50 files while its window stays open, and only as long as neither side of the diff has changed.
+
+To find text in a diff or a conflict, click in the text and press Ctrl+F (Cmd+F on macOS).
+**Find in selection** keeps the search to the part of a line you selected, or to the lines of a longer selection.
+Select more than one word first, or the button stays off.
+Where you can edit the text, as on the new side of a file in **Changes** or in a conflict's result, **Show Replace** adds **Replace** and **Replace all**.
+With **Find in selection** on, **Replace all** changes nothing outside the selection.
+
 - Point at a file or folder row, or move the keyboard to it, for its buttons: **Stage** and **Discard** in Changes, **Unstage** in Staged.
   A folder's buttons act on every file under it.
 - Each group's header folds it, and its buttons act on the whole group: **Stage all** and **Discard all** on Changes, **Unstage all** on Staged.
@@ -173,7 +182,7 @@ A warning sign by the counts means something couldn't be read, such as a reposit
 - **Git**, in the chat's folder: status, diff, log and branches; stage and unstage; create and switch a branch; commit, push and pull.
 - **GitHub**, while you're signed in: read issues and pull requests, read a pull request's checks, and create a pull request.
 
-Steps that change something, such as a commit or a push, ask you first by their risk, as the chat's [permission mode](permissions.md) says.
+Steps that change something, such as a commit or a push, ask you first by their risk, as the teammate's [permission mode](permissions.md) in that chat says.
 The card names the module and the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`.
 
 ## GitHub links in a chat
@@ -188,7 +197,7 @@ When you come back to the window, the chips in view that can still change are re
 
 - `owner/repository#123` counts too.
 - A bare `#123` counts as an item of the chat's own repository, when the folder's Git remote is on `github.com`.
-- The message's text stays as typed, so **Copy** keeps the plain link.
+- The message's text stays as typed, so **Copy message** keeps the plain link.
 
 Signed out, offline, or with the GitHub module off, a link stays a plain link, and nothing asks you to sign in.
 

@@ -113,7 +113,8 @@ The **⋯** at a row's end has only what applies:
 - **Remove…**: asks first, and names the teammates who use it.
   Its folder and sign-in stay on your computer.
 
-A different profile folder clears the last sign-in check, and chats with that provider start fresh sessions.
+A different profile folder clears the last sign-in check.
+After a different profile folder or server address, chats with that provider start fresh sessions, and a line in each of them says so.
 
 ### Sign out in a terminal
 
@@ -245,7 +246,7 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
   When Anthropic refuses the sign-in, a first retry can still show that line.
   From the next retry, or as soon as Claude Code's own message says the sign-in failed, the reply stops with `Anthropic refused Claude Code's sign-in. Sign in again in Settings, Providers.`
 - **Your own environment variables:** a chat keeps variables you set for Claude Code, such as `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` and `CLAUDE_CODE_SUBAGENT_EFFORT`.
-  Keys, tokens and certificates stay out, and so does a variable that would send the chat to a service TeamRun doesn't use, or past the chat's permission mode.
+  Keys, tokens and certificates stay out, and so does a variable that would send the chat to a service TeamRun doesn't use, or past the teammate's permission mode.
   `CLAUDE_CODE_EFFORT_LEVEL` stays out too, so it can't override the teammate's effort.
   `CLAUDE_CONFIG_DIR` names the usual Claude Code folder, for the provider that uses it.
   A provider in a folder of its own ignores it.

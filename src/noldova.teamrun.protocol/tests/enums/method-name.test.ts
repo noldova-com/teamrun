@@ -46,6 +46,7 @@ export class MethodNameTests {
     Assert.areEqual("ProjectsLayoutRead", MethodName.ProjectsLayoutRead);
     Assert.areEqual("ProjectsLayoutSave", MethodName.ProjectsLayoutSave);
     Assert.areEqual("ChatList", MethodName.ChatList);
+    Assert.areEqual("ChatListPart", MethodName.ChatListPart);
     Assert.areEqual("ChatListEmpty", MethodName.ChatListEmpty);
     Assert.areEqual("ChatCreate", MethodName.ChatCreate);
     Assert.areEqual("ChatRename", MethodName.ChatRename);

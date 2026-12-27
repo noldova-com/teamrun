@@ -11,11 +11,13 @@ import "@noldova/context.core";
 export class PendingCompaction {
   public readonly chatId: string;
   public readonly stop: AbortController;
+  public readonly giveUp: AbortController;
   public work: Promise<void>;
 
   public constructor(chatId: string) {
     this.chatId = chatId;
     this.stop = new AbortController();
+    this.giveUp = new AbortController();
     this.work = Promise.resolve();
   }
 }

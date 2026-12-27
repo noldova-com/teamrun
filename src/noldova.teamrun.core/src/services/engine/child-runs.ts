@@ -193,11 +193,10 @@ export class ChildRuns {
       const teammateId = Object.isNull(now) ? turn.message.teammateId : now.teammate.id;
       const reads = Object.isNull(now) ? readOnly : ReadOnlyLaunch.isReadOnly(runs, this.registry.get(runs.kind));
       const chosen = Object.isNull(now) ? turn.provider : now.provider;
-      const running = AbortSignal.any([turn.run.signal, child.signal]);
-      const selectAsync = (launched: Provider | null, signal: AbortSignal = running): Promise<SharedMcpSelection> =>
+      const selectAsync = (launched: Provider | null, signal: AbortSignal = child.signal): Promise<SharedMcpSelection> =>
         this.sharedOfAsync(launched, teammateId, folder.path, turn.message.chatId, parent, signal);
       const selectPlannedAsync = (signal: AbortSignal): Promise<SharedMcpSelection> =>
-        ReadOnlyLaunch.plannedServersAsync(parent, child.id, signal, () => selectAsync(chosen, AbortSignal.any([running, signal])));
+        ReadOnlyLaunch.plannedServersAsync(parent, child.id, signal, () => selectAsync(chosen, AbortSignal.any([child.signal, signal])));
       const { provider, shared } = await ReadOnlyLaunch.serversAsync(reads, chosen, selectAsync);
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);

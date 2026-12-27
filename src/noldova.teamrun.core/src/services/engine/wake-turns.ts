@@ -45,6 +45,7 @@ import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
+import type { ReplyRun } from "./reply-run.js";
 import type { SessionReminders } from "./session-reminders.js";
 import type { TurnState } from "./turn-state.js";
 import { WaitingMessages } from "./waiting-messages.js";
@@ -60,7 +61,7 @@ export class WakeTurns {
   private readonly places: ReplyPlaces;
   private readonly state: TurnState;
   private readonly replyHops: Map<string, Map<string, ReplyStep>>;
-  private readonly followed: Map<ReplyWork, Promise<void>>;
+  private readonly followed: Map<ReplyWork, Promise<ReplyRun>>;
   private readonly toolCalls: McpToolCalls;
   private readonly childRuns: ChildRuns;
   private readonly readIdleCompaction: () => boolean;
@@ -97,7 +98,7 @@ export class WakeTurns {
   private readonly isSessionLeft: IEngineCallbacks["isSessionLeft"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
-    followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
+    followed: Map<ReplyWork, Promise<ReplyRun>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
     readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes, reminders: SessionReminders, timer: ITimer) {
     this.context = services.context;
     this.chats = services.chats;
@@ -319,7 +320,7 @@ export class WakeTurns {
     this.followed.set(item, following);
   }
 
-  public async followWithToolsAsync(item: ReplyWork, wake: WakeTurn, folder: WorkFolder): Promise<void> {
+  public async followWithToolsAsync(item: ReplyWork, wake: WakeTurn, folder: WorkFolder): Promise<ReplyRun> {
     const requested = await this.startedRequestedAsync(item.message);
     const run = this.createRun(item, folder, requested, item.message, new RequestedSettings(requested.kind, requested.model, requested.effort,
       requested.speed, wake.mode, wake.planFirst || requested.planFirst, requested.contextWindow));
@@ -339,6 +340,7 @@ export class WakeTurns {
         await this.reminders.releaseAsync(item.message.chatId, item.message.teammateId);
       const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
       this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, participants);
+      return run;
     }
     finally {
       try {
