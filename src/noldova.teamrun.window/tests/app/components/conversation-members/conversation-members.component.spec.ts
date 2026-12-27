@@ -541,6 +541,22 @@ describe("ConversationMembersComponent", () => {
       await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).length, ChatSettingsMenu.heldFor(store, "alice")]).toEqual([8, "gpt-5 high fast"]));
     });
 
+    it("leaves the effort and speed to a model that lacks the teammate's own, and keeps that on the next choices", async () => {
+      await create(t => {
+        ChatSettingsMenu.answerModelsOn(t);
+        data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", "fast")];
+      });
+
+      for (const [label, held] of new Map([["GPT-5 mini", "gpt-5-mini default default"], ["Low", "gpt-5-mini low default"], ["GPT-5", "gpt-5 low -"]])) {
+        await ChatSettingsMenu.openAsync("Alice", member, settle);
+        await Wait.until(() => expect(ChatSettingsMenu.rows().map(labelOf)).toContain(label));
+        menuItem(label).click();
+        await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).at(-1), ChatSettingsMenu.heldFor(store, "alice")])
+          .toEqual([`${SampleData.conversation.id}/alice ${held}`, held]));
+        await settle();
+      }
+    });
+
     it("shows the provider the chat uses for the teammate, keeps it on a choice, and gives it up with Use own", async () => {
       const home = new Provider("a3", "codex", "Home", "D:/home", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
       await create(t => {

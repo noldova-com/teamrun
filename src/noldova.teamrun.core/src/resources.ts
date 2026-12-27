@@ -75,6 +75,7 @@ export class Resources {
   public static readonly titleAskTimeout: number = 60_000;
   public static readonly titleModelSeparator: string = "/";
   public static readonly titleSessionsDirectoryName: string = "title-sessions";
+  public static readonly modelDefaultName: string = "Model default";
   public static readonly titleNotKept: string = "A chat's title couldn't be kept.";
   public static readonly titleChoiceNotRead: string = "The Title model setting couldn't be read, so the chat's model names the chat.";
   public static readonly titleLabelPattern: RegExp =
@@ -568,6 +569,7 @@ export class Resources {
   public static readonly issueRepositoryLength: number = 210;
   public static readonly branchIssuePattern: RegExp = /(?<![A-Za-z0-9.])#?(?:(?:issue|gh)-?)?(\d{1,9})(?![A-Za-z0-9.])/gi;
   public static readonly spaceMovesMigrationId: string = "20261226230000_SpaceMoves";
+  public static readonly freedOrganizationChatsMigrationId: string = "20261227050000_FreedOrganizationChats";
   public static readonly notPutBackTable: string = "notPutBack";
   public static readonly saveNotPutBack: string =
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
@@ -1176,6 +1178,9 @@ export class Resources {
     + "json_object('teammateId', json_extract(payload, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IS NOT NULL "
     + "AND json_extract(payload, '$.responder.teammateId') IS NOT json_extract(payload, '$.organizationChat.teammateId')";
+  public static readonly freeChatsOfGoneTeammates: string = Resources.formatChatsFreed("chats", "json", String.empty);
+  public static readonly freeChatsOfGoneTeammatesInChanges: string = Resources.formatChatsFreed("__changes", "payload",
+    "entity = 'Chat' AND json_valid(payload) AND ");
   public static readonly leaveChatsTheirInheritance: readonly string[] = [Resources.formatInheritance("chats", "json", String.empty),
     Resources.formatInheritance("__changes", "payload", "entity = 'Chat' AND json_valid(payload) AND ")];
   public static readonly dropDefaultsOfTeammateChats: readonly string[] = [Resources.formatDefaultsDrop("chats", "json", String.empty),
@@ -1842,6 +1847,7 @@ export class Resources {
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly sustainStoppedBeforeWriting: string =
     "Your last turn stopped at a usage limit before it wrote anything. Answer the message above from the start.";
+  public static readonly sustainWokenStopped: string = "It stopped at a usage limit before it wrote anything. Go on from there.";
   public static readonly indexMessageText: string =
     `INSERT INTO messageText (rowid, text) SELECT m.rowid, ${Resources.formatMessageText("m")} FROM messages m WHERE ${Resources.formatSettled("m")}`;
   public static readonly createMessageText: readonly string[] = [
@@ -2064,6 +2070,8 @@ export class Resources {
   public static readonly insertChat: string = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly selectChatById: string = "SELECT json FROM chats WHERE id = ?";
   public static readonly selectOrganizationChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ?";
+  public static readonly selectTeammateOrganizationChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.teammateId') = ? "
+    + "ORDER BY createdAt, rowid";
   public static readonly selectPlacedChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.place.organizationId') = ? ORDER BY createdAt, rowid";
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";
@@ -2539,6 +2547,8 @@ export class Resources {
   public static readonly noFileCopyReason: string = "TeamRun saved no copy of the files before this message.";
   public static readonly folderChangedReason: string = "The chat's folder has changed since this message.";
   public static readonly noReplyToUndoReason: string = "There is no reply to undo.";
+  public static readonly rewindToAskedReason: string = "This message went into a running reply, so the rewind goes back to the message that reply answers.";
+  public static readonly rewindToReplyReason: string = "This message went into a running reply, so the rewind goes back to the start of that reply.";
   public static readonly restoreRefusals: ReadonlyMap<string, string> = new Map([
     ["CheckpointMissing", "The checkpoint taken before that reply is gone, so no files were restored."],
     ["FolderMissing", "The project's folder is missing, so no files were restored."],
@@ -2894,6 +2904,10 @@ export class Resources {
 
   public static formatSustainReturned(kind: string, label: string, model: string | null): string {
     return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because its usage reset`;
+  }
+
+  public static formatSustainWoken(note: string): string {
+    return `Your last turn started by itself, after you answered the message above: ${note}`;
   }
 
   public static formatSustainContinued(written: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
@@ -3898,6 +3912,15 @@ export class Resources {
       + `'sessionReset', ${flag("$.sessionReset")}, 'forkedSession', json(coalesce(json_extract(${column}, '$.forkedSession'), 'null')), `
       + `'planApproved', ${flag("$.approvedResponderPlan")}), '$.responder', json('null')), ${Resources.defaultsOfChats}) `
       + `WHERE ${condition}json_extract(${column}, '$.responder.teammateId') IS NULL AND json_extract(${column}, '$.organizationChat.teammateId') IS NULL`;
+  }
+
+  private static formatChatsFreed(table: string, column: string, condition: string): string {
+    const folder = `(SELECT json_extract(o.json, '$.folder') FROM organizations o `
+      + `WHERE o.id = json_extract(${table}.${column}, '$.organizationChat.organizationId'))`;
+    return `UPDATE ${table} SET ${column} = json_remove(CASE WHEN json_extract(${column}, '$.projectId') IS NULL `
+      + `AND json_extract(${column}, '$.attachedFolder') IS NULL `
+      + `AND ${folder} IS NOT NULL THEN json_set(${column}, '$.attachedFolder', ${folder}) ELSE ${column} END, '$.organizationChat') `
+      + `WHERE ${condition}json_extract(${column}, '$.organizationChat.teammateId') NOT IN (SELECT id FROM teammates)`;
   }
 
   private static formatDefaultsDrop(table: string, column: string, condition: string): string {
@@ -5068,6 +5091,20 @@ export class Resources {
 
   public static formatSessionReset(name: string, by: string | null): string {
     return Object.isNull(by) ? `Context reset for ${name}.` : `Context reset for ${name} by ${by}.`;
+  }
+
+  public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string {
+    const next = isKept ? `goes on in the session ${name} had there, or starts a new one when that no longer fits` : "starts a new session";
+    return `${name}'s provider changed to ${provider}, so the next reply in this chat ${next}.`;
+  }
+
+  public static formatSessionProviderMoved(name: string, provider: string, isFolder: boolean): string {
+    return `The ${isFolder ? "profile folder" : "server address"} of ${provider} changed, so ${name}'s next reply in this chat starts a new session.`;
+  }
+
+  public static formatSessionTakenOver(name: string, goesOn: boolean): string {
+    return `${name} took over this chat, so the next reply ${goesOn ? "goes on in another session than" : "starts a new session instead of"} `
+      + `the one ${name} last had here.`;
   }
 
   public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,

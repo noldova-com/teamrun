@@ -227,6 +227,7 @@ export class Resources {
   public static readonly binaryMediaType: string = "application/octet-stream";
   public static readonly pastedTextMediaType: string = "text/plain";
   public static readonly pastedTextName: string = "pasted.txt";
+  public static readonly pastedPictureName: string = "image.png";
   public static readonly dataUrlSeparator: string = ",";
   public static readonly dataUrlStart: string = "data:";
   public static readonly enterKey: string = "Enter";
@@ -816,6 +817,7 @@ export class Resources {
   public static readonly rewindKeepsSessionText: string = "The next reply still knows what was said before.";
   public static readonly rewindFreshSessionText: string = "The next reply starts fresh and is told what was said before; in a long chat, only the latest part.";
   public static readonly restoreFilesLabel: string = "Also put the files back as they were before this message";
+  public static readonly restoreFilesThereLabel: string = "Also put the files back as they were then";
   public static readonly restoringFilesLabel: string = "Restoring files…";
   public static readonly rewindingLabel: string = "Rewinding…";
   public static readonly rewindProgressDelay: number = 500;
@@ -2454,7 +2456,7 @@ export class Resources {
   public static readonly actionsColumn: string = "Actions";
   public static readonly editLabel: string = "Edit";
   public static readonly unavailableTeammateLabel: string = "Unavailable";
-  public static readonly notInCatalogNote: string = "Not in catalog";
+  public static readonly notOfferedNote: string = "Not offered right now";
   public static readonly noProvidersForTeammate: string = "Add a provider first, in Providers.";
   public static readonly providersTitle: string = "Providers";
   public static readonly providersHint: string = "TeamRun runs each provider's own tool, signed in to your subscription.";
@@ -4482,7 +4484,7 @@ export class Resources {
   }
 
   public static formatUnlisted(value: string): string {
-    return `${value} (not in the current catalog)`;
+    return `${value} (not offered right now)`;
   }
 
   public static formatUnlistedModel(model: string): string {
@@ -4774,6 +4776,11 @@ export class Resources {
     if (replies === 0)
       return Resources.rewindRemovedText;
     return `This removes this message and everything after it, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
+  }
+
+  public static formatRewindRemovedFromThere(replies: number): string {
+    const included = replies === 0 ? String.empty : `, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}`;
+    return `This removes everything from there on${included}.`;
   }
 
   public static formatReplyCount(count: number): string {

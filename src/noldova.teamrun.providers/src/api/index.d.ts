@@ -1304,16 +1304,17 @@ export interface IProcessTree {
   endOwnTree(processId: number, startedBy: number): Promise<boolean>;
 
   /**
-   * Ends every process under a running process, through context's `ProcessTree.endDescendantsAsync`, but leaves that process itself running. On
-   * Windows it does nothing, since {@link endLeftovers} finds those processes through their parent ids once the process has exited, so a stop
-   * lists once there.
+   * Ends every process under a running process, but leaves that process itself running, through context's `ProcessTree.endDescendantsAsync`. On
+   * Windows it only notes them, for {@link endLeftovers} to end what is left of them: there the process may be the shell of a batch file with the
+   * agent as its child, and once the process and one it started have exited, a listing no longer tells what that one started.
    * @param processId The running process whose descendants end; nothing ends when it isn't running, and a failed read or end is logged.
    */
   endDescendants(processId: number): Promise<void>;
 
   /**
    * Ends what a process that has exited left running. On Windows, every process listed under its id that started between `launched` and
-   * `exited`, so not the child of a later process the system gave that id, and what those started, in rounds as {@link endTree} ends a tree.
+   * `exited`, so not the child of a later process the system gave that id, those {@link endDescendants} noted under it, and what all of them
+   * started, in rounds as {@link endTree} ends a tree.
    * Elsewhere, `SIGKILL` to every process of its process group, which it led since its command {@link ProcessCommand.ownsGroup}, whose start, as
    * `ps` tells it up to two seconds early, may be no earlier than `launched`, unless a process with its id is listed again; a group's id isn't
    * given to another process while the group has a process, so that includes what its processes started after it exited, but only while one of them
@@ -7161,6 +7162,8 @@ export declare class Resources {
   public static readonly piCheckReleased: string;
   public static readonly piSettingsFile: string;
   public static readonly piExtensionFile: string;
+  /** The folder in Pi's extension folder that names the sessions which only ran a command so far, so that they get the whole chat with their next message, also after a restart. */
+  public static readonly piChatlessFolder: string;
   public static readonly piMinimumVersion: readonly number[];
   public static readonly piVersionPattern: RegExp;
   public static readonly piModeArgument: string;
@@ -7556,6 +7559,8 @@ export declare class Resources {
   public static formatPiTimedOut(command: string): string;
 
   public static formatPiRefused(command: string, error: string | null): string;
+
+  public static formatPiSessionGone(file: string): string;
 
   public static formatPiExited(code: number | null, signal: string | null, stderr: string): string;
 
@@ -16094,6 +16099,8 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly planMode: string;
   public readonly planExitKind: string;
   public readonly takesTeamRunTools: boolean;
+  /** `true`: the person's own computer or server writes the summary, and may take long. */
+  public readonly hasSlowSummaries: boolean;
   /**
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
    * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;

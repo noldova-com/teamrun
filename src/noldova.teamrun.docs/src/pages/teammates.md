@@ -14,7 +14,7 @@ Each teammate's row has **Edit**, **New chat** (a new chat with that teammate) a
 A row can also say:
 
 - **Used up, resets** and a time, while its provider's plan is used up;
-- **Not in catalog**, when the provider no longer lists its model: choose another model;
+- **Not offered right now**, when the provider no longer lists its model: choose another model;
 - **Unavailable**, when its provider can't run it, such as a provider that was removed.
 
 ## Add a teammate
@@ -60,6 +60,7 @@ A change here doesn't reach that chat, so Edit teammate names it under the setti
 
 A new provider is different, since each provider has models and permission modes of its own.
 A chat on the teammate's own provider then forgets its model, effort and speed, and a permission mode chosen there becomes the new provider's closest one that allows no more.
+If the teammate has already answered in that chat, a line there says that its next reply starts a new session, or goes on in the one it had with that provider before.
 If the new provider has no mode that strict, TeamRun names the chat and changes nothing: choose a mode there that allows more first.
 
 ![Permission mode in Edit teammate for Reviewer, with a note that the chat Trail notes keeps its own choice: Read Only](/screenshots/teammates-chat-choice.png)

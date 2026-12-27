@@ -114,7 +114,7 @@ test("three pages open as tabs still show their pages after the window closes to
       .poll(() => app.electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), { message: "the window closed to the tray", ...TeamRunApp.pollOf(30_000) })
       .toBe(0);
     const shown = app.electronApp.waitForEvent("window", { timeout: 60_000 });
-    await app.electronApp.evaluate(({ app: electron }) => electron.emit("second-instance"));
+    await app.electronApp.evaluate(({ app: electron }) => electron.emit("second-instance", {}, [], ""));
     const reopened = await shown;
 
     for (const title of TITLES)

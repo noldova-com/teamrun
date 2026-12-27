@@ -2209,6 +2209,10 @@ export declare class Resources {
   public static readonly defaultSpeedField: string;
   /** Name of a requested, observed or teammate speed field: `speed`. */
   public static readonly speedField: string;
+  /** The wire field that says a chat uses its model's default effort. */
+  public static readonly usesDefaultEffortField: string;
+  /** The wire field that says a chat uses its model's default speed. */
+  public static readonly usesDefaultSpeedField: string;
   /** Name of the observed settings' field saying why the requested speed can't serve: `speedUnavailable`. */
   public static readonly speedUnavailableField: string;
   /** Name of a teammate's, an update's and requested settings' chosen context window field: `contextWindow`. */
@@ -2503,11 +2507,21 @@ export declare class Resources {
    */
   public static readonly memberSettingsSource: string;
   /**
+   * The planPassingSources protocol values: the `source` of each of TeamRun's own notes after which a plan still waits for the person's approval.
+   */
+  public static readonly planPassingSources: readonly string[];
+  /**
    * The sessionResetSource protocol value: the `source` of the note a session reset posts as the chat's divider, whose payload names the
    * teammate whose session was reset by `teammateId`, `null` for the chat's default teammate, and `teammateName`, and the teammate that reset it
    * by `byTeammateId` and `byName`, both `null` for the person.
    */
   public static readonly sessionResetSource: string;
+  /**
+   * The sessionChangedSource protocol value: the `source` of the note that says why a teammate's next reply in a chat doesn't go on in its last
+   * session there: its own provider changed, that provider's profile folder or server address changed, or it took over a chat that had no
+   * teammate. Its payload names the teammate by `teammateId` and `teammateName`.
+   */
+  public static readonly sessionChangedSource: string;
   /**
    * The wentAheadSource protocol value: the `source` of the note that tells a reply waits on the person while later replies in its chat go ahead.
    * In a manager's chat it's TeamRun's own message, whose payload names the waiting reply by `messageId`, its chat by `chatId` and its teammate by
@@ -4153,6 +4167,14 @@ export declare class Resources {
    * Name of a rewind scope's field that says why teammates will forget the chat: `lostSessionReason`.
    */
   public static readonly lostSessionReasonField: string;
+  /**
+   * Name of a rewind scope's field that says where the rewind goes back to instead of the chosen message: `startReason`.
+   */
+  public static readonly startReasonField: string;
+  /**
+   * Name of a rewind result's field holding the person's message to offer back instead of the chosen one: `draft`.
+   */
+  public static readonly rewoundDraftField: string;
   /**
    * Name of a rewind result's field holding the chat: `chat`.
    */
@@ -6574,6 +6596,15 @@ export declare class Chat {
    * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
    */
   public get pageWorkspace(): string;
+
+  /**
+   * Gives the folder the chat's replies work in: its project's, or without a project the attached folder, else its organization's default folder,
+   * else the chat's own.
+   * @param projectRoot The root of the chat's project, or `null` when it has none or it can't be found.
+   * @param organizations The organizations, among them the one the chat belongs to or is placed in.
+   * @returns The folder, or `null` when the chat's project has no known root.
+   */
+  public mainFolderIn(projectRoot: string | null, organizations: readonly Organization[]): string | null;
 
   /**
    * Reads a chat from untrusted JSON.
@@ -12371,6 +12402,11 @@ export declare class ChatRewindResult {
    * changed since; `null` when it finished or none was asked for.
    */
   public readonly restoreRefusal: string | null;
+  /**
+   * The person's message to offer back in the message box instead of the chosen one: the message that a reply answers, when the chosen one
+   * was sent into that reply; `null` when the chosen message itself comes back.
+   */
+  public readonly draft: Message | null;
 
   /**
    * Initializes the result.
@@ -12379,14 +12415,15 @@ export declare class ChatRewindResult {
    * @param restoredFiles How many files the restore changed, or `null`.
    * @param sessionKept Whether the provider's session continues; `false` by default.
    * @param restoreRefusal Why the asked-for restore changed no files, or `null`; `null` by default.
+   * @param draft The person's message to offer back instead of the chosen one, or `null`; `null` by default.
    */
   public constructor(chat: Chat, removedMessageIds: readonly string[], restoredFiles: number | null, sessionKept?: boolean,
-    restoreRefusal?: string | null);
+    restoreRefusal?: string | null, draft?: Message | null);
 
   /**
    * Reads the result from untrusted JSON.
    * @param value The untrusted value, expected to carry `chat`, `removedMessageIds`, `restoredFiles`, and optionally
-   * `sessionKept` (`false` when absent) and `restoreRefusal` (`null` when absent).
+   * `sessionKept` (`false` when absent), `restoreRefusal` and `draft` (`null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The result.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -13573,6 +13610,11 @@ export declare class ChatRewindScope {
    * Why they will, and what they are told of the chat; `null` with the title.
    */
   public readonly lostSessionReason: string | null;
+  /**
+   * Where the rewind goes back to, in plain words, when the chosen message was sent into a running reply: to the message that the reply answers,
+   * or to the reply's start when no message asked for it; `null` when it goes back to the chosen message, and from a runtime part that doesn't say.
+   */
+  public readonly startReason: string | null;
 
   /**
    * Initializes the scope.
@@ -13582,14 +13624,15 @@ export declare class ChatRewindScope {
    * @param keepsSession Whether the next reply still knows what was said before; `null`, the default, when there is nothing to say about it.
    * @param lostSessionTitle Which teammates will forget the chat; `null` by default.
    * @param lostSessionReason Why they will; `null` by default.
+   * @param startReason Where the rewind goes back to instead of the chosen message; `null` by default.
    */
   public constructor(wholeFolderReason: string | null, replies?: number | null, noRestoreReason?: string | null, keepsSession?: boolean | null,
-    lostSessionTitle?: string | null, lostSessionReason?: string | null);
+    lostSessionTitle?: string | null, lostSessionReason?: string | null, startReason?: string | null);
 
   /**
    * Reads the scope from untrusted JSON.
    * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`, `noRestoreReason`, `keepsSession`,
-   * `lostSessionTitle` and `lostSessionReason`.
+   * `lostSessionTitle`, `lostSessionReason` and `startReason`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -16852,6 +16895,20 @@ export declare class ReplyPart {
 }
 
 /**
+ * Tells which messages after a plan leave it waiting for the person's approval.
+ */
+export declare class PlanWait {
+  /**
+   * Reads whether a plan still waits after a message: one that was sent into the reply that wrote the plan, the waiting reply whose message
+   * that reply read, or TeamRun's own line about settings changed in the chat, a compacted session, a teammate that went ahead or the reset
+   * of another teammate's session. The reset of its own teammate's session, another reply and any other message end the wait.
+   * @param message A message that stands after the plan's reply.
+   * @param plan The reply whose plan waits.
+   */
+  public static goesOnAfter(message: Message, plan: Message): boolean;
+}
+
+/**
  * Divides a reply where messages were sent into it while it ran.
  */
 export declare class ReplyDivision {
@@ -19229,24 +19286,35 @@ export declare class ChatMemberModeParams {
 export declare class ChatMemberSettings {
   /** The model id, or `null` for the teammate's own model. */
   public readonly model: string | null;
-  /** The effort level, or `null` for the teammate's own effort. */
+  /** The effort level, or `null` for the teammate's own effort, or for the model's default with `usesDefaultEffort`. */
   public readonly effort: string | null;
-  /** The speed id, or `null` for the teammate's own speed; `null` by default. */
+  /** The speed id, or `null` for the teammate's own speed, or for the model's default with `usesDefaultSpeed`; `null` by default. */
   public readonly speed: string | null;
   /**
    * The provider that answers for the teammate in this chat, or `null` for the teammate's own; `null` by default.
    * On another provider than the teammate's own, a `null` model, effort or speed is that provider's default.
    */
   public readonly providerId: string | null;
+  /** Whether the chat uses the model's default effort instead of the teammate's own, such as with a model that doesn't offer it; `false` by default. */
+  public readonly usesDefaultEffort: boolean;
+  /** Whether the chat uses the model's default speed instead of the teammate's own, such as with a model that doesn't offer it; `false` by default. */
+  public readonly usesDefaultSpeed: boolean;
   /**
    * Creates a validated immutable value.
-   * @throws ArgumentException when the model, effort, speed or provider id is blank rather than null.
+   * @throws ArgumentException when the model, effort, speed or provider id is blank rather than null, or a setting has both a value and the model's default.
    */
-  public constructor(model: string | null, effort: string | null, speed?: string | null, providerId?: string | null);
+  public constructor(model: string | null, effort: string | null, speed?: string | null, providerId?: string | null, usesDefaultEffort?: boolean,
+    usesDefaultSpeed?: boolean);
 
-  /** Reads a wire value, one without `speed` or `providerId` as `null`, and reports malformed fields at their JSON path. */
+  /**
+   * Reads a wire value, one without `speed` or `providerId` as `null` and one without a default's field as `false`, and reports malformed fields at their
+   * JSON path.
+   */
   public static fromJson(value: unknown, path?: string): ChatMemberSettings;
-  /** Returns these settings with each `null` model, effort and speed filled from the given ones, which are of the same provider. */
+  /**
+   * Returns these settings with each `null` model, effort and speed filled from the given ones, which are of the same provider.
+   * An effort or speed at the model's default stays `null`.
+   */
   public filledFrom(own: ChatMemberSettings): ChatMemberSettings;
   /** Returns the wire representation. */
   public toJson(): JsonObject;

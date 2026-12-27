@@ -49,12 +49,22 @@ export class ChatOwnChoices {
 
   public effortNotes(): readonly string[] {
     const own = this.own.effort ?? this.catalog.selectedEffortOf(this.own.model);
-    return this.settingsNotes(t => Object.isNull(t.effort) || !this.runsOwnModel(t) || t.effort === own ? null : this.effortText(t.model, t.effort));
+    return this.settingsNotes(t => {
+      const effort = t.usesDefaultEffort ? this.catalog.selectedEffortOf(t.model) : t.effort;
+      if (!this.runsOwnModel(t) || effort === own || Object.isNull(t.effort) && !t.usesDefaultEffort)
+        return null;
+      return Object.isNull(t.effort) ? Resources.formatEffortChoice(Resources.modelDefaultEffort) : this.effortText(t.model, t.effort);
+    });
   }
 
   public speedNotes(): readonly string[] {
     const own = this.own.speed ?? this.catalog.defaultSpeedOf(this.own.model);
-    return this.settingsNotes(t => Object.isNull(t.speed) || !this.runsOwnModel(t) || t.speed === own ? null : this.speedText(t.model, t.speed));
+    return this.settingsNotes(t => {
+      const speed = t.usesDefaultSpeed ? this.catalog.defaultSpeedOf(t.model) : t.speed;
+      if (!this.runsOwnModel(t) || speed === own || Object.isNull(t.speed) && !t.usesDefaultSpeed)
+        return null;
+      return Object.isNull(t.speed) ? Resources.formatSpeedChoice(Resources.modelDefaultSpeed) : this.speedText(t.model, t.speed);
+    });
   }
 
   private settingsNotes(describe: (settings: ChatMemberSettings) => string | null): readonly string[] {

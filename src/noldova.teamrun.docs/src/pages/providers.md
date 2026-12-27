@@ -113,7 +113,8 @@ The **⋯** at a row's end has only what applies:
 - **Remove…**: asks first, and names the teammates who use it.
   Its folder and sign-in stay on your computer.
 
-A different profile folder clears the last sign-in check, and chats with that provider start fresh sessions.
+A different profile folder clears the last sign-in check.
+After a different profile folder or server address, chats with that provider start fresh sessions, and a line in each of them says so.
 
 ### Sign out in a terminal
 
@@ -505,4 +506,4 @@ The summary's instructions are **Summary of a chat** and **Summary of a chat: no
 ## When a model isn't offered
 
 When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply fails and says to refresh the models and choose one in the teammate's dialog or the composer's model picker.
-The Teammates table marks a model missing from the provider's current list **Not in catalog**.
+The Teammates table marks a model missing from the provider's current list **Not offered right now**.

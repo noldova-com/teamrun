@@ -12,15 +12,16 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, type SessionCompaction, type SharedMcpRefusal,
-  SignInCheck, TurnOutcome, type TurnRequest, TurnResult,
+  SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult,
   TurnStart } from "@noldova/teamrun.core";
-import { AuthStatus, ForkedSession, InstructionKey, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList,
+import { AuthStatus, DetailKind, ForkedSession, InstructionKey, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList,
   type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
 import type { ILeftoverSweep } from "../../interfaces/i-leftover-sweep.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import type { AppServerClientInfo } from "../../models/app-server-client-info.js";
+import type { LocalChatMessage } from "../../models/local-chat-message.js";
 import { LocalEndpoint } from "../../models/local-endpoint.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -51,12 +52,14 @@ export class LocalAdapter implements IProviderAdapter {
   public readonly planMode: string = LocalResources.planMode;
   public readonly planExitKind: string = LocalResources.submitPlan;
   public readonly takesTeamRunTools: boolean = true;
+  public readonly hasSlowSummaries: boolean = true;
   private readonly sources: LocalSources;
   private readonly shared: LocalMcpServers;
   private readonly commands: LocalCommands;
   private readonly turns: Map<string, LocalTurn> = new Map<string, LocalTurn>();
   private readonly running: Map<string, Promise<TurnResult>> = new Map<string, Promise<TurnResult>>();
   private readonly fileThinkings: Map<string, LocalThinking> = new Map<string, LocalThinking>();
+  private readonly imagesUnseen: Set<string> = new Set<string>();
   private server: LlamaServerProcess | null = null;
   private starting: Promise<LlamaServerProcess> | null = null;
   private using: number = 0;
@@ -125,18 +128,28 @@ export class LocalAdapter implements IProviderAdapter {
   }
 
   private async runSessionAsync(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, sessionId: string): Promise<TurnResult> {
-    const resumed = !Object.isNull(request.resumeNativeSessionId);
+    const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
     const wanted = request.requested.effort ?? (request.isolated ? LocalResources.thinkingOff : null);
     let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, wanted, null);
     let leased = false;
+    let begun: LocalTurn | null = null;
     try {
       const model = await this.sources.findAsync(Object.isNull(request.provider) ? null : request.provider.serverAddress, request.requested.model, signal);
       const window = LocalAdapter.windowOf(model, request.requested.contextWindow);
       observed = LocalAdapter.observedOf(model, this.thinkingOf(model), wanted);
-      await listener.onStartedAsync(new TurnStart(sessionId, resumed));
+      const saved = Object.isNull(request.resumeNativeSessionId) ? null : LocalSession.open(file);
+      const lostReason = Object.isNull(saved) ? null : saved.lostReason;
+      const earlier = Object.isNull(saved) || !Object.isNull(lostReason) ? null : saved.history;
+      if (!Object.isNull(lostReason) && Object.isNull(request.freshPrompt) && request.prompt === LocalResources.commandsEnded) {
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatWakeWaits(lostReason), null, null));
+        return new TurnResult(TurnOutcome.Completed, sessionId, observed, null, null, null, null, null, false);
+      }
+      if (!Object.isNull(lostReason))
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(lostReason), Resources.resumeNotePayload, null));
+      await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(earlier)));
       await listener.onObservedAsync(observed);
       const shared = await this.shared.openAsync(sessionId, request, listener, signal);
-      const endpoint = await this.endpointOf(model, request.requested.contextWindow, signal);
+      const endpoint = await this.endpointOf(model, request.requested.contextWindow, listener, signal);
       leased = Object.isNull(model.address);
       const thinking = this.thinkingOf(model);
       const run = LocalAdapter.observedOf(model, thinking, wanted);
@@ -145,26 +158,39 @@ export class LocalAdapter implements IProviderAdapter {
         await listener.onObservedAsync(observed);
       }
       const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
-      const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
+      await this.noteUnseenImagesAsync(sessionId, sees, earlier ?? [], listener);
       const commands = this.commands.beginTurn(sessionId, request, listener);
       const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
         thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared,
         async stop => {
           return await this.shared.openAsync(sessionId, request.withServers(await request.selectServersAsync(stop)), listener, stop);
         }, commands);
+      begun = turn;
       this.turns.set(sessionId, turn);
-      await turn.runAsync(resumed);
+      await turn.runAsync(earlier);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);
     }
     catch (error) {
-      return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, sessionId, observed, null)
-        : new TurnResult(TurnOutcome.Failed, sessionId, observed, FailureDescriber.describe(error));
+      const isSent = begun?.isSaved === true;
+      return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, sessionId, observed, null, null, null, null, null, isSent)
+        : new TurnResult(TurnOutcome.Failed, sessionId, observed, FailureDescriber.describe(error), null, null, null, null, isSent);
     }
     finally {
       this.shared.rest(sessionId);
       if (leased)
         this.release();
     }
+  }
+
+  private async noteUnseenImagesAsync(sessionId: string, sees: boolean, earlier: readonly LocalChatMessage[], listener: ITurnListener): Promise<void> {
+    if (sees) {
+      this.imagesUnseen.delete(sessionId);
+      return;
+    }
+    if (this.imagesUnseen.has(sessionId) || !earlier.some(t => t.imageCount > 0))
+      return;
+    this.imagesUnseen.add(sessionId);
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.earlierImagesUnseen, null, null));
   }
 
   private release(): void {
@@ -207,6 +233,8 @@ export class LocalAdapter implements IProviderAdapter {
   }
 
   public async closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
+    for (const sessionId of nativeSessionIds)
+      this.imagesUnseen.delete(sessionId);
     await Promise.all([this.shared.closeAsync(nativeSessionIds), this.commands.closeAsync(nativeSessionIds)]);
   }
 
@@ -250,11 +278,12 @@ export class LocalAdapter implements IProviderAdapter {
     return Object.isNull(length) ? LocalResources.contextSize : Math.min(length, LocalResources.contextSize);
   }
 
-  private async endpointOf(model: LocalModel, chosen: number | null, signal: AbortSignal): Promise<LocalEndpoint> {
+  private async endpointOf(model: LocalModel, chosen: number | null, listener: ITurnListener, signal: AbortSignal): Promise<LocalEndpoint> {
     if (!Object.isNull(model.address))
       return new LocalEndpoint(model.address, null);
     const file = model.file;
     const size = LocalAdapter.managedWindowOf(model, chosen);
+    let isTold = false;
     for (;;) {
       signal.throwIfAborted();
       if (!Object.isNull(this.starting))
@@ -266,6 +295,11 @@ export class LocalAdapter implements IProviderAdapter {
         return server.endpoint;
       }
       if (this.using > 0) {
+        if (!isTold) {
+          isTold = true;
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.serverTaken, null, null));
+          continue;
+        }
         await Promise.race([new Promise<void>(resume => this.drained.push(resume)), once(signal, LocalResources.abortEvent)]);
         continue;
       }

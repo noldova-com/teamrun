@@ -31,7 +31,7 @@ The command works on the same data as the TeamRun window, in the [data folder](.
 | `move-chat <chatId> <projectId>` | Moves a chat to another project. |
 | `search <text…> [--limit <count>]` | Lists the chats whose title or messages hold the text, ignoring case, the latest active first: 20 at most by default, and 100 at most. Each shows where the text is: in the title, or a message's number and the text around it. |
 | `list-messages <chatId> [--before <sequence>] [--limit <count>]` | Lists a chat's latest messages, 20 by default, or those before a message number. Your own messages are by `User`; a message a teammate sent from another chat names the teammate and that chat. |
-| `rewind <chatId> <messageId> [--restore-files]` | Removes a message and every message after it, and says whether the teammate's session goes on from there or the next reply starts a new one. With `--restore-files`, it also puts back the files the removed replies changed, where it can, and says why when it can't. |
+| `rewind <chatId> <messageId> [--restore-files]` | Removes a message and every message after it, and says whether the teammate's session goes on from there or the next reply starts a new one. With `--restore-files`, it also puts back the files the removed replies changed, where it can, and says why when it can't. For a message sent into a running reply, it starts at the message that reply answers, or at the reply's start when no message asked for it. |
 | `list-approvals <chatId> [--pending]` | Lists a chat's approvals and questions, or with `--pending` only those still waiting for an answer. |
 
 ## Flags for you

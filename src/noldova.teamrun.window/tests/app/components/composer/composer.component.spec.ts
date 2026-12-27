@@ -1404,6 +1404,35 @@ describe("ComposerComponent", () => {
     expect(data.members).toEqual([]);
   });
 
+  it("leaves the effort and speed to a model that lacks the teammate's own, and lets Model default stand over its own speed", async () => {
+    const data = new TeammateFixture(context);
+    data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "max", "t", "t", "fast")];
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+      new ProviderModel("gpt-5", "GPT-5", "", ["low", "max"], true, null, true, "low", {}, [new ProviderSpeed("fast", "Fast")]),
+      new ProviderModel("gpt-5-mini", "GPT-5 mini", "", ["low", "medium"], false, null, true, "medium", {}, [new ProviderSpeed("quick", "Quick")]),
+      new ProviderModel("gpt-5-nano", "GPT-5 nano", "", [], false, null, true)]));
+    await prepare();
+    await render();
+    const defaults = { usesDefaultEffort: true, usesDefaultSpeed: true };
+    const picked: object[] = [];
+
+    for (const [label, settings] of new Map<string, object | null>([
+      ["GPT-5 nano", { model: "gpt-5-nano", effort: null, speed: null, ...defaults }],
+      ["GPT-5 mini", { model: "gpt-5-mini", effort: null, speed: null, ...defaults }],
+      ["Quick", { model: "gpt-5-mini", effort: null, speed: "quick", usesDefaultEffort: true }],
+      [Resources.modelDefaultSpeed, { model: "gpt-5-mini", effort: null, speed: null, ...defaults }],
+      ["Low", { model: "gpt-5-mini", effort: "low", speed: null, usesDefaultSpeed: true }],
+      ["GPT-5", null]])) {
+      await choose(label);
+      picked.push({ chatId: "c1", teammateId: "alice", settings });
+      await Wait.until(() => expect(chatSettings()).toEqual(picked));
+    }
+    await choose(Resources.modelDefaultSpeed);
+
+    await Wait.until(() => expect(chatSettings().at(-1))
+      .toEqual({ chatId: "c1", teammateId: "alice", settings: { model: "gpt-5", effort: "max", speed: null, usesDefaultSpeed: true } }));
+  });
+
   it("keeps the chat's own model for its teammate when making them its default fails", async () => {
     new TeammateFixture(context);
     await prepare();
@@ -3065,7 +3094,7 @@ describe("ComposerComponent", () => {
     });
   });
 
-  it("names the named teammate's mode as not in the catalog when its provider no longer lists it", async () => {
+  it("names the named teammate's mode as not offered right now when its provider no longer lists it", async () => {
     const data = new TeammateFixture(context);
     data.teammates = data.teammates.map(t => t.id === data.alice.id
       ? new Teammate(t.id, t.name, t.role, t.providerId, t.harness, t.model, t.effort, t.createdAt, t.updatedAt, null, "gone")
@@ -5217,6 +5246,38 @@ describe("ComposerComponent", () => {
     expect(box().value).toBe("");
   });
 
+  it("types the text of a paste whose picture only shows that text, as Excel copies cells, and attaches a picture or file that stands for itself", async () => {
+    await prepare();
+    await render();
+    const pasted: [boolean, number][] = [];
+    for (const [name, text] of [["image.png", "Name\tHours\r\nAna\t8\r\n"], ["image.png", " \n"], ["image.png", "image.png"], ["image.png", "/home/ana/image.png"],
+      ["report.png", "report.png"], ["notes.txt", "Notes"]] as const) {
+      const transfer = transferOf([new File(["a"], name, { type: name.endsWith(".png") ? "image/png" : "text/plain" })]);
+      transfer.setData(Resources.pastedTextMediaType, text);
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer });
+      box().dispatchEvent(paste);
+      await fixture.whenStable();
+      pasted.push([paste.defaultPrevented, rows().length]);
+    }
+
+    expect(pasted).toEqual([[false, 0], [true, 1], [true, 2], [true, 3], [true, 4], [true, 5]]);
+  });
+
+  it("attaches every file of a paste of several, one named image.png among them, beside the names or paths file managers write", async () => {
+    await prepare();
+    await render();
+    const files = [new File(["a"], "image.png", { type: "image/png" }), new File(["b"], "notes.txt", { type: "text/plain" })];
+
+    for (const text of ["image.png\nnotes.txt", "/home/ana/image.png\n/home/ana/notes.txt"]) {
+      const transfer = transferOf(files);
+      transfer.setData(Resources.pastedTextMediaType, text);
+      box().dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+      await fixture.whenStable();
+    }
+
+    expect(rows()).toHaveLength(4);
+  });
+
   it("takes files chosen, pasted and dropped, keeps them when sending fails, then sends a message of files alone", async () => {
     context.fail(MethodName.MessageSend, "Disconnected");
     await prepare();
@@ -6036,6 +6097,20 @@ describe("ComposerComponent", () => {
       expect([escape.defaultPrevented, context.count(MethodName.RunningRepliesStop)]).toEqual([false, 0]);
     });
 
+    it("types the text of cells pasted during an edit rather than refusing their picture", async () => {
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      const transfer = transferOf([new File(["a"], "image.png", { type: "image/png" })]);
+      transfer.setData(Resources.pastedTextMediaType, "Ana\t8");
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer });
+
+      box().dispatchEvent(paste);
+      await fixture.whenStable();
+
+      expect([paste.defaultPrevented, root().querySelector(".nol-teamrun-composer-files-refused")]).toEqual([false, null]);
+    });
+
     it("refuses a file pasted during an edit with a note, hides Add files, and saves the edit with the message's own files", async () => {
       await running();
       await listed(waiting("w1", "first"));
@@ -6776,10 +6851,10 @@ describe("ComposerComponent", () => {
     expect(summary()).toContain("Alice · gpt-5, old-model not available · Max · Codex · Work · This computer");
 
     await choose();
-    expect(rowsOf("models").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual(["old-model (not in the current catalog)"]);
+    expect(rowsOf("models").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual(["old-model (not offered right now)"]);
     await close();
     await choose();
-    expect(labels()).toContain("max (not in the current catalog)");
+    expect(labels()).toContain("max (not offered right now)");
     await close();
 
     context.fail(MethodName.ProviderModelCatalog, "offline");
@@ -6803,7 +6878,7 @@ describe("ComposerComponent", () => {
 
     await choose();
     const listed = Required.of(rowsOf("models").find(t => labelOf(t) === "Qwen3-4B-Q4_K_M"));
-    expect(rowsOf("models").map(labelOf)).toContain("gone (not in the current catalog)");
+    expect(rowsOf("models").map(labelOf)).toContain("gone (not offered right now)");
     await userEvent.hover(listed);
     await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe(path));
     await userEvent.unhover(listed);

@@ -128,6 +128,8 @@ export class Resources {
   public static readonly speedsField: string = "speeds";
   public static readonly defaultSpeedField: string = "defaultSpeed";
   public static readonly speedField: string = "speed";
+  public static readonly usesDefaultEffortField: string = "usesDefaultEffort";
+  public static readonly usesDefaultSpeedField: string = "usesDefaultSpeed";
   public static readonly speedUnavailableField: string = "speedUnavailable";
   public static readonly contextWindowField: string = "contextWindow";
   public static readonly usageHandOffsField: string = "usageHandOffs";
@@ -218,12 +220,15 @@ export class Resources {
   public static readonly paragraphSeparator: string = "\n\n";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly sessionChangedSource: string = "sessionChanged";
   public static readonly wentAheadSource: string = "wentAhead";
   public static readonly sessionCompactedSource: string = "sessionCompacted";
   public static readonly throughSequenceField: string = "throughSequence";
   public static readonly throughAtField: string = "throughAt";
   public static readonly newSessionField: string = "newSession";
   public static readonly memberSettingsSource: string = "memberSettings";
+  public static readonly planPassingSources: readonly string[] = [Resources.memberSettingsSource, Resources.sessionChangedSource,
+    Resources.sessionCompactedSource, Resources.wentAheadSource];
   public static readonly byTeammateIdField: string = "byTeammateId";
   public static readonly byNameField: string = "byName";
   public static readonly wakeChatField: string = "wakeChatId";
@@ -715,6 +720,8 @@ export class Resources {
   public static readonly keepsSessionField: string = "keepsSession";
   public static readonly lostSessionTitleField: string = "lostSessionTitle";
   public static readonly lostSessionReasonField: string = "lostSessionReason";
+  public static readonly startReasonField: string = "startReason";
+  public static readonly rewoundDraftField: string = "draft";
   public static readonly chatField: string = "chat";
   public static readonly sentField: string = "sent";
   public static readonly waitingField: string = "waiting";
@@ -834,6 +841,7 @@ export class Resources {
   public static readonly answersStatusMismatch: string = "Only an approved question approval carries answers, one at most for each of its questions.";
   public static readonly questionOptionRepeated: string = "A question's options have distinct labels.";
   public static readonly screenGrantDescribed: string = "The screen's grant names no app, so it has no app name or icon.";
+  public static readonly defaultAndChosen: string = "A chat can't use both the model's default and a chosen value for the same setting.";
   public static readonly effortNotListed: string = "A model's default effort level and its named levels are among its effort levels or its configured effort.";
   public static readonly speedRepeated: string = "Each of a model's speeds has its own id.";
   public static readonly speedNotListed: string = "A model's default speed is among its speeds.";

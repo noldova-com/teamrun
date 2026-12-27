@@ -110,6 +110,7 @@ import {
   type OwnMcpServer,
   PlanUsage,
   PlanUsageParams,
+  PlanWait,
   Project,
   ProjectFolderChange,
   ProjectIdParams,
@@ -1998,9 +1999,14 @@ export class ChatStoreService {
 
   public awaitsPlanApproval(message: Message): boolean {
     const history = this.windowOf(message.chatId)?.history() ?? null;
-    if (Object.isNull(history))
+    if (Object.isNull(history) || !message.awaitsPlanApproval(this.findConversation(message.chatId)))
       return false;
-    return message.sequence === history.length() - 1 && message.awaitsPlanApproval(this.findConversation(message.chatId));
+    for (let sequence = history.length() - 1; sequence > message.sequence; sequence--) {
+      const later = history.rowAt(sequence);
+      if (Object.isNull(later) || !PlanWait.goesOnAfter(later, message))
+        return false;
+    }
+    return true;
   }
 
   public async approvePlan(message: Message): Promise<boolean> {
@@ -2043,7 +2049,8 @@ export class ChatStoreService {
       const params = new ChatRewindParams(conversationId, target.id, restoreFiles);
       result = ChatRewindResult.fromJson(await this.request(MethodName.ChatRewind, params.toJson()));
       this.storeConversation(result.chat);
-      this.applyRewound(new ChatRewoundPayload(conversationId, fromSequence));
+      const first = this.messageIndexes.get(conversationId)?.find(result.removedMessageIds[0] ?? target.id)?.sequence ?? fromSequence;
+      this.applyRewound(new ChatRewoundPayload(conversationId, Math.min(first, fromSequence)));
       const removed = new Set(result.removedMessageIds);
       this.updateApprovals(t => t.filter(u => !removed.has(u.messageId)));
       if (!Object.isNull(result.restoreRefusal))

@@ -86,6 +86,7 @@ The permissions button's menu lists them too, for each one's permissions.
 The button shows the permissions they share, or **Mixed permissions**, and warns while any of them can act without asking.
 
 What you choose applies to that teammate in this chat only.
+A model that doesn't offer the teammate's own effort or speed uses its own default.
 If the teammate follows the provider's default, you can choose that default in the list.
 If the teammate has its own model, choose that model again to follow the teammate, including later changes in **Edit teammate**.
 
@@ -699,6 +700,7 @@ With the wheel, the trackpad and the keys, a chat scrolls without bars.
 Choose **Add files** (the **+** in the box), or paste or drop files on it.
 You can attach up to 10 files to a message: up to 10 MiB per image and 100 MiB per other file.
 Pasting more than 262,144 characters of text attaches it as a text file, `pasted.txt`, instead of filling the box.
+Cells copied from a spreadsheet come with a picture of them; TeamRun pastes their text and leaves the picture out.
 
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
 Your message lists each attached file on its own line, in order: its icon, its name and its size.

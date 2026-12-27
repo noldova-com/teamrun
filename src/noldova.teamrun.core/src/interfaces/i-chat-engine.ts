@@ -26,7 +26,9 @@ import type {
   CommandMoveResult,
   OrganizationChat,
   Project,
+  Provider,
   ProviderIdParams,
+  ProviderUpdateParams,
   AttachmentContent,
   AttachmentInput,
   AttachmentReadParams,
@@ -140,6 +142,7 @@ export interface IChatEngine {
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
+  updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
   updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
