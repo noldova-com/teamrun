@@ -1617,7 +1617,6 @@ export class Resources {
   public static readonly answerLineCardAnswerSelector: string = ".nol-permission-card-answer";
   public static readonly answerLineNextSelector: string = ".nol-teamrun-answer-toggle[data-nol-teamrun-answerable]";
   public static readonly answerLineHistorySelector: string = "nol-teamrun-history";
-  public static readonly waitingRowsSelector: string = "[role='list']";
   public static readonly moreRequestsSelector: string = ".nol-teamrun-waiting-more";
   public static readonly namedAnswerKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.Question];
   public static readonly answerLineGuardMilliseconds: number = 500;

@@ -193,7 +193,7 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     expect(document.activeElement).toBe(requests.more());
   });
 
-  it("answers a question in its opened card", async () => {
+  it.each(["Skip", "Answer"])("sends a question's %s from its opened card", async label => {
     const id = requests.wait("Zoe", unit.text, 20, ApprovalKind.Question, null, [unit]);
     await requests.openAsync(1);
     await requests.passGuardAsync();
@@ -201,10 +201,25 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     const card = Required.of(requests.feed.all("nol-teamrun-waiting-row nol-teamrun-question-card")[0]);
     expect(card.textContent).toContain("Kilometers");
     await requests.passGuardAsync();
-    await requests.pressAsync(Required.of([...card.querySelectorAll("button")].find(t => t.textContent.trim() === "Skip")));
+    Required.of(card.querySelector<HTMLInputElement>("input")).click();
+    await requests.feed.view.settleAsync();
+    await requests.pressAsync(Required.of([...card.querySelectorAll("button")].find(t => t.textContent.trim() === label)));
     await requests.shownAsync(false);
 
-    expect(requests.decided()).toEqual([`${id} skip`]);
+    expect(requests.decided()).toEqual([`${id} ${label.toLowerCase()}`]);
+  });
+
+  it("shows the answer it is sending as busy, and sends no other one meanwhile", async () => {
+    const id = requests.wait("Bob", "npm test", 20);
+    requests.feed.context.answer(MethodName.ApprovalDecide, () => new Promise<never>(() => undefined));
+    await requests.openAsync(1);
+    await requests.passGuardAsync();
+    await requests.pressAsync(requests.buttonOf(0, "Allow"));
+
+    const [allow, deny] = [requests.buttonOf(0, "Allow"), requests.buttonOf(0, "Deny")];
+    expect([allow, deny].map(t => [t.getAttribute("aria-busy"), t.getAttribute("aria-disabled")])).toEqual([["true", "true"], [null, "true"]]);
+    await requests.pressAsync(deny);
+    expect(requests.decided()).toEqual([`${id} yes`]);
   });
 
   it("says the folder a command runs in when it isn't the chat's", async () => {

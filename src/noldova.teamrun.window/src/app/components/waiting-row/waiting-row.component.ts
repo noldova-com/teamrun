@@ -17,7 +17,6 @@ import { ButtonComponent, ButtonVariant, OverlaySide, TooltipDirective } from "@
 
 import { Resources } from "../../../resources";
 import { AnswerLineRow } from "../../models/answer-line-row";
-import { RequestReads } from "../../models/request-reads";
 import type { RequestOutOfSight } from "../../models/request-out-of-sight";
 import { RequestSource } from "../../models/request-source";
 import { UnseenCharacters } from "../../models/unseen-characters";
@@ -53,6 +52,7 @@ export class WaitingRowComponent {
   public readonly isListOpen: InputSignal<boolean> = input.required<boolean>();
   public readonly isOpen: InputSignal<boolean> = input.required<boolean>();
   public readonly place: InputSignal<string> = input.required<string>();
+  public readonly rows: InputSignal<HTMLElement> = input.required<HTMLElement>();
   public readonly toggled: OutputEmitterRef<void> = output<void>();
   public readonly listToggled: OutputEmitterRef<void> = output<void>();
 
@@ -73,7 +73,7 @@ export class WaitingRowComponent {
   protected readonly time: Signal<string> = computed(() => this.times.timeOn(this.request().note.createdAt, this.clock.now()));
   protected readonly row: Signal<AnswerLineRow> = computed(() => {
     const { approval, note } = this.request();
-    return new AnswerLineRow(approval, this.store.folderOf(note.chatId), t => this.store.terminalNameOf(note.chatId, t));
+    return new AnswerLineRow(approval, this.store.folderOf(note.chatId));
   });
   protected readonly isNamed: Signal<boolean> = computed(() => !this.isOpen() && Resources.namedAnswerKinds.includes(this.row().approval.kind));
   protected readonly label: Signal<string | null> = computed(() => this.isNamed() || this.row().isQuestion ? null : this.row().heading);
@@ -82,7 +82,6 @@ export class WaitingRowComponent {
   protected readonly isSending: Signal<boolean> = computed(() => this.store.answerOf(this.request().id)?.isSending === true);
 
   public constructor() {
-    RequestReads.followNames(this.store, () => [this.request().note]);
     this.host.addEventListener("click", t => this.ignoreEarlyAnswer(t), { capture: true });
     effect(() => {
       this.place();
@@ -126,15 +125,8 @@ export class WaitingRowComponent {
       this.send(allow.id, null);
   }
 
-  protected deny(): void {
-    const { deny } = this.row();
-    if (!Object.isNull(deny))
-      this.decide(deny.id);
-  }
-
   protected decide(optionId: string): void {
-    if (this.row().approval.options.some(t => t.id === optionId))
-      this.send(optionId, null);
+    this.send(optionId, null);
   }
 
   protected answer(answers: readonly QuestionAnswer[]): void {
@@ -159,7 +151,7 @@ export class WaitingRowComponent {
   }
 
   private send(optionId: string, answers: readonly QuestionAnswer[] | null): void {
-    if (this.isOffered())
+    if (this.isOffered() && this.approval().options.some(t => t.id === optionId))
       void this.store.decide(this.request().id, optionId, answers);
   }
 
@@ -178,7 +170,7 @@ export class WaitingRowComponent {
   }
 
   private measure(what: HTMLElement): void {
-    const width = what.closest(Resources.waitingRowsSelector)?.clientWidth ?? 0;
+    const width = this.rows().clientWidth;
     if (what.scrollWidth > what.clientWidth)
       this.cutAt.set(Math.max(this.cutAt(), width));
     this.isWhole.set(width > this.cutAt());

@@ -29,7 +29,7 @@ LICENSE file in the root directory of this source tree.
     }
     @if (row().deny; as denied) {
       <button type="button" nol-button class="second" [variant]="secondary" [attr.aria-describedby]="contextIds" [busy]="isSendingOf(denied.id)"
-        [attr.aria-disabled]="isSending() ? 'true' : null" (click)="deny()">{{ labelOf(denied.label) }}</button>
+        [attr.aria-disabled]="isSending() ? 'true' : null" (click)="decide(denied.id)">{{ labelOf(denied.label) }}</button>
     }
   }
 }
