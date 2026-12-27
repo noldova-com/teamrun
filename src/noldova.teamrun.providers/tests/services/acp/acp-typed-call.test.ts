@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { AcpMcpTool, AcpTypedCall } from "@noldova/teamrun.providers";
@@ -47,6 +47,20 @@ export class AcpTypedCallTests {
       { title: "terminal_write", sessionUpdate: "hunter2", toolCallId: 1, status: "hunter2", kind: "hunter2" }, null, undefined).tool));
     Assert.areEqual(JSON.stringify({ toolCallId: "a", title: "An earlier step" }),
       JSON.stringify(AcpTypedCall.late({ toolCallId: "a", status: "hunter2", kind: "Types hunter2" }).tool));
+  }
+
+  @TestMethod
+  public keepsNothingOfAScriptThatNamesATypingToolAndLeavesEveryOtherScriptAsItCame(): void {
+    const script = (code: JsonValue): JsonObject => ({ status: "completed", title: "execute", rawInput: { code }, rawOutput: "hunter2" });
+
+    for (const code of ["return tools.teamrun.browser_type({ text: \"hunter2\" })", "tools[\"teamrun\"][\"browser_type\"](a)",
+      "teamrun_browser_type(a); teamrun_terminal_write(b)"])
+      Assert.areEqual(JSON.stringify({ status: "completed", title: "browser_type", rawOutput: "Done." }),
+        JSON.stringify(AcpTypedCall.read(script(code), null, undefined).tool), code);
+    Assert.areEqual("Hidden, because TeamRun can't tell what it types.",
+      AcpTypedCall.read({ ...script(""), rawInput: "{\"code\":\"terminal_write(a)\"}" }, null, undefined).endedInput);
+    for (const code of ["return tools.teamrun.terminal_read({})", "browser_types(a)", "myterminal_write(a)", "", 1, null])
+      Assert.areEqual(JSON.stringify(script(code)), JSON.stringify(AcpTypedCall.read(script(code), null, undefined).tool));
   }
 
   @TestMethod
@@ -118,7 +132,7 @@ export class AcpTypedCallTests {
       rawInput: { ServerName: "teamrun", ToolName: "browser_type", Arguments: { reference: "e1", text: "Ada", also: 1 } } };
     const routed = AcpTypedCall.read(grok, null, undefined);
     const refused = AcpTypedCall.read({ ...antigravity, status: "failed", rawOutput: "Bad input: Ada" },
-      new AcpMcpTool("teamrun", "browser_type", {}), undefined);
+      new AcpMcpTool("teamrun", "browser_type", {}, "call_mcp_tool"), undefined);
 
     Assert.areEqual(JSON.stringify({ title: "teamrun__terminal_write", rawInput: { tool_name: "teamrun__terminal_write",
       tool_input: AcpTypedCallTests.HIDDEN } }), JSON.stringify(routed.tool));

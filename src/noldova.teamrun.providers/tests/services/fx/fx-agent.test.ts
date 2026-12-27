@@ -13,6 +13,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ExecutableNotFoundException, FxAgent, FxUsageReader, ProcessCommand, Resources } from "@noldova/teamrun.providers";
 import { RequestedSettings } from "@noldova/teamrun.protocol";
 
+import { AcpToolNameRecording } from "../../fixtures/acp-tool-names.recording.js";
+import { AcpTypedSteps } from "../../fixtures/acp-typed-steps.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 @TestClass
@@ -72,6 +74,19 @@ export class FxAgentTests {
     Assert.isFalse(agent.isSignedOutRefusal(null, "Run fx login to sign in."));
     Assert.areEqual("model|false|false|0|null", [agent.modelOption, agent.compacts, agent.followsTasks, agent.forkMethods.length,
       String(agent.sharedServerRefusal)].join("|"));
+  }
+
+  @TestMethod
+  public async namesATeamRunToolFromFxsOwnFieldAndMasksWhatItTypes(): Promise<void> {
+    const agent = new FxAgent(null, {}, undefined, "darwin");
+
+    await AcpTypedSteps.expectNamedAndMaskedAsync(agent, AcpToolNameRecording.messages.get("fx") ?? []);
+
+    const other = agent.mcpToolOf(JsonReader.fromValue({ _meta: { fx: { toolCall: { internal: false, mcp: { server: "notes", tool: "search" } } } } }));
+    Assert.areEqual("notes.search", `${other?.server}.${other?.tool}`);
+    for (const call of [{ _meta: { fx: { toolCall: { internal: true } } } }, { _meta: { fx: {} } }, { _meta: null },
+      { name: "mcp_teamrun_teamrun_list_chats", title: "Teamrun to teamrun list chats" }])
+      Assert.isNull(agent.mcpToolOf(JsonReader.fromValue(call)));
   }
 
   @TestMethod

@@ -14,7 +14,9 @@ import "@noldova/context.core";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseContext, MessagesService, ProviderKindRegistry, Resources as CoreResources } from "@noldova/teamrun.core";
+import {
+  ChangeRecordMove, DatabaseContext, DiskRoom, MessagesService, NodeTimer, ProviderKindRegistry, QuietTime, Resources as CoreResources, SpaceMover
+} from "@noldova/teamrun.core";
 import {
   ApprovalListParams,
   ApprovalPendingParams,
@@ -42,7 +44,7 @@ import {
   TeammateIdParams,
   WaitingListParams
 } from "@noldova/teamrun.protocol";
-import { HostedMigrations, ModuleDatabaseProvider, Resources, RuntimePart } from "@noldova/teamrun.runtime";
+import { HostedMigrations, ModuleDatabaseProvider, PageVersionMove, Resources, RuntimePart } from "@noldova/teamrun.runtime";
 import { QueryPlanCheck, StatementRecorder, StressChatComposer } from "@noldova/teamrun.runtime/development";
 
 import { AllowedRead } from "../../fixtures/allowed-read.fixture.js";
@@ -50,6 +52,7 @@ import { CheckpointsModule } from "../../fixtures/checkpoints-module.fixture.js"
 import { GivenRegistries } from "../../fixtures/given-registries.fixture.js";
 import { IdentifiedResult } from "../../fixtures/identified-result.fixture.js";
 import { MemoryModuleDatabase } from "../../fixtures/memory-module-database.fixture.js";
+import { PagesHarness } from "../../fixtures/pages-harness.fixture.js";
 import { RecordingPartContext } from "../../fixtures/recording-part-context.fixture.js";
 import { ReportingAdapter } from "../../fixtures/reporting-adapter.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -133,6 +136,29 @@ export class DailyPathsTests {
     }
     for (const statement of [CoreResources.selectSearchHits, CoreResources.selectTitleStep])
       Assert.isTrue(recorder.statements.some(t => t.text === statement), statement);
+  }
+
+  @TestMethod
+  public async moveOlderDataWithoutReadingALargeTableWhole(): Promise<void> {
+    using pages = new PagesHarness();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    database.run("INSERT INTO __changes (entity, entityId, operation, payload, createdAt) VALUES ('Chat', 'c1', 'Update', '{}', '2026-12-27T00:00:00.000Z')");
+    const recorder = new StatementRecorder(database);
+    recorder.startPath("Moving older data into its smaller form");
+    const moved = pages.restart(recorder);
+    const timer = new NodeTimer();
+
+    await using mover = new SpaceMover(pages.connection, [new ChangeRecordMove(pages.connection), new PageVersionMove(pages.connection, moved)],
+      () => Promise.resolve(new Date()), new Date(0), new QuietTime(timer), new DiskRoom(pages.directory.path), pages, timer);
+    mover.start();
+    await mover.whenEndedAsync();
+
+    const scans = new QueryPlanCheck(database).findFullScans(recorder.statements);
+    Assert.areEqual("", pages.lines.join("\n"));
+    Assert.areEqual("__changes null,messages IX_messages_chatId_sequence_open,pageVersions null",
+      scans.map(t => AllowedRead.ofScan(t)).map(t => `${t.table} ${t.index}`).sort().join(), scans.join("\n"));
+    for (const scan of scans.filter(t => t.table !== "messages"))
+      Assert.isTrue(/ WHERE (?:v\.rowid|sequence) > \? .*LIMIT (?:1|\?)$/.test(scan.statement.text), scan.statement.text);
   }
 
   private static async readCatalogAsync(context: RecordingPartContext, project: string): Promise<void> {

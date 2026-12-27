@@ -60,7 +60,7 @@ The reply reached **Steps per reply** in [Settings](settings.md#replies), 400 by
 Send a message, such as "Go on", to continue it, or raise the setting, or choose **Unlimited**.
 
 **A teammate stopped messaging other chats.**
-A chain of teammates messaging each other stops at **Teammate hand-offs** in [Settings](settings.md#replies).
+A chain of teammates messaging each other stops at **Teammate hand-offs** or **Teammate turns** in [Settings](settings.md#replies); the notice says which.
 
 ## TeamRun's database
 
@@ -108,8 +108,8 @@ Without that space nothing is changed, and the message in TeamRun's place says h
 Free that much, then quit Noldova Desktop and open it again.
 
 **TeamRun pauses for a few seconds after the update.**
-When more than half of the file is space the update freed, and what's left is at most 2 GB, TeamRun rewrites the file once; chats, replies and the rest of Noldova Desktop wait until it's done.
-That took about 8 seconds for 2 GB on our test Mac; how long it takes on yours depends on your disk, and a slower disk takes longer.
+When more than half of the file is space the update freed, and what's left is at most 250 MB, TeamRun rewrites the file once; chats, replies and the rest of Noldova Desktop wait until it's done.
+How long it takes depends on your disk.
 It does so only when the disk has room for the rewritten copy, its log and a new search index, a little over three times what's left.
 Otherwise, when the disk's free space can't be read, or if the rewrite fails, the log says why, and TeamRun gives the space back in small steps instead, a few minutes for several gigabytes, without pausing.
 
@@ -136,6 +136,11 @@ See [MCP servers](mcp-servers.md).
 No shell of the code block's kind is installed, and the message names the kinds.
 Install one, or copy the command into a terminal.
 See [Terminals](terminals.md#run-a-replys-commands).
+
+**TeamRun says it waits for the Keychain or the keyring.**
+A reply that needs a saved key, or your sign-in to a server, waits until your system gives it.
+Look for the window that asks for your password, and answer it: the reply then goes on by itself.
+**Stop** ends the wait.
 
 **An outside agent can't connect.**
 Check that **Outside sessions** is on, and that the agent has the current token: after **Reset token**, the old one stops working.

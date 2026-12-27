@@ -38,7 +38,8 @@ Search looks in two places:
 - **Messages:** the text of messages, not teammates' reasoning or steps.
   Each result shows a snippet, who wrote it, its chat and how long ago; opening it opens the chat at that message.
 
-In both searches, a space before or after a word matches a space, a line break or the start or end of the text.
+In both searches, put a space on both sides of a word to find it as a whole word: a space before or after it matches a space, a line break or the start or end of the text.
+A space on one side only checks that side.
 For example, `" AI "` finds “AI tools” and “Ask AI” and skips “main” and “AI!”.
 Spaces inside the phrase match exactly.
 
@@ -70,7 +71,7 @@ Open a chat's **More** (⋯) menu in the Explorer, or right-click it.
 | Delete it | **Delete**, then confirm. |
 
 You can also drag chats into the order you want, or into another project, and use Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS) to move the selected row.
-The order and the pins stay across a restart, and show in every window.
+The order and the pins stay across a restart.
 
 ### Deleting a chat
 
@@ -96,10 +97,10 @@ Some providers can't write titles, so they aren't offered there; see [What each 
 
 From top to bottom:
 
-- **The history:** your messages, and each teammate's replies with their steps.
-  See [Following and approving the work](approving.md).
 - **The members bar:** who's in the chat, and **Add chat member**.
   See [Teammates in a chat](teammates.md#teammates-in-a-chat).
+- **The history:** your messages, and each teammate's replies with their steps.
+  See [Following and approving the work](approving.md).
 - **The message box,** with the picker and the permission button.
   See [Write to your teammates](messages.md) and [Permissions and plans](permissions.md).
 

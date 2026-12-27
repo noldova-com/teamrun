@@ -40,7 +40,7 @@ A kind of agent that can't install on this computer says why: one that installs 
 4. For each variable it needs, choose **Add variable**, and fill in its **Variable name** and **Value**.
 5. Choose **Add command**.
 
-The values of its variables, such as a key the command needs, are kept in your system's secret store, never in TeamRun's database, and given only to that command.
+The values of its variables, such as a key the command needs, are saved encrypted on your computer, protected by your system's secret store, and given only to that command.
 If a saved value is gone or can't be read, the agent doesn't start, and says why.
 On Windows, a command named without its folder is found only on your PATH.
 
@@ -72,7 +72,7 @@ It can:
 - offer the models, efforts and modes the agent lists, including a mode that asks for nothing;
 - ask your approval through permission cards, and ask you questions;
 - show a plan checklist, generated images, and the tokens and cost of a reply where the agent reports them;
-- use TeamRun's tools; TeamRun's read-only tools run without asking only for an agent that names them as Gemini CLI does, and ask on the others;
+- use TeamRun's tools; TeamRun's read-only tools run without asking only for an agent that names them when it asks, as Gemini CLI, Claude's own ACP adapter and Qwen Code do, and ask on the others;
 - run a command in TeamRun's terminal during a reply once you approve it, and follow and stop it in the background: a permission card you approved for that command in that folder covers one run, a command that sets its own environment variables or any other command gets its own card, which shows those variables, and a read-only chat runs none;
 - run the `/` commands it lists, and sign in and out from TeamRun.
 
