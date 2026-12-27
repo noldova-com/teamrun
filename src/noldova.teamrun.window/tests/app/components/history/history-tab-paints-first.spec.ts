@@ -78,12 +78,16 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
     const drawn = rows();
     feed.context.answer(MethodName.MessagePage, t => pages.pageOf(t));
     store.focusMessage(new MessageFocus("c2", "n1", 1));
+    feed.view.fixture().componentRef.setInput("chatId", "c2");
+    feed.view.fixture().detectChanges();
+    const switched = [drawn, rows()];
     await feed.view.showAsync("c2");
-    const before = [drawn, store.isHistoryLoaded("c2"), rows(), store.focus()?.messageId];
+    const before = [store.isHistoryLoaded("c2"), rows(), store.focus()?.messageId];
     Required.of(paints.held.at(-1))();
     await feed.view.settleAsync();
 
-    expect(before).toEqual([3, true, 0, "n1"]);
+    expect(switched).toEqual([3, 0]);
+    expect(before).toEqual([true, 0, "n1"]);
     expect(feed.all("[data-nol-row] .nol-markdown-view").map(t => t.textContent.trim())).toEqual(["Other 0.", "Other 1."]);
     expect(store.focus()).toBeNull();
   });
