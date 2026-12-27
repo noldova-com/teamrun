@@ -1871,8 +1871,8 @@ export class ReplySustainTests {
     return { chat, work, spare, bob };
   }
 
-  private static dropKeptAsync(host: CoreHost, provider: Provider): Promise<void> {
-    return host.context.database.connection.runInTransactionAsync(t => host.chats.forgetKeptSessionsAsync(provider.id, t));
+  private static async dropKeptAsync(host: CoreHost, provider: Provider): Promise<void> {
+    await host.context.database.connection.runInTransactionAsync(t => host.chats.forgetKeptSessionsAsync(provider.id, t));
   }
 
   private static async repliesAsync(host: CoreHost, chat: Chat): Promise<readonly Message[]> {
