@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { LocalResources } from "../services/local/local-resources.js";
 import { LocalToolCall } from "./local-tool-call.js";
 
 export class LocalToolCallDraft {
@@ -15,7 +16,7 @@ export class LocalToolCallDraft {
   public name: string = String.empty;
   public arguments: string = String.empty;
 
-  public toCall(index: number): LocalToolCall {
-    return new LocalToolCall(this.id.length > 0 ? this.id : `call_${String(index)}`, this.name, this.arguments);
+  public toCall(isCut: boolean): LocalToolCall {
+    return new LocalToolCall(this.id, this.name, isCut && this.arguments.trim().length === 0 ? LocalResources.cutArguments : this.arguments);
   }
 }

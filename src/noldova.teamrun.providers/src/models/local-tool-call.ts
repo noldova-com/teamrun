@@ -23,14 +23,15 @@ export class LocalToolCall {
   }
 
   public get input(): JsonObject {
-    if (this.arguments.trim().length === 0)
-      return {};
-    try {
-      return JsonReader.parse(this.arguments).toJson();
-    }
-    catch {
-      return {};
-    }
+    return this.read() ?? {};
+  }
+
+  public get isWhole(): boolean {
+    return !Object.isNull(this.read());
+  }
+
+  public withId(id: string): LocalToolCall {
+    return new LocalToolCall(id, this.name, this.arguments);
   }
 
   public static fromJson(reader: JsonReader): LocalToolCall {
@@ -40,10 +41,22 @@ export class LocalToolCall {
   }
 
   public toJson(): JsonObject {
+    const isSendable = this.isWhole && this.arguments.trim().length > 0;
     return {
       [LocalResources.idField]: this.id,
       [LocalResources.typeField]: LocalResources.functionType,
-      [LocalResources.functionField]: { [LocalResources.nameField]: this.name, [LocalResources.argumentsField]: this.arguments }
+      [LocalResources.functionField]: { [LocalResources.nameField]: this.name, [LocalResources.argumentsField]: isSendable ? this.arguments : LocalResources.noArguments }
     };
+  }
+
+  private read(): JsonObject | null {
+    if (this.arguments.trim().length === 0)
+      return {};
+    try {
+      return JsonReader.parse(this.arguments).toJson();
+    }
+    catch {
+      return null;
+    }
   }
 }

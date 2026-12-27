@@ -16,16 +16,19 @@ export class LocalChatAnswer {
   public readonly toolCalls: readonly LocalToolCall[];
   public readonly promptTokens: number | null;
   public readonly completionTokens: number | null;
+  public readonly isCut: boolean;
 
-  public constructor(content: string, reasoning: string, toolCalls: readonly LocalToolCall[], promptTokens: number | null, completionTokens: number | null) {
+  public constructor(content: string, reasoning: string, toolCalls: readonly LocalToolCall[], promptTokens: number | null, completionTokens: number | null,
+    isCut: boolean) {
     this.content = content;
     this.reasoning = reasoning;
     this.toolCalls = [...toolCalls];
     this.promptTokens = promptTokens;
     this.completionTokens = completionTokens;
+    this.isCut = isCut;
   }
 
   public withCalls(content: string, toolCalls: readonly LocalToolCall[]): LocalChatAnswer {
-    return new LocalChatAnswer(content, this.reasoning, toolCalls, this.promptTokens, this.completionTokens);
+    return new LocalChatAnswer(content, this.reasoning, toolCalls, this.promptTokens, this.completionTokens, this.isCut);
   }
 }
