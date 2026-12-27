@@ -36,6 +36,7 @@ describe("PullRequestActing", () => {
   const actionsOf = (commit: string = seen, rules: readonly MergeRule[] = [], canSkip: boolean = true, ownReviewId: string | null = null): PullRequestActions =>
     new PullRequestActions(commit, "main", null, null, [MergeMethod.Squash, MergeMethod.Merge], rules, canSkip, true, ownReviewId);
   const ended = (): PullRequestActions => new PullRequestActions(seen, "main", PullRequestBlock.NotOpen, PullRequestBlock.NotOpen, [], [], false, false, null);
+  const checkFailed = "It can't merge yet: the check “Windows x64” failed.";
   const lost = (): JsonValue => {
     throw new RuntimeRequestException(FailureCode.Disconnected, "The connection ended.");
   };
@@ -60,18 +61,21 @@ describe("PullRequestActing", () => {
   it("asks nothing before it knows what the account may do, and nothing the host doesn't allow", async () => {
     acting.ask(PullRequestAction.Close);
     const early = acting.question();
+    const notices: (string | null)[] = [];
+    const tryAsync = async (action: PullRequestAction, method: MergeMethod | null = null): Promise<void> => {
+      acting.ask(action, method);
+      notices.push(acting.notice());
+      await acting.confirmAsync();
+    };
     await startAsync(new PullRequestActions(seen, "main", PullRequestBlock.Own, null, [MergeMethod.Squash], [failed], false, false, null));
-    const refused = [PullRequestAction.Approve, PullRequestAction.Close].map(t => {
-      acting.ask(t);
-      return acting.question();
-    });
-    acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
-    const ruled = acting.question();
+    await tryAsync(PullRequestAction.Approve);
+    await tryAsync(PullRequestAction.Close);
+    await tryAsync(PullRequestAction.Merge, MergeMethod.Squash);
     await startAsync(actionsOf());
-    acting.ask(PullRequestAction.Merge, MergeMethod.Rebase);
+    await tryAsync(PullRequestAction.Merge, MergeMethod.Rebase);
 
-    expect([early, ...refused, ruled, acting.question()]).toEqual([null, null, null, null, null]);
-    await acting.confirmAsync();
+    expect([early, acting.needsLook()]).toEqual([null, true]);
+    expect(notices).toEqual([Resources.actingNotAllowed, Resources.actingNotAllowed, checkFailed, Resources.actingMethodGone]);
     expect(sent()).toEqual([]);
   });
 
@@ -184,7 +188,7 @@ describe("PullRequestActing", () => {
     await Promise.resolve();
 
     expect(quiet).toBe(1);
-    expect([acting.actions()?.commitId, acting.failure(), acting.isOutdated(), acting.question()?.commitId]).toEqual([seen, null, false, seen]);
+    expect([acting.actions()?.commitId, acting.notice(), acting.isOutdated(), acting.question()?.commitId]).toEqual([seen, null, false, seen]);
   });
 
   it("tells of a newer commit when an answer was lost and nothing was done", async () => {
@@ -209,7 +213,69 @@ describe("PullRequestActing", () => {
     await acting.confirmAsync();
 
     expect([again?.isLast, again?.skippedRules.length, notice]).toEqual([false, 2, Resources.actingRulesChanged]);
-    expect([acting.question()?.skippedRules.length, acting.notice(), acting.failure()]).toEqual([2, Resources.actingRulesChanged, "The connection ended."]);
+    expect([acting.question()?.skippedRules.length, acting.notice()]).toEqual([2, Resources.actingRulesChanged]);
+  });
+
+  it("keeps the question and says why when the newer commit can't be merged, until another look finds that it can", async () => {
+    await startAsync(actionsOf(), actionsOf(newer), actionsOf(newer, [failed], false), actionsOf(newer));
+    answers(PullRequestActionOutcome.Accepted);
+    acting.follow(seen);
+    acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
+    await acting.checkAsync();
+    const unasked = context.requestCount(readMethod);
+    acting.follow(newer);
+    await Wait.until(() => expect(acting.isOutdated()).toBe(true));
+    await acting.checkAsync();
+    await acting.confirmAsync();
+    const blocked = [acting.question()?.commitId, acting.needsLook(), acting.notice(), sent().length];
+    await acting.checkAsync();
+    const open = [acting.question()?.commitId, acting.needsLook(), acting.notice()];
+    await acting.confirmAsync();
+
+    expect(unasked).toBe(1);
+    expect(blocked).toEqual([newer, true, checkFailed, 0]);
+    expect(open).toEqual([newer, false, null]);
+    expect(sent()).toEqual([expect.objectContaining({ commitId: newer, skippedRules: [] })]);
+  });
+
+  it("keeps the question and says what changed and why when a rule newly stands in the way of the merge", async () => {
+    await startAsync(actionsOf(), actionsOf(seen, [failed], false));
+    answers(PullRequestActionOutcome.RulesChanged);
+    acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
+    await acting.confirmAsync();
+    await acting.confirmAsync();
+
+    expect([acting.question()?.action, acting.needsLook(), acting.notice(), acted, sent().length]).toEqual(["Merge", true,
+      `${Resources.actingRulesChanged} ${checkFailed}`, 1, 1]);
+    acting.cancel();
+    expect([acting.question(), acting.notice()]).toEqual([null, null]);
+  });
+
+  it("says when another look couldn't read GitHub, looks once at a time, and leaves a question canceled meanwhile closed", async () => {
+    await startAsync(actionsOf(), actionsOf(seen, [failed], false));
+    answers(PullRequestActionOutcome.RulesChanged);
+    acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
+    await acting.confirmAsync();
+    context.answerModule(readMethod, lost);
+    await acting.checkAsync();
+    const failure = [acting.notice(), acting.needsLook()];
+    context.answerModule(readMethod, () => null);
+    await acting.checkAsync();
+    const signedOut = acting.notice();
+    const answer = new DeferredResponse();
+    context.answerModule(readMethod, () => answer.promise);
+    const before = context.requestCount(readMethod);
+    const looking = acting.checkAsync();
+    await acting.checkAsync();
+    const during = [acting.isLooking(), context.requestCount(readMethod) - before];
+    acting.cancel();
+    answer.resolve(actionsOf().toJson());
+    await looking;
+
+    expect(failure).toEqual(["GitHub couldn't be read: The connection ended.", true]);
+    expect(signedOut).toBe(Resources.actingSignedOut);
+    expect(during).toEqual([true, 1]);
+    expect([acting.isLooking(), acting.question(), acting.notice()]).toEqual([false, null, null]);
   });
 
   it("shows GitHub's refusal with its reason, or a sign-in that ended, and keeps the question", async () => {

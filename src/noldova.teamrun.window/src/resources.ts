@@ -732,7 +732,10 @@ export class Resources {
   public static readonly actingChanged: string = "The pull request changed meanwhile, so nothing was sent. Look at it again.";
   public static readonly actingRulesChanged: string = "What the rules ask for changed meanwhile, so nothing was sent. Look at it again.";
   public static readonly actingUnsure: string = "GitHub's answer didn't come, so it isn't known yet whether this was done.";
-  public static readonly actingNotDone: string = "GitHub's answer didn't come, and nothing was done. You can try again.";
+  public static readonly actingNotDone: string = "GitHub's answer didn't come, and nothing was done.";
+  public static readonly actingEnded: string = "The pull request isn't open any more.";
+  public static readonly actingNotAllowed: string = "GitHub doesn't let you do this here any more.";
+  public static readonly actingMethodGone: string = "The repository doesn't allow this way to merge any more.";
   public static readonly actingRefused: string = "GitHub refused it and gave no reason.";
   public static readonly teammateDraftPullRequest: string = "Draft";
   public static readonly teammateReviewLabels: Readonly<Record<ReviewDecision, string>> = {
@@ -3277,6 +3280,10 @@ export class Resources {
 
   public static formatPullRequests(count: number): string {
     return Resources.formatCount(count, "pull request", "pull requests");
+  }
+
+  public static formatActingUnread(reason: string): string {
+    return `GitHub couldn't be read: ${reason}`;
   }
 
   public static formatActingRefused(reason: string): string {

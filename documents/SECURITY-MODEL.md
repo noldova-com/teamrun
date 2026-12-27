@@ -76,7 +76,8 @@ It trusts a release source only as far as the checks below go.
 - **What the person saw:** the request names the commit, the base branch and each rule the person agreed to skip, and the Git module sends nothing when one of them is another by then.
   An open question keeps its commit, and a newer one takes its place only after the person's **Look again**.
 - **Once:** nothing is sent again by itself, also not after a lost answer.
-- **The account:** when another account signs in, open questions are forgotten, so an answer meant for one account is never sent with another.
+- **The account:** when another account signs in, open questions are forgotten, so an answer isn't sent with the account that came after.
+  A question doesn't name its account, though: a person who chooses another of their accounts for the repository while a question is open confirms it with that one.
 
 ## Risky changes
 

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { MergeMethod, MergeRule, MergeRuleKind, PullRequestActions, PullRequestBlock } from "@noldova/git.hosting.protocol";
+import { MergeMethod, MergeRule, MergeRuleKind, PullRequestAction, PullRequestActions, PullRequestBlock } from "@noldova/git.hosting.protocol";
 
 import { PullRequestOffer } from "../../../src/app/models/pull-request-offer";
 import { Resources } from "../../../src/resources";
@@ -40,5 +40,16 @@ describe("PullRequestOffer", () => {
       .map(t => offerOf(null, t)?.notes.length);
 
     expect(notes).toEqual([1, 1, 1, 1, 0]);
+  });
+
+  it("gives a reason for each action that isn't possible any more", () => {
+    const actionsOf = (mergeBlock: PullRequestBlock | null, methods: readonly MergeMethod[] = []): PullRequestActions =>
+      new PullRequestActions("a".repeat(40), "main", mergeBlock, mergeBlock, methods, [], false, false, null);
+    const refusals = [PullRequestBlock.NotOpen, PullRequestBlock.Draft, PullRequestBlock.NoRight].map(t => PullRequestOffer.refusalOf(PullRequestAction.Merge, actionsOf(t)));
+
+    expect(refusals).toEqual([Resources.actingEnded, "It can't merge yet: it's a draft.", Resources.actingNotAllowed]);
+    expect(PullRequestOffer.refusalOf(PullRequestAction.Merge, actionsOf(null, [MergeMethod.Squash]))).toBe(Resources.actingMethodGone);
+    expect([PullRequestBlock.NotOpen, PullRequestBlock.NoRight].map(t => PullRequestOffer.refusalOf(PullRequestAction.Approve, actionsOf(t))))
+      .toEqual([Resources.actingEnded, Resources.actingNotAllowed]);
   });
 });

@@ -25,11 +25,12 @@ export class PullRequestActing {
   private readonly timer: IPullRequestTimer;
   private readonly acted: () => void;
   private readonly actionsSignal: WritableSignal<PullRequestActions | null> = signal(null);
-  private readonly failureSignal: WritableSignal<string | null> = signal(null);
   private readonly questionSignal: WritableSignal<PullRequestQuestion | null> = signal(null);
   private readonly noticeSignal: WritableSignal<string | null> = signal(null);
   private readonly sending: WritableSignal<boolean> = signal(false);
   private readonly unsure: WritableSignal<boolean> = signal(false);
+  private readonly looking: WritableSignal<boolean> = signal(false);
+  private readonly lookFailure: WritableSignal<string | null> = signal(null);
   private readonly newerCommit: Signal<string | null> = computed(() => {
     const question = this.questionSignal();
     const actions = this.actionsSignal();
@@ -37,18 +38,20 @@ export class PullRequestActing {
       : Resources.formatActingNewer(actions.commitId);
   });
   private reading: number = 0;
+  private unread: string | null = null;
   private readAt: number | null = null;
   private cancelEntry: (() => void) | null = null;
   private reviewBefore: string | null = null;
   private shownCommit: string | undefined;
 
   public readonly actions: Signal<PullRequestActions | null> = this.actionsSignal.asReadonly();
-  public readonly failure: Signal<string | null> = this.failureSignal.asReadonly();
   public readonly question: Signal<PullRequestQuestion | null> = this.questionSignal.asReadonly();
   public readonly isOutdated: Signal<boolean> = computed(() => !Object.isNull(this.newerCommit()));
-  public readonly notice: Signal<string | null> = computed(() => this.newerCommit() ?? this.noticeSignal());
+  public readonly notice: Signal<string | null> = computed(() => this.lookFailure() ?? this.newerCommit() ?? this.reasonText());
   public readonly isSending: Signal<boolean> = this.sending.asReadonly();
   public readonly isUnsure: Signal<boolean> = this.unsure.asReadonly();
+  public readonly isLooking: Signal<boolean> = this.looking.asReadonly();
+  public readonly needsLook: Signal<boolean> = computed(() => this.unsure() || this.isOutdated() || !Object.isNull(this.questionSignal()?.refusal ?? null));
   public readonly comment: WritableSignal<string> = signal(String.empty);
 
   public constructor(context: IWindowPartContext, reference: HostReference, timer: IPullRequestTimer, acted: () => void) {
@@ -77,7 +80,6 @@ export class PullRequestActing {
     this.reading++;
     this.readAt = null;
     this.actionsSignal.set(null);
-    this.failureSignal.set(null);
     this.unsure.set(false);
     this.end();
   }
@@ -116,7 +118,7 @@ export class PullRequestActing {
     const question = this.questionSignal();
     const comment = this.comment().trim();
     const needsComment = question?.action === PullRequestAction.RequestChanges;
-    if (this.isHeld || this.isOutdated() || Object.isNull(question) || (needsComment && comment.length === 0))
+    if (this.isHeld || this.needsLook() || Object.isNull(question) || (needsComment && comment.length === 0))
       return;
     if (!question.isLast) {
       this.questionSignal.set(question.named());
@@ -140,21 +142,23 @@ export class PullRequestActing {
 
   public async checkAsync(): Promise<void> {
     const question = this.questionSignal();
-    const seen = this.actionsSignal();
-    if (Object.isNull(question))
+    const wasUnsure = this.unsure();
+    if (Object.isNull(question) || !this.needsLook() || this.looking() || (this.sending() && !wasUnsure))
       return;
-    if (this.isOutdated() && !Object.isNull(seen) && !this.isHeld)
-      this.askAgain(question, seen, null);
-    if (!this.unsure())
-      return;
-    const actions = await this.loadAsync();
-    if (Object.isNull(actions))
-      return;
-    this.unsure.set(false);
-    if (question.isDoneIn(actions, this.reviewBefore))
-      this.finish();
-    else if (!this.isOutdated())
-      this.askAgain(question, actions, Resources.actingNotDone);
+    this.looking.set(true);
+    this.lookFailure.set(null);
+    try {
+      const actions = await this.loadAsync(!wasUnsure);
+      if (this.questionSignal() !== question)
+        return;
+      if (Object.isNull(actions))
+        this.lookFailure.set(wasUnsure ? null : this.unread);
+      else
+        this.lookedAt(question, actions, wasUnsure);
+    }
+    finally {
+      this.looking.set(false);
+    }
   }
 
   private get isFresh(): boolean {
@@ -168,21 +172,24 @@ export class PullRequestActing {
   private async loadAsync(isQuiet: boolean = false): Promise<PullRequestActions | null> {
     const reading = ++this.reading;
     this.readAt = this.timer.now();
+    this.unread = null;
     let actions: PullRequestActions | null = null;
-    let failure: string | null = null;
+    let unread: string | null = null;
     try {
       const answer = await this.context.requestAsync(HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestActionsMethod), this.reference.toJson());
       actions = Object.isNull(answer) ? null : PullRequestActions.fromJson(answer);
+      unread = Object.isNull(answer) ? Resources.actingSignedOut : null;
     }
     catch (error) {
       if (!PullRequestActing.isRequestFailure(error))
         throw error;
-      failure = error.message;
+      unread = Resources.formatActingUnread(error.message);
     }
-    if (reading !== this.reading || (isQuiet && Object.isNull(actions)))
+    if (reading !== this.reading)
       return null;
-    this.actionsSignal.set(actions);
-    this.failureSignal.set(failure);
+    this.unread = unread;
+    if (!isQuiet || !Object.isNull(actions))
+      this.actionsSignal.set(actions);
     return actions;
   }
 
@@ -227,6 +234,19 @@ export class PullRequestActing {
     }
   }
 
+  private lookedAt(question: PullRequestQuestion, actions: PullRequestActions, wasUnsure: boolean): void {
+    this.unsure.set(false);
+    if (wasUnsure && question.isDoneIn(actions, this.reviewBefore))
+      this.finish();
+    else if (!wasUnsure || !this.isOutdated())
+      this.askAgain(question, actions, wasUnsure ? Resources.actingNotDone : null);
+  }
+
+  private reasonText(): string | null {
+    const reasons = [this.noticeSignal(), this.questionSignal()?.refusal ?? null].filter(t => !Object.isNull(t));
+    return reasons.length === 0 ? null : reasons.join(Resources.hintSeparator);
+  }
+
   private askAgain(question: PullRequestQuestion, actions: PullRequestActions, notice: string | null): void {
     this.questionSignal.set(PullRequestQuestion.of(question.action, question.mergeMethod, actions));
     this.noticeSignal.set(notice);
@@ -240,6 +260,7 @@ export class PullRequestActing {
   private end(): void {
     this.questionSignal.set(null);
     this.noticeSignal.set(null);
+    this.lookFailure.set(null);
     this.comment.set(String.empty);
   }
 

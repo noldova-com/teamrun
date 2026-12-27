@@ -45,6 +45,7 @@ export class PullRequestRowComponent {
   private readonly titleText: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("titleText");
   private readonly titleButton: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("titleButton");
   private readonly questionBox: Signal<PullRequestQuestionComponent | undefined> = viewChild(PullRequestQuestionComponent);
+  private isAsking: boolean = false;
 
   public readonly item: InputSignal<ChatPullRequest> = input.required<ChatPullRequest>();
   public readonly hasLines: InputSignal<boolean> = input<boolean>(false);
@@ -71,14 +72,16 @@ export class PullRequestRowComponent {
       const commit = this.item().item.changes?.headCommit;
       untracked(() => acting?.follow(commit));
     });
+    effect(() => {
+      const isAsking = !Object.isNull(this.acting()?.question() ?? null);
+      if (this.isAsking && !isAsking && untracked(() => this.questionBox()?.hasFocus) === true)
+        this.titleButton().nativeElement.focus();
+      this.isAsking = isAsking;
+    });
   }
 
   protected focusQuestion(): void {
     afterNextRender(() => this.questionBox()?.focus(), { injector: this.injector });
-  }
-
-  protected focusTitle(): void {
-    this.titleButton().nativeElement.focus();
   }
 
   protected openPage(url: string): void {

@@ -180,9 +180,12 @@ Each of them asks first, under the pull request, with its number and the commit 
 When a rule of the branch isn't met, such as a failed check or a missing review, the menu says so.
 An account that may skip the rules gets **Merge and skip the rules** instead, which first says how many rules stand in the way and then names each before it merges.
 When the pull request gets a new commit while the question is open, nothing is done for it: the question says that there is a newer commit, and **Look again** asks for that one, with your text kept.
+When it isn't possible for that commit, such as while its checks run, the question says why, and you can look again later.
 When its base branch changed meanwhile, nothing is sent, and TeamRun asks again.
 When GitHub's answer gets lost, TeamRun reads what became of it before it lets you try again.
 Only your own click does any of this; a teammate has no tool for it.
+
+![A pull request in the Work view with its question open: Merge #231 anyway names the failed check and the missing review it would skip, the commit it is for, and has the buttons Cancel and Merge anyway](/screenshots/git-pull-request-question.png)
 
 An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, the title or text of its pull request, or the message of a commit it pushed.
 You can also give a teammate an issue yourself; then it shows at once, in the Work view under **All chats** when this chat doesn't work in its repository.

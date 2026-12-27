@@ -20,6 +20,7 @@ import { ChatPullRequest } from "../../../../src/app/models/chat-pull-request";
 import { PullRequestActings } from "../../../../src/app/services/pull-request-actings";
 import { PullRequestWatch } from "../../../../src/app/services/pull-request-watch";
 import { Resources } from "../../../../src/resources";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusPlace } from "../../../fixtures/focus-place.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -114,10 +115,14 @@ describe("PullRequestRowComponent", () => {
       .toEqual(["Approve #1?", "On commit\u00A04f2c91a", "Approve", 0]);
     expect(PartReads.one(element(), ".box").getAttribute("aria-label")).toBe(`Approve #1? ${title}`);
 
+    const after = new DeferredResponse();
+    context.answerModule("git-github.readPullRequestActions", () => after.promise);
     press("confirm");
     await Wait.until(() => expect(element().querySelector(".box")).toBeNull());
     expect(sent()).toEqual([expect.objectContaining({ action: "Approve", commitId: seen, baseBranch: "main" })]);
+    expect(context.requestCount("git-github.readPullRequestActions")).toBe(2);
     expect(document.activeElement).toBe(PartReads.one(element(), ".title"));
+    after.resolve(null);
   });
 
   it("wants a text for requested changes, and Cancel sends nothing", async () => {
@@ -132,6 +137,38 @@ describe("PullRequestRowComponent", () => {
     await Wait.until(() => expect(element().querySelector(".box")).toBeNull());
 
     expect([before, sent().length]).toEqual([true, 0]);
+    expect(document.activeElement).toBe(PartReads.one(element(), ".title"));
+  });
+
+  it("leaves the focus where the person moved it while the action was on its way", async () => {
+    const other = document.createElement("button");
+    document.body.append(other);
+    onTestFinished(() => other.remove());
+    await openMenuAsync(actionsOf(null, [MergeMethod.Squash]));
+    row("approve").click();
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(element(), ".box")));
+    const answer = new DeferredResponse();
+    context.answerModule("git-github.changePullRequest", () => answer.promise);
+    press("confirm");
+    other.focus();
+    answer.resolve(new PullRequestActionAnswer(PullRequestActionOutcome.Accepted).toJson());
+    await Wait.until(() => expect(element().querySelector(".box")).toBeNull());
+
+    expect(document.activeElement).toBe(other);
+  });
+
+  it("keeps the question open with the reason, Cancel and another look when a rule newly stands in the way of the merge", async () => {
+    await openMenuAsync(actionsOf(null, [MergeMethod.Squash]));
+    row("merge").click();
+    await Wait.until(() => expect(questionText(".heading")).toBe("Merge #1?"));
+    context.answerModule("git-github.changePullRequest", () => new PullRequestActionAnswer(PullRequestActionOutcome.RulesChanged).toJson())
+      .answerModule("git-github.readPullRequestActions", () => actionsOf(null, [MergeMethod.Squash], [failed], false).toJson());
+    press("confirm");
+    await Wait.until(() => expect(questionText(".notice")).toBe(`${Resources.actingRulesChanged} It can't merge yet: the check “Windows x64” failed.`));
+
+    expect([questionText(".heading"), PartReads.texts(element(), ".buttons button")]).toEqual(["Merge #1?", ["Cancel", "Look again"]]);
+    press("cancel");
+    await Wait.until(() => expect(element().querySelector(".box")).toBeNull());
   });
 
   it("keeps its menu's button beside the line counts in a wide panel, and gives the text of requested changes the question's whole width", async () => {

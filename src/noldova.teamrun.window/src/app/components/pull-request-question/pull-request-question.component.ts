@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, ElementRef, input, type InputSignal, output, type OutputEmitterRef, type Signal, viewChild } from "@angular/core";
+import { Component, computed, ElementRef, input, type InputSignal, type Signal, viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import { MergeRuleKind, PullRequestAction } from "@noldova/git.hosting.protocol";
@@ -30,7 +30,6 @@ export class PullRequestQuestionComponent {
   public readonly question: InputSignal<PullRequestQuestion> = input.required<PullRequestQuestion>();
   public readonly number: InputSignal<number> = input.required<number>();
   public readonly title: InputSignal<string> = input.required<string>();
-  public readonly ended: OutputEmitterRef<void> = output<void>();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -50,6 +49,11 @@ export class PullRequestQuestionComponent {
   protected readonly isHeld: Signal<boolean> = computed(() => this.acting().isSending() || this.acting().isUnsure());
   protected readonly isBlocked: Signal<boolean> = computed(() => this.isHeld() || (this.wantsComment() && this.acting().comment().trim().length === 0));
 
+  public get hasFocus(): boolean {
+    const box = this.box().nativeElement;
+    return box.contains(box.ownerDocument.activeElement);
+  }
+
   public focus(): void {
     (this.field() ?? this.box()).nativeElement.focus();
   }
@@ -59,8 +63,8 @@ export class PullRequestQuestionComponent {
   }
 
   protected cancel(): void {
+    this.box().nativeElement.focus();
     this.acting().cancel();
-    this.ended.emit();
   }
 
   protected async confirmAsync(event: MouseEvent): Promise<void> {
@@ -68,17 +72,10 @@ export class PullRequestQuestionComponent {
       return;
     this.box().nativeElement.focus();
     await this.acting().confirmAsync();
-    this.tellEnd();
   }
 
   protected async checkAsync(): Promise<void> {
     this.box().nativeElement.focus();
     await this.acting().checkAsync();
-    this.tellEnd();
-  }
-
-  private tellEnd(): void {
-    if (Object.isNull(this.acting().question()))
-      this.ended.emit();
   }
 }

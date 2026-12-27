@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type MergeMethod, PullRequestBlock, type PullRequestActions } from "@noldova/git.hosting.protocol";
+import { type MergeMethod, PullRequestAction, PullRequestBlock, type PullRequestActions } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 
@@ -35,6 +35,14 @@ export class PullRequestOffer {
       return null;
     const offer = new PullRequestOffer(actions);
     return offer.canReview || offer.canClose || offer.methods.length > 0 ? offer : null;
+  }
+
+  public static refusalOf(action: PullRequestAction, actions: PullRequestActions): string {
+    if (actions.mergeBlock === PullRequestBlock.NotOpen)
+      return Resources.actingEnded;
+    if (action !== PullRequestAction.Merge)
+      return Resources.actingNotAllowed;
+    return PullRequestOffer.mergeNotesOf(actions)[0] ?? (actions.mergeMethods.length > 0 ? Resources.actingMethodGone : Resources.actingNotAllowed);
   }
 
   private static mergeNotesOf(actions: PullRequestActions): readonly string[] {

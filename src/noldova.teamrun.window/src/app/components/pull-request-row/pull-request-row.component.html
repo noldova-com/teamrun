@@ -53,6 +53,6 @@ LICENSE file in the root directory of this source tree.
 @if (acting(); as acting) {
   @if (acting.question(); as question) {
     <nol-teamrun-pull-request-question class="question" [acting]="acting" [question]="question" [number]="item().item.reference.number"
-      [title]="item().item.title" (ended)="focusTitle()" />
+      [title]="item().item.title" />
   }
 }
