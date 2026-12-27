@@ -217,7 +217,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PullRequestsMatch);
     Assert.isDefined(api.PullRequestTextParams);
     Assert.isDefined(api.TeammateIssue);
+    Assert.isDefined(api.TeammateIssueGiveParams);
     Assert.isDefined(api.TeammateIssueList);
+    Assert.isDefined(api.UnreadCommits);
     Assert.isDefined(api.PullRequestsMatchParams);
     Assert.isDefined(api.PushedRepository);
     Assert.isDefined(api.PushedRepositoryList);
@@ -313,6 +315,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
     Assert.isDefined(api.ReplyDivision);
+    Assert.isDefined(api.PlanWait);
     Assert.isDefined(api.ReplyStartReader);
     Assert.isDefined(api.PlainReplyReader);
     Assert.isDefined(api.ImageHeader);
@@ -325,7 +328,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ObservedSettings);
     Assert.isDefined(api.Project);
     Assert.isDefined(api.ProjectIdParams);
+    Assert.isDefined(api.ChatListMark);
     Assert.isDefined(api.ChatListParams);
+    Assert.isDefined(api.ChatListPart);
+    Assert.isDefined(api.ChatListPartParams);
     Assert.isDefined(api.ProjectOpenParams);
     Assert.isDefined(api.ProtocolVersion);
     Assert.isDefined(api.Provenance);

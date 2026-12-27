@@ -167,6 +167,10 @@ export class RecordingPartContext implements IRuntimePartContext {
     });
   }
 
+  public setLauncherEntries(): void {
+    return;
+  }
+
   public keepAwake(reason: string): WorkItem {
     this.awakeAsks.push(reason);
     this.openAwake.add(reason);

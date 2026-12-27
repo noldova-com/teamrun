@@ -406,13 +406,13 @@ describe("TeamRun's commands", () => {
     let focused = 0;
 
     await newConversation.runAsync(null);
-    CommandTargetsService.of(context).provideComposer("c2", () => focused++, () => true);
+    CommandTargetsService.of(context).provideComposer("c1", () => focused++, () => true);
     await newConversation.runAsync(null);
     empty = [];
     await newConversation.runAsync(null);
 
     expect([context.count(MethodName.ChatCreate), focused]).toEqual([1, 1]);
-    expect(context.openedDocuments.map(t => t.instance)).toEqual(["c1", "c2", "c9"]);
+    expect(context.openedDocuments.map(t => t.instance)).toEqual(["c2", "c1", "c9"]);
     expect(context.parametersOf(MethodName.ChatListEmpty)).toEqual({ projectId: "p1" });
   });
 

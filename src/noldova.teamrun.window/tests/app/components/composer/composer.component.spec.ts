@@ -82,6 +82,7 @@ import {
   Resources as ProtocolResources,
   Teammate,
   TeammateMention,
+  TeammateUpdateParams,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -2446,6 +2447,22 @@ describe("ComposerComponent", () => {
         expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["> Release today?\n\n@Bob can do it.", ["bob"]]);
       });
 
+      it.each([null, "Yes, release it."])("names a renamed teammate once in an answer to their flag whose suggestion is %s", async suggested => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.of("f8", "Release today?", "bob", "c1", 2, suggested));
+        await fixture.whenStable();
+        await type("Ask @Bo");
+        await Wait.until(() => expect(names()).toEqual(["Bob"]));
+        await key("Enter");
+        await ChatStoreService.of(context).updateTeammate("bob", new TeammateUpdateParams("bob", "Robert", undefined, undefined, undefined, undefined, undefined));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([sent()[0]?.text.match(/@\w+/g), sent()[0]?.mentionedTeammateIds]).toEqual([["@Robert"], ["bob"]]);
+      });
+
       it("answers no flag whose quote was pasted by hand when Undo takes back something else", async () => {
         await click(button("answer"));
         const suggested = box().value;
@@ -3466,6 +3483,52 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]?.mentionedTeammateIds).toEqual(["reviewer", "code"]);
     expect(sent()[0]?.responderTeammateId).toBe("reviewer");
+  });
+
+  it("sends to the teammate picked, and shows them on the picker, after the teammate is renamed", async () => {
+    const data = new TeammateFixture(context);
+    context.answer(MethodName.MessageSend, answered);
+    await prepare();
+    await render();
+    await type("Ask @Bo");
+    await Wait.until(() => expect(names()).toEqual(["Bob"]));
+    await key("Enter");
+
+    await ChatStoreService.of(context).updateTeammate("bob", new TeammateUpdateParams("bob", "Robert", undefined, undefined, undefined, undefined, undefined));
+    await fixture.whenStable();
+    const shown = summary();
+    await send();
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect([data.teammates[0]?.name, shown?.includes("Robert"), sent()[0]?.text, sent()[0]?.mentionedTeammateIds])
+      .toEqual(["Robert", true, "Ask @Robert", ["bob"]]);
+  });
+
+  it.each([
+    { title: "to the teammate picked after Backspace leaves a first word that two teammates share", typed: "", text: "Ask @Anna Dev", id: "dev",
+      name: "Anna Dev" },
+    { title: "to the other teammate once their last word is typed after it", typed: " Docs", text: "Ask @Anna Docs", id: "docs", name: "Anna Docs" }
+  ])("sends $title, and shows them on the picker", async ({ typed, text, id, name }) => {
+    const data = new TeammateFixture(context);
+    data.teammates.push(new Teammate("dev", "Anna Dev", null, "a1", Harness.Provider, null, null, "t", "t"),
+      new Teammate("docs", "Anna Docs", null, "a1", Harness.Provider, null, null, "t", "t"));
+    context.answer(MethodName.MessageSend, answered);
+    await prepare();
+    await render();
+    await type("Ask @Anna De");
+    await Wait.until(() => expect(names()).toEqual(["Anna Dev"]));
+    await key("Enter");
+    const end = box().value.trimEnd().length;
+    box().setSelectionRange(end, end);
+    await key("Backspace");
+    const shortened = box().value.trimEnd();
+    if (typed.length > 0)
+      await type(`${shortened}${typed}`);
+    const shown = summary();
+    await send();
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect([shortened, shown?.includes(name), sent()[0]?.text.trimEnd(), sent()[0]?.mentionedTeammateIds]).toEqual(["Ask @Anna", true, text, [id]]);
   });
 
   it("completes a name with spaces across the space it's typed with, writing the whole name as one mention", async () => {
@@ -5246,6 +5309,38 @@ describe("ComposerComponent", () => {
     expect(box().value).toBe("");
   });
 
+  it("types the text of a paste whose picture only shows that text, as Excel copies cells, and attaches a picture or file that stands for itself", async () => {
+    await prepare();
+    await render();
+    const pasted: [boolean, number][] = [];
+    for (const [name, text] of [["image.png", "Name\tHours\r\nAna\t8\r\n"], ["image.png", " \n"], ["image.png", "image.png"], ["image.png", "/home/ana/image.png"],
+      ["report.png", "report.png"], ["notes.txt", "Notes"]] as const) {
+      const transfer = transferOf([new File(["a"], name, { type: name.endsWith(".png") ? "image/png" : "text/plain" })]);
+      transfer.setData(Resources.pastedTextMediaType, text);
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer });
+      box().dispatchEvent(paste);
+      await fixture.whenStable();
+      pasted.push([paste.defaultPrevented, rows().length]);
+    }
+
+    expect(pasted).toEqual([[false, 0], [true, 1], [true, 2], [true, 3], [true, 4], [true, 5]]);
+  });
+
+  it("attaches every file of a paste of several, one named image.png among them, beside the names or paths file managers write", async () => {
+    await prepare();
+    await render();
+    const files = [new File(["a"], "image.png", { type: "image/png" }), new File(["b"], "notes.txt", { type: "text/plain" })];
+
+    for (const text of ["image.png\nnotes.txt", "/home/ana/image.png\n/home/ana/notes.txt"]) {
+      const transfer = transferOf(files);
+      transfer.setData(Resources.pastedTextMediaType, text);
+      box().dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+      await fixture.whenStable();
+    }
+
+    expect(rows()).toHaveLength(4);
+  });
+
   it("takes files chosen, pasted and dropped, keeps them when sending fails, then sends a message of files alone", async () => {
     context.fail(MethodName.MessageSend, "Disconnected");
     await prepare();
@@ -6065,6 +6160,20 @@ describe("ComposerComponent", () => {
       expect([escape.defaultPrevented, context.count(MethodName.RunningRepliesStop)]).toEqual([false, 0]);
     });
 
+    it("types the text of cells pasted during an edit rather than refusing their picture", async () => {
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      const transfer = transferOf([new File(["a"], "image.png", { type: "image/png" })]);
+      transfer.setData(Resources.pastedTextMediaType, "Ana\t8");
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer });
+
+      box().dispatchEvent(paste);
+      await fixture.whenStable();
+
+      expect([paste.defaultPrevented, root().querySelector(".nol-teamrun-composer-files-refused")]).toEqual([false, null]);
+    });
+
     it("refuses a file pasted during an edit with a note, hides Add files, and saves the edit with the message's own files", async () => {
       await running();
       await listed(waiting("w1", "first"));
@@ -6199,6 +6308,22 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(box().value).toBe(""));
 
       expect([edited(), editingNote()]).toEqual([["w1:first, changed:0"], undefined]);
+    });
+
+    it("saves an edited answer to a question for the teammate that asked, without choosing the teammate its text names", async () => {
+      new TeammateFixture(context);
+      await running();
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "Ask @Bob first", SampleData.provenance.requested, "a1", [], [],
+        "alice", null, false, [], false, true), SampleData.timestamp));
+      await key("ArrowUp");
+
+      await write("Ask @Bob later");
+
+      await Wait.until(() => expect(edited()).toEqual(["w1:Ask @Bob later:0"]));
+      await Wait.until(() => expect(editingNote()).toBeUndefined());
+      const message = WaitingMessageEditParams.fromJson(context.parametersOf(MethodName.WaitingMessageEdit)).message;
+      expect([message.mentionedTeammateIds, message.responderTeammateId, message.answersQuestion]).toEqual([[], "alice", true]);
+      expect(context.count(MethodName.ChatResponderSet)).toBe(0);
     });
 
     it("saves an edit with the teammates its new text mentions, not the ones the message first named", async () => {
@@ -11089,6 +11214,8 @@ describe("ComposerComponent", () => {
       expect(statusItem().state().tooltip)
         .toMatch(/^Codex[^.]*\. Near the plan limit\. 5-hour: 83% used, no reset time reported\. Weekly: 20% used, no reset time reported\.$/);
       expect(context.count(MethodName.PlanUsageRead)).toBe(1);
+      context.emit(EventName.PlanUsageCleared, read.toJson());
+      await Wait.until(() => expect([statusItem().state().text, context.count(MethodName.PlanUsageRead)]).toEqual(["5h 64% · Week 20%", 2]));
 
       fixture.destroy();
       expect(statusItem().state()).toBe(UsageFormatterService.hidden);

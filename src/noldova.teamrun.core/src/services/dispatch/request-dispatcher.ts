@@ -27,6 +27,7 @@ import {
   TeammateUpdateParams,
   type Teammate,
   TeammateIdParams,
+  TeammateIssueGiveParams,
   TeammateIssueList,
   TeammatePlaceParams,
   SharedMcpProviderSetParams,
@@ -84,6 +85,7 @@ import {
   ChatCancelParams,
   ChatIdParams,
   ChatListParams,
+  ChatListPartParams,
   OwnReminderCancelParams,
   OwnReminderListParams,
   ReminderCancelParams,
@@ -571,7 +573,7 @@ export class RequestDispatcher {
       case MethodName.ProviderCreate:
         return (await this.providers.createAsync(ProviderCreateParams.fromJson(payload))).toJson();
       case MethodName.ProviderUpdate:
-        return (await this.providers.updateAsync(ProviderUpdateParams.fromJson(payload))).toJson();
+        return (await this.engine.updateProviderAsync(ProviderUpdateParams.fromJson(payload))).toJson();
       case MethodName.ProviderSetEnabled:
         return (await this.providers.setEnabledAsync(ProviderEnabledParams.fromJson(payload))).toJson();
       case MethodName.ProviderCheck:
@@ -617,6 +619,8 @@ export class RequestDispatcher {
       }
       case MethodName.ChatList:
         return (await this.chats.listAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.ChatListPart:
+        return await this.chats.listPartAsync(ChatListPartParams.fromJson(payload));
       case MethodName.ChatListEmpty:
         return (await this.chats.listEmptyAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatCreate:
@@ -727,6 +731,9 @@ export class RequestDispatcher {
         return null;
       case MethodName.TeammateIssueList:
         return (await RequestDispatcher.require(this.issues, method).listAsync()).toJson();
+      case MethodName.TeammateIssueGive:
+        await RequestDispatcher.require(this.issues, method).giveAsync(TeammateIssueGiveParams.fromJson(payload));
+        return null;
       case MethodName.IssuesSettle:
         await RequestDispatcher.require(this.issues, method).settleAsync(TeammateIssueList.fromJson(payload));
         return null;

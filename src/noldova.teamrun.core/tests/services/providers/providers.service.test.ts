@@ -16,7 +16,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChangeEntity, ProfileSearch, ProviderKindRegistry, ProvidersService, Resources, SignInCheck } from "@noldova/teamrun.core";
+import { AccountLimits, ChangeEntity, LimitedAccount, ProfileSearch, ProviderKindRegistry, ProvidersService, Resources, SignInCheck } from "@noldova/teamrun.core";
 import {
   AuthStatus,
   ChatIdParams,
@@ -550,6 +550,70 @@ export class ProvidersServiceTests {
     Assert.isNull(cleared.binaryPath);
     Assert.isNull((await host.providers.findAsync(chooser.id))?.binaryPath);
     Assert.isNull(none.binaryPath);
+  }
+
+  @TestMethod
+  @TestData(AuthStatus.LoggedIn, new ProviderIdentity("dev@example.com", "plus"), false)
+  @TestData(AuthStatus.LoggedIn, new ProviderIdentity("dev@example.com", undefined, undefined, "token"), false)
+  @TestData(AuthStatus.LoggedIn, new ProviderIdentity(), false)
+  @TestData(AuthStatus.LoggedIn, null, false)
+  @TestData(AuthStatus.Error, null, false)
+  @TestData(AuthStatus.LoggedIn, new ProviderIdentity("other@example.com", "plus"), true)
+  @TestData(AuthStatus.LoggedIn, new ProviderIdentity("dev@example.com", "pro"), true)
+  @TestData(AuthStatus.LoggedIn, new ProviderIdentity("dev@example.com", "plus", "Other"), true)
+  @TestData(AuthStatus.LoggedIn, new ProviderIdentity(undefined, undefined, undefined, "apiKey"), true)
+  @TestData(AuthStatus.LoggedOut, null, true)
+  public async forgetsAProvidersLimitsOnceACheckFindsAnotherAccountOrPlanAlsoAfterAFailedCheck(status: AuthStatus, identity: ProviderIdentity | null,
+    isOther: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const limits = new AccountLimits(host.context);
+    const changed: string[] = [];
+    host.providers.onAccountChanged(t => changed.push(`${t.id} ${t.authStatus} ${host.listener.count(EventName.ProviderUpdated)}`));
+    const checkAsync = async (check: SignInCheck): Promise<void> => {
+      host.adapter.signInCheck = check;
+      await host.providers.checkAsync(new ProviderIdParams(provider.id));
+    };
+    await checkAsync(new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("dev@example.com", "plus", "Noldova", "chatgpt"), "1.0.0", null));
+    await limits.recordAsync(new LimitedAccount(provider.id), new Date(0).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("spare"), new Date(0).toISOString(), null);
+    await checkAsync(new SignInCheck(AuthStatus.Error, null, null, "It didn't answer."));
+    const updates = host.listener.count(EventName.ProviderUpdated);
+
+    await checkAsync(new SignInCheck(status, identity, "1.0.0", null));
+
+    Assert.areEqual(!isOther, await limits.isOutAsync(new LimitedAccount(provider.id), 0, null));
+    Assert.isTrue(await limits.isOutAsync(new LimitedAccount("spare"), 0, null));
+    Assert.areEqual(isOther ? `${provider.id} ${status} ${updates}` : "", changed.join());
+  }
+
+  @TestMethod
+  public async forgetsAProvidersLimitsWithItsFolderKeyOrServerAndNotWithItsNameOrASwitch(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true));
+    const { id, profileDir } = await host.createProviderAsync("served");
+    const limits = new AccountLimits(host.context);
+    const moved = join(host.directory.path, "profiles", "moved");
+    const changed: string[] = [];
+    host.providers.onAccountChanged(t => changed.push(t.id));
+    const isKeptAsync = async (change: () => Promise<Provider>): Promise<boolean> => {
+      await limits.recordAsync(new LimitedAccount(id), new Date(0).toISOString(), null);
+      await change();
+      return await limits.isOutAsync(new LimitedAccount(id), 0, null);
+    };
+
+    const kept = [
+      await isKeptAsync(() => host.providers.updateAsync(new ProviderUpdateParams(id, "Renamed", profileDir))),
+      await isKeptAsync(() => host.providers.setEnabledAsync(new ProviderEnabledParams(id, false))),
+      await isKeptAsync(() => host.providers.setEnabledAsync(new ProviderEnabledParams(id, true))),
+      await isKeptAsync(() => host.providers.updateAsync(new ProviderUpdateParams(id, "Renamed", moved))),
+      await isKeptAsync(() => host.providers.setApiKeyAsync(id, "k1")),
+      await isKeptAsync(() => host.providers.setApiKeyAsync(id, "k1")),
+      await isKeptAsync(() => host.providers.updateAsync(new ProviderUpdateParams(id, "Renamed", moved, null, null, "http://127.0.0.1:1234")))
+    ];
+
+    Assert.areEqual("true,true,true,false,false,true,false", kept.join());
+    Assert.areEqual([id, id, id].join(), changed.join());
   }
 
   @TestMethod

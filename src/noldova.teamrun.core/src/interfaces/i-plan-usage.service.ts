@@ -11,6 +11,8 @@ import type { PlanUsage, PlanWindow, UsageResets } from "@noldova/teamrun.protoc
 export interface IPlanUsageService {
   record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null, resets?: UsageResets | null): PlanUsage;
   forgetLimitAsync(providerId: string): Promise<void>;
+  forgetAccount(kind: string, providerId: string): void;
+  accountOf(providerId: string | null): number;
   stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void;
   list(): readonly PlanUsage[];
 }

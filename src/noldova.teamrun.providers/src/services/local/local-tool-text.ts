@@ -20,8 +20,10 @@ export class LocalToolText {
   public static readonly openTag: string = "<tool_call>";
   public static readonly closeTag: string = "</tool_call>";
   private static readonly blocks: RegExp = /<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/gu;
-  private static readonly functionTag: RegExp = /<function=([^>\s]+)>([\s\S]*?)(?:<\/function>|$)/u;
-  private static readonly parameterTags: RegExp = /<parameter=([^>\s]+)>([\s\S]*?)<\/parameter>/gu;
+  private static readonly functionTag: RegExp = /<function=([^>\s]+)>([\s\S]*?)(<\/function>|$)/u;
+  private static readonly parameterStart: string = "<parameter=";
+  private static readonly cutName: RegExp = /^\{\s*"name"\s*:\s*"([^"]+)"/u;
+  private static readonly parameterTags: RegExp = /<parameter=([^>\s]+)>((?:(?!<parameter=[^>\s]+>)[\s\S])*?)<\/parameter>/gu;
   private static readonly parseFailure: RegExp = /does not match the expected [\w-]+ format|Failed to parse tool call/iu;
   private static readonly edgeNewlines: RegExp = /^\n|\n$/gu;
 
@@ -45,10 +47,10 @@ export class LocalToolText {
     return [LocalChatMessage.system(text), ...rest];
   }
 
-  public static parse(content: string): LocalToolTextReply {
+  public static parse(content: string, isCut: boolean): LocalToolTextReply {
     const calls: LocalToolCall[] = [];
     for (const match of content.matchAll(LocalToolText.blocks)) {
-      const call = LocalToolText.callOf(String(match[1]).trim(), calls.length);
+      const call = LocalToolText.callOf(String(match[1]).trim(), calls.length, isCut && !match[0].endsWith(LocalToolText.closeTag));
       if (!Object.isNull(call))
         calls.push(call);
     }
@@ -66,19 +68,29 @@ export class LocalToolText {
     return LocalChatMessage.assistant([message.plainText, ...blocks].join("\n"), []);
   }
 
-  private static callOf(body: string, index: number): LocalToolCall | null {
+  private static callOf(body: string, index: number, isCut: boolean): LocalToolCall | null {
     const id = `call_text_${String(index)}_${Date.now().toString(36)}`;
     if (body.startsWith("{"))
-      return LocalToolText.jsonCallOf(id, body);
+      return LocalToolText.jsonCallOf(id, body) ?? (isCut ? LocalToolText.cutCallOf(id, body) : null);
     const fn = LocalToolText.functionTag.exec(body);
     if (Object.isNull(fn))
       return null;
     const name = String(fn[1]);
+    const parameters = String(fn[2]);
+    const isUnfinished = isCut && String(fn[3]).length === 0
+      || parameters.replace(LocalToolText.parameterTags, String.empty).includes(LocalToolText.parameterStart);
+    if (isUnfinished)
+      return new LocalToolCall(id, name, LocalResources.cutArguments);
     const args = new Map<string, JsonValue>();
-    for (const [, key, raw] of String(fn[2]).matchAll(LocalToolText.parameterTags))
+    for (const [, key, raw] of parameters.matchAll(LocalToolText.parameterTags))
       if (!Object.isUndefined(key) && !Object.isUndefined(raw))
         args.set(key, LocalToolText.valueOf(raw.replace(LocalToolText.edgeNewlines, String.empty)));
     return new LocalToolCall(id, name, JSON.stringify(Object.fromEntries(args)));
+  }
+
+  private static cutCallOf(id: string, body: string): LocalToolCall | null {
+    const name = LocalToolText.cutName.exec(body)?.[1];
+    return Object.isUndefined(name) ? null : new LocalToolCall(id, name, LocalResources.cutArguments);
   }
 
   private static jsonCallOf(id: string, body: string): LocalToolCall | null {
