@@ -2139,8 +2139,8 @@ export class Resources {
   public static readonly useToolFields: readonly string[] = ["tool_name", "tool_input", "tool_input_file", "variant"];
   public static readonly useToolFileFormField: string = "file";
   public static readonly routedTeamRunToolPrefix: string = "teamrun__";
-  public static readonly acpTeamRunToolPattern: RegExp =
-    /^(?:(?:mcp__)?teamrun__|mcp_teamrun\.|teamrun-|(?:mcp_)?teamrun_(?=(?:browser|computer|git|teamrun|terminal)_))([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
+  public static readonly acpTeamRunToolPattern: RegExp = new RegExp("^(?:(?:mcp__)?teamrun__|mcp_teamrun\\.|teamrun-"
+    + "|(?:(?:mcp_)?teamrun_|teamrun/|teamrun · )(?=(?:browser|computer|git|teamrun|terminal)_))([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$", "u");
   public static readonly teamRunToolNamePattern: RegExp = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u;
   public static readonly approvedToolNamePattern: RegExp = /^[A-Za-z0-9_-]+$/;
   public static readonly terminalEscapes: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;
