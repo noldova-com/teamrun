@@ -393,7 +393,25 @@ export class FakeAcpAgent {
         this.sessionId = params.readString("sessionId");
         if (this.sessionId === "missing") { this.fail(id, "Session not found"); return; }
         if (this.sessionId === "unsaved") { this.fail(id, "Invalid params", -32602, { message: `Session "${this.sessionId}" not found` }); return; }
+        if (this.sessionId === "busy") { this.fail(id, "Internal error", -32603); return; }
+        if (this.sessionId === "signed-out") { this.fail(id, "Authentication required", -32000); return; }
+        if (this.sessionId === "exhausted") { this.fail(id, "Usage balance exhausted", -32603); return; }
+        if (this.sessionId === "moved") { this.fail(id, "Resource not found", -32002); return; }
+        if (this.sessionId === "pathless") {
+          this.fail(id, "Path not found.", -32603, { code: "FS_NOT_FOUND", detail: "No such file or directory (os error 2)" });
+          return;
+        }
+        if (this.sessionId === "quoting") {
+          this.fail(id, "Internal error", -32603, { error: { message: "Session not found" }, details: "docs: Session not found" });
+          return;
+        }
+        if (this.sessionId === "unsupported") { this.fail(id, "Method not found", -32601); return; }
+        if (this.sessionId === "nameless") { this.fail(id, "Internal error", -32603, { details: `Invalid session identifier "${this.sessionId}".` }); return; }
         if (this.sessionId === "crash") process.exit(9);
+        if (this.sessionId === "crash-once" && !existsSync(join(process.cwd(), "crashed.txt"))) {
+          writeFileSync(join(process.cwd(), "crashed.txt"), "");
+          process.exit(9);
+        }
         if (this.sessionId === "crash-signin") { writeFileSync(join(process.cwd(), "signin-refused.txt"), ""); process.exit(9); }
         if (this.sessionId === "garble") { this.garbled = true; process.stdout.write("not json\n"); return; }
         if (this.sessionId === "hold") { writeFileSync(join(process.cwd(), "load-held.txt"), ""); return; }
@@ -423,8 +441,13 @@ export class FakeAcpAgent {
         const session = process.env["TEAMRUN_FAKE_ACP_SESSION"];
         if (!Object.isNull(this.options))
           this.respond(id, { ...Object.isUndefined(session) ? {} : JsonReader.parse(session).toJson(), sessionId: this.sessionId, configOptions: this.options });
-        else this.respond(id, process.env["TEAMRUN_FAKE_ACP_NO_METADATA"] === "1" ? { sessionId: this.sessionId }
-          : { sessionId: this.sessionId, models: { currentModelId: "grok-test" }, _meta: { reasoningEffort: "low" }, modes: FakeAcpAgent.parse("TEAMRUN_FAKE_ACP_MODES") });
+        else {
+          const modes = method !== "session/new" && !Object.isUndefined(process.env["TEAMRUN_FAKE_ACP_RESUMED_MODES"]) ? "TEAMRUN_FAKE_ACP_RESUMED_MODES" : "TEAMRUN_FAKE_ACP_MODES";
+          const omitted = process.env[modes] === "omit";
+          this.respond(id, process.env["TEAMRUN_FAKE_ACP_NO_METADATA"] === "1" ? { sessionId: this.sessionId }
+            : FakeAcpAgent.omitting({ sessionId: this.sessionId, models: { currentModelId: "grok-test" }, _meta: { reasoningEffort: "low" },
+              modes: omitted ? null : FakeAcpAgent.parse(modes) }, "modes", omitted));
+        }
       };
       if (method === "session/new" && process.env["TEAMRUN_FAKE_ACP_NEW"] === "hold" && !existsSync(join(process.cwd(), "new-held.txt"))) {
         this.sessionId = "held-session";
@@ -463,7 +486,10 @@ export class FakeAcpAgent {
       const value = params.readString("value");
       this.sets.push(`${configId}=${value}`);
       if (Object.isNull(this.options)) throw new Error("The session has no config options");
+      if (process.env["TEAMRUN_FAKE_ACP_SET_ANSWER"] === "unchanged") { this.respond(id, { configOptions: this.options }); return; }
       this.options = this.options.map(t => t["id"] === configId ? { ...t, currentValue: value } : t);
+      if (configId === "model")
+        this.options = FakeAcpAgent.objects(process.env["TEAMRUN_FAKE_ACP_MODEL_OPTIONS"]) ?? this.options;
       if (process.env["TEAMRUN_FAKE_ACP_KEEP_OPTIONS"] === "1") writeFileSync(join(process.cwd(), "kept-options.json"), JSON.stringify(this.options));
       if (value === process.env["TEAMRUN_FAKE_ACP_EFFORTLESS_MODEL"])
         this.options = this.options.filter(t => t["category"] !== "thought_level");

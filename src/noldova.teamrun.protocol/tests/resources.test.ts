@@ -63,6 +63,7 @@ export class ResourcesTests {
     Assert.areEqual("choosesServerPath", Resources.choosesServerPathField);
     Assert.areEqual("reportsLimits", Resources.reportsLimitsField);
     Assert.areEqual("offersUsageResets", Resources.offersUsageResetsField);
+    Assert.areEqual("learnsModes", Resources.learnsModesField);
     Assert.areEqual("carriesSessions", Resources.carriesSessionsField);
     Assert.areEqual("sessionsChecked", Resources.sessionsCheckedField);
     Assert.areEqual("usageHandOffs", Resources.usageHandOffsField);

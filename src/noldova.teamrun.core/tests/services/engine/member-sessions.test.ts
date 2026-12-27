@@ -258,6 +258,9 @@ export class MemberSessionsTests {
     Assert.areEqual([`${moved.work.id},${moved.spare.id}`, moved.spare.id].join("|"), [before, moving].join("|"));
     Assert.areEqual("session-3 0", `${deleted?.nativeSessionId} ${deleted?.keptSessions.length}`);
     Assert.areEqual("null; ", await MemberSessionsTests.sessionsAsync(host, moved));
+    const ended = ["session-1", "session-2", "session-3"].map(t =>
+      Resources.formatSessionEnded(moved.chat.id, moved.alice.id, t, Resources.sessionProviderResetReason));
+    Assert.areEqual(ended.join("|"), host.log.lines.filter(t => t.includes(Resources.sessionProviderResetReason)).join("|"));
   }
 
   @TestMethod

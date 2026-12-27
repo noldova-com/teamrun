@@ -47,6 +47,7 @@ import type { ExecutableVersionReader } from "../executables/executable-version.
 import { JsonlTail } from "../jsonl-tail.js";
 import { ScratchFolder } from "../scratch-folder.js";
 import { SessionFileCarry } from "../session-file-carry.js";
+import { SessionLoss } from "../session-loss.js";
 import { TerminalSignIn } from "../terminal-sign-in.js";
 import { UsualFolder } from "../usual-folder.js";
 import { SharedMcpLaunch } from "../mcp/shared-mcp-launch.js";
@@ -76,6 +77,7 @@ import { ClaudePlan } from "./claude-plan.js";
 import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeToolServer } from "./claude-tool-server.js";
 import { ClaudeTurn } from "./claude-turn.js";
+import { ClaudeProjectSetup } from "./claude-project-setup.js";
 import { ClaudePrompt } from "./claude-prompt.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 
@@ -115,6 +117,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly chats: Set<ClaudeChat> = new Set();
   private readonly chatProviders: WeakMap<ClaudeChat, string | null> = new WeakMap();
   private readonly unplacedMemory: WeakSet<ClaudeChat> = new WeakSet();
+  private readonly untrustedChats: WeakSet<ClaudeChat> = new WeakSet();
+  private readonly untrustedSessions: Set<string> = new Set();
   private readonly reportedEfforts: Map<string, string> = new Map();
   private readonly reportedWindows: Map<string, number> = new Map();
   private readonly listed: Map<string | null, readonly ProviderModel[]> = new Map();
@@ -431,15 +435,31 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (request.compacts && Object.isNull(resume))
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, new ObservedSettings(Resources.claudeKindId, null, null, null));
     const prompt = request.compacts ? CoreResources.compactCommand : request.prompt;
-    const turn = await this.runQuery(command, request, served, resume, prompt, effort, profileDir, listener, signal, shutdowns);
-    if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
-      return this.remember(request, turn);
+    let turn: ClaudeTurn;
+    let reason: string;
+    for (let isTried = false; ; isTried = true) {
+      turn = await this.runQuery(command, request, served, resume, prompt, effort, profileDir, listener, signal, shutdowns);
+      if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
+        return this.remember(request, turn);
+      reason = String(turn.error);
+      if (SessionLoss.isSaidIn(ClaudeAdapter.withoutStderr(reason), resume) && await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
+        break;
+      if (isTried) {
+        const failed = turn.toResult();
+        return TurnResult.ofUnopenedSession(resume, failed.observed, reason, failed.action, failed.limit);
+      }
+    }
 
     if (request.compacts)
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, turn.toResult().observed);
-    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(turn.error!), Resources.resumeNotePayload, null));
+    await new SessionLoss(resume, reason).tellAsync(listener);
     const fresh = await this.runQuery(command, request, served, null, request.freshPrompt ?? request.prompt, effort, profileDir, listener, signal, shutdowns);
     return this.remember(request, fresh);
+  }
+
+  private static withoutStderr(reason: string): string {
+    const heading = reason.indexOf(`${Resources.lineSeparator}${Resources.stderrHeading}${Resources.lineSeparator}`);
+    return heading < 0 ? reason : reason.slice(0, heading);
   }
 
   private async withListedSpeed(request: TurnRequest, signal: AbortSignal): Promise<TurnRequest | null> {
@@ -754,11 +774,14 @@ export class ClaudeAdapter implements IProviderAdapter {
         signal.removeEventListener(Resources.abortEvent, onAbort);
         if (!Object.isNull(alone) && Object.isNull(resume) && !Object.isNull(turn.sessionId))
           this.sessionsWithoutChat.add(turn.sessionId);
-        if (withChat && !turn.isSent)
+        if (withChat && (!turn.isSent || !turn.hasStarted && turn.outcome === TurnOutcome.Failed))
           this.sessionsWithoutChat.add(resume);
         stopWait.stop();
-        if (!Object.isNull(chat.sessionId))
+        if (!Object.isNull(chat.sessionId)) {
           this.keepPlan(chat.sessionId, chat.plan);
+          if (this.untrustedChats.has(chat))
+            this.untrustedSessions.add(chat.sessionId);
+        }
         if (request.isolated) {
           this.chats.delete(chat);
           void chat.stop();
@@ -902,6 +925,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     try {
       const reading = this.readsRoleAnewAsync(resume, command, environment);
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
+      if (trust === false && !request.isolated)
+        await this.tellUntrustedAsync(request, base, resume, listener, chat);
       await reading;
       this.throwIfStopped(shutdowns);
       if (Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress))
@@ -1035,6 +1060,17 @@ export class ClaudeAdapter implements IProviderAdapter {
       this.unplacedMemory.add(chat);
       return null;
     }
+  }
+
+  private async tellUntrustedAsync(request: TurnRequest, base: NodeJS.ProcessEnv, resume: string | null, listener: ITurnListener,
+    chat: ClaudeChat): Promise<void> {
+    if (!ClaudeProjectSetup.isIn(request.workingDirectory, this.folderOf(request.provider), this.homeDirectory))
+      return;
+    this.untrustedChats.add(chat);
+    if (!Object.isNull(resume) && this.untrustedSessions.has(resume))
+      return;
+    const command = ClaudeProjectSetup.trustCommandOf(request.workingDirectory, this.ownFolderOf(base, request.provider?.profileDir ?? null), this.platform);
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeProjectUntrusted(command), null, null));
   }
 
   private async trustsAsync(request: TurnRequest): Promise<boolean | null> {

@@ -121,6 +121,7 @@ import { AbortableWait } from "./abortable-wait.js";
 import { ImageSizeReader } from "./image-size.reader.js";
 import { CommandWrites } from "./command-writes.js";
 import { EvidenceDetails } from "./evidence-details.js";
+import { FailedSession } from "./failed-session.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { OwedWakes } from "./owed-wakes.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
@@ -164,6 +165,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly imagesDirectory: string;
   private readonly scratchDirectory: string;
   private finished: boolean = false;
+  private beganAnew: boolean = false;
   private thinkingReported: boolean = false;
   private readonly chats: IChatsService | null;
   private readonly log: ILog | null;
@@ -612,6 +614,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
+  public get hasBegunAnew(): boolean {
+    return this.beganAnew;
+  }
+
   public onCommandAlone(): void {
     this.provenance = this.provenance.withCommandAlone();
   }
@@ -703,6 +709,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async onStartedAsync(start: TurnStart): Promise<void> {
     if (this.finished)
       return;
+    this.beganAnew = !start.resumedNativeSession;
     this.provenance = this.provenance.withNativeSession(start.nativeSessionId, start.resumedNativeSession).withRoleApplied(start.roleApplied);
     await this.saveMemberSessionAsync();
     await this.updateProvenanceAsync(false);
@@ -1611,10 +1618,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async isFailedAgainAsync(result: TurnResult): Promise<boolean> {
-    if (!Object.isNull(result.limit) || !Object.isNull(result.action) || !this.provenance.resumedNativeSession)
+    const session = this.failedSessionOf(result);
+    if (!Object.isNull(result.limit) || !Object.isNull(result.action) || Object.isNull(session))
       return false;
     const earlier = await this.messages.findLastReplyAsync(this.message.chatId, this.message.teammateId, this.message.sequence);
-    return earlier?.status === MessageStatus.Failed && earlier.provenance?.nativeSessionId === this.provenance.nativeSessionId;
+    return !Object.isNull(earlier) && earlier.status === MessageStatus.Failed && FailedSession.of(earlier) === session;
+  }
+
+  private failedSessionOf(result: TurnResult): string | null {
+    return result.isSessionUnopened ? result.nativeSessionId : this.provenance.resumedNativeSession ? this.provenance.nativeSessionId : null;
   }
 
   private offersNewSession(): boolean {
@@ -1649,7 +1661,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const action = fresh ? ReplyAction.NewSession : result.action;
     const payload: JsonObject = {
       ...(Object.isNull(action) ? {} : { [ProtocolResources.actionField]: action }),
-      ...(fresh ? { [ProtocolResources.nativeSessionIdField]: this.provenance.nativeSessionId } : {}),
+      ...(fresh || result.isSessionUnopened ? { [ProtocolResources.nativeSessionIdField]: this.failedSessionOf(result) } : {}),
       ...(Object.isUndefined(usage) ? {} : { [ProtocolResources.usedUpField]: true, [ProtocolResources.usedUpUntilField]: usage.usedUpUntil }),
       ...(stopped ? { [Resources.sustainStoppedField]: true } : {}),
       ...(failure.times.length === 0 ? {} : { [ProtocolResources.timesField]: failure.times.map(t => t.toJson()) })
@@ -1722,7 +1734,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async saveMemberSessionAsync(): Promise<void> {
-    if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId))
+    if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId) || Object.isNull(this.provenance.nativeSessionId))
       return;
     const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
     const opened = Object.isNull(first) ? this.message : first;
@@ -1732,9 +1744,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const current = await this.chats.findMemberAsync(params);
     if (Object.isUndefined(this.memberBefore))
       this.memberBefore = current;
-    const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
-      || current.sessionProviderId !== account || !Object.isNull(current.forkedSession) && Object.isNull(current.forkedSession.resumeAt))
+      || current.sessionProviderId !== this.provenance.providerId || !Object.isNull(current.forkedSession) && Object.isNull(current.forkedSession.resumeAt))
       await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, this.provenance.providerId);
     if (await ParticipantContext.isResetSinceAsync(this.messages, opened))
       await this.chats.forgetMemberSessionsAsync(params);

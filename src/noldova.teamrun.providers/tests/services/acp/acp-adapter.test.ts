@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   HeldDatabases, type ITimer, Resources as CoreResources, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
@@ -788,9 +788,133 @@ export class AcpAdapterTests {
     Assert.isFalse(listener.starts[0]?.resumedNativeSession ?? true);
     Assert.areEqual("initialize,authenticate,session/resume,session/new,session/prompt", AcpAdapterTests.echo(listener, fresh).methods.join(","));
     Assert.isTrue(listener.texts.some(t => t.includes("could not be resumed") && t.includes("Session not found")));
-    Assert.areEqual(JSON.stringify({ source: "resume" }), JSON.stringify(listener.details.find(t => t.text.includes("could not be resumed"))?.payload));
+    Assert.areEqual(JSON.stringify({ source: "resume", nativeSessionId: "missing" }),
+      JSON.stringify(listener.details.find(t => t.text.includes("could not be resumed"))?.payload));
     const refused = AcpAdapterTests.adapter(host, [model], resumable, { TEAMRUN_FAKE_ACP_SET_ANSWER: "fail" });
     AcpAdapterTests.failed(await AcpAdapterTests.run(refused, host.request("complete", null, "fake-b")), "Option refused");
+  }
+
+  @TestMethod
+  @TestData("moved", "Resource not found")
+  @TestData("nameless", "Internal error")
+  public async givesASessionUpWhenOnlyTheCodeOrTheDataOfTheAgentsAnswerSaysThatItIsGone(sessionId: string, reason: string): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+
+    const fresh = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(host.request("complete", sessionId), listener, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} grok-session`, `${fresh.outcome} ${fresh.nativeSessionId}`);
+    Assert.areEqual(Resources.formatResumeFailed(reason), listener.texts[0]);
+  }
+
+  @TestMethod
+  @TestData({ loadSession: false }, "session/new -", TurnOutcome.Completed, "grok-session", "the agent can't open a session again once its program has ended.")
+  @TestData({}, "session/load unsupported,session/new -", TurnOutcome.Completed, "grok-session", "Method not found")
+  @TestData({ loadSession: false, sessionCapabilities: { resume: {} } }, "session/resume unsupported,session/resume unsupported",
+    TurnOutcome.Failed, "unsupported", null)
+  public async givesASessionUpWhenTheAgentOpensNoEarlierSessionsAtAllButNotWhenItOffersToResumeThem(agentCapabilities: JsonObject, calls: string,
+    outcome: TurnOutcome, sessionId: string, reason: string | null): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], { agentCapabilities }), host.directory.path, false);
+
+    const result = await host.createAcpAdapter(agent).runTurn(host.request("complete", "unsupported"), listener, new AbortController().signal);
+    const made = readFileSync(join(host.directory.path, "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" ").slice(0, 2).join(" "));
+
+    Assert.areEqual(calls, made.join(","));
+    Assert.areEqual(JSON.stringify([outcome, sessionId, Object.isNull(reason)]),
+      JSON.stringify([result.outcome, result.nativeSessionId, result.isSessionUnopened]));
+    Assert.areEqual(JSON.stringify(Object.isNull(reason) ? [] : [Resources.formatResumeFailed(reason)]),
+      JSON.stringify(listener.texts.filter(t => t.includes("could not be resumed"))));
+  }
+
+  @TestMethod
+  public async compactsNothingAndStartsNoSessionWhenTheAgentOpensNoEarlierSessions(): Promise<void> {
+    await using host = new GrokTestHost();
+    const asked = host.request("complete", "unsupported");
+    const request = new TurnRequest(asked.provider, asked.workingDirectory, "compact", asked.requested, "unsupported", [], null, null, {}, true);
+    const listener = new RecordingTurnListener();
+
+    const adapter = AcpAdapterTests.adapter(host, [model], { agentCapabilities: { loadSession: false } });
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} null`, `${result.outcome} ${result.nativeSessionId}`);
+    Assert.areEqual("There's no session to compact.", listener.texts.join());
+    Assert.isFalse(existsSync(join(host.directory.path, "session-processes.txt")));
+  }
+
+  @TestMethod
+  @TestData("pathless", true, "grok-session")
+  @TestData("pathless", false, "pathless")
+  @TestData("missing", false, "missing")
+  public async givesASessionUpOnlyWhileTheChatsFolderIsThere(sessionId: string, isThere: boolean, kept: string): Promise<void> {
+    await using host = new GrokTestHost();
+    const asked = host.request("complete", sessionId);
+    const folder = isThere ? asked.workingDirectory : host.directory.resolve("unmounted");
+    const request = new TurnRequest(asked.provider, folder, asked.prompt, asked.requested, sessionId);
+    const listener = new RecordingTurnListener();
+
+    const result = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(request, listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([isThere ? TurnOutcome.Completed : TurnOutcome.Failed, kept, !isThere]),
+      JSON.stringify([result.outcome, result.nativeSessionId, result.isSessionUnopened]));
+    Assert.areEqual(isThere, existsSync(join(host.directory.path, "new-sessions.txt")));
+  }
+
+  @TestMethod
+  public async keepsASessionWhenTheAgentsAnswerQuotesAnotherErrorThatSpeaksOfAMissingOne(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+
+    const failed = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(host.request("complete", "quoting"), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "quoting", false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.areEqual(0, listener.starts.length + listener.texts.length);
+    Assert.isFalse(existsSync(join(host.directory.path, "new-sessions.txt")));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsASessionTheAgentFailedToOpenAndTriesItOnceMoreInANewProcess(compacts: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const asked = host.request("complete", "busy");
+    const request = compacts ? new TurnRequest(asked.provider, asked.workingDirectory, "compact", asked.requested, "busy", [], null, null, {}, true) : asked;
+
+    const failed = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(request, listener, new AbortController().signal);
+    const calls = readFileSync(join(host.directory.path, "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" "));
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "busy", -32603, false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.code, failed.isSent, failed.isSessionUnopened]));
+    Assert.isTrue(failed.error?.includes("Internal error") ?? false, String(failed.error));
+    Assert.areEqual(0, listener.starts.length + listener.texts.length);
+    Assert.areEqual("session/resume busy,session/resume busy", calls.map(t => `${t[0]} ${t[1]}`).join(","));
+    Assert.areEqual(2, new Set(calls.map(t => t[2])).size);
+    await host.programs.endedAt(host.programs.started.length);
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  @TestData("signed-out", ReplyAction.SignIn, false)
+  @TestData("exhausted", null, true)
+  public async keepsASessionThatASignInOrAUsageLimitHoldsBackAndSaysWhich(sessionId: string, action: ReplyAction | null, limited: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], resumable), host.directory.path);
+    agent.authenticates = false;
+    agent.isUsageLimit = (_code, message) => message.includes("balance exhausted");
+    const listener = new RecordingTurnListener();
+
+    const failed = await host.createAcpAdapter(agent).runTurn(host.request("complete", sessionId), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, sessionId, false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.areEqual(action, failed.action);
+    Assert.areEqual(limited, !Object.isNull(failed.limit));
+    Assert.areEqual(0, listener.starts.length);
+    Assert.isFalse(existsSync(join(host.directory.path, "new-sessions.txt")));
   }
 
   @TestMethod

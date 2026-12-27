@@ -134,6 +134,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public readonly limits: Map<string, UsageLimit> = new Map<string, UsageLimit>();
   public failWith: unknown = null;
   public failBeforeStart: boolean = false;
+  public unopened: string | null = null;
   public holdUntilAbort: boolean = false;
   public outcomeOnAbort: TurnOutcome = TurnOutcome.Interrupted;
   public writeFiles: Readonly<Record<string, string>> = {};
@@ -146,6 +147,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public forksWhenResuming: boolean = false;
   public reportsTurnIds: boolean = true;
   public unresumable: readonly string[] = [];
+  public emptied: readonly string[] = [];
   public readPlanUsage?: (provider: Provider | null) => Promise<PlanReading | null>;
   public useUsageResetAsync?: (provider: Provider, resetId: string | null, attemptKey: string) => Promise<UsageResetAnswer>;
   public sharedServerUnavailable?: (server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null) => SharedMcpRefusal | null;
@@ -283,6 +285,9 @@ export class FakeProviderAdapter implements IProviderAdapter {
     }
     if (this.failBeforeStart)
       throw new Error("Fixture failed before starting a session");
+    if (!Object.isNull(this.unopened) && !Object.isNull(request.resumeNativeSessionId))
+      return TurnResult.ofUnopenedSession(request.resumeNativeSessionId, new ObservedSettings(this.descriptor.id, null, null, "1.0.0"),
+        this.unopened, this.action);
     const resume = this.unresumable.includes(request.resumeNativeSessionId ?? "") ? null : request.resumeNativeSessionId;
     if (resume !== request.resumeNativeSessionId)
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, `Fixture could not resume ${request.resumeNativeSessionId}`, null, null));
@@ -294,7 +299,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
       : new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
     if (this.commandsAlone.some(t => t === request.command))
       listener.onCommandAlone?.();
-    await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(resume),
+    await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(resume) && !this.emptied.includes(resume),
       Object.isNull(request.instructions) ? null : RoleApplication.Instructions));
     await listener.onObservedAsync(observed);
     if (!Object.isNull(this.failWith))

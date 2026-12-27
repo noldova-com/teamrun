@@ -4509,8 +4509,10 @@ export declare class Resources {
    * The bytes of stored messages one page with `shortensSteps` reads past `shortenedReadLength`, one message at a time, before it ends short.
    */
   public static readonly foldedReadLength: number;
+  /** The fewest messages a page with `foldsReplies` brings, unless they reach `messagePageLength` (protocol). */
+  public static readonly fewestLightRows: number;
   /**
-   * The messages a page with `foldsReplies` reads at a time at most, and the fewest it brings unless they reach `messagePageLength` (protocol).
+   * The messages such a page reads at a time at most: a few more than the fewest it brings, so the rest of its last line comes with the first read.
    */
   public static readonly lightBlockLength: number;
   /**
@@ -4671,6 +4673,8 @@ export declare class Resources {
   public static readonly titleModelSeparator: string;
   /** The folder under the data directory where title sessions run. */
   public static readonly titleSessionsDirectoryName: string;
+  /** What a chat's line calls an effort or speed left to the model. */
+  public static readonly modelDefaultName: string;
   /** The log line when a title that arrived couldn't be kept. */
   public static readonly titleNotKept: string;
   /** Logged when reading the Title model setting fails, which leaves the chat's model to name the chat. */
@@ -5272,6 +5276,10 @@ export declare class Resources {
   public static readonly giveOrganizationChatsTheirTeammate: string;
   /** Does the same in the change feed's payloads of those chats. */
   public static readonly giveOrganizationChatsTheirTeammateInChanges: string;
+  /** Makes the Organization chats of teammates that no longer exist ordinary chats, with the organization's folder attached to those that worked in it. */
+  public static readonly freeChatsOfGoneTeammates: string;
+  /** Does the same in the change feed's payloads of those chats. */
+  public static readonly freeChatsOfGoneTeammatesInChanges: string;
   /** The created pull requests migration's fixed id: `20261212090000_CreatedPullRequests`. */
   public static readonly createdPullRequestsMigrationId: string;
   /** The table of the pull requests teammates opened through the GitHub module's tool: one row per chat and page, with its `CreatedPullRequest` JSON. */
@@ -5294,8 +5302,12 @@ export declare class Resources {
   public static readonly pullRequestTextAge: number;
   public static readonly checkPullRequestText: string;
   public static readonly savePullRequestText: string;
+  /** Forgets the texts of the pull requests no teammate has any more. */
+  public static readonly deleteUnusedPullRequestTexts: string;
   public static readonly settleIssue: string;
   public static readonly selectSettledIssues: string;
+  /** Forgets every settled issue but the given ones: a JSON array of their keys. */
+  public static readonly deleteOtherSettledIssues: string;
   public static readonly selectEarlierIssueMessages: string;
   public static readonly advanceEarlierIssues: string;
   public static readonly forgetEarlierIssues: string;
@@ -5570,6 +5582,8 @@ export declare class Resources {
   public static readonly chatInheritancesMigrationId: string;
   /** The space moves migration's fixed id: `20261226230000_SpaceMoves`. */
   public static readonly spaceMovesMigrationId: string;
+  /** The id of {@link FreedOrganizationChatsMigration}. */
+  public static readonly freedOrganizationChatsMigrationId: string;
   /** Creates `spaceMoves`: what `SpaceMover` and its moves write down about themselves, each a number under a name. */
   public static readonly createSpaceMoves: string;
   /** The column of a number `spaceMoves` holds. */
@@ -6142,6 +6156,8 @@ export declare class Resources {
   public static readonly giveChatFlagsToHeir: string;
   /** Gives the default teammate's reminders in a chat to the teammate who goes on there. */
   public static readonly giveChatRemindersToHeir: string;
+  /** Selects the JSON of a teammate's Organization chats, in every organization, oldest first: `teammateId`. */
+  public static readonly selectTeammateOrganizationChats: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -8318,6 +8334,10 @@ export declare class Resources {
   public static readonly sessionProviderChangedReason: string;
   /** Why a session ended, in the log: the teammate left the chat. */
   public static readonly sessionMemberLeftReason: string;
+  /** Why a session ended, in the log: a stop came before its first message was sent, so the one before it goes on. */
+  public static readonly sessionUnsentReason: string;
+  /** Why a session ended, in the log: the teammate took over a chat without a teammate, and goes on in that chat's session. */
+  public static readonly sessionInheritedReason: string;
   /** Why a session began, in the log: another provider took over after a usage limit. */
   public static readonly sessionUsageLimitReason: string;
   /** Why a session began, in the log: the teammate had none in the chat. */
@@ -12235,6 +12255,11 @@ export declare class TurnResult {
    * message still carries everything the provider missed.
    */
   public readonly isSent: boolean;
+  /**
+   * Whether the turn failed because its native session couldn't be opened, though the provider didn't say that the session is gone. The session
+   * stays the teammate's, and after a second such failure in a row the reply offers a new one.
+   */
+  public readonly isSessionUnopened: boolean;
 
   /**
    * Initializes the result.
@@ -12247,11 +12272,25 @@ export declare class TurnResult {
    * @param limit The usage limit a failed turn reached, or `null` (the default).
    * @param code The provider's numeric error code for a failed turn, or `null` (the default).
    * @param isSent Whether the message was sent to the provider, `true` by default.
+   * @param isSessionUnopened Whether the native session couldn't be opened, `false` by default.
    * @throws ArgumentException when a failed turn has no error or another turn has one, a turn that didn't fail offers an action, reaches a
    * limit or has a code, or a non-null session or turn id is blank.
    */
   public constructor(outcome: TurnOutcome, nativeSessionId: string | null, observed: ObservedSettings, error: string | null, nativeTurnId?: string | null,
-    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null, isSent?: boolean);
+    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null, isSent?: boolean, isSessionUnopened?: boolean);
+
+  /**
+   * Creates the result of a turn whose native session couldn't be opened, so its message wasn't sent and the teammate keeps the session.
+   * @param nativeSessionId The session that couldn't be opened, which must not be blank.
+   * @param observed The observed settings.
+   * @param error Why it couldn't be opened.
+   * @param action The action the failed turn offers, or `null` (the default).
+   * @param limit The usage limit the turn reached, or `null` (the default).
+   * @param code The provider's numeric error code, or `null` (the default).
+   * @returns The result.
+   */
+  public static ofUnopenedSession(nativeSessionId: string, observed: ObservedSettings, error: string, action?: ReplyAction | null, limit?: UsageLimit | null,
+    code?: number | null): TurnResult;
 }
 
 /**
@@ -12586,6 +12625,22 @@ export declare class DiskRoom {
 }
 
 /**
+ * Makes the Organization chats of teammates deleted before a deletion did so itself ordinary chats, in the chats and in the change feed.
+ * A chat that worked in its organization's folder gets that folder attached.
+ */
+export declare class FreedOrganizationChatsMigration extends SqlMigration {
+  /**
+   * Uses the fixed freed Organization chats migration id.
+   */
+  public constructor();
+
+  /**
+   * Updates the chats, then the change feed's payloads.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
  * Creates `spaceMoves` and owes the change records' move.
  */
 export declare class SpaceMovesMigration extends SqlMigration {
@@ -12730,13 +12785,18 @@ export declare class MessageCompaction extends SteppedWork {
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 }
 
-/** A row read with its `json` column put back whole: every other column reads as the row it wraps. */
+/**
+ * A row read with its `json` column put back whole, or with the steps a reader needs: every other column reads as the row it wraps.
+ * A message's reader takes `value` as it is, so the JSON is only written as text for one that asks for the column.
+ */
 export declare class ExpandedRecord extends DataRecord {
+  /** The JSON of the `json` column as a value. */
+  public readonly value: JsonObject;
   /**
    * @param record The row read.
-   * @param json Its JSON with every stored value in place.
+   * @param value Its JSON as a value, with every stored value in place; the record keeps it as it is, so nothing changes it afterwards.
    */
-  public constructor(record: DataRecord, json: string);
+  public constructor(record: DataRecord, value: JsonObject);
   public override hasField(name: string): boolean;
   public override readString(name: string): string;
   public override readNullableString(name: string): string | null;
@@ -17367,11 +17427,11 @@ export declare class OfferedChoice {
    */
   public readonly model: string | null;
   /**
-   * The chosen effort's name, or `null` with none chosen.
+   * The chosen effort's name, `Resources.modelDefaultName` when the model's default is chosen and it has levels, or `null` with none chosen.
    */
   public readonly effort: string | null;
   /**
-   * The chosen speed's name, or `null` with none chosen.
+   * The chosen speed's name, `Resources.modelDefaultName` when the model's default is chosen and it has speeds, or `null` with none chosen.
    */
   public readonly speed: string | null;
 
@@ -20566,7 +20626,8 @@ export interface IOrganizationService {
   saveLayoutAsync(params: OrganizationLayoutSaveParams): Promise<JsonObject>;
 
   /**
-   * Takes a teammate being deleted out of every organization and clears its leadership, in the deleting transaction.
+   * Takes a teammate being deleted out of every organization, clears its leadership and makes its Organization chats ordinary chats, in the
+   * deleting transaction.
    * @param teammateId The teammate's id.
    * @param transaction The deleting transaction.
    * @returns The ids of the organizations it was placed in.
@@ -22673,9 +22734,10 @@ export declare class ChatHeirs {
    * @param providers The providers.
    * @param teammates The teammates.
    * @param registry The provider kinds, for their modes.
+   * @param log The log that says why a teammate's own session ended, or `null`.
    */
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, providers: IProvidersService, teammates: ITeammatesService,
-    registry: ProviderKindRegistry);
+    registry: ProviderKindRegistry, log: ILog | null);
 
   /**
    * Finds a chat, and gives it to its heir first when the default teammate left it. Calls for the same chat share one search.
@@ -23660,13 +23722,16 @@ export declare class IssueStore {
    */
   public listUnreadTextsAsync(params: PullRequestsMatchParams, now: number, transaction: SqlTransaction): Promise<readonly string[]>;
   /**
-   * Keeps the numbers of the issues a pull request's text names in its own repository; the text itself isn't kept.
+   * Keeps the numbers of the issues a pull request's text names in its own repository while a teammate has the pull request; the text itself isn't kept.
    * @returns Whether the numbers or the commit are new.
    */
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
-  /** Keeps that numbers are closed issues or pull requests, up to what named them last when the host was asked. */
+  /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
-  /** Forgets what messages named to a deleted teammate. */
+  /**
+   * Forgets what messages named to a deleted teammate, the texts of pull requests no other teammate has and the settled issues no other teammate has.
+   * The teammate's pushes and pull requests are removed first.
+   */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 }
 
@@ -24668,8 +24733,8 @@ export declare class OfferedSettings {
    * @param list The provider's model list.
    * @param ownModel The teammate's own model, or `null` for the provider's default.
    * @param settings The settings to check.
-   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
-   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out, unless they use the model's default; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out, unless they use the model's default; none by default.
    * @returns The reason, which names what the provider offers, or `null`.
    */
   public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
@@ -24681,8 +24746,8 @@ export declare class OfferedSettings {
    * @param list The provider's model list.
    * @param ownModel The teammate's own model, or `null` for the provider's default.
    * @param settings The settings to check.
-   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
-   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out, unless they use the model's default; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out, unless they use the model's default; none by default.
    * @returns The refused setting's field, `model`, `effort` or `speed`, with the reason, or `null`.
    */
   public static settingRefusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,

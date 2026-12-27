@@ -1005,12 +1005,14 @@ describe("ComposerComponent", () => {
     expect([held, warned, sent()[0]?.mentionedTeammateIds]).toEqual([[true, null], [false, "@Alice and @Bob, have a look", 0], ["alice", "bob"]]);
   });
 
-  it("warns of a recipient whose provider couldn't name their modes, as one who may work without asking", async () => {
+  it.each([false, true])("warns of a recipient whose provider couldn't name their modes, as one who may work without asking (it learns them: %s)", async learnsModes => {
     const data = new TeammateFixture(context);
+    data.members = [new ChatMember("c1", "alice", "t", null, false), new ChatMember("c1", "bob", "t", null, false, "plan")];
     const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     data.teammates = [new Teammate("bob", "Bob", null, "a3", Harness.Provider, null, null, "t", "t", null, "full-access"), data.alice];
     const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false, modes, "auto");
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
+      .answer(MethodName.ProviderKindList, () => [ProviderKind.fromJson({ ...SampleData.codex.toJson(), learnsModes }).toJson(), SampleData.claude.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? Promise.reject(new Error("offline")) : catalog);
     await prepare();
     await render();
@@ -1021,7 +1023,7 @@ describe("ComposerComponent", () => {
     await click(access());
     const bob = item("@Bob");
     expect([bob.querySelector(".nol-menu-item-value")?.textContent?.trim(), bob.querySelector(".nol-menu-item-icon")?.textContent?.trim()])
-      .toEqual([Resources.permissionsLabel, Resources.unrestrictedModeGlyph]);
+      .toEqual([learnsModes ? Resources.formatUnlisted("plan") : Resources.permissionsLabel, Resources.unrestrictedModeGlyph]);
   });
 
   it("tells apart providers of one kind by name beside the button and on the picker's provider row, and names a provider called as its kind once", async () => {
@@ -1400,6 +1402,35 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(answerer()).toBeNull());
     await Wait.until(() => expect(summary()).toContain(Resources.chooseResponderLabel));
     expect(data.members).toEqual([]);
+  });
+
+  it("leaves the effort and speed to a model that lacks the teammate's own, and lets Model default stand over its own speed", async () => {
+    const data = new TeammateFixture(context);
+    data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "max", "t", "t", "fast")];
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+      new ProviderModel("gpt-5", "GPT-5", "", ["low", "max"], true, null, true, "low", {}, [new ProviderSpeed("fast", "Fast")]),
+      new ProviderModel("gpt-5-mini", "GPT-5 mini", "", ["low", "medium"], false, null, true, "medium", {}, [new ProviderSpeed("quick", "Quick")]),
+      new ProviderModel("gpt-5-nano", "GPT-5 nano", "", [], false, null, true)]));
+    await prepare();
+    await render();
+    const defaults = { usesDefaultEffort: true, usesDefaultSpeed: true };
+    const picked: object[] = [];
+
+    for (const [label, settings] of new Map<string, object | null>([
+      ["GPT-5 nano", { model: "gpt-5-nano", effort: null, speed: null, ...defaults }],
+      ["GPT-5 mini", { model: "gpt-5-mini", effort: null, speed: null, ...defaults }],
+      ["Quick", { model: "gpt-5-mini", effort: null, speed: "quick", usesDefaultEffort: true }],
+      [Resources.modelDefaultSpeed, { model: "gpt-5-mini", effort: null, speed: null, ...defaults }],
+      ["Low", { model: "gpt-5-mini", effort: "low", speed: null, usesDefaultSpeed: true }],
+      ["GPT-5", null]])) {
+      await choose(label);
+      picked.push({ chatId: "c1", teammateId: "alice", settings });
+      await Wait.until(() => expect(chatSettings()).toEqual(picked));
+    }
+    await choose(Resources.modelDefaultSpeed);
+
+    await Wait.until(() => expect(chatSettings().at(-1))
+      .toEqual({ chatId: "c1", teammateId: "alice", settings: { model: "gpt-5", effort: "max", speed: null, usesDefaultSpeed: true } }));
   });
 
   it("keeps the chat's own model for its teammate when making them its default fails", async () => {
@@ -2968,7 +2999,102 @@ describe("ComposerComponent", () => {
     expect([modeLabel(), memberModes()]).toEqual(["Full Access", [["c1", "bob", "read-only"]]]);
   });
 
-  it("names the named teammate's mode as not in the catalog when its provider no longer lists it", async () => {
+  describe("of a teammate whose agent learns its modes from its sessions", () => {
+    const learning = ProviderKind.fromJson({ ...SampleData.codex.toJson(), learnsModes: true });
+    const listing = (listed: readonly ProviderMode[]): void => {
+      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false,
+        listed, listed[0]?.id ?? null)).answer(MethodName.ProviderKindList, () => [learning.toJson(), SampleData.claude.toJson()]);
+    };
+    const rowNames = (): string[][] => modeRows().map(t => [String(t[0]), String(t[4])]);
+
+    it.each([1, 2])("shows the mode saved for the chat though its list of %i no longer has it, and clears it once the default is chosen", async count => {
+      new TeammateFixture(context).members = [new ChatMember("c1", "alice", "t", null, false, "gone")];
+      listing(modes.slice(0, count));
+      await prepare();
+      await render();
+      await ready();
+
+      const saved = modeLabel();
+      await click(access());
+      const rows = rowNames();
+      await close();
+      await chooseMode("Default");
+      await Wait.until(() => expect(modeLabel()).toBe("Default"));
+
+      expect([saved, rows]).toEqual([Resources.formatUnlisted("gone"), [[Resources.formatUnlisted("gone"), "true"],
+        ...modes.slice(0, count).map(t => [t.name, "false"]), [Resources.formatChangeDefaultMode("Alice"), "null"]]]);
+      expect(memberModes()).toEqual([["c1", "alice", null]]);
+    });
+
+    it.each([false, true])("lets the person follow the teammate's default again when it lists no mode (its list failed: %s)", async isFailed => {
+      new TeammateFixture(context).members = [new ChatMember("c1", "alice", "t", null, false, "gone")];
+      listing([]);
+      if (isFailed)
+        context.answer(MethodName.ProviderModelCatalog, () => { throw new Error("No list."); });
+      await prepare();
+      await render();
+      await ready();
+
+      const before = [modeLabel(), access().disabled];
+      await click(access());
+      const rows = rowNames();
+      await click(item(Resources.formatOwnDefaultMode("Alice")));
+      await Wait.until(() => expect(modeLabel()).toBe(Resources.permissionsLabel));
+
+      expect([before, rows]).toEqual([[Resources.formatUnlisted("gone"), false], [[Resources.formatUnlisted("gone"), "true"],
+        [Resources.formatOwnDefaultMode("Alice"), "false"], [Resources.formatChangeDefaultMode("Alice"), "null"]]]);
+      expect([memberModes(), access().disabled]).toEqual([[["c1", "alice", null]], true]);
+    });
+
+    it("clears the mode saved for the chat once its row is chosen, also when the teammate's default has become that mode", async () => {
+      const data = new TeammateFixture(context);
+      data.members = [new ChatMember("c1", "alice", "t", null, false, "auto")];
+      data.teammates = data.teammates.map(t => t.id === data.alice.id
+        ? new Teammate(t.id, t.name, t.role, t.providerId, t.harness, t.model, t.effort, t.createdAt, t.updatedAt, null, "auto") : t);
+      listing(modes.slice(0, 1));
+      const store = await prepare();
+      await render();
+      await ready();
+
+      await chooseMode("Default");
+      await Wait.until(() => expect(store.membersOf("c1").map(t => t.mode)).toEqual([null]));
+      await chooseMode("Default");
+
+      expect([modeLabel(), memberModes()]).toEqual(["Default", [["c1", "alice", null]]]);
+    });
+
+    it("offers the teammate's default on a row of its own when the list has only the mode saved for the chat", async () => {
+      const data = new TeammateFixture(context);
+      data.members = [new ChatMember("c1", "alice", "t", null, false, "auto")];
+      data.teammates = data.teammates.map(t => t.id === data.alice.id
+        ? new Teammate(t.id, t.name, t.role, t.providerId, t.harness, t.model, t.effort, t.createdAt, t.updatedAt, null, "gone") : t);
+      listing(modes.slice(0, 1));
+      await prepare();
+      await render();
+      await ready();
+
+      await click(access());
+      const rows = rowNames();
+      await click(item(Resources.formatOwnDefaultMode("Alice")));
+      await Wait.until(() => expect(modeLabel()).toBe(Resources.formatUnlisted("gone")));
+
+      expect(rows).toEqual([["Default", "true"], [Resources.formatOwnDefaultMode("Alice"), "false"], [Resources.formatChangeDefaultMode("Alice"), "null"]]);
+      expect(memberModes()).toEqual([["c1", "alice", null]]);
+    });
+
+    it("names the mode saved for each of several recipients", async () => {
+      new TeammateFixture(context).members = [new ChatMember("c1", "alice", "t", null, false, "gone"), new ChatMember("c1", "bob", "t", null, false, "gone")];
+      listing([]);
+      await prepare();
+      await render();
+      await ready();
+      await type("@Bob and @Alice, have a look");
+
+      await Wait.until(() => expect(modeLabel()).toBe(Resources.formatUnlisted("gone")));
+    });
+  });
+
+  it("names the named teammate's mode as not offered right now when its provider no longer lists it", async () => {
     const data = new TeammateFixture(context);
     data.teammates = data.teammates.map(t => t.id === data.alice.id
       ? new Teammate(t.id, t.name, t.role, t.providerId, t.harness, t.model, t.effort, t.createdAt, t.updatedAt, null, "gone")
@@ -6679,10 +6805,10 @@ describe("ComposerComponent", () => {
     expect(summary()).toContain("Alice · gpt-5, old-model not available · Max · Codex · Work · This computer");
 
     await choose();
-    expect(rowsOf("models").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual(["old-model (not in the current catalog)"]);
+    expect(rowsOf("models").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual(["old-model (not offered right now)"]);
     await close();
     await choose();
-    expect(labels()).toContain("max (not in the current catalog)");
+    expect(labels()).toContain("max (not offered right now)");
     await close();
 
     context.fail(MethodName.ProviderModelCatalog, "offline");
@@ -6706,7 +6832,7 @@ describe("ComposerComponent", () => {
 
     await choose();
     const listed = Required.of(rowsOf("models").find(t => labelOf(t) === "Qwen3-4B-Q4_K_M"));
-    expect(rowsOf("models").map(labelOf)).toContain("gone (not in the current catalog)");
+    expect(rowsOf("models").map(labelOf)).toContain("gone (not offered right now)");
     await userEvent.hover(listed);
     await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe(path));
     await userEvent.unhover(listed);
@@ -10056,10 +10182,11 @@ describe("ComposerComponent", () => {
       const inside = (inner: Element, outer: Element): boolean => box(inner).left >= box(outer).left - 0.5 && box(inner).right <= box(outer).right + 0.5;
       const edges = (element: Element): number => Number.parseFloat(getComputedStyle(element).paddingInlineStart) + Number.parseFloat(getComputedStyle(element).paddingInlineEnd)
         + Number.parseFloat(getComputedStyle(element).borderInlineStartWidth) + Number.parseFloat(getComputedStyle(element).borderInlineEndWidth);
-      const open = async (used: number = 100, mode: string | null = null, planFirst: boolean = false, providerId: string = "a1"): Promise<ChatStoreService> => {
+      const open = async (used: number = 100, mode: string | null = null, planFirst: boolean = false, providerId: string = "a1",
+        listed: readonly ProviderMode[] = modes): Promise<ChatStoreService> => {
         context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, usage("m2", "alice", "Alice", used, providerId)], false, false).toJson());
         context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(["gpt-5", "gpt-5-mini"].map((id, index) => new ProviderModel(id, id, "Fixture", ["medium", "high"],
-          index === 0, null, true)), true, false, null, false, planFirst ? [...modes, new ProviderMode("plan", "Plan", "Reads files and plans, and changes nothing.", false, true)] : modes,
+          index === 0, null, true)), true, false, null, false, planFirst ? [...listed, new ProviderMode("plan", "Plan", "Reads files and plans, and changes nothing.", false, true)] : listed,
           "auto", false, planFirst ? "plan" : null));
         if (planFirst)
           listPlanFirst(() => true);
@@ -10397,6 +10524,20 @@ describe("ComposerComponent", () => {
               await AccessibilityFixture.expectVisibleForcedAsync(menu);
               await AccessibilityFixture.expectFitsZoomedAsync(menu, () => fixture.whenStable());
             });
+
+        it.each([0, 1])("clears the chat's mode in the picker's menu too, once the permissions fold into it, for an agent that learns its modes and lists %i", async count => {
+          context.answer(MethodName.ProviderKindList, () => [ProviderKind.fromJson({ ...SampleData.codex.toJson(), learnsModes: true }).toJson(), SampleData.claude.toJson()]);
+          people.members = [new ChatMember("c1", "alice", "t", null, false, count === 0 ? "gone" : "auto")];
+          await open(100, null, false, "a1", modes.slice(0, count));
+          await resize(13.75);
+          expect(levelOf()).toBe(ComposerBar.accessInMenu);
+
+          await click(picker());
+          await click(item(Resources.chatPermissionsLabel));
+          await click(item(count === 0 ? Resources.formatOwnDefaultMode("Alice") : "Default"));
+
+          await Wait.until(() => expect(memberModes()).toEqual([["c1", "alice", null]]));
+        });
 
         it("moves the chat's permissions to the top of the picker's menu once the button folds, opening the same modes, and back to the bar once it fits again", async () => {
           await open();

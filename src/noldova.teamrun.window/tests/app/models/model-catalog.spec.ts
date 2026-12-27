@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ProviderMode, ProviderModel, ProviderSpeed } from "@noldova/teamrun.protocol";
+import { ChatMemberSettings, Harness, ProviderKind, ProviderMode, ProviderModel, ProviderSpeed, Teammate } from "@noldova/teamrun.protocol";
 
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { Resources } from "../../../src/resources";
@@ -64,6 +64,27 @@ describe("ModelCatalog", () => {
     expect(catalog.resolveEffort("small", "low")).toBe("low");
     expect(catalog.resolveEffort("plain", "low")).toBeNull();
     expect(catalog.resolveEffort("unknown", "high")).toBeNull();
+  });
+
+  it("leaves to the model only an effort or speed of the teammate's own that it is known not to offer and the choice doesn't set", () => {
+    const catalog = new ModelCatalog([
+      new ProviderModel("large", "Large", "", ["low", "max"], true, null, true, null, {}, [new ProviderSpeed("fast")]),
+      new ProviderModel("small", "Small", "", ["low"], false, null, true, null, {}, [new ProviderSpeed("quick")]),
+      new ProviderModel("unknown", "Unknown", "", null, false, null, null)
+    ], 1, false);
+    const own = new Teammate("alice", "Alice", null, "a1", Harness.Provider, "large", "max", "t", "t", "fast");
+    const plain = new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t");
+    const defaultsOf = (teammate: Teammate, chosen: ChatMemberSettings): readonly boolean[] => {
+      const settings = catalog.chatChoiceOf(teammate, chosen);
+      return [settings.usesDefaultEffort, settings.usesDefaultSpeed];
+    };
+
+    expect([new ChatMemberSettings("small", null), new ChatMemberSettings("small", "low"), new ChatMemberSettings("small", null, "quick"),
+      new ChatMemberSettings("large", null), new ChatMemberSettings(null, null), new ChatMemberSettings("unknown", null),
+      new ChatMemberSettings("missing", null), new ChatMemberSettings("small", null, null, "a2"),
+      new ChatMemberSettings("large", null, null, null, true, true)].map(t => defaultsOf(own, t)))
+      .toEqual([[true, true], [false, true], [true, false], [false, false], [false, false], [false, true], [false, false], [false, false], [true, true]]);
+    expect(defaultsOf(plain, new ChatMemberSettings("small", null))).toEqual([false, false]);
   });
 
   it("says its models are unlisted only after a listing that succeeded with none", () => {
@@ -160,6 +181,15 @@ describe("ModelCatalog", () => {
 
     expect(["a", "b", "c", "missing"].map(t => [listed.defaultEffortOf(t), listed.selectedEffortOf(t), listed.effortName(t, null)]))
       .toEqual([["medium", "xhigh", "Extra"], ["medium", "max", "Max"], ["low", "low", "Low"], [null, null, Resources.modelDefaultEffort]]);
+  });
+
+  it("keeps a chat's mode that it doesn't list only for a kind that learns its modes", () => {
+    const catalog = new ModelCatalog([], 1, false, null, false, null, false, [new ProviderMode("ask", "Ask")], "ask");
+    const fixed = new ProviderKind("claude", "Claude Code", true);
+    const learning = ProviderKind.fromJson({ ...fixed.toJson(), learnsModes: true });
+
+    expect([learning, fixed, undefined].map(t => [catalog.keptMode("ask", t), catalog.keptMode("gone", t), catalog.keptMode(null, t)]))
+      .toEqual([["ask", "gone", null], ["ask", null, null], ["ask", null, null]]);
   });
 
   it("finds a mode by its id or, for none, the default, and keeps a mode only when it lists it", () => {

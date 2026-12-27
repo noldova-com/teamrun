@@ -1,6 +1,6 @@
 {
   "name": "@noldova/teamrun",
-  "version": "0.0.44",
+  "version": "0.0.45",
   "teamrun": {
     "protocolVersion": "0.2"
   },
@@ -55,8 +55,8 @@
     "@anthropic-ai/sdk": "1.25.0",
     "@csstools/css-tokenizer": "4.0.3",
     "@modelcontextprotocol/sdk": "1.32.3",
-    "@noldova/checkpoints": "0.0.27",
-    "@noldova/checkpoints.protocol": "0.0.27",
+    "@noldova/checkpoints": "0.0.30",
+    "@noldova/checkpoints.protocol": "0.0.30",
     "@noldova/context.collections": "0.0.24",
     "@noldova/context.core": "0.0.24",
     "@noldova/context.data": "0.0.24",

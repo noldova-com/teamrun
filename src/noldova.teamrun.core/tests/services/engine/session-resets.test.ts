@@ -12,7 +12,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type ITurnListener, ParticipantContext, Resources, TurnOutcome, TurnResult, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
   ChatIdParams, ChatSessionResetParams, ChatMemberParams, ChatRewindParams, DetailKind, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageIdParams,
-  MessageListParams, MessageSendParams, MethodName, ObservedSettings, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment,
+  MessageListParams, MessageSendParams, MethodName, ObservedSettings, ReplyAction, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment,
   type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
@@ -79,6 +79,63 @@ export class SessionResetsTests {
     Assert.areEqual(`${ErrorCode.Conflict},${ErrorCode.Conflict}`, twice.join(","));
     Assert.areNotEqual(aliceSession, await sessionOf(group.id));
     Assert.areEqual(ErrorCode.Conflict, newer);
+  }
+
+  @TestMethod
+  public async keepsASessionItsProviderCouldNotOpenTriesItAgainAndOffersANewOneTheSecondTime(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await SessionResetsTests.teammateAsync(host, "Alice");
+    const errorAsync = async (text: string): Promise<string> => {
+      await SessionResetsTests.askAsync(host, chat.id, `@Alice ${text}`, alice);
+      const error = (await SessionResetsTests.chatAsync(host, chat.id)).at(-1)?.details.find(t => t.kind === DetailKind.Error);
+      return `${error?.text}|${JSON.stringify(error?.payload)}`;
+    };
+    const sessionAsync = async (): Promise<string> =>
+      String((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.nativeSessionId);
+    await SessionResetsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    host.adapter.unopened = "The provider gave no answer.";
+    host.adapter.action = ReplyAction.SignIn;
+    const signedOut = await errorAsync("sign in");
+    host.adapter.action = null;
+
+    const first = await errorAsync("shorten them");
+    const second = await errorAsync("translate them");
+    const kept = await sessionAsync();
+    host.adapter.unopened = null;
+    await SessionResetsTests.askAsync(host, chat.id, "@Alice go on", alice);
+    const told = String(host.adapter.requests.at(-1)?.prompt);
+    const after = await sessionAsync();
+    host.adapter.unopened = "The provider gave no answer.";
+    const later = await errorAsync("once more");
+    const response = await SessionResetsTests.dispatchAsync(host, new ChatSessionResetParams(chat.id, alice.id, null, "session-1"));
+
+    const session = { nativeSessionId: "session-1" };
+    const offered = JSON.stringify({ action: ReplyAction.NewSession, ...session });
+    Assert.areEqual(`The provider gave no answer.|${JSON.stringify({ action: ReplyAction.SignIn, ...session })}`, signedOut);
+    Assert.areEqual(`${Resources.formatTurnFailedAgain("The provider gave no answer.")}|${offered}`, first);
+    Assert.areEqual(first, second);
+    Assert.areEqual("session-1,session-1", [kept, after].join(","));
+    Assert.areEqual("null,session-1,session-1,session-1,session-1,session-1", host.adapter.requests.map(t => String(t.resumeNativeSessionId)).join(","));
+    Assert.isTrue(["sign in", "shorten them", "translate them", "go on"].every(t => told.includes(t)), told);
+    Assert.areEqual(`${Resources.formatTurnFailed("The provider gave no answer.")}|${JSON.stringify(session)}`, later);
+    Assert.isFalse(response.hasErrors, response.info?.message);
+  }
+
+  @TestMethod
+  public async refusesAResetForASessionThatTheLastFailedReplyNeverNamed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await SessionResetsTests.teammateAsync(host, "Alice");
+    await SessionResetsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    host.adapter.failBeforeStart = true;
+    await SessionResetsTests.askAsync(host, chat.id, "@Alice shorten them", alice);
+
+    const response = await SessionResetsTests.dispatchAsync(host, new ChatSessionResetParams(chat.id, alice.id, null, "session-1"));
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+
+    Assert.areEqual(ErrorCode.Conflict, response.info?.name);
+    Assert.areEqual("session-1", member?.nativeSessionId);
   }
 
   @TestMethod

@@ -43,7 +43,8 @@ export class ProviderKindTests {
     apiKeyVendors: ["OpenAI", "Anthropic"],
     takesServerAddress: true,
     limitPools: [{ id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }],
-    offersUsageResets: true
+    offersUsageResets: true,
+    learnsModes: true
   };
 
   @TestMethod
@@ -125,6 +126,17 @@ export class ProviderKindTests {
     Assert.isTrue(takes.withNamesChats(true).takesServerAddress);
     Assert.areEqual("$.takesServerAddress",
       Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, takesServerAddress: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public saysWhetherItLearnsItsModesFromItsSessionsAndReadsAnOlderDescriptorAsNot(): void {
+    const value = ProviderKind.fromJson(ProviderKindTests.json);
+
+    Assert.isTrue(value.learnsModes);
+    Assert.isTrue(value.withNamesChats(false).learnsModes);
+    Assert.isFalse(ProviderKind.fromJson({ ...ProviderKindTests.json, learnsModes: undefined }).learnsModes);
+    Assert.isFalse(new ProviderKind("claude", "Claude Code", true).learnsModes);
+    Assert.areEqual("$.learnsModes", Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, learnsModes: "yes" }), JsonException).path);
   }
 
   @TestMethod

@@ -153,9 +153,10 @@ An OpenCode model listing also runs `opencode models --verbose`, and each model 
 TeamRun reads up to 16M characters of that list, far more than the 512K it keeps of other commands, since a signed-in list runs to about 1.3K characters a model.
 A model with no levels, such as an OpenCode model with no variants or any Cursor model, offers no effort: unless one was chosen before, the composer shows no Effort menu and the teammate dialog's Effort field is disabled.
 Over ACP each Cursor model is one fixed variant, and Cursor refuses any other.
-The Teammates table marks a model missing from the provider's current list "Not in catalog" on a line under it, the teammate dialog marks it "(not in the current catalog)", and neither marks one while the provider lists no models.
+The Teammates table marks a model missing from the provider's current list "Not offered right now" on a line under it, and marks nothing while the provider lists no models.
+The teammate dialog marks a saved model "(not offered right now)" whenever the list it has doesn't name it, also while that list is empty or couldn't be read.
 Grok lists only its built-in models, `grok-4.6` and `grok-4.5`, until it loads the provider's catalog, which its start waits on for 5 seconds and then keeps loading; when its first answer lists only those, TeamRun asks it for its catalog with `x.ai/models/list`, which waits up to 10 seconds more, as Grok's own `grok models` does, and TeamRun waits up to 15 seconds for its answer.
-A list still of only those is taken as not yet loaded, so TeamRun marks nothing, the composer says the list came back empty, and a turn on another model fails saying to try again.
+A list still of only those is taken as not yet loaded, so the Teammates table marks nothing, the composer says the list came back empty, and a turn on another model fails saying to try again.
 
 ### Codex
 
@@ -193,7 +194,7 @@ TeamRun starts Copilot with `--model` set to the chosen model, whose id must sta
 A known limit: someone who set a default model in Copilot's own settings gets that model, not Auto, and Copilot doesn't say which over ACP.
 The effort picker offers the chosen model's levels, and for Auto, which lists none of its own, whether chosen as Copilot's default or as the Auto row Copilot lists, every level a listed model offers, from lowest to highest; TeamRun starts Copilot with `--reasoning-effort` set to the chosen level, so a new choice applies from the next turn, and leaves it out while no level is chosen.
 `minimal` needs Copilot CLI 1.0.69 or later.
-A chat resumes its Copilot session with `session/load`; when Copilot can't load it, TeamRun starts a new session with the chat's history.
+A chat resumes its Copilot session with `session/load`; when Copilot no longer has it, TeamRun starts a new session with the chat's history.
 
 ### Antigravity
 
@@ -639,7 +640,10 @@ A test page whose main thread freezes runs nothing more, so its test never reach
 So `src/noldova.teamrun.window/tests/running-tests.setup.ts` tells the Vitest process, through two browser commands that `src/vitest.config.mts` gives `scripts/angular/running-tests.ts`, when each test starts and ends, and Node keeps the time, where the frozen page can't stop it.
 A test still running 60 s after it started is logged with its full name, file first, and then what its page did when asked to evaluate `true`: answered, so the test waits on something that never came; didn't answer within 10 s, so the page's main thread is busy or frozen; or failed, so the run has lost the page.
 One that ends while its page is asked is logged as slow, not stuck.
-It only reports: it ends no test and adds no time limit.
+The page probe only reports what it finds.
+`scripts/angular/test-hang-guard.ts` watches each file from Node in the window's Angular tests, in each part and in the docs site's Angular tests.
+After two minutes without progress in a file, it names the file and the current test or hook when known, then fails the run even if other files are still running.
+It also watches for silence before the first file and between files, and stops when the last file finishes, before coverage reporting.
 
 The spec files that run in one browser session share its page's pointer, which stays where the last test left it, and whatever the next test draws under it shows its hover colours (#1501).
 So `src/noldova.teamrun.window/tests/pointer-away.setup.ts` moves the pointer off the page before every test, and `pointer-away.setup.spec.ts` beside it fails when a test starts with the pointer over the page.

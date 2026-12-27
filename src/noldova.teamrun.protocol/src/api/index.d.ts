@@ -2209,6 +2209,10 @@ export declare class Resources {
   public static readonly defaultSpeedField: string;
   /** Name of a requested, observed or teammate speed field: `speed`. */
   public static readonly speedField: string;
+  /** The wire field that says a chat uses its model's default effort. */
+  public static readonly usesDefaultEffortField: string;
+  /** The wire field that says a chat uses its model's default speed. */
+  public static readonly usesDefaultSpeedField: string;
   /** Name of the observed settings' field saying why the requested speed can't serve: `speedUnavailable`. */
   public static readonly speedUnavailableField: string;
   /** Name of a teammate's, an update's and requested settings' chosen context window field: `contextWindow`. */
@@ -3994,6 +3998,11 @@ export declare class Resources {
    * Name of a provider descriptor's flag that the kind can give an account free resets of its limits: `offersUsageResets`.
    */
   public static readonly offersUsageResetsField: string;
+
+  /**
+   * Name of a provider descriptor's flag that the kind learns its modes from its sessions: `learnsModes`.
+   */
+  public static readonly learnsModesField: string;
   /**
    * Name of a limit pool's field for how its models' ids start: `modelPrefix`.
    */
@@ -6571,6 +6580,15 @@ export declare class Chat {
   public get pageWorkspace(): string;
 
   /**
+   * Gives the folder the chat's replies work in: its project's, or without a project the attached folder, else its organization's default folder,
+   * else the chat's own.
+   * @param projectRoot The root of the chat's project, or `null` when it has none or it can't be found.
+   * @param organizations The organizations, among them the one the chat belongs to or is placed in.
+   * @returns The folder, or `null` when the chat's project has no known root.
+   */
+  public mainFolderIn(projectRoot: string | null, organizations: readonly Organization[]): string | null;
+
+  /**
    * Reads a chat from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `projectId`, `title`, `createdAt`,
    * and `updatedAt`.
@@ -7065,6 +7083,14 @@ export declare class Message {
    * path.
    */
   public static fromJson(value: unknown, path?: string): Message;
+
+  /**
+   * Reads a message from a reader that already holds its object, so the object isn't checked again.
+   * @param reader The reader, at the message's object.
+   * @returns The message.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): Message;
 
   /**
    * Renders the JSON object `fromJson` accepts.
@@ -8639,6 +8665,12 @@ export declare class ProviderKind {
   public readonly offersUsageResets: boolean;
 
   /**
+   * `true` when the kind learns its modes from its sessions, so that its list can be empty or out of date before a turn has opened one. A mode chosen for a
+   * chat then stays its choice whether the list names it or not, and a reply whose session can't run in it fails.
+   */
+  public readonly learnsModes: boolean;
+
+  /**
    * The vendors whose API keys the kind's tool can run on, such as `Anthropic` for Claude, and none when it takes no key.
    */
   public readonly apiKeyVendors: readonly ApiKeyVendor[];
@@ -8673,6 +8705,7 @@ export declare class ProviderKind {
    * @param takesServerAddress Whether a provider of the kind can name a model server by its address; `false` by default.
    * @param limitPools The groups of models that each have limits of their own, copied; none by default.
    * @param offersUsageResets Whether the kind can give an account free resets of its limits; `false` by default.
+   * @param learnsModes Whether the kind learns its modes from its sessions; `false` by default.
    * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
    * one of `apiKeyVendors` isn't an `ApiKeyVendor`.
    */
@@ -8698,7 +8731,8 @@ export declare class ProviderKind {
     apiKeyVendors?: readonly ApiKeyVendor[],
     takesServerAddress?: boolean,
     limitPools?: readonly LimitPool[],
-    offersUsageResets?: boolean);
+    offersUsageResets?: boolean,
+    learnsModes?: boolean);
 
   /**
    * Finds the limit pool a model belongs to: the first whose `modelPrefix` the model's id starts with.
@@ -8751,7 +8785,7 @@ export declare class ProviderKind {
    * @param value The untrusted value, expected to carry `id`, `displayName`, `supportsResume`,
    * `supportsSignInCheck`, and optionally `supportsFork`,
    * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `sessionsChecked`,
-   * `takesServerAddress` and `offersUsageResets` (each `false` when absent),
+   * `takesServerAddress`, `offersUsageResets` and `learnsModes` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
    * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
    * (each `null` when absent), and `apiKeyVendors` and `limitPools` (none when absent).
@@ -8767,7 +8801,7 @@ export declare class ProviderKind {
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
    * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`,
-   * `apiKeyVendors`, `takesServerAddress`, `limitPools` and `offersUsageResets`.
+   * `apiKeyVendors`, `takesServerAddress`, `limitPools`, `offersUsageResets` and `learnsModes`.
    */
   public toJson(): JsonObject;
 }
@@ -19208,24 +19242,35 @@ export declare class ChatMemberModeParams {
 export declare class ChatMemberSettings {
   /** The model id, or `null` for the teammate's own model. */
   public readonly model: string | null;
-  /** The effort level, or `null` for the teammate's own effort. */
+  /** The effort level, or `null` for the teammate's own effort, or for the model's default with `usesDefaultEffort`. */
   public readonly effort: string | null;
-  /** The speed id, or `null` for the teammate's own speed; `null` by default. */
+  /** The speed id, or `null` for the teammate's own speed, or for the model's default with `usesDefaultSpeed`; `null` by default. */
   public readonly speed: string | null;
   /**
    * The provider that answers for the teammate in this chat, or `null` for the teammate's own; `null` by default.
    * On another provider than the teammate's own, a `null` model, effort or speed is that provider's default.
    */
   public readonly providerId: string | null;
+  /** Whether the chat uses the model's default effort instead of the teammate's own, such as with a model that doesn't offer it; `false` by default. */
+  public readonly usesDefaultEffort: boolean;
+  /** Whether the chat uses the model's default speed instead of the teammate's own, such as with a model that doesn't offer it; `false` by default. */
+  public readonly usesDefaultSpeed: boolean;
   /**
    * Creates a validated immutable value.
-   * @throws ArgumentException when the model, effort, speed or provider id is blank rather than null.
+   * @throws ArgumentException when the model, effort, speed or provider id is blank rather than null, or a setting has both a value and the model's default.
    */
-  public constructor(model: string | null, effort: string | null, speed?: string | null, providerId?: string | null);
+  public constructor(model: string | null, effort: string | null, speed?: string | null, providerId?: string | null, usesDefaultEffort?: boolean,
+    usesDefaultSpeed?: boolean);
 
-  /** Reads a wire value, one without `speed` or `providerId` as `null`, and reports malformed fields at their JSON path. */
+  /**
+   * Reads a wire value, one without `speed` or `providerId` as `null` and one without a default's field as `false`, and reports malformed fields at their
+   * JSON path.
+   */
   public static fromJson(value: unknown, path?: string): ChatMemberSettings;
-  /** Returns these settings with each `null` model, effort and speed filled from the given ones, which are of the same provider. */
+  /**
+   * Returns these settings with each `null` model, effort and speed filled from the given ones, which are of the same provider.
+   * An effort or speed at the model's default stays `null`.
+   */
   public filledFrom(own: ChatMemberSettings): ChatMemberSettings;
   /** Returns the wire representation. */
   public toJson(): JsonObject;

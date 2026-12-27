@@ -238,6 +238,7 @@ import { OrganizationService } from "../organization/organization.service.js";
 import { ChatAccountConsent } from "../shared-mcp-servers/chat-account-consent.js";
 import { GitHubAccountAsks } from "../shared-mcp-servers/github-account-asks.js";
 import { EngineServices } from "./engine-services.js";
+import { FailedSession } from "./failed-session.js";
 import { FolderLeaves } from "./folder-leaves.js";
 import { KeptReplies } from "./kept-replies.js";
 import { KeptSessions } from "./kept-sessions.js";
@@ -374,7 +375,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.providers = providers;
     this.teammates = teammates;
     this.registry = registry;
-    this.heirs = new ChatHeirs(context, chats, messages, providers, teammates, registry);
+    this.heirs = new ChatHeirs(context, chats, messages, providers, teammates, registry, log);
     this.modeGate = new ModeGate(kind => this.registry.get(kind), item => this.modeGateCeilingAsync(item));
     this.events = events;
     this.wakes = new ChatWakes(context, messages, log, () => this.changeWork());
@@ -480,7 +481,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       (message, path, places) => this.writtenImageFoldersOf(message, path, places), this.projects, this.log);
     this.folderLeaves = new FolderLeaves(services, (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction),
       (chatId, work) => this.track(chatId, work));
-    this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
+    this.outside = new OutsideMessages(services, callbacks, this.organization, this.state.continuing);
     this.toolCalls = new McpToolCalls(services, this.state, callbacks);
     this.permissions = new PermissionAsks(services, this.state, callbacks);
     const sends: ISendPlannerCallbacks = {
@@ -801,7 +802,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return;
     const member = await this.chats.findMemberAsync(new ChatMemberParams(chat.id, teammateId), transaction);
     const last = await this.messages.findLastReplyAsync(chat.id, teammateId, Resources.maximumReplySequence, transaction);
-    if (member?.nativeSessionId !== nativeSessionId || last?.provenance?.nativeSessionId !== nativeSessionId)
+    if (member?.nativeSessionId !== nativeSessionId || Object.isNull(last) || FailedSession.of(last) !== nativeSessionId)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSessionResetStale(chat.title, nativeSessionId), [chat.id]);
   }
 
@@ -826,7 +827,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModeRequired(teammate.name), [chat.id, teammate.id]);
       const held = member.settings;
       isMoved = teammate.inChat(held).providerId !== teammate.inChat(settings).providerId;
-      if (!isMoved && held?.model === settings?.model && held?.effort === settings?.effort && held?.speed === settings?.speed)
+      if (!isMoved && held?.model === settings?.model && held?.effort === settings?.effort && held?.speed === settings?.speed
+        && held?.usesDefaultEffort === settings?.usesDefaultEffort && held?.usesDefaultSpeed === settings?.usesDefaultSpeed)
         return new MemberSettingsChange(member, null);
       const chosen = new ChatMemberSettingsParams(chat.id, teammate.id, settings);
       const mode = isMoved ? await this.movedModeAsync(teammate, member, provider?.kind ?? null, transaction) : null;
@@ -982,9 +984,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (Object.isNull(given))
       return null;
     const isElsewhere = teammate.isOnAnotherProvider(given);
-    if (!isElsewhere && Object.isNull(given.model) && Object.isNull(given.effort) && Object.isNull(given.speed))
+    if (!isElsewhere && Object.isNull(given.model) && Object.isNull(given.effort) && Object.isNull(given.speed)
+      && !given.usesDefaultEffort && !given.usesDefaultSpeed)
       return null;
-    const asked = new ChatMemberSettings(given.model, given.effort, given.speed, isElsewhere ? given.providerId : null);
+    const asked = new ChatMemberSettings(given.model, given.effort, given.speed, isElsewhere ? given.providerId : null,
+      !isElsewhere && given.usesDefaultEffort, !isElsewhere && given.usesDefaultSpeed);
     return await this.requireOfferedAsync(teammate.inChat(given), asked);
   }
 
@@ -1557,8 +1561,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const refusal = OfferedSettings.refusalOf(provider.label, list, teammate.model, settings, teammate.effort, teammate.speed);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
-    return new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId),
-      teammate.model, new ModelNames(list.models));
+    return new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId,
+      settings.usesDefaultEffort, settings.usesDefaultSpeed), teammate.model, new ModelNames(list.models));
   }
 
   private canReply(provider: Provider | null): boolean {
@@ -1631,7 +1635,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const chosen = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.mode ?? null;
     const adapter = this.registry.get(kind);
     const own = await this.outside.isOutsideAsync(chatId, transaction);
-    const mode = adapter.modes.some(t => t.id === chosen) ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
+    const keeps = !Object.isNull(chosen) && (adapter.descriptor.learnsModes || adapter.modes.some(t => t.id === chosen));
+    const mode = keeps ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
     return outside && !own && adapter.modes.some(t => t.id === mode && t.unrestricted) ? adapter.defaultMode : mode;
   }
 

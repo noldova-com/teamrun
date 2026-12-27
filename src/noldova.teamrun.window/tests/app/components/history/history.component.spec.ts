@@ -1137,7 +1137,8 @@ describe("HistoryComponent", () => {
         .toEqual(["Copy message", Resources.rewindLabel]);
       expect([steering.partBox(".nol-message-copy").width > 0, steering.partBox(".nol-teamrun-rewind").right <= steering.partBox(".nol-message-copy").left])
         .toEqual([true, true]);
-      expect([steering.partBox("nol-teamrun-image-preview").height > 0, steering.part(".nol-message-attachment")]).toEqual([true, null]);
+      await Wait.until(() => expect(steering.partBox("nol-teamrun-image-preview").height).toBeGreaterThan(0));
+      expect(steering.part(".nol-message-attachment")).toBeNull();
     });
 
     it.each([true, false])("lists files from both parts once under the final part, with stored summaries: %s", async hasSummaries => {
@@ -2849,6 +2850,7 @@ describe("HistoryComponent", () => {
   it("asks for the first message in the messages' column, its first 18px line 2rem down, while its conversation has none, and shows the first that comes", async () => {
     fixture.componentRef.setInput("chatId", "c3");
     await feed.openAsync("c3");
+    await Wait.until(() => expect(feed.element().querySelector(".empty")).not.toBeNull());
     const text = feed.element().querySelector<HTMLElement>(".empty");
     const host = feed.element().getBoundingClientRect();
     const side = Math.max(AppearanceFixture.measureLook("space-3") * 2 + AppearanceFixture.measureLook("avatar"),
@@ -4241,7 +4243,7 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 
-  it("scrolls 150 messages up under a wheel four screens a frame, reading at least two pages on the way, without a loading row in view", { timeout: 120_000 }, async () => {
+  it("scrolls 150 messages up under a wheel four screens a frame, reading at least two pages on the way, without a loading row in view", { timeout: 60_000 }, async () => {
     const read = context.count(MethodName.MessagePage);
     const loading = await long.scrollUntilReachedAsync(count - scrolled, view => {
       view.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));

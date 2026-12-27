@@ -658,9 +658,12 @@ export class ChatsService implements IChatsService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.restoreMemberSessionAsync(expected, before, t));
     const params = new ChatMemberParams(before.chatId, before.teammateId);
-    if ((await this.findMemberAsync(params, transaction))?.nativeSessionId !== expected)
+    const current = await this.findMemberAsync(params, transaction);
+    if (current?.nativeSessionId !== expected)
       return false;
     await this.updateMemberAsync(params, t => t.withSessionsOf(before), transaction);
+    if (before.nativeSessionId !== current.nativeSessionId)
+      this.noteEnded(current, Resources.sessionUnsentReason);
     return true;
   }
 
@@ -715,7 +718,7 @@ export class ChatsService implements IChatsService {
   }
 
   public returnMemberAsync(params: ChatMemberParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember> {
-    return this.changeProviderAsync(params, mode, null, Resources.sessionProviderResetReason, transaction);
+    return this.changeProviderAsync(params, mode, null, Resources.sessionProviderChangedReason, transaction);
   }
 
   private async changeProviderAsync(params: ChatMemberParams, mode: string | null, settings: ChatMemberSettings | null, reason: string,
@@ -795,8 +798,10 @@ export class ChatsService implements IChatsService {
   public async forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void> {
     const members = (await transaction.queryAsync(new SqlQuery(Resources.selectMembersWithKeptSessionsByProvider, [providerId])))
       .map(t => ChatMember.fromJson(ChatsService.parse(t)));
-    for (const member of members)
+    for (const member of members) {
       await this.updateMemberAsync(new ChatMemberParams(member.chatId, member.teammateId), t => t.withoutKeptSession(providerId), transaction);
+      this.log?.write(Resources.formatSessionEnded(member.chatId, member.teammateId, member.keptSessionOn(providerId), Resources.sessionProviderResetReason));
+    }
   }
 
   public async removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {

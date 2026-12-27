@@ -15,6 +15,7 @@ import { OpeningFrame } from "./opening-frame.fixture";
 
 export class OpeningFrames {
   private static readonly paragraphs: string = ".nol-markdown-paragraph";
+  private static readonly layoutPasses: number = 5;
   private readonly view: HistoryView;
   private readonly messageId: string;
 
@@ -25,26 +26,40 @@ export class OpeningFrames {
 
   public async recordAsync(open: () => Promise<void>): Promise<readonly OpeningFrame[]> {
     const frames: OpeningFrame[] = [];
-    const watch = (): ResizeObserver => {
-      const observer = new ResizeObserver(() => frames.push(...this.frame()));
-      observer.observe(document.body);
-      return observer;
+    const boxes = OpeningFrames.nestedBoxes();
+    const observers: ResizeObserver[] = [];
+    let latest: readonly OpeningFrame[] = [];
+    const readFrom = (pass: number): void => {
+      const box = boxes[pass];
+      if (Object.isUndefined(box))
+        return;
+      const observer = new ResizeObserver(() => {
+        latest = this.frame();
+        readFrom(pass + 1);
+      });
+      observer.observe(box);
+      observers.push(observer);
     };
-    let drawn = watch();
+    const endFrame = (): void => {
+      observers.splice(0).forEach(t => t.disconnect());
+      frames.push(...latest);
+      latest = [];
+    };
     let next = 0;
     const observeFrame = (): void => {
-      drawn.disconnect();
-      drawn = watch();
+      endFrame();
+      readFrom(0);
       next = requestAnimationFrame(observeFrame);
     };
-    next = requestAnimationFrame(observeFrame);
+    observeFrame();
     try {
       await open();
       await HistoryView.renderedFrameAsync();
     }
     finally {
       cancelAnimationFrame(next);
-      drawn.disconnect();
+      endFrame();
+      boxes[1]?.remove();
     }
     return frames;
   }
@@ -61,5 +76,16 @@ export class OpeningFrames {
     const viewport = this.view.viewport();
     return Object.isUndefined(last) || Object.isNull(viewport) ? []
       : [new OpeningFrame(shown.length, last.getBoundingClientRect().bottom - viewport.getBoundingClientRect().bottom)];
+  }
+
+  private static nestedBoxes(): readonly HTMLElement[] {
+    const boxes: HTMLElement[] = [document.body];
+    while (boxes.length < OpeningFrames.layoutPasses) {
+      const box = document.createElement("div");
+      box.style.cssText = "position: fixed; width: 1px; height: 1px; visibility: hidden;";
+      boxes.at(-1)?.append(box);
+      boxes.push(box);
+    }
+    return boxes;
   }
 }

@@ -216,6 +216,7 @@ export class Resources {
   public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
+  public static readonly piChatlessFolder: string = "sessions-without-chat";
   public static readonly piMinimumVersion: readonly number[] = [1, 1, 0];
   public static readonly piVersionPattern: RegExp = /^(\d+)\.(\d+)\.(\d+)/u;
   public static readonly piModeArgument: string = "--mode";
@@ -435,6 +436,8 @@ export class Resources {
   public static readonly acpResourceLinkType: string = "resource_link";
   public static readonly acpSessionCapabilitiesField: string = "sessionCapabilities";
   public static readonly acpResumeCapabilityField: string = "resume";
+  public static readonly acpLoadSessionCapabilityField: string = "loadSession";
+  public static readonly acpKeepsNoSessions: string = "the agent can't open a session again once its program has ended.";
   public static readonly acpCloseCapabilityField: string = "close";
   public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";
   public static readonly profileMarker: string = ".teamrun-managed-profile";
@@ -773,6 +776,7 @@ export class Resources {
   public static readonly acpUnsupportedCode: number = -32601;
   public static readonly acpInvalidParamsCode: number = -32602;
   public static readonly acpAuthRequiredCode: number = -32000;
+  public static readonly acpResourceNotFoundCode: number = -32002;
   public static readonly spawnEvent: string = "spawn";
   public static readonly grokLogsDirectory: string = "logs";
   public static readonly grokUnifiedLogFile: string = "unified.jsonl";
@@ -1705,6 +1709,9 @@ export class Resources {
   public static readonly projectInstructionsFileName: string = "CLAUDE.md";
   public static readonly claudeProjectInstructionFiles: readonly string[] = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"];
   public static readonly claudeRulesFolder: string = "rules";
+  public static readonly claudeProjectFiles: readonly string[] = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"];
+  public static readonly claudeProjectFolderEntries: readonly string[] = ["CLAUDE.md", "AGENTS.md", "settings.json", "settings.local.json", "rules",
+    "skills", "commands", "agents"];
   public static readonly agentsInstructionsFile: string = "AGENTS.md";
   public static readonly markdownExtension: string = ".md";
   public static readonly frontMatterFence: string = "---";
@@ -3744,6 +3751,25 @@ export class Resources {
     return `Claude's folder trust wasn't read, so this chat starts with only the person's user settings: ${error}`;
   }
 
+  public static formatClaudeProjectUntrusted(command: string): string {
+    return "This project's instructions, skills, hooks and settings aren't loaded, since it isn't trusted in Claude Code yet. "
+      + `To load them, run \`claude\` in its folder once and accept the question.\n${command}`;
+  }
+
+  public static formatPosixClaudeTrustCommand(folder: string, ownFolder: string | null): string {
+    const assignment = Object.isNull(ownFolder) ? String.empty : `CLAUDE_CONFIG_DIR=${Resources.quotePosix(ownFolder)} `;
+    return `cd ${Resources.quotePosix(folder)} && ${assignment}claude`;
+  }
+
+  public static formatWindowsClaudeTrustCommand(folder: string, ownFolder: string | null): string {
+    const assignment = Object.isNull(ownFolder) ? String.empty : `$env:CLAUDE_CONFIG_DIR = ${Resources.quotePowerShell(ownFolder)}; `;
+    return `Set-Location -LiteralPath ${Resources.quotePowerShell(folder)}; if ($?) { ${assignment}claude }`;
+  }
+
+  private static quotePowerShell(value: string): string {
+    return `'${value.replaceAll(/['\u2018-\u201b]/gu, "$&$&")}'`;
+  }
+
   public static formatClaudeServerNotSet(name: string, error: string): string {
     return `Claude couldn't set the MCP server ${name}: ${error}`;
   }
@@ -3933,7 +3959,26 @@ export class Resources {
       + "and Codex keeps it while the tasks hold the thread.";
   }
 
+  public static readonly namedSessionLossPatterns: readonly RegExp[] = [
+    /\bno (?:conversation|rollout|session|thread) (?:was )?found\b[^:\n]*?(?:: ?| id )["'`]?(?<id>[\w-]+(?:[.:][\w-]+)*)/giu,
+    /\b(?:session|thread)(?: id)? ["'`]?(?<id>[\w-]+(?:[.:][\w-]+)*)["'`]? (?:was not found|not found|does not exist|doesn't exist|no longer exists)\b/giu,
+    /\b(?:session|thread) not found: ?["'`]?(?<id>[\w-]+(?:[.:][\w-]+)*)/giu,
+    /\b(?:invalid|unknown) (?:session|thread)(?: ?id(?:entifier)?)?:? ["'`]?(?<id>[\w-]+(?:[.:][\w-]+)*)/giu,
+    /\bprovided value "(?<id>[^"\n]+)" is not a uuid\b/giu
+  ];
+  public static readonly exactSessionLossPatterns: readonly RegExp[] = [
+    /^(?:invalid params: |thread\/resume: )?(?:(?:session|thread) not found|invalid session id(?:: invalid [^\n]+)?)\.?(?: \(code -?\d+\))?$/iu,
+    /^(?:error_during_execution: )?no message found with message\.uuid of: [\w-]+$/iu
+  ];
+  public static readonly acpResourceNotFoundPattern: RegExp = /^resource not found(?:: (?<id>\S+?))?\.?$/iu;
+  public static readonly acpUriField: string = "uri";
+  public static readonly acpPathNotFound: string = "Path not found.";
+  public static readonly acpPathNotFoundCode: string = "FS_NOT_FOUND";
   public static readonly resumeNotePayload: JsonObject = { [ProtocolResources.sourceField]: ProtocolResources.resumeSource };
+
+  public static formatAcpSessionResource(sessionId: string): string {
+    return `session:${sessionId}`;
+  }
 
   public static formatCursorRefused(refusal: string): string {
     return `Cursor refused the turn: ${refusal}.`;
@@ -5176,6 +5221,10 @@ export class Resources {
     return `${provider}'s plan couldn't be read, so TeamRun cancelled it: ${error}`;
   }
 
+  public static formatModesUnknown(kind: string): string {
+    return `${kind} didn't say which modes it has, so the reply didn't start. The chat keeps its mode. Send the message again, or choose another mode for the teammate.`;
+  }
+
   public static formatModeUnavailable(kind: string, mode: string): string {
     return `${kind} doesn't offer the mode ${mode} in this session. Choose another mode for the teammate.`;
   }
@@ -5293,6 +5342,10 @@ export class Resources {
 
   public static formatPiRefused(command: string, error: string | null): string {
     return `Pi refused ${command}: ${error ?? "it gave no reason"}.`;
+  }
+
+  public static formatPiSessionGone(file: string): string {
+    return `There's no Pi session at ${file}.`;
   }
 
   public static formatPiExited(code: number | null, signal: string | null, stderr: string): string {

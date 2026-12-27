@@ -75,6 +75,7 @@ export class Resources {
   public static readonly titleAskTimeout: number = 60_000;
   public static readonly titleModelSeparator: string = "/";
   public static readonly titleSessionsDirectoryName: string = "title-sessions";
+  public static readonly modelDefaultName: string = "Model default";
   public static readonly titleNotKept: string = "A chat's title couldn't be kept.";
   public static readonly titleChoiceNotRead: string = "The Title model setting couldn't be read, so the chat's model names the chat.";
   public static readonly titleLabelPattern: RegExp =
@@ -537,12 +538,15 @@ export class Resources {
   public static readonly pullRequestTextAge: number = 1_800_000;
   public static readonly checkPullRequestText: string = "UPDATE pullRequestTexts SET checkedAt = ? WHERE url = ? AND commitId = ? AND numbers = ?";
   public static readonly savePullRequestText: string =
-    "INSERT INTO pullRequestTexts (url, commitId, numbers, readAt, checkedAt) VALUES (?, ?, ?, ?, ?) "
+    "INSERT INTO pullRequestTexts (url, commitId, numbers, readAt, checkedAt) SELECT ?, ?, ?, ?, ? "
+    + "WHERE EXISTS (SELECT 1 FROM teammatePullRequests WHERE url = ?) "
     + "ON CONFLICT(url) DO UPDATE SET commitId = excluded.commitId, numbers = excluded.numbers, readAt = excluded.readAt, "
     + "checkedAt = excluded.checkedAt";
+  public static readonly deleteUnusedPullRequestTexts: string = "DELETE FROM pullRequestTexts WHERE url NOT IN (SELECT url FROM teammatePullRequests)";
   public static readonly settleIssue: string =
     "INSERT INTO settledIssues (issue, settledAt) VALUES (?, ?) ON CONFLICT(issue) DO UPDATE SET settledAt = max(settledAt, excluded.settledAt)";
   public static readonly selectSettledIssues: string = "SELECT issue, settledAt FROM settledIssues";
+  public static readonly deleteOtherSettledIssues: string = "DELETE FROM settledIssues WHERE issue NOT IN (SELECT value FROM json_each(?))";
   public static readonly selectEarlierIssueMessages: string =
     `SELECT id, json_extract(${Resources.formatStoredJson(null)}, '$.author') AS author, json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') AS teammateId, `
     + `json_extract(${Resources.formatStoredJson(null)}, '$.inReplyTo') AS askedId FROM messages WHERE id > (SELECT position FROM earlierIssues) ORDER BY id LIMIT ?`;
@@ -565,6 +569,7 @@ export class Resources {
   public static readonly issueRepositoryLength: number = 210;
   public static readonly branchIssuePattern: RegExp = /(?<![A-Za-z0-9.])#?(?:(?:issue|gh)-?)?(\d{1,9})(?![A-Za-z0-9.])/gi;
   public static readonly spaceMovesMigrationId: string = "20261226230000_SpaceMoves";
+  public static readonly freedOrganizationChatsMigrationId: string = "20261227050000_FreedOrganizationChats";
   public static readonly notPutBackTable: string = "notPutBack";
   public static readonly saveNotPutBack: string =
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
@@ -1173,6 +1178,9 @@ export class Resources {
     + "json_object('teammateId', json_extract(payload, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IS NOT NULL "
     + "AND json_extract(payload, '$.responder.teammateId') IS NOT json_extract(payload, '$.organizationChat.teammateId')";
+  public static readonly freeChatsOfGoneTeammates: string = Resources.formatChatsFreed("chats", "json", String.empty);
+  public static readonly freeChatsOfGoneTeammatesInChanges: string = Resources.formatChatsFreed("__changes", "payload",
+    "entity = 'Chat' AND json_valid(payload) AND ");
   public static readonly leaveChatsTheirInheritance: readonly string[] = [Resources.formatInheritance("chats", "json", String.empty),
     Resources.formatInheritance("__changes", "payload", "entity = 'Chat' AND json_valid(payload) AND ")];
   public static readonly dropDefaultsOfTeammateChats: readonly string[] = [Resources.formatDefaultsDrop("chats", "json", String.empty),
@@ -2061,6 +2069,8 @@ export class Resources {
   public static readonly insertChat: string = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly selectChatById: string = "SELECT json FROM chats WHERE id = ?";
   public static readonly selectOrganizationChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ?";
+  public static readonly selectTeammateOrganizationChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.teammateId') = ? "
+    + "ORDER BY createdAt, rowid";
   public static readonly selectPlacedChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.place.organizationId') = ? ORDER BY createdAt, rowid";
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";
@@ -2152,14 +2162,15 @@ export class Resources {
   public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
   public static readonly foldedStepsLength: number = 16_384;
   public static readonly foldedReadLength: number = 128 * ProtocolResources.messagePageLength;
-  public static readonly lightBlockLength: number = 50;
+  public static readonly fewestLightRows: number = 50;
+  public static readonly lightBlockLength: number = 60;
   public static readonly fewestLightAbove: number = 10;
   public static readonly lightReadLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly tallViewHeight: number = 1_600;
   public static readonly rowHeight: number = 40;
   public static readonly textLineHeight: number = 20;
   public static readonly textLineLength: number = 130;
-  public static readonly wholeStepsLength: number = 8 * ProtocolResources.messagePageLength;
+  public static readonly wholeStepsLength: number = ProtocolResources.messagePageLength;
   public static readonly emptyReplyLength: number = 100;
   public static readonly completedToolStatus: string = "completed";
   public static readonly shownPageTool: RegExp =
@@ -2527,6 +2538,8 @@ export class Resources {
   public static readonly sessionTeammateChangedReason: string = "the teammate's provider changed";
   public static readonly sessionProviderChangedReason: string = "the chat's provider for the teammate changed";
   public static readonly sessionMemberLeftReason: string = "the teammate left the chat";
+  public static readonly sessionUnsentReason: string = "its first message was never sent, so the one before it goes on";
+  public static readonly sessionInheritedReason: string = "the teammate goes on in the session this chat had without a teammate";
   public static readonly sessionUsageLimitReason: string = "another provider took over after a usage limit";
   public static readonly sessionFirstReason: string = "the teammate had none here";
   public static readonly wholeFolderReason: string = "TeamRun can't tell every file those replies changed, so the whole folder goes back. Your own changes since then are undone too.";
@@ -3892,6 +3905,15 @@ export class Resources {
       + `'sessionReset', ${flag("$.sessionReset")}, 'forkedSession', json(coalesce(json_extract(${column}, '$.forkedSession'), 'null')), `
       + `'planApproved', ${flag("$.approvedResponderPlan")}), '$.responder', json('null')), ${Resources.defaultsOfChats}) `
       + `WHERE ${condition}json_extract(${column}, '$.responder.teammateId') IS NULL AND json_extract(${column}, '$.organizationChat.teammateId') IS NULL`;
+  }
+
+  private static formatChatsFreed(table: string, column: string, condition: string): string {
+    const folder = `(SELECT json_extract(o.json, '$.folder') FROM organizations o `
+      + `WHERE o.id = json_extract(${table}.${column}, '$.organizationChat.organizationId'))`;
+    return `UPDATE ${table} SET ${column} = json_remove(CASE WHEN json_extract(${column}, '$.projectId') IS NULL `
+      + `AND json_extract(${column}, '$.attachedFolder') IS NULL `
+      + `AND ${folder} IS NOT NULL THEN json_set(${column}, '$.attachedFolder', ${folder}) ELSE ${column} END, '$.organizationChat') `
+      + `WHERE ${condition}json_extract(${column}, '$.organizationChat.teammateId') NOT IN (SELECT id FROM teammates)`;
   }
 
   private static formatDefaultsDrop(table: string, column: string, condition: string): string {
