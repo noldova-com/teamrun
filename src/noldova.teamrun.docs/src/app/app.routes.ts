@@ -7,9 +7,9 @@
  */
 
 import type { Routes } from "@angular/router";
+import { SiteDocsPageComponent } from "@noldova/ui.components.angular/site/docs";
 
 import { Resources } from "../resources";
-import { DocsPageComponent } from "./components/docs-page/docs-page.component";
 import { DocsCatalog } from "./models/docs-catalog";
 
-export const routes: Routes = DocsCatalog.pages.map(t => ({ path: t.path, component: DocsPageComponent, title: Resources.formatPageTitle(t.title), data: { page: t } }));
+export const routes: Routes = DocsCatalog.pages.map(t => ({ path: t.path, component: SiteDocsPageComponent, title: Resources.formatPageTitle(t.title), data: { page: t, siteHref: Resources.siteLink } }));

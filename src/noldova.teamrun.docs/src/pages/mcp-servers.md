@@ -24,7 +24,7 @@ It has two lists, with the chosen server's details beside them:
      Turn on **Sign in with OAuth** if the server signs you in through your browser, with no bearer token variable and no `Authorization` header.
 4. Under **Values**, choose where each variable takes its value:
    - **From this machine's environment**, the default;
-   - **Saved secret:** type the value once, and your system's secret store keeps it.
+   - **Saved secret:** type the value once, and TeamRun saves it encrypted, protected by your system's secret store.
      TeamRun shows **Saved** and when it was updated, never the value again.
      A value you add, replace or remove applies from the chat's next message; a reply that's running, and its background tasks until then, may finish with the value they started with.
      When the text a server sends to a local model holds a saved value, TeamRun puts `[saved value of` *variable*`]` in its place, also when it's a plain setting such as an address, and leaves out a picture, an example or a default that holds one.
