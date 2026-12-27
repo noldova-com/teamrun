@@ -773,6 +773,7 @@ export class Resources {
   public static readonly acpUnsupportedCode: number = -32601;
   public static readonly acpInvalidParamsCode: number = -32602;
   public static readonly acpAuthRequiredCode: number = -32000;
+  public static readonly acpResourceNotFoundCode: number = -32002;
   public static readonly spawnEvent: string = "spawn";
   public static readonly grokLogsDirectory: string = "logs";
   public static readonly grokUnifiedLogFile: string = "unified.jsonl";
@@ -3932,6 +3933,15 @@ export class Resources {
       + "and Codex keeps it while the tasks hold the thread.";
   }
 
+  public static readonly sessionLossPatterns: readonly RegExp[] = [
+    /\bno (?:conversation|message|rollout|session|thread) (?:was )?found\b/iu,
+    /\b(?:session|thread)(?: ["'`]?[\w.:-]+["'`]?)? not found\b/iu,
+    /\b(?:session|thread)(?: ["'`]?[\w.:-]+["'`]?)? (?:does not|doesn't|no longer) exists?\b/iu,
+    /\bunknown (?:session|thread)(?: ?id)?\b/iu,
+    /\binvalid session id(?:entifier)?\b/iu,
+    /\brequires a valid session id\b/iu,
+    /"code":"FS_NOT_FOUND"/u
+  ];
   public static readonly resumeNotePayload: JsonObject = { [ProtocolResources.sourceField]: ProtocolResources.resumeSource };
 
   public static formatCursorRefused(refusal: string): string {

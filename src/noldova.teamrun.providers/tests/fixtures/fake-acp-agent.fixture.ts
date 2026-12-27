@@ -395,6 +395,7 @@ export class FakeAcpAgent {
         if (this.sessionId === "unsaved") { this.fail(id, "Invalid params", -32602, { message: `Session "${this.sessionId}" not found` }); return; }
         if (this.sessionId === "busy") { this.fail(id, "Internal error", -32603); return; }
         if (this.sessionId === "moved") { this.fail(id, "Resource not found", -32002); return; }
+        if (this.sessionId === "nameless") { this.fail(id, "Internal error", -32603, { details: `Invalid session identifier "${this.sessionId}".` }); return; }
         if (this.sessionId === "crash") process.exit(9);
         if (this.sessionId === "crash-once" && !existsSync(join(process.cwd(), "crashed.txt"))) {
           writeFileSync(join(process.cwd(), "crashed.txt"), "");

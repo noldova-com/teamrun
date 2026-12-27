@@ -4640,6 +4640,7 @@ export declare class Resources {
   public static readonly acpPendingStatus: string;
   public static readonly acpInProgressStatus: string;
   public static readonly acpAuthRequiredCode: number;
+  public static readonly acpResourceNotFoundCode: number;
   public static readonly acpRegistryWebsiteField: string;
   public static readonly acpRegistryRepositoryField: string;
   public static readonly acpLocalSecretsField: string;
@@ -8951,6 +8952,7 @@ export declare class Resources {
   /**
    * The payload of the note for a native session that could not be resumed, which marks it as a note about the chat rather than a step.
    */
+  public static readonly sessionLossPatterns: readonly RegExp[];
   public static readonly resumeNotePayload: JsonObject;
 
   /**

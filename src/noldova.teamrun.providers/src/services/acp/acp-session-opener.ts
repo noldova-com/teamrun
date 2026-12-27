@@ -33,11 +33,10 @@ export class AcpSessionOpener {
       catch (error) {
         if (signal.aborted)
           throw error;
-        const reason = FailureDescriber.describe(error);
-        if (error instanceof AcpRequestException && (error.code === Resources.acpResourceNotFoundCode || SessionLoss.isSaidIn(reason))) {
+        if (error instanceof AcpRequestException && SessionLoss.isSaidBy(error)) {
           if (!startsNew)
             return null;
-          await new SessionLoss(resumeId, reason).tellAsync(listener);
+          await new SessionLoss(resumeId, FailureDescriber.describe(error)).tellAsync(listener);
           return AcpSessionOpener.startAsync(current, params, timeout);
         }
         if (isTried)

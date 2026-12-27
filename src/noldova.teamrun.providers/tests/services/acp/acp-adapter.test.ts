@@ -795,14 +795,16 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
-  public async givesASessionUpWhenTheAgentAnswersThatTheResourceIsNotFoundWhateverItsWords(): Promise<void> {
+  @TestData("moved", "Resource not found")
+  @TestData("nameless", "Internal error")
+  public async givesASessionUpWhenOnlyTheCodeOrTheDataOfTheAgentsAnswerSaysThatItIsGone(sessionId: string, reason: string): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
 
-    const fresh = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(host.request("complete", "moved"), listener, new AbortController().signal);
+    const fresh = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(host.request("complete", sessionId), listener, new AbortController().signal);
 
     Assert.areEqual(`${TurnOutcome.Completed} grok-session`, `${fresh.outcome} ${fresh.nativeSessionId}`);
-    Assert.areEqual(Resources.formatResumeFailed("Resource not found"), listener.texts[0]);
+    Assert.areEqual(Resources.formatResumeFailed(reason), listener.texts[0]);
   }
 
   @TestMethod
