@@ -17,13 +17,13 @@ import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
 
 export class RequestsOfTeam extends OldRequests {
+  public static readonly below: readonly string[] = ["Nora", "Bob", "Mia", "Leo", "Zoe", "Dan"];
   private static readonly department: Department =
     new Department("d1", "Trail notes", "department", OrganizationParent.teammate("lead"), "nora", 0, "c", "u");
   private static readonly placements: readonly TeammatePlacement[] = [new TeammatePlacement("lead", OrganizationParent.person, 0),
     new TeammatePlacement("eve", OrganizationParent.person, 1), new TeammatePlacement("nora", OrganizationParent.department("d1"), 0),
     ...["bob", "mia", "leo", "zoe"].map((t, index) => new TeammatePlacement(t, OrganizationParent.department("d1"), index + 1)),
     new TeammatePlacement("dan", OrganizationParent.teammate("bob"), 0)];
-  public static readonly below: readonly string[] = ["Nora", "Bob", "Mia", "Leo", "Zoe", "Dan"];
 
   public constructor(width: string = "900px") {
     super(width);
