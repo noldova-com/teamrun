@@ -38,6 +38,17 @@ export class OfferedChoiceTests {
     Assert.areEqual('{"model":null,"effort":null,"speed":null}', JSON.stringify(choices[0]?.toNames()));
   }
 
+  @TestMethod
+  public namesTheModelsDefaultWhereTheChosenModelHasLevelsOrSpeedsOrNoModelIsChosen(): void {
+    const choices = [new ChatMemberSettings("large", null, null, null, true, true), new ChatMemberSettings("small", null, null, null, true, true),
+      new ChatMemberSettings("other", null, null, null, true, true), new ChatMemberSettings(null, null, null, null, true, true)]
+      .map(t => new OfferedChoice(t, "small", OfferedChoiceTests.names()));
+
+    Assert.areEqual("Large 5 Model default Model default,Small null null,other Model default Model default,null Model default Model default",
+      choices.map(t => [t.model, t.effort, t.speed].map(String).join(" ")).join(","));
+    Assert.areEqual("false,false,false,false", choices.map(t => t.isDefault).join(","));
+  }
+
   private static names(): ModelNames {
     return new ModelNames([new ProviderModel("small", "Small", "", [], true, null, true),
       new ProviderModel("large", "Large 5", "", ["xhigh"], false, null, true, null, { xhigh: "Extra high" }, [new ProviderSpeed("fast", "Quick")])]);

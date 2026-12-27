@@ -99,7 +99,7 @@ export class ProjectsViewComponent {
   protected readonly rowShortcuts: string = `${this.teammateShortcuts} ${Resources.renameKey}`;
 
   protected readonly pinnedConversations: Signal<readonly Chat[]> = computed(() =>
-    this.layout.pinnedConversations().map(t => this.store.conversation(t)).filter((t): t is Chat => !Object.isNull(t) && ProjectsViewComponent.isListed(t)));
+    this.layout.pinnedConversations().map(t => this.store.conversation(t)).filter((t): t is Chat => !Object.isNull(t) && this.isListed(t)));
 
   protected readonly orderedProjects: Signal<readonly Project[]> = computed(() => this.layout.ordered(this.store.projects()));
 
@@ -625,17 +625,22 @@ export class ProjectsViewComponent {
     this.announcer.announce(message, AnnouncementPoliteness.Polite, { group: Resources.treeMoveGroup });
   }
 
-  private static isListed(conversation: Chat): boolean {
-    return Object.isNull(conversation.organizationChat) && Object.isNull(conversation.place);
-  }
-
   private static placeKeyOf(organizationId: string, parent: OrganizationParent): string {
     return [organizationId, parent.kind, parent.id].join(Resources.imageKeySeparator);
   }
 
+  private isListed(conversation: Chat): boolean {
+    return Object.isNull(conversation.place) && (Object.isNull(conversation.organizationChat) || this.hasLeft(conversation.organizationChat));
+  }
+
+  private hasLeft(chat: OrganizationChat): boolean {
+    return this.catalog.listed()
+      && !this.catalog.organizations().some(t => t.id === chat.organizationId && t.placements.some(u => u.teammateId === chat.teammateId));
+  }
+
   private orderedConversationsOf(projectId: string | null): readonly Chat[] {
     const pinned = this.layout.pinnedConversations();
-    const newest = this.store.newestConversationsOf(projectId).filter(t => !pinned.includes(t.id) && ProjectsViewComponent.isListed(t));
+    const newest = this.store.newestConversationsOf(projectId).filter(t => !pinned.includes(t.id) && this.isListed(t));
     const order = this.layout.layout().conversationOrderOf(projectId ?? Resources.chatsOrderKey);
     const named = order.map(id => newest.find(t => t.id === id)).filter((t): t is Chat => !Object.isUndefined(t));
     return [...newest.filter(t => !order.includes(t.id)), ...named];

@@ -3979,6 +3979,45 @@ describe("ProjectsViewComponent", () => {
       expect([before, teammateTooltip("Agy")]).toEqual([["D:/grok", SampleData.project.rootPath, "Agy"], "D:/org"]);
     });
 
+    it("lists an Organization chat under Pinned, Chats or its project only while its teammate is out of the organization", async () => {
+      const talkOf = (id: string, projectId: string | null, title: string, teammate: Teammate, organizationId: string = organization.id): Chat =>
+        new Chat(id, projectId, title, at, at, false, null, null, false, `/data/chats/${id}`, false, [], false, false, null,
+          new OrganizationChat(organizationId, teammate.id));
+      const placed = (): string[][] => [pinned(), chats(), nested()].map(t => t.toSorted());
+      const without = organization.withTree(organization.departments, organization.placements.filter(t => ![grok.id, opus.id, agy.id].includes(t.teammateId)));
+      conversations = [SampleData.conversation, talkOf("o1", null, "Grok talk", grok), talkOf("o8", null, "Agy talk", agy),
+        talkOf("o6", SampleData.project.id, "Opus talk", opus), talkOf("o9", null, "Gone talk", nova, "gone")];
+      await createOrganization(t => t.answer(MethodName.ProjectsLayoutRead, () => ({ pinnedChats: ["o8"] })));
+      const before = placed();
+
+      context.emit(EventName.OrganizationChanged, without.toJson());
+      await settle();
+      const left = placed();
+      conversationRow("Grok talk").querySelector<HTMLButtonElement>(".nol-teamrun-row-actions")?.click();
+      await settle();
+      const labels = texts("button[nol-menu-item] .nol-menu-item-label", document);
+      context.emit(EventName.OrganizationChanged, organization.toJson());
+      await settle();
+
+      expect(before).toEqual([[], ["Gone talk"], [SampleData.conversation.title]]);
+      expect(left).toEqual([["Agy talk"], ["Gone talk", "Grok talk"], ["Opus talk", SampleData.conversation.title].toSorted()]);
+      expect(labels).toEqual(expect.arrayContaining([Resources.renameConversationLabel, Resources.deleteConversationLabel]));
+      expect(placed()).toEqual(before);
+    });
+
+    it("lists no Organization chat under Chats before the organizations are read", async () => {
+      let answer = (_organizations: JsonValue): void => undefined;
+      const delayed = new Promise<JsonValue>(resolve => { answer = resolve; });
+      conversations = [SampleData.conversation, scratch, grokChat];
+      await create(t => t.answer(MethodName.TeammateList, () => [grok.toJson()]).answer(MethodName.OrganizationList, () => delayed));
+      await Wait.until(() => expect(chats()).toContain(scratch.title));
+      const before = chats();
+      answer([labs.toJson()]);
+      await Wait.until(() => expect(chats()).toContain(grokChat.title));
+
+      expect(before).toEqual([scratch.title]);
+    });
+
     it("marks a teammate's row as waiting while the default teammate's reply asks in its Organization chat, though a later reply of its own runs", async () => {
       const reply = (id: string, teammateId: string | null, status: MessageStatus): Message => new Message(id, grokChat.id, 1, MessageAuthor.Provider, null, status, [],
         SampleData.provenance, at, at, null, [], teammateId, teammateId);

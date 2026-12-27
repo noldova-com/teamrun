@@ -1030,7 +1030,7 @@ describe("TeammateDialogComponent", () => {
     expect([confirmTitle(), select("mode").value()]).toEqual([undefined, "full-access"]);
   });
 
-  it("offers a saved mode the provider no longer lists as not in the catalog, with no description", async () => {
+  it("offers a saved mode the provider no longer lists as not offered right now, with no description", async () => {
     await create(new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, "gone"), withModes);
 
     expect([titles("mode")[0], select("mode").value(), modeHint(), select("mode").describedBy()])
