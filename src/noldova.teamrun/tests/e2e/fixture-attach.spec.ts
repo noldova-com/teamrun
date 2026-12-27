@@ -12,6 +12,7 @@ import path from "node:path";
 import { expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
+import { HiddenPage } from "./fixtures/hidden-page.ts";
 import { LinkedSite } from "./fixtures/linked-site.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 import { WindowLeave } from "./fixtures/window-leave.ts";
@@ -62,6 +63,32 @@ test("lists each web view's guest with its contents and every web contents with 
     const guest = lines.find(t => t.startsWith("guest connected=true ") && t.includes(` url=${url} `)) ?? "";
     const id = /contents=(\d+)/u.exec(guest)?.[1] ?? "none";
     expect([id, lines.some(t => t.startsWith(`contents ${id} type=webview url=${url} `))]).toEqual([expect.stringMatching(/^\d+$/u), true]);
+  }
+  finally {
+    await site.closeAsync();
+  }
+});
+
+test("takes a picture of the window and the page that shows, and only the tree of a page behind another tab, which never gives a picture", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  const site = await LinkedSite.startAsync();
+  try {
+    await app.nameLocalSitesAsync(site.origin);
+    await site.openFirstAsync(page);
+    for (const step of LinkedSite.STEPS.slice(0, 1)) {
+      await site.pressAsync(app.electronApp, step);
+      await site.expectShownAsync(app.electronApp, page, step.to, LinkedSite.openedNameOf(step));
+    }
+
+    await app.attachAsync(testInfo, false);
+    const names = testInfo.attachments.map(t => t.name);
+    const trees = testInfo.attachments.filter(t => /^window-\d+\.txt$/u.test(t.name)).map(t => {
+      const [address, ...tree] = String(t.body).split("\n");
+      return [address, names.includes(t.name.replace(".txt", "")), tree.join("\n").trim().length > 0];
+    });
+
+    expect(trees).toEqual(expect.arrayContaining([[page.url(), true, true], [site.urlOf("Two"), true, true], [`${site.urlOf("One")} ${HiddenPage.NOTE}`, false, true]]));
+    expect(trees.length).toBe(3);
   }
   finally {
     await site.closeAsync();
