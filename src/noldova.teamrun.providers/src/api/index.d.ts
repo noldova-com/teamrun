@@ -4004,6 +4004,10 @@ export declare class Resources {
    */
   public static readonly acpTerminalExitWait: number;
   public static readonly acpEndedToolStatuses: readonly string[];
+  /**
+   * The fields of a tool call that an ACP agent may send as `null`, which counts as a field that wasn't sent.
+   */
+  public static readonly acpNullableCallFields: readonly string[];
   public static readonly acpTerminalOtherSession: string;
   public static readonly acpTerminalRunOption: string;
   public static readonly acpTerminalSkipOption: string;
@@ -4057,8 +4061,6 @@ export declare class Resources {
   public static readonly otherChangeVerb: string;
   public static readonly noFileChangesTitle: string;
   public static readonly changeGroupSeparator: string;
-  public static readonly diffRemovedPrefix: string;
-  public static readonly diffAddedPrefix: string;
   public static readonly acpAllowOnce: string;
   public static readonly acpRejectOnce: string;
   public static readonly acpSelected: string;

@@ -8,8 +8,8 @@
 
 import "@noldova/context.core";
 import { JsonException, JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
-import { ApprovalAsk, type ITurnListener, QuestionAsk, ReplyEndedException, Resources as CoreResources, TurnDetail, TurnStart, type TurnTools,
-  type TurnWake } from "@noldova/teamrun.core";
+import { ApprovalAsk, type ITurnListener, LineDiff, QuestionAsk, ReplyEndedException, Resources as CoreResources, TurnDetail, TurnStart,
+  type TurnTools, type TurnWake } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, HiddenRequest, ObservedSettings, type PlanStep, PlanStepStatus, ReplyUsage,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import type { ApprovalQuestion, QuestionAnswer } from "@noldova/teamrun.protocol";
@@ -805,20 +805,11 @@ export class AcpTurn implements IAcpClientListener {
   private static readChange(diff: JsonReader): JsonObject {
     const before = diff.hasField(Resources.acpOldTextField) ? diff.readNullableString(Resources.acpOldTextField) : null;
     const after = diff.readString(Resources.acpNewTextField);
-    const lines = [
-      ...AcpTurn.linesOf(before ?? String.empty).map(t => `${Resources.diffRemovedPrefix}${t}`),
-      ...AcpTurn.linesOf(after).map(t => `${Resources.diffAddedPrefix}${t}`)
-    ];
     return {
       [Resources.pathField]: diff.readNonBlankString(Resources.pathField),
       [Resources.kindField]: String.isNullOrEmpty(before) ? Resources.addChangeKind : Resources.updateChangeKind,
-      [Resources.diffField]: lines.join(Resources.lineSeparator)
+      [Resources.diffField]: LineDiff.of(before ?? String.empty, after).changedLines.join(Resources.lineSeparator)
     };
-  }
-
-  private static linesOf(text: string): readonly string[] {
-    const lines = text.split(Resources.lineSeparator);
-    return lines.at(-1) === String.empty ? lines.slice(0, -1) : lines;
   }
 
   private async denyAsync(key: string): Promise<void> {
@@ -844,9 +835,9 @@ export class AcpTurn implements IAcpClientListener {
   private async recordToolAsync(update: JsonReader, parent: IAcpSubAgent | null = null, isReported: boolean = true): Promise<void> {
     const unnamed = Object.isNull(parent) ? AcpSubAgents.agentIdOf(update.toJson()) : null;
     const id = AcpTurn.keyOf(update.readNonBlankString(Resources.acpToolCallIdField), parent?.childSessionId ?? unnamed);
-    const sent = AcpTurn.contentImageOf(update.toJson());
-    if (!Object.isNull(sent))
-      this.images.set(id, sent);
+    const sentImage = AcpTurn.contentImageOf(update.toJson());
+    if (!Object.isNull(sentImage))
+      this.images.set(id, sentImage);
     if (isReported)
       this.sent.note(id, parent?.childSessionId ?? unnamed, update.readNonBlankString(Resources.acpToolCallIdField), AcpTurn.withoutContentBytes(update.toJson()));
     const known = this.tools.get(id);
@@ -907,7 +898,8 @@ export class AcpTurn implements IAcpClientListener {
     const payload = {
       ...AcpTurn.without(merged, Resources.titleField), files: paths, tool: kind,
       ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served, call.isUnread)),
-      ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
+      ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.contentField]: AcpTurn.withoutDiffTexts(tool.readObjectArray(Resources.contentField)),
+        [Resources.changesField]: changes } : {}),
       ...(Object.isNull(writes) ? {} : writes.toJson()),
       ...(shell ? AcpTurn.shellOf(merged) : { title: Object.isUndefined(name)
         ? ToolTitleReader.titleOf(kind, merged[Resources.acpRawInputField], paths, title) : ToolTitleResources.used(name) }),
@@ -947,6 +939,11 @@ export class AcpTurn implements IAcpClientListener {
 
   private static requestKeyOf(tool: JsonReader, scope: string | null): string {
     return AcpTurn.keyOf(tool.readOptionalString(Resources.acpToolCallIdField) ?? String.empty, scope);
+  }
+
+  private static withoutDiffTexts(content: readonly JsonReader[]): readonly JsonObject[] {
+    return content.map(t => t.toJson()).map(t => t[Resources.typeField] === Resources.acpDiffType
+      ? AcpTurn.without(AcpTurn.without(t, Resources.acpOldTextField), Resources.acpNewTextField) : t);
   }
 
   private static withoutContentBytes(tool: JsonObject): JsonObject {
