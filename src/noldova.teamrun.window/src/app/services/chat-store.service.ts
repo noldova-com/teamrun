@@ -108,6 +108,7 @@ import {
   NameOrder,
   OutsideConnection,
   type OwnMcpServer,
+  type Organization,
   PlanUsage,
   PlanUsageParams,
   Project,
