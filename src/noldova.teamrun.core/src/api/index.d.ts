@@ -23883,11 +23883,17 @@ export declare class IssueAddress {
 
 /** That somebody gave an issue to a teammate or took it away. */
 export declare class IssueDecision {
-  /** The issue, the teammate, and when it was decided as `namedAt`. */
-  public readonly work: IssueWork;
-  /** Whether the teammate got the issue; `false` when it was taken from it. */
-  public readonly isGiven: boolean;
-  public constructor(work: IssueWork, isGiven: boolean);
+  /** The issue. */
+  public readonly address: IssueAddress;
+  /** The teammate that got it; `null` when it was taken away, or when that teammate was deleted. */
+  public readonly teammateId: string | null;
+  /** When it was decided. */
+  public readonly decidedAt: string;
+  public constructor(address: IssueAddress, teammateId: string | null, decidedAt: string);
+  /** The issue as `IssueWork.keyOf` names it. */
+  public get key(): string;
+  /** Tells whether the decision still holds: it does until the issue is known to be closed. */
+  public isHeld(settled: ReadonlyMap<string, string>): boolean;
 }
 
 /** Decides which issues teammates have. */
@@ -23895,7 +23901,8 @@ export declare class TeammateIssues {
   /**
    * A teammate has an issue when a message to it named the issue and its own work names it too. When that holds for two teammates, the one a message
    * named it to last has it. A settled issue stays out until a message, a push or a pull request names it later.
-   * An issue somebody gave is its teammate's at once. What was named or done before an issue was given or taken away doesn't count for it any more.
+   * An issue somebody gave is its teammate's at once, and one somebody took away is nobody's, whatever is named or done later, until somebody gives it
+   * again or it is closed. After that, only what was named and done since the decision counts.
    * @param settled What named each issue last when it was known to be closed or a pull request, as a time, by `IssueWork.keyOf`.
    * @param decisions The issues somebody gave or took away, each once with the last time; none when omitted.
    * @returns The issues, the one named last first.
@@ -23954,7 +23961,7 @@ export declare class IssueStore {
   /** Keeps the issue numbers a push's commits name; whether there are any. */
   public savePushTextAsync(push: UnreadPush, messages: readonly string[]): Promise<boolean>;
   /**
-   * Forgets what messages named to a deleted teammate, the issues given to it or taken from it, the texts of pull requests no other teammate has and the settled issues no other teammate has.
+   * Forgets what messages named to a deleted teammate, leaves the issues given to it to nobody, and forgets the texts of pull requests no other teammate has and the settled issues no other teammate has.
    * The teammate's pushes and pull requests are removed first.
    */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;

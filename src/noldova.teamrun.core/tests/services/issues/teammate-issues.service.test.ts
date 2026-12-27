@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { IssueAddress, IssueRecorder } from "@noldova/teamrun.core";
 import { type Chat, EventName, MethodName, PullRequestsMatchParams, PullRequestTextParams, Request, type Teammate, TeammateIdParams,
   TeammateIssue, TeammateIssueGiveParams, TeammateIssueList } from "@noldova/teamrun.protocol";
@@ -129,7 +129,7 @@ export class TeammateIssuesServiceTests {
   }
 
   @TestMethod
-  public async keepsAnIssueWhereSomebodyPutItUntilItIsNamedAndWorkedOnAfterwards(): Promise<void> {
+  public async keepsAnIssueWhereSomebodyPutItWhateverIsNamedOrPushedLater(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const issues = new IssueRecorder(host.context, host.messages, host.events, host.log);
     using _subscription = host.events.subscribe(issues);
@@ -142,22 +142,63 @@ export class TeammateIssuesServiceTests {
 
     await TeammateIssuesServiceTests.giveAsync(host, "noldova-com/app#12", null);
     const taken = await TeammateIssuesServiceTests.listAsync(host, bob);
-    await TeammateIssuesServiceTests.pushAsync(host, chat, bob, clone, "@Bob leave #12", "bob/other");
+    await TeammateIssuesServiceTests.pushAsync(host, chat, bob, clone, "@Bob go on with #12", "bob/12-again");
     await issues.whenIdleAsync();
-    const named = await TeammateIssuesServiceTests.listAsync(host, bob);
-    await TeammateIssuesServiceTests.pushAsync(host, chat, bob, clone, "@Bob go on", "bob/12-again");
-    await issues.whenIdleAsync();
-    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE branchPushes SET pushedAt = ? WHERE branch = 'bob/12-again'",
-      [new Date().toISOString()]));
+    await TeammateIssuesServiceTests.pushedLaterAsync(host, "bob/12-again");
     const again = await TeammateIssuesServiceTests.listAsync(host, bob);
     await TeammateIssuesServiceTests.giveAsync(host, "noldova-com/app#12", ann);
-    await TeammateIssuesServiceTests.pushAsync(host, chat, ann, clone, "@Ann start", "ann/12");
     const given = await TeammateIssuesServiceTests.listAsync(host, ann);
+    await TeammateIssuesServiceTests.pushAsync(host, chat, bob, clone, "@Bob Ann has #12 now, finish your part", "bob/12-end");
+    await issues.whenIdleAsync();
+    await TeammateIssuesServiceTests.pushedLaterAsync(host, "bob/12-end");
 
     Assert.areEqual("", taken);
-    Assert.areEqual("", named);
-    Assert.areEqual("Bob:noldova-com/app#12", again);
+    Assert.areEqual("", again);
     Assert.areEqual("Ann:noldova-com/app#12", given);
+    Assert.areEqual("Ann:noldova-com/app#12", await TeammateIssuesServiceTests.listAsync(host, ann));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async countsWhatIsNamedAndPushedAgainOnceAGivenIssueWasClosed(isDeleted: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const issues = new IssueRecorder(host.context, host.messages, host.events, host.log);
+    using _subscription = host.events.subscribe(issues);
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const [bob, ann] = [await PushRecording.teammateAsync(host, "Bob"), await PushRecording.teammateAsync(host, "Ann")];
+    await TeammateIssuesServiceTests.giveAsync(host, "noldova-com/app#12", ann);
+    await TeammateIssuesServiceTests.succeedAsync(host, MethodName.IssuesSettle, new TeammateIssueList(await host.context.issues.listAsync()).toJson());
+    const closed = await TeammateIssuesServiceTests.listAsync(host, ann);
+    if (isDeleted)
+      await TeammateIssuesServiceTests.succeedAsync(host, MethodName.TeammateDelete, new TeammateIdParams(ann.id).toJson());
+
+    await TeammateIssuesServiceTests.pushAsync(host, chat, bob, new PushedClone(join(project.rootPath, "app")), "@Bob #12 is open again", "bob/12");
+    await issues.whenIdleAsync();
+    await TeammateIssuesServiceTests.pushedLaterAsync(host, "bob/12");
+
+    Assert.areEqual("", closed);
+    Assert.areEqual("Bob:noldova-com/app#12", await TeammateIssuesServiceTests.listAsync(host, bob));
+  }
+
+  @TestMethod
+  public async leavesTheIssueOfADeletedTeammateToNobody(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const issues = new IssueRecorder(host.context, host.messages, host.events, host.log);
+    using _subscription = host.events.subscribe(issues);
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const [bob, ann] = [await PushRecording.teammateAsync(host, "Bob"), await PushRecording.teammateAsync(host, "Ann")];
+    await TeammateIssuesServiceTests.pushAsync(host, chat, bob, new PushedClone(join(project.rootPath, "app")), "@Bob take #12", "bob/12");
+    await issues.whenIdleAsync();
+    const before = await TeammateIssuesServiceTests.listAsync(host, bob);
+    await TeammateIssuesServiceTests.giveAsync(host, "noldova-com/app#12", ann);
+
+    await TeammateIssuesServiceTests.succeedAsync(host, MethodName.TeammateDelete, new TeammateIdParams(ann.id).toJson());
+
+    Assert.areEqual("Bob:noldova-com/app#12", before);
+    Assert.areEqual("", await TeammateIssuesServiceTests.listAsync(host, bob));
   }
 
   @TestMethod
@@ -279,6 +320,10 @@ export class TeammateIssuesServiceTests {
         for (const branch of branches)
           clone.push(branch, new Date().toISOString());
       }));
+  }
+
+  private static async pushedLaterAsync(host: CoreHost, branch: string): Promise<void> {
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE branchPushes SET pushedAt = ? WHERE branch = ?", [new Date().toISOString(), branch]));
   }
 
   private static async giveAsync(host: CoreHost, issue: string, teammate: Teammate | null): Promise<void> {

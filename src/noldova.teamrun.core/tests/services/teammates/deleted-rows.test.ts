@@ -34,6 +34,7 @@ export class DeletedRowsTests {
     "__changes 0,'Preference','usedTeammates','Update','[\"id\",\"id\"]','time'",
     "__changes 0,'Teammate','id','Delete','{\"id\":\"id\"}','time'",
     "__changes 0,'TeammatePlacement','my-organization/id','Delete','{\"id\":\"my-organization/id\"}','time'",
+    "issueDecisions '[\"github.com\",\"noldova-com/app\",7341]',NULL,'github.com','noldova-com/app',7341,'time'",
     "messageText_config 'usermerge',0",
     "messageText_data 1,X'size'",
     "messageText_data 10,X'size'",

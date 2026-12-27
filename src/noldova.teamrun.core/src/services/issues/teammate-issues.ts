@@ -17,10 +17,12 @@ import { IssueWork } from "../../models/issue-work.js";
 export class TeammateIssues {
   public static listOf(mentions: readonly IssueMention[], works: readonly IssueWork[], settled: ReadonlyMap<string, string>,
     decisions: readonly IssueDecision[] = []): readonly TeammateIssue[] {
-    const given = decisions.filter(t => t.isGiven).map(t => t.work);
+    const given = decisions.flatMap(({ address, teammateId, decidedAt }) => Object.isNull(teammateId) ? []
+      : [new IssueWork(teammateId, address.host, address.path, address.number, decidedAt)]);
+    const held = new Set(decisions.filter(t => t.isHeld(settled)).map(t => t.key));
     const named = Map.groupBy([...mentions, ...given.map(t => new IssueMention(t.teammateId, new IssueName(t.host, t.path, t.number), t.namedAt))],
       t => TeammateIssues.keyOf(t.teammateId, t.name.number));
-    const decided = new Map(decisions.map(t => [t.work.key, t.work.namedAt]));
+    const decided = new Map(decisions.map(t => [t.key, t.decidedAt]));
     const owners = new Map<string, IssueWork>(given.map(t => [t.key, t]));
     const latest = new Map<string, string>(given.map(t => [t.key, t.namedAt]));
     for (const work of works) {
@@ -30,7 +32,7 @@ export class TeammateIssues {
         continue;
       const namedAt = own.reduce((last, t) => TeammateIssues.laterOf(last, t.namedAt), String.empty);
       const owner = owners.get(work.key);
-      if (Object.isUndefined(owner) || namedAt > owner.namedAt)
+      if (!held.has(work.key) && (Object.isUndefined(owner) || namedAt > owner.namedAt))
         owners.set(work.key, new IssueWork(work.teammateId, work.host, work.path, work.number, namedAt));
       latest.set(work.key, TeammateIssues.laterOf(latest.get(work.key) ?? String.empty, TeammateIssues.laterOf(namedAt, work.namedAt)));
     }

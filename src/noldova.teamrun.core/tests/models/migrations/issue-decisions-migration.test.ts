@@ -21,7 +21,7 @@ export class IssueDecisionsMigrationTests {
     migration.apply(builder);
 
     Assert.areEqual("20261227100000_IssueDecisions", migration.id);
-    Assert.areEqual("CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT NOT NULL, host TEXT NOT NULL, path TEXT NOT NULL, "
-      + "number INTEGER NOT NULL, isGiven INTEGER NOT NULL, decidedAt TEXT NOT NULL)", builder.toOperations().map(t => t.render(new SQLiteDialect())).join());
+    Assert.areEqual("CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT, host TEXT NOT NULL, path TEXT NOT NULL, "
+      + "number INTEGER NOT NULL, decidedAt TEXT NOT NULL)", builder.toOperations().map(t => t.render(new SQLiteDialect())).join());
   }
 }

@@ -528,13 +528,16 @@ export class Resources {
   public static readonly previousCommitIdColumn: string = "previousCommitId";
   public static readonly issueDecisionsMigrationId: string = "20261227100000_IssueDecisions";
   public static readonly createIssueDecisions: string =
-    "CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT NOT NULL, host TEXT NOT NULL, path TEXT NOT NULL, number INTEGER NOT NULL, "
-    + "isGiven INTEGER NOT NULL, decidedAt TEXT NOT NULL)";
-  public static readonly decideIssue: string =
-    "INSERT OR REPLACE INTO issueDecisions (issue, teammateId, host, path, number, isGiven, decidedAt) SELECT ?, id, ?, ?, ?, ?, ? FROM teammates WHERE id = ?";
-  public static readonly selectIssueDecisions: string = "SELECT teammateId, host, path, number, isGiven, decidedAt FROM issueDecisions";
-  public static readonly deleteTeammateIssueDecisions: string = "DELETE FROM issueDecisions WHERE teammateId = ?";
-  public static readonly isGivenColumn: string = "isGiven";
+    "CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT, host TEXT NOT NULL, path TEXT NOT NULL, number INTEGER NOT NULL, "
+    + "decidedAt TEXT NOT NULL)";
+  public static readonly giveIssue: string =
+    "INSERT OR REPLACE INTO issueDecisions (issue, teammateId, host, path, number, decidedAt) SELECT ?, id, ?, ?, ?, ? FROM teammates WHERE id = ?";
+  public static readonly takeIssue: string =
+    "INSERT OR REPLACE INTO issueDecisions (issue, teammateId, host, path, number, decidedAt) VALUES (?, NULL, ?, ?, ?, ?)";
+  public static readonly selectIssueDecisions: string = "SELECT teammateId, host, path, number, decidedAt FROM issueDecisions";
+  public static readonly deleteSettledIssueDecisions: string =
+    "DELETE FROM issueDecisions WHERE teammateId = ? AND decidedAt <= (SELECT settledAt FROM settledIssues WHERE settledIssues.issue = issueDecisions.issue)";
+  public static readonly takeTeammateIssues: string = "UPDATE issueDecisions SET teammateId = NULL WHERE teammateId = ?";
   public static readonly decidedAtColumn: string = "decidedAt";
   public static readonly wholeIssueAddressPattern: RegExp =
     /^https?:\/\/([^/\s?#@]{1,255})\/([\w.-]{1,100}\/[\w.-]{1,100})\/issues\/(\d{1,9})\/?(?:[?#]\S*)?$/i;
