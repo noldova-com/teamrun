@@ -144,8 +144,8 @@ export class ReplySustainTests {
     let isChanged = false;
     host.providers.findAsync = async (id, transaction) => {
       const found = await findAsync(id, transaction);
-      const isStopped = (await host.messages.listAsync(new MessageListParams(chat.id, null))).some(t => t.status === MessageStatus.Failed);
-      if (isChanged || !isStopped || id !== work.id || !Object.isUndefined(transaction))
+      if (isChanged || id !== work.id || !Object.isUndefined(transaction)
+        || !(await host.messages.listAsync(new MessageListParams(chat.id, null))).some(t => t.status === MessageStatus.Failed))
         return found;
       isChanged = true;
       if (left === "account") {
