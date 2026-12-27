@@ -33,7 +33,7 @@ export class AcpTypedCall {
 
   public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean = false,
     readsFields: boolean = true): AcpTypedCall {
-    const named = Object.isNull(mcp) ? AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {})
+    const named = Object.isNull(mcp) ? AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {}) ?? AcpTypedCall.nameInScriptOf(tool)
       ?? (readsFields ? AcpTypedCall.nameByFieldsOf(tool) : null)
       : mcp.server === ProtocolResources.mcpServerName ? mcp.tool : null;
     const call = TypedCallReader.read(tool[Resources.acpRawInputField] ?? null, named, AcpTypedCall.dispatcherOf(tool, mcp, named));
@@ -81,7 +81,8 @@ export class AcpTypedCall {
     if (!TypedCallReader.isJsonObject(value))
       return null;
     const names = Object.entries(value).filter(([field]) => Resources.acpTypedMetaFields.includes(field))
-      .map(([field, entry]) => ({ field, value: Object.isString(entry) ? AcpTypedCall.isToolName(entry) ? entry : null : AcpTypedCall.namesIn(entry) }))
+      .map(([field, entry]) => ({ field, value: entry === true || Object.isString(entry) && AcpTypedCall.isToolName(entry) ? entry
+        : AcpTypedCall.namesIn(entry) }))
       .filter(t => !Object.isNull(t.value));
     return names.length === 0 ? null : Object.fromEntries(names.map(t => [t.field, t.value]));
   }
@@ -92,7 +93,7 @@ export class AcpTypedCall {
 
   private static dispatcherOf(tool: JsonObject, mcp: AcpMcpTool | null, named: string | null): string | null {
     if (!Object.isNull(mcp))
-      return Object.isNull(mcp.input) ? null : Resources.antigravityMcpToolName;
+      return mcp.dispatcher;
     const own = UsageValues.fieldOf(tool, Resources.acpMetaField, Resources.xaiToolMetaField, Resources.nameField);
     if (Object.isString(own))
       return own;
@@ -105,6 +106,12 @@ export class AcpTypedCall {
   private static nameOf(tool: JsonObject): string | null {
     const title = tool[Resources.titleField];
     return Object.isString(title) ? TypedCallReader.nameIn(title) : null;
+  }
+
+  private static nameInScriptOf(tool: JsonObject): string | null {
+    const input = TypedCallReader.parsed(tool[Resources.acpRawInputField] ?? null);
+    const script = TypedCallReader.isJsonObject(input) ? input[Resources.typedScriptField] : undefined;
+    return Object.isString(script) ? Resources.typedScriptToolPattern.exec(script)?.[0] ?? null : null;
   }
 
   private static nameByFieldsOf(tool: JsonObject): string | null {
