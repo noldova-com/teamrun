@@ -1558,10 +1558,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const provenance = this.provenance;
     this.shown.note(t => t.withProvenance(provenance));
     this.message = this.message.withProvenance(provenance);
-    if (result.isSent)
-      await this.saveMemberSessionAsync();
-    else
+    if (!result.isSent)
       await this.restoreMemberSessionAsync(started);
+    else if (!Object.isNull(nativeSessionId))
+      await this.saveMemberSessionAsync();
     const outcome = Object.isNull(this.unconfirmed) ? result.outcome : TurnOutcome.Interrupted;
     if (outcome === TurnOutcome.Failed && Object.isNull(result.limit) && Object.isNull(result.action)
       && await this.yieldToUpdateAsync(Resources.formatTurnKindCoded(Resources.failedTurnKind, result.code)))

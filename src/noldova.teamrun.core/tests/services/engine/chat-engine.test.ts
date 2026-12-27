@@ -3050,6 +3050,53 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  @TestData("stop")
+  @TestData("quit")
+  @TestData("throw")
+  @TestData("fail")
+  public async keepsATeammatesSessionWhenItsReplyEndsBeforeTheProviderNamesOne(how: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana plan the launch", null, null, [], [ana.id]));
+    await host.engine.waitForIdle();
+    const run = host.adapter.runTurn.bind(host.adapter);
+    const started = Promise.withResolvers<void>();
+    host.adapter.runTurn = async (_request, _listener, signal) => {
+      const stopped = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+      started.resolve();
+      if (how !== "fail")
+        await stopped;
+      if (how === "throw")
+        throw new Error("The program ended");
+      const outcome = how === "fail" ? TurnOutcome.Failed : TurnOutcome.Interrupted;
+      return new TurnResult(outcome, null, new ObservedSettings(null, null, null, null), how === "fail" ? "The program did not start" : null);
+    };
+
+    const cut = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana book the hall for Thursday", null, null, [], [ana.id]));
+    await started.promise;
+    if (how === "quit")
+      await host.engine.shutdown();
+    else if (how !== "fail")
+      await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(cut)));
+    await host.engine.waitForIdle();
+    const reply = await host.messages.findAsync(ChatEngineTests.replyId(cut));
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, ana.id));
+    Assert.areEqual(JSON.stringify([null, "session-1", provider.id]), JSON.stringify([reply?.provenance?.nativeSessionId, member?.nativeSessionId,
+      member?.sessionProviderId]));
+    if (how === "quit")
+      return;
+
+    host.adapter.runTurn = run;
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana go on", null, null, [], [ana.id]));
+    await host.engine.waitForIdle();
+    const next = host.adapter.requests.at(-1);
+    Assert.areEqual(JSON.stringify(["session-1", true, false]), JSON.stringify([next?.resumeNativeSessionId,
+      next?.prompt.includes("book the hall for Thursday"), next?.prompt.includes("plan the launch")]));
+  }
+
+  @TestMethod
   public async rewindsWithTheTranscriptWhenTheSessionCannotBeForked(): Promise<void> {
     await using host = await CoreHost.createAsync(true);
     const chat = await host.createChatAsync();
