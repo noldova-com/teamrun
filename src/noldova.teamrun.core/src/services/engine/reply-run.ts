@@ -164,6 +164,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly imagesDirectory: string;
   private readonly scratchDirectory: string;
   private finished: boolean = false;
+  private beganAnew: boolean = false;
   private thinkingReported: boolean = false;
   private readonly chats: IChatsService | null;
   private readonly log: ILog | null;
@@ -612,6 +613,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
+  public get hasBegunAnew(): boolean {
+    return this.beganAnew;
+  }
+
   public onCommandAlone(): void {
     this.provenance = this.provenance.withCommandAlone();
   }
@@ -703,6 +708,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async onStartedAsync(start: TurnStart): Promise<void> {
     if (this.finished)
       return;
+    this.beganAnew = !start.resumedNativeSession;
     this.provenance = this.provenance.withNativeSession(start.nativeSessionId, start.resumedNativeSession).withRoleApplied(start.roleApplied);
     await this.saveMemberSessionAsync();
     await this.updateProvenanceAsync(false);

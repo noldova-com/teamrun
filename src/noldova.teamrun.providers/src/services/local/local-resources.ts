@@ -428,6 +428,10 @@ export class LocalResources {
     return `Stopped: the model called ${[...new Set(names)].join(", ")} ${String(times)} times in a row and got the same result each time.`;
   }
 
+  public static formatWakeWaits(reason: string): string {
+    return `${reason} The model learns what the command gave with your next message, together with the whole chat.`;
+  }
+
   public static formatSummaryFailed(reason: string): string {
     return `Stopped: this reply filled the model's context, and asking the model for a summary failed: ${reason}`;
   }

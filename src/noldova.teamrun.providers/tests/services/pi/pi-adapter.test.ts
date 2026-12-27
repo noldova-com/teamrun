@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -1512,8 +1512,36 @@ export class PiAdapterTests {
 
     Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
     Assert.isNull(result.error);
+    Assert.isTrue(result.isSent);
     Assert.areEqual(1, host.commands("abort").length);
     Assert.areEqual(scenario === "approval-held", listener.signals.some(t => t?.aborted === true));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async sendsAMessageAgainThatPiRefusedAfterTheStop(ranACommand: boolean): Promise<void> {
+    await using host = new PiTestHost();
+    await using refusing = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "refuse-at-abort" });
+    const first = await host.createAdapter().runTurn(PiAdapterTests.wholeChatRequest(host, null, ranACommand ? "/fix-tests" : null, [], new Map()),
+      new RecordingTurnListener(), new AbortController().signal);
+    cpSync(host.directory.resolve("extension"), refusing.directory.resolve("extension"), { recursive: true });
+    const adapter = refusing.createAdapter();
+    const request = PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map());
+    const messages = [];
+    const results = [];
+    for (const count of [1, 2]) {
+      const controller = new AbortController();
+      const running = adapter.runTurn(request, new RecordingTurnListener(), controller.signal);
+      await Wait.until(() => refusing.commands("prompt").length === count, "Pi did not get a prompt command.");
+      controller.abort();
+      results.push(await running);
+      messages.push(refusing.commands("prompt").at(-1)?.["message"]);
+    }
+
+    const expected = Resources.formatRolePrompt("Be brief", ranACommand ? "The whole chat" : "Again");
+    Assert.areEqual(JSON.stringify([expected, expected]), JSON.stringify(messages));
+    Assert.areEqual(JSON.stringify(results.map(() => [TurnOutcome.Interrupted, false])), JSON.stringify(results.map(t => [t.outcome, t.isSent])));
   }
 
   @TestMethod
@@ -1848,7 +1876,9 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  public async saysNothingOfAGoneFileWhenTheSessionOnlyRanACommand(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async saysNothingOfAGoneFileWhenTheSessionOnlyRanACommand(restarts: boolean): Promise<void> {
     await using host = new PiTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
@@ -1857,10 +1887,15 @@ export class PiAdapterTests {
     await adapter.closeSessions([String(first.nativeSessionId)]);
     rmSync(String(first.nativeSessionId));
 
-    await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map()), listener, new AbortController().signal);
+    const next = restarts ? host.createAdapter() : adapter;
+    const request = PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map());
+    await next.runTurn(request, listener, new AbortController().signal);
+    const told = listener.details.filter(t => t.kind === DetailKind.Note).length;
+    const later = new RecordingTurnListener();
+    await next.runTurn(request, later, new AbortController().signal);
 
-    Assert.areEqual(0, listener.details.filter(t => t.kind === DetailKind.Note).length);
-    Assert.areEqual(JSON.stringify(["/fix-tests", Resources.formatRolePrompt("Be brief", "The whole chat")]),
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([told, later.details.filter(t => t.kind === DetailKind.Note).length]));
+    Assert.areEqual(JSON.stringify(["/fix-tests", ...[1, 2].map(() => Resources.formatRolePrompt("Be brief", "The whole chat"))]),
       JSON.stringify(host.commands("prompt").map(t => t["message"])));
   }
 

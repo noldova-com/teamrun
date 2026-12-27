@@ -42,6 +42,7 @@ export class FakePi {
   private approval: ((confirmed: boolean) => void) | null = null;
   private dialogs: string[] = [];
   private compacting: ((error: string) => void) | null = null;
+  private refusing: ((error: string) => void) | null = null;
   private buffer: string = "";
 
   public constructor(program: FakeProgram) {
@@ -210,6 +211,8 @@ export class FakePi {
       case "abort":
         if (this.scenario !== "deaf")
           answer();
+        this.refusing?.("Agent is busy");
+        this.refusing = null;
         if (!Object.isNull(this.compacting)) {
           this.write({ type: "compaction_end", reason: "manual", aborted: true, willRetry: false });
           this.compacting("Compaction cancelled");
@@ -252,6 +255,10 @@ export class FakePi {
   private prompt(command: Json, answer: (data?: unknown) => void, refuse: (error: string) => void): void {
     if (this.scenario === "silent-prompt")
       return;
+    if (this.scenario === "refuse-at-abort") {
+      this.refusing = refuse;
+      return;
+    }
     if (this.scenario === "refuse-prompt") {
       refuse("Agent is busy");
       return;
