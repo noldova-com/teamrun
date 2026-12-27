@@ -2020,10 +2020,17 @@ export declare class Resources {
   public static readonly mentionBacktick: string;
   public static readonly mentionTilde: string;
   public static readonly mentionFenceLength: number;
-  /** The most spaces the line that closes a code block may have before its marker, counted from where the block's own marker stands. */
+  /** How many columns further in than the block's own marker the marker that closes a code block may stand. */
   public static readonly mentionFenceIndent: number;
   /** What may stand on a line before the marker that opens a code block: spaces, tabs and list markers. */
   public static readonly mentionFenceLeadPattern: RegExp;
+  /** The start of a line that can open a code block: what may stand before the marker, then the marker. */
+  public static readonly mentionFenceOpenPattern: RegExp;
+  /** The first character of a code block's marker. */
+  public static readonly mentionFenceMarkerPattern: RegExp;
+  public static readonly mentionTab: string;
+  /** A tab reaches to the next multiple of this many columns. */
+  public static readonly mentionTabWidth: number;
   /** A line that can close a code block: its indentation, then its marker, and nothing else. */
   public static readonly mentionFenceClosePattern: RegExp;
   /** The emphasis mark that a teammate's name can hold too. */
@@ -20399,6 +20406,7 @@ export declare class SenderEnvironment {
  * so "@Chat" mentions "Chat GPT" unless another teammate's name also begins with "Chat".
  * A code block runs to a line that holds only its own marker, at least as long, or to the text's end. A `_` that closes an emphasis opened on
  * the line isn't part of a name, unless a teammate's name ends with it, so "__@Bob__" mentions "Bob" and "@Bob_" no one.
+ * Code inside a sentence, closed or not, ends before a line that opens a code block.
  */
 export declare class MentionResolver {
   /**

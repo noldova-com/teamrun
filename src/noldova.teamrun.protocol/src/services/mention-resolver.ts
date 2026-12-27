@@ -115,13 +115,12 @@ export class MentionResolver {
         while (text[end] === character)
           end++;
         if (character === Resources.mentionBacktick || end - index >= Resources.mentionFenceLength) {
-          const code = MentionResolver.afterFence(text, index, end) ?? MentionResolver.afterCode(text, index, end);
-          if (!skipsQuotedLines)
-            index = code;
-          else if (end - index < Resources.mentionFenceLength)
-            index = MentionResolver.beforeQuotedLine(text, end, code, quotedLine);
-          else
-            index = MentionResolver.afterQuotedLine(text, code);
+          if (MentionResolver.isFence(text, index, end)) {
+            index = MentionResolver.afterFence(text, index, end);
+            continue;
+          }
+          const code = MentionResolver.beforeFence(text, end, MentionResolver.afterCode(text, index, end));
+          index = skipsQuotedLines ? MentionResolver.beforeQuotedLine(text, end, code, quotedLine) : code;
           continue;
         }
       }
@@ -178,7 +177,7 @@ export class MentionResolver {
 
   private static findFirstWord(start: number, match: RegExpExecArray, firstWords: ReadonlyMap<string, TeammateMention | null>,
     emphasis: number): MentionSpan | null {
-    const word = match[1]!;
+    const word = match[0].slice(Resources.mentionMarker.length);
     const closing = MentionResolver.closingEmphasisOf(word, emphasis, firstWords);
     const mention = firstWords.get(TeammateName.key(word.slice(0, word.length - closing)));
     return Object.isNullOrUndefined(mention) ? null : new MentionSpan(mention, start, start + match[0].length - closing);
@@ -237,24 +236,48 @@ export class MentionResolver {
     return index >= 0 && index < text.length && Resources.mentionQuoteWordPattern.test(text[index]!);
   }
 
-  private static afterFence(text: string, start: number, end: number): number | null {
+  private static isFence(text: string, start: number, end: number): boolean {
     const lineStart = text.lastIndexOf(Resources.lineSeparator, start) + 1;
     const delimiter = text.slice(start, end);
-    if (delimiter.length < Resources.mentionFenceLength || !Resources.mentionFenceLeadPattern.test(text.slice(lineStart, start)))
-      return null;
-    const opened = MentionResolver.lineEndOf(text, end);
-    if (text.slice(end, opened).includes(delimiter.startsWith(Resources.mentionBacktick) ? Resources.mentionBacktick : delimiter))
-      return null;
-    for (let line = opened + 1; line < text.length;) {
+    return delimiter.length >= Resources.mentionFenceLength && Resources.mentionFenceLeadPattern.test(text.slice(lineStart, start))
+      && !text.slice(end, MentionResolver.lineEndOf(text, end))
+        .includes(delimiter.startsWith(Resources.mentionBacktick) ? Resources.mentionBacktick : delimiter);
+  }
+
+  private static afterFence(text: string, start: number, end: number): number {
+    const delimiter = text.slice(start, end);
+    const indent = MentionResolver.widthOf(text.slice(text.lastIndexOf(Resources.lineSeparator, start) + 1, start));
+    for (let line = MentionResolver.lineEndOf(text, end) + 1; line < text.length;) {
       const lineEnd = MentionResolver.lineEndOf(text, line);
       const close = text.slice(line, lineEnd);
       const marker = close.trimStart();
       if (Resources.mentionFenceClosePattern.test(close) && marker.startsWith(delimiter)
-        && close.length - marker.length <= start - lineStart + Resources.mentionFenceIndent)
+        && MentionResolver.widthOf(close.slice(0, close.length - marker.length)) <= indent + Resources.mentionFenceIndent)
         return lineEnd;
       line = lineEnd + 1;
     }
     return text.length;
+  }
+
+  private static beforeFence(text: string, start: number, end: number): number {
+    const opening = new RegExp(Resources.mentionFenceOpenPattern.source, Resources.mentionFenceOpenPattern.flags);
+    for (let line = MentionResolver.lineEndOf(text, start) + 1; line < end; line = MentionResolver.lineEndOf(text, line) + 1) {
+      opening.lastIndex = line;
+      const match = opening.exec(text);
+      if (Object.isNull(match))
+        continue;
+      const marker = line + match[0].search(Resources.mentionFenceMarkerPattern);
+      if (MentionResolver.isFence(text, marker, opening.lastIndex))
+        return line;
+    }
+    return end;
+  }
+
+  private static widthOf(lead: string): number {
+    let width = 0;
+    for (const character of lead)
+      width += character === Resources.mentionTab ? Resources.mentionTabWidth - width % Resources.mentionTabWidth : 1;
+    return width;
   }
 
   private static lineEndOf(text: string, position: number): number {
@@ -283,11 +306,5 @@ export class MentionResolver {
         return line;
     }
     return end;
-  }
-
-  private static afterQuotedLine(text: string, position: number): number {
-    if (!MentionResolver.isQuoted(text, position))
-      return position;
-    return MentionResolver.lineEndOf(text, position);
   }
 }
