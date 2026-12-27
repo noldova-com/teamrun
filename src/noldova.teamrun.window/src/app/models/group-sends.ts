@@ -10,12 +10,15 @@ import { signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { WaitingMessage } from "@noldova/teamrun.protocol";
 
+import { PendingValue } from "./pending-value";
+
 export class GroupSends {
   private earlier: Promise<unknown> = Promise.resolve();
   private stops: number = 0;
-  private pending: number = 0;
+  private stop: PendingValue<null> = new PendingValue();
   private panels: number = 0;
 
+  public readonly pending: WritableSignal<number> = signal(0);
   public readonly sending: WritableSignal<boolean> = signal(false);
   public readonly delivering: WritableSignal<string | null> = signal(null);
   public readonly stopAsked: WritableSignal<boolean> = signal(false);
@@ -23,8 +26,12 @@ export class GroupSends {
   public readonly skipped: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly queued: Map<string, WaitingMessage> = new Map();
 
+  public get stopped(): Promise<null> {
+    return this.stop.promise;
+  }
+
   public enter(): void {
-    if (this.panels === 0 && this.pending === 0)
+    if (this.panels === 0 && this.pending() === 0)
       this.clear();
     this.panels++;
   }
@@ -33,11 +40,18 @@ export class GroupSends {
     this.panels--;
   }
 
-  public next(send: () => Promise<boolean>): Promise<boolean> {
+  public next(send: () => Promise<boolean>, ready: Promise<unknown> | null = null): Promise<boolean> {
     const stops = this.stops;
-    this.pending++;
-    const sending = this.earlier.then(() => this.stops === stops && send());
-    this.earlier = Promise.allSettled([sending]).then(() => this.pending--);
+    const earlier = this.earlier;
+    this.pending.update(t => t + 1);
+    let isStarted = false;
+    const start = Object.isNull(ready) ? earlier : earlier.then(() => ready);
+    const started = start.then(() => {
+      isStarted = this.stops === stops;
+      return isStarted && send();
+    });
+    const sending = Promise.race([started, this.stopped.then(() => isStarted && started)]);
+    this.earlier = Promise.allSettled([earlier, sending]).then(() => this.end());
     return sending;
   }
 
@@ -51,5 +65,13 @@ export class GroupSends {
   public askStop(): void {
     this.stops++;
     this.stopAsked.set(true);
+    this.stop.resolve(null);
+    this.stop = new PendingValue();
+  }
+
+  private end(): void {
+    this.pending.update(t => t - 1);
+    if (this.pending() === 0)
+      this.stop = new PendingValue();
   }
 }

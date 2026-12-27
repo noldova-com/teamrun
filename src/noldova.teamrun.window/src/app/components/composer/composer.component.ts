@@ -101,6 +101,8 @@ import type { ComposerAttachment } from "../../models/composer-attachment";
 import { ComposerBar } from "../../models/composer-bar";
 import { ComposerDraft } from "../../models/composer-draft";
 import type { ComposerFanOut } from "../../models/composer-fan-out";
+import { FanOutMessage } from "../../models/fan-out-message";
+import type { FanOutSend } from "../../models/fan-out-send";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { FoldWidths } from "../../models/fold-widths";
 import { ImageViewerData } from "../../models/image-viewer-data";
@@ -129,6 +131,8 @@ import { PersonFlagStoreService } from "../../services/person-flag-store.service
 import { KeptComposerDraftService } from "../../services/kept-composer-draft.service";
 import { PlanUsageStatus } from "../../services/plan-usage-status";
 import { ProviderSignOut } from "../../services/provider-sign-out";
+import { SendFailureService } from "../../services/send-failure.service";
+import { SendOrderService } from "../../services/send-order.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { UnrestrictedModeConfirmation } from "../../services/unrestricted-mode-confirmation";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
@@ -218,6 +222,8 @@ export class ComposerComponent {
   private readonly focusOnShow: WritableSignal<boolean> = signal(false);
   private readonly chatDrafts: ComposerDraftService = inject(ComposerDraftService);
   private readonly keptDrafts: KeptComposerDraftService = inject(KeptComposerDraftService);
+  private readonly sendOrder: SendOrderService = SendOrderService.of(inject(ChatStoreService));
+  private readonly sendFailures: SendFailureService = SendFailureService.of(inject(ChatStoreService));
   private readonly draftView: IDraftView = {
     leaveEdit: () => this.leaveEdit(),
     show: () => this.showArrived()
@@ -264,6 +270,7 @@ export class ComposerComponent {
   protected readonly text: Signal<string> = computed(() => MentionValue.parse(this.value()).text);
   protected readonly attachments: WritableSignal<readonly ComposerAttachment[]> = signal([]);
   protected readonly attachmentError: WritableSignal<string | null> = signal(null);
+  protected readonly sendFailure: Signal<string | null> = computed(() => this.sendFailures.failureOf(this.conversationId()));
   protected readonly filesRefused: WritableSignal<boolean> = signal(false);
   protected readonly signOutNote: WritableSignal<string | null> = signal(null);
   protected readonly signOutFailure: WritableSignal<string | null> = signal(null);
@@ -930,6 +937,10 @@ export class ComposerComponent {
     this.box().nativeElement.focus();
     if (this.preparing())
       return;
+    if (this.editing()?.message.answersQuestion === true) {
+      this.answerApart(flag);
+      return;
+    }
     const text = this.text();
     const tracked = this.flags.answeredIn(flag.chatId, text).map(t => Resources.formatFlagQuote(t));
     const isNew = this.flags.answer(flag, text);
@@ -939,6 +950,17 @@ export class ComposerComponent {
       this.edit(this.flagAnswerOf(flag, tracked, this.namedText()));
     else
       this.suggest(this.suggestionOf(flag, flag.suggestedAnswer, text, this.namedText()));
+  }
+
+  private answerApart(flag: PersonFlag): void {
+    const { conversationId, text, attachments } = this.draft.take();
+    const answered = this.flags.answeredIn(flag.chatId, text);
+    if (answered.some(t => t.id === flag.id))
+      return;
+    this.flags.answer(flag, this.text());
+    const answer = Object.isNull(flag.suggestedAnswer) ? this.flagAnswerOf(flag, answered.map(t => Resources.formatFlagQuote(t)), text)
+      : this.suggestionOf(flag, flag.suggestedAnswer, text, text).text;
+    this.draft.edit(new ComposerDraft(conversationId, answer, attachments));
   }
 
   protected onInput(event: Event): void {
@@ -1012,7 +1034,7 @@ export class ComposerComponent {
   private reaches(flag: PersonFlag, text: string): boolean {
     const named = MentionResolver.resolve(text, this.teammateMentions());
     const editing = this.editing();
-    const responderId = Object.isNull(editing) ? this.activeResponderId() : editing.message.responderTeammateId;
+    const responderId = Object.isNull(editing) || editing.message.answersQuestion ? this.activeResponderId() : editing.message.responderTeammateId;
     return named.length === 0 ? flag.teammateId === responderId : named.some(t => t.teammateId === flag.teammateId);
   }
 
@@ -1103,8 +1125,11 @@ export class ComposerComponent {
     }
     if (Object.isNull(fanOut))
       await this.store.stopRunning(this.conversationId());
-    else
+    else {
+      this.isTakenBack = true;
+      this.leaveWait()?.();
       await fanOut.stop();
+    }
   }
 
   protected pickFiles(input: HTMLInputElement): void {
@@ -1168,7 +1193,7 @@ export class ComposerComponent {
   protected removeAttachment(attachment: ComposerAttachment): void {
     attachment.dispose();
     this.attachments.update(t => t.filter(u => u !== attachment));
-    this.attachmentError.set(null);
+    this.clearAttachmentError();
     this.changed();
   }
 
@@ -1336,7 +1361,7 @@ export class ComposerComponent {
     const added = files.map(t => new PickedAttachment(t));
     this.attachments.set([...existing, ...added]);
     this.showPreviews(added);
-    this.attachmentError.set(null);
+    this.clearAttachmentError();
     this.changed();
   }
 
@@ -1557,7 +1582,7 @@ export class ComposerComponent {
   private take(offer: RewoundDraft): void {
     const attachments = offer.attachments.map(t => new SavedAttachment(t));
     this.attachments.update(t => [...t, ...attachments]);
-    this.attachmentError.set(null);
+    this.clearAttachmentError();
     this.chatDrafts.append(new ComposerDraft(offer.conversationId, offer.text, attachments));
     void this.draft.flush().then(() => this.showPreviews(attachments, offer.conversationId));
     this.box().nativeElement.focus();
@@ -1566,6 +1591,11 @@ export class ComposerComponent {
   private showPreviews(attachments: readonly ComposerAttachment[], conversationId: string = this.shownConversationId): void {
     for (const attachment of attachments)
       void attachment.loadPreview(path => this.store.shareAttachment(conversationId, path));
+  }
+
+  private clearAttachmentError(): void {
+    this.attachmentError.set(null);
+    this.sendFailures.clear(this.shownConversationId);
   }
 
   private startSending(draft: IComposerDraft): void {
@@ -1618,9 +1648,16 @@ export class ComposerComponent {
     const prepared: MessageAttachment[] = [];
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
-    const answered = this.flags.takeAnswered(conversationId, text).map(t => t.id);
+    const answersQuestion = editing?.message.answersQuestion === true;
+    const answered = answersQuestion ? [] : this.flags.takeAnswered(conversationId, text).map(t => t.id);
     const shown = this.draft;
+    const mentions = answersQuestion ? [] : MentionResolver.resolve(text, this.teammateMentions());
+    const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut()?.start() ?? null, editing, shown,
+      new ComposerDraft(conversationId, this.value(), []));
+    const place = Object.isNull(target.fanOut) && Object.isNull(editing) ? this.sendOrder.reserve(conversationId) : null;
+    let preparing: Promise<readonly AttachmentInput[]> | null = null;
     let isSent = false;
+    this.clearAttachmentError();
     this.startSending(draft);
     if (Object.isNull(editing))
       CommandTargetsService.of(this.context).messageSent();
@@ -1631,17 +1668,13 @@ export class ComposerComponent {
           this.store.reportHeldBack(conversationId, heldBack);
         return;
       }
-      const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut(), editing, shown,
-        new ComposerDraft(conversationId, this.value(), []));
-      const mentions = editing?.message.answersQuestion === true ? [] : MentionResolver.resolve(text, this.teammateMentions());
-      if (drafted.some(t => !t.isSaved))
-        await draft.flush();
-      const attachments: AttachmentInput[] = [];
-      for (const attachment of drafted) {
-        const saved = await this.store.prepareAttachment(await attachment.toInput(t => this.store.grantFile(t)));
-        prepared.push(saved);
-        attachments.push(new AttachmentInput(saved.name, saved.mediaType, null, saved.path));
-      }
+      preparing = this.prepare(draft, drafted, prepared, target.fanOut);
+      const attachments = await (Object.isNull(target.fanOut) ? preparing : Promise.race([preparing, target.fanOut.ended]));
+      if (Object.isNull(attachments))
+        return;
+      const earlier = place?.earlier ?? null;
+      if (!Object.isNull(earlier))
+        await earlier;
       if (await this.deliver(target, text, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), answered)) {
         if (Object.isNull(target.fanOut))
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
@@ -1653,15 +1686,30 @@ export class ComposerComponent {
       }
     }
     catch (error) {
-      this.attachmentError.set(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : Resources.attachmentReadFailed);
+      this.sendFailures.note(conversationId, ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : Resources.attachmentReadFailed);
     }
     finally {
       if (!isSent)
         this.flags.answerAgain(conversationId, answered);
       this.endSending(draft, isSent, shown);
+      place?.leave();
+      target.fanOut?.leave();
+      await Promise.allSettled([preparing]);
       for (const attachment of prepared)
         await this.store.discardAttachment(attachment);
     }
+  }
+
+  private async prepare(draft: IComposerDraft, drafted: readonly ComposerAttachment[], prepared: MessageAttachment[],
+    fanOut: FanOutSend | null): Promise<readonly AttachmentInput[]> {
+    if (drafted.some(t => !t.isSaved))
+      await draft.flush();
+    for (const attachment of drafted) {
+      if (fanOut?.isOver === true)
+        break;
+      prepared.push(await this.store.prepareAttachment(await attachment.toInput(t => this.store.grantFile(t))));
+    }
+    return prepared.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path));
   }
 
   private static isRead(hold: SendHold): boolean {
@@ -1797,7 +1845,7 @@ export class ComposerComponent {
     mentioned: readonly string[], answered: readonly string[]): Promise<boolean> {
     const { conversationId, responderId, delivery, fanOut, editing } = target;
     if (!Object.isNull(fanOut))
-      return fanOut.send(text, attachments, sources);
+      return fanOut.deliver(new FanOutMessage(text, attachments, sources));
     if (!Object.isNull(editing))
       return this.saveEdit(editing, target, text, mentioned, answered);
     return this.watchSend(conversationId, Object.isNull(this.store.runningReplyOf(conversationId))

@@ -7,21 +7,27 @@
  */
 
 import type { Signal } from "@angular/core";
-import type { AttachmentInput } from "@noldova/teamrun.protocol";
+
+import type { FanOutMessage } from "./fan-out-message";
+import { FanOutSend } from "./fan-out-send";
 
 export class ComposerFanOut {
-  public readonly send: (text: string, attachments: readonly AttachmentInput[], sources: readonly string[]) => Promise<boolean>;
+  public readonly send: (message: Promise<FanOutMessage | null>) => Promise<boolean>;
   public readonly reach: Signal<string>;
   public readonly running: Signal<boolean>;
   public readonly stopping: Signal<boolean>;
   public readonly stop: () => Promise<void>;
 
-  public constructor(send: (text: string, attachments: readonly AttachmentInput[], sources: readonly string[]) => Promise<boolean>,
-    reach: Signal<string>, running: Signal<boolean>, stopping: Signal<boolean>, stop: () => Promise<void>) {
+  public constructor(send: (message: Promise<FanOutMessage | null>) => Promise<boolean>, reach: Signal<string>, running: Signal<boolean>,
+    stopping: Signal<boolean>, stop: () => Promise<void>) {
     this.send = send;
     this.reach = reach;
     this.running = running;
     this.stopping = stopping;
     this.stop = stop;
+  }
+
+  public start(): FanOutSend {
+    return new FanOutSend(this);
   }
 }

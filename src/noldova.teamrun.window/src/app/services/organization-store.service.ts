@@ -135,9 +135,9 @@ export class OrganizationStoreService {
     }
   }
 
-  public async requestOrganizationChat(teammateId: string): Promise<Chat> {
+  public async requestOrganizationChat(teammateId: string, organizationId: string = this.id()): Promise<Chat> {
     return Chat.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.OrganizationChatOpen),
-      new OrganizationChat(this.id(), teammateId).toJson()));
+      new OrganizationChat(organizationId, teammateId).toJson()));
   }
 
   public clearActionError(): void {

@@ -49,7 +49,7 @@ LICENSE file in the root directory of this source tree.
         }
       </ul>
     }
-    @if (attachmentError(); as error) {
+    @if (attachmentError() ?? sendFailure(); as error) {
       <nol-field-message>{{ error }}</nol-field-message>
     }
     @if (signOutFailure(); as failure) {

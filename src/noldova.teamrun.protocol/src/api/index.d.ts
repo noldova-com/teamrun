@@ -15429,7 +15429,8 @@ export declare class MessageSendParams {
   public readonly wakeWhenDone: boolean;
   /**
    * The ids of the chat's open flags the person's text answers. Core ends them once the message goes to the teammate, so one that
-   * still waits leaves them open; an id that names no open flag of the chat does nothing. Omitted from JSON when empty.
+   * still waits leaves them open; an id that names no open flag of the chat does nothing. Always empty with `answersQuestion`,
+   * since that message goes only to the teammate that asked. Omitted from JSON when empty.
    */
   public readonly answeredFlagIds: readonly string[];
   /**
