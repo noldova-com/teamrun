@@ -458,7 +458,7 @@ export class TeamRunApp {
 
   public async endByForceAsync(): Promise<void> {
     const runtime = this.runtimeProcesses();
-    this.electronApp.process().kill("SIGKILL");
+    ProcessControl.stop(await this.electronApp.evaluate(() => process.pid));
     TeamRunApp.stopAlive(runtime);
     await this.waitForExitAsync();
   }
