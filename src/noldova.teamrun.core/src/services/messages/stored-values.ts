@@ -181,8 +181,8 @@ export class StoredValues {
     recovers: boolean = false): Promise<readonly DataRecord[]> {
     const marked = new Map<DataRecord, JsonValue | undefined>();
     const hashes = new Set<string>();
-    for (const record of records.filter(t => StoredValues.hasStored(t))) {
-      const value = StoredValues.valueOf(record.readString(Resources.jsonColumn));
+    for (const record of records.filter(t => t instanceof ExpandedRecord || StoredValues.hasStored(t))) {
+      const value = record instanceof ExpandedRecord ? record.value : StoredValues.valueOf(record.readString(Resources.jsonColumn));
       const details = StoredValues.detailsOf(value);
       if (!details.some(t => StoredValues.isShortened(t)))
         continue;
@@ -193,7 +193,7 @@ export class StoredValues {
       return records;
     await StepPace.hearStopAsync(signal);
     const contents = await StoredValues.readAsync([...hashes], source, recovers);
-    return records.map(t => marked.has(t) ? new ExpandedRecord(t, JSON.stringify(StoredValues.expanded(marked.get(t), contents))) : t);
+    return records.map(t => marked.has(t) ? new ExpandedRecord(t, StoredValues.expanded(marked.get(t), contents)) : t);
   }
 
   public static async expandDetailAsync(detail: JsonValue, transaction: SqlTransaction): Promise<JsonValue> {

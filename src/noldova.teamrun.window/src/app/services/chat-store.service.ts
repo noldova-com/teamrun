@@ -421,6 +421,8 @@ export class ChatStoreService {
   private requestedConversationId: string | null = null;
   private requestedWindow: ConversationWindow | null = null;
   private selectedWindow: ConversationWindow | null = null;
+  private openingWindow: ConversationWindow | null = null;
+  private unreadOpeningId: string | null = null;
   private selecting: Promise<unknown> = Promise.resolve();
   private catalogReload: Promise<boolean> | null = null;
   private kindLoad: Promise<void> | null = null;
@@ -628,6 +630,8 @@ export class ChatStoreService {
       window.generation += 1;
     this.requestedWindow = null;
     this.selectedWindow = null;
+    this.openingWindow = null;
+    this.unreadOpeningId = null;
     this.windowsSignal.set(new Map());
     this.memberMovesSignal.set(new Map());
     this.unwatch();
@@ -1741,14 +1745,22 @@ export class ChatStoreService {
 
   public conversationOpening(conversationId: string): void {
     const inView = this.conversationsInViewSignal().includes(conversationId);
-    this.openingConversationIdSignal.set(inView ? null : conversationId);
+    this.unreadOpeningId = inView || this.isHistoryLoaded(conversationId) ? null : conversationId;
+    this.markOpening(inView ? null : conversationId);
     if (inView)
       void this.selectConversation(conversationId);
   }
 
+  public takeUnreadOpening(conversationId: string | null): boolean {
+    const isUnread = !Object.isNull(conversationId) && this.unreadOpeningId === conversationId;
+    if (isUnread)
+      this.unreadOpeningId = null;
+    return isUnread;
+  }
+
   public conversationInView(conversationId: string): Promise<void> {
     if (this.openingConversationIdSignal() !== conversationId)
-      this.openingConversationIdSignal.set(null);
+      this.markOpening(null);
     this.conversationsInViewSignal.update(t => [...t.filter(u => u !== conversationId), conversationId]);
     this.announceShown();
     return this.selectConversation(conversationId);
@@ -1766,6 +1778,7 @@ export class ChatStoreService {
   }
 
   public conversationClosed(conversationId: string): void {
+    this.settleOpening(conversationId);
     if (this.requestedWindow?.conversationId === conversationId)
       this.holdRequested(null);
     if (this.selectedWindow?.conversationId === conversationId)
@@ -3501,11 +3514,22 @@ export class ChatStoreService {
 
   private settleOpening(conversationId: string): void {
     if (this.openingConversationIdSignal() === conversationId)
-      this.openingConversationIdSignal.set(null);
+      this.markOpening(null);
+  }
+
+  private markOpening(conversationId: string | null): void {
+    const previous = this.openingWindow;
+    const conversation = this.findConversation(conversationId);
+    this.openingConversationIdSignal.set(conversationId);
+    this.openingWindow = Object.isNull(conversation) ? null : this.holdWindow(conversation.id);
+    if (!Object.isNull(this.openingWindow))
+      this.waitLoaded(this.openingWindow).catch(ChatStoreService.rethrowUnlessRead);
+    if (!Object.isNull(previous))
+      this.releaseWindow(previous);
   }
 
   private async showProject(projectId: string): Promise<void> {
-    this.openingConversationIdSignal.set(null);
+    this.markOpening(null);
     const shown = this.findConversation(this.shownConversationId());
     this.setAsideConversationIdSignal.set(Object.isNull(shown) || shown.projectId === projectId ? null : shown.id);
     this.selectedProjectIdSignal.set(projectId);

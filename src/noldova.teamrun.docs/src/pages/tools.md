@@ -77,7 +77,7 @@ You can [read those parts from the command line](command-line.md#long-outputs) t
 
 | Asks | Tools |
 |---|---|
-| Never | Tools that only read, such as listing chats or reading messages. |
+| Never | Tools that only read, such as listing chats or reading messages, and small changes: creating or renaming a chat, adding a teammate to a chat, starting a sub-agent, and showing a page or a canvas. |
 | Medium risk | Sending a message to another chat, stopping another chat's replies, resetting another teammate's session, setting another teammate's model, effort or speed for a chat, taking a teammate out of a chat, moving a chat to a project, changing a chat's folders, opening a project, adding or changing a teammate, and creating or changing an organization. |
 | High risk | Deleting a chat, forgetting a project, deleting a teammate or changing its provider, deleting an organization, a unit or a unit type, and running a background task. |
 
@@ -117,10 +117,10 @@ Hold Space to drag over an artboard too.
 A teammate can start helpers of two kinds, to share its work:
 
 - **An explorer** only reads.
-  It runs on Claude Code and Pi, whose read-only mode TeamRun can rely on.
+  It runs on Claude Code, Pi and Local models, whose read-only mode TeamRun can rely on.
   Codex runs none, since your own Codex rules could let a command run outside its read-only sandbox.
-- **A helper** is a new session of the teammate's provider, working in the chat's folder.
-  It shows in the reply as a **Helper** row.
+- **A helper** is a new session of the teammate's provider, or another teammate of the chat, working in the chat's folder.
+  It shows in the reply as a **Helper** row, or under that teammate's name.
 
 A reply runs at most 4 at once, and only one helper works in a folder at a time: a second waits its turn.
 They show in the **Sub-agents** panel, each with **Stop sub-agent**.
@@ -134,7 +134,7 @@ TeamRun adds only the teammate's role, except for Antigravity, below.
 
 | Provider | Reads |
 |---|---|
-| Claude Code | `CLAUDE.md` files, `.claude/rules`, `CLAUDE.local.md`, `AGENTS.md` where there is no `CLAUDE.md`, and the project's memory, which Claude also saves to without asking, unless you turn auto memory off. A project's settings load only in a folder Claude Code trusts. |
+| Claude Code | `CLAUDE.md` files, `.claude/rules`, `CLAUDE.local.md`, `AGENTS.md` where there is no `CLAUDE.md`, and the project's memory, which Claude also saves to without asking, unless you turn auto memory off. A project's `CLAUDE.md`, rules and settings load only in a project [you trusted in Claude Code](permissions.md#projects-you-trusted-in-claude-code). |
 | Codex | `AGENTS.override.md` or `AGENTS.md` in your Codex folder, then each `AGENTS.md` from the repository's root down. Your hooks and command rules still apply. It reads its memories, and TeamRun's chats don't add to them. |
 | GitHub Copilot | `copilot-instructions.md`, `.instructions.md` files, `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`. Copilot Memory doesn't reach a TeamRun chat. |
 | Cursor | `.cursor/rules`, `AGENTS.md` and `CLAUDE.md`. Its User Rules are a setting of the Cursor app, so they aren't passed, and it keeps no memories. |

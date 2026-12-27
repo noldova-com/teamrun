@@ -10,34 +10,36 @@ There are two places:
 
 - **For this chat:** the permission button beside the picker opens **Permissions in this chat**.
   It lists the provider's modes with what each allows, marks the default, and offers **Plan first**.
-  When a teammate answers in the chat, its last row, such as **Change Codex's default…**, opens the teammate to change its default.
+  Its last row, such as **Change Reviewer's default…**, opens the teammate to change its default.
 - **As the teammate's default, everywhere:** **Permission mode** in the teammate's dialog; see [Teammates](teammates.md#add-a-teammate).
   A chat with its own mode for the teammate keeps it, and the dialog [names that chat](teammates.md#change-or-delete-a-teammate).
 
 ![Permissions in this chat open, with Codex's modes, the default marked, and Plan first](/screenshots/permissions-menu.png)
 
 The button shows a shield; a checklist while Plan first is on; and a warning sign while the teammate runs in an unrestricted mode.
-TeamRun's own tools follow the chat's mode too.
+TeamRun's own tools follow this mode too.
 
 ## Each provider's modes
 
 | Provider | Modes (the default in bold) |
 |---|---|
 | Claude Code | Auto, Manual, **Accept edits**, Plan (read-only), Bypass permissions (unrestricted) |
-| Codex | Read Only, **Default**, Plan (read-only), Full Access (unrestricted) |
+| Codex | Read Only (read-only), **Default**, Plan (read-only), Full Access (unrestricted) |
 | GitHub Copilot | **Agent**, Plan (read-only), Autopilot (unrestricted), Allow All (unrestricted) |
 | Grok | **Default**, Plan (read-only), Ask (read-only), Always-approve (unrestricted) |
 | OpenCode | **Build**, Plan (read-only), Allow All (unrestricted) |
 | Cursor | **Agent**, Ask (read-only), Plan (read-only), Allow all (unrestricted) |
 | fx | **Auto**, Ask, Full access (unrestricted) |
-| Pi | **Ask first**, Read only, Allow all (unrestricted) |
+| Pi | **Ask first**, Read only (read-only), Allow all (unrestricted) |
 | Antigravity | **Default**, Accept edits, Auto, Plan, YOLO (unrestricted) |
+| Local models | **Ask**, Read only (read-only), Plan (read-only), Allow all (unrestricted) |
 | Muse Code and ACP agents | The modes the agent itself lists. |
 
-Two of these are TeamRun's own:
+Some of these are TeamRun's own:
 
 - Cursor has no mode that asks nothing, so its **Allow all** is TeamRun's: Cursor runs in Agent, and TeamRun allows each of its requests.
 - Pi has no permission system of its own, so all three of its modes are TeamRun's.
+- A local model has none either: TeamRun runs its tools itself, so all four modes are TeamRun's.
 
 Antigravity's **YOLO** starts the Antigravity CLI with its own `--dangerously-skip-permissions`, and its session stays in Default.
 
@@ -59,12 +61,33 @@ Even then, some requests still wait for you, each with a **Why you're asked** li
 
 Once you type, paste or change the folder in a terminal the teammate opened, its commands and keys there wait for you too, with the same **Why you're asked** line, for as long as that terminal stays open.
 
-Only you can choose an unrestricted mode: a teammate's message can't start a turn in one.
+Only you can choose an unrestricted mode.
+When a teammate's message would start another teammate in one, and the sender's own mode allows less, TeamRun [asks you first](approving.md#a-start-in-a-mode-that-allows-more).
 
 ## Read-only modes
 
-In a read-only mode, such as Plan, Ask or Read Only, the teammate can look but not change anything.
+In a read-only mode, the teammate can look but not change anything.
+The table above marks these modes: **Ask** on fx and Local models, and **Plan** on Antigravity, aren't among them, since they ask you first instead.
 TeamRun's own tools that would change something are refused there, not asked about.
+A provider can still ask for something in such a mode; TeamRun refuses it, also when you choose **Allow once**.
+
+## Projects you trusted in Claude Code
+
+In a project you trusted in Claude Code, a Claude teammate works with that project's setup, as Claude Code does in your terminal: its instructions, skills, commands, sub-agents, hooks and permission rules.
+So its hooks run on your computer, and a command that its allow rules cover runs without asking you.
+
+- **To trust a project,** start `claude` in its folder and accept the question there.
+  For a provider in a folder of its own, start it with `CLAUDE_CONFIG_DIR` set to that folder.
+  TeamRun never trusts one for you; until you do, the teammate uses only your own Claude Code settings.
+  When the project has instructions, skills or settings of its own, a line in the chat says that they aren't loaded; open it to copy the command that starts `claude` there.
+- **What it covers:** a trusted folder counts for everything below it, except a Git repository inside it, which needs its own trust.
+  A Git worktree has the trust of its main checkout.
+  An allow rule in a project's `.claude/settings.json` counts only when you trusted that project itself, not just a folder above it.
+- **To take it back,** open Claude Code's `.claude.json`, find the project's folder under `projects`, and set `hasTrustDialogAccepted` to `false`.
+  Do the same for each trusted folder above the project, up to its Git repository, and for a worktree's main checkout, since their trust covers the project too.
+  The file is in your home folder, or in the provider's folder when that isn't `~/.claude`.
+  If Claude Code's folder still holds a `.config.json` from an older version that isn't empty, Claude Code uses that one instead.
+  It counts from the teammate's next reply.
 
 ## Plan first
 

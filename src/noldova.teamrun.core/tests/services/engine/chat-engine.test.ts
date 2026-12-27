@@ -16,7 +16,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { CaptureOutcome, ChangeStatus, CompareMethod, CompareOutcome, PreviewOutcome, RestoreOutcome } from "@noldova/checkpoints.protocol";
-import { ApprovalAsk, ApprovalsService, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, TurnResult,
+import { ApprovalAsk, ApprovalsService, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, TurnResult, TurnStart,
   UsageLimit } from "@noldova/teamrun.core";
 import {
   Approval,
@@ -2962,6 +2962,8 @@ export class ChatEngineTests {
     const next = host.adapter.requests.at(-1);
     Assert.areEqual(JSON.stringify([kept, kept, true]), JSON.stringify([member?.nativeSessionId, next?.resumeNativeSessionId,
       next?.prompt.includes("book the hall for Thursday")]));
+    const unsent = answeredBefore ? "session-2" : "session-1";
+    Assert.isTrue(host.log.lines.includes(Resources.formatSessionEnded(chat.id, ana.id, unsent, Resources.sessionUnsentReason)));
   }
 
   @TestMethod
@@ -3071,6 +3073,65 @@ export class ChatEngineTests {
 
     const next = host.adapter.requests.at(-1);
     Assert.areEqual(JSON.stringify(["session-1", true, true, false]), JSON.stringify([next?.resumeNativeSessionId, next?.prompt.includes("the launch moved to Friday"),
+      next?.prompt.includes("book the hall for Thursday"), next?.prompt.includes("plan the launch")]));
+  }
+
+  @TestMethod
+  @TestData("stop", null, true)
+  @TestData("stop", null, false)
+  @TestData("stop", "session-1", true)
+  @TestData("stop", "session-1", false)
+  @TestData("quit", null, true)
+  @TestData("quit", null, false)
+  @TestData("quit", "session-1", true)
+  @TestData("quit", "session-1", false)
+  @TestData("fail", null, true)
+  @TestData("fail", null, false)
+  @TestData("fail", "session-1", true)
+  @TestData("fail", "session-1", false)
+  @TestData("begin", null, true)
+  @TestData("throw", null, true)
+  @TestData("refuse", null, true)
+  public async keepsATeammatesSessionWhenItsReplyEndsBeforeItsProviderBegins(how: string, named: string | null, isSent: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana plan the launch", null, null, [], [ana.id]));
+    await host.engine.waitForIdle();
+    const run = host.adapter.runTurn.bind(host.adapter);
+    const started = Promise.withResolvers<void>();
+    const startless = how === "fail" || how === "refuse";
+    host.adapter.runTurn = async (_request, listener, signal) => {
+      const stopped = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+      if (how === "begin")
+        await listener.onStartedAsync(new TurnStart(null, false));
+      started.resolve();
+      if (!startless)
+        await stopped;
+      if (how === "throw" || how === "refuse")
+        throw new Error("The program ended");
+      return new TurnResult(startless ? TurnOutcome.Failed : TurnOutcome.Interrupted, named, new ObservedSettings(null, null, null, null),
+        startless ? "The program did not start" : null, null, null, null, null, isSent);
+    };
+
+    const cut = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana book the hall for Thursday", null, null, [], [ana.id]));
+    await started.promise;
+    if (how === "quit")
+      await host.engine.shutdown();
+    else if (!startless)
+      await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(cut)));
+    await host.engine.waitForIdle();
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, ana.id));
+    Assert.areEqual(JSON.stringify(["session-1", provider.id]), JSON.stringify([member?.nativeSessionId, member?.sessionProviderId]));
+    if (how === "quit")
+      return;
+
+    host.adapter.runTurn = run;
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana go on", null, null, [], [ana.id]));
+    await host.engine.waitForIdle();
+    const next = host.adapter.requests.at(-1);
+    Assert.areEqual(JSON.stringify(["session-1", Object.isNull(named) || !isSent, false]), JSON.stringify([next?.resumeNativeSessionId,
       next?.prompt.includes("book the hall for Thursday"), next?.prompt.includes("plan the launch")]));
   }
 

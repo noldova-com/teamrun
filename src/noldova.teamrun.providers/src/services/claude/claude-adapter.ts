@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -76,6 +76,7 @@ import { ClaudePlan } from "./claude-plan.js";
 import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeToolServer } from "./claude-tool-server.js";
 import { ClaudeTurn } from "./claude-turn.js";
+import { ClaudeProjectSetup } from "./claude-project-setup.js";
 import { ClaudePrompt } from "./claude-prompt.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 
@@ -115,6 +116,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly chats: Set<ClaudeChat> = new Set();
   private readonly chatProviders: WeakMap<ClaudeChat, string | null> = new WeakMap();
   private readonly unplacedMemory: WeakSet<ClaudeChat> = new WeakSet();
+  private readonly untrustedChats: WeakSet<ClaudeChat> = new WeakSet();
+  private readonly untrustedSessions: Set<string> = new Set();
   private readonly reportedEfforts: Map<string, string> = new Map();
   private readonly reportedWindows: Map<string, number> = new Map();
   private readonly listed: Map<string | null, readonly ProviderModel[]> = new Map();
@@ -278,8 +281,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     }, wait);
   }
 
-  public listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]> {
-    return ClaudeMcpServers.listInAsync(this.configFileOf(provider));
+  public async listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]> {
+    return await ClaudeMcpServers.listInAsync(this.configFileOf(provider, await this.runner.readEnvironmentAsync(this.baseEnvironment)));
   }
 
   public async readPlanUsage(provider: Provider | null): Promise<PlanReading | null> {
@@ -757,8 +760,11 @@ export class ClaudeAdapter implements IProviderAdapter {
         if (withChat && !turn.isSent)
           this.sessionsWithoutChat.add(resume);
         stopWait.stop();
-        if (!Object.isNull(chat.sessionId))
+        if (!Object.isNull(chat.sessionId)) {
           this.keepPlan(chat.sessionId, chat.plan);
+          if (this.untrustedChats.has(chat))
+            this.untrustedSessions.add(chat.sessionId);
+        }
         if (request.isolated) {
           this.chats.delete(chat);
           void chat.stop();
@@ -810,8 +816,10 @@ export class ClaudeAdapter implements IProviderAdapter {
     const endpoint = request.tools?.endpoint ?? null;
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
       throw new ToolsUnavailableException(Resources.formatToolsNotServed(this.descriptor.displayName));
+    const trust = request.isolated ? false : await this.trustsAsync(request);
+    const trusted = trust === true;
     const stepLimit = request.isolated ? null : this.readStepLimit();
-    const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit);
+    const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit, trusted);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
     const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy && !t.isReserved);
@@ -819,6 +827,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       return null;
     if (!Object.isUndefined(open))
       stopWait.follow(signal, () => open.giveUpUnsent());
+    const wanted = Object.isNull(trust) && !Object.isUndefined(open) ? launch.withTrustOf(open.launch) : launch;
     let refusedCause: string | null = null;
     try {
       if (!Object.isUndefined(open) && open.stepLimit !== stepLimit) {
@@ -826,7 +835,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         if (signal.aborted)
           return ClaudeAdapter.endStopped(open);
       }
-      const isPrepared = !Object.isUndefined(open) && Object.isNull(open.retirement) && !this.unplacedMemory.has(open) && open.launch.causesOf(launch).length === 0
+      const isPrepared = !Object.isUndefined(open) && Object.isNull(open.retirement) && !this.unplacedMemory.has(open) && open.launch.causesOf(wanted).length === 0
         && !(request.requested.planFirst && !open.isPlanning)
         && await open.prepare(ClaudeAdapter.senderOf(request), listener, signal);
       if (signal.aborted)
@@ -856,8 +865,8 @@ export class ClaudeAdapter implements IProviderAdapter {
         }
       }
       if (!Object.isUndefined(open)) {
-        const causes = Object.isNull(refusedCause) ? this.endCausesOf(open, launch, request) : [refusedCause];
-        const changed = Object.isNull(open.retirement) ? open.launch.causesOf(launch) : [open.retirement];
+        const causes = Object.isNull(refusedCause) ? this.endCausesOf(open, wanted, request) : [refusedCause];
+        const changed = Object.isNull(open.retirement) ? open.launch.causesOf(wanted) : [open.retirement];
         if (open.isRunningTasks && open.retirement === Resources.claudeSignOutCause)
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForSignOut, null, null));
         else if (open.isRunningTasks && changed.length > 0)
@@ -879,7 +888,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       served = { url: endpoint.url, token: endpoint.issueKept() };
     let passed: readonly string[] = [];
     const withheld = Object.isNull(served) && ClaudeAdapter.startsOwnServers(request);
-    const fromProject = withheld ? await this.projectServerNamesOf(request) : [];
+    const fromProject = withheld ? await this.projectServerNamesOf(request, base) : [];
     const chat = new ClaudeChat(launch, this.timings.interruptTimeout, this.timings.streamInterval, this.timings.wakeGrace, t => {
       this.chats.delete(t);
       if (!Object.isNull(endpoint))
@@ -898,8 +907,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     let query: IClaudeQuery;
     try {
       const reading = this.readsRoleAnewAsync(resume, command, environment);
-      const trusted = !request.isolated && await this.trustsAsync(request);
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
+      if (trust === false && !request.isolated)
+        await this.tellUntrustedAsync(request, base, resume, listener, chat);
       await reading;
       this.throwIfStopped(shutdowns);
       if (Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress))
@@ -925,7 +935,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     this.chats.add(chat);
     this.chatProviders.set(chat, request.provider?.id ?? null);
     try {
-      const own = await this.ownServersOf(request, environment);
+      const own = await this.ownServersOf(request, base, environment);
       const others = ClaudeAdapter.serversOf(request, served, environment);
       const servers = { ...own, ...others };
       passed = Object.keys(servers);
@@ -980,22 +990,28 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private folderOf(provider: Provider | null): string {
-    return provider?.profileDir ?? UsualFolder.of(this.baseEnvironment, Resources.claudeConfigDirVariable, String.empty, this.homeDirectory);
+    return provider?.profileDir ?? UsualFolder.of(this.baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, this.homeDirectory);
   }
 
-  private configFileOf(provider: Provider | null): string {
-    return join(this.folderOf(provider), Resources.claudeConfigFile);
+  private configFileOf(provider: Provider | null, passed: NodeJS.ProcessEnv): string {
+    const own = this.ownFolderOf(passed, provider?.profileDir ?? null);
+    const older = join(own ?? UsualFolder.of(passed, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, this.homeDirectory),
+      Resources.claudeOlderConfigFile);
+    const found = statSync(older, { throwIfNoEntry: false });
+    return !Object.isUndefined(found) && found.size > 0 ? older
+      : join(own ?? UsualFolder.of(passed, Resources.claudeConfigDirVariable, String.empty, this.homeDirectory), Resources.claudeConfigFile);
   }
 
   private static startsOwnServers(request: TurnRequest): boolean {
     return request.provider?.ownMcpServers === true && !request.isolated;
   }
 
-  private async ownServersOf(request: TurnRequest, environment: Readonly<Record<string, string | undefined>>): Promise<Record<string, McpServerConfig>> {
+  private async ownServersOf(request: TurnRequest, passed: NodeJS.ProcessEnv,
+    environment: Readonly<Record<string, string | undefined>>): Promise<Record<string, McpServerConfig>> {
     if (!ClaudeAdapter.startsOwnServers(request))
       return {};
     try {
-      return await ClaudeMcpServers.readInAsync(this.configFileOf(request.provider), request.workingDirectory, environment);
+      return await ClaudeMcpServers.readInAsync(this.configFileOf(request.provider, passed), request.workingDirectory, environment);
     }
     catch (error) {
       this.diagnostics.write(Resources.formatClaudeOwnServersUnread(this.diagnostics.describe(error)));
@@ -1003,9 +1019,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  private async projectServerNamesOf(request: TurnRequest): Promise<readonly string[]> {
+  private async projectServerNamesOf(request: TurnRequest, passed: NodeJS.ProcessEnv): Promise<readonly string[]> {
     try {
-      return await ClaudeMcpServers.projectServerNamesAsync(this.configFileOf(request.provider), request.workingDirectory);
+      return await ClaudeMcpServers.projectServerNamesAsync(this.configFileOf(request.provider, passed), request.workingDirectory);
     }
     catch (error) {
       this.diagnostics.write(Resources.formatClaudeProjectServersUnread(this.diagnostics.describe(error)));
@@ -1029,13 +1045,25 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  private async trustsAsync(request: TurnRequest): Promise<boolean> {
+  private async tellUntrustedAsync(request: TurnRequest, base: NodeJS.ProcessEnv, resume: string | null, listener: ITurnListener,
+    chat: ClaudeChat): Promise<void> {
+    if (!ClaudeProjectSetup.isIn(request.workingDirectory, this.folderOf(request.provider), this.homeDirectory))
+      return;
+    this.untrustedChats.add(chat);
+    if (!Object.isNull(resume) && this.untrustedSessions.has(resume))
+      return;
+    const command = ClaudeProjectSetup.trustCommandOf(request.workingDirectory, this.ownFolderOf(base, request.provider?.profileDir ?? null), this.platform);
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeProjectUntrusted(command), null, null));
+  }
+
+  private async trustsAsync(request: TurnRequest): Promise<boolean | null> {
     try {
-      return await ClaudeMcpServers.trustsAsync(this.configFileOf(request.provider), request.workingDirectory);
+      const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
+      return await ClaudeMcpServers.trustsAsync(this.configFileOf(request.provider, passed), request.workingDirectory);
     }
     catch (error) {
       this.diagnostics.write(Resources.formatClaudeTrustUnread(this.diagnostics.describe(error)));
-      return false;
+      return null;
     }
   }
 

@@ -165,9 +165,14 @@ export class PagesStore {
   }
 
   public async packNextAsync(after: number, writeAsync: (action: (transaction: SqlTransaction) => Promise<void>) => Promise<void>): Promise<number | null> {
-    const [next] = await this.connection.queryAsync(new SqlQuery(PagesResources.selectNextUnpacked, [after]));
-    if (Object.isUndefined(next))
+    const looked = await this.connection.queryAsync(new SqlQuery(PagesResources.selectPackLook, [after, PagesResources.packLookRows]));
+    const last = looked.at(-1);
+    if (Object.isUndefined(last))
       return null;
+    const end = last.readInteger(PagesResources.placeColumn);
+    const [next] = await this.connection.queryAsync(new SqlQuery(PagesResources.selectNextUnpacked, [after, end]));
+    if (Object.isUndefined(next))
+      return looked.length === PagesResources.packLookRows ? end : null;
     const packed = await PagePacking.packAsync(PagePacking.wholeOf(next), PagePacking.baseOf(next));
     await writeAsync(async transaction => {
       await transaction.executeAsync(new SqlQuery(PagesResources.packPageVersion, [packed, next.readNullableInteger(PagesResources.baseColumn),

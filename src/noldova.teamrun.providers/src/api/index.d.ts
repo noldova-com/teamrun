@@ -5101,6 +5101,10 @@ export declare class Resources {
    * servers: `.claude.json` and `mcpServers`.
    */
   public static readonly claudeConfigFile: string;
+  /**
+   * The file an older Claude Code kept instead, in its config folder; Claude Code still uses it, and not `.claude.json`, while it is there and not empty.
+   */
+  public static readonly claudeOlderConfigFile: string;
   public static readonly claudeMcpServersField: string;
   /**
    * The field of a provider's own MCP file that names the person's servers, and the file's name in Cursor's, Pi's and fx's
@@ -5204,6 +5208,11 @@ export declare class Resources {
   public static readonly gitDirectoryLine: RegExp;
   public static readonly gitCommonDirectoryFile: string;
   /**
+   * The file in a worktree's git folder that names the worktree's own `.git` file, and the folder of the main checkout's `.git` that holds those folders.
+   */
+  public static readonly gitWorktreeLinkFile: string;
+  public static readonly gitWorktreesFolderName: string;
+  /**
    * The largest provider configuration file TeamRun reads whole for its MCP servers, checked before it reads: 32 MB.
    */
   public static readonly maximumConfigurationMegabytes: number;
@@ -5301,6 +5310,14 @@ export declare class Resources {
    * The rules folder, in the config folder and in each project folder's .claude.
    */
   public static readonly claudeRulesFolder: string;
+  /**
+   * The files in a project's folder that Claude Code loads only once the project is trusted.
+   */
+  public static readonly claudeProjectFiles: readonly string[];
+  /**
+   * The files and folders in a project's .claude that Claude Code loads only once the project is trusted.
+   */
+  public static readonly claudeProjectFolderEntries: readonly string[];
   /**
    * The instruction file shared by agents, read when a project has no provider-specific file.
    */
@@ -7005,6 +7022,8 @@ export declare class Resources {
   public static readonly claudeMemoryCause: string;
   /** Why TeamRun started Claude Code again: "Steps per reply changed in Settings". */
   public static readonly claudeStepLimitCause: string;
+  /** Why TeamRun started Claude Code again: "the trust in the chat's folder changed in Claude Code". */
+  public static readonly claudeTrustCause: string;
   /** Why TeamRun started Claude Code again: "its provider signed out while it ran". */
   public static readonly claudeSignOutCause: string;
   /** Why TeamRun started Claude Code again: "an update of Claude Code had to replace its files". */
@@ -8651,6 +8670,29 @@ export declare class Resources {
   public static formatClaudeTrustUnread(error: string): string;
 
   /**
+   * Formats the note of a reply in a project whose Claude Code setup isn't loaded, with the command that opens Claude Code there on its last line.
+   * @param command The command.
+   * @returns The text.
+   */
+  public static formatClaudeProjectUntrusted(command: string): string;
+
+  /**
+   * Formats the command that opens Claude Code in a project, for a POSIX shell.
+   * @param folder The project's folder.
+   * @param ownFolder The provider's own config folder, or `null` for the usual one.
+   * @returns The command.
+   */
+  public static formatPosixClaudeTrustCommand(folder: string, ownFolder: string | null): string;
+
+  /**
+   * Formats the command that opens Claude Code in a project, for PowerShell.
+   * @param folder The project's folder.
+   * @param ownFolder The provider's own config folder, or `null` for the usual one.
+   * @returns The command.
+   */
+  public static formatWindowsClaudeTrustCommand(folder: string, ownFolder: string | null): string;
+
+  /**
    * Formats the log line for an MCP server Claude couldn't set.
    * @param name The server.
    * @param error Claude's reason.
@@ -9930,12 +9972,37 @@ export declare class ClaudeInstructions {
 }
 
 /**
+ * What a project brings for Claude Code that it loads only once the person trusted the project: its instruction files, settings, rules, skills,
+ * commands and sub-agents.
+ */
+export declare class ClaudeProjectSetup {
+  /**
+   * Tells whether a project has any of them, in its folder or in a folder above it up to the repository's root.
+   * @param workingDirectory The project's working directory.
+   * @param configFolder The config folder Claude Code runs with, whose own files are the person's and not a project's.
+   * @param homeDirectory The person's home folder, whose trust Claude Code doesn't keep, so it never counts as a project.
+   * @returns `true` when there is one.
+   */
+  public static isIn(workingDirectory: string, configFolder: string, homeDirectory: string): boolean;
+
+  /**
+   * Writes the command that opens Claude Code in a project, where it asks whether to trust it.
+   * @param workingDirectory The project's working directory.
+   * @param ownFolder The provider's own config folder, or `null` for the usual one.
+   * @param platform The platform; Windows gets a PowerShell command.
+   * @returns The command.
+   */
+  public static trustCommandOf(workingDirectory: string, ownFolder: string | null, platform: string): string;
+}
+
+/**
  * Drives the user's unmodified Claude Code executable through the Agent SDK. Each provider profile
  * has its own `CLAUDE_CONFIG_DIR`; Claude Code owns sign-in and credential storage, and TeamRun
  * does not inspect its credential files. A chat turn loads the person's user settings, and the project and local ones too when Claude Code's
  * `.claude.json` marks the folder or a folder above it trusted, as Claude Code itself does after its trust dialog, so Claude Code reads their
- * instruction files, hooks and plugins itself; a title session loads none of them. MCP servers follow the provider's switch. A chat that serves
- * TeamRun's tools keeps `TEAMRUN_SENDER_TOKEN` out of Claude's environment, so no server or hook Claude Code starts itself gets it.
+ * instruction files, hooks and plugins itself; a git repository inside a trusted folder needs its own trust. A title session loads none of them.
+ * MCP servers follow the provider's switch. A chat that serves TeamRun's tools keeps `TEAMRUN_SENDER_TOKEN` out of Claude's environment, so no
+ * server or hook Claude Code starts itself gets it.
  */
 export declare class ClaudeAdapter implements IProviderAdapter {
   /**
@@ -10085,8 +10152,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public listModels(provider: Provider | null, _refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
-   * Lists the user's MCP servers that Claude Code's `.claude.json` names, in the profile folder, or for the default profile in
-   * `CLAUDE_CONFIG_DIR` or the home folder, without `teamrun`, each `Configured`. Claude Code's own lists, `mcpServerStatus()`
+   * Lists the user's MCP servers that Claude Code's `.claude.json` names, in the profile folder, or for the default profile and a
+   * provider in the usual folder in `CLAUDE_CONFIG_DIR` or the home folder, without `teamrun`, each `Configured`. Claude Code's own lists, `mcpServerStatus()`
    * and `claude mcp list`, connect each server, so TeamRun reads the file instead; its plugins' servers, claude.ai's
    * connectors and a project's servers aren't listed.
    * @param provider The provider, or `null` for the default profile.
@@ -17880,10 +17947,18 @@ export declare class ClaudeLaunch {
    * @param profileDir The profile folder, or `null`.
    * @param tools The names of the tools TeamRun serves, or `null` for none.
    * @param stepLimit The most steps a reply may take, or `null`.
+   * @param isTrusted Whether the folder's own settings load, since the person trusted it in Claude Code.
    * @returns The launch.
    */
   public static of(executable: string, request: TurnRequest, effort: EffortLevel | null, profileDir: string | null, tools: readonly string[] | null,
-    stepLimit: number | null): ClaudeLaunch;
+    stepLimit: number | null, isTrusted: boolean): ClaudeLaunch;
+
+  /**
+   * Gives this launch with another one's trust, for a kept chat's reply that couldn't read whether the folder is trusted.
+   * @param other The launch the trust is taken from.
+   * @returns The launch with that trust.
+   */
+  public withTrustOf(other: ClaudeLaunch): ClaudeLaunch;
 
   /**
    * Gives why another launch needs its own process.

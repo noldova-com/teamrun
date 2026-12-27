@@ -40,9 +40,9 @@ Run the AppImage with `--command-line`; no window opens:
 
 | Command | What it does |
 |---|---|
-| `list-chats` | Lists chats, with their id, title and teammates, whether a reply is running, and the provider, model, effort and mode a teammate's next reply there uses where they aren't its own. `in this chat` marks a choice made for that chat only. Each teammate's own settings stand once at the end. `--project` and a project's id lists one project's. |
+| `list-chats` | Lists chats, with their id, title and teammates, whether a reply is running, and the provider, model, effort, speed, context window and mode a teammate's next reply there uses where they aren't its own, with what its last reply ran with where that differs. `in this chat` marks a choice made for that chat only. Each teammate's own settings stand once at the end. `--project` and a project's id lists one project's. |
 | `search` | Finds the chats whose title or messages hold some text, latest first, with where it was found. `--limit` sets how many, 20 by default, up to 100. |
-| `new-chat` | Starts a chat in a project, or, with no project, in a folder of its own. `--title` names it, and `--teammate` chooses who answers in it. |
+| `new-chat` | Starts a chat in a project, or, with no project, in a folder of its own. `--title` names it, and `--teammate` chooses who answers in it; without it, the teammate you used last does. |
 | `rename-chat` | Renames a chat. |
 | `move-chat` | Moves a chat to another project. |
 | `delete-chat` | Deletes a chat and its messages. |
@@ -96,6 +96,7 @@ Only a single quote inside a path differs: on macOS and Linux it appears as `'\'
 ## Send a message
 
 `send` sends a message to a chat as the window does, and prints the message's and the reply's ids without waiting for the reply.
+While a reply runs in that chat, your message waits, and the command says so in place of a reply's id.
 
 ```sh
 teamrun teamrun send c41a @Reviewer please check the release notes
@@ -107,7 +108,7 @@ teamrun teamrun send c41a --teammate Reviewer Check the release notes
   In a chat where no one does, the command says how to name one.
 - In a teammate's Organization chat, every message goes to that teammate, also with another name or `--teammate`.
 - The teammate answers with the provider, model and effort it has in that chat.
-  `--kind`, `--provider`, `--model` and `--effort` no longer choose them, and the command says so.
+  With `--kind`, `--provider`, `--model` or `--effort`, the command sends nothing and says that they no longer choose them.
 - `-` in place of the text reads the message from standard input, such as a file piped in: `teamrun teamrun send c41a - --teammate Reviewer`.
 
 ### Messages with no sender token
@@ -160,7 +161,7 @@ teamrun teamrun open-folder ~/work/site
 
 | Command | What it does |
 |---|---|
-| `list-providers` | Lists providers, with their id, kind, name and sign-in. |
+| `list-providers` | Lists providers, with their id, kind, name, sign-in, plan usage and models. |
 | `check-provider` | Checks a provider's sign-in. |
 | `add-provider` | Adds a provider with a new profile folder. You then sign it in from the window. |
 | `remove-provider` | Removes a provider. Its profile folder stays. |

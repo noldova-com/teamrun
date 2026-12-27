@@ -374,7 +374,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.providers = providers;
     this.teammates = teammates;
     this.registry = registry;
-    this.heirs = new ChatHeirs(context, chats, messages, providers, teammates, registry);
+    this.heirs = new ChatHeirs(context, chats, messages, providers, teammates, registry, log);
     this.modeGate = new ModeGate(kind => this.registry.get(kind), item => this.modeGateCeilingAsync(item));
     this.events = events;
     this.wakes = new ChatWakes(context, messages, log, () => this.changeWork());

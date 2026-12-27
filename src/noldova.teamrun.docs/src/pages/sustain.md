@@ -19,8 +19,8 @@ Your list stays when you turn Sustain off, so turning it back on needs nothing e
 
 Each entry after the first says what a move to it does:
 
-- **Same session**: the teammate goes on in the same session, on another account of the same provider.
-- **Same session, not yet checked**: the same, on a provider whose move between accounts hasn't been checked yet; Claude Code today.
+- **Same session**: the teammate goes on in the same session, on another account or model of the same provider.
+- **Same session, not yet checked**: the same, on a provider whose move hasn't been checked yet; Claude Code and Antigravity today.
 - **New session with handover**: the teammate starts a new session, which gets a handover of the chat.
 
 ### The entry whose usage resets soonest
@@ -35,11 +35,12 @@ Either way, a teammate that already moved stays on that account while it has usa
 Sustain works only with providers whose usage limits TeamRun can read: today, Claude Code, Codex and Antigravity.
 Antigravity's Gemini models share one set of limits and its Claude and GPT models another, so an entry on one can take over from an entry on the other.
 
-TeamRun can't read the limits of GitHub Copilot, Cursor, Grok, OpenCode, Pi, fx, Muse Code or added ACP agents yet.
+TeamRun can't read the limits of GitHub Copilot, Cursor, Grok, OpenCode, Pi, fx, Muse Code, Local models or added ACP agents yet.
 Grok and GitHub Copilot do show their plan's usage, but Sustain can't run on them yet.
 When you add an entry, they show greyed under **Can't read usage limits yet**, and can't be chosen.
+A Claude Code or Codex provider with a **Server address** can't be an entry either, and isn't shown there.
 
-A teammate whose own account is on such a provider can't turn Sustain on.
+A teammate whose own account is on any of these can't turn Sustain on.
 Its dialog says, for example, "TeamRun can't read GitHub Copilot's usage limits yet, so neither Sustain nor a hand-off can start for this teammate."
 Moving a teammate to such a provider turns its Sustain off.
 
@@ -145,12 +146,12 @@ No memories are copied, either way.
 
 The reply that moves starts with a muted note, such as:
 
-- "Moved to Codex, Team, GPT-5.5 because Personal reached its usage limit; same session"
-- "Moved to Codex, Team, GPT-5.5 because Personal reached its usage limit; new session with a handover"
+- "Moved to Codex, Team, gpt-5.5 because Personal reached its usage limit; same session"
+- "Moved to Codex, Team, gpt-5.5 because Personal reached its usage limit; new session with a handover"
 - "…; new session with a handover, since the session was still running a task"
-- "Moved to Codex, Team, GPT-5.5 because Personal is turned off; new session with a handover", or "is signed out", when that account can't reply.
+- "Moved to Codex, Team, gpt-5.5 because Personal is turned off; new session with a handover", or "is signed out", when that account can't reply.
 - "…; its earlier session there, with what was said since"
-- "Moved to Codex, Work, GPT-5.5 because its usage reset", for a return to the first entry.
+- "Moved to Codex, Work, gpt-5.5 because its usage reset", for a return to the first entry.
 
 A note with a handover ends with **Show handover**, which opens what the new session was sent and what was left out.
 **Hide handover** folds it again.

@@ -227,7 +227,7 @@ The provider shows the version, plan and account that `cursor-agent about` repor
 A chat resumes its Cursor session in the chat's folder, and when Cursor no longer has it, the reply starts a new session and says so.
 On a plan that doesn't include the chosen model, Cursor answers each message by asking to upgrade, and TeamRun shows that answer as the reply.
 TeamRun turns off Cursor's update check and background update in the profile, and the profile's allow list names only the TeamRun tools the person approved; whether a repository's own `.cursor/cli.json` allow list also lets Cursor run commands or tools without asking is not yet checked.
-Cursor offers Agent, Ask and Plan; in Plan, Cursor asks to approve its plan, and TeamRun shows the plan and its to-dos for the person to approve or to keep planning.
+Cursor offers Agent, Ask and Plan, and TeamRun adds Allow all, in which it allows each of Cursor's requests; in Plan, Cursor asks to approve its plan, and TeamRun shows the plan and its to-dos for the person to approve or to keep planning.
 An API key is off too: TeamRun signs Cursor in only with its browser sign-in, and never reads, stores or passes a Cursor credential.
 Cursor can't fork, compact its context, report plan usage, show sub-agents or use a team's MCP servers in TeamRun, since its ACP server offers none of them.
 
@@ -296,10 +296,10 @@ A message whose text, without its mentions, is exactly `/compact`, with no files
 When there is no session to resume, or the session can't be resumed, the reply says there's no session to compact, and nothing runs.
 
 A local model server compacts nothing on its own, so TeamRun compacts a Local models teammate's session itself.
-After a turn whose context leaves less room than 15% of the model's context length, or than 16,000 tokens or a quarter of that length when that is more, TeamRun asks the model for a summary of the chat so far in a turn of its own, without tools.
+After a turn whose context leaves less room than 15% of the model's context length, or than the smaller of 16,000 tokens and a quarter of that length when that is more, TeamRun asks the model for a summary of the chat so far in a turn of its own, without tools.
 The context length is the one the model server runs, else the one chosen for the teammate.
 The summary turn gets the previous summary and the chat since it, not the `/compact` message itself.
-The session then keeps its system message, with that summary in it, and its latest whole turns, up to 20,000 tokens or a quarter of the context length, and the chat shows a line where the compaction happened, such as "Ada's session compacted by TeamRun · the summary covers the chat up to 6:38 PM · 6:40 PM", with "TeamRun's summary" under it to open the summary.
+The session then keeps its system message, with that summary in it, and its latest whole turns, up to the smaller of 20,000 tokens and a quarter of the context length, and the chat shows a line where the compaction happened, such as "Ada's session compacted by TeamRun · the summary covers the chat up to 6:38 PM · 6:40 PM", with "TeamRun's summary" under it to open the summary.
 A compaction that fails shows a line that says why, and `/compact` answers with that line in its reply.
 When the server reports no token counts, TeamRun counts four characters of the previous summary and the chat since it, with whole command outputs, as one token.
 The next turn waits for the compaction to end unless it is stopped, and `/compact` runs it at once, ending as stopped when it is stopped.
@@ -344,7 +344,7 @@ The app's command line runs TeamRun's commands as `<app command> teamrun <comman
 | `flag-for-person <line…> [--answer <text>]` | In a teammate's running turn, puts one line in front of the person, for something to decide or look at that can wait, with the answer it suggests, if any, and prints the flag's id. |
 | `remove-flag <flagId>` | In a teammate's running turn, removes one of its own flags. |
 | `list-approvals <chatId> [--pending]` | Lists the approvals of a chat that wait for an answer and every question it was asked, or only those that wait. |
-| `list-providers` | Lists the providers and their sign-in. |
+| `list-providers` | Lists the providers, with their sign-in, plan usage and models. |
 | `check-provider <providerId>` | Checks a provider's sign-in. |
 | `add-provider <kind> <label>` | Adds a provider with a new profile folder in TeamRun's data folder, and prints its id; it signs in from TeamRun's window. Some kinds take one provider at most. |
 | `remove-provider <providerId>` | Removes a provider and leaves its profile folder as it is; a teammate that answered with it can't answer until another provider is chosen for it. |
@@ -364,7 +364,7 @@ WSL's shells aren't covered.
 The instructions have teammates pipe a message into `send <chatId> -` from a quoted here-document or here-string, so no shell reads its quotes, `$`, `%` or `!`.
 When the folder can't be written, the runtime's log says so, and the instructions leave the lines on other chats out.
 `send` run from that process during the turn sends as that teammate: TeamRun reads the teammate and its chat from the token, never from ids the caller gives, marks the message with them, never as the person's, and starts the target chat's teammate at once, or after the reply running there.
-A token that TeamRun didn't issue, or whose turn has ended, is refused; without the variable, `send` sends as the person, as it always has.
+A token that TeamRun didn't issue, or whose turn has ended, is refused; without the variable, `send` marks the message as from the command line, with its sender not checked, and TeamRun asks before it starts a teammate whose mode is above read-only.
 Such a message starts only the teammates it addresses, by the rule of a reply's hand-off: `@` and the name at the start of the message or of a line, as in `@Alice and @Bob, please check this`.
 A name inside a sentence only mentions its teammate, a name inside quotation marks, code or a line that begins with `>` names no one, and the teammate's own name starts no one.
 When it addresses no one else, the teammate given with `--teammate` answers, or else the one who answers in that chat.
@@ -579,7 +579,7 @@ So every target shows that a package built in a different order packs the same a
 Its Copy list check, after the Packages check, runs `npm run build --silent -- --list-copies` and fails unless the output ends with `end of copies` after at least one line, and every line before it holds three fields separated by tabs: a source that is in the repository, the name of a package under `src/`, and a path in the package, both paths relative with `/` between folders.
 Each listed file must also be in that package's archive in `_packages/`, byte for byte the same as its source.
 Its Package tests and coverage check fails when a package's build is missing or stale; otherwise it compiles each package's tests into `_build/tests/<folder name>`, reusing those that are current, and runs every package's tests through `scripts/checks/package-test-entry.ts`, which drives `@noldova/context.testing`'s test runner, in as many processes at once as the machine has cores, at most 4, or as `NOLDOVA_TEST_SHARDS` says.
-Each process takes the next test file not yet taken, those with the most tests first, by creating its marker in `_build/test-claims/`, so every file runs once, in one process.
+Each process takes the next test file not yet taken by creating its marker in `_build/test-claims/`, so every file runs once, in one process.
 The processes take the files with the most seconds in `src/package-test-times.json` first, so no long file is left for the end, and each prints a file that took 5 seconds or more with its time; measure the longest ones again from a run's log when the parts' times drift apart.
 A process takes test files for up to a fifth of the 10-minute limit, 120 seconds, given in `NOLDOVA_TEST_CLAIMING_MILLISECONDS`, and after its first file takes none once that time has passed; when a file not run alone is still untaken, its result then says it stopped taking them, and a new process takes its place, so no process runs much longer than that share and its last file, however slow the machine.
 A file its package lists in `noldova.isolatedTests` instead runs alone, in a process of its own, as [Global mocks](#global-mocks) says: before its place starts processes that take test files, each place runs the next listed file not yet run, until none is left, and the processes skip the listed files, so the listed files share the places' time rather than adding a place of their own; the check then merges the processes' totals, skipped tests and failed tests into `_build/`.
@@ -655,6 +655,7 @@ Its `SMALL` list holds statements that use a specific index over a small subset 
 `WHOLE` allows the command-line `teamrun search` to read all index text for a short phrase so it misses no older messages.
 The window tests exercise plain and spaced phrases, including a short word that cannot use trigrams.
 Message searches use a descending integer rowid cursor and a batch limit, with FTS5 phrase constraints when possible.
+A second test runs the clean-up that moves older data into its smaller form, and allows its questions about `__changes` and `pageVersions` only with a bound on the rows each reads.
 The plan check also exercises the title cursor and the lookup of matching messages by rowid.
 It checks the cursor cast in the SQL because a floating-point bound can make FTS5 revisit earlier rows without changing the reported plan.
 

@@ -988,7 +988,8 @@ export class Resources {
   public static readonly busyMoveRest: number = 3_000;
   public static readonly quietMilliseconds: number = 1_000;
   public static readonly backupWait: number = 60_000;
-  public static readonly selectAnyOpenReply: string = `SELECT 1 FROM messages WHERE ${Resources.isOpenReply} LIMIT 1`;
+  public static readonly selectAnyOpenReply: string =
+    `SELECT 1 FROM messages INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply} LIMIT 1`;
   public static readonly providerUpdatesMigrationId: string = "20261222220000_ProviderUpdates";
   public static readonly providerUpdatesTable: string = "providerUpdates";
   public static readonly selectProviderUpdates: string = "SELECT json FROM providerUpdates ORDER BY kind";
@@ -2151,14 +2152,15 @@ export class Resources {
   public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
   public static readonly foldedStepsLength: number = 16_384;
   public static readonly foldedReadLength: number = 128 * ProtocolResources.messagePageLength;
-  public static readonly lightBlockLength: number = 50;
+  public static readonly fewestLightRows: number = 50;
+  public static readonly lightBlockLength: number = 60;
   public static readonly fewestLightAbove: number = 10;
   public static readonly lightReadLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly tallViewHeight: number = 1_600;
   public static readonly rowHeight: number = 40;
   public static readonly textLineHeight: number = 20;
   public static readonly textLineLength: number = 130;
-  public static readonly wholeStepsLength: number = 8 * ProtocolResources.messagePageLength;
+  public static readonly wholeStepsLength: number = ProtocolResources.messagePageLength;
   public static readonly emptyReplyLength: number = 100;
   public static readonly completedToolStatus: string = "completed";
   public static readonly shownPageTool: RegExp =
@@ -2526,6 +2528,8 @@ export class Resources {
   public static readonly sessionTeammateChangedReason: string = "the teammate's provider changed";
   public static readonly sessionProviderChangedReason: string = "the chat's provider for the teammate changed";
   public static readonly sessionMemberLeftReason: string = "the teammate left the chat";
+  public static readonly sessionUnsentReason: string = "its first message was never sent, so the one before it goes on";
+  public static readonly sessionInheritedReason: string = "the teammate goes on in the session this chat had without a teammate";
   public static readonly sessionUsageLimitReason: string = "another provider took over after a usage limit";
   public static readonly sessionFirstReason: string = "the teammate had none here";
   public static readonly wholeFolderReason: string = "TeamRun can't tell every file those replies changed, so the whole folder goes back. Your own changes since then are undone too.";
