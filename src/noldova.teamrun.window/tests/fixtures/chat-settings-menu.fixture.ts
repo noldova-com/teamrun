@@ -53,7 +53,10 @@ export class ChatSettingsMenu {
   }
 
   public static textOf(settings: ChatMemberSettings | null): string {
-    return Object.isNull(settings) ? "own" : [settings.model, settings.effort, settings.speed].map(t => t ?? "-").join(" ");
+    if (Object.isNull(settings))
+      return "own";
+    const { model, effort, speed, usesDefaultEffort, usesDefaultSpeed } = settings;
+    return [model ?? "-", effort ?? (usesDefaultEffort ? "default" : "-"), speed ?? (usesDefaultSpeed ? "default" : "-")].join(" ");
   }
 
   public static sentOf(context: FakeWindowPartContext): string[] {

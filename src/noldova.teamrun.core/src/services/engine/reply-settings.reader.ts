@@ -133,9 +133,9 @@ export class ReplySettingsReader {
       chosen.push(ProtocolResources.providerField);
     if (!Object.isNullOrUndefined(settings?.model))
       chosen.push(ProtocolResources.modelField);
-    if (!Object.isNullOrUndefined(settings?.effort))
+    if (!Object.isNullOrUndefined(settings?.effort) || settings?.usesDefaultEffort === true)
       chosen.push(ProtocolResources.effortField);
-    if (!Object.isNullOrUndefined(settings?.speed))
+    if (!Object.isNullOrUndefined(settings?.speed) || settings?.usesDefaultSpeed === true)
       chosen.push(ProtocolResources.speedField);
     if (!Object.isNull(member.mode) && member.mode === next.mode)
       chosen.push(ProtocolResources.modeField);

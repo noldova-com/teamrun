@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -541,6 +541,7 @@ export class PiAdapterTests {
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual(Resources.formatPiUnsupported("1.0.9"), result.error);
+    Assert.isFalse(result.isSent);
     Assert.areEqual(0, host.records.length);
   }
 
@@ -1487,6 +1488,7 @@ export class PiAdapterTests {
     Assert.areEqual(outcome, result.outcome);
     Assert.areEqual(scenario === "exit" ? "exited" : errors[scenario] ?? null, exited ? "exited" : result.error);
     Assert.areEqual(scenario === "unknown-model" ? ReplyAction.ChooseModel : null, result.action);
+    Assert.areEqual(!["unknown-model", "refuse-prompt"].includes(scenario), result.isSent);
     Assert.areEqual(["no-entries", "handled"].includes(scenario) || outcome === "Failed" && scenario !== "error" ? null : "entry-1", result.nativeTurnId);
     Assert.areEqual(["no-stats", "no-context"].includes(scenario) ? 1 : 0, listener.usages.filter(t => Object.isNull(t.context)).length);
   }
@@ -1510,8 +1512,38 @@ export class PiAdapterTests {
 
     Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
     Assert.isNull(result.error);
+    Assert.isTrue(result.isSent);
     Assert.areEqual(1, host.commands("abort").length);
     Assert.areEqual(scenario === "approval-held", listener.signals.some(t => t?.aborted === true));
+  }
+
+  @TestMethod
+  @TestData("refuse-at-abort", false)
+  @TestData("refuse-at-abort", true)
+  @TestData("refuse-at-end", false)
+  @TestData("refuse-at-end", true)
+  public async sendsAMessageAgainThatPiRefusedAfterTheStop(scenario: string, ranACommand: boolean): Promise<void> {
+    await using host = new PiTestHost();
+    await using refusing = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
+    const first = await host.createAdapter().runTurn(PiAdapterTests.wholeChatRequest(host, null, ranACommand ? "/fix-tests" : null, [], new Map()),
+      new RecordingTurnListener(), new AbortController().signal);
+    cpSync(host.directory.resolve("extension"), refusing.directory.resolve("extension"), { recursive: true });
+    const adapter = refusing.createAdapter();
+    const request = PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map());
+    const messages = [];
+    const results = [];
+    for (const count of [1, 2]) {
+      const controller = new AbortController();
+      const running = adapter.runTurn(request, new RecordingTurnListener(), controller.signal);
+      await Wait.until(() => refusing.commands("prompt").length === count, "Pi did not get a prompt command.");
+      controller.abort();
+      results.push(await running);
+      messages.push(refusing.commands("prompt").at(-1)?.["message"]);
+    }
+
+    const expected = Resources.formatRolePrompt("Be brief", ranACommand ? "The whole chat" : "Again");
+    Assert.areEqual(JSON.stringify([expected, expected]), JSON.stringify(messages));
+    Assert.areEqual(JSON.stringify(results.map(() => [TurnOutcome.Interrupted, false])), JSON.stringify(results.map(t => [t.outcome, t.isSent])));
   }
 
   @TestMethod
@@ -1799,6 +1831,8 @@ export class PiAdapterTests {
   public async sendsACommandPiDoesntListOrOneWithFilesInsideItsPromptAsAnyMessage(command: string, resume: string | null, listed: string, files: number): Promise<void> {
     await using host = new PiTestHost(listed.length === 0 ? {} : { TEAMRUN_FAKE_PI_COMMANDS: listed });
     const listener = new RecordingTurnListener();
+    if (!Object.isNull(resume))
+      writeFileSync(host.directory.resolve(resume), JSON.stringify(["entry-1"]));
     const attachments = Array.from({ length: files }, () => new MessageAttachment("notes.txt", "text/plain", 3, join(host.directory.path, "notes.txt")));
 
     const turn = await host.createAdapter().runTurn(PiAdapterTests.commandRequest(host, command, resume, attachments), listener, new AbortController().signal);
@@ -1827,9 +1861,143 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async startsAfreshWithTheWholeChatAndSaysSoWhenTheResumedSessionsFileIsGone(): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const gone = host.directory.resolve("gone.jsonl");
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, gone, null, [], new Map()), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, true, false, [false]]),
+      JSON.stringify([result.outcome, result.isSent, result.nativeSessionId === gone, listener.starts.map(t => t.resumedNativeSession)]));
+    Assert.areEqual(JSON.stringify([[Resources.formatResumeFailed(Resources.formatPiSessionGone(gone)), Resources.resumeNotePayload]]),
+      JSON.stringify(listener.details.filter(t => t.kind === DetailKind.Note).map(t => [t.text, t.payload])));
+    Assert.areEqual(JSON.stringify([Resources.formatRolePrompt("Be brief", "The whole chat")]), JSON.stringify(host.commands("prompt").map(t => t["message"])));
+    Assert.isFalse(host.records.some(t => Array.isArray(t["argv"]) && t["argv"].includes("--session")));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
-  public async sendsTheWholeChatAgainAfterATurnStoppedAsItsPromptWasMade(withLostImage: boolean): Promise<void> {
+  public async saysNothingOfAGoneFileWhenTheSessionOnlyRanACommand(restarts: boolean): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const first = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, null, "/fix-tests", [], new Map()), new RecordingTurnListener(),
+      new AbortController().signal);
+    await adapter.closeSessions([String(first.nativeSessionId)]);
+    rmSync(String(first.nativeSessionId));
+
+    const next = restarts ? host.createAdapter() : adapter;
+    const request = PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map());
+    await next.runTurn(request, listener, new AbortController().signal);
+    const told = listener.details.filter(t => t.kind === DetailKind.Note).length;
+    const later = new RecordingTurnListener();
+    await next.runTurn(request, later, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([told, later.details.filter(t => t.kind === DetailKind.Note).length]));
+    Assert.areEqual(JSON.stringify(["/fix-tests", ...[1, 2].map(() => Resources.formatRolePrompt("Be brief", "The whole chat"))]),
+      JSON.stringify(host.commands("prompt").map(t => t["message"])));
+  }
+
+  @TestMethod
+  public async saysNothingOfAGoneFileAlsoAfterAStopBeforeTheMessageWent(): Promise<void> {
+    await using host = new PiTestHost();
+    const first = await host.createAdapter().runTurn(PiAdapterTests.wholeChatRequest(host, null, "/fix-tests", [], new Map()), new RecordingTurnListener(),
+      new AbortController().signal);
+    rmSync(String(first.nativeSessionId));
+    const adapter = host.createAdapter();
+    const request = PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map());
+    const controller = new AbortController();
+    const stopped = new RecordingTurnListener();
+    const stopping = stopped.onObservedAsync.bind(stopped);
+    stopped.onObservedAsync = async observed => {
+      await stopping(observed);
+      controller.abort();
+    };
+    const listener = new RecordingTurnListener();
+
+    const results = [await adapter.runTurn(request, stopped, controller.signal), await adapter.runTurn(request, listener, new AbortController().signal)];
+
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Interrupted, false], [TurnOutcome.Completed, true]]), JSON.stringify(results.map(t => [t.outcome, t.isSent])));
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([stopped, listener].map(t => t.details.filter(d => d.kind === DetailKind.Note).length)));
+    Assert.areEqual(Resources.formatRolePrompt("Be brief", "The whole chat"), host.commands("prompt").at(-1)?.["message"]);
+  }
+
+  @TestMethod
+  @TestData("refuse-prompt", 0)
+  @TestData("handled", 1)
+  public async marksASessionThatOnlyRanACommandOnceTheCommandWent(scenario: string, marks: number): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
+
+    const result = await host.createAdapter().runTurn(PiAdapterTests.wholeChatRequest(host, null, "/fix-tests", [], new Map()), new RecordingTurnListener(),
+      new AbortController().signal);
+
+    Assert.areEqual(marks === 1, result.isSent);
+    Assert.areEqual(marks, readdirSync(host.directory.resolve("extension", Resources.piChatlessFolder)).length);
+  }
+
+  @TestMethod
+  public async keepsWhatWasSentWhenTheMarkOfACommandsSessionCantBeRemoved(): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const first = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, null, "/fix-tests", [], new Map()), new RecordingTurnListener(),
+      new AbortController().signal);
+    const mark = PiAdapterTests.holdMark(host);
+    const request = PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map());
+
+    const results = [await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal),
+      await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal)];
+    rmSync(mark, { recursive: true });
+    writeFileSync(mark, String(first.nativeSessionId));
+    results.push(await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal));
+    const isKept = existsSync(mark);
+    results.push(await host.createAdapter().runTurn(request, new RecordingTurnListener(), new AbortController().signal));
+
+    Assert.areEqual(JSON.stringify(results.map(() => [TurnOutcome.Completed, null, true])), JSON.stringify(results.map(t => [t.outcome, t.error, t.isSent])));
+    Assert.areEqual(JSON.stringify(["The whole chat", "Again", "Again", "Again"].map(t => Resources.formatRolePrompt("Be brief", t))),
+      JSON.stringify(host.commands("prompt").slice(1).map(t => t["message"])));
+    Assert.isFalse(isKept);
+  }
+
+  @TestMethod
+  public async keepsThatACommandWasRefusedWhenTheMarkOfItsSessionCantBeRemoved(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "refuse-at-abort" });
+    const adapter = host.createAdapter();
+    const results: TurnResult[] = [];
+    for (const command of ["/fix-tests", null]) {
+      const controller = new AbortController();
+      const running = adapter.runTurn(PiAdapterTests.wholeChatRequest(host, results[0]?.nativeSessionId ?? null, command, [], new Map()), new RecordingTurnListener(),
+        controller.signal);
+      await Wait.until(() => host.commands("prompt").length === results.length + 1, "Pi did not get a prompt command.");
+      if (!Object.isNull(command))
+        PiAdapterTests.holdMark(host);
+      controller.abort();
+      results.push(await running);
+    }
+
+    Assert.areEqual(JSON.stringify(results.map(() => [TurnOutcome.Interrupted, false])), JSON.stringify(results.map(t => [t.outcome, t.isSent])));
+    Assert.areEqual(Resources.formatRolePrompt("Be brief", "Again"), host.commands("prompt").at(-1)?.["message"]);
+  }
+
+  @TestMethod
+  public async hasNothingToCompactWhenTheSessionsFileIsGone(): Promise<void> {
+    await using host = new PiTestHost();
+    const listener = new RecordingTurnListener();
+
+    const result = await host.createAdapter().runTurn(host.createRequest("Compact", null, host.directory.resolve("gone.jsonl"), null, null, null, [], true), listener,
+      new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, null, [CoreResources.nothingToCompact], 0]),
+      JSON.stringify([result.outcome, result.nativeSessionId, listener.texts, host.records.length]));
+  }
+
+  @TestMethod
+  @TestData(false, true)
+  @TestData(true, true)
+  @TestData(true, false)
+  public async sendsTheWholeChatAgainAfterATurnStoppedOrFailedAsItsPromptWasMade(withLostImage: boolean, stops: boolean): Promise<void> {
     await using host = new PiTestHost();
     const adapter = host.createAdapter();
     const edits = new StoppingInstructionEdits();
@@ -1838,11 +2006,12 @@ export class PiAdapterTests {
 
     const first = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, null, "/fix-tests", [], new Map()), new RecordingTurnListener(),
       new AbortController().signal);
-    const stopped = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, lost, edits), new RecordingTurnListener(),
-      edits.controller.signal);
+    const stopped = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, lost, stops ? edits : new Map()),
+      new RecordingTurnListener(), edits.controller.signal);
     await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map()), new RecordingTurnListener(), new AbortController().signal);
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, first.nativeSessionId, false]), JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.isSent]));
+    Assert.areEqual(JSON.stringify([stops ? TurnOutcome.Interrupted : TurnOutcome.Failed, first.nativeSessionId, false]),
+      JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.isSent]));
     Assert.areEqual(JSON.stringify(["/fix-tests", Resources.formatRolePrompt("Be brief", "The whole chat")]),
       JSON.stringify(host.commands("prompt").map(t => t["message"])));
   }
@@ -1914,6 +2083,15 @@ export class PiAdapterTests {
   private static stopAndFailAsync(controller: AbortController): Promise<void> {
     controller.abort();
     return Promise.reject(new Error("The listener failed."));
+  }
+
+  private static holdMark(host: PiTestHost): string {
+    const folder = host.directory.resolve("extension", Resources.piChatlessFolder);
+    const mark = join(folder, String(readdirSync(folder)[0]));
+    rmSync(mark);
+    mkdirSync(mark);
+    writeFileSync(join(mark, "held"), "held");
+    return mark;
   }
 
   private static wholeChatRequest(host: PiTestHost, resume: string | null, command: string | null, attachments: readonly MessageAttachment[],

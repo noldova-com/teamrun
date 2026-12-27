@@ -62,7 +62,8 @@ export class MovingModels {
       const model = exactOf(settings.model);
       if (model === settings.model)
         continue;
-      const json = JSON.stringify(member.withSettings(new ChatMemberSettings(model, settings.effort, settings.speed, settings.providerId)).toJson());
+      const moved = new ChatMemberSettings(model, settings.effort, settings.speed, settings.providerId, settings.usesDefaultEffort, settings.usesDefaultSpeed);
+      const json = JSON.stringify(member.withSettings(moved).toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateMember, [json, member.chatId, member.teammateId]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.ChatMember, Resources.memberEntityId(member.chatId, member.teammateId), ChangeOperation.Update, json,
         transaction);
