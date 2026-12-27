@@ -3065,7 +3065,7 @@ describe("ComposerComponent", () => {
     });
   });
 
-  it("names the named teammate's mode as not in the catalog when its provider no longer lists it", async () => {
+  it("names the named teammate's mode as not offered right now when its provider no longer lists it", async () => {
     const data = new TeammateFixture(context);
     data.teammates = data.teammates.map(t => t.id === data.alice.id
       ? new Teammate(t.id, t.name, t.role, t.providerId, t.harness, t.model, t.effort, t.createdAt, t.updatedAt, null, "gone")
@@ -6776,10 +6776,10 @@ describe("ComposerComponent", () => {
     expect(summary()).toContain("Alice · gpt-5, old-model not available · Max · Codex · Work · This computer");
 
     await choose();
-    expect(rowsOf("models").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual(["old-model (not in the current catalog)"]);
+    expect(rowsOf("models").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual(["old-model (not offered right now)"]);
     await close();
     await choose();
-    expect(labels()).toContain("max (not in the current catalog)");
+    expect(labels()).toContain("max (not offered right now)");
     await close();
 
     context.fail(MethodName.ProviderModelCatalog, "offline");
@@ -6803,7 +6803,7 @@ describe("ComposerComponent", () => {
 
     await choose();
     const listed = Required.of(rowsOf("models").find(t => labelOf(t) === "Qwen3-4B-Q4_K_M"));
-    expect(rowsOf("models").map(labelOf)).toContain("gone (not in the current catalog)");
+    expect(rowsOf("models").map(labelOf)).toContain("gone (not offered right now)");
     await userEvent.hover(listed);
     await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe(path));
     await userEvent.unhover(listed);
