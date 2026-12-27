@@ -211,7 +211,7 @@ export class MentionResolver {
   }
 
   private static isSpaceAt(text: string, index: number): boolean {
-    return String.isNullOrWhiteSpace(text.charAt(index));
+    return String.isNullOrWhitespace(text.charAt(index));
   }
 
   private static closingEmphasisOf(word: string, emphasis: number, names: ReadonlyMap<string, TeammateMention | null>): number {
