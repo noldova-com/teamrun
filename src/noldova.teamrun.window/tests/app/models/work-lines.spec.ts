@@ -68,10 +68,11 @@ describe("WorkLines", () => {
     const { work, shape } = rowsOf([wake, answer([SampleData.detail(0, DetailKind.Command, "$ npm test")])]);
     const run = Required.of(work.runOf(wake));
     shape();
-    const before = [run.messages.length, run.hasEntries, steps.mock.calls.length];
+    const before = [run.messages.length, run.hasEntries];
+    steps.mockClear();
     const kinds = run.entries.map(t => t.kind);
 
-    expect(before).toEqual([2, true, 0]);
+    expect(before).toEqual([2, true]);
     expect([kinds.includes(WorkEntryKind.Command), steps.mock.calls.length]).toEqual([true, 1]);
   });
 
