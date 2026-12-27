@@ -40,7 +40,8 @@ export class PlanUsageServiceTests {
   public async keepsAPlanUsePerLimitPoolSoOneIsUsedUpWhileAnotherHasRoom(): Promise<void> {
     await using host = await PlanUsageServiceTests.hostAtNowAsync();
 
-    const first = host.planUsage.record("antigravity", "acc-1", [PlanUsageServiceTests.poolWindow(100, "gemini"), PlanUsageServiceTests.poolWindow(10, "3p")], "2026-11-02T10:00:00.000Z", "Google AI Pro");
+    const first = host.planUsage.record("antigravity", "acc-1", [PlanUsageServiceTests.poolWindow(100, "gemini"), PlanUsageServiceTests.poolWindow(10, "3p")],
+      "2026-11-02T10:00:00.000Z", "Google AI Pro");
     host.planUsage.record("antigravity", "acc-1", [PlanUsageServiceTests.poolWindow(20, "3p")], "2026-11-02T10:01:00.000Z");
 
     Assert.areEqual("gemini true", `${first.pool} ${first.usedUp}`);
@@ -57,7 +58,8 @@ export class PlanUsageServiceTests {
     const limits = await PlanUsageServiceTests.keptAsync(host);
     const waiting = host.timer.pending;
     host.planUsage.record("codex", "acc-1", [PlanUsageServiceTests.poolWindow(100, null)], "2026-11-02T10:00:00.000Z", "pro");
-    host.planUsage.record("codex", "acc-1", [PlanUsageServiceTests.poolWindow(100, "gemini"), PlanUsageServiceTests.poolWindow(20, "3p")], "2026-11-02T10:00:00.000Z");
+    host.planUsage.record("codex", "acc-1", [PlanUsageServiceTests.poolWindow(100, "gemini"), PlanUsageServiceTests.poolWindow(20, "3p")],
+      "2026-11-02T10:00:00.000Z");
     host.planUsage.record("codex", "acc-2", [PlanUsageServiceTests.poolWindow(100, "gemini")], "2026-11-02T10:00:00.000Z");
     host.planUsage.record("grok", "acc-1", [PlanUsageServiceTests.poolWindow(30, null)], "2026-11-02T10:00:00.000Z");
     const before = host.planUsage.accountOf("acc-1");
