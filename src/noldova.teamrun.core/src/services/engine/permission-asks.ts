@@ -33,6 +33,7 @@ import type { TurnToolSession } from "../../models/turn-tool-session.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import { AnswerMark } from "./answer-mark.js";
 import type { EngineServices } from "./engine-services.js";
 import { ReplyRun } from "./reply-run.js";
 import type { TurnState } from "./turn-state.js";
@@ -51,6 +52,7 @@ export class PermissionAsks {
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
   private readonly sendWaitingAsync: IEngineCallbacks["sendWaitingAsync"];
+  private readonly undoSendsAsync: IEngineCallbacks["undoSendsAsync"];
   private readonly keepUnsentAnswerAsync: IEngineCallbacks["keepUnsentAnswerAsync"];
   private readonly publishWaitingAsync: IEngineCallbacks["publishWaitingAsync"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
@@ -74,6 +76,7 @@ export class PermissionAsks {
     this.requireMessageAsync = callbacks.requireMessageAsync;
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.sendWaitingAsync = callbacks.sendWaitingAsync;
+    this.undoSendsAsync = callbacks.undoSendsAsync;
     this.keepUnsentAnswerAsync = callbacks.keepUnsentAnswerAsync;
     this.publishWaitingAsync = callbacks.publishWaitingAsync;
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
@@ -290,25 +293,24 @@ export class PermissionAsks {
     waiting.splice(waiting.indexOf(next), 1);
     if (waiting.length === 0)
       this.answers.delete(chatId);
-    this.track(chatId, this.sendAnswerAsync(chatId, next).finally(() => this.endSending(chatId)).then(async () => {
-      const sent = PermissionAsks.withAnswerUnsent(next.approval, next.replyTo, false);
-      await this.approvals.updateAsync(sent);
-      this.events.publish(new Event(EventName.ApprovalUpdated, sent.toJson()));
+    const mark = new AnswerMark(this.approvals, next.approval, PermissionAsks.withAnswerUnsent(next.approval, next.replyTo, false));
+    this.track(chatId, this.sendAnswerAsync(chatId, next, mark).finally(() => this.endSending(chatId)).then(async () => {
+      this.events.publish(new Event(EventName.ApprovalUpdated, mark.sent.toJson()));
       await this.sendAnswersAsync(chatId);
       await this.sendWaitingAsync(chatId);
     }, async (error: unknown) => {
       if (!(error instanceof ReplyInProgressException))
         this.log?.write(Resources.formatQuestionReplyNotSent(chatId, Resources.formatFailureKind(error)));
       if (error instanceof ServiceException && !(error instanceof ReplyInProgressException))
-        await this.settleSafelyAsync(chatId, () => this.keepRefusedAsync(next, error.message));
+        await this.settleSafelyAsync(chatId, () => this.keepRefusedAsync(next, mark, error.message));
       await this.sendAnswersAsync(chatId);
       await this.sendWaitingAsync(chatId);
     }));
   }
 
-  private async sendAnswerAsync(chatId: string, next: QueuedAnswer): Promise<void> {
+  private async sendAnswerAsync(chatId: string, next: QueuedAnswer, mark: AnswerMark): Promise<void> {
     try {
-      await this.sendMessageAsync(next.params, next.prompt, null, undefined);
+      await this.sendMessageAsync(next.params, next.prompt, null, undefined, null, false, null, null, null, mark);
     }
     catch (error) {
       if (error instanceof ReplyInProgressException) {
@@ -320,13 +322,13 @@ export class PermissionAsks {
     }
   }
 
-  private async keepRefusedAsync(refused: QueuedAnswer, failure: string): Promise<void> {
-    const kept = PermissionAsks.withAnswerUnsent(refused.approval, refused.replyTo, false);
+  private async keepRefusedAsync(refused: QueuedAnswer, mark: AnswerMark, failure: string): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
-      await this.approvals.updateAsync(kept, transaction);
+      await this.undoSendsAsync(refused.params.chatId, transaction);
+      await mark.storeAsync(transaction);
       await this.keepUnsentAnswerAsync(refused.params, failure, transaction);
     });
-    this.events.publish(new Event(EventName.ApprovalUpdated, kept.toJson()));
+    this.events.publish(new Event(EventName.ApprovalUpdated, mark.sent.toJson()));
     await this.publishWaitingAsync(refused.params.chatId);
   }
 

@@ -21,6 +21,7 @@ import type { SharedMcpSelection } from "../models/shared-mcp-selection.js";
 import type { WakeReach } from "../models/wake-reach.js";
 import type { WorkFolder } from "../models/work-folder.js";
 import type { ReplyRun } from "../services/engine/reply-run.js";
+import type { ISendMark } from "./i-send-mark.js";
 
 export interface IEngineCallbacks {
   requireChatAsync(id: string, transaction?: SqlTransaction): Promise<Chat>;
@@ -32,7 +33,7 @@ export interface IEngineCallbacks {
   capEndsTasksAsync(teammate: Teammate, chatId: string): Promise<boolean>;
   sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null, signal: AbortSignal | undefined,
     outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null, queued?: SavingSend | null,
-    place?: GroupPlace | null): Promise<MessageSendResult>;
+    place?: GroupPlace | null, mark?: ISendMark | null): Promise<MessageSendResult>;
   toolModeOfAsync(open: ReplyMode): Promise<ProviderMode | null>;
   modeIn(requested: RequestedSettings): ProviderMode | null;
   nameOf(reply: Message): string;
@@ -42,6 +43,7 @@ export interface IEngineCallbacks {
   currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
   requireMessageAsync(messageId: string, transaction?: SqlTransaction): Promise<Message>;
   sendWaitingAsync(chatId: string): Promise<void>;
+  undoSendsAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   keepUnsentAnswerAsync(params: MessageSendParams, failure: string, transaction: SqlTransaction): Promise<void>;
   publishWaitingAsync(chatId: string): Promise<void>;
   findGroup(chatId: string): ReplyWork[] | null;

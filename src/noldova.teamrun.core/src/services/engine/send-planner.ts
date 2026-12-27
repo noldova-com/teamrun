@@ -25,6 +25,7 @@ import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
+import type { ISendMark } from "../../interfaces/i-send-mark.js";
 import type { ISendPlannerCallbacks } from "../../interfaces/i-send-planner-callbacks.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { ChatWake } from "../../models/chat-wake.js";
@@ -187,9 +188,10 @@ export class SendPlanner {
 
   public sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
     signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false,
-    revoked: AbortSignal | null = null, queued: SavingSend | null = null, place: GroupPlace | null = null): Promise<MessageSendResult> {
+    revoked: AbortSignal | null = null, queued: SavingSend | null = null, place: GroupPlace | null = null,
+    mark: ISendMark | null = null): Promise<MessageSendResult> {
     const isFromPerson = Object.isNull(params.senderToken) && Object.isNull(outside) && Object.isNull(prompt);
-    const send = queued ?? new SavingSend(params.chatId, null, isFromPerson);
+    const send = queued ?? new SavingSend(params.chatId, null, isFromPerson, mark);
     const runAsync = (): Promise<MessageSendResult> =>
       this.sendFollowedAsync(send, params, prompt, allowed, signal, outside, commandLine, revoked, place);
     return Object.isNull(queued) ? this.savingSends.followAsync(send, isFromPerson ? signal : undefined, runAsync) : runAsync();
@@ -313,7 +315,7 @@ export class SendPlanner {
       };
       const { message, pending, wake, opening, joined, joining, flags, moved } = await this.savingSends.saveAsync(send, new SentMessageSave(chat.id,
         storeAsync,
-        (stored, transaction) => this.takeBackAsync(stored, answered, transaction),
+        (stored, transaction) => this.takeBackAsync(stored, answered, send.mark, transaction),
         () => this.attachments.discard(attachments),
         () => this.removals.finishAsync(AttachmentNames.sent(attachments.map(t => t.path)),
           t => Resources.formatSentFilesNotRemoved(chat.id, Resources.formatFailureReason(t)))));
@@ -407,7 +409,7 @@ export class SendPlanner {
     }
   }
 
-  private async takeBackAsync(stored: StoredSend, answered: readonly PersonFlag[], transaction: SqlTransaction): Promise<void> {
+  private async takeBackAsync(stored: StoredSend, answered: readonly PersonFlag[], mark: ISendMark | null, transaction: SqlTransaction): Promise<void> {
     const { message, pending, opening, joined, flags } = stored;
     if (Object.isNull(await this.messages.findAsync(message.id, transaction)) || await this.isTakenBackAsync(pending, transaction))
       return;
@@ -424,6 +426,7 @@ export class SendPlanner {
     const left = new Set((flags?.flags ?? answered).map(t => t.id));
     for (const flag of answered.filter(t => !left.has(t.id)))
       await this.context.personFlags.addAsync(flag, transaction);
+    await mark?.takeBackAsync(transaction);
   }
 
   private async isTakenBackAsync(pending: readonly ReplyWork[], transaction: SqlTransaction): Promise<boolean> {

@@ -106,6 +106,11 @@ export class SavingSends {
       : (await this.messages.listOpenAsync(transaction)).find(t => t.chatId === chatId && !takenBack.has(t.id)) ?? null;
   }
 
+  public async undoChatAsync(chatId: string, transaction: SqlTransaction, except: SavingSend | null = null): Promise<void> {
+    for (const send of [...this.undoing.keys()].filter(t => t.chatId === chatId && t !== except))
+      await send.undoAsync(transaction);
+  }
+
   public async closeAsync(): Promise<void> {
     this.closing.abort();
     await Promise.all([...this.sends].filter(t => !Object.isNull(t.undo)).map(t => t.ended));
@@ -165,9 +170,9 @@ export class SavingSends {
 
   private async storeAsync<T>(send: SavingSend, save: ISendSave<T>, undo: SendUndo<T>): Promise<T> {
     const stored = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      for (const earlier of [...this.undoing.keys()].filter(t => t.chatId === send.chatId && t !== send))
-        await earlier.undoAsync(transaction);
+      await this.undoChatAsync(send.chatId, transaction, send);
       const stored = await save.storeAsync(transaction);
+      await send.mark?.storeAsync(transaction);
       send.requireWanted();
       undo.keep(stored);
       send.replies = save.repliesOf(stored);

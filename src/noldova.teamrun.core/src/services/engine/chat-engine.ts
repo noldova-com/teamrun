@@ -417,8 +417,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       answeredAsync: (reply, transaction) => this.answeredAsync(reply, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
       capEndsTasksAsync: (teammate, chatId) => this.capEndsTasksAsync(teammate, chatId),
-      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place) =>
-        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place),
+      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark) =>
+        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark),
       toolModeOfAsync: open => this.toolModeOfAsync(open),
       modeIn: requested => this.modeIn(requested),
       nameOf: reply => this.nameOf(reply),
@@ -428,6 +428,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       currentRequestedAsync: (reply, requested, transaction) => this.currentRequestedAsync(reply, requested, transaction),
       requireMessageAsync: (messageId, transaction) => this.requireMessageAsync(messageId, transaction),
       sendWaitingAsync: chatId => this.waitingSends.sendWaitingAsync(chatId),
+      undoSendsAsync: (chatId, transaction) => this.savingSends.undoChatAsync(chatId, transaction),
       keepUnsentAnswerAsync: (params, failure, transaction) => this.waitingSends.keepUnsentAnswerAsync(params, failure, transaction),
       publishWaitingAsync: chatId => this.waitingSends.publishWaitingAsync(chatId),
       findGroup: chatId => this.findGroup(chatId),
