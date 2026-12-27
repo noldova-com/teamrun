@@ -15,6 +15,7 @@ import type { SourceFailure } from "./source-failure";
 export class ChatPullRequestsEntry {
   public readonly chatId: string;
   public readonly followed: WritableSignal<readonly FollowedBranch[]> = signal([]);
+  public readonly detached: WritableSignal<readonly PullRequestBranch[]> = signal([]);
   public readonly repositories: WritableSignal<readonly string[]> = signal([]);
   public readonly sourced: WritableSignal<boolean> = signal(false);
   public readonly isComplete: WritableSignal<boolean> = signal(false);

@@ -12,7 +12,8 @@ import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, H
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { DiffTotals, GitChanged, GitDiffParams, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch,
-  PushedRepository, Teammate, TeammateIdParams, TeammateIssueList, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+  PushedRepository, Teammate, TeammateIdParams, type TeammateIssue, TeammateIssueGiveParams, TeammateIssueList, type TeammatePullRequest,
+  TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -150,6 +151,115 @@ describe("WorkViewComponent", () => {
     ChatPullRequests.release(context);
     PushedPullRequests.release(context);
     ChatStoreService.release(context);
+  });
+
+  it("adds an issue at a teammate's name and takes one away in its row, but not in a chat's own group", async () => {
+    let numbers = [21];
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(numbers.map(t => PullRequestSamples.namedIssue("t1", "app", t))).toJson())
+      .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether)
+      .answerModule("git-github.readReference", () => PullRequestSamples.issue("app", 22).toJson())
+      .answer(MethodName.TeammateIssueGive, t => {
+        numbers = Object.isNull(TeammateIssueGiveParams.fromJson(t).teammateId) ? [22] : [21, 22];
+        return null;
+      });
+    const shown = await showAsync();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, Issue 21", "First: Change 5, Change 6"]));
+    const buttons = [...shown.element.querySelectorAll<HTMLElement>(".add-issue")];
+    expect(buttons.map(t => t.getAttribute("aria-label"))).toEqual(["Add issue to Scout"]);
+
+    buttons[0]?.click();
+    const field = await Wait.until(() => PartReads.inputOf(PartReads.one(shown.element, "nol-teamrun-issue-add input")));
+    await Wait.until(() => expect(document.activeElement).toBe(field));
+    field.value = "noldova-com/app#22";
+    field.dispatchEvent(new Event("input"));
+    PartReads.one(shown.element, "nol-teamrun-issue-add button").click();
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7, Issue 21, Issue 22"));
+    await Wait.until(() => expect([shown.element.querySelector("nol-teamrun-issue-add"), document.activeElement]).toEqual([null, buttons[0]]));
+
+    PartReads.one(shown.element, "nol-teamrun-issue-row .actions").click();
+    (await Wait.until(() => PartReads.one(document, "[role=menuitem]"))).click();
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7, Issue 22"));
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shown.element.querySelector(".add-issue")).toBeNull());
+  });
+
+  const giveAsync = async (shown: PullRequestViewPage<WorkViewComponent>, repository: string, number: number): Promise<void> => {
+    const listed: TeammateIssue[] = [];
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(listed).toJson())
+      .answerModule("git-github.readReference", () => PullRequestSamples.issue(repository, number).toJson())
+      .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether)
+      .answer(MethodName.TeammateIssueGive, () => {
+        listed.push(PullRequestSamples.namedIssue("t1", repository, number));
+        return null;
+      });
+    (await Wait.until(() => PartReads.one(shown.element, ".add-issue"))).click();
+    const field = await Wait.until(() => PartReads.inputOf(PartReads.one(shown.element, "nol-teamrun-issue-add input")));
+    field.value = `noldova-com/${repository}#${number}`;
+    field.dispatchEvent(new Event("input"));
+    PartReads.one(shown.element, "nol-teamrun-issue-add button").click();
+    await Wait.until(() => expect(shown.element.querySelector("nol-teamrun-issue-add")).toBeNull());
+  };
+  const notesOf = (shown: PullRequestViewPage<WorkViewComponent>): readonly string[] => shown.texts("[role=status]").filter(t => t.includes("is given."));
+
+  it("shows an issue of a repository without a checked-out branch, and doesn't say that it shows elsewhere", async () => {
+    records.set("t1", [PullRequestSamples.recorded("web", 5, "page")]);
+    context.answerModule("git.status", () => new GitStatus(null, "a".repeat(40), null, [], false, "f", null,
+      new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https)).toJson());
+    const shown = await showAsync();
+    await giveAsync(shown, "app", 12);
+
+    await Wait.until(() => expect(shownGroups(shown).join()).toContain("Issue 12"));
+    expect(notesOf(shown)).toEqual([]);
+  });
+
+  it("doesn't say that an issue shows elsewhere while one of the chat's repositories couldn't be read", async () => {
+    records.set("t1", [PullRequestSamples.recorded("web", 5, "page")]);
+    context.answerModule("git.status", () => Promise.reject(PullRequestSamples.failure("The folder is locked.")));
+    const shown = await showAsync();
+    await giveAsync(shown, "app", 12);
+
+    expect(notesOf(shown)).toEqual([]);
+  });
+
+  it("says where an issue of another repository shows once it is given, until the field opens again", async () => {
+    const shown = await showAsync();
+    await giveAsync(shown, "other", 22);
+
+    await Wait.until(() => expect(shown.texts("[role=status]"))
+      .toEqual(["noldova-com/other#22 is given. This chat doesn't work in its repository, so it shows under All chats."]));
+    PartReads.one(shown.element, ".add-issue").click();
+    await Wait.until(() => expect(shown.element.querySelector("nol-teamrun-issue-add")).not.toBeNull());
+    expect(shown.texts("[role=status]")).toEqual([]);
+  });
+
+  it("keeps the field and its text while the teammate's list changes", async () => {
+    const issues: TeammateIssue[] = [];
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues).toJson())
+      .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether);
+    const shown = await showAsync();
+    (await Wait.until(() => PartReads.one(shown.element, ".add-issue"))).click();
+    const field = await Wait.until(() => PartReads.inputOf(PartReads.one(shown.element, "nol-teamrun-issue-add input")));
+    field.value = "noldova-com/app#1";
+    field.dispatchEvent(new Event("input"));
+
+    issues.push(PullRequestSamples.namedIssue("t1", "app", 21));
+    context.emit(EventName.TeammateIssuesChanged, null);
+    await Wait.until(() => expect(shownGroups(shown).join()).toContain("Issue 21"));
+
+    expect([PartReads.one(shown.element, "nol-teamrun-issue-add input"), field.value]).toEqual([field, "noldova-com/app#1"]);
+  });
+
+  it("closes the field of a group that is folded, and leaves it closed when the group opens again", async () => {
+    const shown = await showAsync();
+    (await Wait.until(() => PartReads.one(shown.element, ".add-issue"))).click();
+    await Wait.until(() => expect(shown.element.querySelector("nol-teamrun-issue-add")).not.toBeNull());
+
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shown.element.querySelector(".add-issue")).toBeNull());
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shown.element.querySelector(".add-issue")).not.toBeNull());
+
+    expect(shown.element.querySelector("nol-teamrun-issue-add")).toBeNull();
   });
 
   it("says no chat is open until one is shown", async () => {

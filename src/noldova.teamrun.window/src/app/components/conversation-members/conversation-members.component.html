@@ -8,13 +8,16 @@ LICENSE file in the root directory of this source tree.
 
 <div class="nol-teamrun-members">
   @for (teammate of members(); track teammate.id) {
-    <button type="button" class="nol-teamrun-member" [attr.aria-label]="store.disabledMarkedName(teammate)" [nolTooltip]="description(teammate)" [nolMenuTriggerFor]="memberMenu">
+    <button type="button" class="nol-teamrun-member" #avatar [attr.aria-label]="store.disabledMarkedName(teammate)" [nolTooltip]="description(teammate)" [nolMenuTriggerFor]="memberMenu">
       <nol-teamrun-teammate-avatar [teammate]="teammate" [unavailable]="store.isTeammateUnavailable(teammate.id, conversationId())" [decorative]="true" />
     </button>
-    <nol-teamrun-teammate-pull-requests [teammateId]="teammate.id" [name]="teammate.name" />
+    <nol-teamrun-teammate-pull-requests #work [teammateId]="teammate.id" [name]="teammate.name" [chatId]="conversationId()" />
     <ng-template #memberMenu>
       <nol-menu>
         <button nol-menu-item class="nol-teamrun-chat-settings" [label]="resources.chatSettingsLabel" [nolMenuTriggerFor]="settingsMenu"></button>
+        @if (work.canAdd()) {
+          <button nol-menu-item [label]="resources.addIssueItemLabel" (triggered)="work.addIssue(avatar)"></button>
+        }
         <button nol-menu-item [label]="resources.resetSessionLabel" (triggered)="store.resetSession(conversationId(), teammate.id)"></button>
         @if (!isOrganizationChat()) {
           <button nol-menu-item [label]="resources.removeMemberLabel" [disabled]="store.isWorking(conversationId())" (triggered)="store.removeMember(conversationId(), teammate.id)"></button>

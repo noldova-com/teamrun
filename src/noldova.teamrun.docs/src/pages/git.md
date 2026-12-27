@@ -151,7 +151,7 @@ For a repository with 100 or more open pull requests, it asks at most every 30 m
 The **Work** view in the right dock lists open pull requests with their checks, review and lines added and removed, and under them each teammate's open issues; choose a title to open one.
 **This chat** shows the shown chat's, in a group for each teammate when they belong to more than one, and **All chats** shows every teammate's and every chat's.
 A teammate's group shows its avatar, and a chat's own group a chat sign.
-**This chat** shows only the issues in the repositories of the chat's branches.
+**This chat** shows only the issues in the chat's repositories, with or without a checked-out branch.
 In **All chats** a group stays folded with its counts, unless one of its pull requests has a failing check; choose a group's name to fold or open it.
 Under the pull requests, each of the shown chat's repositories shows its uncommitted files and lines.
 Changes without counted lines, such as only pictures, show no line numbers.
@@ -175,7 +175,14 @@ While TeamRun's window isn't in front, it reads them less often, and while the w
 The card shows five at first, and a button such as **Show 3 more pull requests** shows the rest; **Work** opens the Work view.
 
 An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, the title or text of its pull request, or the message of a commit it pushed.
-A teammate can also give another one an issue with a tool; then it shows at once.
+You can also give a teammate an issue yourself; then it shows at once, in the Work view under **All chats** when this chat doesn't work in its repository.
+Press **+** beside **Issues** in the teammate's card, or beside its name in the Work view, or choose **Add issue…** in the menu of its avatar above the chat.
+Write the issue's address, a name such as `owner/repository#12`, or only its number when the chat works in one GitHub repository, and press `Enter`.
+TeamRun says so when it can't find the issue, or when it's closed or a pull request.
+To take an issue away, rest the pointer on its row, press **…** and choose **Remove from** with the teammate's name.
+Giving an issue sends the teammate no message and starts no work.
+These controls show while you're signed in to GitHub.
+A teammate can also give another one an issue with a tool.
 It stays there, whatever a later message or commit names, until somebody gives it to another teammate, takes it away, or it's closed.
 An issue that was taken away belongs to nobody until somebody gives it again.
 An issue that a message only mentions doesn't show, and neither does a closed one.

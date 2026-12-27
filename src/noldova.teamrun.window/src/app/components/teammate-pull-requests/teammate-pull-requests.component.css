@@ -125,6 +125,25 @@
   line-height: 1rem;
 }
 
+.issues {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--nol-space-3) calc(var(--nol-space-1) * -1) var(--nol-space-1) 0;
+}
+
+.issues .heading {
+  margin: 0;
+}
+
+.add-issue.is-open {
+  visibility: hidden;
+}
+
+.adding {
+  margin: var(--nol-space-1) 0 var(--nol-space-3);
+}
+
 .note {
   margin: var(--nol-space-2) 0 0;
   color: var(--nol-text-muted);
