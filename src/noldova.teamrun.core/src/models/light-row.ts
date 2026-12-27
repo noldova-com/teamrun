@@ -29,16 +29,19 @@ export class LightRow {
   public readonly length: number;
   public readonly height: number;
   public readonly record: DataRecord;
+  public readonly whole: DataRecord;
   private readonly message: JsonObject;
   private readonly details: readonly JsonObject[];
   private readonly isWhole: boolean;
   private kept: ReadonlySet<JsonObject> | null = null;
 
   public constructor(record: DataRecord, isAsked: boolean) {
-    const message = LightRow.parse(record.readString(Resources.jsonColumn));
+    const parsed = LightRow.parse(record.readString(Resources.jsonColumn));
+    const message = parsed ?? {};
     const details = message[ProtocolResources.detailsField];
     this.id = record.readString(Resources.idColumn);
     this.record = record;
+    this.whole = Object.isNull(parsed) ? record : new ExpandedRecord(record, parsed);
     this.message = message;
     this.details = Array.isArray(details) ? details.filter(t => LightRow.isObject(t)) : [];
     this.isWhole = Array.isArray(details) && details.length === this.details.length;
@@ -64,8 +67,8 @@ export class LightRow {
   public lightRecord(): DataRecord {
     const kept = this.keptSteps();
     const details = this.details.filter(t => kept.has(t) || this.countsFiles(t));
-    return details.length === this.details.length ? this.record
-      : new ExpandedRecord(this.record, JSON.stringify({ ...this.message, [ProtocolResources.detailsField]: details }));
+    return details.length === this.details.length ? this.whole
+      : new ExpandedRecord(this.record, { ...this.message, [ProtocolResources.detailsField]: details });
   }
 
   public lightOf(message: Message): Message {
@@ -130,13 +133,13 @@ export class LightRow {
       || LightRow.fieldOf(detail, ProtocolResources.sourceField) === ProtocolResources.handOffSource;
   }
 
-  private static parse(json: string): JsonObject {
+  private static parse(json: string): JsonObject | null {
     try {
       const message: JsonValue = JSON.parse(json);
-      return LightRow.isObject(message) ? message : {};
+      return LightRow.isObject(message) ? message : null;
     }
     catch {
-      return {};
+      return null;
     }
   }
 

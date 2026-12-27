@@ -93,16 +93,21 @@ describe("RequestOutOfSightComponent", () => {
     expect(requests.words()).not.toContain("more wait");
   });
 
-  it("shows no row for the next chat's request over the rows of the chat before, while the next chat is still read", async () => {
-    requests.talk(20, 0).ask("npm test", 20);
+  it.each([
+    { place: "in view", before: 20, after: 0, isShown: false },
+    { place: "far above", before: 4, after: 30, isShown: true }
+  ])("shows no row for the next chat's request while that chat is still read, and the right one from its first frame, with the request $place", async ({ before, after, isShown }) => {
+    requests.talk(before, 0).ask("npm test", 20);
+    requests.talk(after, 21);
     const read = requests.holdChat("c2");
     await requests.feed.view.showAsync("c2");
     await requests.feed.view.settleAsync();
+    const drawn = requests.feed.all("nol-teamrun-history-message").length;
     const shown = requests.feed.view.showAsync("c1");
     await Wait.until(() => expect(requests.waitingCount()).toBe(1));
     await HistoryView.renderedFrameAsync();
     await HistoryView.renderedFrameAsync();
-    expect(requests.feed.all("nol-teamrun-history-message")).toHaveLength(1);
+    expect([drawn, requests.feed.all("nol-teamrun-history-message").length]).toEqual([1, 0]);
     expect(requests.row()).toBeNull();
 
     const frames = await requests.framesAsync(async () => {
@@ -111,7 +116,7 @@ describe("RequestOutOfSightComponent", () => {
       await Wait.until(() => expect(requests.feed.all("nol-teamrun-history-message").length).toBeGreaterThan(1));
       await requests.feed.view.settleAsync();
     });
-    expectUnmoved(frames, false);
+    expectUnmoved(frames, isShown);
   });
 
   it("names the chat's default teammate by its provider", async () => {
