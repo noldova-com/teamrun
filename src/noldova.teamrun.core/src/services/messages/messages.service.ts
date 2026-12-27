@@ -605,6 +605,14 @@ export class MessagesService implements IMessagesService {
     return this.table.updateAsync(message, json, transaction);
   }
 
+  public async updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean> {
+    if (!MessagesService.isGrowing(message))
+      return this.table.runInTransactionAsync(async t => await this.table.isHeldAsync(held, t) && this.updateFoundAsync(message, t));
+    const isUpdated = await this.table.updateOpenAsync(message, isStreamed, held);
+    this.forgetHeld();
+    return isUpdated;
+  }
+
   public async updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {
     if (Object.isUndefined(transaction))
       return this.table.runInTransactionAsync(t => this.updateEndedAsync(message, t));

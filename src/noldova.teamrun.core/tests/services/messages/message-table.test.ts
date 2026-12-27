@@ -583,6 +583,31 @@ export class MessageTableTests {
     Assert.isFalse(await host.messages.isSavedAsync(ended));
   }
 
+  @TestMethod
+  @TestData(false, "nothing", true)
+  @TestData(false, "whole", true)
+  @TestData(false, "note", false)
+  @TestData(false, "deleted", false)
+  @TestData(true, "nothing", true)
+  @TestData(true, "whole", true)
+  @TestData(true, "note", false)
+  @TestData(true, "deleted", false)
+  public async savesAnEndedRepliesStepOnlyOverTheReplyItWasAddedTo(isDone: boolean, change: string, isUpdated: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    const ended = (isDone ? OpenReply.withSubAgentDone(reply) : reply).withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateAsync(ended);
+    if (change === "note")
+      await host.messages.updateFoundAsync(ended.withDetail(MessageTableTests.noteAt(ended.details.length, "one")));
+    else
+      await MessageTableTests.changeAsync(host, ended, change);
+    const before = await host.messages.findAsync(ended.id);
+    const next = OpenReply.withStep(ended, "next");
+
+    Assert.areEqual(isUpdated, await host.messages.updateHeldAsync(next, ended, false));
+    Assert.areEqual(JSON.stringify(isUpdated ? next.toJson() : before?.toJson()), JSON.stringify((await host.messages.findAsync(ended.id))?.toJson()));
+  }
+
   private static noteAt(sequence: number, text: string): MessageDetail {
     return new MessageDetail(sequence, DetailKind.Note, text, { source: Resources.taskEndedSource }, "t3");
   }

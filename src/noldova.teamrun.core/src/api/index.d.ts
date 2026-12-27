@@ -2978,6 +2978,15 @@ export interface IMessagesService {
    */
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   /**
+   * Saves a step of an ended reply's own work, such as its sub-agent's, only while the stored reply is still the one the step was added to. The check
+   * and the save are one transaction, so an approved plan or a note saved in the meantime is never written over.
+   * @param message The reply with the step.
+   * @param held The reply as the caller had it before the step.
+   * @param isStreamed Whether its provider streamed the step, as in `updateStreamedAsync`.
+   * @returns Whether it was saved: false when the stored reply changed or is gone, so the caller reads it again and repeats the step.
+   */
+  updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean>;
+  /**
    * Saves an ended reply that was read before, keeping the picture sizes stored since then.
    * @param message The reply to save; its own picture sizes are not used.
    * @param transaction The transaction to work in, or none for its own.
@@ -16023,6 +16032,7 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean>;
   public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
@@ -22561,6 +22571,8 @@ export declare class MessageTable {
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /** Whether a message is the very one last saved here, and nothing else changed the stored one since; it doesn't notice a deletion made elsewhere. */
   public isSaved(message: Message): boolean;
+  /** Whether the stored message is just as the caller has it: the very one last saved here, or one that reads the same. */
+  public isHeldAsync(message: Message, transaction: SqlTransaction): Promise<boolean>;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
   /**
@@ -22604,8 +22616,10 @@ export declare class MessageTable {
    * @param message The reply.
    * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`; the save that ends the
    *   reply never is.
+   * @param held The reply the stored one must still be, or null to save it whatever is stored.
+   * @returns Whether it was saved: false when the stored reply isn't `held` any more, or is gone.
    */
-  public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
+  public updateOpenAsync(message: Message, isStreamed: boolean, held?: Message | null): Promise<boolean>;
   /**
    * Adds a step at the end of an ended reply as one row of `openReplySteps`, in a transaction of its own that also adds the reply's `Update` to the
    * change feed, so it costs no whole write however long the reply is.

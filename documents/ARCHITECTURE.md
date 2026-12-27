@@ -1883,6 +1883,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Once no sub-agent of it runs, an ended reply is written whole, and only then are its long values stored apart.
   A note added to an ended reply later, such as why TeamRun ended its background task, is one row too, through `IMessagesService.appendEndedAsync`, which the next read of the reply writes into it.
   Before each such step, `ReplyRun` asks `IMessagesService.isSavedAsync` whether the stored reply is still the one it holds, and reads it again only when something else changed it.
+  The step's save, `IMessagesService.updateHeldAsync`, checks the same once more in its own transaction and saves nothing when the reply changed in between, so `ReplyRun` reads it again and repeats the step, and an approved plan or a hand-off's note isn't written over.
   Every statement on `messages` goes through `MessageTable` as a `MessageQuery`, which names the replies with waiting rows the statement may meet, its `MessageReach`: one message's, one chat's, all, or none for a statement that reads only finished replies or no JSON, or only what each save already brought, as `ReportedWindows`' does.
   `MissingValues` and `BackupContents` read `messages` themselves, since they read daily backups, which nothing writes to.
   Before the statement runs, `MessageTable` writes each such reply that has rows whole, with one SQL statement over its rows, and deletes the rows in the same transaction, so no read sees a reply without its newest steps.
