@@ -6,12 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+import { GitLinkReferences } from "@noldova/git.window";
 import {
   BackgroundTask, BackgroundTaskStatus, Chat, ChatListParams, CommandMoveParams, ContentClip, ContentRange, DetailKind, EventName, MessageDetail, MessageIdParams,
   MessageStatus, MethodName, ProviderKind
 } from "@noldova/teamrun.protocol";
+import { LinkReference, LinkReferenceImage } from "@noldova/ui.components.angular";
 
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
+import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
 import { LineActions } from "../../../fixtures/line-actions.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -79,23 +84,54 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     expect([body.textContent.includes("Design"), body.textContent.includes(known), body.textContent.includes(unknown)]).toEqual([true, false, true]);
   });
 
-  it("opens a reply's file in the folder of the chat it came from, and a message's in this chat's, from their opened entries on one line", async () => {
-    const elsewhere = new Chat("c9", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
-    feed.context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
-      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.otherProject.id ? [elsewhere.toJson()] : [SampleData.conversation.toJson()]);
-    feed.from("Bob", "Read [the notes](notes.md).", 1, "c9")
-      .woken(["Alice"], 2, [], { wakeChatId: "c9", wakeReplies: [{ name: "Alice", status: ended, text: "Read [the readme](README.md)." }] });
-    await feed.openAsync();
-    await feed.clickAsync(".work-open");
-    for (const index of [0, 1])
-      await feed.clickAsync(".work-entry .work-row", index);
-    await Wait.until(() => expect(feed.all(".work-body a.nol-markdown-file-link")).toHaveLength(2), MarkdownWait.coldImport);
+  describe("with a message and a reply from a chat of another project on one line", () => {
+    const own = SampleData.project.rootPath;
+    const other = SampleData.otherProject.rootPath;
+    const icon = new LinkReferenceImage(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==");
+    const itemOf = (folder: string | null): string => `${FakeGitLinkReferences.hostScheme}item-12-in-${folder === other ? "other" : "own"}`;
+    const sources = new Map([own, other].map(t => [t, new FakeLinkReferenceSource(new Map([[itemOf(t), new LinkReference("Item 12", "Work item", icon)]]),
+      new Map([["#12", itemOf(t)]]))]));
+    let git: FakeGitLinkReferences;
+    let withdraw: () => void;
 
-    for (const link of feed.all(".work-body a.nol-markdown-file-link"))
-      link.click();
+    beforeEach(async () => {
+      const elsewhere = new Chat("c9", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+      const none = new FakeLinkReferenceSource();
+      git = new FakeGitLinkReferences(none, t => sources.get(t ?? String.empty) ?? none);
+      withdraw = GitLinkReferences.provide(git);
+      feed.context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
+        .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.otherProject.id ? [elsewhere.toJson()] : [SampleData.conversation.toJson()]);
+      feed.from("Bob", "Read [the notes](notes.md) for #12.", 1, "c9")
+        .woken(["Alice"], 2, [], { wakeChatId: "c9", wakeReplies: [{ name: "Alice", status: ended, text: "Read [the readme](README.md) for #12." }] });
+      await feed.openAsync();
+      await feed.clickAsync(".work-open");
+      for (const index of [0, 1])
+        await feed.clickAsync(".work-entry .work-row", index);
+      await Wait.until(() => expect([".nol-markdown-file-link", ".nol-link-reference-chip"].map(t => feed.all(`.work-body a${t}`).length)).toEqual([2, 2]),
+        MarkdownWait.coldImport);
+    });
 
-    await Wait.until(() => expect(feed.context.openedFiles).toEqual(["D:\\repo\\notes.md", "D:\\other\\README.md"]));
-    expect(feed.all(".work-message").map(t => t.getAttribute(Resources.sourceChatAttribute))).toEqual(["c1", "c9"]);
+    afterEach(() => withdraw());
+
+    it("opens the reply's file and its numbers in the folder of the chat it came from, and the message's in this chat's", async () => {
+      for (const link of feed.all(".work-body a.nol-markdown-file-link, .work-body a.nol-link-reference-chip"))
+        link.click();
+
+      await Wait.until(() => expect(feed.context.openedFiles).toEqual([`${own}\\notes.md`, `${other}\\README.md`]));
+      expect([git.opened, feed.all(".work-message").map(t => t.getAttribute(Resources.sourceChatAttribute))])
+        .toEqual([[`${own} ${itemOf(own)}`, `${other} ${itemOf(other)}`], ["c1", "c9"]]);
+    });
+
+    it("asks for the reply's references once, not again when another message joins the line", async () => {
+      const asked = (): number => git.folders.filter(t => t === other).length;
+      const before = [asked(), feed.all(".work-entry").length];
+
+      await feed.from("Carol", "And now?", 3, "c9").receiveAsync();
+      await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(3));
+
+      expect([before, asked()]).toEqual([[1, 2], 1]);
+    });
   });
 
   it("names a line of chats that sent no reply by what it holds, when it counts no message, command or work", async () => {

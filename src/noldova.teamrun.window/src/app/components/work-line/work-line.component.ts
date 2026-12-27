@@ -125,8 +125,10 @@ export class WorkLineComponent implements ICopiedLine {
   protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
   private readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
-  private readonly textReferences: Signal<ReadonlyMap<string, ILinkReferenceSource | null>> = computed(() =>
-    new Map([...new Set(this.run().entries.map(t => this.sourceChatOf(t)))].map(t => [t, GitLinkReferences.of(this.store.folderOf(t))])));
+  private readonly textFolders: Signal<readonly (string | null)[]> = computed(() => [...new Set(this.run().entries.map(t => this.textFolderOf(t)))],
+    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  private readonly textReferences: Signal<ReadonlyMap<string | null, ILinkReferenceSource | null>> = computed(() =>
+    new Map(this.textFolders().map(t => [t, GitLinkReferences.of(t)])));
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
@@ -658,14 +660,18 @@ export class WorkLineComponent implements ICopiedLine {
   }
 
   protected textReferencesOf(entry: WorkEntry): ILinkReferenceSource | null {
-    return this.textReferences().get(this.sourceChatOf(entry)) ?? null;
+    return this.textReferences().get(this.textFolderOf(entry)) ?? null;
   }
 
   protected openLink(opened: LinkOpenEvent, entry: WorkEntry): void {
-    this.links.openLink(opened.url, opened.gesture, this.store.folderOf(this.sourceChatOf(entry)));
+    this.links.openLink(opened.url, opened.gesture, this.textFolderOf(entry));
   }
 
   protected openFile(target: string, entry: WorkEntry): void {
-    this.links.openFile(target, entry.message, this.store.folderOf(this.sourceChatOf(entry)));
+    this.links.openFile(target, entry.message, this.textFolderOf(entry));
+  }
+
+  private textFolderOf(entry: WorkEntry): string | null {
+    return this.store.folderOf(this.sourceChatOf(entry));
   }
 }

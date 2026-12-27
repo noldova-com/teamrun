@@ -14,15 +14,15 @@ export class FakeGitLinkReferences implements IGitLinkReferences {
 
   public readonly folders: (string | null)[] = [];
   public readonly opened: string[] = [];
-  private readonly source: ILinkReferenceSource;
+  private readonly sourceOf: (folder: string | null) => ILinkReferenceSource;
 
-  public constructor(source: ILinkReferenceSource) {
-    this.source = source;
+  public constructor(source: ILinkReferenceSource, sourceOf: (folder: string | null) => ILinkReferenceSource = () => source) {
+    this.sourceOf = sourceOf;
   }
 
   public referencesFor(folder: string | null): ILinkReferenceSource | null {
     this.folders.push(folder);
-    return this.source;
+    return this.sourceOf(folder);
   }
 
   public opens(folder: string, url: string): boolean {
