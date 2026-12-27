@@ -1285,7 +1285,8 @@ export class ClaudeTurnTests {
 
     await TurnFeed.consume(turn, new FakeClaudeQuery([
       SdkMessages.init("s-7", "none", null, []),
-      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("toolu_a", "Agent", { description: "Read the tests" })], "claude-opus-5"),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("toolu_a", "Agent", { description: "Read the tests" })],
+        "claude-opus-5"),
       SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Reading.")], "claude-haiku-5", "toolu_a"),
       { ...notice, uuid: "33333333-3333-3333-3333-333333333333", parent_tool_use_id: "toolu_a" },
       SdkMessages.rateLimit("s-7", "rejected", 1_800_000_000, "rejected"),
