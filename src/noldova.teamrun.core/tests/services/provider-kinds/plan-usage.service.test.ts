@@ -53,6 +53,22 @@ export class PlanUsageServiceTests {
   }
 
   @TestMethod
+  public async forgetsALimitOfTheWholeAccountThatWasWrittenJustBeforeTheAccountWasForgotten(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const limits = await PlanUsageServiceTests.keptAsync(host);
+    const [left, other] = [new LimitedAccount("acc-1", null), new LimitedAccount("acc-2", null)];
+    await limits.recordAsync(other, "2026-11-02T10:00:00.000Z", null);
+    const written = limits.recordAsync(left, "2026-11-02T10:00:00.000Z", null);
+
+    host.planUsage.forgetAccount("codex", "acc-1");
+    await written;
+    await host.planUsage.whenKeptAsync();
+
+    const now = host.timer.now();
+    Assert.areEqual("false,true", [await limits.isOutAsync(left, now, null), await limits.isOutAsync(other, now, null)].join());
+  }
+
+  @TestMethod
   public async forgetsEveryUseAndStopOfAProvidersOldAccountAndSaysSo(): Promise<void> {
     await using host = await PlanUsageServiceTests.hostAtNowAsync();
     const limits = await PlanUsageServiceTests.keptAsync(host);

@@ -36,10 +36,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
 
   public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null,
     resets: UsageResets | null = null): PlanUsage {
-    if (!Object.isUndefined(plan) && !Object.isNull(plan) && this.isOtherPlan(kind, providerId, plan, readAt)) {
+    if (!Object.isUndefined(plan) && !Object.isNull(plan) && this.isOtherPlan(kind, providerId, plan, readAt))
       this.forgetUses(kind, providerId);
-      this.write(providerId, null, null);
-    }
     const recorded = [...new Set(windows.map(t => t.pool))]
       .map(t => this.recordPool(kind, providerId, t, windows.filter(u => u.pool === t), readAt, plan, resets));
     return recorded[0] ?? this.recordPool(kind, providerId, null, windows, readAt, plan, resets);
@@ -133,6 +131,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
         this.planReads.delete(key);
         this.usages.delete(key);
       }
+    this.write(providerId, null, null);
     this.events.publish(new Event(EventName.PlanUsageCleared, new PlanUsageParams(kind, providerId).toJson()));
   }
 

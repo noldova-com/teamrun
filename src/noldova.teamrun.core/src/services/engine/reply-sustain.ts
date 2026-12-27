@@ -403,10 +403,10 @@ export class ReplySustain {
 
   public async noteLimitAsync(provider: Provider | null, run: ReplyRun): Promise<void> {
     const limit = run.limit;
-    if (Object.isNull(provider) || Object.isNull(limit) || run.leftItsAccount)
+    if (Object.isNull(provider) || Object.isNull(limit))
       return;
     const account = await this.sustain.accountOfAsync(new TeammateFallback(provider.id, run.requested.model));
-    if (!Object.isNull(account.pool))
+    if (!Object.isNull(account.pool) || run.leftItsAccount)
       return;
     const held = this.planUsage?.list().find(t => t.providerId === provider.id && Object.isNull(t.pool))?.usedUpUntil ?? null;
     await this.limits.recordAsync(account, new Date(this.timer.now()).toISOString(), limit.resetsAt ?? held);

@@ -70,6 +70,8 @@ export class ProvidersService implements IProvidersService {
   private readonly accounts: ProviderAccounts = new ProviderAccounts();
   private checksStopped: boolean = false;
   private readonly signOutRuns: Map<string, number> = new Map();
+  private readonly recordedChecks: Map<string, number> = new Map();
+  private startedChecks: number = 0;
   private readonly discoveries: Map<string, Promise<ProviderProfileDiscovery>> = new Map();
 
   public constructor(context: DatabaseContext, registry: ProviderKindRegistry, chats: IChatsService, events: IEventSink,
@@ -241,47 +243,49 @@ export class ProvidersService implements IProvidersService {
 
   private async checkProviderAsync(provider: Provider, saves: (current: Provider) => boolean): Promise<CheckedProvider> {
     if (this.checksStopped || this.signOuts.get(provider.id) === provider.profileDir)
-      return new CheckedProvider(provider, provider.authStatus);
+      return new CheckedProvider(provider, provider.authStatus, false);
     const signOutRuns = this.signOutRuns.get(provider.id);
+    const check = ++this.startedChecks;
     const adapter = this.registry.get(provider.kind);
-    const check = await this.registry.usingAsync(adapter, () => adapter.checkSignIn(provider)).catch((error: unknown) => {
+    const answer = await this.registry.usingAsync(adapter, () => adapter.checkSignIn(provider)).catch((error: unknown) => {
       this.log?.write(Resources.formatSignInCheckFailed(provider.kind, provider.id, Resources.formatFailureKind(error)));
       throw error;
     });
     if (this.checksStopped)
-      return new CheckedProvider(provider, provider.authStatus);
-    if (check.authStatus === AuthStatus.Error)
+      return new CheckedProvider(provider, provider.authStatus, false);
+    if (answer.authStatus === AuthStatus.Error)
       this.log?.write(Resources.formatSignInCheckFailed(provider.kind, provider.id, Resources.signInCheckErrorKind));
     const now = new Date().toISOString();
     const before: Provider[] = [];
     const checked = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(provider.id, transaction);
       if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || current.apiKeyId !== provider.apiKeyId
-        || this.signOutRuns.get(provider.id) !== signOutRuns || !saves(current))
+        || this.signOutRuns.get(provider.id) !== signOutRuns || (this.recordedChecks.get(provider.id) ?? 0) > check || !saves(current))
         return null;
 
-      const result = current.withCheck(check.authStatus, check.identity, check.harnessVersion, now, check.error);
+      const result = current.withCheck(answer.authStatus, answer.identity, answer.harnessVersion, now, answer.error);
       const json = JSON.stringify(result.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, result.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, result.id, ChangeOperation.Update, json, transaction);
       await this.forgetLimitsAsync(current, result, transaction);
+      this.recordedChecks.set(provider.id, check);
       before.push(current);
       return result;
     });
     if (Object.isNull(checked)) {
       const current = await this.requireAsync(provider.id);
-      return new CheckedProvider(current, current.authStatus);
+      return new CheckedProvider(current, current.authStatus, false);
     }
 
     for (const previous of before)
       this.accounts.settle(previous, checked);
     this.events.publish(new Event(EventName.ProviderUpdated, checked.toJson()));
-    return new CheckedProvider(checked, check.ownStatus);
+    return new CheckedProvider(checked, answer.ownStatus, true);
   }
 
   public async noteSignInRefusedAsync(params: ProviderIdParams, isOnItsAccount: () => boolean): Promise<Provider> {
-    const checked = await this.checkAsync(params);
-    if (checked.authStatus !== AuthStatus.LoggedIn)
+    const { provider: checked, isRecorded } = await this.checkEnabledAsync(params);
+    if (!isRecorded || checked.authStatus !== AuthStatus.LoggedIn)
       return checked;
     const noted = await this.changeAsync(checked.id, t =>
       t.authStatus !== AuthStatus.LoggedIn || t.lastCheckedAt !== checked.lastCheckedAt || !isOnItsAccount() ? t
@@ -390,7 +394,7 @@ export class ProvidersService implements IProvidersService {
       return new SignOutFailure(error);
     }).finally(() => this.signOuts.delete(provider.id));
     const current = await this.recordUnknownAsync(provider);
-    const checked = current.profileDir !== provider.profileDir || !current.enabled ? new CheckedProvider(current, current.authStatus)
+    const checked = current.profileDir !== provider.profileDir || !current.enabled ? new CheckedProvider(current, current.authStatus, false)
       : await this.checkEnabledAsync(params).catch((error: unknown) => { throw Object.isNull(failure) ? error : failure.error; });
     const settled = checked.provider;
     const ownFolder = settled.enabled && settled.profileDir === provider.profileDir;

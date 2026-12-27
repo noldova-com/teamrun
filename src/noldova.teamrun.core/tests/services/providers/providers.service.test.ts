@@ -441,6 +441,37 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  @TestData("check", AuthStatus.LoggedOut)
+  @TestData("check", AuthStatus.LoggedIn)
+  @TestData("refusal", AuthStatus.LoggedOut)
+  @TestData("refusal", AuthStatus.LoggedIn)
+  @TestData("sign-in", AuthStatus.LoggedOut)
+  @TestData("sign-in", AuthStatus.LoggedIn)
+  public async keepsTheAnswerOfTheNewerCheckWhenAnOlderOneAnswersLast(start: string, late: AuthStatus): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const params = new ProviderIdParams(provider.id);
+    const held = Promise.withResolvers<SignInCheck>();
+    host.adapter.signInCheck = held.promise;
+    const older = start === "check" ? host.providers.checkAsync(params)
+      : start === "refusal" ? host.providers.noteSignInRefusedAsync(params, () => true) : host.providers.signInAsync(params);
+    while (host.adapter.checkedProviders.length === 0)
+      await ChangeSignal.next();
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("new@example.com", "plus"), "1.0.0", null);
+    await host.providers.checkAsync(params);
+    const changed: string[] = [];
+    host.providers.onAccountChanged(t => changed.push(t.id));
+
+    held.resolve(new SignInCheck(late, late === AuthStatus.LoggedIn ? new ProviderIdentity("old@example.com", "plus") : null, "1.0.0", null));
+    const told = await older;
+
+    const kept = await host.providers.findAsync(provider.id);
+    Assert.areEqual(`${AuthStatus.LoggedIn} new@example.com`, `${kept?.authStatus} ${kept?.identity?.email}`);
+    Assert.areEqual(JSON.stringify(kept?.toJson()), JSON.stringify(told.toJson()));
+    Assert.areEqual(0, changed.length);
+  }
+
+  @TestMethod
   public async checksAProviderThroughItsAdapterAndPublishesTheUpdate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
