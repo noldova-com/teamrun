@@ -81,6 +81,18 @@ describe("WorkRun", () => {
     expect([holding([said, empty]), holding([empty]), holding([empty, said])]).toEqual(["m1:1", "m2:empty", "m1:1"]);
   });
 
+  it("reads its entries as often for an empty reply under many entries as for one under a single entry", () => {
+    const empty = new WorkEntry("m2:empty", WorkEntryKind.Empty, follower, SampleData.timestamp, "Lead", "Empty reply");
+    const readsWith = (above: number): number => {
+      const entries = [...Array.from({ length: above }, () => said), empty];
+      const read = vi.fn(() => entries);
+      new WorkRun(asked, [asked, follower], true, read).entryHolding(["m2"], null, null);
+      return read.mock.calls.length;
+    };
+
+    expect(readsWith(50)).toBe(readsWith(1));
+  });
+
   it("holds no entry for a search hit in a message the line has no entry of", () => {
     expect(new WorkRun(asked, [asked], true, () => [said]).entryHolding(["m9", null], null, "links")).toBeNull();
   });

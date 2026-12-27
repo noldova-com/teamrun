@@ -20,14 +20,14 @@ export class WorkRun {
   public readonly replies: readonly Message[];
 
   public constructor(public readonly first: Message, public readonly messages: readonly Message[], public readonly hasEntries: boolean,
-    public readonly build: () => readonly WorkEntry[], public readonly waiting: readonly WaitingEntry[] = [], public readonly follower: Message | null = null,
-    public readonly host: Message = first, private readonly read: (run: WorkRun) => readonly WorkEntry[] = run => run.build()) {
+    private readonly read: () => readonly WorkEntry[], public readonly waiting: readonly WaitingEntry[] = [], public readonly follower: Message | null = null,
+    public readonly host: Message = first) {
     this.id = first.id;
     this.replies = messages.filter(t => t.author === MessageAuthor.Provider);
   }
 
   public get entries(): readonly WorkEntry[] {
-    return this.read(this);
+    return this.read();
   }
 
   public get requests(): readonly RequestEntry[] {
@@ -46,11 +46,12 @@ export class WorkRun {
   }
 
   private listedOf(id: string | null): readonly WorkEntry[] {
-    const own = this.listed.filter(t => t.message.id === id);
-    const empty = this.entries.findIndex(t => t.message.id === id && t.kind === WorkEntryKind.Empty);
+    const { entries, listed } = this;
+    const own = listed.filter(t => t.message.id === id);
+    const empty = entries.findIndex(t => t.message.id === id && t.kind === WorkEntryKind.Empty);
     if (own.length > 0 || empty < 0)
       return own;
-    const above = this.entries.slice(0, empty).filter(t => this.listed.includes(t));
-    return above.length > 0 ? above.slice(-1) : this.listed.slice(0, 1);
+    const above = entries.slice(0, empty).filter(t => listed.includes(t));
+    return above.length > 0 ? above.slice(-1) : listed.slice(0, 1);
   }
 }
