@@ -102,6 +102,16 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
     expect(rows()).toBe(3);
   });
 
+  it("keeps the messages of the chat in view when their read is let go of under it", async () => {
+    await feed.view.showAsync("c1");
+    Required.of(paints.held.at(-1))();
+    await feed.view.settleAsync();
+    TestBed.inject(ChatStoreService).dispose();
+    await feed.view.settleAsync();
+
+    expect([isRead(), rows()]).toEqual([false, 3]);
+  });
+
   it("draws the messages at once in a window that isn't shown, which paints nothing", async () => {
     vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     await feed.view.showAsync("c1");
