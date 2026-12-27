@@ -2,7 +2,7 @@
 
 A provider is one AI tool, such as Claude Code or Codex, signed in to one of your accounts.
 Each provider's own tool manages its sign-in.
-TeamRun uses your system's secret store for both [API keys](settings.md#api-keys) for Claude Code, Codex and Pi and the values you enter for a [local ACP command's variables](acp-agents.md#adding-your-own-local-command).
+TeamRun saves [API keys](settings.md#api-keys) for Claude Code, Codex and Pi, and the values you enter for a [local ACP command's variables](acp-agents.md#adding-your-own-local-command), encrypted on your computer, protected by your system's secret store.
 
 What each provider can do once it runs is on [What each provider can do](provider-features.md), and agents from the ACP registry are on [ACP agents](acp-agents.md).
 
