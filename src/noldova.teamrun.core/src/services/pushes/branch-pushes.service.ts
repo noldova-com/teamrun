@@ -47,6 +47,6 @@ export class BranchPushesService implements IBranchPushesService {
       this.events.publish(new Event(EventName.PullRequestCreated, pullRequest.toJson()));
     if (claims.isGiven)
       this.events.publish(new Event(EventName.TeammatePullRequestsChanged, null));
-    return new PullRequestsMatch(unmatched.slice(0, Resources.unmatchedBranchLimit), claims.undecided);
+    return new PullRequestsMatch(unmatched.slice(0, Resources.unmatchedBranchLimit), claims.undecided, claims.unreadTexts);
   }
 }

@@ -13,7 +13,8 @@ import { PullRequestsMatch } from "@noldova/teamrun.protocol";
 export class PullRequestsMatchTests {
   @TestMethod
   public readsBackWhatItWrites(): void {
-    Assert.areEqual("{\"unmatchedBranches\":[\"left\"],\"undecided\":[\"https://github.com/pull/1\"]}",
-      JSON.stringify(PullRequestsMatch.fromJson(new PullRequestsMatch(["left"], ["https://github.com/pull/1"]).toJson()).toJson()));
+    Assert.areEqual("{\"unmatchedBranches\":[\"left\"],\"undecided\":[\"https://github.com/pull/1\"],\"unreadTexts\":[\"https://github.com/pull/2\"]}",
+      JSON.stringify(PullRequestsMatch.fromJson(new PullRequestsMatch(["left"], ["https://github.com/pull/1"], ["https://github.com/pull/2"]).toJson()).toJson()));
+    Assert.areEqual(0, new PullRequestsMatch([], []).unreadTexts.length);
   }
 }

@@ -19,9 +19,8 @@ export class EndToEndTest {
   private static readonly SHARD: string = "--shard=";
   private static readonly SHARD_VALUE: string = `--shard takes a part and the parts, such as 2/4, with 2 to ${SpecPart.MOST_PARTS} parts.\n`;
   private static readonly USAGE_EXIT_CODE: number = 2;
-  private static readonly FOLDER: string = "src/noldova.teamrun/tests/e2e";
-  private static readonly TYPE_CHECK: readonly string[] = ["node_modules/typescript/bin/tsc", "-p", EndToEndTest.FOLDER];
-  private static readonly TEST: readonly string[] = ["node_modules/playwright/cli.js", "test", "--config", `${EndToEndTest.FOLDER}/playwright.config.ts`];
+  private static readonly TYPE_CHECK: readonly string[] = ["node_modules/typescript/bin/tsc", "-p", EndToEndSpecs.FOLDER];
+  private static readonly TEST: readonly string[] = ["node_modules/playwright/cli.js", "test", "--config", `${EndToEndSpecs.FOLDER}/playwright.config.ts`];
   private static readonly SPECS_VARIABLE: string = "TEAMRUN_E2E_SPECS";
   private static readonly SPECS_SEPARATOR: string = ",";
   private static readonly EVENT_VARIABLE: string = "GITHUB_EVENT_NAME";
@@ -57,10 +56,11 @@ export class EndToEndTest {
 
   private async environmentOfAsync(part: SpecPart): Promise<NodeJS.ProcessEnv> {
     const isPullRequest = this.environment[EndToEndTest.EVENT_VARIABLE] === EndToEndTest.PULL_REQUEST;
-    const specs = await new EndToEndSpecs(path.join(this.root, EndToEndTest.FOLDER), process.platform, isPullRequest).selectAsync(part);
-    this.output.write(`Running part ${part.label} of the end-to-end test: ${specs.files.length} spec files, about ${Math.round(specs.seconds)} s by ${EndToEndSpecs.TIMES_FILE}.\n`);
+    const target = `${process.platform}-${process.arch}`;
+    const specs = await new EndToEndSpecs(path.join(this.root, EndToEndSpecs.FOLDER), target, isPullRequest).selectAsync(part);
+    this.output.write(`Running part ${part.label} of the end-to-end test: ${specs.files.length} spec files, about ${Math.round(specs.seconds)} s on ${target} by ${EndToEndSpecs.TIMES_FILE}.\n`);
     if (specs.untimed.length > 0)
-      this.output.write(`${EndToEndSpecs.TIMES_FILE} has no time for ${specs.untimed.join(", ")}, so each counts as an average spec file.\n`);
+      this.output.write(`${EndToEndSpecs.TIMES_FILE} has no time on ${target} for ${specs.untimed.join(", ")}, so each counts by its size.\n`);
     return { ...this.environment, [EndToEndTest.SPECS_VARIABLE]: specs.files.join(EndToEndTest.SPECS_SEPARATOR) };
   }
 }

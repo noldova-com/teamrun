@@ -3771,7 +3771,8 @@ export class ChatStoreService {
     this.announceShown();
     const window = this.holdWindow(conversationId);
     this.holdRequested(window);
-    if (!await this.waitLoaded(window) || generation !== this.selectionGeneration)
+    const isLoaded = await this.waitLoaded(window);
+    if (generation === this.selectionGeneration ? !isLoaded : !this.keptMembers.includes(conversationId))
       return;
     await ChatStoreService.settleAll([this.loadMembers(conversationId), this.loadWaiting(conversationId)]);
     if (generation !== this.selectionGeneration)

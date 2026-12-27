@@ -22,9 +22,11 @@ import { SpecPart } from "../spec-part.ts";
 
 const folders: string[] = [];
 const SECONDS = { "a.spec.ts": 50, "b.spec.ts": 30, "c.spec.ts": 20, "docs-shots/d.spec.ts": 40, "gone.spec.ts": 900 };
-const TIMES = Object.fromEntries(Object.entries(SECONDS).map(([file, seconds]) => [file, { [process.platform]: seconds, other: 100 - seconds }]));
+const TARGET = `${process.platform}-${process.arch}`;
+const TIMES = Object.fromEntries(Object.entries(SECONDS).map(([file, seconds]) => [file, { [TARGET]: seconds, other: 100 - seconds }]));
 const HELPER_FOLDERS = ["fixtures/", "interfaces/", "types/"];
 const PLATFORMS = new Map([["linux", "linux"], ["windows", "win32"], ["macos", "darwin"]]);
+const SPEC_SIZE = 100;
 
 class RecordingRunner extends ProcessRunner {
   public readonly runs: string[] = [];
@@ -49,7 +51,7 @@ const rootWith = (specs: readonly string[]): string => {
   const folder = path.join(root, "src", "noldova.teamrun", "tests", "e2e");
   for (const spec of specs) {
     mkdirSync(path.dirname(path.join(folder, spec)), { recursive: true });
-    writeFileSync(path.join(folder, spec), "");
+    writeFileSync(path.join(folder, spec), "x".repeat(SPEC_SIZE));
   }
   writeFileSync(path.join(folder, EndToEndSpecs.TIMES_FILE), JSON.stringify(TIMES));
   return root;
@@ -85,7 +87,7 @@ describe("EndToEndTest", () => {
     assert.deepEqual(runner.specs, [undefined, "a.spec.ts,c.spec.ts", undefined, "b.spec.ts,docs-shots/d.spec.ts"]);
     assert.match(runner.runs[0] ?? "", /tsc -p src\/noldova\.teamrun\/tests\/e2e$/);
     assert.match(runner.runs[3] ?? "", /playwright\.config\.ts --repeat-each=2$/);
-    assert.equal(first.text, "Running part 1/2 of the end-to-end test: 2 spec files, about 70 s by spec-times.json.\n");
+    assert.equal(first.text, `Running part 1/2 of the end-to-end test: 2 spec files, about 70 s on ${TARGET} by spec-times.json.\n`);
   });
 
   it("leaves the docs shots' specs out of the balance on a pull request, whose configuration doesn't run them", async () => {
@@ -96,13 +98,18 @@ describe("EndToEndTest", () => {
     assert.equal(runner.specs[1], "b.spec.ts,c.spec.ts");
   });
 
-  it("counts a spec with no recorded time as an average one and names it", async () => {
+  it("counts a spec with no time on this system and architecture by its size and names it", async () => {
     const runner = new RecordingRunner(0, 0);
+    const root = rootWith([...all, "new.spec.ts"]);
+    const folder = path.join(root, EndToEndSpecs.FOLDER);
+    writeFileSync(path.join(folder, "new.spec.ts"), "x".repeat(3 * SPEC_SIZE));
+    writeFileSync(path.join(folder, EndToEndSpecs.TIMES_FILE), JSON.stringify({ ...TIMES, "c.spec.ts": { other: 80 } }));
 
-    const { text } = await runIn(rootWith([...all, "new.spec.ts"]), runner, ["--shard=1/2"]);
+    const { text } = await runIn(root, runner, ["--shard=1/2"]);
 
-    assert.equal(runner.specs[1], "a.spec.ts,b.spec.ts");
-    assert.match(text, /spec-times\.json has no time for new\.spec\.ts, so each counts as an average spec file\./);
+    assert.equal(runner.specs[1], "b.spec.ts,new.spec.ts");
+    assert.match(text, /: 2 spec files, about 150 s on /);
+    assert.ok(text.endsWith(`spec-times.json has no time on ${TARGET} for c.spec.ts, new.spec.ts, so each counts by its size.\n`));
   });
 
   it("runs every spec without a part, passes filters on, and stops at a failed type check or a wrong part", async () => {
@@ -120,12 +127,12 @@ describe("EndToEndTest", () => {
     assert.match(results[3]?.text ?? "", /--shard takes a part and the parts, such as 2\/4, with 2 to 8 parts\./);
   });
 
-  it("balances by the times of the system it runs on", async () => {
+  it("balances by the times of the system and architecture it runs on", async () => {
     const folder = path.join(rootWith(all), "src", "noldova.teamrun", "tests", "e2e");
     const part = SpecPart.parse("1/2");
     assert.ok(!Object.isNull(part));
 
-    const own = await new EndToEndSpecs(folder, process.platform, false).selectAsync(part);
+    const own = await new EndToEndSpecs(folder, TARGET, false).selectAsync(part);
     const other = await new EndToEndSpecs(folder, "other", false).selectAsync(part);
 
     assert.deepEqual([own.files, own.seconds], [["a.spec.ts", "c.spec.ts"], 70]);
@@ -146,12 +153,14 @@ describe("EndToEndTest", () => {
 
     for (const { target, isPullRequest } of jobs) {
       const [name = "", count = ""] = target.split("=");
-      const specs = new EndToEndSpecs(folder, PLATFORMS.get(name.split("-")[0] ?? "") ?? "", isPullRequest);
+      const [system = "", architecture = ""] = name.split("-");
+      const specs = new EndToEndSpecs(folder, `${PLATFORMS.get(system) ?? ""}-${architecture}`, isPullRequest);
       const files: string[] = [];
       for (let number = 1; number <= Number(count); number++) {
         const part = SpecPart.parse(`${number}/${count}`);
         assert.ok(!Object.isNull(part));
-        const selected = (await specs.selectAsync(part)).files;
+        const { files: selected, untimed } = await specs.selectAsync(part);
+        assert.ok(untimed.length < onDisk.length, `spec-times.json has no time of ${target}.`);
         assert.ok(selected.length > 0, `Part ${number} of ${target} is empty.`);
         files.push(...selected);
       }

@@ -1,0 +1,116 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: flex;
+  gap: var(--nol-space-2);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: 0.125rem;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+
+.text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.title {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.title-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.title:hover {
+  text-decoration: underline;
+}
+
+.place {
+  display: flex;
+  gap: var(--nol-space-1);
+  min-width: 0;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+  line-height: 1.125rem;
+  white-space: nowrap;
+}
+
+.repository {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.number {
+  flex: none;
+}
+
+.title:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+}
+
+@container nol-teamrun-work (width > 0rem) {
+  .place {
+    font-size: inherit;
+    line-height: inherit;
+  }
+}
+
+@container nol-teamrun-work (width >= 60rem) {
+  .icon {
+    margin-top: 0.3125rem;
+  }
+
+  .text {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr) 9rem 7rem;
+    column-gap: var(--nol-space-4);
+    align-items: center;
+    min-height: var(--nol-row-height);
+  }
+
+  .title-text {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .icon {
+    forced-color-adjust: none;
+    background-color: CanvasText !important;
+  }
+
+  .title:focus-visible {
+    outline-color: Highlight;
+  }
+}

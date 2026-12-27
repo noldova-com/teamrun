@@ -37,6 +37,7 @@ export class EventNameTests {
     Assert.areEqual("PullRequestReleased", EventName.PullRequestReleased);
     Assert.areEqual("BranchPushed", EventName.BranchPushed);
     Assert.areEqual("TeammatePullRequestsChanged", EventName.TeammatePullRequestsChanged);
+    Assert.areEqual("TeammateIssuesChanged", EventName.TeammateIssuesChanged);
     Assert.areEqual("BackgroundTaskUpdated", EventName.BackgroundTaskUpdated);
     Assert.areEqual("RemindersChanged", EventName.RemindersChanged);
     Assert.areEqual("BackgroundTaskOutput", EventName.BackgroundTaskOutput);

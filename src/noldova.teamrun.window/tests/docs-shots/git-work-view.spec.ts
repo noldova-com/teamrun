@@ -9,10 +9,10 @@
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostItem, HostPullRequestHeads, HostReference, HostSignIn,
-  PullRequestHeadsQuery, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostItem, HostItemList, HostPullRequestHeads, HostReference,
+  HostSignIn, PullRequestHeadsQuery, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { DiffTotals, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
-import { ChatMember, ChatWrittenFolders, CreatedPullRequestList, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams,
+import { ChatMember, ChatWrittenFolders, CreatedPullRequestList, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams, TeammateIssueList,
   TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -68,6 +68,12 @@ describe("the git page's docs shot of the Work view", () => {
     data.teammates = [TeammateFixture.plain("builder", "Builder"), TeammateFixture.plain("reviewer", "Reviewer"), TeammateFixture.plain("tester", "Tester")];
     data.members = data.teammates.map(t => new ChatMember(SampleData.conversation.id, t.id, SampleData.timestamp, null, false));
     const own = new Map([["builder", [231, 64, 229, 62]], ["reviewer", [230, 228]]]);
+    const issues = [PullRequestSamples.issue("trail-notes", 214, ReferenceState.Open, "Keep a note's photos when its trail is renamed"),
+      PullRequestSamples.issue("trail-notes", 209, ReferenceState.Open, "Show the distance in miles for people who choose it"),
+      PullRequestSamples.issue("trail-api", 61, ReferenceState.Open, "List the rules a note must follow")];
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues.map(t =>
+      PullRequestSamples.namedIssue(t.reference.number === 61 ? "reviewer" : "builder", t.reference.repository, t.reference.number))).toJson())
+      .answerModule("git-github.readReferences", () => new HostItemList(issues).toJson());
     context.answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answer(MethodName.TeammatePullRequestList, t => listOf(own.get(TeammateIdParams.fromJson(t).teammateId) ?? []).toJson())
       .answerModule("git-github.readSignIn", () => HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson())
@@ -93,7 +99,7 @@ describe("the git page's docs shot of the Work view", () => {
     frame = document.createElement("div");
     frame.style.boxSizing = "border-box";
     frame.style.width = "600px";
-    frame.style.height = "515px";
+    frame.style.height = "610px";
     frame.style.padding = "8px";
     frame.style.zoom = "2";
     frame.append(element());
@@ -115,8 +121,8 @@ describe("the git page's docs shot of the Work view", () => {
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
     press("[role=radio]", "All chats");
-    await Wait.until(() => expect([...element().querySelectorAll(".group")].map(t => t.querySelectorAll(".title").length)).toEqual([4, 0, 0]));
-    await Wait.until(() => expect(element().querySelectorAll(".count")).toHaveLength(2));
+    await Wait.until(() => expect([...element().querySelectorAll(".group")].map(t => t.querySelectorAll(".title").length)).toEqual([6, 0, 0]));
+    await Wait.until(() => expect(element().querySelectorAll(".count")).toHaveLength(3));
     await Wait.until(() => expect(element().querySelectorAll(".repositories > li")).toHaveLength(1));
     await DocsShot.takeAsync("git-work-view", frame);
     expect(frame.scrollHeight).toBeLessThanOrEqual(frame.clientHeight);

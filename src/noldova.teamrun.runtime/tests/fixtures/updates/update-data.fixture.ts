@@ -61,6 +61,13 @@ export class UpdateData {
     return UpdateData.tablesOf(database).flatMap(t => database.prepare(`SELECT * FROM "${t}"`).all().map(u => `${t} ${JSON.stringify(u)}`)).sort();
   }
 
+  public async whenIssuesReadAsync(signal: AbortSignal): Promise<void> {
+    using database = new DatabaseSync(UpdateData.databaseOf(this.root), { readOnly: true });
+    const left = database.prepare("SELECT position FROM earlierIssues");
+    while (!signal.aborted && left.all().length > 0)
+      await new Promise(resolve => setImmediate(resolve));
+  }
+
   public readFiles(): readonly string[] {
     const folder = join(this.root, "modules", SampleRun.moduleId);
     return readdirSync(folder, { recursive: true, withFileTypes: true }).filter(t => t.isFile() && !t.name.startsWith(UpdateData.DATABASE))

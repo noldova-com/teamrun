@@ -1,0 +1,17 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<span class="icon" aria-hidden="true" [style.mask-image]="look.mask" [style.background-color]="look.color"></span>
+<div class="text">
+  <button type="button" class="title" [nolTooltip]="item().title" [nolTooltipDisabled]="!isTitleCut()"
+    (click)="openPage()"><span class="title-text" #titleText>{{ item().title }}</span></button>
+  <div class="place">
+    <span class="repository" data-truncates [nolTooltip]="item().reference.repository" [nolTooltipTruncated]="true">{{ item().reference.repository }}</span>
+    <span class="number">{{ number() }}</span>
+  </div>
+</div>

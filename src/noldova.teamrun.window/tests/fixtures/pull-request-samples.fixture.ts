@@ -9,10 +9,10 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, CheckState, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostItem, HostPerson, HostPullRequestHead,
-  HostPullRequestHeads, HostReference, HostRepositoryOrigin, HostSignIn, ReferenceKind, ReferenceState,
+import { BranchPullRequest, CheckState, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostItem, HostItemList, HostPerson, HostPullRequestHead,
+  HostPullRequestHeads, HostReference, HostReferenceList, HostRepositoryOrigin, HostSignIn, ReferenceKind, ReferenceState,
   RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
-import { CreatedPullRequest, Message, MessageAuthor, MessageStatus, PullRequestHead, TeammatePullRequest } from "@noldova/teamrun.protocol";
+import { CreatedPullRequest, Message, MessageAuthor, MessageStatus, PullRequestHead, TeammateIssue, TeammatePullRequest } from "@noldova/teamrun.protocol";
 
 import { ChatPullRequest } from "../../src/app/models/chat-pull-request";
 import type { ChatPullRequestList } from "../../src/app/models/chat-pull-request-list";
@@ -27,6 +27,19 @@ export class PullRequestSamples {
     return new HostItem(new HostReference("git-github", "noldova-com", repository, number), ReferenceKind.PullRequest, state, `Change ${number}`,
       `https://github.com/noldova-com/${repository}/pull/${number}`, new HostPerson("dev", null, null), createdAt, isClosed ? createdAt + 1 : null, 0,
       changes);
+  }
+
+  public static issue(repository: string, number: number, state: ReferenceState = ReferenceState.Open, title: string = `Issue ${number}`): HostItem {
+    return new HostItem(new HostReference("git-github", "noldova-com", repository, number), ReferenceKind.Issue, state, title,
+      `https://github.com/noldova-com/${repository}/issues/${number}`, null, number, state === ReferenceState.Open ? null : number + 1, 0, null);
+  }
+
+  public static namedIssue(teammateId: string, repository: string, number: number): TeammateIssue {
+    return new TeammateIssue(teammateId, "github.com", `noldova-com/${repository}`, number, SampleData.timestamp, SampleData.timestamp);
+  }
+
+  public static issuesTogether(parameters: JsonValue): JsonValue {
+    return new HostItemList(HostReferenceList.fromJson(parameters).references.map(t => PullRequestSamples.issue(t.repository, t.number))).toJson();
   }
 
   public static chatPullRequest(number: number, state: ReferenceState): ChatPullRequest {

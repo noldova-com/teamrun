@@ -40,6 +40,9 @@ LICENSE file in the root directory of this source tree.
               @if (!group.isPending && group.failing > 0) {
                 <span class="count is-failing"><span class="icon" [style.mask-image]="failedMask"></span>{{ resources.formatFailedCount(group.failing) }}</span>
               }
+              @if (group.issueCount > 0) {
+                <span class="count"><span class="icon" [style.mask-image]="issueMask"></span>{{ group.issueCount }}</span>
+              }
               @if (!group.isPending && group.total > 0) {
                 <span class="count"><span class="icon" [style.mask-image]="openMask"></span>{{ group.total }}</span>
               }
@@ -54,6 +57,9 @@ LICENSE file in the root directory of this source tree.
           }
           @for (item of group.numbered; track item.url) {
             <li><nol-teamrun-numbered-pull-request-row [item]="item" /></li>
+          }
+          @for (item of group.issues.items; track item.url) {
+            <li><nol-teamrun-issue-row [item]="item" /></li>
           }
         </ul>
         @for (failure of group.unread; track failure.key) {

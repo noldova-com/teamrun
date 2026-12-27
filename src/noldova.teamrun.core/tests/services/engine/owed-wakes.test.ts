@@ -41,22 +41,32 @@ export class OwedWakesTests {
   }
 
   @TestMethod
-  public namesTheRepliesWhoseMarksATurnAnswersByItsTaskOrAllOfTheChatsForNone(): void {
+  public takesNoMarkForATurnNamingATaskNoMarkNamesSoTheReplyKeepsWaitingForItsOwnTurn(): void {
+    const settled: string[] = [];
+    const wakes = new OwedWakes(t => settled.push(t));
+    wakes.owe(OwedWakesTests.reply("r1", "c1"), "t1");
+
+    wakes.take("c1", "t9");
+
+    Assert.areEqual("true,0", [wakes.owes("r1"), settled.length].join());
+  }
+
+  @TestMethod
+  public namesTheRepliesWhoseMarksATurnAnswersByItsTaskOrAllOfTheChatsForNoTask(): void {
     const wakes = new OwedWakes(() => undefined);
     wakes.owe(OwedWakesTests.reply("r1", "c1"), "t1");
     wakes.owe(OwedWakesTests.reply("r2", "c1"), "t2");
     wakes.owe(OwedWakesTests.reply("r2", "c1"), "t3");
     wakes.owe(OwedWakesTests.reply("r3", "c2"), "t1");
 
-    Assert.areEqual(JSON.stringify([["r2"], ["r1", "r2"], ["r1", "r2"], []]),
+    Assert.areEqual(JSON.stringify([["r2"], ["r1", "r2"], [], []]),
       JSON.stringify([wakes.ownersOf("c1", "t2"), wakes.ownersOf("c1", null), wakes.ownersOf("c1", "t9"), wakes.ownersOf("c3", "t1")]));
   }
 
   @TestMethod
   @TestData(null, "t1")
   @TestData("t1", null)
-  @TestData("t9", "t1")
-  public takesEveryMarkOfAChatForATurnNamingNoTaskOrOneNoMarkNamesAndAMarkWithNoTaskForAnyTurnSettlingTheChatOnce(taken: string | null, owed: string | null): void {
+  public takesEveryMarkOfAChatForATurnNamingNoTaskAndAMarkWithNoTaskForAnyTurnSettlingTheChatOnce(taken: string | null, owed: string | null): void {
     const settled: string[] = [];
     const wakes = new OwedWakes(t => settled.push(t));
     wakes.owe(OwedWakesTests.reply("r1", "c1"), owed);

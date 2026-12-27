@@ -4375,7 +4375,28 @@ describe("ComposerComponent", () => {
           expect([held, box().value, sent().length, unsentReasons()]).toEqual([true, text, 0, [Resources.heldMessageTeammatesUnread]]);
         });
 
-      it("gives a message it held back as left when a chat beside it is selected before the first load has read the teammates", async () => {
+      it("sends a message it held when a chat beside it is selected before the first load has read the teammates", async () => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        const members = new DeferredResponse();
+        listTwoChats([]);
+        await hold("a teammate the message names", null, chat, list, members);
+        list.resolve(listed());
+        await Wait.until(() => expect(holds()).toBe(SendHold.ReadsChat));
+        await key("Enter");
+        const held = box().readOnly;
+
+        context.answer(MethodName.MessagePage, page)
+          .answer(MethodName.ChatListMembers, t => ChatIdParams.fromJson(t).chatId === "c1" ? zoe(null) : []);
+        await ChatStoreService.of(context).selectConversation("c2");
+        chat.resolve(page());
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        await Wait.until(() => expect(box().readOnly).toBe(false));
+
+        expect([held, box().value, sent().length, unsentReasons()]).toEqual([true, String.empty, 1, []]);
+      });
+
+      it("gives a message it held back as left when a chat beside it is selected and its own messages can't be read", async () => {
         const chat = new DeferredResponse();
         const list = new DeferredResponse();
         const members = new DeferredResponse();
@@ -4388,7 +4409,7 @@ describe("ComposerComponent", () => {
 
         context.answer(MethodName.MessagePage, page).answer(MethodName.ChatListMembers, () => []);
         await ChatStoreService.of(context).selectConversation("c2");
-        chat.resolve(page());
+        chat.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
         await Wait.until(() => expect(box().readOnly).toBe(false));
 
         expect([held, box().value, sent().length, unsentReasons()]).toEqual([true, "@Zoe hello", 0, [Resources.heldMessageLeft]]);

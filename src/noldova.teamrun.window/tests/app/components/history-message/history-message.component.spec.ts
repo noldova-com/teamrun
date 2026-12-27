@@ -6880,7 +6880,7 @@ describe("HistoryMessageComponent", () => {
       expect([sent.gap, sent.nameSize, sent.linkSize, sent.linkColor, sent.nameColor]).toEqual([Math.round(AppearanceFixture.measureLook("space-1")), size, size, link, sent.chevronColor]);
     });
 
-    it("puts a waiting reply's approval one part gap after the files it edited and above its footer, at the reply's full width, the files' header and rows across their card", async () => {
+    it("puts a waiting reply's approval one part gap after the files it edited and above its footer, at the reply's full width, the files' header across their card and their rows just inside its edge", async () => {
       await openConversation();
       render(awaiting());
       await Wait.until(() => expect(cards()).toHaveLength(1));
@@ -6898,9 +6898,9 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(Required.of(cards()[0]).getBoundingClientRect().width, approvals.width);
       await click(element().querySelector("nol-teamrun-edited-files button.header"));
       const stroke = Number.parseFloat(getComputedStyle(Required.of(element().querySelector("nol-teamrun-edited-files"))).borderTopWidth);
-      for (const row of [box("nol-teamrun-edited-files .header"), box("nol-teamrun-edited-files .file")]) {
-        AppearanceFixture.expectPixels(row.left, files.left + stroke);
-        AppearanceFixture.expectPixels(row.right, files.right - stroke);
+      for (const [row, inset] of [[box("nol-teamrun-edited-files .header"), 0], [box("nol-teamrun-edited-files .file"), AppearanceFixture.measureLook("space-1")]] as const) {
+        AppearanceFixture.expectPixels(row.left, files.left + stroke + inset);
+        AppearanceFixture.expectPixels(row.right, files.right - stroke - inset);
       }
     });
 

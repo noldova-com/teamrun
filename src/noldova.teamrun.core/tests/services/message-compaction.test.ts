@@ -52,6 +52,20 @@ export class MessageCompactionTests {
   }
 
   @TestMethod
+  public async leavesAReplyWholeWhoseSubAgentRuns(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const long = MessageCompactionTests.jsonOf("long");
+    await host.saveAsync("long", 1, long);
+    await host.connection.executeAsync(new SqlQuery("INSERT INTO messageFacts (messageId, chatId, sequence, isFinished, hasUsage, hasAttachments, hasPlan, "
+      + "hasSubAgent, hasRunningSubAgent, hasWrites) SELECT id, chatId, sequence, 1, 0, 0, 0, 1, 1, 0 FROM messages"));
+    await MessageCompactionTests.oweAsync(host);
+
+    Assert.isTrue(await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal));
+
+    Assert.areEqual(long, (await host.readMessagesAsync()).join());
+  }
+
+  @TestMethod
   public async leavesAMarkedMessageToTheWorkerAndTakesTheOthers(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const marked = MessageCompactionTests.jsonOf("marked");

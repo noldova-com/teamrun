@@ -65,7 +65,6 @@ export class DailyPathsTests {
   private static readonly SMALL: readonly AllowedRead[] = [
     new AllowedRead("messages", CoreResources.selectOpenReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.endUnreadReplies, "IX_messages_chatId_sequence_open"),
-    new AllowedRead("messages", CoreResources.selectUnjoinedReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectChatsMatching, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectChatsContaining, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messageFacts", CoreResources.selectRepliesWithRunningSubAgents, "IX_messageFacts_chatId_sequence_runningSubAgents"),

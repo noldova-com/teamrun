@@ -32,7 +32,7 @@ export class SpaceMovesMigrationTests {
       database.close();
     }
 
-    Assert.areEqual("20261226200000_SpaceMoves", migration.id);
+    Assert.areEqual("20261226230000_SpaceMoves", migration.id);
     Assert.areEqual(`${Resources.changeMove} 0`, rows);
   }
 }

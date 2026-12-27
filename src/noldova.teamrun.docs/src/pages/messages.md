@@ -622,7 +622,7 @@ The files these replies edited are in one card under the last of them.
 ![Three replies from Builder under one name, and one folded card under the last that says two files were edited](/screenshots/messages-joined-files-folded.png)
 
 A file that several of them edited is listed once, with the lines they added and removed added up: a line added by one reply and removed by the next counts as both.
-Open the file to see each reply's change to it, in order, with a line between them.
+Open the file to see each reply's change to it, in order, with a gap between them.
 What you opened in the card stays open when another reply joins.
 
 ![Three replies from Builder under one name, and one card under the last that lists two edited files, one open with the changes of two replies](/screenshots/messages-joined-files.png)

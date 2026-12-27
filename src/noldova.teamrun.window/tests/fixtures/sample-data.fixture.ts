@@ -45,6 +45,7 @@ import {
   MessageSender,
   MessageStatus,
   MethodName,
+  TeammateIssueList,
   TeammatePullRequestList,
   ObservedSettings,
   NodeType,
@@ -203,6 +204,7 @@ export class SampleData {
       .answer(MethodName.RunOutputList, () => [])
       .answer(MethodName.PersonFlagList, () => new PersonFlagList([]).toJson())
       .answer(MethodName.NotPutBackList, () => new NotPutBackList([]).toJson())
+      .answer(MethodName.TeammateIssueList, () => new TeammateIssueList([]).toJson())
       .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([], [], []).toJson())
       .answer(MethodName.RunOutputSave, () => null)
       .answerModule("teamrun.pageList", () => [])
