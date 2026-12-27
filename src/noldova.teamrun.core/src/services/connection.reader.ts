@@ -9,7 +9,7 @@
 import type { DataRecord } from "@noldova/context.data";
 import type { SqlQuery } from "@noldova/context.data.sql";
 
-import type { IBackgroundReader } from "../interfaces/i-background-reader.js";
+import type { IBackgroundReader } from "../interfaces/i-background.reader.js";
 import type { DatabaseContext } from "./database-context.js";
 
 export class ConnectionReader implements IBackgroundReader {

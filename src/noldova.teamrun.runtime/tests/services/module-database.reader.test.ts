@@ -28,7 +28,7 @@ export class ModuleDatabaseReaderTests {
     const [row] = await new ModuleDatabaseReader(database, new ConnectionReader(host)).readAsync(new SqlQuery("SELECT ? AS word", ["seven"]), signal);
 
     const [call] = database.callsOf("readAllAsync");
-    Assert.areEqual("SELECT ? AS word seven", `${call?.[0]} ${call?.[1]?.join()}`);
+    Assert.areEqual("SELECT ? AS word [\"seven\"]", `${call?.[0]} ${JSON.stringify(call?.[1])}`);
     Assert.areEqual(signal, call?.[2]);
     Assert.areEqual("seven 2 null", `${row?.readString("word")} ${row?.readInteger("size")} ${row?.readNullableString("note")}`);
   }

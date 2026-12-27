@@ -88,7 +88,7 @@ export { SaveLog } from "../services/save-log.js";
 export { HeldRuntime } from "../services/held-runtime.js";
 export { HeldPart } from "../models/held-part.js";
 export { ModuleDatabaseConnection } from "../services/module-database-connection.js";
-export { ModuleDatabaseReader } from "../services/module-database-reader.js";
+export { ModuleDatabaseReader } from "../services/module-database.reader.js";
 export { ModuleDatabaseSession } from "../services/module-database-session.js";
 export { ModuleDatabaseTransaction } from "../services/module-database-transaction.js";
 export { ModuleDatabaseProvider } from "../services/module-database-provider.js";
