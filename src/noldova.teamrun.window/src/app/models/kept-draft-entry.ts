@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 
 import { Resources } from "../../resources";
 import type { ComposerDraft } from "./composer-draft";
@@ -30,8 +30,9 @@ export class KeptDraftEntry {
       return new KeptDraftEntry(value, []);
     if (!Object.isPlainObject(value))
       return null;
-    const text = value[Resources.keptDraftTextField];
-    const files = value[Resources.keptDraftFilesField];
+    const fields = JsonReader.fromValue(value).toJson();
+    const text = fields[Resources.keptDraftTextField];
+    const files = fields[Resources.keptDraftFilesField];
     return Object.isString(text) && Array.isArray(files) ? new KeptDraftEntry(text, files.filter(t => Object.isString(t))) : null;
   }
 
