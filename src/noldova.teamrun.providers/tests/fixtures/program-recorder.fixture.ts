@@ -100,7 +100,7 @@ export class ProgramRecorder {
       const processId = child.pid;
       if (Object.isUndefined(processId))
         return;
-      this.started.push(new StartedProgram(processId, command.executable, command.arguments));
+      this.started.push(new StartedProgram(processId, command.executable, command.arguments, child));
       let stderr = String.empty;
       child.stderr.on("data", (chunk: Buffer | string) => {
         stderr = `${stderr}${String(chunk)}`.slice(-ProgramRecorder.STDERR_TAIL);
