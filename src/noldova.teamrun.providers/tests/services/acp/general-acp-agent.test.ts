@@ -320,6 +320,7 @@ export class GeneralAcpAgentTests {
       availableModes: ids.map(t => ({ id: t, name: t === "plan" ? "Plan" : " ", description: t === "plan" ? "Plan first" : "" })) } });
 
     const before = shown();
+    agent.readSession(JsonReader.fromValue({ modes: "plan" }));
     agent.readSession(JsonReader.fromValue({ sessionId: "s" }));
     const none = shown();
     agent.readSession(JsonReader.fromValue(modes("ask", "code", "ask", "plan")));
@@ -345,6 +346,7 @@ export class GeneralAcpAgentTests {
     const unnamed = `${fresh.modes.map(t => `${t.id}:${t.name}`).join(",")}|${fresh.defaultMode}`;
 
     Assert.areEqual("|null", before);
+    Assert.isTrue(agent.descriptor.learnsModes);
     Assert.areEqual("|null", none);
     Assert.areEqual("code:code::false,ask:ask::false,plan:Plan:Plan first:false|ask", listed);
     Assert.areEqual("ask:ask::false,plan:Plan:Plan first:false|ask", kept);
@@ -354,6 +356,20 @@ export class GeneralAcpAgentTests {
     Assert.areEqual(unlisted, malformed);
     Assert.areEqual("auto:auto,spec:Spec|auto", uncurrent);
     Assert.areEqual("auto:auto,spec:Spec|auto", unnamed);
+  }
+
+  @TestMethod
+  public learnsTheModesOfASessionThatGoesOnWithoutTakingItsCurrentOneForItsDefault(): void {
+    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH);
+    const read = (resumed: boolean, current: string, ...ids: readonly string[]): string => {
+      agent.readSession(JsonReader.fromValue({ modes: { currentModeId: current, availableModes: ids.map(t => ({ id: t })) } }), resumed);
+      return `${agent.modes.map(t => t.id).join(",")}|${agent.defaultMode}`;
+    };
+
+    Assert.areEqual("ask,plan|null", read(true, "plan", "ask", "plan"));
+    Assert.areEqual("ask,plan|ask", read(false, "ask", "ask", "plan"));
+    Assert.areEqual("ask,build|ask", read(true, "build", "ask", "build"));
+    Assert.areEqual("build,plan|null", read(true, "plan", "build", "plan"));
   }
 
   @TestMethod

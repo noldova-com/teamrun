@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, Harness, MessageSendParams, type Teammate,
+import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, Harness, MessageSendParams, ProviderKind, type Teammate,
   TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -59,7 +59,7 @@ export class TeammateRepliesTests {
   }
 
   @TestMethod
-  public async runsATeammateInTheModeItsChatChoseWhileItsProviderListsItAndInItsOwnOtherwiseEachTeammateKeepingItsOwn(): Promise<void> {
+  public async runsATeammateInTheModeItsChatChoseWhileItsProviderListsItOrLearnsItsModesAndInItsOwnOtherwiseEachTeammateKeepingItsOwn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan", "bypass"];
     const chat = await host.createChatAsync();
@@ -82,12 +82,22 @@ export class TeammateRepliesTests {
     await choose(bob, "ask");
     const chosen = await send(chat.id);
     const elsewhere = await send(other.id);
+    const listed = host.adapter.modeIds;
+    const kind = host.adapter.descriptor;
+    host.adapter.descriptor = ProviderKind.fromJson({ ...kind.toJson(), learnsModes: true });
+    host.adapter.modeIds = [];
+    const unread = await send(chat.id);
+    host.adapter.modeIds = ["plan"];
+    const learned = [await send(chat.id), await send(chat.id)].join(",");
+    host.adapter.descriptor = kind;
+    host.adapter.modeIds = listed;
     await choose(ada, "gone");
     const unlisted = await send(chat.id);
     await choose(ada, null);
     const cleared = await send(chat.id);
 
-    Assert.areEqual(["plan,null", "bypass,ask", "plan,null", "plan,ask", "plan,ask"].join("|"), [joined, chosen, elsewhere, unlisted, cleared].join("|"));
+    Assert.areEqual(["plan,null", "bypass,ask", "plan,null", "bypass,ask", "bypass,ask,bypass,ask", "plan,ask", "plan,ask"].join("|"),
+      [joined, chosen, elsewhere, unread, learned, unlisted, cleared].join("|"));
   }
 
   @TestMethod

@@ -1631,7 +1631,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const chosen = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.mode ?? null;
     const adapter = this.registry.get(kind);
     const own = await this.outside.isOutsideAsync(chatId, transaction);
-    const mode = adapter.modes.some(t => t.id === chosen) ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
+    const keeps = !Object.isNull(chosen) && (adapter.descriptor.learnsModes || adapter.modes.some(t => t.id === chosen));
+    const mode = keeps ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
     return outside && !own && adapter.modes.some(t => t.id === mode && t.unrestricted) ? adapter.defaultMode : mode;
   }
 

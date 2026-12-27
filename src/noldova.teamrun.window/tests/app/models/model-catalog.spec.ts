@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ProviderMode, ProviderModel, ProviderSpeed } from "@noldova/teamrun.protocol";
+import { ProviderKind, ProviderMode, ProviderModel, ProviderSpeed } from "@noldova/teamrun.protocol";
 
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { Resources } from "../../../src/resources";
@@ -160,6 +160,15 @@ describe("ModelCatalog", () => {
 
     expect(["a", "b", "c", "missing"].map(t => [listed.defaultEffortOf(t), listed.selectedEffortOf(t), listed.effortName(t, null)]))
       .toEqual([["medium", "xhigh", "Extra"], ["medium", "max", "Max"], ["low", "low", "Low"], [null, null, Resources.modelDefaultEffort]]);
+  });
+
+  it("keeps a chat's mode that it doesn't list only for a kind that learns its modes", () => {
+    const catalog = new ModelCatalog([], 1, false, null, false, null, false, [new ProviderMode("ask", "Ask")], "ask");
+    const fixed = new ProviderKind("claude", "Claude Code", true);
+    const learning = ProviderKind.fromJson({ ...fixed.toJson(), learnsModes: true });
+
+    expect([learning, fixed, undefined].map(t => [catalog.keptMode("ask", t), catalog.keptMode("gone", t), catalog.keptMode(null, t)]))
+      .toEqual([["ask", "gone", null], ["ask", null, null], ["ask", null, null]]);
   });
 
   it("finds a mode by its id or, for none, the default, and keeps a mode only when it lists it", () => {

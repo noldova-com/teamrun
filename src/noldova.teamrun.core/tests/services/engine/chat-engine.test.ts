@@ -3052,6 +3052,31 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async bringsATeammateItsFailedMessageAndTheOthersAgainAfterOneFailedUnsent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    const ben = await host.teammates.createAsync(new TeammateCreateParams("Ben", null, provider.id, Harness.Provider, null, null));
+    const sendAsync = async (text: string, teammateId: string): Promise<void> => {
+      await host.engine.sendAsync(new MessageSendParams(chat.id, text, null, null, [], [teammateId]));
+      await host.engine.waitForIdle();
+    };
+    await sendAsync("@Ana plan the launch", ana.id);
+    await sendAsync("@Ben the launch moved to Friday", ben.id);
+    const run = host.adapter.runTurn.bind(host.adapter);
+    host.adapter.runTurn = request => Promise.resolve(new TurnResult(TurnOutcome.Failed, request.resumeNativeSessionId, new ObservedSettings(null, null, null, null), "refused",
+      null, null, null, null, false));
+    await sendAsync("@Ana book the hall for Thursday", ana.id);
+    host.adapter.runTurn = run;
+    await sendAsync("@Ana go on now", ana.id);
+
+    const next = host.adapter.requests.at(-1);
+    Assert.areEqual(JSON.stringify(["session-1", true, true, false]), JSON.stringify([next?.resumeNativeSessionId, next?.prompt.includes("the launch moved to Friday"),
+      next?.prompt.includes("book the hall for Thursday"), next?.prompt.includes("plan the launch")]));
+  }
+
+  @TestMethod
   @TestData("stop", null, true)
   @TestData("stop", null, false)
   @TestData("stop", "session-1", true)

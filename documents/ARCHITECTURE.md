@@ -309,6 +309,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When the new provider has no mode as strict as a chat's, it refuses the update, names the chat and changes nothing.
   In one chat only, a mode comes along by what it allows, as the rules for a teammate's provider in one chat below say.
 - A teammate's mode in one chat is its membership's `ChatMember.mode`, set with `ChatSetMemberMode`; `null` follows the teammate's own mode, and so does one its provider no longer lists, so a reply runs in the chat's mode while its provider lists it and in the teammate's otherwise, a hand-off's reply included.
+  A provider that learns its modes from its sessions (`ProviderKind.learnsModes`) gets the chat's mode whether it lists it or not, and its reply fails when it can't run in that mode.
+  The message box then shows that mode as the chosen one, also when it isn't listed.
+  Choosing the teammate's default always clears a chat's mode, also when that mode is the default by now, by its row in the list or, when the list doesn't hold it, by a row of its own.
 - A teammate's model, effort and speed in one chat are its membership's `ChatMember.settings`, set with `ChatSetMemberSettings`; `null` follows the teammate's own, and a set one runs every reply of that teammate in the chat, a hand-off's reply included, on its model, effort and speed, each filled from the teammate's own where it is `null`.
   `Teammate.settingsWith` is that one rule, which the engine, the message box, the members bar and Edit teammate share.
 - A teammate's provider in one chat is `ChatMemberSettings.providerId`, in the JSON only when it's set; without one the chat uses the teammate's own.
@@ -3473,6 +3476,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   In a turn that read says after two seconds what it waits for and ends at Stop, as a provider's API key does, and a value that comes after the stop starts nothing.
   A value that's gone or can't be read refuses that start with its reason, and the next start reads it again.
 - `GeneralAcpAgent` runs every added agent: modes, models and effort come from the session's `mode`, `model` and `thought_level` options, images and MCP transports from `initialize`, and resume, list and close from `sessionCapabilities`.
+  It learns its modes from its sessions (`learnsModes`): from each turn's, a check of the sign-in or a list of its models.
+  A chat keeps the mode chosen for it, also after a start of TeamRun: Core passes that mode on whether the agent lists it or not, and each turn checks it against its own session before the message goes.
+  A session that goes on and names no modes gets the mode by `session/set_mode` when the agent lists it, which the adapter asks for first when it has read none; any other session must list the mode itself.
+  The reply fails when the session's modes aren't known, don't hold the chosen one or can't be set, and its message then counts as not sent, so the teammate's earlier session stays and the next message brings what the agent missed.
   Sign-in comes from `initialize`'s `authMethods`: an `agent` method goes through `authenticate`, and for a `terminal` method `ProviderSignInCommand` gives the window the agent's program and the method's arguments to run in a terminal, with the program's folder first on the `PATH`.
   A method whose program or arguments aren't plain words gives no command, since a terminal types its command into whatever shell it has.
   A local command's terminal sign-in runs its command alone, without its saved values, so a local command with arguments has none and signs in with its own command.

@@ -8299,6 +8299,11 @@ export declare class Resources {
    */
   public static formatModelUnavailable(kind: string, model: string): string;
   /**
+   * Formats the refusal of a reply whose chat has a chosen mode while the agent doesn't tell the modes it has.
+   * @param kind The provider's display name.
+   */
+  public static formatModesUnknown(kind: string): string;
+  /**
    * Describes a turn whose teammate's mode the provider's session doesn't offer.
    * @param kind The provider's display name.
    * @param mode The mode's name.
@@ -17535,10 +17540,11 @@ export interface IAcpAgent {
   prepareProfile?(provider: Provider): void;
 
   /**
-   * Reads a new session's answer to `session/new`, from a turn or a sign-in check, for an agent that learns its modes from its sessions; absent for an
-   * agent whose modes are known.
+   * Reads a session's answer, from a turn or a sign-in check: that of a new session, and of one that goes on too when its `descriptor` says it `learnsModes`; absent for an
+   * agent that reads nothing from it.
+   * @param resumed Whether the session goes on, so that its current mode isn't the one the agent starts in.
    */
-  readSession?(session: JsonReader): void;
+  readSession?(session: JsonReader, resumed?: boolean): void;
 
   /**
    * The command the agent signs in with in a terminal, or `null` when it has none.
@@ -18807,7 +18813,7 @@ export declare class GeneralAcpAgent implements IAcpAgent {
    */
   public get modes(): readonly ProviderMode[];
   /**
-   * The mode the first new session ran in, kept while sessions list it, or the first listed mode; `null` before the first session.
+   * The mode the first new session ran in, kept while sessions list it, or the first listed mode; `null` before the first new session, and when a session that goes on no longer lists it.
    */
   public get defaultMode(): string | null;
 
@@ -18827,8 +18833,9 @@ export declare class GeneralAcpAgent implements IAcpAgent {
   /**
    * Learns the session's modes, from its `mode` config option, or else its `modes`; a session that lists none, or modes that can't be read, leaves
    * the modes as they were.
+   * @param resumed Whether the session goes on: its current mode never becomes the `defaultMode`, which stays `null` until a new session tells it.
    */
-  public readSession(session: JsonReader): void;
+  public readSession(session: JsonReader, resumed?: boolean): void;
 
   /**
    * The command the agent's turns start, found again on each call, or `null` when it isn't found.
