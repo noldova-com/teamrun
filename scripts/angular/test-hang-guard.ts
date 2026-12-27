@@ -8,11 +8,13 @@
 
 import "@noldova/context.core";
 
+import type { IDelays } from "./interfaces/i-delays.ts";
 import type { IReportedHook } from "./interfaces/i-reported-hook.ts";
 import type { IReportedModule } from "./interfaces/i-reported-module.ts";
 import type { IReportedTest } from "./interfaces/i-reported-test.ts";
 import type { IVitestProject } from "./interfaces/i-vitest-project.ts";
 import type { IVitestReporterContext } from "./interfaces/i-vitest-reporter-context.ts";
+import { NodeDelays } from "./node-delays.ts";
 
 export class TestHangGuard {
   public static readonly LIMIT_MILLISECONDS: number = 120_000;
@@ -20,14 +22,14 @@ export class TestHangGuard {
   private static readonly NAME: string = "noldova-test-hang-guard";
   private static readonly FAILED: number = 1;
 
-  private readonly limit: number;
+  private readonly delays: IDelays;
   private readonly end: (code: number) => void;
-  private readonly watches: Map<string, NodeJS.Timeout> = new Map();
+  private readonly watches: Map<string, AbortController> = new Map();
   private readonly running: Map<string, string> = new Map();
   private readonly finished: Map<string, string> = new Map();
   private readonly hooks: Map<string, string> = new Map();
   private readonly ended: Set<string> = new Set();
-  private run: NodeJS.Timeout | undefined = undefined;
+  private run: AbortController | undefined = undefined;
   private unfinished: number = 0;
   private isStopped: boolean = false;
   private isAnyFileReported: boolean = false;
@@ -81,23 +83,32 @@ export class TestHangGuard {
     this.endRun();
   };
 
-  public constructor(limit: number = TestHangGuard.LIMIT_MILLISECONDS, end: (code: number) => void = TestHangGuard.exit) {
-    this.limit = limit;
+  public constructor(delays: IDelays = new NodeDelays(), end: (code: number) => void = TestHangGuard.exit) {
+    this.delays = delays;
     this.end = end;
+  }
+
+  private timer(message: () => string): AbortController {
+    const watch = new AbortController();
+    void this.delays.delayAsync(TestHangGuard.LIMIT_MILLISECONDS, watch.signal).then(() => {
+      if (!watch.signal.aborted)
+        this.stop(message());
+    }, () => undefined);
+    return watch;
   }
 
   private watch(file: string): void {
     if (this.ended.has(file))
       return;
     this.isAnyFileReported = true;
-    clearTimeout(this.watches.get(file));
-    this.watches.set(file, setTimeout(() => this.stop(this.describeFile(file)), this.limit).unref());
+    this.watches.get(file)?.abort();
+    this.watches.set(file, this.timer(() => this.describeFile(file)));
     this.touchRun();
   }
 
   private watchRun(): void {
-    clearTimeout(this.run);
-    this.run = setTimeout(() => this.stop(this.isAnyFileReported ? this.describeRun() : this.describeUnasked()), this.limit).unref();
+    this.run?.abort();
+    this.run = this.timer(() => this.isAnyFileReported ? this.describeRun() : this.describeUnasked());
   }
 
   private touchRun(): void {
@@ -106,12 +117,12 @@ export class TestHangGuard {
   }
 
   private endRun(): void {
-    clearTimeout(this.run);
+    this.run?.abort();
     this.run = undefined;
   }
 
   private forget(file: string): void {
-    clearTimeout(this.watches.get(file));
+    this.watches.get(file)?.abort();
     this.watches.delete(file);
     this.running.delete(file);
     this.finished.delete(file);
@@ -128,20 +139,20 @@ export class TestHangGuard {
   }
 
   private describeFile(file: string): string {
-    return `The Angular tests stopped: ${file} reported nothing for ${this.limit / 1_000} s ${this.phaseOf(file)}.`;
+    return `The Angular tests stopped: ${file} reported nothing for ${TestHangGuard.LIMIT_MILLISECONDS / 1_000} s ${this.phaseOf(file)}.`;
   }
 
   private describeUnasked(): string {
     const sessions = this.projects().map(t => TestHangGuard.describeSessions(t));
-    return `The Angular tests stopped: Vitest reported nothing for ${this.limit / 1_000} s before any file started: the browser never asked for its first file. `
+    return `The Angular tests stopped: Vitest reported nothing for ${TestHangGuard.LIMIT_MILLISECONDS / 1_000} s before any file started: the browser never asked for its first file. `
       + `Its browser sessions: ${sessions.length === 0 ? "none, as Vitest has no project" : sessions.join("; ")}.`;
   }
 
   private describeRun(): string {
     const files = [...this.watches.keys()];
     return files.length === 0
-      ? `The Angular tests stopped: Vitest reported nothing for ${this.limit / 1_000} s between files, with every file that started ended.`
-      : `The Angular tests stopped: Vitest reported nothing for ${this.limit / 1_000} s, with these files started and not ended: ${files.map(t => `${t} ${this.phaseOf(t)}`).join("; ")}.`;
+      ? `The Angular tests stopped: Vitest reported nothing for ${TestHangGuard.LIMIT_MILLISECONDS / 1_000} s between files, with every file that started ended.`
+      : `The Angular tests stopped: Vitest reported nothing for ${TestHangGuard.LIMIT_MILLISECONDS / 1_000} s, with these files started and not ended: ${files.map(t => `${t} ${this.phaseOf(t)}`).join("; ")}.`;
   }
 
   private phaseOf(file: string): string {

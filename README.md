@@ -639,7 +639,7 @@ So `src/noldova.teamrun.window/tests/running-tests.setup.ts` tells the Vitest pr
 A test still running 60 s after it started is logged with its full name, file first, and then what its page did when asked to evaluate `true`: answered, so the test waits on something that never came; didn't answer within 10 s, so the page's main thread is busy or frozen; or failed, so the run has lost the page.
 One that ends while its page is asked is logged as slow, not stuck.
 The page probe only reports what it finds.
-`scripts/angular/test-hang-guard.ts` watches each file from Node, both in an ordinary Angular run and in each part.
+`scripts/angular/test-hang-guard.ts` watches each file from Node in the window's Angular tests, in each part and in the docs site's Angular tests.
 After two minutes without progress in a file, it names the file and the current test or hook when known, then fails the run even if other files are still running.
 It also watches for silence before the first file and between files, and stops when the last file finishes, before coverage reporting.
 

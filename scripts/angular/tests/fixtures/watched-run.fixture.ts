@@ -13,8 +13,10 @@ import type { IReportedModule } from "../../interfaces/i-reported-module.ts";
 import type { IReportedTest } from "../../interfaces/i-reported-test.ts";
 import type { IVitestProject } from "../../interfaces/i-vitest-project.ts";
 import { TestHangGuard } from "../../test-hang-guard.ts";
+import { ManualDelays } from "./manual-delays.fixture.ts";
 
 export class WatchedRunFixture {
+  public readonly delays: ManualDelays = new ManualDelays();
   public readonly guard: TestHangGuard;
   public readonly reporters: unknown[];
   public readonly errors: string[];
@@ -27,7 +29,7 @@ export class WatchedRunFixture {
     this.reporters = reporters;
     this.errors = errors;
     this.codes = codes;
-    this.guard = new TestHangGuard(TestHangGuard.LIMIT_MILLISECONDS, code => codes.push(code));
+    this.guard = new TestHangGuard(this.delays, code => codes.push(code));
     this.guard.configureVitest({ vitest: { config: { reporters }, logger: { error: message => errors.push(message) }, projects } });
     this.guard.onTestRunStart(Array.from({ length: files }, (_, i) => `tests/${String(i)}.spec.ts`));
   }
