@@ -2266,11 +2266,16 @@ export class ChatStoreService {
     return this.perform(async () => {
       const params = new ProviderUpdateParams(providerId, label, profileDir, null, binaryPath, serverAddress);
       const before = this.providersSignal();
-      const provider = Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson()));
-      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
-      if (!Object.isNull(provider.serverAddress) && !before.some(t => t.id === provider.id && t.serverAddress === provider.serverAddress))
-        void this.checkProvider(provider.id, report);
+      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson())), report);
     }, report);
+  }
+
+  private takeChangedProvider(before: readonly Provider[], provider: Provider, report: (message: string) => void): void {
+    this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+    const signsInAsBefore = before.some(t => t.id === provider.id && t.profileDir === provider.profileDir && t.binaryPath === provider.binaryPath
+      && t.apiKeyId === provider.apiKeyId && t.serverAddress === provider.serverAddress);
+    if (provider.enabled && !signsInAsBefore)
+      void this.checkProvider(provider.id, report);
   }
 
   public async setProviderEnabled(providerId: string, enabled: boolean,
@@ -2491,8 +2496,9 @@ export class ChatStoreService {
 
   public async setProviderApiKey(providerId: string, apiKeyId: string | null, report: (message: string) => void): Promise<boolean> {
     return this.perform(async () => {
-      const provider = Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, new ProviderApiKeySetParams(providerId, apiKeyId).toJson()));
-      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+      const params = new ProviderApiKeySetParams(providerId, apiKeyId);
+      const before = this.providersSignal();
+      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, params.toJson())), report);
     }, report);
   }
 

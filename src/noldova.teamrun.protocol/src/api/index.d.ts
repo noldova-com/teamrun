@@ -331,11 +331,15 @@ export declare enum PlanStepStatus {
  */
 export declare enum PlanWindowName {
   /**
-   * The rolling 5-hour window, from Claude's `five_hour` or a Codex window of 300 minutes.
+   * The rolling 5-hour window, from Claude's `five_hour` or a Codex window of about 300 minutes.
    */
   FiveHour = "FiveHour",
   /**
-   * The weekly window, from Claude's `seven_day` or a Codex window of 10080 minutes.
+   * A Codex window of about a day.
+   */
+  Daily = "Daily",
+  /**
+   * The weekly window, from Claude's `seven_day` or a Codex window of about 10080 minutes.
    */
   Weekly = "Weekly",
   /**
@@ -346,6 +350,14 @@ export declare enum PlanWindowName {
    * Claude's weekly window for Sonnet models, `seven_day_sonnet`.
    */
   WeeklySonnet = "WeeklySonnet",
+  /**
+   * A Codex window of about 30 days.
+   */
+  Monthly = "Monthly",
+  /**
+   * A Codex window of about a year.
+   */
+  Yearly = "Yearly",
   /**
    * GitHub Copilot's monthly premium requests, `premium_interactions`.
    */

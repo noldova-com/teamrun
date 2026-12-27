@@ -102,6 +102,9 @@ export class CodexItemReaderTests {
     Assert.isNull(read({ id: "p", type: "plan", text: " " }));
     Assert.areEqual("Web search: cats", read({ id: "w", type: "webSearch", query: "cats" })?.text);
     Assert.areEqual("{\"tool\":\"webSearch\",\"readOnly\":true,\"title\":\"Searched the web for cats\"}", JSON.stringify(read({ id: "w", type: "webSearch", query: "cats" })?.payload));
+    const viewed = read({ id: "v", type: "imageView", path: "/work/shots/map.png" });
+    Assert.areEqual("Note|Viewed image: /work/shots/map.png|v", `${viewed?.kind}|${viewed?.text}|${viewed?.providerItemId}`);
+    Assert.areEqual("{\"tool\":\"imageView\",\"readOnly\":true,\"title\":\"Read /work/shots/map.png\"}", JSON.stringify(viewed?.payload));
     Assert.areEqual("Codex compacted its context.", read({ id: "c", type: "contextCompaction" })?.text);
     Assert.areEqual("{\"compaction\":true}", JSON.stringify(read({ id: "c", type: "contextCompaction" })?.payload));
     Assert.isNull(read({ id: "u", type: "userMessage" }));

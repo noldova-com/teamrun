@@ -72,6 +72,7 @@ export class TeammatesCommand extends TeamRunCommand {
       }
     }
     const open = await this.client.listAsync(MethodName.MessageListOpen, null, signal, t => Message.fromJson(t));
+    const started = open.filter(t => !Object.isNull(t.startedAt));
     const usage = await this.client.listAsync(MethodName.TeammateUsageList, null, signal, t => TeammateUsage.fromJson(t));
     const plans = await this.client.listAsync(MethodName.PlanUsageList, null, signal, t => PlanUsage.fromJson(t));
     const kinds = await this.client.listAsync(MethodName.ProviderKindList, new ProviderKindListParams(false).toJson(), signal, t => ProviderKind.fromJson(t));
@@ -83,7 +84,7 @@ export class TeammatesCommand extends TeamRunCommand {
       const provider = providers.find(t => t.id === teammate.providerId) ?? null;
       const joined = chats.filter(t => t.members.includes(teammate.id)).map(t => t.chat);
       const set = settings.filter(t => t.teammateId === teammate.id && t.chosen.length > 0);
-      const answering = open.some(t => t.teammateId === teammate.id);
+      const answering = started.some(t => t.teammateId === teammate.id);
       const used = usage.filter(t => t.teammateId === teammate.id);
       const pool = kinds.find(t => t.id === provider?.kind)?.limitPoolOf(teammate.model) ?? null;
       const read = Object.isNull(provider) ? null : plans.find(t => t.providerId === provider.id && t.kind === provider.kind && t.pool === pool) ?? null;
