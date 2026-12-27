@@ -168,6 +168,7 @@ export class SavingSends {
       for (const earlier of [...this.undoing.keys()].filter(t => t.chatId === send.chatId && t !== send))
         await earlier.undoAsync(transaction);
       const stored = await save.storeAsync(transaction);
+      await send.mark?.storeAsync(transaction);
       send.requireWanted();
       undo.keep(stored);
       send.replies = save.repliesOf(stored);

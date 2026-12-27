@@ -4226,6 +4226,8 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   Its options are Answer and Skip, and `teamrun.approvalDecide` takes the answers with Answer: each question's choices and its own text.
 - The turn gets every answer, and the stored approval keeps the answers to the questions that aren't secret, so a secret answer never reaches the database, an event or `list-approvals`.
   A question a turn posts, whose answer goes back as the chat's next message, keeps and sends only the answers that aren't secret, and an answer of secrets alone sends nothing.
+  Such an answer's approval is marked unsent until its message is stored; `AnswerMark` clears the mark in the transaction that stores the message and its replies, so a runtime that ends at any moment sends the answer once after the next start.
+  A send that is taken back sets the mark again in the transaction that removes the message, and the answer then goes to Waiting, which clears the mark in the same transaction.
   Its `MessageSendParams.answersQuestion` says that it goes to the teammate that asked, so a teammate its text names is neither started nor checked against its mentions.
   An edit of such an answer while it waits keeps that and the teammate that asked, and doesn't choose the named teammate for the chat.
   When its send is refused, Core takes the unsent mark off the approval and keeps the answer as a waiting message with the refusal's reason, in one transaction, as after a restore (`PermissionAsks.keepRefusedAsync`).
