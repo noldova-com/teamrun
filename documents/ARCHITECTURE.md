@@ -2120,6 +2120,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The engine checks a send's mentioned ids against the text and every teammate, and a provider reads each token as `@` and the teammate's current full name.
   No mention counts inside code, after `\` or in a quoted line, one that begins with `>` after at most three spaces, whoever wrote it.
   The message box shows a name in a quoted line as plain text, also one picked from its list (`MessageQuote.withoutMentions`).
+  A name picked from the list stays its teammate's: when it no longer finds them, since they were renamed or Backspace left a first word that two teammates share, the message is read and sent with their current full name in its place (`PickedMentions.named`).
   In what a teammate writes, its replies and its sends, a name inside quotation marks is text too, so a reply that quotes a chat's title, such as `"@Opus hi"`, hands nothing off.
   A quote opens at a quotation mark with no letter, digit or `_` right before it and closes at its closing mark on the same line with none of them right after it, so the marks in `'90s` and `didn't` close nothing.
   A teammate's reply hands off only to the teammates it addresses: a mention that starts the reply or a line, after at most three spaces, a list marker such as `-` or `1.` and emphasis such as `**`, or that follows such a mention on its line with only emphasis, spaces, a comma or "and" between them, as in `@Bob, @Carol: please check` or `- **@Bob** and @Carol`.

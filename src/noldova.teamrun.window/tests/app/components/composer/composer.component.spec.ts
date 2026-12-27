@@ -82,6 +82,7 @@ import {
   Resources as ProtocolResources,
   Teammate,
   TeammateMention,
+  TeammateUpdateParams,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -2417,6 +2418,22 @@ describe("ComposerComponent", () => {
         expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["> Release today?\n\n@Bob can do it.", ["bob"]]);
       });
 
+      it.each([null, "Yes, release it."])("names a renamed teammate once in an answer to their flag whose suggestion is %s", async suggested => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.of("f8", "Release today?", "bob", "c1", 2, suggested));
+        await fixture.whenStable();
+        await type("Ask @Bo");
+        await Wait.until(() => expect(names()).toEqual(["Bob"]));
+        await key("Enter");
+        await store.updateTeammate("bob", new TeammateUpdateParams("bob", "Robert", undefined, undefined, undefined, undefined, undefined));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([sent()[0]?.text.match(/@\w+/g), sent()[0]?.mentionedTeammateIds]).toEqual([["@Robert"], ["bob"]]);
+      });
+
       it("answers no flag whose quote was pasted by hand when Undo takes back something else", async () => {
         await click(button("answer"));
         const suggested = box().value;
@@ -3437,6 +3454,47 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]?.mentionedTeammateIds).toEqual(["reviewer", "code"]);
     expect(sent()[0]?.responderTeammateId).toBe("reviewer");
+  });
+
+  it("sends to the teammate picked, and shows them on the picker, after the teammate is renamed", async () => {
+    const data = new TeammateFixture(context);
+    context.answer(MethodName.MessageSend, answered);
+    await prepare();
+    await render();
+    await type("Ask @Bo");
+    await Wait.until(() => expect(names()).toEqual(["Bob"]));
+    await key("Enter");
+
+    await store.updateTeammate("bob", new TeammateUpdateParams("bob", "Robert", undefined, undefined, undefined, undefined, undefined));
+    await fixture.whenStable();
+    const shown = summary();
+    await send();
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect([data.teammates[0]?.name, shown?.includes("Robert"), sent()[0]?.text, sent()[0]?.mentionedTeammateIds])
+      .toEqual(["Robert", true, "Ask @Robert", ["bob"]]);
+  });
+
+  it("sends to the teammate picked, and shows them on the picker, after Backspace leaves a first word that two teammates share", async () => {
+    const data = new TeammateFixture(context);
+    data.teammates.push(new Teammate("dev", "Anna Dev", null, "a1", Harness.Provider, null, null, "t", "t"),
+      new Teammate("docs", "Anna Docs", null, "a1", Harness.Provider, null, null, "t", "t"));
+    context.answer(MethodName.MessageSend, answered);
+    await prepare();
+    await render();
+    await type("Ask @Anna De");
+    await Wait.until(() => expect(names()).toEqual(["Anna Dev"]));
+    await key("Enter");
+    const end = box().value.trimEnd().length;
+    box().setSelectionRange(end, end);
+    await key("Backspace");
+    const shortened = box().value.trimEnd();
+    const shown = summary();
+    await send();
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect([shortened, shown?.includes("Anna Dev"), sent()[0]?.text.trimEnd(), sent()[0]?.mentionedTeammateIds])
+      .toEqual(["Ask @Anna", true, "Ask @Anna Dev", ["dev"]]);
   });
 
   it("completes a name with spaces across the space it's typed with, writing the whole name as one mention", async () => {
