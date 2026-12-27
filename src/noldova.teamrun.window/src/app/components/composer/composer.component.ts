@@ -1197,15 +1197,16 @@ export class ComposerComponent {
   protected selectModel(teammate: Teammate, model: string | null): void {
     const own = !this.isElsewhere() && model === teammate.model;
     if (model !== this.chosenModel() || (own && !Object.isNull(this.memberSettings())))
-      void this.chooseForChat(teammate, model, own ? teammate.effort : null, own ? teammate.speed : null);
+      void this.chooseForChat(teammate, model, own ? teammate.effort : null, own ? teammate.speed : null, false, false);
   }
 
   protected selectEffort(teammate: Teammate, effort: string | null): void {
-    void this.chooseForChat(teammate, this.chosenModel(), effort, this.chosenSpeed());
+    void this.chooseForChat(teammate, this.chosenModel(), effort, this.chosenSpeed(), false, this.responderSettings()?.usesDefaultSpeed === true);
   }
 
   protected selectSpeed(teammate: Teammate, speed: string | null): void {
-    void this.chooseForChat(teammate, this.chosenModel(), this.chosenEffort(), speed);
+    void this.chooseForChat(teammate, this.chosenModel(), this.chosenEffort(), speed, this.responderSettings()?.usesDefaultEffort === true,
+      Object.isNull(speed) && !Object.isNull(teammate.speed) && !this.isElsewhere());
   }
 
   protected providerNameOf(provider: Provider): string {
@@ -1224,9 +1225,11 @@ export class ComposerComponent {
     void this.store.useOwnSettings(this.conversationId(), teammate.id);
   }
 
-  private chooseForChat(teammate: Teammate, model: string | null, effort: string | null, speed: string | null): Promise<boolean> {
+  private chooseForChat(teammate: Teammate, model: string | null, effort: string | null, speed: string | null, usesDefaultEffort: boolean,
+    usesDefaultSpeed: boolean): Promise<boolean> {
     const providerId = this.isElsewhere() ? teammate.providerId : null;
-    return this.store.chooseInChat(this.conversationId(), teammate.id, new ChatMemberSettings(model, effort, speed, providerId));
+    const chosen = new ChatMemberSettings(model, effort, speed, providerId, usesDefaultEffort, usesDefaultSpeed);
+    return this.store.chooseInChat(this.conversationId(), teammate.id, this.catalog().chatChoiceOf(teammate, chosen));
   }
 
   protected selectMode(teammate: Teammate, id: string, providerName: string): void {
