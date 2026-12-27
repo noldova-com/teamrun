@@ -8390,6 +8390,14 @@ export declare class Resources {
    */
   public static readonly noReplyToUndoReason: string;
   /**
+   * What the Rewind dialog says of a message sent into a running reply: the rewind goes back to the message that the reply answers.
+   */
+  public static readonly rewindToAskedReason: string;
+  /**
+   * What the Rewind dialog says of a message sent into a running reply that no message asked for: the rewind goes back to the reply's start.
+   */
+  public static readonly rewindToReplyReason: string;
+  /**
    * Why a rewind restored no files, in plain words, by the checkpoints module's outcome.
    */
   public static readonly restoreRefusals: ReadonlyMap<string, string>;

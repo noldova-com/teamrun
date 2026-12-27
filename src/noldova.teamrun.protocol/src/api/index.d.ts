@@ -4168,6 +4168,14 @@ export declare class Resources {
    */
   public static readonly lostSessionReasonField: string;
   /**
+   * Name of a rewind scope's field that says where the rewind goes back to instead of the chosen message: `startReason`.
+   */
+  public static readonly startReasonField: string;
+  /**
+   * Name of a rewind result's field holding the person's message to offer back instead of the chosen one: `draft`.
+   */
+  public static readonly rewoundDraftField: string;
+  /**
    * Name of a rewind result's field holding the chat: `chat`.
    */
   public static readonly chatField: string;
@@ -12394,6 +12402,11 @@ export declare class ChatRewindResult {
    * changed since; `null` when it finished or none was asked for.
    */
   public readonly restoreRefusal: string | null;
+  /**
+   * The person's message to offer back in the message box instead of the chosen one: the message that a reply answers, when the chosen one
+   * was sent into that reply; `null` when the chosen message itself comes back.
+   */
+  public readonly draft: Message | null;
 
   /**
    * Initializes the result.
@@ -12402,14 +12415,15 @@ export declare class ChatRewindResult {
    * @param restoredFiles How many files the restore changed, or `null`.
    * @param sessionKept Whether the provider's session continues; `false` by default.
    * @param restoreRefusal Why the asked-for restore changed no files, or `null`; `null` by default.
+   * @param draft The person's message to offer back instead of the chosen one, or `null`; `null` by default.
    */
   public constructor(chat: Chat, removedMessageIds: readonly string[], restoredFiles: number | null, sessionKept?: boolean,
-    restoreRefusal?: string | null);
+    restoreRefusal?: string | null, draft?: Message | null);
 
   /**
    * Reads the result from untrusted JSON.
    * @param value The untrusted value, expected to carry `chat`, `removedMessageIds`, `restoredFiles`, and optionally
-   * `sessionKept` (`false` when absent) and `restoreRefusal` (`null` when absent).
+   * `sessionKept` (`false` when absent), `restoreRefusal` and `draft` (`null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The result.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -13596,6 +13610,11 @@ export declare class ChatRewindScope {
    * Why they will, and what they are told of the chat; `null` with the title.
    */
   public readonly lostSessionReason: string | null;
+  /**
+   * Where the rewind goes back to, in plain words, when the chosen message was sent into a running reply: to the message that the reply answers,
+   * or to the reply's start when no message asked for it; `null` when it goes back to the chosen message, and from a runtime part that doesn't say.
+   */
+  public readonly startReason: string | null;
 
   /**
    * Initializes the scope.
@@ -13605,14 +13624,15 @@ export declare class ChatRewindScope {
    * @param keepsSession Whether the next reply still knows what was said before; `null`, the default, when there is nothing to say about it.
    * @param lostSessionTitle Which teammates will forget the chat; `null` by default.
    * @param lostSessionReason Why they will; `null` by default.
+   * @param startReason Where the rewind goes back to instead of the chosen message; `null` by default.
    */
   public constructor(wholeFolderReason: string | null, replies?: number | null, noRestoreReason?: string | null, keepsSession?: boolean | null,
-    lostSessionTitle?: string | null, lostSessionReason?: string | null);
+    lostSessionTitle?: string | null, lostSessionReason?: string | null, startReason?: string | null);
 
   /**
    * Reads the scope from untrusted JSON.
    * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`, `noRestoreReason`, `keepsSession`,
-   * `lostSessionTitle` and `lostSessionReason`.
+   * `lostSessionTitle`, `lostSessionReason` and `startReason`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.

@@ -720,6 +720,8 @@ export class Resources {
   public static readonly keepsSessionField: string = "keepsSession";
   public static readonly lostSessionTitleField: string = "lostSessionTitle";
   public static readonly lostSessionReasonField: string = "lostSessionReason";
+  public static readonly startReasonField: string = "startReason";
+  public static readonly rewoundDraftField: string = "draft";
   public static readonly chatField: string = "chat";
   public static readonly sentField: string = "sent";
   public static readonly waitingField: string = "waiting";

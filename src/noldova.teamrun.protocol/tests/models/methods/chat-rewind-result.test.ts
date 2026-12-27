@@ -8,7 +8,7 @@
 
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Chat, ChatRewindResult } from "@noldova/teamrun.protocol";
+import { Chat, ChatRewindResult, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ChatRewindResultTests {
@@ -17,7 +17,8 @@ export class ChatRewindResultTests {
     removedMessageIds: ["msg-4", "msg-5"],
     restoredFiles: 3,
     sessionKept: true,
-    restoreRefusal: null
+    restoreRefusal: null,
+    draft: null
   };
 
   @TestMethod
@@ -48,6 +49,18 @@ export class ChatRewindResultTests {
     Assert.isNull(new ChatRewindResult(value.chat, [], null).restoreRefusal);
     Assert.areEqual("$.restoreRefusal",
       Assert.throws(() => ChatRewindResult.fromJson({ ...ChatRewindResultTests.json, restoreRefusal: 1 }), JsonException).path);
+  }
+
+  @TestMethod
+  public carriesTheMessageToOfferBackInsteadOfTheChosenOne(): void {
+    const draft = new Message("m1", "conv-1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+
+    const value = ChatRewindResult.fromJson({ ...ChatRewindResultTests.json, draft: draft.toJson() });
+
+    Assert.areEqual(JSON.stringify(draft.toJson()), JSON.stringify(value.toJson()["draft"]));
+    Assert.areEqual("m1", value.draft?.id);
+    Assert.isNull(ChatRewindResult.fromJson({ ...ChatRewindResultTests.json, draft: undefined }).draft);
+    Assert.areEqual("$.draft", Assert.throws(() => ChatRewindResult.fromJson({ ...ChatRewindResultTests.json, draft: "m1" }), JsonException).path);
   }
 
   @TestMethod

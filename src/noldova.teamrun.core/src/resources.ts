@@ -2547,6 +2547,8 @@ export class Resources {
   public static readonly noFileCopyReason: string = "TeamRun saved no copy of the files before this message.";
   public static readonly folderChangedReason: string = "The chat's folder has changed since this message.";
   public static readonly noReplyToUndoReason: string = "There is no reply to undo.";
+  public static readonly rewindToAskedReason: string = "This message went into a running reply, so the rewind goes back to the message that reply answers.";
+  public static readonly rewindToReplyReason: string = "This message went into a running reply, so the rewind goes back to the start of that reply.";
   public static readonly restoreRefusals: ReadonlyMap<string, string> = new Map([
     ["CheckpointMissing", "The checkpoint taken before that reply is gone, so no files were restored."],
     ["FolderMissing", "The project's folder is missing, so no files were restored."],
