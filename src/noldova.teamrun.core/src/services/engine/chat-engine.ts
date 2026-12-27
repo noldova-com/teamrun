@@ -480,7 +480,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       (message, path, places) => this.writtenImageFoldersOf(message, path, places), this.projects, this.log);
     this.folderLeaves = new FolderLeaves(services, (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction),
       (chatId, work) => this.track(chatId, work));
-    this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
+    this.outside = new OutsideMessages(services, callbacks, this.organization, this.state.continuing);
     this.toolCalls = new McpToolCalls(services, this.state, callbacks);
     this.permissions = new PermissionAsks(services, this.state, callbacks);
     const sends: ISendPlannerCallbacks = {
