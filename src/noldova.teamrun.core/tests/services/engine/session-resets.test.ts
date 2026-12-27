@@ -123,6 +123,22 @@ export class SessionResetsTests {
   }
 
   @TestMethod
+  public async refusesAResetForASessionThatTheLastFailedReplyNeverNamed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await SessionResetsTests.teammateAsync(host, "Alice");
+    await SessionResetsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    host.adapter.failBeforeStart = true;
+    await SessionResetsTests.askAsync(host, chat.id, "@Alice shorten them", alice);
+
+    const response = await SessionResetsTests.dispatchAsync(host, new ChatSessionResetParams(chat.id, alice.id, null, "session-1"));
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+
+    Assert.areEqual(ErrorCode.Conflict, response.info?.name);
+    Assert.areEqual("session-1", member?.nativeSessionId);
+  }
+
+  @TestMethod
   public async keepsAResetWhenAnotherLandsWhileItsFreshTurnRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

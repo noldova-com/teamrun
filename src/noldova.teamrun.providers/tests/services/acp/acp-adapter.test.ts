@@ -830,6 +830,26 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  @TestData("signed-out", ReplyAction.SignIn, false)
+  @TestData("exhausted", null, true)
+  public async keepsASessionThatASignInOrAUsageLimitHoldsBackAndSaysWhich(sessionId: string, action: ReplyAction | null, limited: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], resumable), host.directory.path);
+    agent.authenticates = false;
+    agent.isUsageLimit = (_code, message) => message.includes("balance exhausted");
+    const listener = new RecordingTurnListener();
+
+    const failed = await host.createAcpAdapter(agent).runTurn(host.request("complete", sessionId), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, sessionId, false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.areEqual(action, failed.action);
+    Assert.areEqual(limited, !Object.isNull(failed.limit));
+    Assert.areEqual(0, listener.starts.length);
+    Assert.isFalse(existsSync(join(host.directory.path, "new-sessions.txt")));
+  }
+
+  @TestMethod
   public async startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldSessionIsKeptOrStillRunning(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = AcpAdapterTests.adapter(host, [model], resumable);

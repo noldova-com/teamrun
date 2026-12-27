@@ -7388,6 +7388,30 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async stillSendsTheChatSoFarAfterACommandWhenItsSessionCouldNotBeOpenedAtFirst(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const reviewed = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "Reviewed")]);
+    reviewed.commands = [{ name: "review", description: "Review", argumentHint: "" }];
+    const down = (): FakeClaudeQuery => new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
+    host.factory.next = reviewed;
+    host.factory.queued.push(down(), down(), new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "Again")]));
+    const signal = new AbortController().signal;
+    const chat = "Chat so far: hello\n\nagain";
+
+    try {
+      await adapter.runTurn(ClaudeAdapterTests.commandRequest(host, "/review", null, "/review"), new RecordingTurnListener(), signal);
+      const failed = await adapter.runTurn(ClaudeAdapterTests.commandRequest(host, "again", "s-1", null, chat), new RecordingTurnListener(), signal);
+      const answered = await adapter.runTurn(ClaudeAdapterTests.commandRequest(host, "again", "s-1", null, chat), new RecordingTurnListener(), signal);
+
+      Assert.areEqual(JSON.stringify([true, "s-1", TurnOutcome.Completed]),
+        JSON.stringify([failed.isSessionUnopened, failed.nativeSessionId, answered.outcome]));
+      Assert.areEqual(JSON.stringify(["/review", chat, chat, chat]), JSON.stringify(host.factory.promptTexts));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async sendsTheNextMessagesOwnPromptAfterACommandWhenItHasNoChatSoFar(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
