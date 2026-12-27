@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { untracked } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { DetailKind, Message, MessageAuthor, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
@@ -15,7 +16,9 @@ import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+import { HistoryComponent } from "../../../../src/app/components/history/history.component";
 import { MessageFocus } from "../../../../src/app/models/message-focus";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PaintPacerService } from "../../../../src/app/services/paint-pacer.service";
 
@@ -52,6 +55,22 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
 
     expect(before).toEqual([true, 0]);
     expect(rows()).toBe(3);
+  });
+
+  it("works out the lines of the whole chat only once its messages are open, and holds none of them in place for that", async () => {
+    const held = vi.spyOn(HistoryComponent.prototype, "holdPart");
+    const settled: boolean[] = [];
+    vi.spyOn(ChatDetails, "otherChatsOpen").mockImplementation(() => {
+      settled.push(untracked(() => !Object.isNull(feed.view.viewport()) && feed.view.list().isSettled()));
+      return false;
+    });
+    await feed.view.showAsync("c1");
+    Required.of(paints.held.at(-1))();
+    await feed.view.settleAsync();
+
+    expect(rows()).toBe(3);
+    expect([...new Set(settled)]).toEqual([true]);
+    expect(held).not.toHaveBeenCalled();
   });
 
   it("draws the messages with the tab when the chat was read before its tab was drawn", async () => {

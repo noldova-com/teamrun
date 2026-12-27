@@ -45,6 +45,7 @@ import type { WaitingEntry } from "../../models/waiting-entry";
 import type { WorkEntry } from "../../models/work-entry";
 import type { WorkLines } from "../../models/work-lines";
 import type { WorkRun } from "../../models/work-run";
+import { WorkTally } from "../../models/work-tally";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
@@ -125,7 +126,9 @@ export class WorkLineComponent implements ICopiedLine {
   protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
   private readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
-  private readonly textFolders: Signal<readonly (string | null)[]> = computed(() => [...new Set(this.run().entries.map(t => this.textFolderOf(t)))],
+  private readonly entries: Signal<readonly WorkEntry[]> = computed(() => this.run().entries);
+  protected readonly tally: Signal<WorkTally> = computed(() => new WorkTally(this.entries()));
+  private readonly textFolders: Signal<readonly (string | null)[]> = computed(() => [...new Set(this.entries().map(t => this.textFolderOf(t)))],
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly textReferences: Signal<ReadonlyMap<string | null, ILinkReferenceSource | null>> = computed(() =>
     new Map(this.textFolders().map(t => [t, GitLinkReferences.of(t)])));
@@ -159,7 +162,7 @@ export class WorkLineComponent implements ICopiedLine {
     || this.working().some(t => this.formatter.canStop(t)));
   protected readonly isCrowded: Signal<boolean> = computed(() => this.runningKinds() > 1
     || this.runningKinds() > 0 && this.waiting().length > 0);
-  protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().listed : [],
+  protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.tally().listed : [],
     ...this.lines().isWaitingShown(this.run()) ? this.run().waiting.flatMap(t => t.entries) : []]);
   private readonly loadedEntries: Signal<ReadonlyMap<string, WorkEntry>> = computed(() => new Map(this.shown().filter(t => this.isEntryOpen(t))
     .map(t => [t.key, this.lines().loadedOf(t, this.clipped.withLoaded(t.message))])));
@@ -170,21 +173,21 @@ export class WorkLineComponent implements ICopiedLine {
     if (Object.isNull(live) || !Object.isNull(this.state.of(live)))
       return null;
     const isWriting = !Object.isNull(this.state.writtenOf(live));
-    return this.run().entries.findLast(t => t.message.id === live.id
+    return this.entries().findLast(t => t.message.id === live.id
       && (!Object.isNull(t.runningCall) || isWriting && t.kind === WorkEntryKind.Note)) ?? null;
   });
   protected readonly isListed: Signal<boolean> = computed(() => this.isOpen() && !Object.isNull(this.liveRow()));
   protected readonly worker: Signal<string> = computed(() =>
     Resources.formatNameList([this.headerGroups()].filter(t => !Object.isNull(t)).flatMap(t => t.othersOn(this.run(), this.workers()))));
   private readonly isNamed: Signal<boolean> = computed(() => this.worker() !== String.empty);
-  protected readonly namesFirst: Signal<boolean> = computed(() => this.isNamed() && this.run().received === 0);
+  protected readonly namesFirst: Signal<boolean> = computed(() => this.isNamed() && this.tally().received === 0);
   protected readonly onlyStops: Signal<boolean> = computed(() => this.isListed() && this.runningKinds() === 0 && this.waiting().length === 0);
-  protected readonly namesWork: Signal<boolean> = computed(() => this.isNamed() && this.run().received > 0);
+  protected readonly namesWork: Signal<boolean> = computed(() => this.isNamed() && this.tally().received > 0);
   protected readonly count: Signal<string> = computed(() => {
     const worked = this.workedFor();
     const working = this.workingFor();
-    if (this.run().received > 0)
-      return Resources.formatGroupedCount(this.run().received);
+    if (this.tally().received > 0)
+      return Resources.formatGroupedCount(this.tally().received);
     if (!Object.isNull(worked))
       return this.isNamed() ? Resources.formatNamedWork(Resources.formatDuration(worked)) : Resources.formatWorkedFor(Resources.formatDuration(worked));
     if (!this.isNamed())
@@ -192,11 +195,12 @@ export class WorkLineComponent implements ICopiedLine {
     return Object.isNull(working) ? `${Resources.workSeparator}${this.untimed()}` : Resources.formatNamedWorking(Resources.formatDuration(working));
   });
   private readonly untimed: Signal<string> = computed(() => {
-    const { sent, commands, entries } = this.run();
+    const entries = this.entries();
+    const { sent, commands } = this.tally();
     if (sent > 0)
       return Resources.formatWorkSent(sent);
     if (commands === 0)
-      return entries.find(t => t.kind !== WorkEntryKind.Request)?.lead ?? RequestEntry.tallyOf(this.run().requests);
+      return entries.find(t => t.kind !== WorkEntryKind.Request)?.lead ?? RequestEntry.tallyOf(this.tally().requests);
     const tasks = entries.filter(t => !Object.isNull(t.wakeKind));
     if (tasks.length === 0)
       return Resources.formatWorkCommands(commands);
@@ -207,12 +211,12 @@ export class WorkLineComponent implements ICopiedLine {
     const finished = Resources.formatTasksWakeLabel(tasks.length - running, 0, agents, reminders, unreached);
     return [finished, running > 0 ? Resources.formatRunningTasks(running) : String.empty].filter(t => t.length > 0).join(Resources.workSeparator);
   });
-  protected readonly failures: Signal<string> = computed(() => Resources.formatGroupedFailed(this.run().failedTasks));
-  protected readonly sent: Signal<string> = computed(() => Resources.formatGroupedSent(this.run().received > 0 || !Object.isNull(this.workedFor()) ? this.run().sent : 0));
+  protected readonly failures: Signal<string> = computed(() => Resources.formatGroupedFailed(this.tally().failedTasks));
+  protected readonly sent: Signal<string> = computed(() => Resources.formatGroupedSent(this.tally().received > 0 || !Object.isNull(this.workedFor()) ? this.tally().sent : 0));
   protected readonly worked: Signal<string> = computed(() => {
     const worked = this.workedFor();
     const working = this.workingFor();
-    if (this.run().received === 0)
+    if (this.tally().received === 0)
       return String.empty;
     if (!Object.isNull(working))
       return this.isNamed() ? Resources.formatNamedWorking(Resources.formatDuration(working)) : Resources.formatGroupedWorking(Resources.formatDuration(working));
@@ -221,18 +225,18 @@ export class WorkLineComponent implements ICopiedLine {
     return this.isNamed() ? Resources.formatNamedWork(Resources.formatDuration(worked)) : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
   protected readonly requests: Signal<string> = computed(() => {
-    const tally = RequestEntry.tallyOf(this.run().requests);
+    const tally = RequestEntry.tallyOf(this.tally().requests);
     return tally.length === 0 || this.count().endsWith(tally) ? String.empty : `${Resources.workSeparator}${tally}`;
   });
   private readonly told: Signal<string> = computed(() =>
     [...this.namesWork() ? [this.worked(), this.sent()] : [this.sent(), this.worked()], this.failures(), this.requests()].join(String.empty));
   protected readonly joint: Signal<string> = computed(() =>
-    !this.isNamed() && this.run().received > 0 && this.told().length > 0 ? Resources.workSeparator : String.empty);
+    !this.isNamed() && this.tally().received > 0 && this.told().length > 0 ? Resources.workSeparator : String.empty);
   protected readonly work: Signal<string> = computed(() => this.told().slice(this.joint().length));
   private readonly minute: Signal<number> = computed(() => Math.floor(this.now() / Resources.minuteMilliseconds) * Resources.minuteMilliseconds);
   private readonly ended: Signal<readonly string[]> = computed(() => this.lines().endedIn(this.run(), this.workers()));
   protected readonly time: Signal<string> = computed(() => {
-    const entries = this.run().entries.filter(t => t.kind !== WorkEntryKind.Empty);
+    const entries = this.entries().filter(t => t.kind !== WorkEntryKind.Empty);
     const replies = [...this.run().replies, ...this.workers()].filter(t => t.status !== MessageStatus.Pending)
       .map(t => Date.parse(TimeFormatService.messageTime(t)));
     const start = Math.min(Date.parse(entries.reduce(earliest => earliest).time), ...replies);
@@ -254,13 +258,13 @@ export class WorkLineComponent implements ICopiedLine {
   protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages(), this.part()?.joinedStart) === true);
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
-  protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
+  protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.tally().names));
   protected readonly besideNames: Signal<string> = computed(() => [this.worker(), this.count(), this.sent(), this.worked(), this.failures(), this.requests(), this.time(), this.working().length,
     this.waiting().length, Object.isNull(this.part()), ...this.runningWork(), this.needsWorkRow()].join());
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() =>
-    [...this.run().entries.length > 0 ? this.copiedHead() : [], ...this.showsWork() ? this.copiedWork() : [], ...this.shown().flatMap((t, index) => this.copiedEntry(t, index))]);
+    [...this.run().hasEntries ? this.copiedHead() : [], ...this.showsWork() ? this.copiedWork() : [], ...this.shown().flatMap((t, index) => this.copiedEntry(t, index))]);
 
   public constructor() {
     effect(onCleanup => {
@@ -346,7 +350,7 @@ export class WorkLineComponent implements ICopiedLine {
 
   private copiedHead(): readonly CopiedPart[] {
     const [names = String.empty] = this.names();
-    const from = this.run().received > 0 ? Resources.groupedFrom : String.empty;
+    const from = this.tally().received > 0 ? Resources.groupedFrom : String.empty;
     return [CopiedPart.words(this.namesFirst() ? this.worker() : String.empty, this.count(), from, names,
       ...this.namesWork() ? [Resources.workSeparator, this.worker()] : [], this.joint(), this.work()), CopiedPart.words(this.time())];
   }
@@ -460,7 +464,7 @@ export class WorkLineComponent implements ICopiedLine {
   }
 
   protected toggleEntry(entry: WorkEntry): void {
-    this.lines().toggleEntry(entry, this.run().entries);
+    this.lines().toggleEntry(entry, this.entries());
     if (entry.steps.length === 1)
       entry.steps.forEach(t => this.expansionOf(entry).noteOpening(t.detail.sequence, this.isEntryOpen(entry)));
   }

@@ -144,7 +144,7 @@ describe("InstructionsPageComponent", () => {
     await page.openAsync();
 
     await userEvent.click(page.one(".nol-teamrun-instruction-name", page.row(InstructionKey.Plan)));
-    await Wait.until(() => expect(page.texts(".nol-code-block-body .nol-code-meta", page.detail())).toEqual(["Plans"]), MarkdownWait.coldImport);
+    await Wait.until(() => expect(page.texts(".nol-code-block-body .nol-code-meta", page.detail())).toEqual(["# Plans"]), MarkdownWait.coldImport);
     await userEvent.click(page.one(".nol-markdown-document-view", page.detail()));
 
     await Wait.until(() => expect(page.texts(".nol-markdown-document-preview strong", page.detail())).toEqual(["all"]));

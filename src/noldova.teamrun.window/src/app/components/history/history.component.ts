@@ -119,6 +119,7 @@ export class HistoryComponent implements IRowReveal {
   private rowWait: AbortController = new AbortController();
   private flashChatId: string | null = null;
   private isAtReveal: boolean = false;
+  private shapedRows: SourceRows | null = null;
   private leftFocusMove: (() => void) | null = null;
   protected readonly isOpening: WritableSignal<boolean> = signal(false);
   protected readonly drawnChatId: WritableSignal<string> = signal(String.empty);
@@ -233,11 +234,13 @@ export class HistoryComponent implements IRowReveal {
     });
     effect(() => {
       const rows = this.rows();
-      if (Object.isNull(rows))
+      if (Object.isNull(rows) || this.isOpening())
         return;
       ChatDetails.otherChatsOpen();
       rows.shape();
-      untracked(() => this.holdReader(rows));
+      if (this.shapedRows === rows)
+        untracked(() => this.holdReader(rows));
+      this.shapedRows = rows;
     });
     RequestReads.follow(this.store, () => this.waitingNotes());
     effect(() => {

@@ -2912,13 +2912,19 @@ describe("HistoryComponent", () => {
       }
     });
     const at = SampleData.timestamp;
-    const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Run them.")], null, at, null, at),
-      ...Array.from({ length: 59 }, (_, index) => SampleData.wake(`w${index + 1}`, "c3", index + 1, `TeamRun restarted before your sub-agent agent-${index + 1} ended.`))];
+    const messages = Array.from({ length: 60 }, (_, index) => new Message(`q${index}`, "c3", index, MessageAuthor.User, null, MessageStatus.Completed,
+      [SampleData.detail(0, DetailKind.Text, `Run ${index}.`)], null, at, null, at));
     context.answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 60).toJson() : listed.pageOf(t));
+    fixture.destroy();
+    fixture = TestBed.createComponent(HistoryComponent);
     fixture.componentRef.setInput("chatId", "c3");
+    feed.element().style.height = "600px";
+    fixture.detectChanges();
     await feed.openAsync("c3");
-    await feed.settleAsync();
+    for (let frame = 0; frame < 10; frame++)
+      await HistoryView.renderedFrameAsync();
+    await fixture.whenStable();
     const held = feed.shape();
     const heldRows = feed.element().querySelectorAll("[data-nol-row]").length;
 
