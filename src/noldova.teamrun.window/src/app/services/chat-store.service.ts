@@ -426,6 +426,7 @@ export class ChatStoreService {
   private requestedWindow: ConversationWindow | null = null;
   private selectedWindow: ConversationWindow | null = null;
   private openingWindow: ConversationWindow | null = null;
+  private hasTabBefore: boolean = false;
   private selecting: Promise<unknown> = Promise.resolve();
   private catalogReload: Promise<boolean> | null = null;
   private kindLoad: Promise<void> | null = null;
@@ -1018,7 +1019,7 @@ export class ChatStoreService {
 
   public async openingReadAsync(): Promise<void> {
     const opening = this.openingConversationIdSignal();
-    if (!Object.isNull(opening))
+    if (this.hasTabBefore && !Object.isNull(opening))
       await this.historyReadAsync(opening);
   }
 
@@ -1766,6 +1767,7 @@ export class ChatStoreService {
 
   public conversationOpening(conversationId: string): void {
     const inView = this.conversationsInViewSignal().includes(conversationId);
+    this.hasTabBefore = this.context.hasDocuments();
     this.markOpening(inView ? null : conversationId);
     if (inView)
       void this.selectConversation(conversationId);

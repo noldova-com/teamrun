@@ -890,6 +890,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window asks as soon as the person clicks the chat, while its tab is drawn (`ChatStoreService.conversationOpening`), and the tab waits for that same read; when it fails first, the tab asks again.
   The page of a chat the person opens is loaded only once the chat's messages are read (`ConversationLoader`), so the window keeps the tab before in view until the new one can show them; the tab and its title change at once.
   It waits for at most `Resources.openingReadPatienceMilliseconds`, which is shorter than the window keeps a tab in view.
+  When no tab was open at the click, nothing could stay in view, so the page is loaded at once.
   A tab whose chat still isn't read then is painted once without messages, and `HistoryComponent` draws them after that paint (`PaintPacerService`); until then it shows nothing of the chat a reused tab showed before, and a jump to a message waits; a window that isn't shown paints nothing, so it draws them at once.
   The core parses each stored message of such a page once (`ExpandedRecord.value`), and writes it as JSON again only for the reply that brings it.
   A read of the rows just before or after the ones held is such a page too.

@@ -32,6 +32,7 @@ describe("ConversationLoader", () => {
 
   beforeEach(async () => {
     context = SampleData.createContext();
+    context.hasDocuments.set(true);
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(),
       new Chat("c2", null, "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
     store = ChatStoreService.of(context);
@@ -64,6 +65,19 @@ describe("ConversationLoader", () => {
   it("loads the page at once when the person opens no chat, as for a tab the window brings back", async () => {
     expect(await loader.loadAsync()).toBe(ConversationComponent);
     expect(clock.remaining).toEqual([]);
+  });
+
+  it("loads the page before the messages are read when no tab is open that could stay in view", async () => {
+    const page = new DeferredResponse();
+    answerSecond(() => page.promise);
+    context.hasDocuments.set(false);
+    store.conversationOpening("c2");
+    context.hasDocuments.set(true);
+
+    expect(await loader.loadAsync()).toBe(ConversationComponent);
+    expect([store.isHistoryLoaded("c2"), clock.remaining]).toEqual([false, []]);
+    page.resolve(SampleData.page([], false, false).toJson());
+    await store.historyReadAsync("c2");
   });
 
   it("loads the page without the messages when they take longer than the window keeps the tab before in view", async () => {
