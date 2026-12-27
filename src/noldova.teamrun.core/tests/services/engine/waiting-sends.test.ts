@@ -2178,8 +2178,8 @@ export class WaitingSendsTests {
     await host.engine.waitForIdle();
     const kept = Listed.at((await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages, 0);
     const unsent = (await host.approvals.listUnsentAnswersAsync()).length;
-    const shown = host.listener.events.filter(t => t.name === EventName.WaitingMessagesChanged).flatMap(t => WaitingMessagesPayload.fromJson(t.payload).messages)
-      .map(t => t.id);
+    const shown = host.listener.events.filter(t => t.name === EventName.WaitingMessagesChanged)
+      .flatMap(t => WaitingMessagesPayload.fromJson(t.payload).messages).map(t => t.id);
     await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
     await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(kept.id));
     await host.adapter.requested(2);
