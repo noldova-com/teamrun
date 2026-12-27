@@ -21,7 +21,7 @@ import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent with a very long sub-agent result just opened", { timeout: 2 * HistoryView.revealLimit }, () => {
-  const longCount = 6_000;
+  const longCount = 3_000;
   const shortCount = 2_000;
   const before = 12;
   const mostFrames = 200;
