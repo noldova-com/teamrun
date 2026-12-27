@@ -1113,7 +1113,8 @@ export class ComposerComponent {
     const text = event.clipboardData?.getData(Resources.pastedTextMediaType) ?? String.empty;
     const pasted = Array.from(event.clipboardData?.files ?? []);
     const files = text.length > ProtocolResources.contentClipLength
-      ? [new File([text], Resources.pastedTextName, { type: Resources.pastedTextMediaType })] : pasted.filter(t => !ComposerComponent.isPictureOf(t, text));
+      ? [new File([text], Resources.pastedTextName, { type: Resources.pastedTextMediaType })]
+      : pasted.filter(t => pasted.length > 1 || !ComposerComponent.isPictureOf(t, text));
     if (files.length === 0 || !this.canCompose())
       return;
     event.preventDefault();

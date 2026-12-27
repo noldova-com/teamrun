@@ -5234,6 +5234,21 @@ describe("ComposerComponent", () => {
     expect(pasted).toEqual([[false, 0], [true, 1], [true, 2], [true, 3], [true, 4], [true, 5]]);
   });
 
+  it("attaches every file of a paste of several, one named image.png among them, beside the names or paths file managers write", async () => {
+    await prepare();
+    await render();
+    const files = [new File(["a"], "image.png", { type: "image/png" }), new File(["b"], "notes.txt", { type: "text/plain" })];
+
+    for (const text of ["image.png\nnotes.txt", "/home/ana/image.png\n/home/ana/notes.txt"]) {
+      const transfer = transferOf(files);
+      transfer.setData(Resources.pastedTextMediaType, text);
+      box().dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+      await fixture.whenStable();
+    }
+
+    expect(rows()).toHaveLength(4);
+  });
+
   it("takes files chosen, pasted and dropped, keeps them when sending fails, then sends a message of files alone", async () => {
     context.fail(MethodName.MessageSend, "Disconnected");
     await prepare();
