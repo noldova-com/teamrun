@@ -66,6 +66,7 @@ import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import { Guid } from "../../models/guid.js";
+import { JsonObjects } from "../../models/json-objects.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
@@ -1080,7 +1081,7 @@ export class ChatsService implements IChatsService {
 
   private readStored(record: DataRecord, projectId: string | null): JsonObject {
     const stored: JsonValue = JSON.parse(record.readString(Resources.jsonColumn));
-    const chat: JsonObject = Object.isObject(stored) && !Array.isArray(stored) ? stored : {};
+    const chat: JsonObject = JsonObjects.is(stored) ? stored : {};
     if (!Object.isNull(projectId))
       return chat;
     const own = this.context.chatFolders.pathOf(record.readString(Resources.idColumn));
