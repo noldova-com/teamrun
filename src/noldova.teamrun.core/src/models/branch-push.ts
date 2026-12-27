@@ -17,6 +17,7 @@ export class BranchPush {
   public readonly path: string;
   public readonly branch: string;
   public readonly commitId: string;
+  public readonly previousCommitId: string;
   public readonly gitFolder: string;
   public readonly folder: string;
   public readonly pushedAt: string;
@@ -30,6 +31,7 @@ export class BranchPush {
     this.path = remote.path;
     this.branch = entry.branch;
     this.commitId = entry.commit;
+    this.previousCommitId = entry.previous;
     this.gitFolder = entry.gitFolder;
     this.folder = entry.folder;
     this.pushedAt = entry.pushedAt;

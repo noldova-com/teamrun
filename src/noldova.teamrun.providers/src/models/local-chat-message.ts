@@ -92,6 +92,16 @@ export class LocalChatMessage {
     return Object.isNull(end) ? this : this.withContextEnd(this.text, this.parts, end);
   }
 
+  public get imageCount(): number {
+    return this.parts.filter(t => !Object.isNull(t.imageUrl)).length;
+  }
+
+  public withoutImages(): LocalChatMessage {
+    const count = this.imageCount;
+    return count === 0 ? this : new LocalChatMessage(this.role, `${this.plainText}\n\n${LocalResources.formatImagesLeftOut(count)}`, [], this.toolCalls, this.toolCallId,
+      this.turnId, this.summaryStart, this.files, this.contextEnd);
+  }
+
   public toJson(): JsonObject {
     return {
       [LocalResources.roleField]: this.role,

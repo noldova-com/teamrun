@@ -456,6 +456,17 @@ export class TeamRunApp {
       ProcessControl.stop(alive.pid);
   }
 
+  public async endByForceAsync(): Promise<void> {
+    const runtime = this.runtimeProcesses();
+    const pid = await this.electronApp.evaluate(() => process.pid);
+    if (process.platform === "win32")
+      ProcessControl.stop(pid);
+    else
+      ProcessControl.stopGroup(pid);
+    TeamRunApp.stopAlive(runtime);
+    await this.waitForExitAsync();
+  }
+
   private static argumentsOf(pid: number): readonly string[] {
     try {
       return readFileSync(path.join(TeamRunApp.PROCESSES, String(pid), "cmdline"), "utf8").split("\0");

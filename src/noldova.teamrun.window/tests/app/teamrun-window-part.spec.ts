@@ -707,7 +707,7 @@ describe("TeamRun's window part", () => {
 
     await expect(part.reconnectAsync()).resolves.toBe(true);
     await Wait.until(() => expect([MethodName.MessageListOpen, MethodName.PersonFlagList, MethodName.NotPutBackList, MethodName.OrganizationList,
-      MethodName.ChatList, MethodName.TeammateList, MethodName.DailyBackupRead].map(t => context.count(t))).toEqual([2, 2, 2, 2, 2, 2, 2]));
+      MethodName.ChatListPart, MethodName.TeammateList, MethodName.DailyBackupRead].map(t => context.count(t))).toEqual([2, 2, 2, 2, 2, 2, 2]));
     const reports = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WindowFocused)).map(t => t.parameters);
     expect(reports).toHaveLength(2);
     expect(reports[1]).toEqual(reports[0]);
@@ -729,7 +729,7 @@ describe("TeamRun's window part", () => {
     context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
 
     expect(context.workingMarks).toEqual([]);
-    expect([MethodName.WindowFocused, MethodName.OrganizationList, MethodName.ChatList, MethodName.TeammateList].map(t => context.count(t)))
+    expect([MethodName.WindowFocused, MethodName.OrganizationList, MethodName.ChatListPart, MethodName.TeammateList].map(t => context.count(t)))
       .toEqual([1, 1, 1, 1]);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
       .toEqual([9, 0]);

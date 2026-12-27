@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { TestProgram } from "./test-program.fixture.js";
 
-export type FakeTaskTreeMode = "follow" | "sequence" | "stay";
+export type FakeTaskTreeMode = "follow" | "leave" | "sequence" | "stay";
 
 export class FakeTaskTree {
   public static start(pidFile: string, depth: number, mode: FakeTaskTreeMode = "follow", outlivesOnWindows: boolean = false): ChildProcess {
@@ -59,7 +59,7 @@ export class FakeTaskTree {
       return;
     }
     if (depth > 1)
-      FakeTaskTree.start(pidFile, depth - 1);
+      FakeTaskTree.start(pidFile, depth - 1, mode === "leave" ? "stay" : "follow", mode === "leave");
     const parent = process.ppid;
     setInterval(() => {
       try {

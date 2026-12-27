@@ -18,7 +18,8 @@ export class LocalShell {
     + "$null = Get-Command TeamRun-NoSuchCommand -ErrorAction Ignore; if (([datetime]::Now - $from).TotalSeconds -ge 2) { Start-Sleep -Seconds 15 }";
   private static readonly quotedLength: number = 69;
   public static readonly modules: string = "if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { 'Utility', 'Management' | ForEach-Object { "
-    + "try { Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.' + $_) -ErrorAction Ignore } catch { } }; $Error.Clear() }; "
+    + "try { Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.' + $_) -ErrorAction Ignore } catch { } }; "
+    + "try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }; $Error.Clear() }; "
     + " ".repeat(LocalShell.quotedLength);
   private static readonly firstWords: ReadonlyMap<string, string> = new Map<string, string>([
     ["using", String.empty], ["param", "("], ["begin", "{"], ["process", "{"], ["end", "{"], ["dynamicparam", "{"]

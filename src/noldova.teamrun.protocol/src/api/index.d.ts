@@ -1069,6 +1069,11 @@ export declare enum MethodName {
    */
   ChatList = "ChatList",
   /**
+   * Lists a project's chats, or the chats without a project, one part after another, the chats changed last first.
+   * Parameters: `ChatListPartParams`. Result: `ChatListPart`.
+   */
+  ChatListPart = "ChatListPart",
+  /**
    * Lists a project's empty chats, or the empty ones without a project: no message, and no draft text, attachment or missing
    * file. Parameters: `ChatListParams`. Result: an array of `Chat`.
    */
@@ -2266,6 +2271,8 @@ export declare class Resources {
   public static readonly titleChosenField: string;
   /** Name of a chat's field for the existing folder a person attached to it: `attachedFolder`. */
   public static readonly attachedFolderField: string;
+  /** Name of a chat's field for the folder its teammates work in: `folder`. */
+  public static readonly folderField: string;
   /** Name of a chat's field for the extra folders its teammates can use beside its main folder: `extraFolders`. */
   public static readonly extraFoldersField: string;
   /** Name of a chat's field for the GitHub accounts a person allowed though another is the default: `allowedGitHubAccounts`. */
@@ -2507,11 +2514,21 @@ export declare class Resources {
    */
   public static readonly memberSettingsSource: string;
   /**
+   * The planPassingSources protocol values: the `source` of each of TeamRun's own notes after which a plan still waits for the person's approval.
+   */
+  public static readonly planPassingSources: readonly string[];
+  /**
    * The sessionResetSource protocol value: the `source` of the note a session reset posts as the chat's divider, whose payload names the
    * teammate whose session was reset by `teammateId`, `null` for the chat's default teammate, and `teammateName`, and the teammate that reset it
    * by `byTeammateId` and `byName`, both `null` for the person.
    */
   public static readonly sessionResetSource: string;
+  /**
+   * The sessionChangedSource protocol value: the `source` of the note that says why a teammate's next reply in a chat doesn't go on in its last
+   * session there: its own provider changed, that provider's profile folder or server address changed, or it took over a chat that had no
+   * teammate. Its payload names the teammate by `teammateId` and `teammateName`.
+   */
+  public static readonly sessionChangedSource: string;
   /**
    * The wentAheadSource protocol value: the `source` of the note that tells a reply waits on the person while later replies in its chat go ahead.
    * In a manager's chat it's TeamRun's own message, whose payload names the waiting reply by `messageId`, its chat by `chatId` and its teammate by
@@ -3814,6 +3831,11 @@ export declare class Resources {
    * Name of the field listing the checkouts whose log of pushes could not be read: `unreadFolders`.
    */
   public static readonly unreadFoldersField: string;
+
+  /**
+   * Name of the field listing the pushed commits whose messages could not be read: `unreadCommits`.
+   */
+  public static readonly unreadCommitsField: string;
   /**
    * Name of a provenance's requested settings field: `requested`.
    */
@@ -4157,6 +4179,14 @@ export declare class Resources {
    * Name of a rewind scope's field that says why teammates will forget the chat: `lostSessionReason`.
    */
   public static readonly lostSessionReasonField: string;
+  /**
+   * Name of a rewind scope's field that says where the rewind goes back to instead of the chosen message: `startReason`.
+   */
+  public static readonly startReasonField: string;
+  /**
+   * Name of a rewind result's field holding the person's message to offer back instead of the chosen one: `draft`.
+   */
+  public static readonly rewoundDraftField: string;
   /**
    * Name of a rewind result's field holding the chat: `chat`.
    */
@@ -11712,6 +11742,140 @@ export declare class ChatListParams {
 }
 
 /**
+ * A place in a project's chat list, newest change first: the last chat a part gave. The next part starts after it.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatListMark {
+  /**
+   * When the chat was last changed, as an ISO 8601 text.
+   */
+  public readonly updatedAt: string;
+
+  /**
+   * The `Chat` id, which orders chats changed at the same moment.
+   */
+  public readonly id: string;
+
+  /**
+   * Initializes the place.
+   * @param updatedAt When the chat was last changed.
+   * @param id The `Chat` id.
+   * @throws ArgumentException when `updatedAt` or `id` is blank.
+   */
+  public constructor(updatedAt: string, id: string);
+
+  /**
+   * Reads the place from untrusted JSON.
+   * @param value The untrusted value, expected to carry `updatedAt` and `id`, both strings.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The place.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatListMark;
+
+  /**
+   * Reads the place from a reader.
+   * @param reader The reader of the place's object.
+   * @returns The place.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): ChatListMark;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `updatedAt` and `id`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatListPart`: whose chats, and where the part starts.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatListPartParams {
+  /**
+   * The `Project` id, or `null` for the chats without a project.
+   */
+  public readonly projectId: string | null;
+
+  /**
+   * The place the part starts after, or `null` for the first part.
+   */
+  public readonly after: ChatListMark | null;
+
+  /**
+   * Initializes the parameters.
+   * @param projectId The `Project` id, or `null` for the chats without a project.
+   * @param after The `next` of the part before, or `null` for the first part, the default.
+   * @throws ArgumentException when `projectId` is blank.
+   */
+  public constructor(projectId: string | null, after?: ChatListMark | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `projectId`, a string or `null`, and `after`, a place or `null`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatListPartParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `projectId` and `after`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One part of a project's chat list, the chats changed last first.
+ * @remarks
+ * A chat that changes while the parts are read moves to the list's front, so it can come in no later part; its event tells the reader.
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatListPart {
+  /**
+   * The part's chats, the one changed last first.
+   */
+  public readonly chats: readonly Chat[];
+
+  /**
+   * The place the next part starts after, or `null` when this is the last one.
+   */
+  public readonly next: ChatListMark | null;
+
+  /**
+   * Initializes the part.
+   * @param chats The part's chats, the one changed last first.
+   * @param next The place the next part starts after, or `null` when this is the last one.
+   */
+  public constructor(chats: readonly Chat[], next: ChatListMark | null);
+
+  /**
+   * Reads the part from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chats`, an array of `Chat`, and `next`, a place or `null`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The part.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatListPart;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chats` and `next`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of `ChatMove`: the chat and the project it moves to.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -12384,6 +12548,11 @@ export declare class ChatRewindResult {
    * changed since; `null` when it finished or none was asked for.
    */
   public readonly restoreRefusal: string | null;
+  /**
+   * The person's message to offer back in the message box instead of the chosen one: the message that a reply answers, when the chosen one
+   * was sent into that reply; `null` when the chosen message itself comes back.
+   */
+  public readonly draft: Message | null;
 
   /**
    * Initializes the result.
@@ -12392,14 +12561,15 @@ export declare class ChatRewindResult {
    * @param restoredFiles How many files the restore changed, or `null`.
    * @param sessionKept Whether the provider's session continues; `false` by default.
    * @param restoreRefusal Why the asked-for restore changed no files, or `null`; `null` by default.
+   * @param draft The person's message to offer back instead of the chosen one, or `null`; `null` by default.
    */
   public constructor(chat: Chat, removedMessageIds: readonly string[], restoredFiles: number | null, sessionKept?: boolean,
-    restoreRefusal?: string | null);
+    restoreRefusal?: string | null, draft?: Message | null);
 
   /**
    * Reads the result from untrusted JSON.
    * @param value The untrusted value, expected to carry `chat`, `removedMessageIds`, `restoredFiles`, and optionally
-   * `sessionKept` (`false` when absent) and `restoreRefusal` (`null` when absent).
+   * `sessionKept` (`false` when absent), `restoreRefusal` and `draft` (`null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The result.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -13586,6 +13756,11 @@ export declare class ChatRewindScope {
    * Why they will, and what they are told of the chat; `null` with the title.
    */
   public readonly lostSessionReason: string | null;
+  /**
+   * Where the rewind goes back to, in plain words, when the chosen message was sent into a running reply: to the message that the reply answers,
+   * or to the reply's start when no message asked for it; `null` when it goes back to the chosen message, and from a runtime part that doesn't say.
+   */
+  public readonly startReason: string | null;
 
   /**
    * Initializes the scope.
@@ -13595,14 +13770,15 @@ export declare class ChatRewindScope {
    * @param keepsSession Whether the next reply still knows what was said before; `null`, the default, when there is nothing to say about it.
    * @param lostSessionTitle Which teammates will forget the chat; `null` by default.
    * @param lostSessionReason Why they will; `null` by default.
+   * @param startReason Where the rewind goes back to instead of the chosen message; `null` by default.
    */
   public constructor(wholeFolderReason: string | null, replies?: number | null, noRestoreReason?: string | null, keepsSession?: boolean | null,
-    lostSessionTitle?: string | null, lostSessionReason?: string | null);
+    lostSessionTitle?: string | null, lostSessionReason?: string | null, startReason?: string | null);
 
   /**
    * Reads the scope from untrusted JSON.
    * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`, `noRestoreReason`, `keepsSession`,
-   * `lostSessionTitle` and `lostSessionReason`.
+   * `lostSessionTitle`, `lostSessionReason` and `startReason`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -16862,6 +17038,20 @@ export declare class ReplyPart {
    * @param steer The message that came in after them, or `null` for the last part.
    */
   public constructor(details: readonly MessageDetail[], steer: Message | null);
+}
+
+/**
+ * Tells which messages after a plan leave it waiting for the person's approval.
+ */
+export declare class PlanWait {
+  /**
+   * Reads whether a plan still waits after a message: one that was sent into the reply that wrote the plan, the waiting reply whose message
+   * that reply read, or TeamRun's own line about settings changed in the chat, a compacted session, a teammate that went ahead or the reset
+   * of another teammate's session. The reset of its own teammate's session, another reply and any other message end the wait.
+   * @param message A message that stands after the plan's reply.
+   * @param plan The reply whose plan waits.
+   */
+  public static goesOnAfter(message: Message, plan: Message): boolean;
 }
 
 /**
@@ -21815,6 +22005,42 @@ export declare class TeammateIssue {
 }
 
 /**
+ * A clone whose commits a teammate pushed and whose messages couldn't be read.
+ * @remarks
+ * Instances are immutable. `fromReader` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class UnreadCommits {
+  /** The teammate that pushed. */
+  public readonly teammateId: string;
+  /** The host of the repository the push went to, such as `github.com`. */
+  public readonly host: string;
+  /** The path of that repository. */
+  public readonly path: string;
+  /** The clone's folder. */
+  public readonly folder: string;
+
+  /**
+   * Initializes it.
+   * @param teammateId The teammate that pushed.
+   * @param host The host of the repository the push went to, such as `github.com`.
+   * @param path The path of that repository.
+   * @param folder The clone's folder.
+   */
+  public constructor(teammateId: string, host: string, path: string, folder: string);
+
+  /**
+   * Validates and creates it.
+   * @param reader A reader positioned at the object.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromReader(reader: JsonReader): UnreadCommits;
+
+  /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
  * Result of `TeammateIssueList`, and parameters of `IssuesSettle`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -21823,12 +22049,15 @@ export declare class TeammateIssue {
 export declare class TeammateIssueList {
   /** The issues of all teammates, each once, the one named last first. A number can also be a pull request's, and an issue can be closed: only the host knows. */
   public readonly issues: readonly TeammateIssue[];
+  /** The clones whose pushed commits couldn't be read since the app started, so issues only they name may be missing. */
+  public readonly unreadCommits: readonly UnreadCommits[];
 
   /**
    * Initializes it.
    * @param issues The issues of all teammates, each once, the one named last first. A number can also be a pull request's, and an issue can be closed: only the host knows.
+   * @param unreadCommits The clones whose pushed commits couldn't be read since the app started, so issues only they name may be missing; none when omitted.
    */
-  public constructor(issues: readonly TeammateIssue[]);
+  public constructor(issues: readonly TeammateIssue[], unreadCommits?: readonly UnreadCommits[]);
 
   /**
    * Validates and creates it from a parsed JSON value.

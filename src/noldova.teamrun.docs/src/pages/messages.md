@@ -603,7 +603,7 @@ On **Resume**, the waiting messages go in their order, and each teammate hears w
 
 A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy message** and **Show stats** beside them when you point at or focus the reply, as [When a reply ends](approving.md#when-a-reply-ends) tells.
 **Copy message** copies the reply's text, so a reply with no text, such as one that failed before it wrote anything, has none.
-Its **Show stats** takes Copy's place.
+Its **Show stats** takes that button's place.
 A reply still being written has neither until it ends.
 
 ![A question, then a reply that failed after one command step and before it wrote any text, its name row with how long it worked, Show stats and Failed, and no Copy](/screenshots/messages-footer-no-text.png)
@@ -612,22 +612,22 @@ Replies of one teammate that stand under one name read as one answer.
 Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them, up to the next line from another chat or of this chat's own work.
 It has one time, the first reply's, one **Worked for** that counts the work of all of them, and one **Stop** while any of them runs.
 While any of them works or asks for a permission, it says **Working for** and the time since the first one started, as a [line of messages from other chats](#several-messages-from-other-chats) does.
-**Copy** and **Show stats** are beside that time, and show when you point at or focus any of the replies; nothing comes under the last text.
-Its **Copy** copies all their texts in order, with an empty line between them.
+**Copy message** and **Show stats** are beside that time, and show when you point at or focus any of the replies; nothing comes under the last text.
+Its **Copy message** copies all their texts in order, with an empty line between them.
 Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
 A reply that a background task started and that had nothing to say isn't in the chat, but its time and usage count, and its line starts with **No text**.
 **Time in background** adds up how long their background work went on after them, and counts work that ran at the same time once.
 When the replies are from more than one day, each line shows its date too.
-With more than about 950 messages from the first of them to the last, **Copy** and **Show stats** take only the replies TeamRun has read, and the panel says so; it also says when the ones before or after them aren't read yet.
-While one of them is still being written, the name row shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
+With more than about 950 messages from the first of them to the last, **Copy message** and **Show stats** take only the replies TeamRun has read, and the panel says so; it also says when the ones before or after them aren't read yet.
+While one of them is still being written, the name row shows how long the work has taken, and **Copy message** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name row, such as one after a note, has its own time and buttons.
 A reply right under a line from another chat has no name row of its own, also when it answers your message or starts with a step.
-The line speaks for it: its time joins the line's, and its **Copy** and **Show stats** are at the end of the line's row, after the time.
+The line speaks for it: its time joins the line's, and its **Copy message** and **Show stats** are at the end of the line's row, after the time.
 While it is still being written, the line's row shows what it is doing, with **Stop**.
-The line's **Copy** takes only the replies below it, up to the next line or name.
+The line's **Copy message** takes only the replies below it, up to the next line or name.
 Only a reply that needs its own name keeps it there, such as the first one after your message, one that failed or one that came much later.
-Replies right under a line of this chat's own work, such as the commands a teammate ran in the background, have no name row either: they join that line, their **Copy** and **Show stats** are at the end of its row, and that **Copy** also takes only the replies below the line.
+Replies right under a line of this chat's own work, such as the commands a teammate ran in the background, have no name row either: they join that line, their **Copy message** and **Show stats** are at the end of its row, and that **Copy message** also takes only the replies below the line.
 The steps of the replies below a line stay in their place under it, also when you open the line.
 
 The files these replies edited are in one card under the last of them.
@@ -680,7 +680,7 @@ Click the row to read everything in its place, laid out as with the setting off:
 The texts that also show while it's closed stay bright, and the others are greyer.
 What you opened stays open when another reply joins.
 Find, a link to a message and a jump to a step open the row by themselves when what they show is folded; a last text in view needs no opening.
-**Copy**, **Show stats** and the edited files count every reply under the name.
+**Copy message**, **Show stats** and the edited files count every reply under the name.
 
 ![The same replies opened, the texts that were folded greyer, with a line for each background task and the steps between them](/screenshots/messages-last-text-opened.png)
 
@@ -700,6 +700,7 @@ With the wheel, the trackpad and the keys, a chat scrolls without bars.
 Choose **Add files** (the **+** in the box), or paste or drop files on it.
 You can attach up to 10 files to a message: up to 10 MiB per image and 100 MiB per other file.
 Pasting more than 262,144 characters of text attaches it as a text file, `pasted.txt`, instead of filling the box.
+Cells copied from a spreadsheet come with a picture of them; TeamRun pastes their text and leaves the picture out.
 
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
 Your message lists each attached file on its own line, in order: its icon, its name and its size.

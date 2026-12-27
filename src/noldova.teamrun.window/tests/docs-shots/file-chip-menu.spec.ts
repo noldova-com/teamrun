@@ -19,6 +19,7 @@ import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { Required } from "../fixtures/required.fixture";
 import { RightClick } from "../fixtures/right-click.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../fixtures/teammate.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ActivityViewComponent } from "../../src/app/components/activity-view/activity-view.component";
 import { FolderShowLabel } from "../../src/app/models/folder-show-label";
@@ -31,7 +32,7 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
   const at = SampleData.timestamp;
   const thought = "The fix goes in the runtime.\n[The architecture](documents/ARCHITECTURE.md) lays out its parts.";
   const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
-    at, at, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, thought, null, at)]);
+    at, at, null, [], "builder", "Builder"), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, thought, null, at)]);
   const chip = ".call-thought a.nol-link-reference-chip";
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ActivityViewComponent>;
@@ -41,6 +42,7 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
   beforeEach(() => {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     context = SampleData.createContext()
+      .answer(MethodName.TeammateList, () => [TeammateFixture.plain("builder", "Builder").toJson()])
       .answer(MethodName.MessageActivityPage, () => new ReplyPage([ReplySummary.fromMessage(thinking)], false, false, false).toJson())
       .answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(thinking).toJson())
       .answer(MethodName.MessageDetails, () => thinking.toJson())

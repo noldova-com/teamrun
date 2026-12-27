@@ -341,7 +341,7 @@ describe("OrganizationChatComponent", () => {
 
       await Wait.until(() => expect(sent().map(t => [t.chatId, t.responderTeammateId, t.text])).toEqual([["org-alice", "alice", "Hello"]]));
       await Wait.until(() => expect(box()?.value).toBe(""));
-      expect([whileOpening, context.count(MethodName.ChatList) > 1]).toEqual([null, true]);
+      expect([whileOpening, context.count(MethodName.ChatListPart) > 1]).toEqual([null, true]);
       release();
     });
 
