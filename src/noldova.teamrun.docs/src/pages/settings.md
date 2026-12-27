@@ -296,7 +296,7 @@ See [What each provider can do](provider-features.md).
   See [Search from the address field](browser.md#search-from-the-address-field).
 - **Ask where to save each file**, off by default, asks for a place each time you download a file in the browser, instead of using your system's downloads folder.
   See [Download a file](browser.md#download-a-file).
-- **Save history**, on by default, keeps the pages you visit in the browser's tabs of your own, for 90 days and on this computer only; turning it off keeps what is already saved.
+- **Save history**, on by default, keeps the pages you visit in the browser's tabs of your own, for 90 days and on this computer only; turning it off keeps what is already saved, and each open tab still keeps its last 50 pages and what you typed there until you close it.
   See [Find a page you visited](browser.md#find-a-page-you-visited).
 - **Delete what sites saved…** signs you out of the sites in your own tabs and deletes the data they keep on this computer; your history, bookmarks and open tabs stay.
   See [Clear browsing data](browser.md#clear-browsing-data).

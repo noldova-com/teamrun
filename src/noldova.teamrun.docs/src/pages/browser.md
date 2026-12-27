@@ -204,6 +204,7 @@ To remove pages from it:
 
 To keep no new pages, turn off **Save history** in Settings, on the **Browser** page.
 What is already kept stays until you remove it or TeamRun deletes it as too old.
+Each open tab of your own still keeps its last 50 pages and what you typed there until you close it.
 
 ### Clear browsing data
 
