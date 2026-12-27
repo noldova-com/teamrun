@@ -40,9 +40,9 @@ export class LocalSlowServerTests {
   @TestData("waitForModelAsync(true)", "TypeError: terminated", "Done at last.")
   @TestData("waitForToolAsync(true)", "TypeError: fetch failed", "count 1")
   public async waitsForAnAnswerLongerThanTheRuntimesOwnRequestsDoAsync(step: string, control: string, text: string): Promise<void> {
-    const [told, errors] = await LocalSlowServerTests.playAsync(step, LocalSlowServerTests.SHORT_LIMITS, () => undefined);
+    const [told, errors, end] = await LocalSlowServerTests.playAsync(step, LocalSlowServerTests.SHORT_LIMITS, () => undefined);
 
-    Assert.areEqual(`${SlowLocalTurn.waiting}\n${JSON.stringify([control, TurnOutcome.Completed, text])}`, told, errors);
+    Assert.areEqual(`${SlowLocalTurn.waiting}\n${JSON.stringify([control, TurnOutcome.Completed, text])} 0`, `${told} ${end}`, errors);
   }
 
   @TestMethod

@@ -1858,6 +1858,8 @@ export class LocalAdapterTests {
   @TestData("<function=list_files><parameter=path>sub", "length")
   @TestData("<function=list_files><parameter=path>sub</parameter>", "length")
   @TestData("<function=list_files><parameter=path>sub</function></tool_call>", "stop")
+  @TestData("<function=list_files><parameter=path>.<parameter=limit>1</parameter></function></tool_call>", "stop")
+  @TestData("<function=list_files><parameter=path>.</parameter><parameter=a>1<parameter=b>2</parameter></function></tool_call>", "length")
   @TestData("{\"name\": \"list_files\", \"arguments\": {\"path\": \"su", "length")
   public async runsNoCallWrittenAsTextThatEndsInItsMiddleButTheOneBeforeItAsync(text: string, reason: string): Promise<void> {
     await using turn = await LocalTurn.startAsync({ error: "Failed to parse tool call" }, LocalAdapterTests.afterAWholeCall(text, reason));

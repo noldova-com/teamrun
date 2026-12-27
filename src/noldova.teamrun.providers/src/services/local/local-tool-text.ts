@@ -23,7 +23,7 @@ export class LocalToolText {
   private static readonly functionTag: RegExp = /<function=([^>\s]+)>([\s\S]*?)(<\/function>|$)/u;
   private static readonly parameterStart: string = "<parameter=";
   private static readonly cutName: RegExp = /^\{\s*"name"\s*:\s*"([^"]+)"/u;
-  private static readonly parameterTags: RegExp = /<parameter=([^>\s]+)>([\s\S]*?)<\/parameter>/gu;
+  private static readonly parameterTags: RegExp = /<parameter=([^>\s]+)>((?:(?!<parameter=[^>\s]+>)[\s\S])*?)<\/parameter>/gu;
   private static readonly parseFailure: RegExp = /does not match the expected [\w-]+ format|Failed to parse tool call/iu;
   private static readonly edgeNewlines: RegExp = /^\n|\n$/gu;
 
