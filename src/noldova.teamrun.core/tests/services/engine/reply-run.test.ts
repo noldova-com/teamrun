@@ -2864,18 +2864,7 @@ export class ReplyRunTests {
   @TestData("hand-off", "ends")
   public async keepsWhatIsSavedInAnEndedReplyRightBeforeItsSubAgentsStep(change: string, step: string): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.adapter.modeIds = ["ask", "plan"];
-    host.adapter.readOnlyModes = ["plan"];
-    host.adapter.planMode = "plan";
-    const chat = await host.createChatAsync();
-    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
-    host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running),
-      new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
-    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
-      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
-    await host.engine.waitForIdle();
-    host.adapter.extraDetails = [];
-    const id = Listed.at(sent.replies, 0).id;
+    const { id } = await ReplyRunTests.planWithHelperAsync(host);
     const listener = ReplyRunTests.listenerOf(host);
     const update = host.messages.updateHeldAsync.bind(host.messages);
     host.messages.updateHeldAsync = async (message, held, isStreamed) => {
@@ -2901,6 +2890,74 @@ export class ReplyRunTests {
     Assert.areEqual(step === "ends" ? "" : JSON.stringify({ output: "done" }),
       details.filter(t => t.text === "> ls").map(t => JSON.stringify(t.payload)).join());
     Assert.areEqual(details.map((_, index) => index).join(), details.map(t => t.sequence).join());
+  }
+
+  @TestMethod
+  @TestData("ends", false)
+  @TestData("adds", false)
+  @TestData("ends", true)
+  @TestData("adds", true)
+  public async keepsAndShowsASubAgentsStepSavedWhileThePlansApprovalIsSent(step: string, fails: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chatId, id } = await ReplyRunTests.planWithHelperAsync(host);
+    const listener = ReplyRunTests.listenerOf(host);
+    const read = host.context.instructionEdits.readTextsAsync.bind(host.context.instructionEdits);
+    host.context.instructionEdits.readTextsAsync = async transaction => {
+      host.context.instructionEdits.readTextsAsync = read;
+      await listener.onDetailAsync(step === "ends" ? ReplyRunTests.helper(SubAgentStatus.Completed)
+        : new TurnDetail(DetailKind.Command, "> ls", { output: "done" }, "c1", "a1"));
+      if (fails)
+        throw new RangeError("The disk is full.");
+      return await read(transaction);
+    };
+
+    if (fails)
+      await Assert.throwsAsync(() => host.engine.approvePlanAsync(new MessageIdParams(id)), RangeError);
+    else
+      await host.engine.approvePlanAsync(new MessageIdParams(id));
+    const stored = await ReplyRunTests.messageAsync(host, id);
+    const shown = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload)).findLast(t => t.id === id);
+    Assert.isDefined(shown);
+
+    for (const reply of fails && step === "ends" ? [stored] : [stored, shown]) {
+      Assert.areEqual(!fails, ReplyPlan.ofDetails(reply.details)?.approved);
+      Assert.areEqual(step === "ends" ? SubAgentStatus.Completed : SubAgentStatus.Running, ReplyRunTests.subAgentStatus(reply));
+      Assert.areEqual(step === "ends" ? 0 : 1, reply.details.filter(t => t.text === "> ls").length);
+      Assert.areEqual(reply.details.map((_, index) => index).join(), reply.details.map(t => t.sequence).join());
+    }
+    Assert.areEqual(fails, stored.awaitsPlanApproval(await host.chats.findAsync(chatId)));
+    if (fails) {
+      await host.engine.approvePlanAsync(new MessageIdParams(id));
+      Assert.areEqual(true, ReplyPlan.ofDetails((await ReplyRunTests.messageAsync(host, id)).details)?.approved);
+    }
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async endsAPlansApprovalAsItsSendDidWhenTheReplyIsGoneByThen(fails: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await ReplyRunTests.planWithHelperAsync(host);
+    const find = host.messages.findAsync.bind(host.messages);
+    const read = host.context.instructionEdits.readTextsAsync.bind(host.context.instructionEdits);
+    host.context.instructionEdits.readTextsAsync = async transaction => {
+      host.context.instructionEdits.readTextsAsync = read;
+      host.messages.findAsync = async (messageId, within) => messageId === id ? null : find(messageId, within);
+      if (fails)
+        throw new RangeError("The disk is full.");
+      return await read(transaction);
+    };
+    const seen = host.listener.events.length;
+
+    if (fails)
+      Assert.areEqual("The disk is full.", (await Assert.throwsAsync(() => host.engine.approvePlanAsync(new MessageIdParams(id)), RangeError)).message);
+    else
+      Assert.areEqual(1, (await host.engine.approvePlanAsync(new MessageIdParams(id))).result?.replies.length);
+    host.messages.findAsync = find;
+    await host.engine.waitForIdle();
+
+    Assert.isFalse(host.listener.events.slice(seen).some(t => t.name === EventName.MessageUpdated && Message.fromJson(t.payload).id === id));
   }
 
   @TestMethod
@@ -4507,6 +4564,21 @@ export class ReplyRunTests {
   private static checkpointEvents(host: CoreHost): readonly string[] {
     return host.listener.events.filter(t => t.name === EventName.ReplyCheckpointStarted || t.name === EventName.ReplyCheckpointEnded)
       .map(t => `${t.name}:${MessageIdParams.fromJson(t.payload).messageId}`);
+  }
+
+  private static async planWithHelperAsync(host: CoreHost): Promise<Message> {
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running),
+      new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    host.adapter.extraDetails = [];
+    return Listed.at(sent.replies, 0);
   }
 
   private static listenerOf(host: CoreHost): ITurnListener {
