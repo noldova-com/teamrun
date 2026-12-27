@@ -291,7 +291,7 @@ export class OrganizationChatComponent {
 
   private async endReplies(sends: GroupSends): Promise<void> {
     if (!sends.isPreparing)
-      await Promise.all([...sends.queued().map(t => this.withdraw(sends, t)), ...this.repliesOf(sends).map(t => this.store.cancel(t.id, t.chatId))]);
+      await Promise.all([...this.queuedOf(sends).map(t => this.withdraw(sends, t)), ...this.repliesOf(sends).map(t => this.store.cancel(t.id, t.chatId))]);
   }
 
   private async withdraw(sends: GroupSends, waiting: WaitingMessage): Promise<void> {
@@ -304,7 +304,7 @@ export class OrganizationChatComponent {
   }
 
   private queuedOf(sends: GroupSends): readonly WaitingMessage[] {
-    return sends.queued().filter(t => this.store.waitingOf(t.chatId).some(u => u.id === t.id));
+    return sends.queued().filter(t => this.store.mayWait(t));
   }
 
   private async deliver(sends: GroupSends, message: FanOutMessage, chatId: string, teammateId: string): Promise<boolean> {
@@ -324,17 +324,19 @@ export class OrganizationChatComponent {
   private async sendTo(sends: GroupSends, { text, attachments }: FanOutMessage, chatId: string, teammateId: string): Promise<boolean> {
     if (Object.isNull(this.store.runningReplyOf(chatId))) {
       const outcome = await this.store.sendMessage(text, chatId, attachments, [], teammateId);
-      OrganizationChatComponent.keepQueued(sends, outcome?.waiting ?? null);
+      this.keepQueued(sends, outcome?.waiting ?? null);
       sends.replies.update(t => new Set([...t, ...outcome?.result?.replies.map(u => u.id) ?? []]));
       return !Object.isNull(outcome);
     }
     const waiting = await this.store.addWaitingMessage(text, chatId, MessageDelivery.Queue, attachments, [], teammateId);
-    OrganizationChatComponent.keepQueued(sends, waiting);
+    this.keepQueued(sends, waiting);
     return !Object.isNull(waiting);
   }
 
-  private static keepQueued(sends: GroupSends, waiting: WaitingMessage | null): void {
-    if (!Object.isNull(waiting))
-      sends.queued.update(t => [...t, waiting]);
+  private keepQueued(sends: GroupSends, waiting: WaitingMessage | null): void {
+    if (Object.isNull(waiting))
+      return;
+    this.store.followWaiting(waiting);
+    sends.queued.update(t => [...t, waiting]);
   }
 }

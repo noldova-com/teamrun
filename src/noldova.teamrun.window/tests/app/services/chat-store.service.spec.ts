@@ -6822,6 +6822,60 @@ describe("ChatStoreService", () => {
     });
   });
 
+  describe("a waiting message it follows", () => {
+    const followed = new WaitingMessage("w1", MessageDelivery.Queue,
+      new MessageSendParams("c1", "First", SampleData.provenance.requested, "a1", [], [], "alice"), SampleData.timestamp);
+    const other = new WaitingMessage("w2", MessageDelivery.Queue, followed.message, SampleData.timestamp);
+    const listed = (hasLater: boolean, ...messages: readonly WaitingMessage[]): JsonValue => new WaitingMessagesPayload("c1", messages, hasLater).toJson();
+
+    beforeEach(async () => {
+      await store.initialize();
+    });
+
+    it("may wait until a whole list without it came, whether the window listed it or not", async () => {
+      const pages = [new DeferredResponse(), new DeferredResponse()];
+      let read = 0;
+      context.answer(MethodName.WaitingMessageList, () => Required.of(pages[read++]).promise);
+      const before = store.mayWait(followed);
+      store.followWaiting(followed);
+      const unlisted = store.mayWait(followed);
+      pages[0]?.resolve(listed(true, other));
+      await Wait.until(() => expect(read).toBe(2));
+      const between = store.mayWait(followed);
+      pages[1]?.resolve(listed(false));
+      await Wait.until(() => expect(store.mayWait(followed)).toBe(false));
+
+      expect([before, unlisted, between, store.mayWait(other)]).toEqual([false, true, true, true]);
+    });
+
+    it("asks Core for no list when the window lists it, and lets it go with the next list without it", () => {
+      context.emit(EventName.WaitingMessagesChanged, listed(false, followed));
+      const lists = context.count(MethodName.WaitingMessageList);
+      store.followWaiting(followed);
+      context.emit(EventName.WaitingMessagesChanged, listed(false, followed, other));
+      const kept = store.mayWait(followed);
+      context.emit(EventName.WaitingMessagesChanged, listed(false, other));
+
+      expect([context.count(MethodName.WaitingMessageList) - lists, kept, store.mayWait(followed)]).toEqual([0, true, false]);
+    });
+
+    it("may still wait after a read that failed or began before it was followed, and no more once its chat is deleted", async () => {
+      const earlier = new DeferredResponse();
+      context.answer(MethodName.WaitingMessageList, () => earlier.promise);
+      const selecting = store.selectConversation("c1");
+      await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBeGreaterThan(0));
+      context.fail(MethodName.WaitingMessageList, "Busy");
+      store.followWaiting(followed);
+      earlier.resolve(listed(false));
+      await selecting;
+      const kept = store.mayWait(followed);
+      context.answer(MethodName.ChatDelete, () => null);
+      await store.deleteConversation("c1");
+
+      expect([kept, store.mayWait(followed)]).toEqual([true, false]);
+    });
+  });
+
   it("takes a withdrawal refused because the message waits no more as done, and records any other failure", async () => {
     await store.initialize();
     const waiting = new WaitingMessage("w1", MessageDelivery.Queue,

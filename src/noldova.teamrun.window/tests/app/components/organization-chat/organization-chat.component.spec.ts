@@ -1680,17 +1680,52 @@ describe("OrganizationChatComponent", () => {
         expect([failed, removed(), waiting, cancelled()]).toEqual([[["w1"], ["w1"]], ["w1", "w1"], [], ["org-bob"]]);
       });
 
-      it("is withdrawn also while the window doesn't list it yet", async () => {
+      it.each([
+        { name: "before Stop", isEndedFirst: true },
+        { name: "while it is withdrawn", isEndedFirst: false }
+      ])("keeps Stop and holds Send until it is gone though the window doesn't list it, also when the other reply ends $name", async ({ isEndedFirst }) => {
+        const removal = new DeferredResponse();
+        const isSendOff = (): boolean | undefined => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.disabled;
         isShown = false;
-        answerRemoval();
+        context.fail(MethodName.WaitingMessageList, "Busy").answer(MethodName.WaitingMessageRemove, () => removal.promise);
         await type("Status?");
         await sendNow();
         await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        if (isEndedFirst) {
+          context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+          await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replied"]));
+        }
 
         await stop();
+        await Wait.until(() => expect(removed()).toEqual(["w1"]));
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", isEndedFirst ? "Replied" : "Stopped"]));
+        await type("And now?");
+        const during = [isSendOff(), stopButton()?.disabled];
+        removal.reject(new RuntimeRequestException(FailureCode.Internal, "The disk is full."));
+        await Wait.until(() => expect(stopButton()?.disabled).toBe(false));
+        answerRemoval();
+        await stop();
+        await Wait.until(() => expect(stopButton()).toBeNull());
+        await Wait.until(() => expect(isSendOff()).toBe(false));
+
+        expect([during, removed(), cancelled()]).toEqual([[true, true], ["w1", "w1"], isEndedFirst ? [] : ["org-bob"]]);
+      });
+
+      it("offers no Stop for it once Core says that it waits no more", async () => {
+        const list = new DeferredResponse();
+        isShown = false;
+        context.answer(MethodName.WaitingMessageList, () => list.promise);
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replied"]));
+        const before = stopButton()?.disabled;
+
+        list.resolve(new WaitingMessagesPayload("org-alice", []).toJson());
         await Wait.until(() => expect(stopButton()).toBeNull());
 
-        expect([removed(), cancelled()]).toEqual([["w1"], ["org-bob"]]);
+        expect([before, removed()]).toEqual([false, []]);
       });
 
       it("holds the next message until its withdrawal is over, and the next Stop withdraws only that one's copy", async () => {

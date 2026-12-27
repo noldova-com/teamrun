@@ -1802,6 +1802,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Stop ends only the replies the send itself started, by their ids (`GroupSends.replies`), and withdraws only its messages that still wait (`GroupSends.queued`), so any other reply in a recipient's chat goes on; the button goes away once those are done.
   While a send still waits for its files, Stop brings that one back and touches nothing an earlier send started (`GroupSends.isPreparing`); the button stays for the earlier send.
   A waiting copy is forgotten only once Core withdrew it or says that it waits no more (`ChatStoreService.withdrawWaiting`), so a withdrawal that failed can be tried again with Stop.
+  A copy the window doesn't list yet counts as waiting until a whole list from Core lacks it (`followWaiting`, `mayWait`), so Stop stays and Send waits for its withdrawal also when nothing else runs.
   A queued copy that Core has started since is a reply like any other: Core doesn't say which reply came from it, so Stop leaves it alone (#3065).
   Each Stop clears only its own mark, so one that ends late doesn't undo a newer one, and it begins no further file (`FanOutSend.isOver`).
   Messages that come back into the same box stand in the order they were sent (`ReturnedDrafts`), as long as the person hasn't changed the box in between.
