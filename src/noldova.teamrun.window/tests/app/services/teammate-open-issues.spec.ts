@@ -102,6 +102,25 @@ describe("TeammateOpenIssues", () => {
       { issue: "https://github.com/noldova-com/app/issues/1", teammateId: null }]);
   });
 
+  it("shows an issue given while the engine's list is read, without asking the host again", async () => {
+    const list = lists.follow("t1");
+    await readAsync(list);
+    const answer = new DeferredResponse();
+    context.answer(MethodName.TeammateIssueList, () => answer.promise);
+    changed();
+    context.answer(MethodName.TeammateIssueGive, () => {
+      context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList([...issues, named(3)]).toJson());
+      return null;
+    });
+
+    const giving = lists.giveAsync(new IssueAddress("github.com", "noldova-com/app", 3), "t1", PullRequestSamples.issue("app", 3));
+    await Wait.until(() => expect(context.count(MethodName.TeammateIssueGive)).toBe(1));
+    answer.resolve(new TeammateIssueList(issues).toJson());
+    await giving;
+
+    expect([shown(list), askedTogether(), askedAlone()]).toEqual([[1, 2, 3], [[1, 2]], []]);
+  });
+
   it("finds an issue of the host, and none that isn't there", async () => {
     context.answerModule(aloneMethod, t => HostReference.fromJson(t).number === 3 ? PullRequestSamples.issue("app", 3).toJson() : null);
 

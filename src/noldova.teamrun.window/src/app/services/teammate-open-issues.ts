@@ -139,8 +139,10 @@ export class TeammateOpenIssues {
 
   public async giveAsync(address: IssueAddress, teammateId: string, item: HostItem): Promise<void> {
     await this.decideAsync(address, teammateId);
-    this.given.set(IssueRead.nameOf(address.host, address.path, address.number), item);
+    const key = IssueRead.nameOf(address.host, address.path, address.number);
+    this.given.set(key, item);
     await this.listAgainAsync();
+    this.given.delete(key);
   }
 
   public async takeAsync(address: IssueAddress): Promise<void> {
@@ -197,7 +199,6 @@ export class TeammateOpenIssues {
         if (!Object.isNull(read))
           reads.set(key, read);
       }
-      this.given.clear();
       this.reads = reads;
       this.unread.set(null);
       this.unreadCommits.set(unreadCommits);
