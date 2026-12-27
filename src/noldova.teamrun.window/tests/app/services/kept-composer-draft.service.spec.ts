@@ -14,6 +14,7 @@ import { ComposerDraft } from "../../../src/app/models/composer-draft";
 import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { KeptComposerDraftService } from "../../../src/app/services/kept-composer-draft.service";
 import { Resources } from "../../../src/resources";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("KeptComposerDraftService", () => {
@@ -44,22 +45,77 @@ describe("KeptComposerDraftService", () => {
       .toEqual(["", "For one", { c: "For one" }]);
   });
 
-  it("takes over what an earlier version kept by a group's recipients once, and removes it", () => {
+  describe("what an earlier version kept by a group's recipients", () => {
     const own = "organization:o1:department:d1";
-    localStorage.setItem(key, JSON.stringify({ "organization:o1:t1,t2": "Old", "organization:o1:t3": "Older", "organization:o1:t9": "Nobody's",
-      "organization:o2:t1": "Elsewhere", [own]: "New", "organization:o1:everyone:null": "Newer" }));
-    const drafts = new KeptComposerDraftService();
-    const shown = drafts.open(own, view);
-    const closed = drafts.open("organization:o1:everyone:null", view);
-    closed.release();
+    const everyone = "organization:o1:everyone:null";
+    const leftOf = (drafts: KeptComposerDraftService): unknown[] => drafts.leftOf("o1").map(t => [t.key, t.teammateIds, t.text]);
+    const stored = (): unknown => JSON.parse(localStorage.getItem(key) ?? "null");
 
-    drafts.takeOver("o1", new Map([["organization:o1:t1,t2", own], ["organization:o1:t3", "organization:o1:everyone:null"]]));
-    const stored = JSON.parse(localStorage.getItem(key) ?? "null");
-    localStorage.setItem(key, JSON.stringify({ "organization:o1:t3": "Later" }));
-    drafts.takeOver("o1", new Map([["organization:o1:t3", own]]));
+    it("moves to the group with the same recipients in one write, and stays when no group has them", () => {
+      localStorage.setItem(key, JSON.stringify({ "organization:o1:t1,t2": "Old", "organization:o1:t3": "Older", "organization:o1:t8,t9": "Nobody's",
+        "organization:o1:": "To none", "organization:o2:t1": "Elsewhere", [own]: "New", [everyone]: "Newer" }));
+      const drafts = new KeptComposerDraftService();
+      const shown = drafts.open(own, view);
+      const write = vi.spyOn(Storage.prototype, "setItem");
 
-    expect([shown.take().text, shows, stored, textOf(drafts, "organization:o1:t3")]).toEqual(["Old\n\nNew", 1,
-      { "organization:o2:t1": "Elsewhere", [own]: "Old\n\nNew", "organization:o1:everyone:null": "Older\n\nNewer" }, "Later"]);
+      drafts.takeOver("o1", new Map([["organization:o1:t1,t2", own], ["organization:o1:t3", everyone], ["organization:o1:t4", own]]));
+
+      const kept = { "organization:o1:t8,t9": "Nobody's", "organization:o1:": "To none", "organization:o2:t1": "Elsewhere",
+        [own]: "Old\n\nNew", [everyone]: "Older\n\nNewer" };
+      const first: unknown = JSON.parse(String(write.mock.calls[0]?.[1]));
+      expect([shown.take().text, shows, first, stored(), leftOf(drafts), drafts.leftOf("o2")]).toEqual(["Old\n\nNew", 1, kept, kept,
+        [["organization:o1:t8,t9", ["t8", "t9"], "Nobody's"], ["organization:o1:", [], "To none"]], []]);
+    });
+
+    it("stays as it is when the move can't be written, and moves the next time", () => {
+      const before = { "organization:o1:t1,t2": "Old", "organization:o1:t9": "Nobody's", [own]: "New" };
+      localStorage.setItem(key, JSON.stringify(before));
+      const drafts = new KeptComposerDraftService();
+      const keys = new Map([["organization:o1:t1,t2", own]]);
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("The storage is full.");
+      });
+
+      drafts.takeOver("o1", keys);
+      const failed = [stored(), leftOf(drafts).length, textOf(drafts, own)];
+      write.mockRestore();
+      drafts.takeOver("o1", keys);
+
+      expect([failed, stored(), leftOf(drafts)]).toEqual([[before, 2, "New"], { "organization:o1:t9": "Nobody's", [own]: "Old\n\nNew" },
+        [["organization:o1:t9", ["t9"], "Nobody's"]]]);
+    });
+
+    it("goes above what is in the box only when asked to, and stays when that can't be written", () => {
+      const before = { "organization:o1:t9": "Nobody's", [own]: "New" };
+      localStorage.setItem(key, JSON.stringify(before));
+      const drafts = new KeptComposerDraftService();
+      const shown = drafts.open(own, view);
+      drafts.takeOver("o1", new Map());
+      const [left] = drafts.leftOf("o1");
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("The storage is full.");
+      });
+
+      const failed = [drafts.putInBox("o1", Required.of(left), own), shown.take().text, stored(), leftOf(drafts).length];
+      write.mockRestore();
+      const isPut = drafts.putInBox("o1", Required.of(left), own);
+
+      expect([failed, isPut, shown.take().text, stored(), leftOf(drafts)])
+        .toEqual([[false, "New", before, 1], true, "Nobody's\n\nNew", { [own]: "Nobody's\n\nNew" }, []]);
+    });
+
+    it("goes below a message being sent from the same box, which the storage keeps too", () => {
+      localStorage.setItem(key, JSON.stringify({ "organization:o1:t9": "Nobody's" }));
+      const drafts = new KeptComposerDraftService();
+      drafts.takeOver("o1", new Map());
+      const sent = drafts.open(own, view);
+      sent.edit(new ComposerDraft(own, "Sent", []));
+      sent.startSending();
+
+      drafts.putInBox("o1", Required.of(drafts.leftOf("o1")[0]), own);
+
+      expect([textOf(drafts, own), stored()]).toEqual(["Nobody's", { [own]: "Sent\n\nNobody's" }]);
+    });
   });
 
   it("writes nothing when an organization has nothing from an earlier version", () => {

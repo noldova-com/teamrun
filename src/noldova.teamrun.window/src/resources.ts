@@ -220,7 +220,7 @@ export class Resources {
   public static readonly maximumShownImages: number = 4;
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
-  public static readonly recipientsDraftKeyPattern: RegExp = /^organization:([^:]*):[^:]*$/u;
+  public static readonly recipientsDraftKeyPattern: RegExp = /^organization:([^:]*):([^:]*)$/u;
   public static readonly keptDraftTextField: string = "text";
   public static readonly keptDraftFilesField: string = "files";
   public static readonly keptMessageChatField: string = "chat";
@@ -1192,6 +1192,9 @@ export class Resources {
   public static readonly organizationEveryoneTitle: string = "Everyone";
   public static readonly organizationDeletedDepartment: string = "Deleted unit";
   public static readonly organizationRemovedTeammate: string = "Removed teammate";
+  public static readonly organizationLeftDraftGone: string = "a removed teammate";
+  public static readonly organizationLeftDraftPut: string = "Put in the message box";
+  public static readonly organizationLeftDraftNotPut: string = "The message couldn't be saved in the box, so it stays here.";
   public static readonly organizationGroupIcon: IconName = "forum";
   public static readonly senderChatGone: string = "from a deleted chat";
   public static readonly wakeChatGone: string = "A deleted chat";
@@ -4138,6 +4141,11 @@ export class Resources {
   public static formatOrganizationMissed(names: readonly string[], isInBox: boolean): string {
     return isInBox ? `This message didn't reach ${Resources.formatNames(names)}. Send it again to reach ${names.length === 1 ? "that teammate" : "them"}.`
       : `An earlier message didn't reach ${Resources.formatNames(names)}. The box has changed since, so sending goes to everyone.`;
+  }
+
+  public static formatOrganizationLeftDraft(names: readonly string[]): string {
+    return names.length === 0 ? "You wrote this to a group without teammates, and it isn't sent:"
+      : `You wrote this to ${Resources.formatNames(names)}, and it isn't sent:`;
   }
 
   public static formatOrganizationReach(count: number): string {

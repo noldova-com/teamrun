@@ -744,6 +744,49 @@ describe("OrganizationChatComponent", () => {
       .toEqual({ [Resources.formatOrganizationDraftKey("my-organization", shown)]: "Before the update" });
   });
 
+  describe("a message an earlier version kept for a group that has other teammates by now", () => {
+    const old = "organization:my-organization:alice,bob,gone";
+    const long = `First line\n${"word ".repeat(400)}end`;
+    const stored = (): unknown => JSON.parse(Required.of(globalThis.localStorage.getItem(Resources.keptComposerDraftsStorageKey)));
+    const put = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-organization-left-draft button");
+    const key = Resources.formatOrganizationDraftKey("my-organization", OrganizationTarget.department("d1"));
+
+    beforeEach(async () => {
+      kept = [chatOf("alice"), chatOf("bob")];
+      globalThis.localStorage.setItem(Resources.keptComposerDraftsStorageKey, JSON.stringify({ [old]: long }));
+      await create(OrganizationTarget.department("d1"));
+      await Wait.until(() => expect(put()).not.toBeNull());
+    });
+
+    it("shows above the empty box with the teammates it was written to, within the panel, and goes into the box when asked to", async () => {
+      const line = Required.of(element().querySelector<HTMLElement>(".nol-teamrun-organization-left-draft"));
+      const text = Required.of(line.querySelector<HTMLElement>(".nol-teamrun-organization-left-text"));
+      const composer = Required.of(element().querySelector<HTMLElement>("nol-teamrun-composer"));
+      const edges = [Required.of(line.querySelector(".nol-teamrun-organization-left-to")), text, Required.of(put())].map(t => t.getBoundingClientRect().left);
+      const before = [texts(".nol-teamrun-organization-left-to"), box()?.value, sent(), stored(), new Set(edges).size,
+        text.scrollWidth <= text.clientWidth, line.getBoundingClientRect().bottom <= composer.getBoundingClientRect().top];
+
+      put()?.click();
+      await Wait.until(() => expect(box()?.value).toBe(long));
+
+      expect([before, put(), sent(), stored()]).toEqual([
+        [["You wrote this to Alice, Bob and a removed teammate, and it isn't sent:"], "", [], { [old]: long }, 1, true, true], null, [], { [key]: long }]);
+    });
+
+    it("stays and says why when it can't be put in the box", async () => {
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("The storage is full.");
+      });
+
+      put()?.click();
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-chat-error")).toEqual([Resources.organizationLeftDraftNotPut]));
+      write.mockRestore();
+
+      expect([box()?.value, texts(".nol-teamrun-organization-left-draft button"), stored()])
+        .toEqual(["", [Resources.organizationLeftDraftPut], { [old]: long }]);
+    });
+  });
+
   describe("a message whose file is still being prepared when the person looks elsewhere", () => {
     const department = OrganizationTarget.department("d1");
     let preparing: DeferredResponse;

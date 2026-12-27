@@ -21,6 +21,7 @@ import { GroupMiss } from "../models/group-miss";
 import { GroupSends } from "../models/group-sends";
 import { KeptDraft } from "../models/kept-draft";
 import { KeptDraftEntry } from "../models/kept-draft-entry";
+import { LeftDraft } from "../models/left-draft";
 import { ReturnedDrafts } from "../models/returned-drafts";
 
 export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
@@ -33,7 +34,7 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
 
   private readonly attachments: Map<string, readonly ComposerAttachment[]> = new Map();
   private readonly opened: Set<KeptDraft> = new Set();
-  private readonly takenOver: Set<string> = new Set();
+  private readonly left: WritableSignal<ReadonlyMap<string, readonly LeftDraft[]>> = signal(new Map());
   private readonly sends: Map<KeptDraft, ComposerDraft> = new Map();
   private readonly rests: Map<string, ComposerDraft> = new Map();
   private readonly reached: Map<string, Map<string, Set<string>>> = new Map();
@@ -133,21 +134,47 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   }
 
   public takeOver(organizationId: string, keys: ReadonlyMap<string, string>): void {
-    if (this.takenOver.has(organizationId))
-      return;
-    this.takenOver.add(organizationId);
+    this.move(keys);
+    this.noteLeft(organizationId);
+  }
+
+  public leftOf(organizationId: string): readonly LeftDraft[] {
+    return this.left().get(organizationId) ?? [];
+  }
+
+  public putInBox(organizationId: string, left: LeftDraft, key: string): boolean {
+    const isMoved = this.move(new Map([[left.key, key]]));
+    this.noteLeft(organizationId);
+    return isMoved;
+  }
+
+  private move(keys: ReadonlyMap<string, string>): boolean {
     const entries = new Map(KeptComposerDraftService.read());
-    const old = [...entries].filter(([key]) => Resources.recipientsDraftKeyPattern.exec(key)?.[1] === organizationId);
-    if (old.length === 0)
-      return;
-    for (const [key] of old)
-      entries.delete(key);
-    KeptComposerDraftService.write(entries);
-    for (const [key, entry] of old) {
-      const target = keys.get(key);
-      if (!Object.isUndefined(target))
-        this.setRest(target, this.restOf(target).below(new ComposerDraft(target, entry.text, [])));
+    const boxes = new Map<string, ComposerDraft>();
+    for (const [from, to] of keys) {
+      const entry = entries.get(from);
+      if (Object.isUndefined(entry))
+        continue;
+      boxes.set(to, (boxes.get(to) ?? this.restOf(to)).below(new ComposerDraft(to, entry.text, [])));
+      entries.delete(from);
     }
+    if (boxes.size === 0)
+      return true;
+    for (const [key, box] of boxes)
+      entries.set(key, KeptDraftEntry.of(this.fullOf(key, box)));
+    if (!KeptComposerDraftService.write(entries))
+      return false;
+    for (const [key, box] of boxes)
+      this.setRest(key, box);
+    return true;
+  }
+
+  private noteLeft(organizationId: string): void {
+    const left = [...KeptComposerDraftService.read()].flatMap(([key, entry]) => {
+      const found = Resources.recipientsDraftKeyPattern.exec(key);
+      return found?.[1] === organizationId ? [new LeftDraft(key, String(found[2]).split(",").filter(t => t.length > 0), entry.text)] : [];
+    });
+    this.left.update(t => new Map(t).set(organizationId, left));
   }
 
   private takeBack(order: number, sent: ComposerDraft, rest: ComposerDraft): ComposerDraft {
@@ -169,6 +196,10 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
     return this.rests.get(key) ?? new ComposerDraft(key, KeptComposerDraftService.read().get(key)?.text ?? String.empty, this.attachments.get(key) ?? []);
   }
 
+  private fullOf(key: string, rest: ComposerDraft): ComposerDraft {
+    return this.sentOf(key).reduceRight((below, sent) => below.below(sent), rest);
+  }
+
   private setRest(key: string, rest: ComposerDraft): void {
     if (this.isSending(key))
       this.rests.set(key, rest);
@@ -179,7 +210,7 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   }
 
   private store(key: string, rest: ComposerDraft): void {
-    const draft = this.sentOf(key).reduceRight((below, sent) => below.below(sent), rest);
+    const draft = this.fullOf(key, rest);
     if (draft.attachments.length > 0)
       this.attachments.set(key, draft.attachments);
     else
@@ -224,13 +255,14 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
     return entries;
   }
 
-  private static write(entries: ReadonlyMap<string, KeptDraftEntry>): void {
+  private static write(entries: ReadonlyMap<string, KeptDraftEntry>): boolean {
     try {
       const stored = Object.fromEntries([...entries].map(([key, t]) => [key, t.toJson()]));
       globalThis.localStorage.setItem(Resources.keptComposerDraftsStorageKey, JSON.stringify(stored));
+      return true;
     }
     catch {
-      return;
+      return false;
     }
   }
 }

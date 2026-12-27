@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import {
   type Message, MessageAuthor, MessageDelivery, MessageStatus, OrganizationTarget, OrganizationTargetKind, type WaitingMessage
 } from "@noldova/teamrun.protocol";
-import { TooltipDirective } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonSize, ButtonVariant, TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
@@ -22,6 +22,7 @@ import { ComposerFanOut } from "../../models/composer-fan-out";
 import type { FanOutMessage } from "../../models/fan-out-message";
 import { GroupSend } from "../../models/group-send";
 import type { GroupSends } from "../../models/group-sends";
+import type { LeftDraft } from "../../models/left-draft";
 import { OrganizationRecipientRow } from "../../models/organization-recipient-row";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { KeptComposerDraftService } from "../../services/kept-composer-draft.service";
@@ -32,7 +33,7 @@ import { HistoryComponent } from "../history/history.component";
 
 @Component({
   selector: "nol-teamrun-organization-chat",
-  imports: [ComposerComponent, NgComponentOutlet, TooltipDirective],
+  imports: [ButtonComponent, ComposerComponent, NgComponentOutlet, TooltipDirective],
   providers: [OrganizationStoreService.provider, KeptComposerDraftService.provider],
   templateUrl: "./organization-chat.component.html",
   styleUrl: "./organization-chat.component.css"
@@ -57,6 +58,8 @@ export class OrganizationChatComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly history: Type<HistoryComponent> = HistoryComponent;
   protected readonly queue: MessageDelivery = MessageDelivery.Queue;
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
+  protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly environment: EnvironmentInjector = createEnvironmentInjector([provideMarkdown(), provideCodeHighlighting({ preload: Resources.preloadedCodeLanguages })],
     inject(EnvironmentInjector));
   protected readonly teammateId: Signal<string | null> = computed(() => {
@@ -95,6 +98,7 @@ export class OrganizationChatComponent {
     const names = this.store.teammates().filter(t => missed?.teammateIds.includes(t.id)).map(t => t.name);
     return names.length === 0 ? null : Resources.formatOrganizationMissed(names, missed?.isInBox === true);
   });
+  protected readonly left: Signal<readonly LeftDraft[]> = computed(() => this.keptDrafts.leftOf(this.organizations.id()));
   protected readonly fanOut: ComposerFanOut = new ComposerFanOut(t => this.sendToEach(t),
     computed(() => Resources.formatOrganizationReach(this.recipients().length)), this.running,
     computed(() => this.sends().stopAsked() && this.running()), () => this.stop());
@@ -146,6 +150,15 @@ export class OrganizationChatComponent {
 
   protected choose(teammateId: string): void {
     this.target.set(OrganizationTarget.teammate(teammateId));
+  }
+
+  protected leftTo(draft: LeftDraft): string {
+    return Resources.formatOrganizationLeftDraft(draft.teammateIds.map(t => this.store.teammate(t)?.name ?? Resources.organizationLeftDraftGone));
+  }
+
+  protected putInBox(draft: LeftDraft): void {
+    const isPut = this.keptDrafts.putInBox(this.organizations.id(), draft, this.draftKey());
+    this.errorSignal.set(isPut ? null : Resources.organizationLeftDraftNotPut);
   }
 
   private takeOverDrafts(): void {
