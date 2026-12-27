@@ -35,7 +35,7 @@ export class IssueGiveTool implements IToolHandler {
   }
 
   public static isGitHubReferences(service: object): service is IGitHubReferences {
-    return "readAsync" in service && typeof service.readAsync === "function";
+    return "readAsync" in service && typeof service.readAsync === "function" && "canReadAsync" in service && typeof service.canReadAsync === "function";
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
@@ -53,9 +53,12 @@ export class IssueGiveTool implements IToolHandler {
     if (Object.isNull(references))
       return Resources.formatIssueGivenUnread(name, Resources.gitHubNotOn);
     const limit = AbortSignal.timeout(this.timeout);
+    const stop = AbortSignal.any([signal, limit]);
     let item: IGitHubItem | null;
     try {
-      item = await references.readAsync(address.host, address.path, address.number, AbortSignal.any([signal, limit]));
+      item = await references.readAsync(address.host, address.path, address.number, stop);
+      if (Object.isNull(item) && !await references.canReadAsync(address.host, address.path, stop))
+        return Resources.formatIssueGivenUnread(name, Resources.gitHubRepositoryHidden);
     }
     catch (error) {
       signal.throwIfAborted();

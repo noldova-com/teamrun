@@ -1131,6 +1131,8 @@ export declare class Resources {
   public static readonly gitHubIssueKind: string;
   /** Why an issue couldn't be read while the GitHub module isn't on. */
   public static readonly gitHubNotOn: string;
+  /** Why an issue couldn't be read when GitHub doesn't show its repository. */
+  public static readonly gitHubRepositoryHidden: string;
   /** Why an issue couldn't be read when the answer took too long. */
   public static readonly gitHubTooSlow: string;
   /** How long `teamrun_give_issue` waits for GitHub, in milliseconds. */
@@ -3149,6 +3151,16 @@ export interface IGitHubReferences {
    * @throws {MethodFailureException} When it can't be read for another reason, such as nobody being signed in.
    */
   readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<IGitHubItem | null>;
+
+  /**
+   * Says whether a signed-in account can read the repository, which tells an issue that isn't there from one in a repository GitHub doesn't show.
+   * @param host The repository's host.
+   * @param path The repository's owner and name.
+   * @param signal Withdraws the call.
+   * @returns Whether GitHub shows the repository.
+   * @throws {MethodFailureException} When GitHub can't be asked, such as when nobody is signed in.
+   */
+  canReadAsync(host: string, path: string, signal: AbortSignal): Promise<boolean>;
 }
 
 /** Handles `teamrun_give_issue`: reads the issue first, so that the caller hears of one that isn't there. */
@@ -3169,7 +3181,7 @@ export declare class IssueGiveTool implements IToolHandler {
    * away reads nothing.
    * @param call The call.
    * @returns The giver's answer, or a line that the issue was given unread.
-   * @throws {ToolFailureException} `Refused` when GitHub doesn't find the issue, when it is closed or a pull request; and the giver's failures.
+   * @throws {ToolFailureException} `Refused` when GitHub shows the repository but not the issue, when it is closed or a pull request; and the giver's failures.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

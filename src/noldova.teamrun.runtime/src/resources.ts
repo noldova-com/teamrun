@@ -231,6 +231,7 @@ export class Resources {
   public static readonly gitHubReferencesService: string = "git-github.references";
   public static readonly gitHubIssueKind: string = "Issue";
   public static readonly gitHubNotOn: string = "TeamRun's GitHub part isn't on.";
+  public static readonly gitHubRepositoryHidden: string = "The repository isn't there, or no GitHub account signed in to TeamRun can read it.";
   public static readonly gitHubTooSlow: string = "GitHub didn't answer in time.";
   public static readonly issueReadTimeout: number = 10_000;
   public static readonly gitRepositoriesService: string = "git.repositories";
@@ -924,7 +925,7 @@ export class Resources {
   }
 
   public static formatIssueNotFound(name: string): string {
-    return `Nothing was given: ${name} isn't there, or no signed-in GitHub account can read it.`;
+    return `Nothing was given: ${name} isn't there.`;
   }
 
   public static formatNotAnIssue(name: string): string {

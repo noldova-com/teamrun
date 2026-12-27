@@ -1541,7 +1541,7 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const moduleFolder = join(directory.path, "modules", "teamrun");
     mkdirSync(moduleFolder, { recursive: true });
-    const references = { readAsync: () => Promise.resolve(null) };
+    const references = { readAsync: () => Promise.resolve(null), canReadAsync: () => Promise.resolve(true) };
     const context = new RecordingPartContext(moduleFolder, database, moduleFolder,
       new Map<string, object>([...checkpoints.services, ["git-github.references", references]]));
     const registry = new ProviderKindRegistry();

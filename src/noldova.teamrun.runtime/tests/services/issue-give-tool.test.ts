@@ -35,7 +35,7 @@ export class IssueGiveToolTests {
   public async givesNothingAndSaysWhyWhenTheIssueIsNotThereIsClosedOrIsAPullRequest(): Promise<void> {
     const giver = new RecordingGiver();
     const cases: readonly IssueCase[] = [
-      new IssueCase(null, "Nothing was given: noldova-com/app#12 isn't there, or no signed-in GitHub account can read it."),
+      new IssueCase(null, "Nothing was given: noldova-com/app#12 isn't there."),
       new IssueCase({ kind: "Issue", closedAt: 5 }, "Nothing was given: noldova-com/app#12 is closed."),
       new IssueCase({ kind: "PullRequest", closedAt: null }, "Nothing was given: noldova-com/app#12 is a pull request, not an issue.")
     ];
@@ -51,15 +51,18 @@ export class IssueGiveToolTests {
   @TestMethod
   public async givesAnIssueItCannotReadAndSaysThatWithTheReason(): Promise<void> {
     const giver = new RecordingGiver();
+    const hidden = new ScriptedReferences(() => Promise.resolve(null), () => Promise.resolve(false));
     const refusing = new ScriptedReferences(() => Promise.reject(new MethodFailureException(new Failure(FailureCode.Unavailable, "Nobody is signed in to GitHub."))));
     const silent = new ScriptedReferences(signal => new Promise((_, reject) => { signal.addEventListener("abort", () => { reject(new Error("Aborted.")); }); }));
 
     const answers = [await IssueGiveToolTests.callAsync(giver, refusing), await IssueGiveToolTests.callAsync(giver, null),
-      await IssueGiveToolTests.callAsync(giver, silent, 1)];
+      await IssueGiveToolTests.callAsync(giver, silent, 1), await IssueGiveToolTests.callAsync(giver, hidden)];
 
-    Assert.areEqual(JSON.stringify(["Nobody is signed in to GitHub.", "TeamRun's GitHub part isn't on.", "GitHub didn't answer in time."]
+    Assert.areEqual(JSON.stringify(["Nobody is signed in to GitHub.", "TeamRun's GitHub part isn't on.", "GitHub didn't answer in time.",
+      "The repository isn't there, or no GitHub account signed in to TeamRun can read it."]
       .map(t => `Done, but TeamRun couldn't read noldova-com/app#12, so check that it's there: ${t}`)), JSON.stringify(answers));
-    Assert.areEqual(3, giver.calls.length);
+    Assert.areEqual("github.example.com noldova-com/app 12,github.example.com noldova-com/app", hidden.asked.join());
+    Assert.areEqual(4, giver.calls.length);
   }
 
   @TestMethod
@@ -93,9 +96,9 @@ export class IssueGiveToolTests {
 
   @TestMethod
   public knowsTheGitHubModulesServiceByItsRead(): void {
-    const services = [new ScriptedReferences(() => Promise.resolve(null)), { readAsync: 1 }, {}];
+    const services = [new ScriptedReferences(() => Promise.resolve(null)), { readAsync: 1 }, {}, { readAsync: () => null }, { readAsync: () => null, canReadAsync: 1 }];
 
-    Assert.areEqual("true,false,false", services.map(t => IssueGiveTool.isGitHubReferences(t)).join());
+    Assert.areEqual("true,false,false,false,false", services.map(t => IssueGiveTool.isGitHubReferences(t)).join());
   }
 
   private static async callAsync(giver: IToolHandler, references: IGitHubReferences | null, timeout?: number, signal?: AbortSignal): Promise<string> {
@@ -120,14 +123,21 @@ class RecordingGiver implements IToolHandler {
 class ScriptedReferences implements IGitHubReferences {
   public readonly asked: string[] = [];
   private readonly answer: (signal: AbortSignal) => Promise<IGitHubItem | null>;
+  private readonly shows: () => Promise<boolean>;
 
-  public constructor(answer: (signal: AbortSignal) => Promise<IGitHubItem | null>) {
+  public constructor(answer: (signal: AbortSignal) => Promise<IGitHubItem | null>, shows: () => Promise<boolean> = () => Promise.resolve(true)) {
     this.answer = answer;
+    this.shows = shows;
   }
 
   public readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<IGitHubItem | null> {
     this.asked.push(`${host} ${path} ${number}`);
     return this.answer(signal);
+  }
+
+  public canReadAsync(host: string, path: string): Promise<boolean> {
+    this.asked.push(`${host} ${path}`);
+    return this.shows();
   }
 }
 

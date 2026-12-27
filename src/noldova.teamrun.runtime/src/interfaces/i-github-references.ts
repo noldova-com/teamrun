@@ -10,4 +10,5 @@ import type { IGitHubItem } from "./i-github-item.js";
 
 export interface IGitHubReferences {
   readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<IGitHubItem | null>;
+  canReadAsync(host: string, path: string, signal: AbortSignal): Promise<boolean>;
 }
