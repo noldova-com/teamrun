@@ -102,7 +102,7 @@ export class PushLogReader {
         if (file.writtenAt < since - 1000)
           continue;
         for (const line of await this.logs.readAsync(file))
-          entries.push(new PushLogEntry(place.gitFolder, place.folder, file.remote, file.branch, line.commit, line.seconds));
+          entries.push(new PushLogEntry(place.gitFolder, place.folder, file.remote, file.branch, line.commit, line.seconds, line.previous));
       }
     }
     catch (error) {

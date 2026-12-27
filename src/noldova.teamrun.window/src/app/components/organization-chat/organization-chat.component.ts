@@ -19,6 +19,7 @@ import { Resources } from "../../../resources";
 import { ComposerFanOut } from "../../models/composer-fan-out";
 import { OrganizationRecipientRow } from "../../models/organization-recipient-row";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { KeptComposerDraftService } from "../../services/kept-composer-draft.service";
 import { OrganizationStoreService } from "../../services/organization-store.service";
 import { ComposerComponent } from "../composer/composer.component";
 import { HistoryComponent } from "../history/history.component";
@@ -26,13 +27,14 @@ import { HistoryComponent } from "../history/history.component";
 @Component({
   selector: "nol-teamrun-organization-chat",
   imports: [ComposerComponent, NgComponentOutlet, TooltipDirective],
-  providers: [OrganizationStoreService.provider],
+  providers: [OrganizationStoreService.provider, KeptComposerDraftService.provider],
   templateUrl: "./organization-chat.component.html",
   styleUrl: "./organization-chat.component.css"
 })
 export class OrganizationChatComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly organizations: OrganizationStoreService = inject(OrganizationStoreService);
+  private readonly keptDrafts: KeptComposerDraftService = inject(KeptComposerDraftService);
   private readonly opened: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly ended: WritableSignal<ReadonlyMap<string, MessageStatus>> = signal(new Map());
   private readonly latest: WritableSignal<ReadonlyMap<string, MessageStatus>> = signal(new Map());
@@ -87,7 +89,7 @@ export class OrganizationChatComponent {
   protected readonly error: Signal<string | null> = this.errorSignal.asReadonly();
   protected readonly recipients: Signal<readonly string[]> = computed(() =>
     this.organizations.organization().recipientsOf(this.target(), this.store.teammates().map(t => t.id)));
-  protected readonly fanOutKey: Signal<string> = computed(() => Resources.formatOrganizationFanOutKey(this.organizations.id(), [...this.recipients()].sort()));
+  protected readonly draftKey: Signal<string> = computed(() => Resources.formatOrganizationDraftKey(this.organizations.id(), this.target()));
   protected readonly fanOut: ComposerFanOut = new ComposerFanOut((text, attachments, sources) => this.sendToEach(text, attachments, sources),
     computed(() => Resources.formatOrganizationReach(this.recipients().length)), this.running, computed(() => this.stopAsked() && this.running()), () => this.stop());
   protected readonly rows: Signal<readonly OrganizationRecipientRow[]> = computed(() => this.recipients()
@@ -111,6 +113,10 @@ export class OrganizationChatComponent {
         untracked(() => void this.open(teammateId));
     });
     effect(() => {
+      if (this.store.loaded() && this.organizations.loaded())
+        untracked(() => this.takeOverDrafts());
+    });
+    effect(() => {
       const chatIds = this.recipients().flatMap(t => this.chatOf(t) ?? []);
       untracked(() => chatIds.filter(t => !this.reading.has(t)).forEach(t => void this.read(t)));
     });
@@ -129,6 +135,21 @@ export class OrganizationChatComponent {
 
   protected choose(teammateId: string): void {
     this.target.set(OrganizationTarget.teammate(teammateId));
+  }
+
+  private takeOverDrafts(): void {
+    const organizationId = this.organizations.id();
+    const organization = this.organizations.organization();
+    const teammateIds = this.store.teammates().map(t => t.id);
+    const targets: readonly OrganizationTarget[] = [this.target(), OrganizationTarget.everyone, OrganizationTarget.leaders,
+      ...organization.departments.map(t => OrganizationTarget.department(t.id))];
+    const keys = new Map<string, string>();
+    for (const target of targets) {
+      const key = Resources.formatOrganizationRecipientsKey(organizationId, organization.recipientsOf(target, teammateIds));
+      if (target.kind !== OrganizationTargetKind.Teammate && !keys.has(key))
+        keys.set(key, Resources.formatOrganizationDraftKey(organizationId, target));
+    }
+    this.keptDrafts.takeOver(organizationId, keys);
   }
 
   private chatOf(teammateId: string): string | null {
@@ -169,7 +190,7 @@ export class OrganizationChatComponent {
   }
 
   private async sendToEach(text: string, attachments: readonly AttachmentInput[], sources: readonly string[]): Promise<boolean> {
-    const retrying = Resources.formatOrganizationFanOutRetry(this.fanOutKey(), text, sources);
+    const retrying = Resources.formatOrganizationFanOutRetry(this.draftKey(), text, sources);
     if (this.retrying !== retrying) {
       this.retrying = retrying;
       this.reached.clear();

@@ -122,6 +122,21 @@ export class MessageSendParamsTests {
   }
 
   @TestMethod
+  public answersAQuestionOnlyFromThePersonAndNamingNoOtherTeammate(): void {
+    const answer = new MessageSendParams("c", "Ask @Bob first", null, null, [], [], "a", null, false, [], false, true);
+
+    Assert.isTrue(MessageSendParams.fromJson(answer.toJson()).answersQuestion);
+    Assert.isFalse(MessageSendParams.fromJson(MessageSendParamsTests.json).answersQuestion);
+    Assert.isFalse(Object.hasOwn(MessageSendParams.fromJson(MessageSendParamsTests.json).toJson(), "answersQuestion"));
+    Assert.areEqual("answersQuestion", Assert.throws(() => new MessageSendParams("c", "Hi", null, null, [], [], "a", "token", false, [], false, true),
+      ArgumentException).parameterName);
+    Assert.areEqual("answersQuestion", Assert.throws(() => new MessageSendParams("c", "@Bob", null, null, [], ["b"], "a", null, false, [], false, true),
+      ArgumentException).parameterName);
+    Assert.areEqual("$.answersQuestion", Assert.throws(() => MessageSendParams.fromJson({ ...MessageSendParamsTests.json, answersQuestion: "yes" }),
+      JsonException).path);
+  }
+
+  @TestMethod
   public letsASendNameNoOneWithoutSettings(): void {
     const unnamed = MessageSendParams.fromJson(new MessageSendParams("c", "Hi", null, null, [], [], null, "token").toJson());
 

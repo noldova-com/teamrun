@@ -62,6 +62,8 @@ export class DeletedRowsTests {
       () => clone.push("zebra-7341", new Date().toISOString()));
     await PushRecording.recorderOf(host).recordAsync(reply);
     await issues.whenIdleAsync();
+    for (const push of await host.context.issues.listUnreadPushesAsync(Date.now()))
+      await host.context.issues.savePushTextAsync(push, ["Closes #7341"]);
     const opened = PushRecording.openedOf(8452, "zebra-7341");
     await PushRecording.matchAsync(host, "noldova-com/app", opened);
     const text = new PullRequestTextParams("github.com", "noldova-com/app", opened.head.url, PushedClone.commit, "Closes #7341");

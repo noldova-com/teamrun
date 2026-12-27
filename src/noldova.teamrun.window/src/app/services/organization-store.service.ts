@@ -32,6 +32,7 @@ export class OrganizationStoreService {
 
   public readonly id: Signal<string>;
   public readonly organization: Signal<Organization>;
+  public readonly loaded: Signal<boolean> = computed(() => this.catalog.organizations().some(t => t.id === this.id()));
   public readonly loadError: Signal<string | null>;
   public readonly actionError: Signal<string | null> = this.actionErrorSignal.asReadonly();
 

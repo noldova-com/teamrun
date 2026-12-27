@@ -1862,6 +1862,10 @@ export declare enum EventName {
    */
   PlanUsageUpdated = "PlanUsageUpdated",
   /**
+   * A provider's plan uses belong to an account or a plan it no longer runs on. Drop every one kept for it and read again. Payload: `PlanUsageParams`.
+   */
+  PlanUsageCleared = "PlanUsageCleared",
+  /**
    * A background task started or ended. Payload: `BackgroundTask`, with its output so far.
    */
   BackgroundTaskUpdated = "BackgroundTaskUpdated",
@@ -2185,6 +2189,14 @@ export declare class Resources {
   public static readonly wakeFromTokenOnly: string;
   /** Name of the field that says a teammate's message is urgent: `urgent`. */
   public static readonly urgentField: string;
+  /**
+   * The answersQuestionField protocol value.
+   */
+  public static readonly answersQuestionField: string;
+  /**
+   * The answerGoesToAsker protocol value.
+   */
+  public static readonly answerGoesToAsker: string;
   /** The refusal of an urgent send that comes from no teammate's turn or has no text. */
   public static readonly urgentFromTokenOnly: string;
   public static readonly deliveryField: string;
@@ -3831,6 +3843,11 @@ export declare class Resources {
    * Name of the field listing the checkouts whose log of pushes could not be read: `unreadFolders`.
    */
   public static readonly unreadFoldersField: string;
+
+  /**
+   * Name of the field listing the pushed commits whose messages could not be read: `unreadCommits`.
+   */
+  public static readonly unreadCommitsField: string;
   /**
    * Name of a provenance's requested settings field: `requested`.
    */
@@ -15383,6 +15400,12 @@ export declare class MessageSendParams {
    */
   public readonly urgent: boolean;
   /**
+   * Whether the text answers a question a teammate posted. The answer goes to `responderTeammateId`, who asked, and a teammate its
+   * text names is only mentioned: Core neither starts that one nor refuses the send because `mentionedTeammateIds` leaves it out.
+   * Omitted from JSON when `false`.
+   */
+  public readonly answersQuestion: boolean;
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -15401,10 +15424,12 @@ export declare class MessageSendParams {
    * @param wakeWhenDone Whether the sending turn is woken when the replies end, as `wakeWhenDone` says; defaults to `false`.
    * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
    * @param urgent Whether the message goes into the receiver's running reply, as `urgent` says; defaults to `false`.
+   * @param answersQuestion Whether the text answers a posted question, as `answersQuestion` says; defaults to `false`.
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
    * settings, or when `wakeWhenDone` or `urgent` is `true` without `senderToken`, or `urgent` without text, or when an answered flag's id is blank or
-   * comes with `senderToken`; a send with `senderToken` may address none, and its chat's chosen responder answers it.
+   * comes with `senderToken`, or when `answersQuestion` is `true` with `senderToken` or with a mentioned teammate;
+   * a send with `senderToken` may address none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
     attachments?: readonly AttachmentInput[],
@@ -15413,7 +15438,8 @@ export declare class MessageSendParams {
     senderToken?: string | null,
     wakeWhenDone?: boolean,
     answeredFlagIds?: readonly string[],
-    urgent?: boolean);
+    urgent?: boolean,
+    answersQuestion?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
@@ -22000,6 +22026,42 @@ export declare class TeammateIssue {
 }
 
 /**
+ * A clone whose commits a teammate pushed and whose messages couldn't be read.
+ * @remarks
+ * Instances are immutable. `fromReader` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class UnreadCommits {
+  /** The teammate that pushed. */
+  public readonly teammateId: string;
+  /** The host of the repository the push went to, such as `github.com`. */
+  public readonly host: string;
+  /** The path of that repository. */
+  public readonly path: string;
+  /** The clone's folder. */
+  public readonly folder: string;
+
+  /**
+   * Initializes it.
+   * @param teammateId The teammate that pushed.
+   * @param host The host of the repository the push went to, such as `github.com`.
+   * @param path The path of that repository.
+   * @param folder The clone's folder.
+   */
+  public constructor(teammateId: string, host: string, path: string, folder: string);
+
+  /**
+   * Validates and creates it.
+   * @param reader A reader positioned at the object.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromReader(reader: JsonReader): UnreadCommits;
+
+  /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
  * Result of `TeammateIssueList`, and parameters of `IssuesSettle`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -22008,12 +22070,15 @@ export declare class TeammateIssue {
 export declare class TeammateIssueList {
   /** The issues of all teammates, each once, the one named last first. A number can also be a pull request's, and an issue can be closed: only the host knows. */
   public readonly issues: readonly TeammateIssue[];
+  /** The clones whose pushed commits couldn't be read since the app started, so issues only they name may be missing. */
+  public readonly unreadCommits: readonly UnreadCommits[];
 
   /**
    * Initializes it.
    * @param issues The issues of all teammates, each once, the one named last first. A number can also be a pull request's, and an issue can be closed: only the host knows.
+   * @param unreadCommits The clones whose pushed commits couldn't be read since the app started, so issues only they name may be missing; none when omitted.
    */
-  public constructor(issues: readonly TeammateIssue[]);
+  public constructor(issues: readonly TeammateIssue[], unreadCommits?: readonly UnreadCommits[]);
 
   /**
    * Validates and creates it from a parsed JSON value.

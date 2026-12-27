@@ -268,7 +268,8 @@ import type {
   OrganizationLayoutSaveParams,
   OrganizationUpdateParams,
   WrittenTime,
-  LinkTarget
+  LinkTarget,
+  UnreadCommits
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -1777,6 +1778,21 @@ export interface IPlanUsageService {
   forgetLimitAsync(providerId: string): Promise<void>;
 
   /**
+   * Drops everything kept of a provider's plan use, its limit pools' stops included, once the provider runs on another account, and publishes
+   * `PlanUsageCleared`. A plan read that names another plan than the one kept does the same by itself, before it is kept.
+   * @param kind The kind's id.
+   * @param providerId The `Provider` id.
+   */
+  forgetAccount(kind: string, providerId: string): void;
+
+  /**
+   * Tells a provider's accounts apart, so what a read or a reply that began on an earlier one reports can be left out.
+   * @param providerId The `Provider` id, or `null` for the provider's default sign-in, whose number never changes.
+   * @returns A number that stays the same until `forgetAccount`.
+   */
+  accountOf(providerId: string | null): number;
+
+  /**
    * Stops a limit pool once its provider refused a reply at its limit, and publishes its plan use. The stop holds until its reset, or until a read
    * that began after it shows room in every window of the pool; a later read can move the reset only later.
    * @param kind The kind's id.
@@ -2020,7 +2036,8 @@ export interface IProjectsService {
   findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null>;
 
   /**
-   * Opens a folder as a project, creating the project on first open.
+   * Opens a folder as a project, creating the project on first open. Without a transaction, a path that leads to a project's folder another way,
+   * such as through a link or in other letter case, gives that project.
    * @param params The absolute path of the folder.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The existing or created project.
@@ -3003,6 +3020,15 @@ export interface IMessagesService {
    */
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   /**
+   * Saves a step of an ended reply's own work, such as its sub-agent's, only while the stored reply is still the one the step was added to. The check
+   * and the save are one transaction, so an approved plan or a note saved in the meantime is never written over.
+   * @param message The reply with the step.
+   * @param held The reply as the caller had it before the step.
+   * @param isStreamed Whether its provider streamed the step, as in `updateStreamedAsync`.
+   * @returns Whether it was saved: false when the stored reply changed or is gone, so the caller reads it again and repeats the step.
+   */
+  updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean>;
+  /**
    * Saves an ended reply that was read before, keeping the picture sizes stored since then.
    * @param message The reply to save; its own picture sizes are not used.
    * @param transaction The transaction to work in, or none for its own.
@@ -3403,6 +3429,13 @@ export interface IProvidersService {
    */
   checkAsync(params: ProviderIdParams): Promise<Provider>;
 
+  /**
+   * Calls a listener each time a provider runs on another account than before, right before that change's `ProviderUpdated`: on another profile
+   * directory, API key or server address, after a check found it signed out or signed in with another account, organization or plan than the last
+   * one known, whose limits no longer count. The limits kept for the provider are gone by then.
+   * @param listener Takes the provider as it is now.
+   */
+  onAccountChanged(listener: (provider: Provider) => void): void;
   /**
    * Checks a provider whose service refused its sign-in during a reply, as `checkAsync` does, and records `AuthStatus.Expired` when the check still
    * finds it signed in, since the check reads the stored sign-in and the service just refused it; the next check decides again.
@@ -5432,6 +5465,8 @@ export declare class Resources {
   public static readonly owedPushesWait: number;
   /** How long after its start a reply stays owed only because the push log of a clone can't be read: one day. */
   public static readonly unreadPushLogLimit: number;
+  /** How old a push can be for its commits' messages to be read. */
+  public static readonly unreadCommitsLimit: number;
   /** Notes that a reply's pushes are still to be recorded. */
   public static readonly owePushes: string;
   /** Notes that a reply's pushes are recorded. */
@@ -5482,7 +5517,7 @@ export declare class Resources {
   public static readonly firstLogPattern: RegExp;
   /** The reason Git logs for a push: `update by push`. */
   public static readonly pushLogReason: string;
-  /** Matches a push in a remote branch's log and captures its commit and its time in seconds. */
+  /** Matches a push in a remote branch's log and captures the commit the branch was at before, its commit and its time in seconds. */
   public static readonly pushLogPattern: RegExp;
   /** The quotes of a command. */
   public static readonly quoteMarks: readonly string[];
@@ -15336,9 +15371,10 @@ export declare class ProjectsService implements IProjectsService {
    * @param events Where a change in a project folder's state is published, or null.
    * @param folders The probe that checks each folder within its deadline, and bounds a listing's wait for its checks.
    * @param log Where a check that fails, begun as a project opens, is written, or null.
+   * @param places Reads where the folders really are, to know a project's folder by another path.
    */
   public constructor(context: DatabaseContext, chats: IChatsService, drafts: IDraftsService | null, events: IEventSink | null,
-    folders: FolderProbe, log: ILog | null);
+    folders: FolderProbe, log: ILog | null, places?: RealPlaces);
 
   /**
    * Lists the projects, oldest first.
@@ -15439,7 +15475,8 @@ export declare class ProjectsService implements IProjectsService {
 
   /**
    * Opens a folder as a project, creating the project on first open, and checks its folder in the
-   * background, publishing a change and logging a check that fails.
+   * background, publishing a change and logging a check that fails. Without a transaction, a path that leads to a project's folder another way,
+   * such as through a link or in other letter case, gives that project.
    * @param params The absolute path of the folder.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The existing or created project.
@@ -16175,6 +16212,7 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean>;
   public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
@@ -17252,6 +17290,16 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
+  public forgetAccount(kind: string, providerId: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public accountOf(providerId: string | null): number;
+
+  /**
+   * @inheritdoc
+   */
   public list(): readonly PlanUsage[];
 
   /**
@@ -17334,6 +17382,11 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public checkAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
+  public onAccountChanged(listener: (provider: Provider) => void): void;
 
   /**
    * @inheritdoc
@@ -19162,6 +19215,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public timeWith(timer: ITimer): void;
 
   /**
+   * Whether the reply's provider changed its account since the reply began, so the limits and the plan use the reply reports belong to the old one.
+   */
+  public get leftItsAccount(): boolean;
+
+  /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
    */
   public readonly ceiling: ModeCeiling;
@@ -19586,13 +19644,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanLeftAsync(mode: string): Promise<void>;
 
   /**
-   * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's.
+   * The number of the account a provider has now, as `IPlanUsageService.accountOf` gives it; 0 when the reply keeps no plan use.
+   * @param providerId The provider, or null for one that has none.
+   */
+  public planAccountOf(providerId: string | null): number;
+
+  /**
+   * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's, unless that provider changed its account meanwhile.
    * @param kind The sub-agent's provider kind.
    * @param providerId The sub-agent's provider.
+   * @param account What `planAccountOf` gave for that provider when the sub-agent's turn began.
    * @param windows The windows, each under the provider's own name.
    * @param readAt When the read began, as ISO 8601.
    */
-  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void;
+  public notePlanUsage(kind: string, providerId: string, account: number, windows: readonly PlanWindow[], readAt: string): void;
 
   /**
    * @inheritdoc
@@ -22755,6 +22820,8 @@ export declare class MessageTable {
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /** Whether a message is the very one last saved here, and nothing else changed the stored one since; it doesn't notice a deletion made elsewhere. */
   public isSaved(message: Message): boolean;
+  /** Whether the stored message is just as the caller has it: the very one last saved here, or one that reads the same. */
+  public isHeldAsync(message: Message, transaction: SqlTransaction): Promise<boolean>;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
   /**
@@ -22798,8 +22865,10 @@ export declare class MessageTable {
    * @param message The reply.
    * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`; the save that ends the
    *   reply never is.
+   * @param held The reply the stored one must still be, or null to save it whatever is stored.
+   * @returns Whether it was saved: false when the stored reply isn't `held` any more, or is gone.
    */
-  public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
+  public updateOpenAsync(message: Message, isStreamed: boolean, held?: Message | null): Promise<boolean>;
   /**
    * Adds a step at the end of an ended reply as one row of `openReplySteps`, in a transaction of its own that also adds the reply's `Update` to the
    * change feed, so it costs no whole write however long the reply is.
@@ -23141,8 +23210,17 @@ export declare class PushRemote {
 export interface IPushRemotes {
   /** Whether addresses can be read yet. */
   readonly isReady: boolean;
+  /** Whether the messages of pushed commits can be read: not before the Git module runs, and not with one that doesn't give them. */
+  readonly hasMessages: boolean;
   /** Reads a remote's address, or `null` when the clone has no such remote or its address names no repository. */
   readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+  /**
+   * Reads the messages of the commits a push brought to a remote branch, without those the branch had at `previousCommitId`, the commit it was at before;
+   * `null` for that one when the push made the branch.
+   * @returns The messages, or `null` when the clone can be read but no longer holds one of the two commits.
+   * @throws When the clone can't be read, such as when its folder is missing, or the Git module is gone.
+   */
+  readMessagesAsync(folder: string, remote: string, branch: string, commitId: string, previousCommitId: string | null): Promise<readonly string[] | null>;
 }
 
 /** A checkout and its shared Git folder, which every worktree of one clone has in common. */
@@ -23168,7 +23246,9 @@ export declare class PushLogEntry {
   public readonly commit: string;
   /** When Git logged it, in seconds since 1970. */
   public readonly seconds: number;
-  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number);
+  /** The commit the branch was at before, only zeros when the push made the branch. */
+  public readonly previous: string;
+  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number, previous: string);
   /** When Git logged it, as an ISO 8601 timestamp. */
   public get pushedAt(): string;
 }
@@ -23198,7 +23278,9 @@ export declare class PushLogLine {
   public readonly commit: string;
   /** When Git logged it, in seconds since 1970. */
   public readonly seconds: number;
-  public constructor(commit: string, seconds: number);
+  /** The commit the branch was at before, only zeros when the push made the branch. */
+  public readonly previous: string;
+  public constructor(commit: string, seconds: number, previous: string);
 }
 
 /** Keeps the pushes read from log files, so a file that hasn't changed is read once. */
@@ -23283,6 +23365,8 @@ export declare class BranchPush {
   public readonly branch: string;
   /** The commit. */
   public readonly commitId: string;
+  /** The commit the branch was at before, or only zeros when the push made the branch. */
+  public readonly previousCommitId: string;
   /** The clone's shared Git folder. */
   public readonly gitFolder: string;
   /** A checkout of the clone. */
@@ -23924,11 +24008,65 @@ export declare class IssueStore {
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
   /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
+  /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate and a repository, while the push is still to be read. */
+  public listUnreadCommitsAsync(now: number): Promise<readonly UnreadCommits[]>;
+  /**
+   * Keeps which pushes couldn't be read, and forgets those that aren't to be read any more.
+   * @param listed The pushes that were to be read when the pass began.
+   * @param tried The ids of the pushes that were tried; what is kept of the other listed ones stays.
+   * @param unread The ids of those that couldn't be read.
+   * @returns Whether that changed.
+   */
+  public noteReadPushes(listed: readonly UnreadPush[], tried: readonly string[], unread: readonly string[]): boolean;
+  /**
+   * Lists the pushes of teammates whose commits' messages weren't read, the newest first, none older than `Resources.unreadCommitsLimit`, and none recorded
+   * before TeamRun kept which commit the branch was at.
+   */
+  public listUnreadPushesAsync(now: number): Promise<readonly UnreadPush[]>;
+  /** Keeps the issue numbers a push's commits name; whether there are any. */
+  public savePushTextAsync(push: UnreadPush, messages: readonly string[]): Promise<boolean>;
   /**
    * Forgets what messages named to a deleted teammate, the texts of pull requests no other teammate has and the settled issues no other teammate has.
    * The teammate's pushes and pull requests are removed first.
    */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** A teammate's push whose commits' messages weren't read yet. */
+export declare class UnreadPush {
+  /** The push's id. */
+  public readonly id: string;
+  /** The teammate that pushed. */
+  public readonly teammateId: string;
+  /** The repository's host, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on it. */
+  public readonly path: string;
+  /** The remote's name in the clone. */
+  public readonly remote: string;
+  /** The branch's name on the remote. */
+  public readonly branch: string;
+  /** The pushed commit. */
+  public readonly commitId: string;
+  /** The commit the branch was at before, or `null` when the push made the branch. */
+  public readonly previousCommitId: string | null;
+  /** The checkout the push came from. */
+  public readonly folder: string;
+  public constructor(id: string, teammateId: string, host: string, path: string, remote: string, branch: string, commitId: string,
+    previousCommitId: string | null, folder: string);
+}
+
+/**
+ * Reads the messages of the commits teammates pushed in the last `Resources.unreadCommitsLimit` and keeps the issue numbers they name: after each push,
+ * and every `Resources.owedPushesWait` those it couldn't read.
+ */
+export declare class CommitTextReader implements IEventListener {
+  public constructor(context: DatabaseContext, remotes: IPushRemotes, events: IEventSink, log: ILog, signal: AbortSignal, timer?: ITimer);
+  public onEvent(event: Event): void;
+  /** Settles when the pushes heard of so far are read. */
+  public whenIdleAsync(): Promise<void>;
+  /** Reads until the signal ends it. */
+  public runAsync(): Promise<void>;
 }
 
 /** Records which issues messages name to teammates: a reply's question when the reply starts, and a message that goes into a running reply. */
@@ -23964,6 +24102,14 @@ export declare class TeammateIssuesMigration extends SqlMigration {
   /** Uses the fixed migration id. */
   public constructor();
   /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Creates the table for the issue numbers pushed commits name, and the column for the commit a branch was at before a push. */
+export declare class PushTextsMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Creates the table. */
   public override apply(builder: MigrationBuilder): void;
 }
 

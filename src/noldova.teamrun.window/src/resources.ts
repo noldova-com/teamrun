@@ -11,7 +11,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, type FilesNotPutBack,
-  MessageDelivery, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
+  MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -216,6 +216,9 @@ export class Resources {
   public static readonly maximumShownImages: number = 4;
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
+  public static readonly recipientsDraftKeyPattern: RegExp = /^organization:([^:]*):[^:]*$/u;
+  public static readonly keptDraftTextField: string = "text";
+  public static readonly keptDraftFilesField: string = "files";
   public static readonly kindField: string = "kind";
   public static readonly modelField: string = "model";
   public static readonly effortField: string = "effort";
@@ -668,6 +671,7 @@ export class Resources {
   public static readonly headFailureSource: string = "head";
   public static readonly originFailureSource: string = "origin";
   public static readonly issueFailureSource: string = "issues";
+  public static readonly commitFailureSource: string = "commits";
   public static readonly pullRequestTextFailureSource: string = "pullRequestTexts";
   public static readonly issuePathSeparator: string = ", ";
   public static readonly teammateNoDocuments: string = "None";
@@ -1854,7 +1858,7 @@ export class Resources {
   public static readonly apiKeyNameHint: string = "How the key is listed and chosen for a provider.";
   public static readonly apiKeyValueLabel: string = "Key";
   public static readonly apiKeyValueHint: string =
-    "Kept in the system's secret store and passed only to the providers set to use it. TeamRun never shows it again.";
+    "Saved encrypted, protected by your system's secret store, and passed only to the providers set to use it. TeamRun never shows it again.";
   public static readonly addApiKeyLabel: string = "Add key";
   public static readonly maskedApiKey: string = "••••••••";
   public static readonly noApiKeys: string = "No API keys yet.";
@@ -2588,6 +2592,7 @@ export class Resources {
   public static readonly readingOutside: string = "Reading how outside agents connect…";
   public static readonly apiKeySaving: string = "Saving the API key…";
   public static readonly apiKeyRemoving: string = "Removing the API key…";
+  public static readonly removeApiKeyTitle: string = "Remove API key";
   public static readonly keyringWaitDelay: number = 2_000;
   public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
   public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";
@@ -2678,7 +2683,8 @@ export class Resources {
   public static readonly sharedMcpBearerLabel: string = "Bearer token variable";
   public static readonly sharedMcpBearerHint: string = "A variable whose value goes in the Authorization header as a bearer token.";
   public static readonly sharedMcpSignsInLabel: string = "Sign in with OAuth";
-  public static readonly sharedMcpSignsInHint: string = "You sign in once in your browser from the MCP servers page; TeamRun keeps the tokens in the secret store and renews them.";
+  public static readonly sharedMcpSignsInHint: string =
+    "You sign in once in your browser from the MCP servers page; TeamRun saves the tokens encrypted, protected by your system's secret store, and renews them.";
   public static readonly sharedMcpAccountRefusal: string =
     "A server that signs in with GitHub takes no Authorization header, bearer token or OAuth sign-in; TeamRun sends its token.";
   public static readonly sharedMcpAccountUrlHint: string = "TeamRun sends GitHub's sign-in only to GitHub's own address, so it stays as it is.";
@@ -2690,7 +2696,7 @@ export class Resources {
   public static readonly sharedMcpSigningIn: string = "Waiting for the browser.";
   public static readonly sharedMcpHeaderSeparator: string = ":";
   public static readonly sharedMcpValuesLabel: string = "Values";
-  public static readonly sharedMcpValuesHint: string = "Noldova Desktop's secret store keeps a saved secret; TeamRun keeps only where to find it.";
+  public static readonly sharedMcpValuesHint: string = "TeamRun saves a secret encrypted, protected by your system's secret store.";
   public static readonly sharedMcpVariableSourceLabels: Readonly<Record<SharedMcpVariableSource, string>> = {
     [SharedMcpVariableSource.Environment]: "From this machine's environment",
     [SharedMcpVariableSource.Saved]: "Saved secret"
@@ -3059,6 +3065,10 @@ export class Resources {
 
   public static formatPullRequestTextUnread(url: string, reason: string): string {
     return `Couldn't read which issues the pull request ${url} names: ${reason}`;
+  }
+
+  public static formatCommitsUnread(folder: string): string {
+    return `Couldn't read the commits pushed from ${folder}, so some issues may be missing.`;
   }
 
   public static formatPushLogUnread(folder: string): string {
@@ -3890,8 +3900,12 @@ export class Resources {
     return count === 1 ? "Goes to 1 teammate" : `Goes to ${count} teammates`;
   }
 
-  public static formatOrganizationFanOutKey(organizationId: string, teammateIds: readonly string[]): string {
-    return `organization:${organizationId}:${teammateIds.join(",")}`;
+  public static formatOrganizationRecipientsKey(organizationId: string, teammateIds: readonly string[]): string {
+    return `organization:${organizationId}:${[...teammateIds].sort().join(",")}`;
+  }
+
+  public static formatOrganizationDraftKey(organizationId: string, target: OrganizationTarget): string {
+    return `organization:${organizationId}:${target.kind}:${String(target.id)}`;
   }
 
   public static formatOrganizationChatKey(organizationId: string, teammateId: string): string {
@@ -5172,6 +5186,15 @@ export class Resources {
     return `Used by ${names.join(", ")}.`;
   }
 
+  public static formatRemoveApiKey(label: string, providers: readonly string[]): string {
+    const question = `Remove the API key ${label}? TeamRun deletes its value for good, so if the vendor showed it only once, you'd need a new key.`;
+    if (providers.length === 0)
+      return question;
+    const names = Resources.formatNames(providers);
+    return providers.length === 1 ? `${question} The provider ${names} uses it and goes back to its own sign-in.`
+      : `${question} The providers ${names} use it and go back to their own sign-ins.`;
+  }
+
   public static formatProviderApiKeyOption(label: string): string {
     return `The API key ${label}`;
   }
@@ -5280,7 +5303,7 @@ export class Resources {
   }
 
   public static formatSharedMcpSecretsSaved(server: string, variables: readonly string[]): string {
-    return `Saved ${variables.join(", ")} for ${server} in the secret store.`;
+    return `Saved ${variables.join(", ")} for ${server}, encrypted and protected by your system's secret store.`;
   }
 
   public static formatSharedMcpSecret(variable: string): string {

@@ -7,8 +7,8 @@
  */
 
 import type { Route } from "@angular/router";
+import { SiteDocsPageComponent } from "@noldova/ui.components.angular/site/docs";
 
-import { DocsPageComponent } from "../../src/app/components/docs-page/docs-page.component";
 import { DocsGroup } from "../../src/app/enums/docs-group";
 import { DocsPage } from "../../src/app/models/docs-page";
 import { Resources } from "../../src/resources";
@@ -28,18 +28,5 @@ export class SamplePageFixture {
     .map(t => [`${"#".repeat(t.depth + 2)} ${t.title}`, ...Array<string>(SamplePageFixture.PARAGRAPHS_PER_SECTION).fill(SamplePageFixture.PARAGRAPH)].join("\n\n"))
     .join("\n\n");
   public static readonly PAGE: DocsPage = new DocsPage(SamplePageFixture.TITLE, SamplePageFixture.PATH, DocsGroup.Start, SamplePageFixture.PATH, SamplePageFixture.TEXT);
-  public static readonly ROUTE: Route = { path: SamplePageFixture.PATH, component: DocsPageComponent, title: SamplePageFixture.TITLE, data: { page: SamplePageFixture.PAGE } };
-
-  public static readonly SECTION_LINK: string = "the first chat";
-  public static readonly LINKED_PAGE: DocsPage = new DocsPage(SamplePageFixture.TITLE, SamplePageFixture.PATH, DocsGroup.Start, SamplePageFixture.PATH,
-    `See [${SamplePageFixture.SECTION_LINK}](${Resources.siteLink}${SamplePageFixture.PATH}#your-first-chat).\n\n${SamplePageFixture.TEXT}`);
-  public static readonly LINKED_ROUTE: Route = { ...SamplePageFixture.ROUTE, data: { page: SamplePageFixture.LINKED_PAGE } };
-
-  public static titles(): readonly string[] {
-    return SamplePageFixture.SECTIONS.map(t => t.title);
-  }
-
-  public static depths(): readonly number[] {
-    return SamplePageFixture.SECTIONS.map(t => t.depth);
-  }
+  public static readonly ROUTE: Route = { path: SamplePageFixture.PATH, component: SiteDocsPageComponent, title: SamplePageFixture.TITLE, data: { page: SamplePageFixture.PAGE, siteHref: Resources.siteLink } };
 }

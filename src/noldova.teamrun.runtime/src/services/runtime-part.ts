@@ -44,6 +44,7 @@ import {
   ApiKeyStore,
   ApiKeysService,
   InstructionsService,
+  CommitTextReader,
   IssueRecorder,
   NotPutBackService,
   PersonFlagsService,
@@ -241,6 +242,7 @@ export class RuntimePart implements IRuntimePart {
   private sweepStop: AbortController | null = null;
   private recorder: PushRecorder | null = null;
   private issues: IssueRecorder | null = null;
+  private commitTexts: CommitTextReader | null = null;
   private sweeping: Promise<void> = Promise.resolve();
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
@@ -338,6 +340,7 @@ export class RuntimePart implements IRuntimePart {
         await this.sweeping;
         await this.recorder?.whenIdleAsync();
         await this.issues?.whenIdleAsync();
+        await this.commitTexts?.whenIdleAsync();
         await this.tasks?.closeAsync();
       }
       finally {
@@ -361,6 +364,7 @@ export class RuntimePart implements IRuntimePart {
           this.sweepStop = null;
           this.recorder = null;
           this.issues = null;
+          this.commitTexts = null;
           this.sweeping = Promise.resolve();
         }
       }
@@ -485,10 +489,13 @@ export class RuntimePart implements IRuntimePart {
     this.subscriptions.push(events.subscribe(recorder));
     const issues = new IssueRecorder(database, messages, events, context.log);
     this.subscriptions.push(events.subscribe(issues));
+    const commitTexts = new CommitTextReader(database, remotes, events, context.log, sweepStop.signal);
+    this.subscriptions.push(events.subscribe(commitTexts));
     this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
       new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
-      new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal), issues.runAsync(sweepStop.signal)]).then(() => undefined);
+      new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal), issues.runAsync(sweepStop.signal), commitTexts.runAsync()]).then(() => undefined);
     this.recorder = recorder;
+    this.commitTexts = commitTexts;
     this.issues = issues;
     const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)), homedir());
     const apps = new RuntimeAppDescriptions(() => context.findService(Resources.computerUseAppsService, RuntimeAppDescriptions.isApps));

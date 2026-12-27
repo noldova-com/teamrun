@@ -1404,9 +1404,15 @@ export class ChatStoreService {
     const known = this.inheritedSettings.get(asked);
     if (!Object.isUndefined(known))
       return known;
-    const own = this.teammate(member.teammateId)?.providerId;
-    const settings = new ChatMemberSettings(asked.requested?.model ?? null, asked.requested?.effort ?? null, asked.requested?.speed ?? null,
-      asked.providerId === own ? null : asked.providerId);
+    const heir = this.teammate(member.teammateId);
+    const model = asked.requested?.model ?? null;
+    const effort = asked.requested?.effort ?? null;
+    const speed = asked.requested?.speed ?? null;
+    const isElsewhere = asked.providerId !== heir?.providerId;
+    const keepsDefaults = !isElsewhere && !Object.isNull(model);
+    const settings = new ChatMemberSettings(model, effort, speed, isElsewhere ? asked.providerId : null,
+      keepsDefaults && Object.isNull(effort) && !Object.isNullOrUndefined(heir?.effort),
+      keepsDefaults && Object.isNull(speed) && !Object.isNullOrUndefined(heir?.speed));
     this.inheritedSettings.set(asked, settings);
     return settings;
   }
@@ -1980,7 +1986,7 @@ export class ChatStoreService {
     answeredFlagIds: readonly string[]): Promise<boolean> {
     const message = waiting.message;
     const params = new MessageSendParams(message.chatId, text, message.requested, message.providerId, attachments,
-      mentioned, message.responderTeammateId, null, false, answeredFlagIds);
+      mentioned, message.responderTeammateId, null, false, answeredFlagIds, false, message.answersQuestion);
     return this.perform(async () => {
       await this.request(MethodName.WaitingMessageEdit, new WaitingMessageEditParams(waiting.id, params).toJson());
     }, this.actionFailed(ChatAction.EditWaiting, waiting.id, waiting.chatId), waiting.chatId);
@@ -2981,6 +2987,12 @@ export class ChatStoreService {
       case EventName.PlanUsageUpdated:
         this.upsertPlanUsage(PlanUsage.fromJson(event.payload));
         break;
+      case EventName.PlanUsageCleared: {
+        const { kind, providerId } = PlanUsageParams.fromJson(event.payload);
+        this.planReads.delete(ChatStoreService.planReadKey(kind, providerId));
+        this.planUsagesSignal.update(t => t.filter(u => u.kind !== kind || u.providerId !== providerId));
+        break;
+      }
       case EventName.DetailAppended:
       case EventName.DetailUpdated: {
         const payload = DetailEventPayload.fromJson(event.payload);

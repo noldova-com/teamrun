@@ -3079,6 +3079,8 @@ export class Resources {
   public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
   public static readonly claudeMcpTaskType: string = "mcp_task";
+  public static readonly claudeSubAgentTaskType: string = "local_agent";
+  public static readonly claudeMessageAgentIdField: string = "agent_id";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
   public static readonly claudeTaskStatuses: Readonly<Record<"completed" | "failed" | "stopped", BackgroundTaskStatus>> = {
     completed: BackgroundTaskStatus.Completed, failed: BackgroundTaskStatus.Failed, stopped: BackgroundTaskStatus.Stopped
@@ -3090,6 +3092,7 @@ export class Resources {
   public static readonly claudeDelegationTools: readonly string[] = [...Resources.claudeAgentTools, "Workflow", "RemoteTrigger", "Skill"];
   public static readonly claudeSubagentTypeField: string = "subagent_type";
   public static readonly claudeRunInBackgroundField: string = "run_in_background";
+  public static readonly claudeNoticeModel: string = "<synthetic>";
   public static readonly claudeAgentCompletedStatus: string = "completed";
   public static readonly claudeAgentLaunchedStatus: string = "async_launched";
   public static readonly claudeAgentIdField: string = "agentId";

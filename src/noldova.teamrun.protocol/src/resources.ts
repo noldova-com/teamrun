@@ -94,6 +94,8 @@ export class Resources {
   public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
   public static readonly urgentField: string = "urgent";
+  public static readonly answersQuestionField: string = "answersQuestion";
+  public static readonly answerGoesToAsker: string = "An answer to a question goes to the teammate that asked, so it names no other one, and only the person gives it.";
   public static readonly urgentFromTokenOnly: string = "Only a teammate's turn, by its sender token, sends an urgent message, and only with text; the person's goes in by itself.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
@@ -533,6 +535,7 @@ export class Resources {
   public static readonly repositoriesField: string = "repositories";
   public static readonly unmatchedBranchesField: string = "unmatchedBranches";
   public static readonly unreadFoldersField: string = "unreadFolders";
+  public static readonly unreadCommitsField: string = "unreadCommits";
   public static readonly undecidedField: string = "undecided";
   public static readonly commitIdsField: string = "commitIds";
   public static readonly commitIdField: string = "commitId";

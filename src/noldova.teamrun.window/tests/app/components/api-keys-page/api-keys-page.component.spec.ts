@@ -9,13 +9,14 @@
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { ApiKey, ApiKeyCreateParams, ApiKeyIdParams, ApiKeyVendor, ErrorCode, EventName, MethodName } from "@noldova/teamrun.protocol";
+import { ApiKey, ApiKeyCreateParams, ApiKeyIdParams, ApiKeyVendor, ErrorCode, EventName, MethodName, Provider } from "@noldova/teamrun.protocol";
 import { DefaultTheme, SelectOption, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { KeyringWait } from "../../../../src/app/models/keyring-wait";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ApiKeysPage } from "../../../fixtures/api-keys-page.fixture";
+import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -26,6 +27,12 @@ describe("ApiKeysPageComponent", () => {
   const work = new ApiKey("k1", ApiKeyVendor.Anthropic, "Work", "2026-12-09T10:00:00.000Z", "2026-12-09T10:00:00.000Z");
   const home = new ApiKey("k2", ApiKeyVendor.OpenAI, "home", "2026-12-09T11:00:00.000Z", "2026-12-09T11:00:00.000Z");
   let page: ApiKeysPage;
+
+  const removeAsync = async (id: string): Promise<void> => {
+    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row(id)));
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+  };
 
   beforeEach(() => {
     page = new ApiKeysPage([work, home], [SampleData.provider.withApiKey("k1")]);
@@ -150,17 +157,37 @@ describe("ApiKeysPageComponent", () => {
       `Anthropic key ••••••••. Used by ${SampleData.provider.label}.`
     ]);
     expect(page.row("k2").querySelector(".nol-teamrun-api-key-rename-start")).toBeNull();
-    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+    await removeAsync("k2");
 
     await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["Work"]));
     expect(ApiKeyIdParams.fromJson(Required.of(page.context.parametersOf(MethodName.ApiKeyRemove))).apiKeyId).toBe("k2");
+  });
+
+  it.each([
+    { labels: [], users: "" },
+    { labels: ["Main"], users: " The provider Main uses it and goes back to its own sign-in." },
+    { labels: ["Main", "Second", "Third"], users: " The providers Main, Second and Third use it and go back to their own sign-ins." }
+  ])("asks before it removes a key that $labels use, and keeps it on Cancel", async ({ labels, users }) => {
+    page = new ApiKeysPage([work, home], labels.map((t, i) => Provider.fromJson({ ...SampleData.provider.toJson(), id: `a${i}`, label: t, apiKeyId: "k1" })));
+    await page.openAsync();
+    const button = page.one(".nol-teamrun-api-key-remove", page.row("k1"));
+
+    await userEvent.click(button);
+    const dialog = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+
+    expect([dialog.title, dialog.confirmLabel, dialog.isOpenedOnCancel]).toEqual(["Remove API key", "Remove", true]);
+    expect(dialog.text).toContain(
+      `Remove the API key Work? TeamRun deletes its value for good, so if the vendor showed it only once, you'd need a new key.${users}`);
+    await Wait.until(() => expect(document.activeElement).toBe(button));
+    expect([page.context.count(MethodName.ApiKeyRemove), page.texts(".nol-teamrun-api-key-name")]).toEqual([0, ["home", "Work"]]);
   });
 
   it("says why a key can't be removed and keeps it listed", async () => {
     await page.openAsync();
     page.context.refuse(MethodName.ApiKeyRemove, ErrorCode.NotFound, "That key is gone.");
 
-    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+    await removeAsync("k2");
 
     await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual(["That key is gone."]));
     expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Work"]);
@@ -189,7 +216,7 @@ describe("ApiKeysPageComponent", () => {
   it("says after two seconds what the system waits for while a key is removed", async () => {
     page.context.answer(MethodName.ApiKeyRemove, () => new Promise(() => undefined));
     await page.openAsync();
-    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+    await removeAsync("k2");
     await Wait.until(() => expect(page.clock.remaining).toEqual([2000]));
 
     page.clock.advance(2000);
@@ -201,7 +228,7 @@ describe("ApiKeysPageComponent", () => {
   it("stops counting the wait when the page closes", async () => {
     page.context.answer(MethodName.ApiKeyRemove, () => new Promise(() => undefined));
     await page.openAsync();
-    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+    await removeAsync("k2");
     await Wait.until(() => expect(page.clock.remaining).toEqual([2000]));
 
     page.close();
@@ -217,7 +244,7 @@ describe("ApiKeysPageComponent", () => {
     await userEvent.type(page.field(".nol-teamrun-api-key-new-name", page.row("k1")), "Office");
     await userEvent.click(page.one(".nol-teamrun-api-key-save", page.row("k1")));
     await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Office"]));
-    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+    await removeAsync("k2");
 
     await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["Office"]));
     expect(ApiKeyIdParams.fromJson(Required.of(page.context.parametersOf(MethodName.ApiKeyRemove))).apiKeyId).toBe("k2");
