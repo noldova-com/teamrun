@@ -3947,6 +3947,11 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   Usage is, per chat, the latest reply's input and output tokens, cost and context use from `teamrun.teammateUsageList`, and its provider's plan windows from `teamrun.planUsageList`, joined on the provider's id and kind.
   A reply counts only while it is in the teammate's current session in that chat, so a provider change, which starts a new session, leaves the chat with no usage until the new session reports its own.
   A figure the provider doesn't report is left out, never estimated, and a teammate with no report has no usage.
+  Claude Code reports a session's running total with every result, so `ClaudeUsageLedger` sees each result of the query, also one no reply gets, and a reply reports the difference; a reply of several turns, as after a steered message, reports their sum.
+  A continued or copied session goes on from its saved total, which the chat asks for with the experimental usage request as the query opens, without holding up the first message.
+  When that answer fails or comes after the model began to answer, the session's first reply reports no tokens and no cost; the next one does again.
+  Another session id, as after `/clear`, starts from nothing, and a result that reports less than the one before, as a failure's zeros do, is left out.
+  What a background sub-agent uses after its reply ended counts into the session's next turn.
   An ACP agent's reply cost is its `usage_update` cost, the session's so far, only in a new session; a reply in a loaded session has none, since each turn starts the agent again and whether its cost continues after `session/load` is unproven until a recording shows it.
 - Only the person answers a provider's approval or a permission request, from the window, as the maintainer decided; no teammate answers one, its own or another's:
   - No command and no tool answers an approval: `approve` left the command line.

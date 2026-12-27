@@ -718,7 +718,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         request.requested.planFirst ? () => chat.leavePlan(work) : () => chat.leaveReturnedPlan(work), request.requested.contextWindow,
         ProviderModel.findIn(this.listed.get(request.provider?.id ?? null) ?? [], request.requested.model)?.displayName ?? request.requested.model
           ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address, this.diagnostics, chat.stepLimit,
-        t => chat.planAgainAsync(t), () => chat.workingMode);
+        t => chat.planAgainAsync(t), () => chat.workingMode, chat.usage);
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
@@ -921,7 +921,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       throw this.diagnostics.hiddenFailure(error);
     }
     stopWait.follow(signal, () => chat.giveUpUnsent());
-    chat.attach(query, ClaudeAdapter.startModeOf(request));
+    chat.attach(query, ClaudeAdapter.startModeOf(request), !Object.isNull(resume));
     this.chats.add(chat);
     this.chatProviders.set(chat, request.provider?.id ?? null);
     try {

@@ -3712,6 +3712,8 @@ export declare class Resources {
    * Claude Code's reply usage, context use and plan use: their fields and window names.
    */
   public static readonly claudeModelUsageField: string;
+  public static readonly claudeSessionField: string;
+  public static readonly claudeSessionModelUsageField: string;
   public static readonly claudeCacheReadInputTokensField: string;
   public static readonly claudeCacheCreationInputTokensField: string;
   public static readonly claudeTotalCostField: string;
@@ -10964,16 +10966,72 @@ export declare class ClaudeSignInReader {
 }
 
 /**
- * Reads Claude Code's reply usage, context use and plan use; each figure it can't read stays blank.
+ * What each turn of one Claude Code query used. Claude Code reports the whole session's total with every result, so the ledger sees every result
+ * of the query, also one that belongs to no reply, and gives the difference from the total before it.
+ */
+export declare class ClaudeUsageLedger {
+  /**
+   * Nothing used: 0 tokens and no cost.
+   */
+  public static readonly none: ReplyUsage;
+
+  /**
+   * What the latest result's turn used, or `null` when it can't be told: the result has no figures, reports less than before, as after a failure,
+   * or is a continued session's first one whose saved total didn't come in time.
+   */
+  public get latestTurn(): ReplyUsage | null;
+
+  /**
+   * Notes that the query continues a session, whose total goes on from the saved one, unknown until {@link noteSaved} gives it.
+   * @param sessionId The session, or `null` for a copy of one, whose own id the first result gives.
+   */
+  public resume(sessionId: string | null): void;
+
+  /**
+   * Takes the continued session's saved total from Claude Code's usage answer. An answer that comes after the model's first message may count
+   * part of the turn already, so it is left out.
+   * @param response The answer.
+   */
+  public noteSaved(response: unknown): void;
+
+  /**
+   * Notes that the model answers.
+   */
+  public noteWork(): void;
+
+  /**
+   * Notes a result. Another session's id, as after `/clear`, starts from nothing.
+   * @param sessionId The result's session.
+   * @param result The SDK result message.
+   */
+  public noteResult(sessionId: string, result: unknown): void;
+
+  /**
+   * Adds two turns' usage; a figure either one lacks is blank.
+   * @returns The sum, without context.
+   */
+  public static add(first: ReplyUsage, second: ReplyUsage): ReplyUsage;
+}
+
+/**
+ * Reads Claude Code's usage, context use and plan use; each figure it can't read stays blank.
  */
 export declare class ClaudeUsageReader {
   /**
-   * Reads a result's usage: the input tokens with their cache reads and writes, and the output tokens, summed over every model, and the cost.
+   * Reads what a result says the whole session has used so far, never the result's turn alone: the input tokens with their cache reads and writes,
+   * and the output tokens, summed over every model, and the cost as Claude Code estimates it, also on a claude.ai sign-in.
    * @param result The SDK result message.
-   * @param billed Whether the session bills each reply through an API key; a claude.ai sign-in isn't billed per reply, so its cost is left blank.
-   * @returns The usage, without context; a token figure is blank when any model lacks it, and `null` when nothing could be read.
+   * @returns The session's total, without context; a token figure is blank when any model lacks it or no model is named, and `null` when nothing
+   * could be read.
    */
-  public static readReply(result: unknown, billed: boolean): ReplyUsage | null;
+  public static readTotal(result: unknown): ReplyUsage | null;
+
+  /**
+   * Reads the same total from the experimental usage answer's `session`, which a resumed session gives before its first message.
+   * @param response The answer.
+   * @returns The session's total, with 0 tokens when it names no model, or `null` when the answer has none.
+   */
+  public static readSavedTotal(response: unknown): ReplyUsage | null;
 
   /**
    * Reads whether a result's turn wrote to Claude's one-hour prompt cache, as Claude Code does on a subscription within its plan's usage.
@@ -11434,6 +11492,10 @@ export declare class ClaudeChat {
    * when the query closes is stopped.
    */
   public readonly subAgents: ClaudeSubAgents;
+  /**
+   * What each of the query's turns used.
+   */
+  public readonly usage: ClaudeUsageLedger;
 
   /**
    * The session id Claude Code last reported, or `null` before it reported one.
@@ -11519,8 +11581,9 @@ export declare class ClaudeChat {
    * Sets the query the chat reads; its first turn starts reading it.
    * @param query The query, started with this chat's input.
    * @param mode The permission mode the query was started in.
+   * @param isSaved Whether the query continues or copies a saved session, whose total so far the chat then asks for; `false` by default.
    */
-  public attach(query: IClaudeQuery, mode: PermissionMode): void;
+  public attach(query: IClaudeQuery, mode: PermissionMode, isSaved?: boolean): void;
 
   /**
    * Keeps the key handoff of the chat's process, and its mask in the chat's `ClaudeDiagnostics`, so the chat's notes, logs, wake failures and error
@@ -11796,12 +11859,14 @@ export declare class ClaudeTurn {
    * it settled. `null`, the default, for a turn that leaves Claude Code where it is.
    * @param workingModeOf Gives the permission mode the chat knows Claude Code is in (`ClaudeChat.workingMode`), so the turn keeps none of its own;
    * unknown by default.
+   * @param usage The query's usage, which has the turn's result before the turn does. The reply reports the sum of its turns, and its cost only when
+   * the session bills each reply through an API key; a new one, which tells nothing, by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
     diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null,
-    workingModeOf?: () => string | null);
+    workingModeOf?: () => string | null, usage?: ClaudeUsageLedger);
 
   /**
    * Where the turn reports.
@@ -11913,9 +11978,8 @@ export declare class ClaudeTurn {
   /**
    * Takes the result of a Claude Code turn whose reply goes on, since a message the person steered into it starts Claude Code's next turn: the text so far
    * and the usage are kept, and the turn gets no outcome.
-   * @param message The result.
    */
-  public continueAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKResultMessage): Promise<void>;
+  public continueAsync(): Promise<void>;
 
   /**
    * Gives the turn the outcome its result tells, unless it has one.

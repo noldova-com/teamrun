@@ -197,6 +197,7 @@ export { ClaudeSignInReader } from "../services/claude/claude-sign-in.reader.js"
 export { ClaudeSubAgents } from "../services/claude/claude-sub-agents.js";
 export { ClaudeTasks } from "../services/claude/claude-tasks.js";
 export { ClaudeTurn } from "../services/claude/claude-turn.js";
+export { ClaudeUsageLedger } from "../services/claude/claude-usage-ledger.js";
 export { ClaudeUsageReader } from "../services/claude/claude-usage.reader.js";
 export { ClaudeInstructions } from "../services/claude/claude-instructions.js";
 export { AppServerClient } from "../services/codex/app-server-client.js";
