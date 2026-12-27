@@ -326,21 +326,22 @@ export class ConversationMembersComponent {
     if (catalog.isChosen(model, this.chosenModelOf(teammate)))
       return;
     const current = this.currentSettingsOf(teammate);
-    void this.setSettings(teammate, model.id, catalog.resolveEffort(model.id, current.effort), catalog.resolveSpeed(model.id, current.speed));
+    const [effort, speed] = [catalog.resolveEffort(model.id, current.effort), catalog.resolveSpeed(model.id, current.speed)];
+    void this.setSettings(teammate, catalog, model.id, effort, speed, false, false);
   }
 
   protected chooseEffort(teammate: Teammate, catalog: ModelCatalog, effort: string): void {
     if (effort === this.chosenEffortOf(teammate, catalog))
       return;
     const current = this.currentSettingsOf(teammate);
-    void this.setSettings(teammate, current.model, effort, current.speed);
+    void this.setSettings(teammate, catalog, current.model, effort, current.speed, false, current.usesDefaultSpeed);
   }
 
   protected chooseSpeed(teammate: Teammate, catalog: ModelCatalog, speed: string): void {
     if (speed === this.chosenSpeedOf(teammate, catalog))
       return;
     const current = this.currentSettingsOf(teammate);
-    void this.setSettings(teammate, current.model, current.effort, speed);
+    void this.setSettings(teammate, catalog, current.model, current.effort, speed, current.usesDefaultEffort, false);
   }
 
   protected useOwnSettings(teammate: Teammate): void {
@@ -351,9 +352,11 @@ export class ConversationMembersComponent {
     return teammate.settingsWith(this.memberSettingsOf(teammate));
   }
 
-  private setSettings(teammate: Teammate, model: string | null, effort: string | null, speed: string | null): Promise<boolean> {
+  private setSettings(teammate: Teammate, catalog: ModelCatalog, model: string | null, effort: string | null, speed: string | null, usesDefaultEffort: boolean,
+    usesDefaultSpeed: boolean): Promise<boolean> {
     const providerId = this.memberSettingsOf(teammate)?.providerId ?? null;
-    return this.store.chooseInChat(this.conversationId(), teammate.id, new ChatMemberSettings(model, effort, speed, providerId));
+    const chosen = new ChatMemberSettings(model, effort, speed, providerId, usesDefaultEffort, usesDefaultSpeed);
+    return this.store.chooseInChat(this.conversationId(), teammate.id, catalog.chatChoiceOf(teammate, chosen));
   }
 
   private static catalogKey(kind: string, providerId: string | null): string {

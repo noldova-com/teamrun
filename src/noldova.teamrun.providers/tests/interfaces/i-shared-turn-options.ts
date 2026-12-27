@@ -13,6 +13,7 @@ export interface ISharedTurnOptions {
   readonly mode?: string | null;
   readonly planFirst?: boolean;
   readonly resume?: string | null;
+  readonly freshPrompt?: string;
   readonly key?: string;
   readonly token?: string;
   readonly keys?: Readonly<Record<string, string>>;
