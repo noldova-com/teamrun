@@ -1633,17 +1633,20 @@ describe("ProjectsViewComponent", () => {
       return Object.isNull(after) ? new ChatListPart([scratch, note], new ChatListMark(note.updatedAt, note.id)).toJson() : rest.promise;
     }));
     await Wait.until(() => expect(chats()).toEqual([scratch.title, note.title]));
-    const moveUp = async (): Promise<void> => {
-      conversationRow(note.title).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
-      await settle();
-    };
+    await settle();
+    const moveUp = TeamRunCommands.of(context).find(t => t.name === Resources.moveRowUpCommand);
+    conversationRow(note.title).focus();
+    await settle();
+    const isEnabledFirst = moveUp?.isEnabled(null);
 
     await dragAsync(dragItemOf(conversationRow(note.title)), dragItemOf(conversationRow(scratch.title)));
-    await moveUp();
-    expect([store.loaded(), chats(), context.count(MethodName.ProjectsLayoutSave)]).toEqual([false, [scratch.title, note.title], 0]);
+    expect([store.loaded(), isEnabledFirst, chats(), context.count(MethodName.ProjectsLayoutSave)]).toEqual([false, false, [scratch.title, note.title], 0]);
 
     rest.resolve(new ChatListPart([older], null).toJson());
     await created;
+    conversationRow(note.title).focus();
+    await settle();
+    expect(moveUp?.isEnabled(null)).toBe(true);
     await dragAsync(dragItemOf(conversationRow(note.title)), dragItemOf(conversationRow(scratch.title)));
 
     await Wait.until(() => expect(chats()).toEqual([note.title, scratch.title, older.title]));
