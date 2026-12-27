@@ -4842,6 +4842,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   `ProvidersService` then deletes the provider's `accountLimits` rows in the transaction that stores the change, and `PlanUsageService.forgetAccount` drops its plan uses and stops and publishes `PlanUsageCleared`, so no window shows the old numbers or the status Usage limit.
   A plan read that names another plan than the one kept does the same.
   A plan read, a reply or a sub-agent on a provider of its own that began on the old account or plan reports no use and no limit any more (`IPlanUsageService.accountOf`), and a reply's refused sign-in isn't noted on the new one.
+  A turn the provider starts by itself counts for the account the reply that started its work began on (`WakeTurn.planAccount`).
   A change the provider doesn't report, such as a bigger plan of the same name, isn't seen, and the limit then ends at its reset, or once the person signs out and in again.
 
 ### Which entry a turn uses

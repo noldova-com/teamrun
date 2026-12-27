@@ -13948,6 +13948,11 @@ export declare class WakeTurn implements ITurnListener {
   public readonly mode: string | null;
 
   /**
+   * The number, as `IPlanUsageService.accountOf` gives it, of the account the reply that started the turn's work began on.
+   */
+  public readonly planAccount: number;
+
+  /**
    * @param environment The variables with the turn's sender token.
    * @param planFirst Whether the reply's member plans first when the turn begins.
    * @param adoptSender Routes another sender token to the turn's reply until it ends; refuses every token by default.
@@ -13955,10 +13960,11 @@ export declare class WakeTurn implements ITurnListener {
    * @param reach Reads what a fresh launch for the turn would reach now; by default it reads `null`, which no provider checks.
    * @param readPlanFirst Reads whether the reply's member plans first now; answers `planFirst` by default.
    * @param readInstructionEdits Reads the person's edits of the texts TeamRun adds, as they are now; none by default.
+   * @param planAccount The number of the account the reply that started the turn's work began on; 0, the first, by default.
    */
   public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
     reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>,
-    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>);
+    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>, planAccount?: number);
 
   /**
    * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
@@ -19193,7 +19199,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     log?: ILog | null,
     tasks?: IBackgroundTasksService | null,
     planUsage?: IPlanUsageService | null,
-    wakes?: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>) => Promise<WakeTurn | null>) | null,
+    wakes?: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>, planAccount: number) => Promise<WakeTurn | null>) | null,
     checkpoints?: ReplyCheckpoints | null,
     folder?: WorkFolder | null,
     sharedFailures?: ReportedSharedMcpFailures,
@@ -19216,6 +19222,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public secretWaitOn(signal: AbortSignal): ISecretWait;
   /** Counts the reply's wait for a saved secret with the given timer instead of Node's. */
   public timeWith(timer: ITimer): void;
+
+  /**
+   * Counts the reply's reports for an earlier account than the provider's own now, as for a turn the provider started by itself.
+   * @param planAccount The account's number, as `IPlanUsageService.accountOf` gives it.
+   */
+  public beginOn(planAccount: number): void;
 
   /**
    * Whether the reply's provider changed its account or plan since the reply began, so what the reply reports of its limits, plan use and

@@ -172,8 +172,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly log: ILog | null;
   private readonly tasks: IBackgroundTasksService | null;
   private readonly planUsage: IPlanUsageService | null;
-  private readonly planAccount: number;
-  private readonly wakes: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>) => Promise<WakeTurn | null>) | null;
+  private planAccount: number;
+  private readonly wakes: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>, planAccount: number) => Promise<WakeTurn | null>) | null;
   private readonly checkpoints: ReplyCheckpoints | null;
   private readonly folder: WorkFolder | null;
   private readonly sharedFailures: ReportedSharedMcpFailures;
@@ -251,7 +251,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     log: ILog | null = null,
     tasks: IBackgroundTasksService | null = null,
     planUsage: IPlanUsageService | null = null,
-    wakes: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>) => Promise<WakeTurn | null>) | null = null,
+    wakes: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>, planAccount: number) => Promise<WakeTurn | null>) | null = null,
     checkpoints: ReplyCheckpoints | null = null,
     folder: WorkFolder | null = null,
     sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures(),
@@ -316,6 +316,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private createSecretNotice(timer: ITimer): SecretWaitNotice {
     return new SecretWaitNotice(t => this.recordDetailAsync(new TurnDetail(DetailKind.Note, t, null, null)), this.log, timer);
+  }
+
+  public beginOn(planAccount: number): void {
+    this.planAccount = planAccount;
   }
 
   public get leftItsAccount(): boolean {
@@ -1119,7 +1123,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     try {
-      return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake, this.stoppedTasks);
+      return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake, this.stoppedTasks, this.planAccount);
     }
     finally {
       this.owedWakes?.take(this.message.chatId, wake.taskId);

@@ -132,6 +132,7 @@ export class ReplySustainTests {
   @TestMethod
   public async keepsNoLateReportOfAPlanAReadShowedLeftAndCountsThoseOfTheNewOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    await host.planUsage.restoreAsync(new AccountLimits(host.context), []);
     const { chat, work, gemini } = await ReplySustainTests.arrangePoolsAsync(host);
     const key = `${work.id}/gemini-neon`;
     const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
@@ -757,37 +758,46 @@ export class ReplySustainTests {
   }
 
   @TestMethod
-  @TestData(false, false, false, AuthStatus.Expired)
-  @TestData(false, true, false, AuthStatus.LoggedIn)
-  @TestData(false, true, true, AuthStatus.LoggedIn)
-  @TestData(true, false, false, AuthStatus.Expired)
-  @TestData(true, true, false, AuthStatus.LoggedIn)
-  @TestData(true, true, true, AuthStatus.LoggedIn)
-  public async notesARefusedSignInOnlyOnTheAccountItsTurnBeganOn(isWake: boolean, isReplaced: boolean, isDuringCheck: boolean,
-    noted: AuthStatus): Promise<void> {
+  @TestData(false, "during", false, AuthStatus.Expired)
+  @TestData(false, "during", true, AuthStatus.LoggedIn)
+  @TestData(false, "check", true, AuthStatus.LoggedIn)
+  @TestData(true, "before", false, AuthStatus.Expired)
+  @TestData(true, "before", true, AuthStatus.LoggedIn)
+  @TestData(true, "during", false, AuthStatus.Expired)
+  @TestData(true, "during", true, AuthStatus.LoggedIn)
+  @TestData(true, "check", true, AuthStatus.LoggedIn)
+  public async notesARefusedSignInOnlyOnTheAccountItsWorkBeganOn(isWake: boolean, moment: string, isReplaced: boolean, noted: AuthStatus): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, false);
     const checkOf = (account: string): SignInCheck => new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity(account, "plus"), "1.0.0", null);
-    const replaceAsync = async (): Promise<void> => {
+    const replaceAt = async (now: string): Promise<void> => {
+      if (now !== moment)
+        return;
       host.adapter.signInCheck = checkOf(isReplaced ? "other@example.com" : "dev@example.com");
-      if (!isDuringCheck)
-        await host.providers.checkAsync(new ProviderIdParams(work.id));
+      await host.providers.checkAsync(new ProviderIdParams(work.id));
     };
     host.adapter.signInCheck = checkOf("dev@example.com");
     await host.providers.checkAsync(new ProviderIdParams(work.id));
+    const refuseAsync = async (): Promise<void> => {
+      await replaceAt("during");
+      if (moment === "check")
+        host.adapter.signInCheck = checkOf("other@example.com");
+    };
 
     if (isWake) {
       await ReplySustainTests.ask(host, chat, bob, "one");
-      await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "", null, ReplyAction.SignIn, null, replaceAsync);
+      await replaceAt("before");
+      await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "", null, ReplyAction.SignIn, null, refuseAsync);
     }
     else {
       host.adapter.outcome = TurnOutcome.Failed;
+      host.adapter.error = "The sign-in was refused.";
       host.adapter.action = ReplyAction.SignIn;
-      host.adapter.holdTurn = replaceAsync;
+      host.adapter.holdTurn = refuseAsync;
       await ReplySustainTests.ask(host, chat, bob, "one");
     }
 
-    Assert.areEqual(isDuringCheck ? 2 : 3, host.adapter.checkedProviders.length);
+    Assert.areEqual(moment === "check" ? 2 : 3, host.adapter.checkedProviders.length);
     Assert.areEqual(noted, (await host.providers.findAsync(work.id))?.authStatus);
   }
 
