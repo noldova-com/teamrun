@@ -61,6 +61,7 @@ export class MessageTableTests {
     const first = OpenReply.withStep(reply, "one");
     const second = OpenReply.withStep(first, "two");
     const marks: boolean[] = [];
+    let settled = second;
     {
       using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
         if ([Resources.upsertOpenReplyStep, Resources.updateMessage].includes(t.text))
@@ -71,11 +72,14 @@ export class MessageTableTests {
       await host.messages.updateAsync(second);
       const ended = second.withStatus(MessageStatus.Completed, "t");
       await host.messages.updateStreamedAsync(ended);
-      await host.messages.updateStreamedAsync(OpenReply.withStep(ended, "three"));
+      const third = OpenReply.withStep(ended, "three");
+      await host.messages.updateStreamedAsync(third);
+      settled = OpenReply.withSubAgentDone(third);
+      await host.messages.updateStreamedAsync(settled);
     }
 
-    Assert.areEqual("true,false,false,true", marks.join());
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(reply.id))?.status);
+    Assert.areEqual("true,false,false,true,false", marks.join());
+    Assert.areEqual(JSON.stringify(settled.toJson()), await OpenReply.readStoredAsync(host.context));
   }
 
   @TestMethod
