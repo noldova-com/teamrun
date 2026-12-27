@@ -12,7 +12,8 @@ import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, H
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { DiffTotals, GitChanged, GitDiffParams, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch,
-  PushedRepository, Teammate, TeammateIdParams, TeammateIssueGiveParams, TeammateIssueList, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+  PushedRepository, Teammate, TeammateIdParams, type TeammateIssue, TeammateIssueGiveParams, TeammateIssueList, type TeammatePullRequest,
+  TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -182,17 +183,47 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect(shown.element.querySelector(".add-issue")).toBeNull());
   });
 
-  it("says where an issue of another repository shows once it is given, until the field opens again", async () => {
-    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList([]).toJson())
-      .answerModule("git-github.readReference", () => PullRequestSamples.issue("other", 22).toJson())
-      .answer(MethodName.TeammateIssueGive, () => null);
-    const shown = await showAsync();
-    const add = await Wait.until(() => PartReads.one(shown.element, ".add-issue"));
-    add.click();
+  const giveAsync = async (shown: PullRequestViewPage<WorkViewComponent>, repository: string, number: number): Promise<void> => {
+    const listed: TeammateIssue[] = [];
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(listed).toJson())
+      .answerModule("git-github.readReference", () => PullRequestSamples.issue(repository, number).toJson())
+      .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether)
+      .answer(MethodName.TeammateIssueGive, () => {
+        listed.push(PullRequestSamples.namedIssue("t1", repository, number));
+        return null;
+      });
+    (await Wait.until(() => PartReads.one(shown.element, ".add-issue"))).click();
     const field = await Wait.until(() => PartReads.inputOf(PartReads.one(shown.element, "nol-teamrun-issue-add input")));
-    field.value = "noldova-com/other#22";
+    field.value = `noldova-com/${repository}#${number}`;
     field.dispatchEvent(new Event("input"));
     PartReads.one(shown.element, "nol-teamrun-issue-add button").click();
+    await Wait.until(() => expect(shown.element.querySelector("nol-teamrun-issue-add")).toBeNull());
+  };
+  const notesOf = (shown: PullRequestViewPage<WorkViewComponent>): readonly string[] => shown.texts("[role=status]").filter(t => t.includes("is given."));
+
+  it("shows an issue of a repository without a checked-out branch, and doesn't say that it shows elsewhere", async () => {
+    records.set("t1", [PullRequestSamples.recorded("web", 5, "page")]);
+    context.answerModule("git.status", () => new GitStatus(null, "a".repeat(40), null, [], false, "f", null,
+      new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https)).toJson());
+    const shown = await showAsync();
+    await giveAsync(shown, "app", 12);
+
+    await Wait.until(() => expect(shownGroups(shown).join()).toContain("Issue 12"));
+    expect(notesOf(shown)).toEqual([]);
+  });
+
+  it("doesn't say that an issue shows elsewhere while one of the chat's repositories couldn't be read", async () => {
+    records.set("t1", [PullRequestSamples.recorded("web", 5, "page")]);
+    context.answerModule("git.status", () => Promise.reject(PullRequestSamples.failure("The folder is locked.")));
+    const shown = await showAsync();
+    await giveAsync(shown, "app", 12);
+
+    expect(notesOf(shown)).toEqual([]);
+  });
+
+  it("says where an issue of another repository shows once it is given, until the field opens again", async () => {
+    const shown = await showAsync();
+    await giveAsync(shown, "other", 22);
 
     await Wait.until(() => expect(shown.texts("[role=status]"))
       .toEqual(["noldova-com/other#22 is given. This chat doesn't work in its repository, so it shows under All chats."]));

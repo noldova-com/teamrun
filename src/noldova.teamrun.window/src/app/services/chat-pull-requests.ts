@@ -150,9 +150,10 @@ export class ChatPullRequests {
   private listOf(entry: ChatPullRequestsEntry): ChatPullRequestList {
     const access = this.access.state();
     const repositories = entry.repositories();
-    if (access !== TeammateSourceState.Shown)
-      return new ChatPullRequestList(access, [], repositories, [], ChatPullRequests.listed(Resources.accessFailureKey, this.access.failure(),
-        () => this.access.readAgain()), access === TeammateSourceState.Reading);
+    if (access !== TeammateSourceState.Shown) {
+      const unread = ChatPullRequests.listed(Resources.accessFailureKey, this.access.failure(), () => this.access.readAgain());
+      return new ChatPullRequestList(access, [], repositories, [], unread, access === TeammateSourceState.Reading, [], unread);
+    }
     if (!entry.sourced())
       return new ChatPullRequestList(TeammateSourceState.Reading, [], repositories, [], [], true);
     const items = new Map<string, ChatPullRequest>();

@@ -380,6 +380,7 @@ describe("ChatPullRequests", () => {
     context.changeDependency("git-github", true);
     const list = lists.follow("c2");
     await Wait.until(() => expect(list().failures.map(t => t.text)).toEqual(["GitHub can't be reached."]));
+    expect(list().unreadHomes).toEqual(list().failures);
 
     context.answerModule(signInMethod, () => signedIn);
     list().failures[0]?.retry?.();
