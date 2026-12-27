@@ -128,6 +128,8 @@ export class Resources {
   public static readonly speedsField: string = "speeds";
   public static readonly defaultSpeedField: string = "defaultSpeed";
   public static readonly speedField: string = "speed";
+  public static readonly usesDefaultEffortField: string = "usesDefaultEffort";
+  public static readonly usesDefaultSpeedField: string = "usesDefaultSpeed";
   public static readonly speedUnavailableField: string = "speedUnavailable";
   public static readonly contextWindowField: string = "contextWindow";
   public static readonly usageHandOffsField: string = "usageHandOffs";
@@ -834,6 +836,7 @@ export class Resources {
   public static readonly answersStatusMismatch: string = "Only an approved question approval carries answers, one at most for each of its questions.";
   public static readonly questionOptionRepeated: string = "A question's options have distinct labels.";
   public static readonly screenGrantDescribed: string = "The screen's grant names no app, so it has no app name or icon.";
+  public static readonly defaultAndChosen: string = "A chat can't use both the model's default and a chosen value for the same setting.";
   public static readonly effortNotListed: string = "A model's default effort level and its named levels are among its effort levels or its configured effort.";
   public static readonly speedRepeated: string = "Each of a model's speeds has its own id.";
   public static readonly speedNotListed: string = "A model's default speed is among its speeds.";
