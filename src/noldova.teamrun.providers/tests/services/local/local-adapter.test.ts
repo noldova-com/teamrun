@@ -18,6 +18,7 @@ import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost
   from "@noldova/teamrun.protocol";
 import { AppServerClientInfo, ForkUnavailableException, LocalAdapter, ProcessCommand, Resources, UsageValues } from "@noldova/teamrun.providers";
 
+import { LocalResources } from "../../../src/services/local/local-resources.js";
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
 import { CleanUp } from "../../fixtures/clean-up.fixture.js";
 import { ClosedPort } from "../../fixtures/closed-port.fixture.js";
@@ -2041,7 +2042,7 @@ export class LocalAdapterTests {
     const sharing = await turn.runAsync({ managed: true });
     const resized = turn.runAsync({ managed: true, contextWindow: 4096, listener: waiting });
     const withdrawing = turn.runAsync({ managed: true, contextWindow: 4096, signal: gone.signal, listener: withdrawal });
-    await Wait.untilOrSettled(() => LocalAdapterTests.notesOf(withdrawal).length === 1, withdrawing);
+    await Wait.untilOrSettled(() => LocalAdapterTests.notesIn(withdrawal).length === 1, withdrawing);
     gone.abort();
     const withdrawn = await withdrawing;
     writeFileSync(resumed, String.empty);
@@ -2054,7 +2055,7 @@ export class LocalAdapterTests {
     Assert.areEqual("4096", args[args.indexOf("--ctx-size") + 1]);
     Assert.areEqual(4, turn.server.bodies.length);
     Assert.areEqual(JSON.stringify([[], [LocalResources.serverTaken], [LocalResources.serverTaken], []]),
-      JSON.stringify([impatience, waiting, withdrawal, turn.listener].map(t => LocalAdapterTests.notesOf(t))));
+      JSON.stringify([impatience, waiting, withdrawal, turn.listener].map(t => LocalAdapterTests.notesIn(t))));
   }
 
   @TestMethod
@@ -2274,7 +2275,11 @@ export class LocalAdapterTests {
   }
 
   private static notesOf(turn: LocalTurn): readonly string[] {
-    return turn.listener.details.filter(t => t.kind === DetailKind.Note && Object.isNull(t.payload)).map(t => t.text);
+    return LocalAdapterTests.notesIn(turn.listener);
+  }
+
+  private static notesIn(listener: RecordingTurnListener): readonly string[] {
+    return listener.details.filter(t => t.kind === DetailKind.Note && Object.isNull(t.payload)).map(t => t.text);
   }
 
   private static async levelsOfAsync(turn: LocalTurn, provider: Provider = turn.provider): Promise<readonly unknown[]> {
