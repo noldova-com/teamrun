@@ -36,7 +36,6 @@ describe("the approving page's Background tasks docs shot", () => {
   let host: HTMLElement;
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     shownTasks = tasksAt(now);
     context = SampleData.createContext().answer(MethodName.BackgroundTaskList, () => SampleData.tasks(shownTasks));
