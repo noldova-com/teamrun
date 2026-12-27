@@ -477,6 +477,7 @@ export class Resources {
   public static readonly codexDefaultServiceTierField: string = "defaultServiceTier";
   public static readonly codexServiceTierField: string = "serviceTier";
   public static readonly codexStandardTier: string = "standard";
+  public static readonly codexDefaultTier: string = "default";
   public static readonly codexStandardTierName: string = "Standard";
   public static readonly codexTierNotServedReason: string = "tier_not_served";
   public static readonly codexModelContextWindowSetting: string = "model_context_window";
@@ -2166,6 +2167,9 @@ export class Resources {
   public static readonly threadStartMethod: string = "thread/start";
   public static readonly threadResumeMethod: string = "thread/resume";
   public static readonly threadArchiveMethod: string = "thread/archive";
+  public static readonly threadSettingsUpdateMethod: string = "thread/settings/update";
+  public static readonly threadSettingsUpdatedNotification: string = "thread/settings/updated";
+  public static readonly codexThreadSettingsField: string = "threadSettings";
   public static readonly threadUnarchiveMethod: string = "thread/unarchive";
   public static readonly threadUnsubscribeMethod: string = "thread/unsubscribe";
   public static readonly threadForkMethod: string = "thread/fork";

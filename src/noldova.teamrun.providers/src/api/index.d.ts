@@ -3117,6 +3117,10 @@ export declare class Resources {
    */
   public static readonly codexStandardTier: string;
   /**
+   * Codex's own name for its standard tier, which a thread answers with when it was asked for no tier: `default`.
+   */
+  public static readonly codexDefaultTier: string;
+  /**
    * The name of `codexStandardTier`: Standard.
    */
   public static readonly codexStandardTierName: string;
@@ -5735,6 +5739,18 @@ export declare class Resources {
    * The app-server method that archives a thread, unloading it: `thread/archive`.
    */
   public static readonly threadArchiveMethod: string;
+  /**
+   * The app-server method that changes the settings a loaded thread runs its next turns with: `thread/settings/update`.
+   */
+  public static readonly threadSettingsUpdateMethod: string;
+  /**
+   * The app-server notification that names the settings of a loaded thread after a change: `thread/settings/updated`.
+   */
+  public static readonly threadSettingsUpdatedNotification: string;
+  /**
+   * The field of that notification that holds the settings: `threadSettings`.
+   */
+  public static readonly codexThreadSettingsField: string;
   /**
    * The app-server method that unarchives a thread so that it can be resumed.
    */
@@ -13274,10 +13290,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @param keyLabel The label of the API key the turn runs on, or `null` when it runs on the Codex sign-in or a model server.
    * @param serverAddress The address of the model server the turn runs on, or `null`; defaults to `null`.
    * @param modelProvider The model provider the thread runs on, or `null`; defaults to `null`.
+   * @param speed The speed asked for, with which the turn compares the one Codex names after a change, or `null` for none; defaults to `null`.
    * @throws ArgumentException when the thread id is blank.
    */
   public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
-    keyLabel?: string | null, serverAddress?: string | null, modelProvider?: string | null);
+    keyLabel?: string | null, serverAddress?: string | null, modelProvider?: string | null, speed?: string | null);
 
   /**
    * The turn id once `turn/start` answered, or `null`.
@@ -13288,6 +13305,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * What was observed so far.
    */
   public get observed(): ObservedSettings;
+
+  /**
+   * What the thread runs with: as {@link observed}, but without a model Codex changed to for this turn alone.
+   */
+  public get settings(): ObservedSettings;
 
   /**
    * How the turn ended, or `null` while it runs.
@@ -13393,10 +13415,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * Builds the turn's result, with the turn's id from `turn/start`; an aborted turn that did not complete counts as
    * interrupted.
    * @param aborted Whether the abort signal fired.
+   * @param isSent Whether the message reached Codex; defaults to `true`.
    * @returns The result.
    * @throws InvalidOperationException when the turn has not ended.
    */
-  public toResult(aborted: boolean): TurnResult;
+  public toResult(aborted: boolean, isSent?: boolean): TurnResult;
 
   /**
    * Handles a notification, ignoring those of other threads.

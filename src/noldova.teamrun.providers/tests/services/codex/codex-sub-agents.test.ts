@@ -9,7 +9,8 @@
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, type TurnStart, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, type TurnResult, type TurnStart, TurnTools, WakeReach, WakeTurn }
+  from "@noldova/teamrun.core";
 import { ApprovalKind, BackgroundTaskStatus, DetailKind, ErrorCode, InstructionKey, ObservedSettings, QuestionAnswer, RequestedSettings, SenderEnvironment,
   SharedMcpServerDefinition, SharedMcpTransport, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { type AppServerClient, CodexItemReader, CodexSubAgents, CodexTurn, DeltaStream, type IOrphanSweep, Resources, UnsupportedServerRequestException }
@@ -1224,6 +1225,44 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
+  @TestData("complete", Resources.codexReadOnlyMode, Resources.codexReadOnlyMode, "gpt-b/high", "null/null", false)
+  @TestData("unansweredStart", Resources.codexReadOnlyMode, Resources.codexFullAccessMode, "gpt-a/low", "gpt-a/low", true)
+  @TestData("unansweredStart", null, Resources.codexFullAccessMode, "gpt-a/low", "gpt-a/low", true)
+  @TestData("unansweredStart", null, null, "gpt-a/low", "gpt-a/low", false)
+  public async namesTheSettingsAWakeRunsWithAfterALaterTurnAndSendsThemAgainAfterAStartWithoutAnAnswer(prompt: string, mode: string | null, later: string | null,
+    expected: string, sent: string, hasPolicy: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "policy" });
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, mode);
+    const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const run = (text: string, model: string, effort: string, access: string | null, threadId: string | null, target: RecordingTurnListener): Promise<TurnResult> =>
+      adapter.runTurn(host.createRequest(text, host.createProvider(), threadId, model, effort, null, access), target, new AbortController().signal);
+    try {
+      const first = await run("subAgentWakes", "gpt-a", "low", mode, null, listener);
+      const going = run(prompt, "gpt-b", "high", later, first.nativeSessionId, new RecordingTurnListener());
+      await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "start-unanswered")), going);
+      host.timer.release();
+      await going;
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      const ended = await wake;
+      const echoed = JsonReader.parse(reply.texts.join()).toJson();
+      const next = new RecordingTurnListener();
+      await run("collaboration", "gpt-a", "low", mode, first.nativeSessionId, next);
+
+      const settled = JsonReader.parse(next.texts.join(""));
+      Assert.areEqual(prompt === "unansweredStart", settled.readObject("turnSettings").hasField("serviceTier"));
+      Assert.areEqual(JSON.stringify([null, null, null]), JSON.stringify(settled.toJson()["turnPolicy"]));
+      Assert.areEqual(TurnOutcome.Completed, ended.outcome);
+      Assert.areEqual(`${expected},${expected}`, [ended.observed, ...reply.observations].map(t => `${String(t.model)}/${String(t.effort)}`).join(","));
+      Assert.areEqual(sent, `${String(echoed["model"])}/${String(echoed["effort"])}`);
+      Assert.areEqual(hasPolicy, !Object.isNull(echoed["sandboxPolicy"]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   @TestData("A sub-agent you started is done; read its result.")
   @TestData(null)
   public async wakesWithTheWakePromptAsItIsWhenItWakesRatherThanAsItsReplyStartedWithIt(edit: string | null): Promise<void> {
@@ -1290,7 +1329,9 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  public async runsAWakeWithNoModeInTheDefaultModesSandboxRatherThanTheFullAccessItsThreadHeld(): Promise<void> {
+  @TestData(Resources.codexFullAccessMode, Resources.workspaceWritePolicy)
+  @TestData(null, null)
+  public async runsAWakeWithNoModeInTheDefaultModesSandboxAndLeavesAThreadThatHeldNoneAsItIs(held: string | null, sandbox: string | null): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "policy" });
     const listener = new RecordingTurnListener();
@@ -1299,17 +1340,17 @@ export class CodexSubAgentsTests {
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate",
-        new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
+        new RequestedSettings("codex", null, null, null, held), null), listener, new AbortController().signal);
       await Promise.race([listener.textAsync("Spawned."), running]);
       Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
-      const policy = JsonReader.parse(reply.texts.join()).toJson();
+      const policy = JsonReader.parse(reply.texts.join()).toJson()["sandboxPolicy"] ?? null;
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
-      Assert.areEqual(Resources.workspaceWritePolicy, JsonReader.fromValue(policy["sandboxPolicy"] ?? null).toJson()["type"]);
+      Assert.areEqual(sandbox, Object.isNull(policy) ? null : JsonReader.fromValue(policy).toJson()["type"]);
     }
     finally { await adapter.shutdown(); }
   }
