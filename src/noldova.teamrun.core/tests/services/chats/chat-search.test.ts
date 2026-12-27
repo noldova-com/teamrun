@@ -349,6 +349,25 @@ export class ChatSearchTests {
   }
 
   @TestMethod
+  public async refusesToSayNothingWasFoundWhenTheIndexCameToBeOwedAfterTheTitlesWereRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await host.createChatAsync(undefined, "Waiting");
+    const connection = host.context.database.connection;
+    let reads = 0;
+    await using reader = new SecondConnectionReader(host.directory.path, async () => {
+      if (++reads === 2)
+        await connection.runInTransactionAsync(t => t.queryAsync(new SqlQuery(Resources.oweIndex)));
+    });
+    const chats = new ChatsService(host.context, host.drafts, host.log, reader);
+
+    const refused = await Assert.throwsAsync(() => chats.searchAsync(new ChatSearchParams("nowhere", 50)), ServiceException);
+    await host.context.whenReclaimedAsync();
+
+    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.searchNotReady}`, `${refused.info.name} ${refused.message}`);
+    Assert.areEqual("0,0", reader.counts.join());
+  }
+
+  @TestMethod
   public async leavesOutAMessageWhoseTextChangedAfterTheIndexWasRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(undefined, "Waiting");

@@ -861,6 +861,7 @@ export class ChatsService implements IChatsService {
     let isWhole = false;
     for (let limit = most; !isWhole && hits.size < most; limit *= 2) {
       const matching = await this.background.readAsync(ChatsService.chatsHolding(word, limit).query);
+      await this.requireSearchReadyAsync(this.context.database.connection);
       isWhole = matching.length < limit;
       for (const found of matching) {
         if (hits.size >= most)
