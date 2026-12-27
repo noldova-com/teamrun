@@ -1640,6 +1640,8 @@ describe("ProjectsViewComponent", () => {
     const isEnabledFirst = moveUp?.isEnabled(null);
 
     await dragAsync(dragItemOf(conversationRow(note.title)), dragItemOf(conversationRow(scratch.title)));
+    await dropFinished();
+    await settle();
     expect([store.loaded(), isEnabledFirst, chats(), context.count(MethodName.ProjectsLayoutSave)]).toEqual([false, false, [scratch.title, note.title], 0]);
 
     rest.resolve(new ChatListPart([older], null).toJson());
