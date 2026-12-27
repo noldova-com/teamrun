@@ -65,6 +65,15 @@ export class ClaudeLaunchTests {
       Resources.formatClaudeStartedAgain(both));
   }
 
+  @TestMethod
+  public takesOnlyTheTrustOfAnotherLaunch(): void {
+    const trusted = ClaudeLaunch.of("/bin/claude", LaunchRequest.of(), "low", "/profile", ["terminal_run"], 5, true);
+    const other = ClaudeLaunchTests.launch(LaunchRequest.of());
+
+    Assert.areEqual(Resources.claudeEffortCause, trusted.causesOf(other.withTrustOf(trusted)).join("|"));
+    Assert.areEqual([Resources.claudeEffortCause, Resources.claudeTrustCause].join("|"), trusted.causesOf(other).join("|"));
+  }
+
   private static launch(request: TurnRequest): ClaudeLaunch {
     return ClaudeLaunch.of("/bin/claude", request, "high", "/profile", ["terminal_run"], 5, false);
   }

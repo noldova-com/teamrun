@@ -7,7 +7,7 @@
  */
 
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join, relative } from "node:path";
@@ -991,7 +991,13 @@ export class ClaudeAdapterTests {
       return names.join(",");
     };
     const clone = join(trusted, "clone");
-    const all = [checkout, clone, side, copied, module, odd, plain, posing].flatMap(t => [t, join(t, "inner")]);
+    const linked = join(trusted, "linked");
+    mkdirSync(join(linked, "inner"), { recursive: true });
+    if (process.platform !== "win32")
+      symlinkSync(join("..", "side", ".git"), join(linked, ".git"));
+    else
+      writeFileSync(join(linked, ".git"), `gitdir: ${gitFolder}\n`);
+    const all = [checkout, clone, side, copied, linked, module, odd, plain, posing].flatMap(t => [t, join(t, "inner")]);
 
     Assert.areEqual("plain,plain/inner", await trustedOf(trusted, all));
     Assert.areEqual("clone,clone/inner", await trustedOf(clone, all));
@@ -1031,6 +1037,39 @@ export class ClaudeAdapterTests {
     mkdirSync(join(project, ".git"));
     Assert.areEqual("user", await sourcesAsync());
     await adapter.shutdown();
+  }
+
+  @TestMethod
+  public async keepsAnOpenChatWhenAFoldersTrustCannotBeReadForAReplyAndTrustsNothingInANewOne(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const provider = host.createProvider();
+    const config = join(provider.profileDir, ".claude.json");
+    mkdirSync(provider.profileDir, { recursive: true });
+    const trusting = JSON.stringify({ projects: { [realpathSync(host.directory.path).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } } });
+    const adapter = host.createAdapter();
+    const details: string[] = [];
+    const runAsync = async (text: string, resume: string | null, effort: string | null = null): Promise<void> => {
+      writeFileSync(config, text);
+      const listener = new RecordingTurnListener();
+      const settings = new RequestedSettings("claude", null, effort);
+      await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Hi", settings, resume), listener, new AbortController().signal);
+      details.push(...listener.details.filter(t => t.kind === DetailKind.Note).map(t => String(t.text)));
+    };
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.taskStarted("s-kept", "server", undefined, true, "npm start"), new StampedStep(SdkMessages.success("s-kept", "Started")),
+      new WaitForInputStep(), new StampedStep(SdkMessages.success("s-kept", "Second")), new WaitForCloseStep()]);
+    host.factory.next = query;
+
+    await runAsync(trusting, null);
+    await runAsync("{", "s-kept");
+    const kept = [host.factory.queries.length, query.closeCount, details.length].join(",");
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-kept", "none", null, []), SdkMessages.success("s-kept", "Third"), new WaitForCloseStep()]);
+    await runAsync("{", "s-kept", "low");
+    await adapter.shutdown();
+
+    Assert.areEqual("1,0,0", kept);
+    Assert.areEqual("user,project,local|user", host.factory.optionsList.map(t => t.settingSources?.join(",")).join("|"));
+    Assert.areEqual(Resources.formatClaudeChatEndedForChange([Resources.claudeEffortCause]), details.join("|"));
   }
 
   @TestMethod

@@ -53,6 +53,10 @@ export class ClaudeLaunch {
     return new ClaudeLaunch(new Map([...parts].map(([cause, value]) => [cause, JSON.stringify(value)])));
   }
 
+  public withTrustOf(other: ClaudeLaunch): ClaudeLaunch {
+    return new ClaudeLaunch(new Map([...this.parts, ...[...other.parts].filter(([cause]) => cause === Resources.claudeTrustCause)]));
+  }
+
   public causesOf(next: ClaudeLaunch): readonly string[] {
     const changed = [...next.parts].filter(([cause, value]) => this.parts.get(cause) !== value).map(([cause]) => cause);
     const covered = new Set(changed.flatMap(t => Resources.claudeCoveredCauses.get(t) ?? []));

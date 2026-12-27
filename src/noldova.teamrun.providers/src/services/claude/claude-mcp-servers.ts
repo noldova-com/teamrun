@@ -121,7 +121,7 @@ export class ClaudeMcpServers {
     if (Object.isNull(own) || Object.isNull(listed) || !existsSync(listed))
       return [];
     const linked = resolve(own, readFileSync(listed, Resources.utf8Encoding).trim());
-    const isListed = existsSync(linked) && realpathSync.native(linked) === realpathSync.native(join(root, Resources.gitDirectoryName))
+    const isListed = existsSync(linked) && basename(linked) === Resources.gitDirectoryName && realpathSync.native(dirname(linked)) === realpathSync.native(root)
       && realpathSync.native(dirname(own)) === join(realpathSync.native(main), Resources.gitDirectoryName, Resources.gitWorktreesFolderName);
     return isListed ? [realpathSync(main)] : [];
   }

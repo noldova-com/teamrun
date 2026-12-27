@@ -17871,6 +17871,13 @@ export declare class ClaudeLaunch {
     stepLimit: number | null, isTrusted: boolean): ClaudeLaunch;
 
   /**
+   * Gives this launch with another one's trust, for a kept chat's reply that couldn't read whether the folder is trusted.
+   * @param other The launch the trust is taken from.
+   * @returns The launch with that trust.
+   */
+  public withTrustOf(other: ClaudeLaunch): ClaudeLaunch;
+
+  /**
    * Gives why another launch needs its own process.
    * @param next The other launch.
    * @returns The causes, each standing after "because", without those another one covers; none when the process can stay.

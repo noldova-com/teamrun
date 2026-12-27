@@ -811,7 +811,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
       throw new ToolsUnavailableException(Resources.formatToolsNotServed(this.descriptor.displayName));
     const stepLimit = request.isolated ? null : this.readStepLimit();
-    const trusted = !request.isolated && await this.trustsAsync(request);
+    const trust = request.isolated ? false : await this.trustsAsync(request);
+    const trusted = trust === true;
     const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit, trusted);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
@@ -820,6 +821,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       return null;
     if (!Object.isUndefined(open))
       stopWait.follow(signal, () => open.giveUpUnsent());
+    const wanted = Object.isNull(trust) && !Object.isUndefined(open) ? launch.withTrustOf(open.launch) : launch;
     let refusedCause: string | null = null;
     try {
       if (!Object.isUndefined(open) && open.stepLimit !== stepLimit) {
@@ -827,7 +829,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         if (signal.aborted)
           return ClaudeAdapter.endStopped(open);
       }
-      const isPrepared = !Object.isUndefined(open) && Object.isNull(open.retirement) && !this.unplacedMemory.has(open) && open.launch.causesOf(launch).length === 0
+      const isPrepared = !Object.isUndefined(open) && Object.isNull(open.retirement) && !this.unplacedMemory.has(open) && open.launch.causesOf(wanted).length === 0
         && !(request.requested.planFirst && !open.isPlanning)
         && await open.prepare(ClaudeAdapter.senderOf(request), listener, signal);
       if (signal.aborted)
@@ -857,8 +859,8 @@ export class ClaudeAdapter implements IProviderAdapter {
         }
       }
       if (!Object.isUndefined(open)) {
-        const causes = Object.isNull(refusedCause) ? this.endCausesOf(open, launch, request) : [refusedCause];
-        const changed = Object.isNull(open.retirement) ? open.launch.causesOf(launch) : [open.retirement];
+        const causes = Object.isNull(refusedCause) ? this.endCausesOf(open, wanted, request) : [refusedCause];
+        const changed = Object.isNull(open.retirement) ? open.launch.causesOf(wanted) : [open.retirement];
         if (open.isRunningTasks && open.retirement === Resources.claudeSignOutCause)
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForSignOut, null, null));
         else if (open.isRunningTasks && changed.length > 0)
@@ -1029,13 +1031,13 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  private async trustsAsync(request: TurnRequest): Promise<boolean> {
+  private async trustsAsync(request: TurnRequest): Promise<boolean | null> {
     try {
       return await ClaudeMcpServers.trustsAsync(this.configFileOf(request.provider), request.workingDirectory);
     }
     catch (error) {
       this.diagnostics.write(Resources.formatClaudeTrustUnread(this.diagnostics.describe(error)));
-      return false;
+      return null;
     }
   }
 
