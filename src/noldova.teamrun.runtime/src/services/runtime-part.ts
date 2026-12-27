@@ -124,6 +124,7 @@ import { IdleCompactionSetting } from "./idle-compaction-setting.js";
 import { TitleModelSetting } from "./title-model-setting.js";
 import { HostedMigrations } from "./hosted-migrations.js";
 import { InProcessCliContext } from "./in-process-cli-context.js";
+import { IssueGiveTool } from "./issue-give-tool.js";
 import { MainProcessMethod } from "./main-process-method.js";
 import { MethodTool } from "./method-tool.js";
 import { OwnRemindersTool } from "./own-reminders-tool.js";
@@ -572,11 +573,14 @@ export class RuntimePart implements IRuntimePart {
     chats: ChatsService, engine: ChatEngine, teammates: TeammatesService, organization: OrganizationService): void {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
     const tools = new FittedTools(context.tools);
-    for (const change of TeamRunChanges.all)
-      tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, chats,
+    for (const change of TeamRunChanges.all) {
+      const tool = new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, chats,
         change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null,
         change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null,
-        change.method === MethodName.ChatCancel ? engine : null));
+        change.method === MethodName.ChatCancel ? engine : null);
+      tools.register(change.descriptor, change.method === MethodName.TeammateIssueGive
+        ? new IssueGiveTool(tool, () => context.findService(Resources.gitHubReferencesService, IssueGiveTool.isGitHubReferences)) : tool);
+    }
     const send = new SendTool(context.moduleId, engine, engine, teammates);
     tools.register(TeamRunChanges.send, send);
     tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));

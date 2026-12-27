@@ -22,6 +22,8 @@ export type { IEventSubscriptions } from "../interfaces/i-event-subscriptions.js
 export type { IFilesContext } from "../interfaces/i-files-context.js";
 export type { IGitHubAccess } from "../interfaces/i-github-access.js";
 export type { IGitHubGrant } from "../interfaces/i-github-grant.js";
+export type { IGitHubItem } from "../interfaces/i-github-item.js";
+export type { IGitHubReferences } from "../interfaces/i-github-references.js";
 export type { IGitHubRefusal } from "../interfaces/i-github-refusal.js";
 export type { IGitRemoteAddress } from "../interfaces/i-git-remote-address.js";
 export type { IGitRepositories } from "../interfaces/i-git-repositories.js";
@@ -125,6 +127,7 @@ export { OrganizationReadTool } from "../services/organization-read-tool.js";
 export { ReportTool } from "../services/report-tool.js";
 export { OwnRemindersTool } from "../services/own-reminders-tool.js";
 export { OwnSettingsTool } from "../services/own-settings-tool.js";
+export { IssueGiveTool } from "../services/issue-give-tool.js";
 export { SessionResetTool } from "../services/session-reset-tool.js";
 export { CommandMoveTool } from "../services/command-move-tool.js";
 export { AnswerPersonTool } from "../services/answer-person-tool.js";

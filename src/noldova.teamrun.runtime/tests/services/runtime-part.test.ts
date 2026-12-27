@@ -1541,7 +1541,9 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const moduleFolder = join(directory.path, "modules", "teamrun");
     mkdirSync(moduleFolder, { recursive: true });
-    const context = new RecordingPartContext(moduleFolder, database, moduleFolder, checkpoints.services);
+    const references = { readAsync: () => Promise.resolve(null) };
+    const context = new RecordingPartContext(moduleFolder, database, moduleFolder,
+      new Map<string, object>([...checkpoints.services, ["git-github.references", references]]));
     const registry = new ProviderKindRegistry();
     const adapter = new ToolCallingAdapter();
     registry.register(adapter);
@@ -1550,6 +1552,7 @@ export class RuntimePartTests {
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release" }));
     adapter.chatId = chat.id;
+    adapter.issue = "noldova-com/app#12";
 
     const providerId = await RuntimePartTests.providerIdAsync(context, ToolCallingAdapter.id, directory.path);
     const ended = context.whenRepliesEnd();
@@ -1561,6 +1564,7 @@ export class RuntimePartTests {
     await part.deactivateAsync();
 
     const [listed, projects, chats, messages, approvals, pending, missing, invalid, foreign] = adapter.answers;
+    Assert.isTrue(JSON.stringify(adapter.answers.at(-1)).includes("noldova-com/app#12 isn't there"), JSON.stringify(adapter.answers.at(-1)));
     Assert.areEqual(JSON.stringify(["teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_attach_chat_folder", "teamrun_cancel_reminder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
       "teamrun_create_chat", "teamrun_create_organization", "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_flag_for_person", "teamrun_forget_project", "teamrun_give_issue", "teamrun_list_approvals",
       "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_reminders", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_unit",
@@ -3880,6 +3884,7 @@ class ToolCallingAdapter implements IProviderAdapter {
   public readonly defaultMode: string | null = null;
   public readonly answers: unknown[] = [];
   public chatId: string = "";
+  public issue: string = "";
   public request: TurnRequest | null = null;
 
   public checkSignIn(_provider: Provider): Promise<SignInCheck> {
@@ -3912,6 +3917,8 @@ class ToolCallingAdapter implements IProviderAdapter {
     this.answers.push(await host.callToolAsync("checkpoints_list", {}, signal));
     this.answers.push(await host.callToolAsync("teamrun_list_providers", {}, signal));
     this.answers.push(await host.callToolAsync("teamrun_list_teammates", {}, signal));
+    if (this.issue.length > 0)
+      this.answers.push(await host.callToolAsync("teamrun_give_issue", { issue: this.issue, teammate_id: "t1" }, signal));
     await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Listed.", null, null));
     return new TurnResult(TurnOutcome.Completed, "session-1", observed, null);
   }

@@ -1125,6 +1125,26 @@ export declare class Resources {
   public static readonly alwaysLoadedMeta: JsonObject;
   /** The name of the tool that raises a flag for the person. */
   public static readonly flagTool: string;
+  /** The GitHub module's service for one issue or pull request, `git-github.references`, which `IssueGiveTool` finds as an optional dependency's service. */
+  public static readonly gitHubReferencesService: string;
+  /** The kind the GitHub module gives an issue. */
+  public static readonly gitHubIssueKind: string;
+  /** Why an issue couldn't be read while the GitHub module isn't on. */
+  public static readonly gitHubNotOn: string;
+  /** Why an issue couldn't be read when the answer took too long. */
+  public static readonly gitHubTooSlow: string;
+  /** How long `teamrun_give_issue` waits for GitHub, in milliseconds. */
+  public static readonly issueReadTimeout: number;
+  /** An issue's or pull request's short name, `owner/repository#12`. */
+  public static formatIssueName(path: string, number: number): string;
+  /** The refusal of an issue GitHub doesn't find. */
+  public static formatIssueNotFound(name: string): string;
+  /** The refusal of a pull request. */
+  public static formatNotAnIssue(name: string): string;
+  /** The refusal of a closed issue. */
+  public static formatIssueClosed(name: string): string;
+  /** The answer when an issue was given but couldn't be read. */
+  public static formatIssueGivenUnread(name: string, reason: string): string;
   /** The title of `teamrun_give_issue`. */
   public static readonly giveIssueTitle: string;
   /** The description of `teamrun_give_issue`. */
@@ -3105,6 +3125,51 @@ export declare class OwnSettingsTool implements IToolHandler {
    * @param call The call, which takes no arguments.
    * @returns The provider, model, effort, speed and mode as JSON, without those that aren't set.
    * @throws ToolFailureException `Refused` when the calling turn has ended.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/** An issue or pull request as the GitHub module's `git-github.references` answers it, with the fields TeamRun reads. */
+export interface IGitHubItem {
+  /** What it is: `Issue` or `PullRequest`. */
+  readonly kind: string;
+  /** When it was closed, or `null` while it is open. */
+  readonly closedAt: number | null;
+}
+
+/** The GitHub module's service for one issue or pull request, `git-github.references`, as TeamRun calls it. */
+export interface IGitHubReferences {
+  /**
+   * Reads the issue or pull request with this number.
+   * @param host The repository's host.
+   * @param path The repository's owner and name.
+   * @param number The number.
+   * @param signal Withdraws the call.
+   * @returns The item, or `null` only when GitHub answered "not found", which it also does for a repository no signed-in account can read.
+   * @throws {MethodFailureException} When it can't be read for another reason, such as nobody being signed in.
+   */
+  readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<IGitHubItem | null>;
+}
+
+/** Handles `teamrun_give_issue`: reads the issue first, so that the caller hears of one that isn't there. */
+export declare class IssueGiveTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param giver The tool that gives the issue or takes it away.
+   * @param find Finds the GitHub module's service, or `null` while that module isn't on.
+   * @param timeout How long the read may take, in milliseconds.
+   */
+  public constructor(giver: IToolHandler, find: () => IGitHubReferences | null, timeout?: number);
+
+  /** Whether a published service is the GitHub module's service for one issue or pull request. */
+  public static isGitHubReferences(service: object): service is IGitHubReferences;
+
+  /**
+   * Gives the issue once GitHub shows it as an open issue, and also when it can't be read, which the answer then says with the reason. Taking an issue
+   * away reads nothing.
+   * @param call The call.
+   * @returns The giver's answer, or a line that the issue was given unread.
+   * @throws {ToolFailureException} `Refused` when GitHub doesn't find the issue, when it is closed or a pull request; and the giver's failures.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
