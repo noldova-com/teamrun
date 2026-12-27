@@ -9,12 +9,13 @@
 import { mock } from "node:test";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources } from "@noldova/teamrun.core";
-import { ChatFindParams, ChatSearchParams, DetailKind, ErrorCode, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, ObservedSettings, Provenance, Request,
-  RequestedSettings } from "@noldova/teamrun.protocol";
+import { ChatsService, Resources } from "@noldova/teamrun.core";
+import { ChatFindParams, ChatIdParams, ChatRenameParams, ChatSearchParams, DetailKind, ErrorCode, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName,
+  ObservedSettings, Provenance, Request, RequestedSettings } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { SecondConnectionReader } from "../../fixtures/second-connection-reader.fixture.js";
 import { SnippetCase } from "../../fixtures/snippet-case.fixture.js";
 import { WholeReadSearch } from "../../fixtures/whole-read-search.fixture.js";
 
@@ -282,6 +283,186 @@ export class ChatSearchTests {
     const all = (await host.chats.searchAsync(new ChatSearchParams("tunnel", 2))).hits;
 
     Assert.areEqual([ids[2], ids[1], ids[2]].join(), [...one, ...all].map(t => t.chatId).join());
+  }
+
+  @TestMethod
+  public async takesOverOnlyAsManyFoundChatsAsItNeedsAndMoreWhenOneDoesntHoldTheTextOnItsOwn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ids: string[] = [];
+    for (let index = 0; index < 8; index++) {
+      const chat = await host.createChatAsync(undefined, `Chat ${index}`);
+      const day = `2026-01-0${index + 1}`;
+      await host.messages.insertAsync(ChatSearchTests.ended(`m${index}`, chat.id, 0, index === 6 ? ["A tunnel", "apart"] : ["A tunnel apart"], day));
+      await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chats SET updatedAt = ?, json = json_set(json, '$.updatedAt', ?) WHERE id = ?", [day, day, chat.id]));
+      ids.push(chat.id);
+    }
+    await using reader = new SecondConnectionReader(host.directory.path);
+
+    const hits = (await new ChatsService(host.context, host.drafts, host.log, reader).searchAsync(new ChatSearchParams("tunnel apart", 2))).hits;
+
+    Assert.areEqual(`${ids[7]},${ids[5]}`, hits.map(t => t.chatId).join());
+    Assert.areEqual("0,2,4", reader.counts.join());
+  }
+
+  @TestMethod
+  public async readsTheIndexOnlyThroughTheBackgroundReader(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Waiting");
+    await host.messages.insertAsync(ChatSearchTests.ended("m1", chat.id, 0, ["Two small tunnels"], "2026-01-01"));
+    await using reader = new SecondConnectionReader(host.directory.path);
+    const chats = new ChatsService(host.context, host.drafts, host.log, reader);
+    const found: string[] = [];
+
+    for (const query of ["tunnels", " small ", "tw", "nowhere"]) {
+      const messages = await chats.searchMessagesAsync(new ChatSearchParams(query, 50));
+      const hits = (await chats.searchAsync(new ChatSearchParams(query, 50))).hits;
+      found.push(`${query}: ${messages.total} ${messages.hits.map(t => t.messageId).join()} ${hits.map(t => t.messageId).join()}`);
+    }
+
+    Assert.areEqual(["tunnels: 1 m1 m1", " small : 1 m1 m1", "tw: 1 m1 m1", "nowhere: 0  "].join("|"), found.join("|"));
+    Assert.areEqual([
+      Resources.selectPhraseStep, Resources.selectChatsByTitle, Resources.selectChatsMatching,
+      Resources.selectEdgeStep, Resources.selectChatsByTitle, Resources.selectChatsMatching,
+      Resources.selectSearchStep, Resources.selectChatsByTitle, Resources.selectChatsContaining,
+      Resources.selectPhraseStep, Resources.selectChatsByTitle, Resources.selectChatsMatching
+    ].join("|"), reader.statements.join("|"));
+  }
+
+  @TestMethod
+  public async refusesWhatItReadFromAnIndexThatCameToBeOwedMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Waiting");
+    await host.messages.insertAsync(ChatSearchTests.ended("m1", chat.id, 0, ["Two small tunnels"], "2026-01-01"));
+    const connection = host.context.database.connection;
+    await using reader = new SecondConnectionReader(host.directory.path, async () => {
+      await connection.runInTransactionAsync(t => t.queryAsync(new SqlQuery(Resources.oweIndex)));
+    });
+    const chats = new ChatsService(host.context, host.drafts, host.log, reader);
+    const params = new ChatSearchParams("tunnels", 50);
+
+    for (const search of [() => chats.searchMessagesAsync(params), () => chats.searchAsync(params)]) {
+      const refused = await Assert.throwsAsync(search, ServiceException);
+      await host.context.whenReclaimedAsync();
+      Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.searchNotReady}`, `${refused.info.name} ${refused.message}`);
+    }
+    Assert.areEqual(2, reader.statements.length);
+  }
+
+  @TestMethod
+  public async refusesToSayNothingWasFoundWhenTheIndexCameToBeOwedAfterTheTitlesWereRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await host.createChatAsync(undefined, "Waiting");
+    const connection = host.context.database.connection;
+    let reads = 0;
+    await using reader = new SecondConnectionReader(host.directory.path, async () => {
+      if (++reads === 2)
+        await connection.runInTransactionAsync(t => t.queryAsync(new SqlQuery(Resources.oweIndex)));
+    });
+    const chats = new ChatsService(host.context, host.drafts, host.log, reader);
+
+    const refused = await Assert.throwsAsync(() => chats.searchAsync(new ChatSearchParams("nowhere", 50)), ServiceException);
+    await host.context.whenReclaimedAsync();
+
+    Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.searchNotReady}`, `${refused.info.name} ${refused.message}`);
+    Assert.areEqual("0,0", reader.counts.join());
+  }
+
+  @TestMethod
+  public async leavesOutAMessageWhoseTextChangedAfterTheIndexWasRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Waiting");
+    for (const [index, id] of ["m1", "m2", "m3"].entries())
+      await host.messages.insertAsync(ChatSearchTests.ended(id, chat.id, index, ["Two small tunnels"], "2026-01-01"));
+    await using reader = new SecondConnectionReader(host.directory.path, () =>
+      host.messages.updateAsync(ChatSearchTests.ended("m2", chat.id, 1, ["Two small bridges"], "2026-01-01")));
+
+    const result = await new ChatsService(host.context, host.drafts, host.log, reader).searchMessagesAsync(new ChatSearchParams("tunnels", 50));
+
+    Assert.areEqual("m3,m1", result.hits.map(t => t.messageId).join());
+  }
+
+  @TestMethod
+  public async leavesOutAChatRenamedDeletedOrRewrittenAfterTheChatsWereRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const renamed = await host.createChatAsync(undefined, "Tunnels one");
+    const deleted = await host.createChatAsync(undefined, "Tunnels two");
+    const kept = await host.createChatAsync(undefined, "Tunnels three");
+    const rewritten = await host.createChatAsync(undefined, "Waiting");
+    await host.messages.insertAsync(ChatSearchTests.ended("m1", rewritten.id, 0, ["Two small tunnels"], "2026-01-01"));
+    let reads = 0;
+    await using reader = new SecondConnectionReader(host.directory.path, async () => {
+      reads++;
+      if (reads === 1) {
+        await host.chats.renameAsync(new ChatRenameParams(renamed.id, "Bridges"));
+        await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+        return;
+      }
+      await host.messages.updateAsync(ChatSearchTests.ended("m1", rewritten.id, 0, ["Two small bridges"], "2026-01-01"));
+    });
+
+    const result = await new ChatsService(host.context, host.drafts, host.log, reader).searchAsync(new ChatSearchParams("tunnels", 50));
+
+    Assert.areEqual(kept.id, result.hits.map(t => t.chatId).join());
+  }
+
+  @TestMethod
+  public async givesTheReaderItsSignalAndReadsNothingMoreOnceItAborts(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reason = new Error("A newer search came.");
+    const controller = new AbortController();
+    await using reader = new SecondConnectionReader(host.directory.path, () => Promise.resolve(controller.abort(reason)));
+    const chats = new ChatsService(host.context, host.drafts, host.log, reader);
+    const own = mock.method(host.context.database.connection, "runInTransactionAsync");
+
+    const refused = await Assert.throwsAsync(() => chats.searchMessagesAsync(new ChatSearchParams("tunnels", 50), controller.signal), Error);
+    const calls = own.mock.callCount();
+    own.mock.restore();
+
+    Assert.areEqual(reason.message, refused.message);
+    Assert.areEqual(controller.signal, reader.signals[0]);
+    Assert.areEqual("1 0", `${reader.statements.length} ${calls}`);
+  }
+
+  @TestMethod
+  public async readsTheMessagesItFoundInStepsThatLetOtherRequestsInBetween(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Waiting");
+    for (let index = 0; index < 30; index++)
+      await host.messages.insertAsync(ChatSearchTests.ended(`m${index}`, chat.id, index, ["Two small tunnels"], "2026-01-01"));
+    const read = mock.method(host.context.messageTable, "queryAsync");
+
+    const result = await host.chats.searchMessagesAsync(new ChatSearchParams("tunnels", 25));
+    const steps = read.mock.calls.map(t => t.arguments[0].query).filter(t => t.text === Resources.selectSearchHits).map(t => t.parameters.slice(1, 3).map(Number));
+    read.mock.restore();
+
+    Assert.areEqual(Array.from({ length: 25 }, (_, t) => `m${29 - t}`).join(), result.hits.map(t => t.messageId).join());
+    Assert.areEqual(30, result.total);
+    Assert.areEqual(Resources.firstHitStepRows, steps[0]?.[0]);
+    Assert.isTrue(steps.length >= 4 && steps.every(([rows = 0]) => rows <= Resources.maximumHitStepRows));
+    Assert.areEqual(25, steps.reduce((total, [rows = 0]) => total + rows, 0));
+  }
+
+  @TestMethod
+  public async readsNoFurtherMessagesOnceANewQueryCancelsTheOldOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Waiting");
+    for (const [index, id] of ["m1", "m2", "m3"].entries())
+      await host.messages.insertAsync(ChatSearchTests.ended(id, chat.id, index, ["Two small tunnels"], "2026-01-01"));
+    const reason = new Error("A newer search came.");
+    const controller = new AbortController();
+    const table = host.context.messageTable;
+    const queryAsync = table.queryAsync.bind(table);
+    const read = mock.method(table, "queryAsync", (...values: Parameters<typeof queryAsync>) => {
+      controller.abort(reason);
+      return queryAsync(...values);
+    });
+
+    const refused = await Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tunnels", 50), controller.signal), Error);
+    const calls = read.mock.callCount();
+    read.mock.restore();
+
+    Assert.areEqual(reason.message, refused.message);
+    Assert.areEqual(1, calls);
   }
 
   private static searches(host: CoreHost, query: string): readonly (() => Promise<number>)[] {

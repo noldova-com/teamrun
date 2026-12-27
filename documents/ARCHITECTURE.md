@@ -1849,11 +1849,16 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A GLOB checks these boundaries on the text padded with one space at each end before applying the result and count limits.
   If the query has at least three characters but the inner text has fewer, this check reads the index text directly.
   Trigrams alone would miss a message containing only "AI".
+  The search runs in a thread that only reads, Noldova Desktop's `readAllAsync`, so a phrase that few or no messages hold, for which SQLite reads the whole index, holds no other request.
+  Core asks its `IBackgroundReader` for that; without one, as in the core's own tests, the same queries run on the connection.
   For every query, `MessageSearch` reads batches below the previous batch's oldest rowid, newest first, and stops after the batch that passes the count cap.
   The SQL casts the cursor to an integer so FTS5 can start at that row even when the driver binds a number as a floating-point value.
-  Each batch checks index readiness and releases the connection before yielding to the event loop without a timed wait, so replies and other reads can continue between batches.
+  After each batch a short transaction on the connection checks that the index is ready.
+  The messages the batch found, at most as many as the result still takes, are then read whole on the connection, commands' outputs included, so `readHitsAsync` reads them in steps of 1 to 8, `Resources.maximumHitStepRows`, each in a transaction of its own that checks the index again, sized for about 10 ms and with other requests let in between.
+  The batch is as of the last commit before it, so each step also leaves out a message whose text no longer matches.
   A later insert above the cursor stays out of this search and a change to an older message can be visible in a later batch.
   `ChatSearch`, which the `teamrun search` command asks, reads the same index for a chat whose title doesn't match, with the open replies, which the index leaves out, and says search isn't ready while the index is owed.
+  It compares the chats' titles in that thread too, then reads the chats it found one at a time on the connection, each in a transaction of its own, and leaves out one that was renamed, deleted or changed meanwhile.
   It takes the message of each chat updated last that has the text within one `Text` detail, since the index joins a message's details with spaces: `IX_messages_chatId_updatedAt` gives a chat's found messages in that order, so it reads the JSON of few of them.
   For a text of 1 or 2 characters it reads the index's whole text, with the GLOB below and no limit of rows, so it misses no older message; a person runs it once, where typing in the window searches at each character.
   A message's rowid follows the order it was saved in, which is its `createdAt` order, since each insert sets `createdAt` to its own time and no migration has rebuilt `messages`; they part only for messages saved within the same moment or after the clock went back, and then the order saved wins.

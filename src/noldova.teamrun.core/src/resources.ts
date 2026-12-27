@@ -1976,9 +1976,12 @@ export class Resources {
     + "json_group_array(id) FILTER (WHERE (' ' || text || ' ') GLOB ?) AS foundRows FROM "
     + "(SELECT rowid AS id, text FROM messageText WHERE rowid < CAST(? AS INTEGER) ORDER BY rowid DESC LIMIT ?) HAVING count(*) > 0)";
   public static readonly selectSearchHits: string =
-    "SELECT m.json, c.json AS chat FROM json_each(?) t JOIN messages m ON m.rowid = t.value JOIN chats c ON c.id = m.chatId ORDER BY m.rowid DESC LIMIT ?";
+    "SELECT m.json, c.json AS chat FROM (SELECT value FROM json_each(?) ORDER BY value DESC LIMIT ? OFFSET ?) t CROSS JOIN messageText i ON i.rowid = t.value "
+    + "CROSS JOIN messages m ON m.rowid = t.value JOIN chats c ON c.id = m.chatId WHERE (' ' || i.text || ' ') GLOB ? ORDER BY m.rowid DESC";
   public static readonly firstSearchStepRows: number = 64;
   public static readonly maximumSearchStepRows: number = 512;
+  public static readonly firstHitStepRows: number = 1;
+  public static readonly maximumHitStepRows: number = 8;
   public static readonly firstWrittenStepReplies: number = 1;
   public static readonly maximumWrittenStepReplies: number = 64;
   public static readonly selectEdgeStep: string =
@@ -2124,7 +2127,9 @@ export class Resources {
   public static readonly updateChat: string = "UPDATE chats SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly updateChatProject: string = "UPDATE chats SET projectId = ?, json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectChatsByTitle: string =
-    "SELECT json FROM chats WHERE (' ' || json_extract(json, '$.title') || ' ') GLOB ? ORDER BY updatedAt DESC";
+    "SELECT id FROM chats WHERE (' ' || json_extract(json, '$.title') || ' ') GLOB ? ORDER BY updatedAt DESC LIMIT ?";
+  public static readonly selectChatsStillTitled: string =
+    "SELECT json FROM chats WHERE id IN (SELECT value FROM json_each(?)) AND (' ' || json_extract(json, '$.title') || ' ') GLOB ? ORDER BY updatedAt DESC";
   public static readonly selectChatsMatching: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE messageText MATCH ?");
   public static readonly selectChatsContaining: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE +text GLOB ?");
   public static readonly foundRowsColumn: string = "foundRows";
@@ -3655,7 +3660,7 @@ export class Resources {
 
   public static formatChatsFound(rows: string): string {
     return `SELECT h.chatId, h.foundRows FROM (SELECT r.chatId, json_group_array(r.rowid) AS foundRows FROM (${rows} UNION ALL SELECT rowid FROM messages `
-      + `INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply}) t CROSS JOIN messages r ON r.rowid = t.rowid GROUP BY r.chatId) h JOIN chats c ON c.id = h.chatId ORDER BY c.updatedAt DESC`;
+      + `INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply}) t CROSS JOIN messages r ON r.rowid = t.rowid GROUP BY r.chatId) h JOIN chats c ON c.id = h.chatId ORDER BY c.updatedAt DESC LIMIT ?`;
   }
 
   public static formatHasPlanDetail(row: string | null): string {

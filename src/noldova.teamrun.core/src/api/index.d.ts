@@ -2627,7 +2627,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many match in all.
    * @param params The text and the most messages.
-   * @param signal Stops a superseded search before its next batch.
+   * @param signal Stops a superseded search at once; a batch the background reader has begun runs to its end unseen.
    * @returns The messages and their total.
    * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
@@ -6671,11 +6671,12 @@ export declare class Resources {
    */
   public static readonly selectSearchStep: string;
   /**
-   * Reads the matching messages and chats for a JSON array of rowids, newest first, up to the remaining result limit.
+   * Reads the messages and chats of the newest rowids in a JSON array, newest first. It takes the array, the most rows, the rows to pass over and a GLOB
+   * pattern, and leaves out a row whose text in the index no longer matches, since the array may come from an earlier read.
    */
   public static readonly selectSearchHits: string;
   /**
-   * Number of rows in the first batch of a search.
+   * Number of rows in the first batch of a search in the chats' titles.
    */
   public static readonly firstSearchStepRows: number;
   /**
@@ -6684,9 +6685,14 @@ export declare class Resources {
   public static readonly firstWrittenStepReplies: number;
   public static readonly maximumWrittenStepReplies: number;
   /**
-   * Maximum rows per batch as the search adapts to the time each read takes.
+   * Number of rows in each batch of a search in the messages, and the most in a batch of titles, which adapts to the time each read takes.
    */
   public static readonly maximumSearchStepRows: number;
+  /**
+   * Number of messages in the first step that reads the messages a search found, and the most a later step reads as the steps adapt to their time.
+   */
+  public static readonly firstHitStepRows: number;
+  public static readonly maximumHitStepRows: number;
   /** Reads a batch of phrase candidates below a rowid and keeps those matching the boundary GLOB. */
   public static readonly selectEdgeStep: string;
   /** Reads a batch of phrase rowids below a cursor, newest first. */
@@ -7622,16 +7628,22 @@ export declare class Resources {
    */
   public static readonly selectPlacedChats: string;
   /**
-   * Selects the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first.
+   * Selects the ids of the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first, up to a limit.
    */
   public static readonly selectChatsByTitle: string;
   /**
+   * Selects the conversations of a JSON array of ids whose title still matches the GLOB pattern, the latest first, since the ids come from an earlier read.
+   */
+  public static readonly selectChatsStillTitled: string;
+  /**
    * Selects each chat that may hold a quoted phrase as `chatIdColumn`, the chats updated last first, with the rowids of its messages that
-   * match the phrase in the `messageText` index and of its open replies, which that index leaves out, as the JSON array `foundRowsColumn`.
+   * match the phrase in the `messageText` index and of its open replies, which that index leaves out, as the JSON array `foundRowsColumn`: the
+   * phrase and how many chats at most.
    */
   public static readonly selectChatsMatching: string;
   /**
-   * Selects as `selectChatsMatching` does for a text shorter than `trigramLength`, by a GLOB pattern over the index's whole text.
+   * Selects as `selectChatsMatching` does for a text shorter than `trigramLength`, by a GLOB pattern over the index's whole text: the pattern
+   * and how many chats at most.
    */
   public static readonly selectChatsContaining: string;
   /**
@@ -12718,11 +12730,11 @@ export declare abstract class SteppedWork {
 export declare class SearchIndexRebuild extends SteppedWork {
   /**
    * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
-   * reads the index asks in the same transaction, so no `VACUUM` comes in between.
-   * @param transaction The transaction that reads the index next.
+   * uses rowids from the index asks in the transaction that reads their messages, so no `VACUUM` comes in between.
+   * @param source The transaction, or the connection for a first look.
    * @returns A promise of whether it's owed.
    */
-  public static isOwedAsync(transaction: SqlTransaction): Promise<boolean>;
+  public static isOwedAsync(source: SqlConnection | SqlTransaction): Promise<boolean>;
 
   /**
    * Reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes allow,
@@ -12990,6 +13002,38 @@ export interface IMessagePreparer {
    * @returns A promise of what to store; it rejects when the work fails or is stopped.
    */
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/** Runs a query that would hold every other request for long, such as a search over all messages, beside them. */
+export interface IBackgroundReader {
+  /**
+   * Reads the rows of a query. They are as of the last commit before the read, so a caller checks in a transaction of its own what may have changed.
+   * @param query The query, which only reads.
+   * @param signal Stops the read when it aborts; a read that hasn't started is then never run.
+   * @returns A promise of the rows, in the query's order.
+   * @throws The signal's reason once it aborts, or whatever the read throws.
+   */
+  readAsync(query: SqlQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+}
+
+/**
+ * Runs the queries on the context's own connection, one with every other request, for a database whose host can't read beside it.
+ */
+export declare class ConnectionReader implements IBackgroundReader {
+  /**
+   * Initializes the reader.
+   * @param context The context whose database it reads.
+   */
+  public constructor(context: DatabaseContext);
+
+  /**
+   * Reads the rows of a query.
+   * @param query The query.
+   * @param signal Stops the read before it starts.
+   * @returns A promise of the rows, in the query's order.
+   * @throws The signal's reason when it aborted before.
+   */
+  public readAsync(query: SqlQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
 }
 
 /** Where missing stored values and steps that can't be read are taken from, such as an older backup. */
@@ -15480,8 +15524,9 @@ export declare class ChatsService implements IChatsService {
    * @param context The context of the data directory.
    * @param drafts The drafts a deleted conversation takes with it, or null when there are none.
    * @param log Where a failed move logs the copies it couldn't remove, or null for none.
+   * @param background Reads the search index beside the other requests; by default the context's own connection reads it.
    */
-  public constructor(context: DatabaseContext, drafts?: IDraftsService | null, log?: ILog | null);
+  public constructor(context: DatabaseContext, drafts?: IDraftsService | null, log?: ILog | null, background?: IBackgroundReader);
 
   /**
    * Lists memberships in join order; the conversation must exist.
@@ -15855,8 +15900,8 @@ export declare class ChatsService implements IChatsService {
   /**
    * Finds the conversations whose title or messages contain the text. An outer space matches a space, a line break or a text edge.
    * Even a short query looks through the entire index, with one hit per conversation, the title
-   * when it matches and else the last saved matching message with a snippet, the latest conversation first, at most the limit, read in one
-   * transaction. While the index is owed it reads nothing and starts `DatabaseContext.reclaimOwedSpace`, as `searchMessagesAsync` does.
+   * when it matches and else the last saved matching message with a snippet, the latest conversation first, at most the limit. The background
+   * reader reads the index, and one transaction reads the messages. While the index is owed it reads nothing and starts `DatabaseContext.reclaimOwedSpace`, as `searchMessagesAsync` does.
    * @param params The text and the most hits.
    * @returns The hits.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
@@ -15877,16 +15922,16 @@ export declare class ChatsService implements IChatsService {
 
   /**
    * Finds messages through the `messageText` index. An outer space matches a space, a line break or an end of the text.
-   * Each batch reads the index in its own
-   * transaction and releases the connection between batches. An older row can change before its batch is read.
+   * The background reader reads each batch of the index, and a short transaction then reads the messages it found, so the other requests go on
+   * meanwhile. An older row can change before its batch is read, and one that no longer holds the text by the second read isn't returned.
    * Returns the newest matches first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
    * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
-   * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
+   * owed, as `SearchIndexRebuild.isOwedAsync` says, it returns nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
    * @param params The text and the most messages.
-   * @param signal Stops a superseded search before its next batch.
+   * @param signal Stops a superseded search at once; a batch the background reader has begun runs to its end unseen.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
