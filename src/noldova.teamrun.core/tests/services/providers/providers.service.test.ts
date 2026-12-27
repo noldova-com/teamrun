@@ -48,6 +48,7 @@ import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
 class ProviderLabelCase {
   public readonly kind: string;
@@ -472,12 +473,22 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
-  public async keepsANewerCheckStoredBetweenARefusalsTwoWrites(): Promise<void> {
+  public async keepsANewerCheckStoredWithTheSameTimeBetweenARefusalsTwoWrites(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     const params = new ProviderIdParams(provider.id);
     const answer = Promise.withResolvers<SignInCheck>();
     host.adapter.signInCheck = answer.promise;
+    const checkedAt = /"lastCheckedAt":"[^"]+"/u;
+    let time: string | null = null;
+    using _ = new StatementTrap(host.context.database.connection, t => {
+      if (t.text !== Resources.updateProvider)
+        return t;
+      const [stored, ...rest] = t.parameters;
+      const json = String(stored);
+      const first = time ??= checkedAt.exec(json)?.[0] ?? json;
+      return new SqlQuery(t.text, [json.replace(checkedAt, first), ...rest]);
+    });
     const refused = host.providers.noteSignInRefusedAsync(params, () => true);
     while (host.adapter.checkedProviders.length === 0)
       await ChangeSignal.next();
