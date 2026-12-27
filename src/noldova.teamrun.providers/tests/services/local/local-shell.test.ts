@@ -127,7 +127,7 @@ export class LocalShellTests {
     for (const name of ["Utility", "Management"])
       LocalShellTests.addModule(directory, join("Modules", `Microsoft.PowerShell.${name}`), "Get-Nothing", "nothing");
     const modules = LocalShell.modules.replace("$PSHOME", `'${directory.path}'`);
-    const locked = `$ExecutionContext.SessionState.LanguageMode = '${language}'; `;
+    const locked = `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ExecutionContext.SessionState.LanguageMode = '${language}'; `;
     const command = "$?; $Error.Count; echo made\n[IO.File]::Exists('a')\nZz-Missing\n$Error.Count\n[string]$ExecutionContext.SessionState.LanguageMode\n"
       + `Import-Module '${directory.resolve("Modules", "Microsoft.PowerShell.Utility")}'\nexit 3`;
 
