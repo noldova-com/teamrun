@@ -26,6 +26,7 @@ import { SummaryText } from "../summary-text.js";
 import { TypedCallReader } from "../typed-call.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { CodexItemReader } from "./codex-item.reader.js";
+import { CodexServedSpeed } from "./codex-served-speed.js";
 import { CodexSteers } from "./codex-steers.js";
 
 export class CodexTurn implements INotificationHandler, IServerRequestHandler {
@@ -34,6 +35,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public readonly serverAddress: string | null;
   public readonly modelProvider: string | null;
   public readonly steers: CodexSteers = new CodexSteers();
+  private readonly speed: string | null;
   private readonly listener: ITurnListener;
   private readonly declined: Set<string> = new Set();
   private readonly toolCalls: Map<string, string> = new Map();
@@ -44,6 +46,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private readonly completion: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly start: PromiseWithResolvers<string> = Promise.withResolvers<string>();
   private currentObserved: ObservedSettings;
+  private currentSettings: ObservedSettings;
   private currentTurnId: string | null = null;
   private rootTurnId: string | null = null;
   private currentOutcome: TurnOutcome | null = null;
@@ -64,17 +67,19 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private held: PromiseWithResolvers<boolean> | null = null;
 
   public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
-    keyLabel: string | null = null, serverAddress: string | null = null, modelProvider: string | null = null) {
+    keyLabel: string | null = null, serverAddress: string | null = null, modelProvider: string | null = null, speed: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(threadId, Resources.threadIdParameterName);
 
     this.threadId = threadId;
     this.listener = listener;
     this.currentObserved = observed;
+    this.currentSettings = observed;
     this.itemReader = itemReader;
     this.stream = stream;
     this.keyLabel = keyLabel;
     this.serverAddress = serverAddress;
     this.modelProvider = modelProvider;
+    this.speed = speed;
   }
 
   public get turnId(): string | null {
@@ -83,6 +88,10 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   public get observed(): ObservedSettings {
     return this.currentObserved;
+  }
+
+  public get settings(): ObservedSettings {
+    return this.currentSettings;
   }
 
   public get outcome(): TurnOutcome | null {
@@ -172,14 +181,14 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     this.settle(TurnOutcome.Interrupted, null);
   }
 
-  public toResult(aborted: boolean): TurnResult {
+  public toResult(aborted: boolean, isSent: boolean = true): TurnResult {
     if (Object.isNull(this.currentOutcome))
       throw new InvalidOperationException(Resources.turnNotSettled);
 
     const outcome = aborted && this.currentOutcome !== TurnOutcome.Completed ? TurnOutcome.Interrupted : this.currentOutcome;
     const failed = outcome === TurnOutcome.Failed;
     return new TurnResult(outcome, this.threadId, this.currentObserved, failed ? this.currentError : null, this.currentTurnId, failed ? this.currentAction : null,
-      failed && this.limited ? new UsageLimit(null) : null);
+      failed && this.limited ? new UsageLimit(null) : null, null, isSent);
   }
 
   public async handleNotificationAsync(method: string, params: JsonReader): Promise<void> {
@@ -199,6 +208,9 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
         break;
       case Resources.modelReroutedNotification:
         await this.handleRerouteAsync(params);
+        break;
+      case Resources.threadSettingsUpdatedNotification:
+        await this.handleSettingsAsync(params.readObject(Resources.codexThreadSettingsField));
         break;
       case Resources.errorNotification:
         await this.handleErrorAsync(params);
@@ -351,6 +363,15 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       observed.speed, observed.speedUnavailable);
     await this.listener.onObservedAsync(this.currentObserved);
     await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatModelRerouted(fromModel, toModel, reason), null, null));
+  }
+
+  private async handleSettingsAsync(settings: JsonReader): Promise<void> {
+    if (Object.isNull(this.speed))
+      return;
+    const served = CodexServedSpeed.of(this.speed, settings.readNullableString(Resources.codexServiceTierField));
+    this.currentSettings = served.applyTo(this.currentSettings);
+    this.currentObserved = served.applyTo(this.currentObserved);
+    await this.listener.onObservedAsync(this.currentObserved);
   }
 
   private async handleErrorAsync(params: JsonReader): Promise<void> {
