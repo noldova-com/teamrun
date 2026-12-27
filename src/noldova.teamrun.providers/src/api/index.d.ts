@@ -1304,9 +1304,9 @@ export interface IProcessTree {
   endOwnTree(processId: number, startedBy: number): Promise<boolean>;
 
   /**
-   * Ends every process under a running process, through context's `ProcessTree.endDescendantsAsync`, but leaves that process itself running. On
-   * Windows it does nothing, since {@link endLeftovers} finds those processes through their parent ids once the process has exited, so a stop
-   * lists once there.
+   * Ends every process under a running process, but leaves that process itself running: through context's `ProcessTree.endDescendantsAsync`, or
+   * on Windows in rounds as {@link endTree} ends a tree, since once the process and one it started have exited, {@link endLeftovers} can no
+   * longer find what that one started.
    * @param processId The running process whose descendants end; nothing ends when it isn't running, and a failed read or end is logged.
    */
   endDescendants(processId: number): Promise<void>;

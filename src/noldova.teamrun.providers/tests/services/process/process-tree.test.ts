@@ -323,7 +323,7 @@ export class ProcessTreeTests {
 
   @Category("ProcessListing")
   @TestMethod
-  public async endsNothingUnderAProcessThatIsNotRunningOrThatRunsOnWindows(): Promise<void> {
+  public async endsNothingUnderAProcessThatIsNotRunning(): Promise<void> {
     using directory = new TemporaryDirectory();
     const path = directory.resolve("tree.txt");
     const program = WatchedTaskTree.start(path, 2);
@@ -334,13 +334,42 @@ export class ProcessTreeTests {
 
       await ProcessTreeTests.contextTree("linux", log).endDescendants(ProcessTreeTests.GONE);
       await ProcessTreeTests.contextTree("linux", log).endDescendants(0);
-      await ProcessTreeTests.contextTree("win32", log).endDescendants(root);
 
       Assert.areEqual(JSON.stringify([true, true, 0]), JSON.stringify([FakeTaskTree.runs(root), FakeTaskTree.runs(child), log.lines.length]));
     }
     finally {
       FakeTaskTree.endAll(path);
     }
+  }
+
+  @TestMethod
+  public async endsEveryProcessUnderARunningOneInRoundsOnWindowsAndSparesItAndWhatAnEarlierProcessWithItsIdStarted(): Promise<void> {
+    const start = Date.now() - 60_000;
+    const [root, child, older, grandchild] = [1001, 1002, 1003, 1004];
+    const remaining = [[ProcessTreeTests.ANCESTOR, 1, start - 60_000], [root, ProcessTreeTests.ANCESTOR, start], [older, root, start - 10_000]];
+    const runner = new ListingCommandRunner([
+      ProcessTreeTests.listing("win32", [...remaining, [child, root, start + 10_000], [grandchild, child, start + 20_000]]),
+      ProcessTreeTests.listing("win32", remaining)]);
+
+    await ProcessTreeTests.tree("win32", runner).endDescendants(root);
+
+    const script = runner.commands[1]?.arguments.at(-1);
+    Assert.isDefined(script);
+    Assert.areEqual(2, runner.calls);
+    Assert.isTrue(script.startsWith(`${Resources.powershellStartedScript}$ids = @(${String(child)}, ${String(grandchild)}); ` +
+      `$starts = @(${String(start + 10_000)}, ${String(start + 20_000)}); `));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async endsNothingOnWindowsUnderAProcessThatIsNotListedOrWhenItCannotList(listed: boolean): Promise<void> {
+    const start = Date.now() - 60_000;
+    const runner = new ListingCommandRunner([listed ? ProcessTreeTests.listing("win32", [[1002, 1001, start]]) : null]);
+
+    await ProcessTreeTests.tree("win32", runner).endDescendants(1001);
+
+    Assert.areEqual(1, runner.calls);
   }
 
   @TestMethod
@@ -352,11 +381,10 @@ export class ProcessTreeTests {
     const tree = new ProcessTree(platform, new ListingCommandRunner([null]), process.env, 10_000, new NodeTimer(), 100, undefined, null, undefined, log, context);
 
     const ended = [await tree.endOwnTree(1001, Date.now()), await tree.endOwnTree(1002, Date.now()), await tree.endOwnTree(0, Date.now())];
-    await tree.endDescendants(1001);
-    await tree.endDescendants(1002);
-    await tree.endDescendants(0);
-
     const windows = platform === "win32";
+    for (const processId of windows ? [] : [1001, 1002, 0])
+      await tree.endDescendants(processId);
+
     Assert.areEqual(JSON.stringify([false, false, false]), JSON.stringify(ended));
     Assert.areEqual(JSON.stringify(windows ? [1001, 1002] : [1001, 1002, 1001, 1002]), JSON.stringify(context.reads));
     Assert.areEqual(JSON.stringify([`tree 1002 ${String(grace)} 10000`, ...windows ? [] : [`descendants 1002 ${String(grace)} 10000`]]), JSON.stringify(context.ends));

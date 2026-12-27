@@ -84,8 +84,13 @@ export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
   }
 
   public async endDescendants(processId: number): Promise<void> {
-    if (this.platform === Resources.windowsPlatform)
+    if (this.platform === Resources.windowsPlatform) {
+      await this.endFoundOnWindowsAsync((t, listing) => {
+        const root = listing.get(processId);
+        return !Object.isUndefined(root) && t.parent === processId && t.start >= root.start;
+      });
       return;
+    }
     const root = await this.rootOf(processId);
     if (!Object.isUndefined(root))
       await this.contextTree.endDescendantsAsync(root, this.endOptions()).catch((error: Error) => this.endFailed(processId, error));
@@ -97,12 +102,7 @@ export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
 
   public async endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void> {
     if (this.platform === Resources.windowsPlatform) {
-      const stop = new StopSession(this.session);
-      const started = this.timer.now();
-      const listing = await this.run(null, Resources.psProcessListArguments, stop).catch(() => null);
-      const left = new Map([...listing ?? []].filter(([, t]) => exits.some(e => t.parent === e.processId && t.start >= e.launched && t.start <= e.exited))
-        .map(([id, t]) => [id, t.start]));
-      this.writeTimes(stop, started, !Object.isNull(listing) && left.size > 0 && !await this.endOnWindows(listing, left, stop));
+      await this.endFoundOnWindowsAsync(t => exits.some(e => t.parent === e.processId && t.start >= e.launched && t.start <= e.exited));
       return;
     }
     const groups = await this.run(null, Resources.psProcessGroupArguments).catch(() => null);
@@ -218,6 +218,14 @@ export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
       current = await this.run().catch(() => null);
     }
     return frozen;
+  }
+
+  private async endFoundOnWindowsAsync(isFound: (row: ProcessListRow, listing: ReadonlyMap<number, ProcessListRow>) => boolean): Promise<void> {
+    const stop = new StopSession(this.session);
+    const started = this.timer.now();
+    const listing = await this.run(null, Resources.psProcessListArguments, stop).catch(() => null);
+    const found = new Map([...listing ?? []].filter(([, t]) => !Object.isNull(listing) && isFound(t, listing)).map(([id, t]) => [id, t.start]));
+    this.writeTimes(stop, started, !Object.isNull(listing) && found.size > 0 && !await this.endOnWindows(listing, found, stop));
   }
 
   private async endOnWindows(listing: ReadonlyMap<number, ProcessListRow>, known: ReadonlyMap<number, number>,

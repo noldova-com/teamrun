@@ -990,21 +990,29 @@ export class AcpTasksTests {
   }
 
   @TestMethod
-  public async endsTheTasksProcessTreeBeforeShowingItEndedWhenGrokHadToBeStopped(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async endsTheTasksProcessTreeBeforeShowingItEndedWhenGrokHadToBeStopped(leavesItsChild: boolean): Promise<void> {
     await using host = new GrokTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_IGNORE_CANCEL: "1" }, host.command, host.terminator, host.ignoredCancelTimings,
-      new NodeProcessStarter(host.terminator), host.realTree(undefined, host.ignoredCancelTimings));
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_IGNORE_CANCEL: "1", TEAMRUN_FAKE_ACP_TASK_LEAVES: leavesItsChild ? "1" : "0" },
+      host.command, host.terminator, host.ignoredCancelTimings, new NodeProcessStarter(host.terminator), host.realTree(undefined, host.ignoredCancelTimings));
     const controller = new AbortController();
     const listener = new TreeWatchingListener();
 
     const run = adapter.runTurn(host.request("background-held"), listener, controller.signal);
-    await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
-    listener.tree = await AcpTasksTests.tree(host);
-    controller.abort();
-    await run;
+    try {
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      listener.tree = await AcpTasksTests.tree(host);
+      controller.abort();
+      await run;
 
-    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Ended]), JSON.stringify(listener.taskEnds.map(t => t.status)));
-    Assert.areEqual(JSON.stringify([0]), JSON.stringify(listener.runningAtEnd));
+      Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Ended]), JSON.stringify(listener.taskEnds.map(t => t.status)));
+      Assert.areEqual(JSON.stringify([0]), JSON.stringify(listener.runningAtEnd));
+    }
+    finally {
+      for (const tree of readdirSync(host.directory.path).filter(t => t.startsWith("task-tree-")))
+        FakeTaskTree.endAll(host.directory.resolve(tree));
+    }
   }
 
   @TestMethod
