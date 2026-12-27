@@ -66,6 +66,13 @@ describe("Resources", () => {
     expect(Resources.formatOrganizationReach(count)).toBe(expected);
   });
 
+  it.each([
+    { names: ["Bob"], expected: "This message didn't reach Bob. Send it again to reach that teammate." },
+    { names: ["Alice", "Bob"], expected: "This message didn't reach Alice and Bob. Send it again to reach them." }
+  ])("names whom a message to a group didn't reach: $names", ({ names, expected }) => {
+    expect(Resources.formatOrganizationMissed(names)).toBe(expected);
+  });
+
   it("names one, two or more teammates whose replies stop, and says how many stop", () => {
     expect([["Ada"], ["Ada", "Bob"], ["Ada", "Bob", "Carol"]].map(t => [Resources.formatStopReplies(t.length), Resources.formatNames(t)]))
       .toEqual([[Resources.cancelReplyLabel, "Ada"], ["Stop both replies", "Ada and Bob"], ["Stop all 3 replies", "Ada, Bob and Carol"]]);

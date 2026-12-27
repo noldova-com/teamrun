@@ -39,7 +39,6 @@ export class OrganizationChatComponent {
   private readonly ended: WritableSignal<ReadonlyMap<string, MessageStatus>> = signal(new Map());
   private readonly latest: WritableSignal<ReadonlyMap<string, MessageStatus>> = signal(new Map());
   private readonly opening: Map<string, Promise<string | null>> = new Map();
-  private readonly reached: Set<string> = new Set();
   private readonly reading: Set<string> = new Set();
   private readonly sending: WritableSignal<boolean> = signal(false);
   private readonly delivering: WritableSignal<string | null> = signal(null);
@@ -50,7 +49,8 @@ export class OrganizationChatComponent {
   private readonly replying: Signal<readonly string[]> = computed(() => [...this.sentTo()].filter(t => !Object.isNull(this.store.runningReplyOf(t))));
   private readonly running: Signal<boolean> = computed(() => this.sending() || this.replying().length > 0);
   private readonly errorSignal: WritableSignal<string | null> = linkedSignal({ source: () => this.target(), computation: (): string | null => null });
-  private retrying: string | null = null;
+  private earlier: Promise<void> = Promise.resolve();
+  private stops: number = 0;
 
   public readonly target: ModelSignal<OrganizationTarget> = model.required<OrganizationTarget>();
 
@@ -90,6 +90,10 @@ export class OrganizationChatComponent {
   protected readonly recipients: Signal<readonly string[]> = computed(() =>
     this.organizations.organization().recipientsOf(this.target(), this.store.teammates().map(t => t.id)));
   protected readonly draftKey: Signal<string> = computed(() => Resources.formatOrganizationDraftKey(this.organizations.id(), this.target()));
+  protected readonly missed: Signal<string | null> = computed(() => {
+    const names = this.keptDrafts.missedOf(this.draftKey()).flatMap(t => this.store.teammate(t)?.name ?? []);
+    return names.length === 0 ? null : Resources.formatOrganizationMissed(names);
+  });
   protected readonly fanOut: ComposerFanOut = new ComposerFanOut((text, attachments, sources) => this.sendToEach(text, attachments, sources),
     computed(() => Resources.formatOrganizationReach(this.recipients().length)), this.running, computed(() => this.stopAsked() && this.running()), () => this.stop());
   protected readonly rows: Signal<readonly OrganizationRecipientRow[]> = computed(() => this.recipients()
@@ -189,12 +193,19 @@ export class OrganizationChatComponent {
     }
   }
 
-  private async sendToEach(text: string, attachments: readonly AttachmentInput[], sources: readonly string[]): Promise<boolean> {
-    const retrying = Resources.formatOrganizationFanOutRetry(this.draftKey(), text, sources);
-    if (this.retrying !== retrying) {
-      this.retrying = retrying;
-      this.reached.clear();
-    }
+  private sendToEach(text: string, attachments: readonly AttachmentInput[], sources: readonly string[]): Promise<boolean> {
+    const key = this.draftKey();
+    const recipients = this.recipients();
+    const stops = this.stops;
+    const sending = this.earlier.then(() => this.stops === stops && this.sendNext(key, recipients, text, attachments, sources));
+    this.earlier = sending.then(() => undefined, () => undefined);
+    return sending;
+  }
+
+  private async sendNext(key: string, recipients: readonly string[], text: string, attachments: readonly AttachmentInput[],
+    sources: readonly string[]): Promise<boolean> {
+    const reached = this.keptDrafts.reachedBy(key, text, sources);
+    this.keptDrafts.miss(key, []);
     this.errorSignal.set(null);
     this.stopAsked.set(false);
     this.sentTo.set(new Set());
@@ -202,9 +213,8 @@ export class OrganizationChatComponent {
     this.queued.clear();
     this.sending.set(true);
     try {
-      let isSent = true;
       let isTakenBack = false;
-      const unreached = this.recipients().filter(t => !this.reached.has(t));
+      const unreached = recipients.filter(t => !reached.has(t));
       for (const teammateId of unreached) {
         const chatId = this.stopAsked() ? null : this.chatOf(teammateId) ?? await this.open(teammateId);
         if (this.stopAsked()) {
@@ -212,16 +222,14 @@ export class OrganizationChatComponent {
           break;
         }
         if (!Object.isNull(chatId) && await this.deliver(text, chatId, attachments, teammateId)) {
-          this.reached.add(teammateId);
+          reached.add(teammateId);
           this.sentTo.update(t => new Set(t).add(chatId));
         }
         else if (this.stopAsked()) {
           this.skipped.set(new Set(unreached.slice(unreached.indexOf(teammateId))));
-          isTakenBack = this.reached.size === 0;
+          isTakenBack = reached.size === 0;
           break;
         }
-        else
-          isSent = false;
       }
       if (isTakenBack) {
         this.stopAsked.set(false);
@@ -230,11 +238,11 @@ export class OrganizationChatComponent {
       const isStopped = this.stopAsked();
       if (isStopped)
         await this.stopReplies();
-      if (isSent || isStopped) {
-        this.retrying = null;
-        this.reached.clear();
-      }
-      return isSent || isStopped;
+      const missed = isStopped ? [] : unreached.filter(t => !reached.has(t));
+      this.keptDrafts.miss(key, missed);
+      if (missed.length === 0)
+        reached.clear();
+      return missed.length === 0;
     }
     finally {
       this.sending.set(false);
@@ -242,6 +250,7 @@ export class OrganizationChatComponent {
   }
 
   private async stop(): Promise<void> {
+    this.stops++;
     this.stopAsked.set(true);
     const delivering = this.delivering();
     if (!this.sending())
