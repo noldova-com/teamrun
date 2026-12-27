@@ -1290,13 +1290,15 @@ export class ClaudeTurnTests {
 
     await TurnFeed.consume(turn, new FakeClaudeQuery([
       SdkMessages.init("s-7", "none", null, []),
-      SdkMessages.assistant(SdkMessages.uuid("1"), [SdkMessages.text("I look."), SdkMessages.toolUse("toolu_a", "Agent", { description: "Read the tests" })], "claude-opus-5"),
+      SdkMessages.assistant(SdkMessages.uuid("1"), [SdkMessages.text("I look."), SdkMessages.toolUse("toolu_a", "Agent", { description: "Read the tests" })],
+        "claude-opus-5"),
       SdkMessages.assistant(helped, [SdkMessages.text("The tests are bro")], "claude-opus-5", "toolu_a"),
       { ...SdkMessages.assistant(SdkMessages.uuid("5"), [SdkMessages.text("The tests are short.")], "claude-opus-5", "toolu_a"), supersedes: [helped] },
       SdkMessages.messageStart("s-7", SdkMessages.uuid("6")),
       SdkMessages.textDelta("s-7", SdkMessages.uuid("7"), 0, "The answer is bro"),
       SdkMessages.assistant(broken, [SdkMessages.text("The answer is bro")], "claude-opus-5"),
-      { ...SdkMessages.assistant(SdkMessages.uuid("3"), [SdkMessages.text("The answer is 4.")], "claude-sonnet-5"), supersedes: [broken, SdkMessages.uuid("8")] },
+      { ...SdkMessages.assistant(SdkMessages.uuid("3"), [SdkMessages.text("The answer is 4.")], "claude-sonnet-5"),
+        supersedes: [broken, SdkMessages.uuid("8")] },
       SdkMessages.success("s-7", "The answer is 4.")
     ]));
 
