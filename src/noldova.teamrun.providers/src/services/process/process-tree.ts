@@ -40,6 +40,7 @@ export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
   private readonly read: (path: string) => string;
   private readonly log: ILog | null;
   private readonly contextTree: IContextProcessTree;
+  private readonly noted: Map<number, ReadonlyMap<number, number>> = new Map();
 
   public constructor(platform: string, runner: CommandRunner, environment: NodeJS.ProcessEnv, timeout: number, timer: ITimer, grace: number,
     kill: (processId: number, signal: NodeJS.Signals | 0) => void = (processId, signal) => { process.kill(processId, signal); },
@@ -85,10 +86,10 @@ export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
 
   public async endDescendants(processId: number): Promise<void> {
     if (this.platform === Resources.windowsPlatform) {
-      await this.endFoundOnWindowsAsync((t, listing) => {
-        const root = listing.get(processId);
-        return !Object.isUndefined(root) && t.parent === processId && t.start >= root.start;
-      });
+      const listing = await this.run(null, Resources.psProcessListArguments, new StopSession(this.session)).catch(() => null);
+      const start = listing?.get(processId)?.start;
+      if (!Object.isNullOrUndefined(listing) && !Object.isUndefined(start))
+        this.noted.set(processId, new Map([...ProcessTree.treeOf(listing, new Map([[processId, start]]))].filter(([id]) => id !== processId)));
       return;
     }
     const root = await this.rootOf(processId);
@@ -102,7 +103,15 @@ export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
 
   public async endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void> {
     if (this.platform === Resources.windowsPlatform) {
-      await this.endFoundOnWindowsAsync(t => exits.some(e => t.parent === e.processId && t.start >= e.launched && t.start <= e.exited));
+      const stop = new StopSession(this.session);
+      const started = this.timer.now();
+      const listing = await this.run(null, Resources.psProcessListArguments, stop).catch(() => null);
+      const left = new Map(exits.flatMap(e => [...this.noted.get(e.processId) ?? []]));
+      for (const [id, entry] of listing ?? [])
+        if (exits.some(t => entry.parent === t.processId && entry.start >= t.launched && entry.start <= t.exited))
+          left.set(id, entry.start);
+      exits.forEach(t => this.noted.delete(t.processId));
+      this.writeTimes(stop, started, !Object.isNull(listing) && left.size > 0 && !await this.endOnWindows(listing, left, stop));
       return;
     }
     const groups = await this.run(null, Resources.psProcessGroupArguments).catch(() => null);
@@ -218,14 +227,6 @@ export class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
       current = await this.run().catch(() => null);
     }
     return frozen;
-  }
-
-  private async endFoundOnWindowsAsync(isFound: (row: ProcessListRow, listing: ReadonlyMap<number, ProcessListRow>) => boolean): Promise<void> {
-    const stop = new StopSession(this.session);
-    const started = this.timer.now();
-    const listing = await this.run(null, Resources.psProcessListArguments, stop).catch(() => null);
-    const found = new Map([...listing ?? []].filter(([, t]) => !Object.isNull(listing) && isFound(t, listing)).map(([id, t]) => [id, t.start]));
-    this.writeTimes(stop, started, !Object.isNull(listing) && found.size > 0 && !await this.endOnWindows(listing, found, stop));
   }
 
   private async endOnWindows(listing: ReadonlyMap<number, ProcessListRow>, known: ReadonlyMap<number, number>,

@@ -11,7 +11,7 @@ import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/cont
 import { type ITimer, McpEndpoint, NodeTimer, SessionTokens, type TaskEnd, TurnOutcome, TurnRequest, type TurnResult, TurnTools, type TurnWake, WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, BackgroundTaskStatus, DetailKind, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
-import { AcpAdapter, AcpTasks, CommandRunner, type GrokAdapter, GrokAgent, GrokHome, GrokImageReader, type IProcessTree, NodeProcessStarter, ProcessTree, ProviderTimings, Resources, TaskException } from "@noldova/teamrun.providers";
+import { AcpAdapter, AcpTasks, CommandRunner, type GrokAdapter, GrokAgent, GrokHome, GrokImageReader, type IProcessTree, NodeProcessStarter, ProcessCommand, ProcessTree, ProviderTimings, Resources, TaskException } from "@noldova/teamrun.providers";
 
 import { FakeTaskTree } from "../../fixtures/fake-task-tree.fixture.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
@@ -22,7 +22,7 @@ import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fi
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
 import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const command = "Write-Output 'background wait started'; Start-Sleep -Seconds 60; Write-Output 'background wait done'";
 
@@ -1058,6 +1058,27 @@ export class AcpTasksTests {
     finally {
       FakeTaskTree.endAll(host.directory.resolve("close-child-tree.txt"));
     }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async letsAnAgentSeeItsInputCloseBeforeItEndsAlsoOneStartedThroughABatchFile(throughFile: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const windows = process.platform === "win32";
+    const file = host.directory.resolve(windows ? "agent.cmd" : "agent.sh");
+    const line = [host.command.executable, ...host.command.arguments].map(t => `"${t}"`).join(" ");
+    writeFileSync(file, windows ? `@${line} %*\r\n` : `#!/bin/sh\nexec ${line} "$@"\n`);
+    chmodSync(file, 0o755);
+    const started = windows ? new ProcessCommand("cmd.exe", ["/d", "/c", file]) : new ProcessCommand(file, []);
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_NOTES_CLOSE: "1" }, throughFile ? started : host.command, host.terminator,
+      host.closingTimings, new NodeProcessStarter(host.terminator), host.realTree(undefined, host.closingTimings));
+
+    const result = await adapter.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isTrue(existsSync(host.directory.resolve("input-closed.txt")));
   }
 
   @TestMethod

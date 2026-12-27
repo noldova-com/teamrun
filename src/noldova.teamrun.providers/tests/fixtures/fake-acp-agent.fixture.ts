@@ -130,6 +130,7 @@ export class FakeAcpAgent {
     input.on("line", line => this.receive(JsonReader.parse(line)));
     input.on("close", () => {
       if (this.garbled) writeFileSync(join(process.cwd(), "load-closed.txt"), "");
+      if (process.env["TEAMRUN_FAKE_ACP_NOTES_CLOSE"] === "1") writeFileSync(join(process.cwd(), "input-closed.txt"), "");
       if (process.env["TEAMRUN_FAKE_ACP_CLOSE_CHILD"] === "1")
         writeFileSync(join(process.cwd(), "close-child.txt"), String(FakeTaskTree.start(join(process.cwd(), "close-child-tree.txt"), 1, "stay", true).pid));
       if (this.garbled || process.env["TEAMRUN_FAKE_ACP_STAY_OPEN"] === "1") setInterval(() => undefined, 1000);

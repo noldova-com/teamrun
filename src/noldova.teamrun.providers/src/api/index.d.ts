@@ -1304,16 +1304,17 @@ export interface IProcessTree {
   endOwnTree(processId: number, startedBy: number): Promise<boolean>;
 
   /**
-   * Ends every process under a running process, but leaves that process itself running: through context's `ProcessTree.endDescendantsAsync`, or
-   * on Windows in rounds as {@link endTree} ends a tree, since once the process and one it started have exited, {@link endLeftovers} can no
-   * longer find what that one started.
+   * Ends every process under a running process, but leaves that process itself running, through context's `ProcessTree.endDescendantsAsync`. On
+   * Windows it only notes them, for {@link endLeftovers} to end what is left of them: there the process may be the shell of a batch file with the
+   * agent as its child, and once the process and one it started have exited, a listing no longer tells what that one started.
    * @param processId The running process whose descendants end; nothing ends when it isn't running, and a failed read or end is logged.
    */
   endDescendants(processId: number): Promise<void>;
 
   /**
    * Ends what a process that has exited left running. On Windows, every process listed under its id that started between `launched` and
-   * `exited`, so not the child of a later process the system gave that id, and what those started, in rounds as {@link endTree} ends a tree.
+   * `exited`, so not the child of a later process the system gave that id, those {@link endDescendants} noted under it, and what all of them
+   * started, in rounds as {@link endTree} ends a tree.
    * Elsewhere, `SIGKILL` to every process of its process group, which it led since its command {@link ProcessCommand.ownsGroup}, whose start, as
    * `ps` tells it up to two seconds early, may be no earlier than `launched`, unless a process with its id is listed again; a group's id isn't
    * given to another process while the group has a process, so that includes what its processes started after it exited, but only while one of them
