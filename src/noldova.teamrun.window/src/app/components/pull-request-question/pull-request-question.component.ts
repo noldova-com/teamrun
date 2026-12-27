@@ -63,7 +63,9 @@ export class PullRequestQuestionComponent {
     this.ended.emit();
   }
 
-  protected async confirmAsync(): Promise<void> {
+  protected async confirmAsync(event: MouseEvent): Promise<void> {
+    if (event.detail > 1)
+      return;
     this.box().nativeElement.focus();
     await this.acting().confirmAsync();
     this.tellEnd();

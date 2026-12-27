@@ -35,7 +35,7 @@ LICENSE file in the root directory of this source tree.
           (click)="checkAsync()">{{ resources.actingLookLabel }}</button>
       } @else {
         <button type="button" nol-button class="nol-teamrun-confirm" [danger]="isDanger()" [disabled]="isBlocked()"
-          (click)="confirmAsync()">{{ resources.formatActingConfirm(question()) }}</button>
+          (click)="confirmAsync($event)">{{ resources.formatActingConfirm(question()) }}</button>
       }
     </span>
   </div>

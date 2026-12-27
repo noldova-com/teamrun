@@ -39,6 +39,9 @@ describe("PullRequestRowComponent", () => {
   const row = (name: string): HTMLElement => PartReads.one(document, `nol-menu .nol-teamrun-${name}`);
   const questionText = (selector: string): string | undefined => PartReads.text(element(), `nol-teamrun-pull-request-question ${selector}`);
   const press = (name: string): void => PartReads.one(element(), `.nol-teamrun-${name}`).click();
+  const pressTwice = (name: string): void => {
+    PartReads.one(element(), `.nol-teamrun-${name}`).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+  };
   const sent = (): readonly unknown[] => context.requests.filter(t => t.method === "git-github.changePullRequest").map(t => t.parameters);
   const actionsOf = (reviewBlock: PullRequestBlock | null, methods: readonly MergeMethod[], rules: readonly MergeRule[] = [], canSkip: boolean = true,
     canClose: boolean = true): PullRequestActions => new PullRequestActions(seen, "main", reviewBlock, null, methods, rules, canSkip, canClose, null);
@@ -163,6 +166,8 @@ describe("PullRequestRowComponent", () => {
     await Wait.until(() => expect(PartReads.texts(element(), ".rules li")).toEqual(["The check “Windows x64” failed"]));
     expect([questionText(".nol-teamrun-confirm"), sent().length]).toEqual(["Merge anyway", 0]);
     expect(getComputedStyle(PartReads.one(element(), ".rules li")).listStyleType).toBe("disc");
+    pressTwice("confirm");
+    expect(sent()).toEqual([]);
     press("confirm");
     await Wait.until(() => expect(sent()).toEqual([expect.objectContaining({ mergeMethod: "Squash", skippedRules: [failed.toJson()] })]));
   });

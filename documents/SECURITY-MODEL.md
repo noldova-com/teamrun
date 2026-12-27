@@ -72,6 +72,7 @@ It trusts a release source only as far as the checks below go.
 
 - **Only the person's click:** approving, requesting changes, merging and closing start only from the buttons of the question under a pull request's row, which only the row's own menu opens.
   No message, page, event or saved state opens or confirms one, and no tool of a teammate does either.
+  The second click of a double-click never confirms, so it can't answer a question the first one has just brought up.
 - **What the person saw:** the request names the commit, the base branch and each rule the person agreed to skip, and the Git module sends nothing when one of them is another by then.
   An open question keeps its commit, and a newer one takes its place only after the person's **Look again**.
 - **Once:** nothing is sent again by itself, also not after a lost answer.
