@@ -7,10 +7,47 @@
  */
 
 :host {
+  display: block;
+  min-width: 0;
+}
+
+.row {
+  position: relative;
   display: flex;
   gap: var(--nol-space-2);
   align-items: flex-start;
-  min-width: 0;
+  isolation: isolate;
+}
+
+.row::before {
+  position: absolute;
+  inset: calc(var(--nol-space-1) * -1) calc(var(--nol-space-2) * -1);
+  z-index: -1;
+  border-radius: var(--nol-row-radius);
+  content: "";
+}
+
+.row:has(.act:not(:empty)):is(:hover, :focus-within, :has(.act.is-open))::before {
+  background-color: var(--nol-hover);
+}
+
+.act {
+  position: absolute;
+  inset-block-start: calc((1lh - var(--nol-icon-button-target)) / 2);
+  inset-inline-end: calc(var(--nol-space-1) * -1);
+  display: flex;
+}
+
+.row:not(:hover, :focus-within) > .act:not(.is-open) {
+  opacity: 0;
+}
+
+.row:has(> .act) .title {
+  max-width: calc(100% - var(--nol-icon-button-target));
+}
+
+.question {
+  margin-block-start: var(--nol-space-2);
 }
 
 .icon,
@@ -156,6 +193,18 @@
 }
 
 @container nol-teamrun-work (width >= 60rem) {
+  .question {
+    margin-block-end: var(--nol-space-2);
+  }
+
+  .act {
+    inset-block-start: calc((var(--nol-row-height) - var(--nol-icon-button-target)) / 2);
+  }
+
+  .row:has(> .act) .title {
+    max-width: 100%;
+  }
+
   .icon {
     margin-top: 0.3125rem;
   }
@@ -164,6 +213,7 @@
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr) 9rem 7rem;
     column-gap: var(--nol-space-4);
+    padding-inline-end: var(--nol-icon-button-target);
     align-items: center;
     min-height: var(--nol-row-height);
   }

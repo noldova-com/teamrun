@@ -1,0 +1,42 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="box" role="group" tabindex="-1" [attr.aria-label]="resources.formatActingQuestion(heading(), title())" #box>
+  <p class="heading">{{ heading() }}</p>
+  @if (text(); as text) {
+    <p class="text">{{ text }}</p>
+  }
+  @if (rules().length > 0) {
+    <ul class="rules">
+      @for (rule of rules(); track rule) {
+        <li>{{ rule }}</li>
+      }
+    </ul>
+  }
+  @if (wantsComment()) {
+    <textarea nol-text-field class="nol-teamrun-comment" [attr.aria-label]="resources.actingCommentLabel" [rows]="resources.actingCommentRows"
+      [maxLength]="resources.actingCommentLimit" [readOnly]="isHeld()" [value]="acting().comment()" (input)="write($event)" #field></textarea>
+  }
+  @if (acting().notice(); as notice) {
+    <p class="notice" role="status">{{ notice }}</p>
+  }
+  <div class="foot">
+    <span class="commit">{{ resources.formatActingCommit(question()) }}</span>
+    <span class="buttons">
+      <button type="button" nol-button class="nol-teamrun-cancel" [variant]="secondary" [disabled]="isHeld()"
+        (click)="cancel()">{{ resources.cancelLabel }}</button>
+      @if (acting().needsLook()) {
+        <button type="button" nol-button class="nol-teamrun-look-again" [disabled]="acting().isSending() || acting().isLooking()"
+          (click)="checkAsync()">{{ resources.actingLookLabel }}</button>
+      } @else {
+        <button type="button" nol-button class="nol-teamrun-confirm" [danger]="isDanger()" [disabled]="isBlocked()"
+          (click)="confirmAsync($event)">{{ resources.formatActingConfirm(question()) }}</button>
+      }
+    </span>
+  </div>
+</div>

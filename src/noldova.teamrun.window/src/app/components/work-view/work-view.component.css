@@ -273,6 +273,7 @@
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr) 9rem 7rem;
     column-gap: var(--nol-space-4);
+    padding-inline-end: var(--nol-icon-button-target);
     padding-inline-start: 3.125rem;
   }
 

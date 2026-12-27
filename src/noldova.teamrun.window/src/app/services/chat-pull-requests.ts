@@ -32,6 +32,7 @@ import { EngineResync } from "./engine-resync";
 import { GitHubAccount } from "./github-account";
 import { GitHubReferenceLinks } from "./github-reference-links";
 import { PullRequestAccess } from "./pull-request-access";
+import { PullRequestActings } from "./pull-request-actings";
 import { PullRequestWatch } from "./pull-request-watch";
 import { RepositoryOrigins } from "./repository-origins";
 import { TeammateOpenIssues } from "./teammate-open-issues";
@@ -95,6 +96,7 @@ export class ChatPullRequests {
     TeammateOpenPullRequests.release(context);
     ChatOpenPullRequests.release(context);
     PullRequestWatch.release(context);
+    PullRequestActings.release(context);
   }
 
   public static compare(a: ChatPullRequest, b: ChatPullRequest): number {

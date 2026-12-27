@@ -131,7 +131,7 @@ export class TeammatePullRequestsComponent {
   protected startAdding(): void {
     this.isAdding.set(true);
     afterNextRender(() => {
-      if (!this.isPinned)
+      if (this.trigger()?.isOpen() !== true)
         this.counts()?.nativeElement.click();
       this.isPinned = true;
       afterNextRender(() => this.adder()?.focus(), { injector: this.injector });

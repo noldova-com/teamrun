@@ -1,0 +1,68 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  max-width: 40rem;
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-2);
+  padding: var(--nol-space-2);
+  border: var(--nol-border-width) solid var(--nol-menu-border);
+  border-radius: var(--nol-radius-medium);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.heading,
+.text,
+.notice {
+  margin: 0;
+}
+
+.heading {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+.rules {
+  margin: 0;
+  list-style-type: disc;
+  padding-inline-start: var(--nol-space-4);
+}
+
+.nol-teamrun-comment {
+  --nol-text-field-width: 100%;
+}
+
+.notice {
+  color: var(--nol-warning);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nol-space-2);
+  align-items: center;
+}
+
+.commit {
+  flex: 1 1 8rem;
+  min-width: 0;
+  color: var(--nol-text-muted);
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+  gap: var(--nol-space-2);
+  margin-inline-start: auto;
+}
