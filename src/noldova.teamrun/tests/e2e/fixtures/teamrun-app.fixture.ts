@@ -486,7 +486,9 @@ export class TeamRunApp {
   public async startAsync(variables: Readonly<Record<string, string>> = {}, preloads: readonly string[] = [], switches: readonly string[] = []): Promise<Page> {
     const environment = TeamRunApp.environmentOf(process.platform, process.env, { ...variables, [TeamRunApp.REGISTRY_LOG_VARIABLE]: this.registryLog,
       [TeamRunApp.CRASH_FOLDER_VARIABLE]: this.crashFolder }, this.home, this.bin, this.codexLog);
-    const application = await new HangingStart().watchAsync(_electron.launch({
+    const hanging = new HangingStart();
+    await hanging.refuseStuckAsync();
+    const application = await hanging.watchAsync(_electron.launch({
       executablePath: TeamRunApp.electron,
       args: [...[TeamRunApp.CRASH_RECORDER, ...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN,
         `--data-dir=${this.data}`, `--device-dir=${this.device}`, ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? TeamRunApp.LINUX_ARGUMENTS : [],

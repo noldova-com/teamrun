@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -18,6 +18,10 @@ export class HangingStart {
   public static readonly PROCESSES: string = "processes.txt";
   public static readonly STACKS: string = "stacks.txt";
   public static readonly LOG: string = "system-log.txt";
+  public static readonly REPORTS: string = "reports.txt";
+  public static readonly STUCK: string = "The display of this hosted Mac is stuck: macOS's window server (WindowServer) waits for the graphics card without end,"
+    + " so no app can open a window there any more (https://github.com/noldova-com/teamrun/issues/2437)."
+    + " The app wasn't started, and the test's own code isn't the cause. Rerunning the job is right.";
   public static readonly PROCESSES_HEADER: string = "pid, parent, state, age, processor time, name";
   private static readonly FOLDER: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..", "_build", "e2e", "hanging-start");
   private static readonly AFTER: number = 60_000;
@@ -26,30 +30,40 @@ export class HangingStart {
   private static readonly SECOND: number = 1_000;
   private static readonly MOST: number = 16 * 1024 * 1024;
   private static readonly NAMES: string = "(Electron|X[Pp]rotect|CacheDelete|mds).*|syspolicyd|trustd|amfid|taskgated|tccd"
-    + "|runningboardd|launchservicesd|lsd|coreservicesd|WindowServer|launchd";
+    + "|runningboardd|launchservicesd|lsd|coreservicesd|WindowServer|launchd|DumpGPURestart";
   private static readonly NAMED: RegExp = new RegExp(`^(?:${HangingStart.NAMES})$`, "u");
+  private static readonly GRAPHICS: string = "eventMessage CONTAINS[c] \"gpu\" OR sender CONTAINS[c] \"graphics\" OR sender CONTAINS[c] \"accelerator\""
+    + " OR sender CONTAINS[c] \"paravirt\"";
   private static readonly PS_ARGUMENTS: readonly string[] = ["-A", "-o", "pid=,ppid=,state=,etime=,time=,ucomm="];
   private static readonly PS_LINE: RegExp = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*?)\s*$/u;
   private static readonly LIMITED: readonly string[] = ["-n", "perl", "-e", "alarm shift; exec(@ARGV) or die $!"];
   private static readonly SPINDUMP: readonly string[] = ["spindump", "-notarget", "1", "-noFile", "-noBinary"];
   private static readonly SYSTEM_LOG: readonly string[] = ["log", "show", "--last", "5m", "--style", "compact", "--predicate",
-    `eventType == logEvent AND process MATCHES "${HangingStart.NAMES}"`];
+    `eventType == logEvent AND (process MATCHES "${HangingStart.NAMES}" OR (process == "kernel" AND (${HangingStart.GRAPHICS})))`];
+  private static readonly REPORTS_FOLDER: string = "/Library/Logs/DiagnosticReports";
   private static readonly SECTION: RegExp = /^(?=Process: )/mu;
   private static readonly SECTION_NAME: RegExp = /^Process:\s+(.+?) \[\d+\]/u;
+  private static readonly WINDOW_SERVER: string = "WindowServer";
+  private static readonly SAMPLES: RegExp = /^Num samples:\s+(\d{2,}) /mu;
+  private static readonly BLOCK: RegExp = /\n\s*\n/u;
+  private static readonly MAIN_THREAD: string = "\"com.apple.main-thread\"";
+  private static readonly WAIT: readonly string[] = ["[_MTLCommandBuffer initWithQueue:", "semaphore_wait_trap"];
 
   private readonly folder: string;
   private readonly ps: string;
   private readonly sudo: string;
   private readonly limit: number;
   private readonly most: number;
+  private readonly reports: string;
 
   public constructor(folder: string = HangingStart.FOLDER, ps: string = "ps", sudo: string = "sudo", limit: number = HangingStart.LIMIT,
-    most: number = HangingStart.MOST) {
+    most: number = HangingStart.MOST, reports: string = HangingStart.REPORTS_FOLDER) {
     this.folder = folder;
     this.ps = ps;
     this.sudo = sudo;
     this.limit = limit;
     this.most = most;
+    this.reports = reports;
   }
 
   public async watchAsync<T>(start: Promise<T>, isWatched: boolean = MachineState.isHostedMac, after: number = HangingStart.AFTER): Promise<T> {
@@ -64,6 +78,14 @@ export class HangingStart {
     }
   }
 
+  public async refuseStuckAsync(isWatched: boolean = MachineState.isHostedMac): Promise<void> {
+    const recorded = path.join(this.folder, HangingStart.STACKS);
+    if (!isWatched || !existsSync(recorded) || !HangingStart.isStuckIn(readFileSync(recorded, "utf8")))
+      return;
+    if (HangingStart.isStuckIn(await this.stacksAsync()))
+      throw new Error(HangingStart.STUCK);
+  }
+
   public async recordAsync(): Promise<boolean> {
     try {
       mkdirSync(path.dirname(this.folder), { recursive: true });
@@ -73,7 +95,9 @@ export class HangingStart {
       await Promise.all([
         this.writeAsync(HangingStart.PROCESSES, this.ps, HangingStart.PS_ARGUMENTS, HangingStart.namedOf),
         this.writeAsync(HangingStart.STACKS, this.sudo, this.limitedOf(HangingStart.SPINDUMP), HangingStart.sectionsOf),
-        this.writeAsync(HangingStart.LOG, this.sudo, this.limitedOf(HangingStart.SYSTEM_LOG), t => t, new NewestText(this.most))
+        this.writeAsync(HangingStart.LOG, this.sudo, this.limitedOf(HangingStart.SYSTEM_LOG), t => t, new NewestText(this.most)),
+        this.writeAsync(HangingStart.REPORTS, this.sudo, this.limitedOf(["find", this.reports, "-type", "f", "-print",
+          "(", "-iname", "*gpu*", "-o", "-name", `${HangingStart.WINDOW_SERVER}*`, ")", "-exec", "cat", "{}", ";"]), t => t, new NewestText(this.most))
       ]);
       return true;
     }
@@ -93,6 +117,26 @@ export class HangingStart {
   public static sectionsOf(report: string): string {
     const sections = report.split(HangingStart.SECTION).filter(t => HangingStart.NAMED.test(HangingStart.SECTION_NAME.exec(t)?.[1] ?? ""));
     return sections.length === 0 ? "spindump listed none of the named programs." : sections.join("");
+  }
+
+  public static isStuckIn(report: string): boolean {
+    const server = report.split(HangingStart.SECTION).find(t => HangingStart.SECTION_NAME.exec(t)?.[1] === HangingStart.WINDOW_SERVER) ?? String.empty;
+    const samples = HangingStart.SAMPLES.exec(server)?.[1];
+    if (Object.isUndefined(samples))
+      return false;
+    const main = server.split(HangingStart.BLOCK).find(t => t.includes(HangingStart.MAIN_THREAD)) ?? String.empty;
+    const always = main.split("\n").filter(t => t.trim().startsWith(`${samples} `));
+    return HangingStart.WAIT.every(t => always.some(u => u.includes(t)));
+  }
+
+  private async stacksAsync(): Promise<string> {
+    try {
+      return await MachineState.outputAsync(this.sudo, this.limitedOf(HangingStart.SPINDUMP), (this.limit + HangingStart.MARGIN) * HangingStart.SECOND);
+    }
+    catch (error: unknown) {
+      process.stdout.write(`Whether the display is still stuck: ${MachineState.unreadOf(error)}\n`);
+      return String.empty;
+    }
   }
 
   private limitedOf(command: readonly string[]): readonly string[] {
