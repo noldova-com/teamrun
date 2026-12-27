@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -816,9 +816,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     const endpoint = request.tools?.endpoint ?? null;
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
       throw new ToolsUnavailableException(Resources.formatToolsNotServed(this.descriptor.displayName));
-    const stepLimit = request.isolated ? null : this.readStepLimit();
     const trust = request.isolated ? false : await this.trustsAsync(request);
     const trusted = trust === true;
+    const stepLimit = request.isolated ? null : this.readStepLimit();
     const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit, trusted);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
@@ -994,9 +994,12 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private configFileOf(provider: Provider | null, passed: NodeJS.ProcessEnv): string {
-    const folder = this.ownFolderOf(passed, provider?.profileDir ?? null)
-      ?? UsualFolder.of(passed, Resources.claudeConfigDirVariable, String.empty, this.homeDirectory);
-    return join(folder, Resources.claudeConfigFile);
+    const own = this.ownFolderOf(passed, provider?.profileDir ?? null);
+    const older = join(own ?? UsualFolder.of(passed, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, this.homeDirectory),
+      Resources.claudeOlderConfigFile);
+    const found = statSync(older, { throwIfNoEntry: false });
+    return !Object.isUndefined(found) && found.size > 0 ? older
+      : join(own ?? UsualFolder.of(passed, Resources.claudeConfigDirVariable, String.empty, this.homeDirectory), Resources.claudeConfigFile);
   }
 
   private static startsOwnServers(request: TurnRequest): boolean {

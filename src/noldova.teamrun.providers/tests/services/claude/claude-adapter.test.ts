@@ -1102,10 +1102,17 @@ export class ClaudeAdapterTests {
       await notesAsync("s-six", null, project, "{}", true), await notesAsync("s-seven", null, project, trusting)];
     const later = await notesAsync("s-seven", "s-seven", project, "{}");
     await adapter.shutdown();
+    const usual = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-usual", "none", null, []), SdkMessages.success("s-usual", "done")]);
+    const own = new RecordingTurnListener();
+    await usual.runTurn(new TurnRequest(null, project, "Hi", new RequestedSettings("claude", null, null), null), own, new AbortController().signal);
+    await usual.shutdown();
 
     const note = Resources.formatClaudeProjectUntrusted(ClaudeProjectSetup.trustCommandOf(project, provider.profileDir, process.platform));
     Assert.areEqual(JSON.stringify([note, "", "", "", note, note]), JSON.stringify([first, again, branched, onward, other, later]));
     Assert.areEqual(JSON.stringify(["", "", "", ""]), JSON.stringify(quiet));
+    Assert.areEqual(Resources.formatClaudeProjectUntrusted(ClaudeProjectSetup.trustCommandOf(project, null, process.platform)),
+      own.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
   }
 
   @TestMethod
@@ -1183,6 +1190,15 @@ export class ClaudeAdapterTests {
     Assert.areEqual("user,project,local|named|named", await read(named, undefined));
     Assert.areEqual("user,project,local|named|named", await read(named, named));
     Assert.areEqual("user||", await read(usual, named));
+    for (const folder of [usual, named])
+      writeFileSync(join(folder, ".config.json"), String.empty);
+    Assert.areEqual("user,project,local|docs|docs", await read(usual, undefined));
+    Assert.areEqual("user,project,local|named|named", await read(named, undefined));
+    writeFileSync(join(usual, ".config.json"), configOf("older"));
+    writeFileSync(join(named, ".config.json"), JSON.stringify({ mcpServers: { older: { command: "older" } } }));
+    Assert.areEqual("user,project,local|older|older", await read(usual, undefined));
+    Assert.areEqual("user|older|older", await read(named, undefined));
+    Assert.areEqual("user|older|older", await read(named, named));
   }
 
   @TestMethod
