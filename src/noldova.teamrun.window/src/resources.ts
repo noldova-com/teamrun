@@ -3093,10 +3093,15 @@ export class Resources {
     }
   }
 
+  public static formatActingNewer(commitId: string, newer: string): string {
+    const [before, now] = [commitId, newer].map(t => t.slice(0, Resources.actingCommitLength));
+    return `There's a newer commit now, ${now}. Nothing was done for ${before}.`;
+  }
+
   public static formatActingCommit(question: PullRequestQuestion): string {
     const commit = question.commitId.slice(0, Resources.actingCommitLength);
-    return Object.isNull(question.mergeMethod) ? `On commit ${commit}`
-      : `${Resources.actingMethodLabels[question.mergeMethod]} into ${question.baseBranch}, commit ${commit}`;
+    return Object.isNull(question.mergeMethod) ? `On commit\u00A0${commit}`
+      : `${Resources.actingMethodLabels[question.mergeMethod]} into ${question.baseBranch}, commit\u00A0${commit}`;
   }
 
   public static formatActingSkipped(rules: number, unchecked: number): string {

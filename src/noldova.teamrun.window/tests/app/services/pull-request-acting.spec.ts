@@ -125,16 +125,75 @@ describe("PullRequestActing", () => {
     expect(sent()).toEqual([expect.objectContaining({ mergeMethod: "Squash", skippedRules: [failed.toJson(), review.toJson()] })]);
   });
 
-  it("keeps the comment and asks for the new commit when the pull request changed meanwhile", async () => {
-    await startAsync(actionsOf(), actionsOf(newer));
+  it("asks again with the comment kept when only the base branch changed meanwhile", async () => {
+    await startAsync(actionsOf(), new PullRequestActions(seen, "release", null, null, [MergeMethod.Squash], [], true, true, null));
     answers(PullRequestActionOutcome.Changed);
     acting.ask(PullRequestAction.RequestChanges);
     acting.comment.set("Keep the old format.");
 
     await acting.confirmAsync();
 
-    expect([acting.question()?.commitId, acting.comment(), acting.notice(), acted, sent().length]).toEqual([newer, "Keep the old format.",
+    expect([acting.question()?.baseBranch, acting.comment(), acting.notice(), acted, sent().length]).toEqual(["release", "Keep the old format.",
       Resources.actingChanged, 1, 1]);
+  });
+
+  it("keeps the question on its commit after a newer one refused it, and takes the newer one only once the person looks again", async () => {
+    await startAsync(actionsOf(), actionsOf(newer));
+    answers(PullRequestActionOutcome.Changed);
+    acting.ask(PullRequestAction.RequestChanges);
+    acting.comment.set("Keep the old format.");
+    await acting.confirmAsync();
+    await acting.confirmAsync();
+    const told = [acting.question()?.commitId, acting.isOutdated(), acting.notice(), acted, sent().length];
+    await acting.checkAsync();
+
+    expect(told).toEqual([seen, true, "There's a newer commit now, bbbbbbb. Nothing was done for aaaaaaa.", 1, 1]);
+    expect([acting.question()?.commitId, acting.isOutdated(), acting.notice(), acting.comment()]).toEqual([newer, false, null, "Keep the old format."]);
+  });
+
+  it("tells of a newer commit as soon as the row shows one, and never merges it before the person has looked again", async () => {
+    await startAsync(actionsOf(), actionsOf(newer));
+    answers(PullRequestActionOutcome.Accepted);
+    acting.follow(undefined);
+    acting.follow(seen);
+    acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
+    acting.follow(newer);
+    await Wait.until(() => expect(acting.isOutdated()).toBe(true));
+    await acting.confirmAsync();
+    const before = [acting.question()?.commitId, acting.notice(), sent().length];
+    await acting.checkAsync();
+    await acting.confirmAsync();
+
+    expect(before).toEqual([seen, "There's a newer commit now, bbbbbbb. Nothing was done for aaaaaaa.", 0]);
+    expect(sent()).toEqual([expect.objectContaining({ commitId: newer })]);
+  });
+
+  it("reads nothing for a commit without a question or for the question's own, and keeps what it knew when that read fails", async () => {
+    await startAsync(actionsOf());
+    acting.follow(newer);
+    acting.follow(seen);
+    acting.ask(PullRequestAction.Approve);
+    acting.follow(seen);
+    acting.follow(undefined);
+    acting.follow(newer);
+    acting.follow(seen);
+    const quiet = context.requestCount(readMethod);
+    context.answerModule(readMethod, lost);
+    acting.follow(newer);
+    await Wait.until(() => expect(context.requestCount(readMethod)).toBe(quiet + 1));
+    await Promise.resolve();
+
+    expect(quiet).toBe(1);
+    expect([acting.actions()?.commitId, acting.failure(), acting.isOutdated(), acting.question()?.commitId]).toEqual([seen, null, false, seen]);
+  });
+
+  it("tells of a newer commit when an answer was lost and nothing was done", async () => {
+    await startAsync(actionsOf(), actionsOf(newer));
+    answers(PullRequestActionOutcome.Unanswered);
+    acting.ask(PullRequestAction.Approve);
+    await acting.confirmAsync();
+
+    expect([acting.isUnsure(), acting.isOutdated(), acting.question()?.commitId, sent().length]).toEqual([false, true, seen, 1]);
   });
 
   it("asks both times again when the rules changed, and keeps the question while the new state can't be read", async () => {

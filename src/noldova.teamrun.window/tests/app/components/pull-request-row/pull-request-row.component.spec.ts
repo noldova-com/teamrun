@@ -108,7 +108,7 @@ describe("PullRequestRowComponent", () => {
     row("approve").click();
     await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(element(), ".box")));
     expect([questionText(".heading"), questionText(".commit"), questionText(".nol-teamrun-confirm"), sent().length])
-      .toEqual(["Approve #1?", "On commit 4f2c91a", "Approve", 0]);
+      .toEqual(["Approve #1?", "On commit\u00A04f2c91a", "Approve", 0]);
     expect(PartReads.one(element(), ".box").getAttribute("aria-label")).toBe(`Approve #1? ${title}`);
 
     press("confirm");
@@ -158,19 +158,38 @@ describe("PullRequestRowComponent", () => {
     await Wait.until(() => expect(menu().slice(3)).toEqual(["Squash and merge…", "Create a merge commit…"]));
     row("merge-method").click();
     await Wait.until(() => expect(questionText(".text")).toBe("1 rule stands in the way."));
-    expect([questionText(".heading"), questionText(".commit")]).toEqual(["Merge #1 and skip the rules?", "Squash and merge into main, commit 4f2c91a"]);
+    expect([questionText(".heading"), questionText(".commit")]).toEqual(["Merge #1 and skip the rules?", "Squash and merge into main, commit\u00A04f2c91a"]);
     press("confirm");
     await Wait.until(() => expect(PartReads.texts(element(), ".rules li")).toEqual(["The check “Windows x64” failed"]));
     expect([questionText(".nol-teamrun-confirm"), sent().length]).toEqual(["Merge anyway", 0]);
+    expect(getComputedStyle(PartReads.one(element(), ".rules li")).listStyleType).toBe("disc");
     press("confirm");
     await Wait.until(() => expect(sent()).toEqual([expect.objectContaining({ mergeMethod: "Squash", skippedRules: [failed.toJson()] })]));
+  });
+
+  it("says in the open question that there is a newer commit, and offers no merge until the person has looked again", async () => {
+    const newer = "7dcb09b".padEnd(40, "0");
+    await openMenuAsync(actionsOf(null, [MergeMethod.Squash]));
+    row("merge").click();
+    await Wait.until(() => expect(questionText(".heading")).toBe("Merge #1?"));
+    context.answerModule("git-github.readPullRequestActions",
+      () => new PullRequestActions(newer, "main", null, null, [MergeMethod.Squash], [], false, true, null).toJson());
+    const item = fixture.componentInstance.item().item;
+    fixture.componentRef.setInput("item", ChatPullRequest.ofItem(new HostItem(item.reference, item.kind, item.state, title, item.url, null, 1, null, 0,
+      new HostChanges(1, 1, 1, "b1", "main", newer))));
+    await Wait.until(() => expect(questionText(".notice")).toBe("There's a newer commit now, 7dcb09b. Nothing was done for 4f2c91a."));
+    const offered = element().querySelector(".nol-teamrun-confirm");
+    press("look-again");
+    await Wait.until(() => expect(questionText(".commit")).toBe("Squash and merge into main, commit\u00A07dcb09b"));
+
+    expect([offered, questionText(".notice"), questionText(".nol-teamrun-confirm"), sent().length]).toEqual([null, undefined, "Merge", 0]);
   });
 
   it("merges the one way there is from its own row, and shows a refusal with the question still open", async () => {
     await openMenuAsync(actionsOf(null, [MergeMethod.Rebase]));
     context.answerModule("git-github.changePullRequest", () => new PullRequestActionAnswer(PullRequestActionOutcome.Refused, "It's locked.").toJson());
     row("merge").click();
-    await Wait.until(() => expect(questionText(".commit")).toBe("Rebase and merge into main, commit 4f2c91a"));
+    await Wait.until(() => expect(questionText(".commit")).toBe("Rebase and merge into main, commit\u00A04f2c91a"));
     press("confirm");
     await Wait.until(() => expect(questionText(".notice")).toBe("GitHub refused it: It's locked."));
 

@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, Component, computed, type ElementRef, inject, Injector, input, type InputSignal, type Signal, viewChild } from "@angular/core";
+import { afterNextRender, Component, computed, effect, type ElementRef, inject, Injector, input, type InputSignal, type Signal, untracked,
+  viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -63,6 +64,14 @@ export class PullRequestRowComponent {
     const changes = this.item().item.changes;
     return !this.hasLines() || Object.isNull(changes) || !changes.isCounted || changes.additions + changes.deletions === 0 ? null : changes;
   });
+
+  public constructor() {
+    effect(() => {
+      const acting = this.acting();
+      const commit = this.item().item.changes?.headCommit;
+      untracked(() => acting?.follow(commit));
+    });
+  }
 
   protected focusQuestion(): void {
     afterNextRender(() => this.questionBox()?.focus(), { injector: this.injector });

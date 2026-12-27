@@ -30,7 +30,7 @@ LICENSE file in the root directory of this source tree.
     <span class="buttons">
       <button type="button" nol-button class="nol-teamrun-cancel" [variant]="secondary" [disabled]="isHeld()"
         (click)="cancel()">{{ resources.cancelLabel }}</button>
-      @if (acting().isUnsure()) {
+      @if (acting().isUnsure() || acting().isOutdated()) {
         <button type="button" nol-button class="nol-teamrun-look-again" [disabled]="acting().isSending()"
           (click)="checkAsync()">{{ resources.actingLookLabel }}</button>
       } @else {

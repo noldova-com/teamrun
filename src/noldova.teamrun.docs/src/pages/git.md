@@ -173,7 +173,8 @@ Its menu has what your GitHub account may do there: **Approve**, **Request chang
 Each of them asks first, under the pull request, with its number and the commit it is for, and nothing is sent before you confirm; **Request changes** wants a text.
 When a rule of the branch isn't met, such as a failed check or a missing review, the menu says so.
 An account that may skip the rules gets **Merge and skip the rules** instead, which first says how many rules stand in the way and then names each before it merges.
-When the pull request got a new commit or another base branch meanwhile, nothing is sent, and TeamRun asks again for the new one with your text kept.
+When the pull request gets a new commit while the question is open, nothing is done for it: the question says that there is a newer commit, and **Look again** asks for that one, with your text kept.
+When its base branch changed meanwhile, nothing is sent, and TeamRun asks again.
 When GitHub's answer gets lost, TeamRun reads what became of it before it lets you try again.
 Only your own click does any of this; a teammate has no tool for it.
 
