@@ -15,7 +15,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ApprovalStatus, AuthStatus, Approval, ChatIdParams, ChatRewoundPayload, DetailKind, EventName, LimitPool, Message, MessageAuthor, MessageIdParams,
-  MessageStatus, MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ReplySummary, Teammate, TeammateFallback, TeammateLastReply
+  MessageStatus, MethodName, PlanUsage, PlanUsageParams, PlanWindow, PlanWindowName, Provider, ProviderKind, ReplySummary, Teammate, TeammateFallback, TeammateLastReply
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../src/resources";
@@ -238,11 +238,15 @@ describe("TeammateStatusStoreService", () => {
     context.emit(EventName.MessageUpdated, reply("r1", "c1", "alice", MessageStatus.Completed).toJson());
     context.emit(EventName.PlanUsageUpdated, plan(true).toJson());
     const limited = statuses();
-    context.emit(EventName.PlanUsageUpdated, plan(false).toJson());
+    context.emit(EventName.PlanUsageCleared, new PlanUsageParams("claude", "a1").toJson());
+    context.emit(EventName.PlanUsageCleared, new PlanUsageParams("codex", "a2").toJson());
+    const others = statuses();
+    context.emit(EventName.PlanUsageCleared, new PlanUsageParams("codex", "a1").toJson());
     SampleFlags.emitIn(context, "c2");
 
     expect([usedUp, signedOut, back]).toEqual([[TeammateStatus.ForYou, TeammateStatus.UsageLimit], [TeammateStatus.ForYou, TeammateStatus.CannotWork],
       [TeammateStatus.ForYou, TeammateStatus.Idle]]);
+    expect(others).toEqual([TeammateStatus.UsageLimit, TeammateStatus.UsageLimit]);
     expect([flagged, working, waiting, limited, statuses()]).toEqual([
       [TeammateStatus.ForYou, TeammateStatus.Idle, TeammateStatus.CannotWork, false], [TeammateStatus.ForYou, TeammateStatus.Idle, true],
       [TeammateStatus.WaitingForYou, TeammateStatus.Idle], [TeammateStatus.UsageLimit, TeammateStatus.UsageLimit], [TeammateStatus.Idle, TeammateStatus.Idle]]);

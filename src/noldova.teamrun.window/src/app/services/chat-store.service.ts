@@ -2987,6 +2987,12 @@ export class ChatStoreService {
       case EventName.PlanUsageUpdated:
         this.upsertPlanUsage(PlanUsage.fromJson(event.payload));
         break;
+      case EventName.PlanUsageCleared: {
+        const { kind, providerId } = PlanUsageParams.fromJson(event.payload);
+        this.planReads.delete(ChatStoreService.planReadKey(kind, providerId));
+        this.planUsagesSignal.update(t => t.filter(u => u.kind !== kind || u.providerId !== providerId));
+        break;
+      }
       case EventName.DetailAppended:
       case EventName.DetailUpdated: {
         const payload = DetailEventPayload.fromJson(event.payload);

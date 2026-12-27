@@ -38,6 +38,7 @@ export enum EventName {
   TeammatePullRequestsChanged = "TeammatePullRequestsChanged",
   TeammateIssuesChanged = "TeammateIssuesChanged",
   PlanUsageUpdated = "PlanUsageUpdated",
+  PlanUsageCleared = "PlanUsageCleared",
   BackgroundTaskUpdated = "BackgroundTaskUpdated",
   BackgroundTaskOutput = "BackgroundTaskOutput",
   ProjectsLayoutUpdated = "ProjectsLayoutUpdated",

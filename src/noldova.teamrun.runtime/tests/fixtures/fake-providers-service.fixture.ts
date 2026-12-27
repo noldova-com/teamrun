@@ -51,6 +51,8 @@ export class FakeProvidersService implements IProvidersService {
     return Promise.reject(new Error(FakeProvidersService.UNUSED));
   }
 
+  public onAccountChanged(): void { }
+
   public checkAsync(): Promise<never> {
     return Promise.reject(new Error(FakeProvidersService.UNUSED));
   }

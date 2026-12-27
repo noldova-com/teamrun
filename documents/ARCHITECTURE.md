@@ -4789,6 +4789,12 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   A stop that no reading shows, as after a restart, passes on no windows, so the plan use names its `pool` itself; its meter says Limit, used up.
   On quit, the service outlives the providers and every reply, then stops its timers, and the database closes only once its last write has ended.
   An account without pools goes by its row: it ends at its reset time; a row with no reset time ends at the first plan usage read that began after the limit was seen and shows room, judged by the read's `readAt`, so a read that began before the limit never ends it.
+- A limit belongs to the account and the plan it was seen on, so it goes with them.
+  `ProviderAccounts` compares a provider before and after each change: another profile folder, API key or server address, a check that finds it signed out, or one that finds another account, organization or plan than the last one known, which a failed check in between doesn't erase.
+  `ProvidersService` then deletes the provider's `accountLimits` rows in the transaction that stores the change, and `PlanUsageService.forgetAccount` drops its plan uses and stops and publishes `PlanUsageCleared`, so no window shows the old numbers or the status Usage limit.
+  A plan read that names another plan than the one kept does the same.
+  A plan read, a reply or a sub-agent on a provider of its own that began on the old account reports nothing any more (`IPlanUsageService.accountOf`).
+  A change the provider doesn't report, such as a bigger plan of the same name, isn't seen, and the limit then ends at its reset, or once the person signs out and in again.
 
 ### Which entry a turn uses
 
