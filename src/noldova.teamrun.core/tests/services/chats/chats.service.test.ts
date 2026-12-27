@@ -378,6 +378,16 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
+  public async givesAnEmptyObjectForAStoredChatThatIsNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    for (const [index, json] of ["[]", "7", "null"].entries())
+      await host.context.database.connection.executeAsync(new SqlQuery(Resources.insertChat, [`c${index}`, project.id, json, "2026-01-01", "2026-01-01"]));
+
+    Assert.areEqual(JSON.stringify({ chats: [{}, {}, {}], next: null }), JSON.stringify(await host.chats.listPartAsync(new ChatListPartParams(project.id))));
+  }
+
+  @TestMethod
   public async listsEachAttachedFolderOnceInTheOrderOfTheOldestChats(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const first = await host.chats.createAsync(new ChatCreateParams(null, null));

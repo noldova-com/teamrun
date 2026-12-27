@@ -10,7 +10,7 @@ import { isAbsolute, resolve } from "node:path";
 import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   ChatFindHit,
@@ -1079,7 +1079,8 @@ export class ChatsService implements IChatsService {
   }
 
   private readStored(record: DataRecord, projectId: string | null): JsonObject {
-    const chat: JsonObject = JSON.parse(record.readString(Resources.jsonColumn));
+    const stored: JsonValue = JSON.parse(record.readString(Resources.jsonColumn));
+    const chat: JsonObject = Object.isObject(stored) && !Array.isArray(stored) ? stored : {};
     if (!Object.isNull(projectId))
       return chat;
     const own = this.context.chatFolders.pathOf(record.readString(Resources.idColumn));

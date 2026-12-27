@@ -22,6 +22,10 @@ export class ChatListReading {
     this.requestAsync = requestAsync;
   }
 
+  public get isWhole(): boolean {
+    return Object.isNull(this.next);
+  }
+
   public get chats(): readonly Chat[] {
     return [...this.read.values()].sort((a, b) => Number(a.createdAt > b.createdAt) - Number(a.createdAt < b.createdAt));
   }
@@ -31,7 +35,7 @@ export class ChatListReading {
   }
 
   public async readRestAsync(): Promise<void> {
-    if (Object.isNull(this.next))
+    if (this.isWhole)
       return;
     while (!Object.isNull(this.next))
       this.next = await this.readPartAsync(this.next);

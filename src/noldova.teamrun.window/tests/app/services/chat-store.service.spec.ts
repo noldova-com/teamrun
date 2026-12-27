@@ -3953,17 +3953,18 @@ describe("ChatStoreService", () => {
     expect(store.conversation("c1")).toBeNull();
   });
 
-  it("shows the chats of its first load at once, before the running replies are read", async () => {
+  it("shows a list of one part only once its first load has ended", async () => {
     const open = new DeferredResponse();
     context.answer(MethodName.MessageListOpen, () => open.promise);
     const loading = store.initialize();
 
-    await Wait.until(() => expect(store.conversationsOf("p1").map(t => t.id)).toEqual(["c1"]));
-    const before = store.loaded();
+    await Wait.until(() => expect(context.count(MethodName.MessageListOpen)).toBe(1));
+    const before = [store.loaded(), ...store.conversationsOf("p1").map(t => t.id)];
     open.resolve([]);
     await loading;
 
-    expect([before, store.loaded()]).toEqual([false, true]);
+    expect(before).toEqual([false]);
+    expect([store.loaded(), ...store.conversationsOf("p1").map(t => t.id)]).toEqual([true, "c1"]);
   });
 
   describe("with more chats than one part of the list holds", () => {
@@ -3997,6 +3998,35 @@ describe("ChatStoreService", () => {
       expect([store.loaded(), ...shown()]).toEqual([true, "c-early Early", "c-late Late"]);
       expect(context.allParametersOf(MethodName.ChatListPart).map(t => ChatListPartParams.fromJson(t).after?.id ?? null)).toEqual([null, null, "c-late", null]);
     });
+
+    it("shows with the first part which teammate was used last, that each can work, and which folders are missing", async () => {
+      context.answer(MethodName.TeammateList, () => [SampleData.teammate.toJson(), TeammateFixture.plain("bob", "Bob").toJson()])
+        .answer(MethodName.UsedTeammateList, () => new UsedTeammatesPayload(["bob"]).toJson())
+        .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project, true)]);
+      const state = (): readonly unknown[] => [store.lastUsedTeammate()?.id, ...store.teammates().map(t => store.teammateStopReason(t.id)), store.isFolderMissing("p1")];
+      const loading = store.initialize();
+      await Wait.until(() => expect(shown()).toEqual(["c-late Late"]));
+      const before = [store.loaded(), ...state()];
+
+      rest.resolve(new ChatListPart([early], null).toJson());
+      await loading;
+
+      expect(before).toEqual([false, "bob", null, null, true]);
+      expect([store.loaded(), ...state()]).toEqual([true, "bob", null, null, true]);
+    });
+
+    for (const method of [MethodName.MessageListOpen, MethodName.ApprovalListPending, MethodName.ProviderKindInstallationList])
+      it(`keeps the chats and teammates it shows when ${method} fails later in the first load`, async () => {
+        context.fail(method, `${method} failed`);
+        rest.resolve(new ChatListPart([early], null).toJson());
+
+        await store.initialize();
+
+        expect(context.noticeText()).toBe(`${method} failed`);
+        expect(store.loaded()).toBe(false);
+        expect(shown()).toEqual(["c-late Late"]);
+        expect(store.teammates().map(t => store.teammateStopReason(t.id))).toEqual(store.teammates().map(() => null));
+      });
 
     it("keeps a deletion that arrives between two parts", async () => {
       const loading = store.initialize();
@@ -7549,7 +7579,8 @@ describe("ChatStoreService", () => {
         failure.unchanged(store);
       });
 
-    for (const method of [MethodName.ProviderKindList, MethodName.ProviderList, MethodName.TeammateList, MethodName.UsedTeammateList, MethodName.ProjectList])
+    for (const method of [MethodName.ProviderKindList, MethodName.ProviderList, MethodName.TeammateList, MethodName.UsedTeammateList, MethodName.ProjectList,
+      MethodName.MessageListOpen, MethodName.ApprovalListPending, MethodName.ProviderKindInstallationList])
       it(`records the runtime part's message when ${method} fails while the catalog loads`, async () => {
         context.fail(method, `${method} failed`);
 
@@ -7558,18 +7589,6 @@ describe("ChatStoreService", () => {
         expect(context.noticeText()).toBe(`${method} failed`);
         expect(store.loaded()).toBe(false);
         expect(store.projects()).toEqual([]);
-      });
-
-    for (const method of [MethodName.MessageListOpen, MethodName.ApprovalListPending, MethodName.ProviderKindInstallationList])
-      it(`records the runtime part's message and keeps the chats already shown when ${method} fails while the catalog loads`, async () => {
-        context.fail(method, `${method} failed`);
-
-        await store.initialize();
-
-        expect(context.noticeText()).toBe(`${method} failed`);
-        expect(store.loaded()).toBe(false);
-        expect(store.projects().map(t => t.id)).toEqual(["p1"]);
-        expect(store.conversationsOf("p1").map(t => t.id)).toContain("c1");
       });
 
     it("lists the computer-use grants and revokes one through the runtime part, reporting a refused revoke to its caller", async () => {
