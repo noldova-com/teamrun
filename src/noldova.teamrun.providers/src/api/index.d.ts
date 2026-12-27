@@ -1304,16 +1304,17 @@ export interface IProcessTree {
   endOwnTree(processId: number, startedBy: number): Promise<boolean>;
 
   /**
-   * Ends every process under a running process, through context's `ProcessTree.endDescendantsAsync`, but leaves that process itself running. On
-   * Windows it does nothing, since {@link endLeftovers} finds those processes through their parent ids once the process has exited, so a stop
-   * lists once there.
+   * Ends every process under a running process, but leaves that process itself running, through context's `ProcessTree.endDescendantsAsync`. On
+   * Windows it only notes them, for {@link endLeftovers} to end what is left of them: there the process may be the shell of a batch file with the
+   * agent as its child, and once the process and one it started have exited, a listing no longer tells what that one started.
    * @param processId The running process whose descendants end; nothing ends when it isn't running, and a failed read or end is logged.
    */
   endDescendants(processId: number): Promise<void>;
 
   /**
    * Ends what a process that has exited left running. On Windows, every process listed under its id that started between `launched` and
-   * `exited`, so not the child of a later process the system gave that id, and what those started, in rounds as {@link endTree} ends a tree.
+   * `exited`, so not the child of a later process the system gave that id, those {@link endDescendants} noted under it, and what all of them
+   * started, in rounds as {@link endTree} ends a tree.
    * Elsewhere, `SIGKILL` to every process of its process group, which it led since its command {@link ProcessCommand.ownsGroup}, whose start, as
    * `ps` tells it up to two seconds early, may be no earlier than `launched`, unless a process with its id is listed again; a group's id isn't
    * given to another process while the group has a process, so that includes what its processes started after it exited, but only while one of them
@@ -5542,6 +5543,10 @@ export declare class Resources {
    * The field of the sub-agent tool's input asking for a background run: `run_in_background`.
    */
   public static readonly claudeRunInBackgroundField: string;
+  /**
+   * The model Claude Code names on a message of its own, such as the notice of a usage limit, which no model wrote: `<synthetic>`.
+   */
+  public static readonly claudeNoticeModel: string;
   /**
    * The status of the sub-agent tool's result for a sub-agent that finished: `completed`.
    */
@@ -16118,6 +16123,8 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly planMode: string;
   public readonly planExitKind: string;
   public readonly takesTeamRunTools: boolean;
+  /** `true`: the person's own computer or server writes the summary, and may take long. */
+  public readonly hasSlowSummaries: boolean;
   /**
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
    * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;

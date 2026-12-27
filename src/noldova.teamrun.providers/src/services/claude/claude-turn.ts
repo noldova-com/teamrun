@@ -426,7 +426,7 @@ export class ClaudeTurn {
       }
     }
     this.deliveredBlocks += message.message.content.length;
-    if (message.message.model !== this.currentObserved.model) {
+    if (message.message.model !== Resources.claudeNoticeModel && message.message.model !== this.currentObserved.model) {
       const observed = this.currentObserved;
       this.currentObserved = new ObservedSettings(observed.kind, message.message.model, observed.effort, observed.harnessVersion,
         observed.unavailableModel, observed.speed, observed.speedUnavailable);
@@ -438,7 +438,8 @@ export class ClaudeTurn {
     const parent = this.subAgents.ofMessage(message);
     if (Object.isUndefined(parent))
       return;
-    await this.subAgents.noteModelAsync(parent.agent.toolUseId!, message.message.model);
+    if (message.message.model !== Resources.claudeNoticeModel)
+      await this.subAgents.noteModelAsync(parent.agent.toolUseId!, message.message.model);
     for (const [index, block] of message.message.content.entries())
       await this.handleBlockAsync(block, `${message.uuid}${Resources.requestIdSeparator}${index}`, parent);
   }

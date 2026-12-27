@@ -84,6 +84,7 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+  ChatListPartParams,
  ChatReplySettings,
  ProviderModel,
  RunningSettings,
@@ -267,7 +268,8 @@ import type {
   OrganizationLayoutSaveParams,
   OrganizationUpdateParams,
   WrittenTime,
-  LinkTarget
+  LinkTarget,
+  UnreadCommits
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -925,6 +927,12 @@ export interface IProviderAdapter {
    * `Resources.takeWaitingTool` too. Absent or `false` for a provider that takes nothing in, or that may answer the note with a turn of its own.
    */
   readonly takesNotes?: boolean;
+
+  /**
+   * Whether a summary TeamRun has the provider's model write for a compaction may take as long as it needs, since a slow model writes it, such as one
+   * on the person's own computer. Absent or `false`: TeamRun waits `Resources.ownSummaryTimeout`.
+   */
+  readonly hasSlowSummaries?: boolean;
 
   /**
    * The mode a plan-first turn starts in, one of `modes`, read-only; the turn goes on in its requested `mode` once the person approves its plan.
@@ -2013,7 +2021,8 @@ export interface IProjectsService {
   findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null>;
 
   /**
-   * Opens a folder as a project, creating the project on first open.
+   * Opens a folder as a project, creating the project on first open. Without a transaction, a path that leads to a project's folder another way,
+   * such as through a link or in other letter case, gives that project.
    * @param params The absolute path of the folder.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The existing or created project.
@@ -2246,15 +2255,17 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * on it is dropped, and every membership forgets its session on it, a kept one too; sessions on other
    * providers, and the provider's sessions after the move, are kept.
    * Rejects while a reply on the provider is open.
+   * @returns The members that left a session, a current or a kept one, as they were before.
    */
-  resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<void>;
+  resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Forgets the sessions kept for a provider in every chat, as when it is deleted; the current sessions stay.
    * @param providerId The provider.
    * @param transaction The transaction to write in.
+   * @returns The members that lost a kept session, as they were before.
    */
-  forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void>;
+  forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Removes memberships before deleting a teammate; rejects while an affected conversation has an open reply.
@@ -2268,6 +2279,14 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @returns The conversations.
    */
   listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
+
+  /**
+   * Reads one part of a project's conversations, or of those without a project, the ones changed last first. It takes each one as it is
+   * stored and adds its folders, without checking it, so that a long list holds other requests only for a moment.
+   * @param params The project id, or `null`, and the place the part starts after, or `null` for the first part.
+   * @returns The JSON of a `ChatListPart`.
+   */
+  listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
 
   /**
    * Lists the conversations of every project and those without one that hold a message, the one with the latest message first.
@@ -2739,13 +2758,21 @@ export interface IMessagesService {
   readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange>;
   /**
    * Hides a chat's finished plans from its Plan panel: each provider reply with a plan that is approved, or whose reply is no longer pending,
-   * running or awaiting approval and isn't the chat's last reply waiting for its plan's approval. Each is stored in `clearedPlans` with its
-   * latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
-   * @param chat The chat, which decides whether its last reply waits for approval.
+   * running or awaiting approval and whose plan doesn't wait for the person's approval, as `isPlanWaitingAsync` tells.
+   * Each is stored in `clearedPlans` with its latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
+   * @param chat The chat, which decides whether a reply's plan waits for approval.
    * @param transaction The transaction to write in, or a new one.
    * @returns The chat, the time of the clear and the cleared replies' ids, possibly none.
    */
   clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
+
+  /**
+   * Reads whether nothing after a plan's reply ended the plan's wait for the person's approval, as `PlanWait.goesOnAfter` tells of each message.
+   * @param reply The reply whose plan waits.
+   * @param transaction The transaction to read in.
+   * @returns Whether the plan can still be approved, by the messages after it.
+   */
+  isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
 
   /**
    * Finds the conversation's reply that is pending, running, or awaiting approval.
@@ -3333,6 +3360,8 @@ export interface IProvidersService {
    * sign-in check and forgets the provider sessions kept in the old one; a new directory that is empty gets the kind's `prepareProfile`.
    * It also sets or clears the server path the parameters name, which the runtime takes only from the app's main process.
    * @param params The provider id, the label, the absolute profile directory, the own servers' switch or `null`, and the server path or `null`.
+   * @param leftAsync What else to do in the same transaction for the chats' members whose session the provider's new profile folder or server
+   * address ended, given as they were before.
    * @returns The updated provider.
    * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist,
    * `ErrorCode.InvalidParams` when the directory or a server path is not absolute, a server path names a kind without
@@ -3343,7 +3372,8 @@ export interface IProvidersService {
    * and whatever the kind's `prepareProfile` throws, with the provider
    * left as it was.
    */
-  updateAsync(params: ProviderUpdateParams): Promise<Provider>;
+  updateAsync(params: ProviderUpdateParams,
+    leftAsync?: (before: Provider, after: Provider, members: readonly ChatMember[], transaction: SqlTransaction) => Promise<void>): Promise<Provider>;
 
   /**
    * Enables or disables a provider, keeps its row, folder and settings, and publishes
@@ -4214,7 +4244,17 @@ export interface IChatEngine {
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
 
   /**
-   * Updates a teammate as `ITeammatesService.updateAsync` does. When its provider changes, no chat gets a permission mode that allows more than before
+   * Updates a provider as `IProvidersService.updateAsync` does, and in the same transaction leaves a line in each chat where a teammate's session
+   * ended because the profile folder or the server address changed.
+   * @param params The changes.
+   * @returns The updated provider.
+   * @throws ServiceException as `IProvidersService.updateAsync` does.
+   */
+  updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
+
+  /**
+   * Updates a teammate as `ITeammatesService.updateAsync` does. When its provider changes, each chat that follows it and where it had a session gets
+   * a line that says so. When its provider changes, no chat gets a permission mode that allows more than before
    * unless the update names one: without a mode in `params`, the teammate's own comes along at the same level or a stricter one, and a mode chosen in a
    * chat stays there the same way.
    * @param params The changes.
@@ -5394,6 +5434,8 @@ export declare class Resources {
   public static readonly owedPushesWait: number;
   /** How long after its start a reply stays owed only because the push log of a clone can't be read: one day. */
   public static readonly unreadPushLogLimit: number;
+  /** How old a push can be for its commits' messages to be read. */
+  public static readonly unreadCommitsLimit: number;
   /** Notes that a reply's pushes are still to be recorded. */
   public static readonly owePushes: string;
   /** Notes that a reply's pushes are recorded. */
@@ -5444,7 +5486,7 @@ export declare class Resources {
   public static readonly firstLogPattern: RegExp;
   /** The reason Git logs for a push: `update by push`. */
   public static readonly pushLogReason: string;
-  /** Matches a push in a remote branch's log and captures its commit and its time in seconds. */
+  /** Matches a push in a remote branch's log and captures the commit the branch was at before, its commit and its time in seconds. */
   public static readonly pushLogPattern: RegExp;
   /** The quotes of a command. */
   public static readonly quoteMarks: readonly string[];
@@ -7520,6 +7562,22 @@ export declare class Resources {
    */
   public static readonly selectChatsByProject: string;
   /**
+   * Selects a project's conversations changed last, the newest change first: `projectId`, the limit.
+   */
+  public static readonly selectFirstChats: string;
+  /**
+   * Selects the conversations after a place in that order: `projectId`, the place's `updatedAt` and `id`, the limit.
+   */
+  public static readonly selectNextChats: string;
+  /**
+   * The most conversations one part of the list holds.
+   */
+  public static readonly chatListPartSize: number;
+  /**
+   * Selects each folder attached to a conversation without a project once, the one of the oldest conversation first.
+   */
+  public static readonly selectAttachedFolders: string;
+  /**
    * Selects the JSON of every conversation that holds a message, the one with the latest message first: the limit.
    */
   public static readonly selectRecentChats: string;
@@ -8360,6 +8418,14 @@ export declare class Resources {
    * Why the Rewind dialog's box is off when the rewind removes no reply.
    */
   public static readonly noReplyToUndoReason: string;
+  /**
+   * What the Rewind dialog says of a message sent into a running reply: the rewind goes back to the message that the reply answers.
+   */
+  public static readonly rewindToAskedReason: string;
+  /**
+   * What the Rewind dialog says of a message sent into a running reply that no message asked for: the rewind goes back to the reply's start.
+   */
+  public static readonly rewindToReplyReason: string;
   /**
    * Why a rewind restored no files, in plain words, by the checkpoints module's outcome.
    */
@@ -9609,6 +9675,16 @@ export declare class Resources {
   public static readonly sustainStoppedBeforeWriting: string;
 
   /**
+   * What a continuation is told of a stopped turn that the provider had started by itself, before what that turn wrote: the note of its start.
+   */
+  public static formatSustainWoken(note: string): string;
+
+  /**
+   * What follows `formatSustainWoken` when that turn stopped before it wrote anything.
+   */
+  public static readonly sustainWokenStopped: string;
+
+  /**
    * The window a handover's target is taken to have when no reply on its provider and model reported one.
    */
   public static readonly handoverDefaultWindowTokens: number;
@@ -9860,6 +9936,29 @@ export declare class Resources {
    * @param by The name of the teammate that reset it, or `null` for the person.
    */
   public static formatSessionReset(name: string, by: string | null): string;
+
+  /**
+   * Formats the chat's line for a teammate whose own provider changed.
+   * @param name The teammate's name.
+   * @param provider The new provider's label.
+   * @param isKept Whether the chat keeps a session the teammate had on that provider.
+   */
+  public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string;
+
+  /**
+   * Formats the chat's line for a teammate whose session ended because its provider's profile folder or server address changed.
+   * @param name The teammate's name.
+   * @param provider The provider's label.
+   * @param isFolder Whether the folder changed, or else the server address.
+   */
+  public static formatSessionProviderMoved(name: string, provider: string, isFolder: boolean): string;
+
+  /**
+   * Formats the chat's line for a teammate that took over the chat and left its own session there.
+   * @param name The teammate's name.
+   * @param goesOn Whether it goes on in another session, or starts a new one.
+   */
+  public static formatSessionTakenOver(name: string, goesOn: boolean): string;
 
   /**
    * Formats the chat's line for a teammate's provider, model, effort and speed set or cleared in a chat, each by the name the person sees.
@@ -15197,9 +15296,10 @@ export declare class ProjectsService implements IProjectsService {
    * @param events Where a change in a project folder's state is published, or null.
    * @param folders The probe that checks each folder within its deadline, and bounds a listing's wait for its checks.
    * @param log Where a check that fails, begun as a project opens, is written, or null.
+   * @param places Reads where the folders really are, to know a project's folder by another path.
    */
   public constructor(context: DatabaseContext, chats: IChatsService, drafts: IDraftsService | null, events: IEventSink | null,
-    folders: FolderProbe, log: ILog | null);
+    folders: FolderProbe, log: ILog | null, places?: RealPlaces);
 
   /**
    * Lists the projects, oldest first.
@@ -15300,7 +15400,8 @@ export declare class ProjectsService implements IProjectsService {
 
   /**
    * Opens a folder as a project, creating the project on first open, and checks its folder in the
-   * background, publishing a change and logging a check that fails.
+   * background, publishing a change and logging a check that fails. Without a transaction, a path that leads to a project's folder another way,
+   * such as through a link or in other letter case, gives that project.
    * @param params The absolute path of the folder.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The existing or created project.
@@ -15526,15 +15627,17 @@ export declare class ChatsService implements IChatsService {
    * on it is dropped, and every membership forgets its session on it, a kept one too; sessions on other
    * providers, and the provider's sessions after the move, are kept.
    * Rejects while a reply on the provider is open.
+   * @returns The members that left a session, a current or a kept one, as they were before.
    */
-  public resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<void>;
+  public resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Forgets the sessions kept for a provider in every chat, as when it is deleted; the current sessions stay.
    * @param providerId The provider.
    * @param transaction The transaction to write in.
+   * @returns The members that lost a kept session, as they were before.
    */
-  public forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void>;
+  public forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Removes memberships before deleting a teammate; rejects while an affected conversation has an open reply.
@@ -15545,6 +15648,11 @@ export declare class ChatsService implements IChatsService {
    * @inheritdoc
    */
   public listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
 
   /**
    * @inheritdoc
@@ -15844,6 +15952,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
+
+  /**
+   * @inheritdoc
+   */
+  public isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
 
   /**
    * @inheritdoc
@@ -17165,7 +17278,8 @@ export declare class ProvidersService implements IProvidersService {
   /**
    * @inheritdoc
    */
-  public updateAsync(params: ProviderUpdateParams): Promise<Provider>;
+  public updateAsync(params: ProviderUpdateParams,
+    leftAsync?: (before: Provider, after: Provider, members: readonly ChatMember[], transaction: SqlTransaction) => Promise<void>): Promise<Provider>;
 
   /**
    * @inheritdoc
@@ -17453,6 +17567,42 @@ export declare class OfferedChoice {
    * @returns The `model`, `effort` and `speed`, each `null` with none chosen.
    */
   public toNames(): JsonObject;
+}
+
+/**
+ * The line a chat gets when a teammate's next reply there doesn't go on in its last session.
+ */
+export declare class SessionChangedLine {
+  private constructor(teammate: Teammate, text: string);
+
+  /**
+   * The line for a teammate whose own provider changed.
+   * @param teammate The teammate, as it is after the change.
+   * @param provider Its new provider.
+   * @param isKept Whether the chat keeps a session the teammate had on that provider.
+   */
+  public static ofOwnProvider(teammate: Teammate, provider: Provider, isKept: boolean): SessionChangedLine;
+
+  /**
+   * The line for a teammate whose provider got another profile folder or server address.
+   * @param teammate The teammate.
+   * @param before The provider before the change.
+   * @param after The provider after it.
+   */
+  public static ofMovedProvider(teammate: Teammate, before: Provider, after: Provider): SessionChangedLine;
+
+  /**
+   * The line for a teammate that took over a chat without a teammate and left its own session there.
+   * @param teammate The teammate.
+   * @param goesOn Whether it goes on in another session, or starts a new one.
+   */
+  public static ofTakeOver(teammate: Teammate, goesOn: boolean): SessionChangedLine;
+
+  /**
+   * The note's one detail, with the text and the payload.
+   * @param createdAt When the session was left.
+   */
+  public toDetail(createdAt: string): MessageDetail;
 }
 
 /**
@@ -20065,6 +20215,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.deleteProviderAsync}.
    */
   public deleteProviderAsync(params: ProviderIdParams): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.updateProviderAsync}.
+   */
+  public updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
 
   /** Updates a teammate; when its provider changes, its mode and each chat's come along at the same level or a stricter one. */
   public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
@@ -22735,9 +22890,11 @@ export declare class ChatHeirs {
    * @param teammates The teammates.
    * @param registry The provider kinds, for their modes.
    * @param log The log that says why a teammate's own session ended, or `null`.
+   * @param insertLineAsync Puts a line in the chat, in the transaction that gives it to the teammate, and returns what tells the windows after it.
    */
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, providers: IProvidersService, teammates: ITeammatesService,
-    registry: ProviderKindRegistry, log: ILog | null);
+    registry: ProviderKindRegistry, log: ILog | null,
+    insertLineAsync: (chatId: string, line: SessionChangedLine, transaction: SqlTransaction) => Promise<() => void>);
 
   /**
    * Finds a chat, and gives it to its heir first when the default teammate left it. Calls for the same chat share one search.
@@ -22945,8 +23102,17 @@ export declare class PushRemote {
 export interface IPushRemotes {
   /** Whether addresses can be read yet. */
   readonly isReady: boolean;
+  /** Whether the messages of pushed commits can be read: not before the Git module runs, and not with one that doesn't give them. */
+  readonly hasMessages: boolean;
   /** Reads a remote's address, or `null` when the clone has no such remote or its address names no repository. */
   readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+  /**
+   * Reads the messages of the commits a push brought to a remote branch, without those the branch had at `previousCommitId`, the commit it was at before;
+   * `null` for that one when the push made the branch.
+   * @returns The messages, or `null` when the clone can be read but no longer holds one of the two commits.
+   * @throws When the clone can't be read, such as when its folder is missing, or the Git module is gone.
+   */
+  readMessagesAsync(folder: string, remote: string, branch: string, commitId: string, previousCommitId: string | null): Promise<readonly string[] | null>;
 }
 
 /** A checkout and its shared Git folder, which every worktree of one clone has in common. */
@@ -22972,7 +23138,9 @@ export declare class PushLogEntry {
   public readonly commit: string;
   /** When Git logged it, in seconds since 1970. */
   public readonly seconds: number;
-  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number);
+  /** The commit the branch was at before, only zeros when the push made the branch. */
+  public readonly previous: string;
+  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number, previous: string);
   /** When Git logged it, as an ISO 8601 timestamp. */
   public get pushedAt(): string;
 }
@@ -23002,7 +23170,9 @@ export declare class PushLogLine {
   public readonly commit: string;
   /** When Git logged it, in seconds since 1970. */
   public readonly seconds: number;
-  public constructor(commit: string, seconds: number);
+  /** The commit the branch was at before, only zeros when the push made the branch. */
+  public readonly previous: string;
+  public constructor(commit: string, seconds: number, previous: string);
 }
 
 /** Keeps the pushes read from log files, so a file that hasn't changed is read once. */
@@ -23087,6 +23257,8 @@ export declare class BranchPush {
   public readonly branch: string;
   /** The commit. */
   public readonly commitId: string;
+  /** The commit the branch was at before, or only zeros when the push made the branch. */
+  public readonly previousCommitId: string;
   /** The clone's shared Git folder. */
   public readonly gitFolder: string;
   /** A checkout of the clone. */
@@ -23728,11 +23900,65 @@ export declare class IssueStore {
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
   /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
+  /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate and a repository, while the push is still to be read. */
+  public listUnreadCommitsAsync(now: number): Promise<readonly UnreadCommits[]>;
+  /**
+   * Keeps which pushes couldn't be read, and forgets those that aren't to be read any more.
+   * @param listed The pushes that were to be read when the pass began.
+   * @param tried The ids of the pushes that were tried; what is kept of the other listed ones stays.
+   * @param unread The ids of those that couldn't be read.
+   * @returns Whether that changed.
+   */
+  public noteReadPushes(listed: readonly UnreadPush[], tried: readonly string[], unread: readonly string[]): boolean;
+  /**
+   * Lists the pushes of teammates whose commits' messages weren't read, the newest first, none older than `Resources.unreadCommitsLimit`, and none recorded
+   * before TeamRun kept which commit the branch was at.
+   */
+  public listUnreadPushesAsync(now: number): Promise<readonly UnreadPush[]>;
+  /** Keeps the issue numbers a push's commits name; whether there are any. */
+  public savePushTextAsync(push: UnreadPush, messages: readonly string[]): Promise<boolean>;
   /**
    * Forgets what messages named to a deleted teammate, the texts of pull requests no other teammate has and the settled issues no other teammate has.
    * The teammate's pushes and pull requests are removed first.
    */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** A teammate's push whose commits' messages weren't read yet. */
+export declare class UnreadPush {
+  /** The push's id. */
+  public readonly id: string;
+  /** The teammate that pushed. */
+  public readonly teammateId: string;
+  /** The repository's host, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on it. */
+  public readonly path: string;
+  /** The remote's name in the clone. */
+  public readonly remote: string;
+  /** The branch's name on the remote. */
+  public readonly branch: string;
+  /** The pushed commit. */
+  public readonly commitId: string;
+  /** The commit the branch was at before, or `null` when the push made the branch. */
+  public readonly previousCommitId: string | null;
+  /** The checkout the push came from. */
+  public readonly folder: string;
+  public constructor(id: string, teammateId: string, host: string, path: string, remote: string, branch: string, commitId: string,
+    previousCommitId: string | null, folder: string);
+}
+
+/**
+ * Reads the messages of the commits teammates pushed in the last `Resources.unreadCommitsLimit` and keeps the issue numbers they name: after each push,
+ * and every `Resources.owedPushesWait` those it couldn't read.
+ */
+export declare class CommitTextReader implements IEventListener {
+  public constructor(context: DatabaseContext, remotes: IPushRemotes, events: IEventSink, log: ILog, signal: AbortSignal, timer?: ITimer);
+  public onEvent(event: Event): void;
+  /** Settles when the pushes heard of so far are read. */
+  public whenIdleAsync(): Promise<void>;
+  /** Reads until the signal ends it. */
+  public runAsync(): Promise<void>;
 }
 
 /** Records which issues messages name to teammates: a reply's question when the reply starts, and a message that goes into a running reply. */
@@ -23768,6 +23994,14 @@ export declare class TeammateIssuesMigration extends SqlMigration {
   /** Uses the fixed migration id. */
   public constructor();
   /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Creates the table for the issue numbers pushed commits name, and the column for the commit a branch was at before a push. */
+export declare class PushTextsMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Creates the table. */
   public override apply(builder: MigrationBuilder): void;
 }
 

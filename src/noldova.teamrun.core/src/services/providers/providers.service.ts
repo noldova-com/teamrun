@@ -15,6 +15,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
+  type ChatMember,
   AuthStatus,
   DiscoveredProfile,
   ErrorCode,
@@ -138,7 +139,8 @@ export class ProvidersService implements IProvidersService {
     return provider;
   }
 
-  public async updateAsync(params: ProviderUpdateParams): Promise<Provider> {
+  public async updateAsync(params: ProviderUpdateParams,
+    leftAsync?: (before: Provider, after: Provider, members: readonly ChatMember[], transaction: SqlTransaction) => Promise<void>): Promise<Provider> {
     if (!isAbsolute(params.profileDir))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProfileDirNotAbsolute(params.profileDir), [params.profileDir]);
     const binaryPath = Object.isNull(params.binaryPath) ? null : params.binaryPath.trim();
@@ -162,8 +164,10 @@ export class ProvidersService implements IProvidersService {
       const switched = Object.isNull(params.ownMcpServers) ? kept : kept.withOwnMcpServers(params.ownMcpServers);
       const pathed = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
       const provider = Object.isNull(params.serverAddress) ? pathed : pathed.withServerAddress(serverAddress);
-      if (provider.profileDir !== current.profileDir || provider.serverAddress !== current.serverAddress)
-        await this.chats.resetProviderSessionsAsync(provider.id, transaction);
+      if (provider.profileDir !== current.profileDir || provider.serverAddress !== current.serverAddress) {
+        const left = await this.chats.resetProviderSessionsAsync(provider.id, transaction);
+        await leftAsync?.(current, provider, left, transaction);
+      }
       if (provider.profileDir !== current.profileDir)
         this.prepareChosenProfile(provider);
       const now = new Date().toISOString();

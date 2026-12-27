@@ -220,12 +220,15 @@ export class Resources {
   public static readonly paragraphSeparator: string = "\n\n";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly sessionChangedSource: string = "sessionChanged";
   public static readonly wentAheadSource: string = "wentAhead";
   public static readonly sessionCompactedSource: string = "sessionCompacted";
   public static readonly throughSequenceField: string = "throughSequence";
   public static readonly throughAtField: string = "throughAt";
   public static readonly newSessionField: string = "newSession";
   public static readonly memberSettingsSource: string = "memberSettings";
+  public static readonly planPassingSources: readonly string[] = [Resources.memberSettingsSource, Resources.sessionChangedSource,
+    Resources.sessionCompactedSource, Resources.wentAheadSource];
   public static readonly byTeammateIdField: string = "byTeammateId";
   public static readonly byNameField: string = "byName";
   public static readonly wakeChatField: string = "wakeChatId";
@@ -530,6 +533,7 @@ export class Resources {
   public static readonly repositoriesField: string = "repositories";
   public static readonly unmatchedBranchesField: string = "unmatchedBranches";
   public static readonly unreadFoldersField: string = "unreadFolders";
+  public static readonly unreadCommitsField: string = "unreadCommits";
   public static readonly undecidedField: string = "undecided";
   public static readonly commitIdsField: string = "commitIds";
   public static readonly commitIdField: string = "commitId";
@@ -662,6 +666,7 @@ export class Resources {
   public static readonly offsetField: string = "offset";
   public static readonly isEndField: string = "isEnd";
   public static readonly nextField: string = "next";
+  public static readonly afterField: string = "after";
   public static readonly contentPathRoot: string = "$";
   public static readonly contentPathEscape: string = "\\";
   public static readonly contentPathSpecialPattern: RegExp = /["\\]/gu;
@@ -717,6 +722,8 @@ export class Resources {
   public static readonly keepsSessionField: string = "keepsSession";
   public static readonly lostSessionTitleField: string = "lostSessionTitle";
   public static readonly lostSessionReasonField: string = "lostSessionReason";
+  public static readonly startReasonField: string = "startReason";
+  public static readonly rewoundDraftField: string = "draft";
   public static readonly chatField: string = "chat";
   public static readonly sentField: string = "sent";
   public static readonly waitingField: string = "waiting";

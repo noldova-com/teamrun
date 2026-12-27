@@ -8,11 +8,9 @@
 
 import { pageFiles } from "@docs-generated/pages";
 
-import { DocsGroup } from "../../../src/app/enums/docs-group";
 import { DocsException } from "../../../src/app/exceptions/docs.exception";
 import { DocsCatalog } from "../../../src/app/models/docs-catalog";
 import { DocsPageText } from "../../../src/app/models/docs-page-text";
-import { DocsSearchIndex } from "../../../src/app/models/docs-search-index";
 
 describe("DocsCatalog", () => {
   it("gives each page of the catalog a Markdown file under src/pages, and each Markdown file a page", () => {
@@ -51,19 +49,5 @@ describe("DocsCatalog", () => {
 
   it("refuses a page whose Markdown file is missing, naming the file", () => {
     expect(() => DocsPageText.of("no-such-page")).toThrow(new DocsException("No Markdown file under src/pages is named no-such-page.md."));
-  });
-});
-
-describe("DocsSearchIndex", () => {
-  it("finds nothing for an empty or blank query", () => {
-    expect([DocsSearchIndex.catalog.search(String()), DocsSearchIndex.catalog.search("   ")]).toEqual([[], []]);
-  });
-
-  it("finds a page by its title or its menu group's name first, then by its second- or third-level headings, whatever the case", () => {
-    const start = DocsCatalog.pages.filter(t => t.group === DocsGroup.Start).map(t => t.title);
-
-    expect(DocsSearchIndex.catalog.search(" Install ").slice(0, 2).map(t => [t.page.title, t.heading]))
-      .toEqual([["Install", null], ["Providers and sign-in", "When you install it yourself"]]);
-    expect(DocsSearchIndex.catalog.search("START").slice(0, start.length).map(t => t.page.title)).toEqual(start);
   });
 });

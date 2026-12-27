@@ -981,6 +981,11 @@ export class ComposerComponent {
     box.scrollTop = ComposerComponent.heightTo(box, end) - box.clientHeight;
   }
 
+  private static isPictureOf(file: File, text: string): boolean {
+    const written = text.trim();
+    return file.name === Resources.pastedPictureName && written.length > 0 && written.split(Resources.slash).at(-1) !== file.name;
+  }
+
   private static heightTo(box: HTMLTextAreaElement, end: number): number {
     const probe = box.ownerDocument.createElement(Resources.textAreaTag);
     probe.className = box.className;
@@ -1106,8 +1111,10 @@ export class ComposerComponent {
 
   protected paste(event: ClipboardEvent): void {
     const text = event.clipboardData?.getData(Resources.pastedTextMediaType) ?? String.empty;
+    const pasted = Array.from(event.clipboardData?.files ?? []);
     const files = text.length > ProtocolResources.contentClipLength
-      ? [new File([text], Resources.pastedTextName, { type: Resources.pastedTextMediaType })] : Array.from(event.clipboardData?.files ?? []);
+      ? [new File([text], Resources.pastedTextName, { type: Resources.pastedTextMediaType })]
+      : pasted.filter(t => pasted.length > 1 || !ComposerComponent.isPictureOf(t, text));
     if (files.length === 0 || !this.canCompose())
       return;
     event.preventDefault();
