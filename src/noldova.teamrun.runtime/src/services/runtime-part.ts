@@ -37,6 +37,7 @@ import {
   ScratchRulesService,
   UnusedFilesService,
   ChatsService,
+  ConnectionReader,
   DiskRoom,
   QuietTime,
   SpaceMover,
@@ -130,6 +131,7 @@ import { PanelTool } from "./panel-tool.js";
 import { DiskWaitNotice } from "./disk-wait-notice.js";
 import { DiskWaits } from "./disk-waits.js";
 import { ModuleDatabaseProvider } from "./module-database-provider.js";
+import { ModuleDatabaseReader } from "./module-database-reader.js";
 import { PermissionAnswerer } from "./permission-answerer.js";
 import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js";
 import { ProviderCreateMethod } from "./provider-create-method.js";
@@ -395,7 +397,7 @@ export class RuntimePart implements IRuntimePart {
     this.registry = registry;
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
-    const chats = new ChatsService(database, drafts, context.log);
+    const chats = new ChatsService(database, drafts, context.log, new ModuleDatabaseReader(context.database, new ConnectionReader(database)));
     const projects = new ProjectsService(database, chats, drafts, events, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), context.log);
     const messages = new MessagesService(database);
     const approvals = new ApprovalsService(database);

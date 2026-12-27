@@ -7,6 +7,7 @@
  */
 
 import type { Server } from "node:http";
+import type { SQLOutputValue } from "node:sqlite";
 
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
@@ -65,6 +66,7 @@ import type {
   IEventListener,
   IEventSink,
   ILastingWorkSource,
+  IBackgroundReader,
   IClock,
   ILog,
   IOpenedFile,
@@ -4703,6 +4705,27 @@ export declare class ModuleDatabaseTransaction extends SqlTransaction {
 }
 
 /**
+ * Reads the module's database in Noldova Desktop's own thread, so a long query holds no other request.
+ */
+export declare class ModuleDatabaseReader implements IBackgroundReader {
+  /**
+   * Initializes the reader.
+   * @param database The module's database.
+   * @param without Reads instead when Noldova Desktop can't read in a thread.
+   */
+  public constructor(database: IModuleDatabase, without: IBackgroundReader);
+
+  /**
+   * Reads the rows of a query, as they were committed when the thread started it.
+   * @param query The query, which only reads.
+   * @param signal Stops the read when it aborts; a read that hasn't started is then never run.
+   * @returns A promise of the rows, in the query's order.
+   * @throws DataException when a value is not text, a number or null.
+   */
+  public readAsync(query: SqlQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+}
+
+/**
  * The SQL session over the module's database that a `ModuleDatabaseConnection` runs its statements in.
  */
 export declare class ModuleDatabaseSession extends SqlSession {
@@ -4750,6 +4773,14 @@ export declare class ModuleDatabaseSession extends SqlSession {
    * Closes the session, not the database.
    */
   public override closeAsync(): Promise<void>;
+
+  /**
+   * Makes a record of a row.
+   * @param row The row as SQLite gives it.
+   * @returns The record.
+   * @throws DataException when a value is not text, a number or null.
+   */
+  public static toRecord(row: Record<string, SQLOutputValue>): DataRecord;
 }
 
 /**

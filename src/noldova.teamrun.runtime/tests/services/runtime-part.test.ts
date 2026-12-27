@@ -195,6 +195,7 @@ import { OpenShellDatabase } from "../fixtures/open-shell-database.fixture.js";
 import { ProcessTrees } from "../fixtures/process-trees.fixture.js";
 import { ProductFile } from "../fixtures/product-file.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
+import { ReadingModuleDatabase } from "../fixtures/reading-module-database.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
 import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
 import { RecordingTerminalOwners } from "../fixtures/recording-terminal-owners.fixture.js";
@@ -2372,6 +2373,23 @@ export class RuntimePartTests {
     Assert.isDefined(first, "No detail was updated.");
     Assert.areEqual(SubAgentStatus.Stopped, SubAgent.fromJson(first.detail.payload).status);
     Assert.areEqual(MessageStatus.Interrupted, Message.fromJson(after.published.get("teamrun.messageUpdated")?.[0]).status);
+  }
+
+  @TestMethod
+  public async searchesThroughTheThreadOfNoldovaDesktopsDatabase(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new ReadingModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await part.activateAsync(context);
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "nowhere", limit: 50 });
+    await RuntimePartTests.callAsync(context, "teamrun.chatSearch", { query: "nowhere", limit: 50 });
+    await part.deactivateAsync();
+
+    Assert.areEqual([Resources.selectPhraseStep, Resources.selectChatsMatching].join("|"), database.background.join("|"));
+    Assert.isFalse(database.own.some(t => database.background.includes(t)));
   }
 
   @TestMethod

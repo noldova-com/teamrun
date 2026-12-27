@@ -15,10 +15,10 @@ import { DataException, DataSource, DbContextOptionsBuilder } from "@noldova/con
 import { SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
-import { ChatsService, DatabaseContext, Guid, MessagesService, Resources as CoreResources, SaveUnfinishedException, UnflushedTransaction } from "@noldova/teamrun.core";
+import { ChatsService, ConnectionReader, DatabaseContext, Guid, MessagesService, Resources as CoreResources, SaveUnfinishedException, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ChatCreateParams, ChatIdParams, ChatListParams, ChatRenameParams, ChatSearchParams, Message, MessagePageParams } from "@noldova/teamrun.protocol";
-import { DiskWaits, HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources, SaveLog } from "@noldova/teamrun.runtime";
+import { DiskWaits, HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, ModuleDatabaseReader, Resources, SaveLog } from "@noldova/teamrun.runtime";
 import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 
 import { BoundedWait } from "../fixtures/bounded-wait.fixture.js";
@@ -581,6 +581,36 @@ export class ModuleDatabaseConnectionTests {
     Assert.isFalse(late.hits.some(t => early.hits.some(e => e.messageId === t.messageId)));
     Assert.areEqual(0, (await connection.queryAsync(new SqlQuery(CoreResources.selectOwedReclaims))).length);
     Assert.areEqual([CoreResources.formatMessageTextNotRemade("DataException"), CoreResources.messageTextRemade].join(""), log.text);
+  }
+
+  @TestMethod
+  public async searchesInNoldovaDesktopsThreadAndFindsWhatTheConnectionFinds(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const directory = new DataDirectory(folder.path);
+    await new StressChatSeeder(directory, new RecordingOutput()).seedAsync(200);
+    const moduleFolder = directory.locateModuleFolder("teamrun");
+    using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder,
+      new RecordingOutput(), new UnpausedTimer());
+    const connection = new ConnectionReader(context);
+    const plain = new ChatsService(context, null, null, connection);
+    const threaded = new ChatsService(context, null, null, new ModuleDatabaseReader(database, connection));
+    const words = ["TURN-00017", "turn", " the ", "th", "nowhere to be found"];
+    const expected: string[] = [];
+    for (const word of words)
+      expected.push(JSON.stringify([(await plain.searchMessagesAsync(new ChatSearchParams(word, 50))).toJson(), (await plain.searchAsync(new ChatSearchParams(word, 50))).toJson()]));
+
+    const own = mock.method(database, "readAll");
+    const found: string[] = [];
+    for (const word of words)
+      found.push(JSON.stringify([(await threaded.searchMessagesAsync(new ChatSearchParams(word, 50))).toJson(), (await threaded.searchAsync(new ChatSearchParams(word, 50))).toJson()]));
+    const statements = new Set(own.mock.calls.map(t => t.arguments[0]));
+    own.mock.restore();
+
+    Assert.areEqual(expected.join("\n"), found.join("\n"));
+    for (const statement of [CoreResources.selectSearchStep, CoreResources.selectEdgeStep, CoreResources.selectPhraseStep, CoreResources.selectChatsMatching, CoreResources.selectChatsContaining])
+      Assert.isFalse(statements.has(statement), statement);
+    Assert.isTrue(statements.has(CoreResources.selectSearchHits));
   }
 
   private static async differencesAsync(context: DatabaseContext, texts: readonly string[]): Promise<readonly string[]> {

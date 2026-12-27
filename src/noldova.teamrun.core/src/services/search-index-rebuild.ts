@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 
 import { Resources } from "../resources.js";
 import { SteppedWork } from "./stepped-work.js";
 
 export class SearchIndexRebuild extends SteppedWork {
-  public static async isOwedAsync(transaction: SqlTransaction): Promise<boolean> {
-    return (await transaction.queryAsync(new SqlQuery(Resources.selectOwedIndex))).length > 0;
+  public static async isOwedAsync(source: SqlConnection | SqlTransaction): Promise<boolean> {
+    return (await source.queryAsync(new SqlQuery(Resources.selectOwedIndex))).length > 0;
   }
 
   protected override async stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean> {

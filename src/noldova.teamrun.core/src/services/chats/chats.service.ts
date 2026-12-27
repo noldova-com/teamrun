@@ -9,7 +9,7 @@
 import { isAbsolute, resolve } from "node:path";
 import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
-import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
@@ -60,6 +60,7 @@ import { ChangeEntity } from "../../enums/change-entity.js";
 import { FolderState } from "../../enums/folder-state.js";
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
+import type { IBackgroundReader } from "../../interfaces/i-background-reader.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -67,6 +68,7 @@ import { Guid } from "../../models/guid.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
+import { ConnectionReader } from "../connection-reader.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { MessageTable } from "../messages/message-table.js";
 import { OrganizationService } from "../organization/organization.service.js";
@@ -81,12 +83,15 @@ export class ChatsService implements IChatsService {
   private readonly table: MessageTable;
   private readonly drafts: IDraftsService | null;
   private readonly log: ILog | null;
+  private readonly background: IBackgroundReader;
 
-  public constructor(context: DatabaseContext, drafts: IDraftsService | null = null, log: ILog | null = null) {
+  public constructor(context: DatabaseContext, drafts: IDraftsService | null = null, log: ILog | null = null,
+    background: IBackgroundReader = new ConnectionReader(context)) {
     this.context = context;
     this.table = context.messageTable;
     this.drafts = drafts;
     this.log = log;
+    this.background = background;
   }
 
   public async listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]> {
@@ -833,11 +838,13 @@ export class ChatsService implements IChatsService {
 
   public async searchAsync(params: ChatSearchParams): Promise<ChatSearchResult> {
     const holding = ChatsService.searchPattern(params.query);
+    await this.requireSearchReadyAsync(this.context.database.connection);
+    const word = params.query.trim();
+    const selected = [...word].length < Resources.trigramLength ? new MessageQuery(Resources.selectChatsContaining, [Resources.formatGlobPattern(word)], MessageReach.none)
+      : new MessageQuery(Resources.selectChatsMatching, [Resources.formatMatchPhrase(word)], MessageReach.none);
+    const matching = await this.background.readAsync(selected.query);
     return this.table.readInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
-      const word = params.query.trim();
-      const selected = [...word].length < Resources.trigramLength ? new MessageQuery(Resources.selectChatsContaining, [Resources.formatGlobPattern(word)], MessageReach.none)
-        : new MessageQuery(Resources.selectChatsMatching, [Resources.formatMatchPhrase(word)], MessageReach.none);
       const hits = new Map<string, ChatSearchHit>();
       for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsByTitle, [holding]))) {
         const chat = Chat.fromJson(ChatsService.parse(record));
@@ -845,7 +852,7 @@ export class ChatsService implements IChatsService {
         hits.set(chat.id, hit);
       }
       const most = hits.size + params.limit;
-      for (const found of await this.table.queryAsync(selected, transaction)) {
+      for (const found of matching) {
         const chatId = found.readString(Resources.chatIdColumn);
         if (hits.size >= most)
           break;
@@ -926,21 +933,22 @@ export class ChatsService implements IChatsService {
     let remaining = short ? Resources.shortSearchRows : Number.MAX_SAFE_INTEGER;
     const hits: MessageSearchHit[] = [];
     let before = Number.MAX_SAFE_INTEGER;
-    let rows = Resources.firstSearchStepRows;
     let total = 0;
+    signal?.throwIfAborted();
+    await this.requireSearchReadyAsync(this.context.database.connection);
     for (;;) {
-      const started = performance.now();
+      const rows = Math.min(remaining, Resources.maximumSearchStepRows);
+      const [step] = await this.background.readAsync(new SqlQuery(statement, [...filters, before, rows]), signal);
       const more = await this.context.database.connection.runInTransactionAsync(async transaction => {
         signal?.throwIfAborted();
         await this.requireSearchReadyAsync(transaction);
-        const [step] = await transaction.queryAsync(new SqlQuery(statement, [...filters, before, rows]));
         if (Object.isUndefined(step))
           return false;
         before = step.readInteger(Resources.idColumn);
         const count = step.readInteger(Resources.countColumn);
         total += count;
         if (count > 0 && hits.length < params.limit) {
-          const selected = new MessageQuery(Resources.selectSearchHits, [step.readString(Resources.foundRowsColumn), params.limit - hits.length], MessageReach.none);
+          const selected = new MessageQuery(Resources.selectSearchHits, [step.readString(Resources.foundRowsColumn), params.limit - hits.length, pattern], MessageReach.none);
           hits.push(...this.searchHits(await this.table.queryAsync(selected, transaction), params.query));
         }
         remaining -= step.readInteger(Resources.positionColumn);
@@ -953,8 +961,6 @@ export class ChatsService implements IChatsService {
       });
       if (!more)
         return new MessageSearchResult(hits, Math.min(total, Resources.messageSearchCountCap), total > Resources.messageSearchCountCap);
-      const elapsed = performance.now() - started;
-      rows = Math.min(remaining, StepPace.next(rows, Resources.firstSearchStepRows, Resources.maximumSearchStepRows, elapsed));
       await StepPace.yieldAsync();
       signal?.throwIfAborted();
     }
@@ -981,8 +987,8 @@ export class ChatsService implements IChatsService {
     });
   }
 
-  private async requireSearchReadyAsync(transaction: SqlTransaction): Promise<void> {
-    if (!await SearchIndexRebuild.isOwedAsync(transaction))
+  private async requireSearchReadyAsync(source: SqlConnection | SqlTransaction): Promise<void> {
+    if (!await SearchIndexRebuild.isOwedAsync(source))
       return;
     this.context.reclaimOwedSpace();
     throw new ServiceException(ErrorCode.Unavailable, Resources.searchNotReady, []);

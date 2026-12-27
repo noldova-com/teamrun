@@ -58,7 +58,7 @@ export class ModuleDatabaseSession extends SqlSession {
     this.open = false;
   }
 
-  private static toRecord(row: Record<string, SQLOutputValue>): DataRecord {
+  public static toRecord(row: Record<string, SQLOutputValue>): DataRecord {
     const values = new Map<string, DataValue>();
     for (const [name, value] of Object.entries(row)) {
       if (!Object.isNull(value) && !Object.isString(value) && !Object.isNumber(value))
