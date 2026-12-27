@@ -33,7 +33,7 @@ export class AcpSessionOpener {
       catch (error) {
         if (signal.aborted)
           throw error;
-        if (error instanceof AcpRequestException && SessionLoss.isSaidBy(error)) {
+        if (error instanceof AcpRequestException && (SessionLoss.isSaidBy(error) || !resume && error.code === Resources.acpUnsupportedCode)) {
           if (!startsNew)
             return null;
           await new SessionLoss(resumeId, FailureDescriber.describe(error)).tellAsync(listener);

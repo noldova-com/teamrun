@@ -21322,21 +21322,21 @@ export declare class AcpSubAgents {
 export declare class AcpSessionOpener {
   /**
    * Loads the session to resume with `session/load`, or with `session/resume` when `resume` is set, or starts one with `session/new` when there is none.
-   * When the load fails for any reason and the turn isn't aborted, it adds a note naming the cause and starts a new session instead.
-   * When the agent exited or was stopped during the load, the new session opens in the agent that `reopen` starts.
-   * When `startsNew` is false, as for a compaction, it starts no session and adds no note, and returns null instead.
+   * When the agent answers that the session is gone, or that it has no `session/load` at all, it adds a note naming the cause and starts a new session instead,
+   * or, when `startsNew` is false, as for a compaction, starts no session, adds no note and returns null.
+   * When the load fails for any other reason and the turn isn't aborted, it tries once more in the agent that `reopen` starts.
    * @param client The started, initialized and signed-in client.
    * @param params The session's parameters, such as `cwd` and `mcpServers`; the load adds the session id.
    * @param resumeId The native session to resume, or `null`.
    * @param listener Where the note goes.
    * @param signal The turn's abort signal.
    * @param timeout Milliseconds each request may take.
-   * @param reopen Stops the exited agent and returns a new one, started, initialized and signed in; it throws the load's failure when no new agent may start,
-   * such as after the adapter shut down, even while the exited agent was stopping.
+   * @param reopen Stops the agent and returns a new one, started, initialized and signed in; it throws the load's failure when no new agent may start,
+   * such as after the adapter shut down, even while the agent was stopping.
    * @param resume Whether to load the session with `session/resume` instead of `session/load`.
-   * @param startsNew Whether to start a new session when there is none to resume or its load fails; true when left out.
-   * @returns The session, and whether it is the resumed one; null when there was none to resume and `startsNew` is false.
-   * @throws Error when the load fails after an abort, when `reopen` throws, or when `session/new` fails.
+   * @param startsNew Whether to start a new session when there is none to resume or it is gone; true when left out.
+   * @returns The session, and whether it is the resumed one; null when there was none to resume or it is gone and `startsNew` is false.
+   * @throws Error when the load fails twice or after an abort, when `reopen` throws, or when `session/new` fails.
    */
   public static open(client: AcpClient, params: Record<string, JsonValue>, resumeId: string | null, listener: ITurnListener,
     signal: AbortSignal, timeout: number, reopen: (failure: unknown) => Promise<AcpClient>, resume?: boolean, startsNew?: boolean): Promise<AcpSession | null>;

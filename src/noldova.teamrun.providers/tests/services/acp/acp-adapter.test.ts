@@ -808,6 +808,23 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  @TestData(false, "session/load unsupported,session/new -", TurnOutcome.Completed, "grok-session", false)
+  @TestData(true, "session/resume unsupported,session/resume unsupported", TurnOutcome.Failed, "unsupported", true)
+  public async givesASessionUpWhenTheAgentLoadsNoSessionsAtAllButNotWhenItOffersToResumeThem(resumes: boolean, calls: string, outcome: TurnOutcome,
+    sessionId: string, unopened: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const adapter = AcpAdapterTests.adapter(host, [model], resumes ? resumable : { agentCapabilities: { loadSession: false } });
+
+    const result = await adapter.runTurn(host.request("complete", "unsupported"), listener, new AbortController().signal);
+    const made = readFileSync(join(host.directory.path, "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" ").slice(0, 2).join(" "));
+
+    Assert.areEqual(calls, made.join(","));
+    Assert.areEqual(JSON.stringify([outcome, sessionId, unopened]), JSON.stringify([result.outcome, result.nativeSessionId, result.isSessionUnopened]));
+    Assert.areEqual(resumes ? 0 : 1, listener.texts.filter(t => t === Resources.formatResumeFailed("Method not found")).length);
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async keepsASessionTheAgentFailedToOpenAndTriesItOnceMoreInANewProcess(compacts: boolean): Promise<void> {
