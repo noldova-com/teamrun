@@ -3831,6 +3831,11 @@ export declare class Resources {
    * Name of the field listing the checkouts whose log of pushes could not be read: `unreadFolders`.
    */
   public static readonly unreadFoldersField: string;
+
+  /**
+   * Name of the field listing the pushed commits whose messages could not be read: `unreadCommits`.
+   */
+  public static readonly unreadCommitsField: string;
   /**
    * Name of a provenance's requested settings field: `requested`.
    */
@@ -22000,6 +22005,42 @@ export declare class TeammateIssue {
 }
 
 /**
+ * A clone whose commits a teammate pushed and whose messages couldn't be read.
+ * @remarks
+ * Instances are immutable. `fromReader` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class UnreadCommits {
+  /** The teammate that pushed. */
+  public readonly teammateId: string;
+  /** The host of the repository the push went to, such as `github.com`. */
+  public readonly host: string;
+  /** The path of that repository. */
+  public readonly path: string;
+  /** The clone's folder. */
+  public readonly folder: string;
+
+  /**
+   * Initializes it.
+   * @param teammateId The teammate that pushed.
+   * @param host The host of the repository the push went to, such as `github.com`.
+   * @param path The path of that repository.
+   * @param folder The clone's folder.
+   */
+  public constructor(teammateId: string, host: string, path: string, folder: string);
+
+  /**
+   * Validates and creates it.
+   * @param reader A reader positioned at the object.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromReader(reader: JsonReader): UnreadCommits;
+
+  /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
  * Result of `TeammateIssueList`, and parameters of `IssuesSettle`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -22008,12 +22049,15 @@ export declare class TeammateIssue {
 export declare class TeammateIssueList {
   /** The issues of all teammates, each once, the one named last first. A number can also be a pull request's, and an issue can be closed: only the host knows. */
   public readonly issues: readonly TeammateIssue[];
+  /** The clones whose pushed commits couldn't be read since the app started, so issues only they name may be missing. */
+  public readonly unreadCommits: readonly UnreadCommits[];
 
   /**
    * Initializes it.
    * @param issues The issues of all teammates, each once, the one named last first. A number can also be a pull request's, and an issue can be closed: only the host knows.
+   * @param unreadCommits The clones whose pushed commits couldn't be read since the app started, so issues only they name may be missing; none when omitted.
    */
-  public constructor(issues: readonly TeammateIssue[]);
+  public constructor(issues: readonly TeammateIssue[], unreadCommits?: readonly UnreadCommits[]);
 
   /**
    * Validates and creates it from a parsed JSON value.

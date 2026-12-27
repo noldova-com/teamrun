@@ -32,7 +32,7 @@ export class BranchPushStore {
     if (!push.isHome && others.some(t => t.readInteger(Resources.isHomeColumn) === 1))
       return null;
     if (await transaction.executeAsync(new SqlQuery(Resources.insertBranchPush, [push.id, push.chatId, push.teammateId, push.host, push.path, push.branch,
-      push.commitId, push.gitFolder, push.folder, push.pushedAt, push.isHome ? 1 : 0,
+      push.commitId, push.gitFolder, push.folder, push.pushedAt, push.isHome ? 1 : 0, push.previousCommitId,
       push.chatId, push.teammateId, push.teammateId])) === 0)
       return null;
     if (push.isHome)

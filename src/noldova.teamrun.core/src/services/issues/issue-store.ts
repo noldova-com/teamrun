@@ -9,11 +9,12 @@
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import type { PullRequestsMatchParams, PullRequestTextParams, TeammateIssue, TeammateIssueList } from "@noldova/teamrun.protocol";
+import { type PullRequestsMatchParams, type PullRequestTextParams, type TeammateIssue, type TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
 
 import { IssueMention } from "../../models/issue-mention.js";
 import { IssueName } from "../../models/issue-name.js";
 import { IssueWork } from "../../models/issue-work.js";
+import { UnreadPush } from "../../models/unread-push.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { IssueNameReader } from "./issue-name.reader.js";
@@ -21,6 +22,7 @@ import { TeammateIssues } from "./teammate-issues.js";
 
 export class IssueStore {
   private readonly context: DatabaseContext;
+  private unread: ReadonlySet<string> = new Set();
 
   public constructor(context: DatabaseContext) {
     this.context = context;
@@ -59,6 +61,32 @@ export class IssueStore {
     });
   }
 
+  public async listUnreadCommitsAsync(now: number): Promise<readonly UnreadCommits[]> {
+    const commits = (await this.listUnreadPushesAsync(now)).filter(t => this.unread.has(t.id)).map(t => new UnreadCommits(t.teammateId, t.host, t.path, t.folder));
+    return [...new Map(commits.map(t => [JSON.stringify(t.toJson()), t])).values()];
+  }
+
+  public noteReadPushes(listed: readonly UnreadPush[], tried: readonly string[], unread: readonly string[]): boolean {
+    const before = this.unread;
+    const others = new Set(tried);
+    this.unread = new Set([...listed.map(t => t.id).filter(t => before.has(t) && !others.has(t)), ...unread]);
+    return this.unread.size !== before.size || unread.some(t => !before.has(t));
+  }
+
+  public async listUnreadPushesAsync(now: number): Promise<readonly UnreadPush[]> {
+    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectUnreadPushes,
+      [new Date(now - Resources.unreadCommitsLimit).toISOString()]))).map(t => new UnreadPush(t.readString(Resources.idColumn),
+      t.readString(Resources.teammateIdColumn), t.readString(Resources.hostColumn), t.readString(Resources.pathColumn), t.readString(Resources.remoteColumn),
+      t.readString(Resources.branchColumn), t.readString(Resources.commitIdColumn), IssueStore.commitOf(t.readString(Resources.previousCommitIdColumn)),
+      t.readString(Resources.folderColumn)));
+  }
+
+  public async savePushTextAsync(push: UnreadPush, messages: readonly string[]): Promise<boolean> {
+    const numbers = [...new Set(messages.flatMap(t => IssueNameReader.numbersOf(t, push.host, push.path)))];
+    await this.context.database.connection.executeAsync(new SqlQuery(Resources.savePushText, [JSON.stringify(numbers), push.id]));
+    return numbers.length > 0;
+  }
+
   public async settleAsync(params: TeammateIssueList): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       const keys = await this.listKeysAsync(transaction);
@@ -79,7 +107,8 @@ export class IssueStore {
 
   private async listUnsettledAsync(settled: ReadonlyMap<string, string>, transaction: SqlTransaction): Promise<readonly TeammateIssue[]> {
     return TeammateIssues.listOf(await this.listMentionsAsync(transaction),
-      [...await this.listBranchWorkAsync(transaction), ...await this.listPullRequestWorkAsync(transaction)], settled);
+      [...await this.listBranchWorkAsync(transaction), ...await this.listTextWorkAsync(Resources.selectPullRequestIssues, transaction),
+        ...await this.listTextWorkAsync(Resources.selectPushTextIssues, transaction)], settled);
   }
 
   private async listMentionsAsync(transaction: SqlTransaction): Promise<readonly IssueMention[]> {
@@ -94,8 +123,8 @@ export class IssueStore {
         t.readString(Resources.hostColumn), t.readString(Resources.pathColumn), number, t.readString(Resources.namedAtColumn))));
   }
 
-  private async listPullRequestWorkAsync(transaction: SqlTransaction): Promise<readonly IssueWork[]> {
-    return (await transaction.queryAsync(new SqlQuery(Resources.selectPullRequestIssues))).flatMap(t =>
+  private async listTextWorkAsync(query: string, transaction: SqlTransaction): Promise<readonly IssueWork[]> {
+    return (await transaction.queryAsync(new SqlQuery(query))).flatMap(t =>
       JsonReader.parse(t.readString(Resources.jsonColumn)).readNumberArray(Resources.numbersColumn).map(number => new IssueWork(
         t.readString(Resources.teammateIdColumn), t.readString(Resources.hostColumn), t.readString(Resources.pathColumn), number,
         t.readString(Resources.namedAtColumn))));
@@ -104,5 +133,9 @@ export class IssueStore {
   private async listSettledAsync(transaction: SqlTransaction): Promise<ReadonlyMap<string, string>> {
     return new Map((await transaction.queryAsync(new SqlQuery(Resources.selectSettledIssues))).map(t =>
       [t.readString(Resources.issueColumn), t.readString(Resources.settledAtColumn)]));
+  }
+
+  private static commitOf(id: string): string | null {
+    return Resources.noCommitPattern.test(id) ? null : id;
   }
 }

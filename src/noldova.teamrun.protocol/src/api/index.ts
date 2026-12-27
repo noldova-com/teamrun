@@ -316,6 +316,7 @@ export { CreatedPullRequest } from "../models/created-pull-request.js";
 export { PullRequestCommits } from "../models/pull-request-commits.js";
 export { PullRequestHead } from "../models/pull-request-head.js";
 export { PushedRepository } from "../models/pushed-repository.js";
+export { UnreadCommits } from "../models/unread-commits.js";
 export { TeammateIssue } from "../models/teammate-issue.js";
 export { TeammatePullRequest } from "../models/teammate-pull-request.js";
 export { PersonFlag } from "../models/person-flag.js";
