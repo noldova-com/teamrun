@@ -286,7 +286,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.log = log;
     this.tasks = tasks;
     this.planUsage = planUsage;
-    this.planAccount = Object.isNull(planUsage) ? 0 : planUsage.accountOf(provenance.providerId);
+    this.planAccount = this.planAccountOf(provenance.providerId);
     this.wakes = wakes;
     this.checkpoints = checkpoints;
     this.folder = folder;
@@ -318,7 +318,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public get leftItsAccount(): boolean {
-    return !Object.isNull(this.planUsage) && this.planUsage.accountOf(this.provenance.providerId) !== this.planAccount;
+    return this.planAccountOf(this.provenance.providerId) !== this.planAccount;
   }
 
   public get limit(): UsageLimit | null {
@@ -924,9 +924,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.updateProvenanceAsync(true);
   }
 
-  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void {
-    if (!Object.isNull(this.planUsage))
-      this.planUsage.record(kind, providerId, windows, readAt);
+  public planAccountOf(providerId: string | null): number {
+    return Object.isNull(this.planUsage) ? 0 : this.planUsage.accountOf(providerId);
+  }
+
+  public notePlanUsage(kind: string, providerId: string, account: number, windows: readonly PlanWindow[], readAt: string): void {
+    if (this.planAccountOf(providerId) === account)
+      this.planUsage?.record(kind, providerId, windows, readAt);
   }
 
   public async onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {

@@ -19455,13 +19455,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanLeftAsync(mode: string): Promise<void>;
 
   /**
-   * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's.
+   * The number of the account a provider has now, as `IPlanUsageService.accountOf` gives it; 0 when the reply keeps no plan use.
+   * @param providerId The provider, or null for one that has none.
+   */
+  public planAccountOf(providerId: string | null): number;
+
+  /**
+   * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's, unless that provider changed its account meanwhile.
    * @param kind The sub-agent's provider kind.
    * @param providerId The sub-agent's provider.
+   * @param account What `planAccountOf` gave for that provider when the sub-agent's turn began.
    * @param windows The windows, each under the provider's own name.
    * @param readAt When the read began, as ISO 8601.
    */
-  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void;
+  public notePlanUsage(kind: string, providerId: string, account: number, windows: readonly PlanWindow[], readAt: string): void;
 
   /**
    * @inheritdoc
