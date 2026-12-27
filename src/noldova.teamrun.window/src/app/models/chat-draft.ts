@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
+import type { KeptText } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { AttachmentInput, type Draft, DraftDiscardParams, type DraftState, type MessageAttachment } from "@noldova/teamrun.protocol";
 
@@ -20,20 +21,26 @@ import type { ClockService } from "../services/clock.service";
 import type { ComposerAttachment } from "./composer-attachment";
 import { ComposerDraft } from "./composer-draft";
 import { DraftTab } from "./draft-tab";
+import { KeptMessage } from "./kept-message";
 import { UnansweredWrite } from "./unanswered-write";
 
 export class ChatDraft {
   private readonly store: ChatStoreService;
   private readonly clock: ClockService;
   private readonly saveInterval: number;
-  private readonly registerUnsaved: () => () => void;
+  private readonly registerUnsaved: (read: ((name: string) => KeptText) | null) => () => void;
+  private readonly forgetKept: (keys: readonly string[]) => void;
   private readonly settled: () => void;
   private readonly tabs: Set<DraftTab> = new Set();
   private readonly edits: Set<Promise<void>> = new Set();
+  private readonly key: string = crypto.randomUUID();
   private content: ComposerDraft;
   private stored: ComposerDraft;
   private unanswered: UnansweredWrite | null = null;
   private told: ComposerDraft | null = null;
+  private restoring: readonly KeptMessage[] = [];
+  private restored: readonly KeptMessage[] = [];
+  private origin: ComposerDraft;
   private failure: string | null = null;
   private revision: number = 0;
   private isRead: boolean = false;
@@ -44,20 +51,23 @@ export class ChatDraft {
   private work: Promise<void> = Promise.resolve();
   private queuedWrite: Promise<void> | null = null;
   private cancelSave: (() => void) | null = null;
-  private releaseUnsaved: (() => void) | null = null;
+  private releaseText: (() => void) | null = null;
+  private releaseUnkept: (() => void) | null = null;
 
   public readonly conversationId: string;
 
-  public constructor(conversationId: string, store: ChatStoreService, clock: ClockService, saveInterval: number, registerUnsaved: () => () => void,
-    settled: () => void) {
+  public constructor(conversationId: string, store: ChatStoreService, clock: ClockService, saveInterval: number, registerUnsaved: (read: ((name: string) => KeptText) | null) => () => void,
+    forgetKept: (keys: readonly string[]) => void, settled: () => void) {
     this.conversationId = conversationId;
     this.store = store;
     this.clock = clock;
     this.saveInterval = saveInterval;
     this.registerUnsaved = registerUnsaved;
+    this.forgetKept = forgetKept;
     this.settled = settled;
     this.content = this.empty();
     this.stored = this.content;
+    this.origin = this.content;
   }
 
   public get isReading(): boolean {
@@ -162,8 +172,19 @@ export class ChatDraft {
     void this.flush();
   }
 
+  public async restoreAsync(kept: readonly KeptMessage[]): Promise<void> {
+    await this.enqueue(() => {
+      this.restoring = [...kept];
+      this.isRead = false;
+      return this.findAsync();
+    });
+    await this.flush();
+  }
+
   public forget(): void {
     this.clear();
+    this.restored = [...this.restored, ...this.restoring];
+    this.restoring = [];
     for (const tab of this.tabs)
       tab.own = null;
     this.cancel();
@@ -266,7 +287,11 @@ export class ChatDraft {
     this.revision = state.revision;
     for (const tab of this.tabs)
       tab.missing = state.draft?.missing ?? [];
-    const merged = found.merged(this.stored, this.content);
+    const before = this.restored.length > 0 ? this.origin : this.stored;
+    this.restored = [...this.restored, ...this.restoring];
+    this.restoring = [];
+    this.origin = this.restored.reduce((draft, kept) => kept.on(draft, state), found);
+    const merged = this.origin.merged(before, this.content);
     for (const attachment of this.content.attachments)
       if (!merged.attachments.includes(attachment))
         attachment.dispose();
@@ -404,6 +429,7 @@ export class ChatDraft {
 
   private keep(draft: ComposerDraft, files: readonly MessageAttachment[]): void {
     this.unanswered = null;
+    this.forgetRestored();
     this.stored = draft;
     this.told = null;
     for (const [index, attachment] of draft.attachments.entries()) {
@@ -460,17 +486,40 @@ export class ChatDraft {
   }
 
   private reportUnsaved(): void {
-    if (this.holdsUnsavedText)
-      this.releaseUnsaved ??= this.registerUnsaved();
-    else {
-      this.releaseUnsaved?.();
-      this.releaseUnsaved = null;
+    const holdsText = this.isUnsaved && !String.isNullOrWhitespace(this.full.text);
+    const holdsUnkept = this.holdsUnsavedText && (!holdsText || this.edits.size > 0);
+    if (holdsText)
+      this.releaseText ??= this.registerUnsaved(t => this.toKept(t));
+    if (holdsUnkept)
+      this.releaseUnkept ??= this.registerUnsaved(null);
+    if (!holdsText) {
+      this.releaseText?.();
+      this.releaseText = null;
     }
+    if (!holdsUnkept) {
+      this.releaseUnkept?.();
+      this.releaseUnkept = null;
+    }
+    if (!this.isUnsaved)
+      this.forgetRestored();
+  }
+
+  private forgetRestored(): void {
+    const keys = this.restored.flatMap(t => t.keys);
+    this.restored = [];
+    if (keys.length > 0)
+      this.forgetKept(keys);
+  }
+
+  private toKept(name: string): KeptText {
+    const draft = this.full;
+    return new KeptMessage(this.key, this.conversationId, draft.text, this.revision, this.unanswered?.id ?? null, this.restored.flatMap(t => t.keys))
+      .toKept(name, draft.attachments.some(t => !t.isSaved));
   }
 
   private settle(): void {
     this.reportUnsaved();
-    if (this.steps === 0 && this.tabs.size === 0 && this.edits.size === 0 && !this.isUnsaved)
+    if (this.steps === 0 && this.tabs.size === 0 && this.edits.size === 0 && this.restoring.length === 0 && !this.isUnsaved)
       this.settled();
   }
 

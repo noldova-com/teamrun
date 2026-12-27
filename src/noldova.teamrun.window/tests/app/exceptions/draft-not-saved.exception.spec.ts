@@ -12,10 +12,10 @@ import { CloseNoteCase } from "../../fixtures/close-note-case.fixture";
 describe("DraftNotSavedException", () => {
   it.each([
     new CloseNoteCase(["A"], ["The disk is full."],
-      "Your unsent message in “A” couldn't be saved. The disk is full. Copy its text if you need it, then close again to quit without it."),
+      "Your unsent message in “A” couldn't be saved. The disk is full."),
     new CloseNoteCase(["A", "B", "C"], ["disk full", "The file is locked."],
-      "Your unsent messages in “A”, “B”, and “C” couldn't be saved. Disk full. The file is locked. Copy their text if you need it, then close again to quit without them.")
-  ])("names the chats, says why they aren't saved and how to quit: $note", ({ titles, reasons, note }) => {
+      "Your unsent messages in “A”, “B”, and “C” couldn't be saved. Disk full. The file is locked.")
+  ])("names the chats, says why they aren't saved: $note", ({ titles, reasons, note }) => {
     const cause = new Error("lost");
     const exception = new DraftNotSavedException(titles, reasons, cause);
 

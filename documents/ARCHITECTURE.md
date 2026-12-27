@@ -517,14 +517,22 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It reads and saves one step at a time and takes the text at the moment it writes, so text typed in a tab that closes or moves to another chat during the read is saved below the draft too.
   A save that fails keeps the text unsaved for the next save, the next tab of the chat and the window's save step, which refuses to close the window meanwhile.
   That step first ends each waiting message's edit that holds changed words and adds those words to the draft, so they are saved like it and an open edit never stops the close; the waiting message stays as it was.
-  It first waits, within that step's second, for an edit whose save is under way, also one whose tab has closed, and adds its words the same way when that save fails.
+  It first waits, within that step's time, for an edit whose save is under way, also one whose tab has closed, and adds its words the same way when that save fails.
   It then waits for a save or a discard already under way, so text that came back during a slow discard is saved after it.
   It fails at once, so the window stays open, while typed text waits for its chat's draft to be read.
-  It waits for a save under way for 1 second, less than the 4 after which Noldova Desktop closes without it, then fails too.
-  Its one error names the chats, gives the reasons and says to copy the text if it is needed and to close again to quit without it; no `SaveDraft` notice shows beside it, neither an earlier one nor one for a save that fails later on the same text.
-  The next close tries each save once more, for at most that second, and then lets the window close even when a save fails, so a save that keeps failing or a draft that never loads keeps nobody from closing.
+  It waits for a save under way for 1.5 seconds, less than the 4 after which Noldova Desktop closes without it, then fails too, unless Noldova Desktop has read the text of every unsaved draft by then.
+  Noldova Desktop reads it once a second while a window closes or the app quits, to keep it on the device; the step then waits on for the save, so Noldova Desktop's own box, after 2 seconds, says why the app can't quit yet.
+  Its one error names the chats and gives the reasons, and Noldova Desktop's box adds whether the text is kept on the device or will be lost; no `SaveDraft` notice shows beside it, neither an earlier one nor one for a save that fails later on the same text.
+  The next close tries each save once more, for as long, and then lets the window close even when a save fails, so a save that keeps failing or a draft that never loads keeps nobody from closing.
   When more was typed since the error, in any chat, that close counts as a first one again; text merged in from another window's draft doesn't count as typed.
   A page that is blocked saves nothing, so the window tells Noldova Desktop beforehand that it holds unsaved text: a `ChatDraft` calls `registerUnsavedText()` as soon as its text isn't what is saved, and releases it once the text is saved, sent or cleared, or its chat is deleted.
+  With that call it gives a function that returns the text, so a close or a quit that can't save it, because the runtime doesn't answer or the save fails, such as on a full disk, keeps it on the device in Noldova Desktop; its files aren't kept.
+  Each `ChatDraft` keeps its text under a key of its own, so it never takes the place of one that an earlier close kept and that isn't back in the draft yet.
+  With the text go the chat's id, the revision of the draft it was changed from, the id of a save that got no answer, and the keys of the kept texts that it already holds, which the next start leaves out.
+  At the next start `ComposerDraftService` reads what was kept and puts each text into its chat's draft once that draft is read: it takes the place of the draft it was changed from and of one whose lines it holds, stays out when the draft already holds its lines, and else goes below it.
+  When another window saves the draft first, the kept text is put on the new draft again by the same rule, so two windows that both got it don't join it twice.
+  It leaves the device once the draft is saved, or when the chat is gone.
+  A draft of files alone and a waiting message's edit being saved are registered without a text, so the person reads that they will be lost.
   Each chat's draft has a registration of its own, and text typed after a save gets a new one, so **Close anyway** for one text doesn't cover another one started later.
   The message box registers a waiting message's edit the same way while it holds words that differ from the waiting message's; an emptied edit loses nothing, so it registers none.
   A window that is blocked for the 5 seconds Noldova Desktop's main process waits for its answer asks first while such a registration stands, with **Keep open** and **Close anyway**, also when the app quits; without one it closes all the same.
