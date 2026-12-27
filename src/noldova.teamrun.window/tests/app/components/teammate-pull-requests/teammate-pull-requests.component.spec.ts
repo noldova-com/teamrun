@@ -20,12 +20,14 @@ import { ChatPullRequests } from "../../../../src/app/services/chat-pull-request
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
 import { TeammateOpenPullRequests } from "../../../../src/app/services/teammate-open-pull-requests";
+import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PullRequestBatches } from "../../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
 import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -66,6 +68,26 @@ describe("TeammatePullRequestsComponent", () => {
     return PartReads.one(document, ".card");
   };
   const texts = (root: ParentNode, selector: string): string[] => [...root.querySelectorAll(selector)].map(t => t.textContent.trim().replace(/\s+/gu, " "));
+  const gotMeanwhile = new RuntimeRequestException(ErrorCode.Conflict, "Bob got it in the meantime.");
+  const notices = (): readonly string[] => context.shownNotices(Resources.chatActionFailedNotice).map(t => `${t.title}: ${t.text ?? ""}`);
+  const nameHeld = (...numbers: readonly number[]): string[] => {
+    const holders = numbers.map(() => "t1");
+    nameIssues(...numbers);
+    context.answer(MethodName.TeammateIssueList, () =>
+      new TeammateIssueList(numbers.map((t, index) => PullRequestSamples.namedIssue(holders[index] ?? "", "app", t))).toJson());
+    return holders;
+  };
+  const removeFirstAsync = async (): Promise<HTMLElement> => {
+    await showAsync();
+    await Wait.until(() => expect(counts()).not.toEqual([]));
+    const card = openCard();
+    await Wait.until(() => expect(document.activeElement).toBe(card));
+    PartReads.one(card, "nol-teamrun-issue-row .actions").focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(document.activeElement?.textContent.trim()).toBe("Remove from Builder"));
+    await userEvent.keyboard("{Enter}");
+    return card;
+  };
   const showAsync = async (): Promise<void> => {
     record();
     heads = PullRequestSamples.heads("app", [...answers.keys()].map(t => Number(t.slice(1))));
@@ -279,28 +301,51 @@ describe("TeammatePullRequestsComponent", () => {
     await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(card, ".add-issue")));
   });
 
-  it("leaves an issue with the teammate that got it meanwhile, and moves the focus on from the row that goes", async () => {
-    let holders = ["t1", "t1"];
-    nameIssues(7, 8);
-    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(holders.map((t, index) => PullRequestSamples.namedIssue(t, "app", index + 7))).toJson())
-      .answer(MethodName.TeammateIssueGive, () => {
-        holders = ["t2", "t1"];
-        return Promise.reject(new RuntimeRequestException(ErrorCode.Conflict, "Bob got it in the meantime."));
-      });
-    await showAsync();
-    await Wait.until(() => expect(counts()).toEqual(["issues 2"]));
-    const card = openCard();
-    await Wait.until(() => expect(document.activeElement).toBe(card));
-
-    PartReads.one(card, "nol-teamrun-issue-row .actions").focus();
-    await userEvent.keyboard("{Enter}");
-    await Wait.until(() => expect(document.activeElement?.textContent.trim()).toBe("Remove from Builder"));
-    await userEvent.keyboard("{Enter}");
+  it("leaves an issue with the teammate that got it meanwhile, says so in a notification, and moves the focus on from the row that goes", async () => {
+    const holders = nameHeld(7, 8);
+    context.answer(MethodName.TeammateIssueGive, () => {
+      holders[0] = "t2";
+      return Promise.reject(gotMeanwhile);
+    });
+    const card = await removeFirstAsync();
 
     await Wait.until(() => expect(texts(card, ".title")).toEqual(["Issue 8"]));
     await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(card, ".add-issue")));
-    expect(card.querySelector("[role=alert]")).toBeNull();
+    expect([notices(), card.querySelector("[role=alert]")]).toEqual([["Couldn't remove the issue: Bob got it in the meantime."], null]);
   });
+
+  it("says that another teammate got the issue meanwhile also when it was the last one here", async () => {
+    const holders = nameHeld(7);
+    context.answer(MethodName.TeammateIssueGive, () => {
+      holders[0] = "t2";
+      return Promise.reject(gotMeanwhile);
+    });
+    await removeFirstAsync();
+
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-issue-row")).toBeNull());
+    await Wait.until(() => expect(notices()).toEqual(["Couldn't remove the issue: Bob got it in the meantime."]));
+  });
+
+  it.each([{ outcome: "the issue is taken", isTaken: true }, { outcome: "another teammate got it", isTaken: false }])(
+    "leaves the focus where the person moved it before the answer that $outcome", async ({ isTaken }) => {
+      const holders = nameHeld(7, 8);
+      const answer = new DeferredResponse();
+      context.answer(MethodName.TeammateIssueGive, () => answer.promise);
+      const card = await removeFirstAsync();
+      await Wait.until(() => expect(context.requestCount(Resources.formatQualifiedName(MethodName.TeammateIssueGive))).toBe(1));
+      const other = Required.of(card.querySelectorAll<HTMLElement>("nol-teamrun-issue-row .title")[1]);
+      other.focus();
+      holders[0] = "t2";
+      if (isTaken)
+        answer.resolve(null);
+      else
+        answer.reject(gotMeanwhile);
+
+      await Wait.until(() => expect(texts(card, ".title")).toEqual(["Issue 8"]));
+      await Wait.until(() => expect(notices()).toHaveLength(isTaken ? 0 : 1));
+      await page.fixture.whenStable();
+      expect(document.activeElement).toBe(other);
+    });
 
   it("shows only issues for a teammate with no pull request, and says when they couldn't be read", async () => {
     nameIssues(7);

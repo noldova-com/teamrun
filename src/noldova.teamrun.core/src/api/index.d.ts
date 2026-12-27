@@ -24135,7 +24135,7 @@ export interface ITeammateIssuesService {
   /**
    * Gives an issue to a teammate, or takes it from the one that has it.
    * @throws ServiceException `InvalidParams` when the text names no issue, `NotFound` when there is no such teammate or none has the issue,
-   * and `Conflict` when another teammate than `seenTeammateId` has it by then.
+   * and `Conflict` when by then it is with a teammate that is neither `seenTeammateId` nor the one that is to get it.
    */
   giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   /** Leaves closed issues and pull requests out until they are named again. */

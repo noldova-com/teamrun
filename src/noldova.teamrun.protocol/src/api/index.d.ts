@@ -1338,7 +1338,8 @@ export declare enum MethodName {
   IssuesSettle = "IssuesSettle",
   /**
    * Gives an issue to a teammate, whoever has it now, or takes it from the teammate that has it. It counts from then on, before any work on the issue.
-   * With `seenTeammateId`, it fails with `ErrorCode.Conflict` and changes nothing when another teammate has the issue by then.
+   * With `seenTeammateId`, it fails with `ErrorCode.Conflict` and changes nothing when by then the issue is with a teammate
+   * that is neither that one nor `teammateId`.
    * Payload: `TeammateIssueGiveParams`. Result: none.
    */
   TeammateIssueGive = "TeammateIssueGive",

@@ -3376,7 +3376,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An issue's address names its host too, so it counts only on that host.
   A number counts only in the repository of the push or the pull request that names it too, never in one the message named otherwise, and an issue that fits two teammates belongs to the one named last.
   Somebody can also give a teammate an issue with `TeammateIssueGive`, and then the teammate has it at once, before any work; without a teammate, the method takes the issue from the one that has it.
-  A window says with `seenTeammateId` which teammate had the issue when the person chose the change: when another one got it meanwhile, the method changes nothing and answers with `Conflict` and that teammate's name, checked in the transaction of the change.
+  A window says with `seenTeammateId` which teammate had the issue when the person chose the change: when by then it is with somebody else, neither that teammate nor the one that is to get it, the method changes nothing and answers with `Conflict` and that teammate's name, checked in the transaction of the change.
   A teammate's tool leaves it out, since teammates aren't shown who has an issue.
   Before a teammate's tool gives one, `IssueGiveTool` reads it with the GitHub module's service `git-github.references`, found as an optional dependency's service, for at most ten seconds: one that isn't there, a closed one and a pull request are refused with the reason, since no window would show them.
   GitHub answers "not found" also for a repository the account can't read, so the tool then asks whether GitHub shows the repository, and refuses the issue only when it does.
@@ -3400,6 +3400,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The issue is given under GitHub's own name for it, and a refusal that comes after the field has closed is a notification.
   `TeammateOpenIssues` reads the issue with `git-github.readReference` and refuses one that isn't there, is closed or is a pull request, then sends `TeammateIssueGive` and lists again with the item it read, so the row shows at once without another read.
   It says who had the issue in the list the person saw, also when it takes one away, and lists again when the engine refuses the change because another teammate has it by then.
+  The row an issue was to be taken from is gone after that, so the refusal is a notification.
   While the field is open, the card stays open as a pressed one does, and a teammate with nothing open shows its card's button only for that time.
 - The Sub-agents view, `teamrun.subAgents`, sits after Plans in the right dock's lower group and lists every sub-agent the shown chat's replies started themselves, one level deep, from Core's SubAgents page, which pages the replies with a `SubAgent` detail of their own through the partial index `IX_messageFacts_chatId_sequence_subAgents`, so a long chat isn't scanned; a sub-agent's own sub-agents stay in its row's steps.
   Its badge reads the SubAgents page only once the shown chat's own first page of messages is read.
