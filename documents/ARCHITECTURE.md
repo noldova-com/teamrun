@@ -310,7 +310,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   In one chat only, a mode comes along by what it allows, as the rules for a teammate's provider in one chat below say.
 - A teammate's mode in one chat is its membership's `ChatMember.mode`, set with `ChatSetMemberMode`; `null` follows the teammate's own mode, and so does one its provider no longer lists, so a reply runs in the chat's mode while its provider lists it and in the teammate's otherwise, a hand-off's reply included.
   A provider that learns its modes from its sessions (`ProviderKind.learnsModes`) gets the chat's mode whether it lists it or not, and its reply fails when it can't run in that mode.
-  The message box then shows that mode as the chosen one, also when it isn't listed, and choosing the teammate's default always clears it, by its row in the list or, when the list doesn't hold it, by a row of its own.
+  The message box then shows that mode as the chosen one, also when it isn't listed.
+  Choosing the teammate's default always clears a chat's mode, also when that mode is the default by now, by its row in the list or, when the list doesn't hold it, by a row of its own.
 - A teammate's model, effort and speed in one chat are its membership's `ChatMember.settings`, set with `ChatSetMemberSettings`; `null` follows the teammate's own, and a set one runs every reply of that teammate in the chat, a hand-off's reply included, on its model, effort and speed, each filled from the teammate's own where it is `null`.
   `Teammate.settingsWith` is that one rule, which the engine, the message box, the members bar and Edit teammate share.
 - A teammate's provider in one chat is `ChatMemberSettings.providerId`, in the JSON only when it's set; without one the chat uses the teammate's own.

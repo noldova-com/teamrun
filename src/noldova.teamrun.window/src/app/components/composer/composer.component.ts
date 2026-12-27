@@ -619,7 +619,7 @@ export class ComposerComponent {
     });
     this.defaultModeId = computed(() => this.responder()?.mode ?? this.catalog().defaultMode);
     this.defaultModeTag = computed(() => this.asksMode() ? null : Resources.formatOwnDefaultMode(String(this.responder()?.name)));
-    this.offersDefaultMode = computed(() => !Object.isNull(this.memberMode()) && this.chosenMode() === this.memberMode() && Object.isUndefined(this.selectedMode())
+    this.offersDefaultMode = computed(() => !Object.isNull(this.memberMode()) && this.chosenMode() === this.memberMode()
       && Object.isUndefined(this.catalog().modeOf(this.defaultModeId())));
     this.hasNoModes = computed(() => this.catalog().modes.length === 0 && !this.offersDefaultMode());
     this.unrestricted = computed(() => this.selectedMode()?.unrestricted === true);
@@ -1232,8 +1232,11 @@ export class ComposerComponent {
   protected selectMode(teammate: Teammate, id: string, providerName: string): void {
     const catalog = this.catalog();
     const mode = id === this.defaultModeId() && !this.asksMode() ? null : id;
-    if (id === this.selectedMode()?.id)
+    if (id === this.selectedMode()?.id) {
+      if (Object.isNull(mode) && !Object.isNull(this.memberMode()))
+        this.followDefaultMode(teammate);
       return;
+    }
     const conversationId = this.conversationId();
     UnrestrictedModeConfirmation.choose(this.dialogs, catalog.modeOf(id), providerName, () => void this.store.setMemberMode(conversationId, teammate.id, mode));
   }
@@ -1333,9 +1336,10 @@ export class ComposerComponent {
       return new RecipientMode(Resources.permissionsLabel, false);
     const member = this.store.membersOf(this.conversationId()).find(t => t.teammateId === teammate.id)?.mode ?? null;
     const kind = this.store.kinds().find(t => t.id === this.store.providers().find(u => u.id === teammate.providerId)?.kind);
-    if (catalog.failed && catalog.modes.length === 0 && Object.isNull(catalog.keptMode(member, kind)))
-      return new RecipientMode(Resources.permissionsLabel, true);
-    const id = catalog.keptMode(member, kind) ?? teammate.mode;
+    const kept = catalog.keptMode(member, kind);
+    if (catalog.failed && catalog.modes.length === 0)
+      return new RecipientMode(Object.isNull(kept) ? Resources.permissionsLabel : Resources.formatUnlisted(kept), true);
+    const id = kept ?? teammate.mode;
     const mode = catalog.modeOf(id);
     if (!Object.isNull(catalog.planMode) && mode?.readOnly !== true && this.store.conversation(this.conversationId())?.plansFirst(teammate.id) === true)
       return new RecipientMode(Resources.planFirstLabel, false);

@@ -514,14 +514,14 @@ export class AcpAdapter implements IProviderAdapter {
         this.logOptions(options);
       if (!resumed || this.descriptor.learnsModes)
         this.agent.readSession?.(started, resumed);
-      if (resumed && this.descriptor.learnsModes && !Object.isNull(request.requested.mode) && this.agent.modes.length === 0)
-        await this.learnModesAsync(request.provider, signal, listener.secretWait ?? null);
+      const learnModesAsync = (): Promise<void> => this.learnModesAsync(request.provider, signal, listener.secretWait ?? null);
       if (Object.isNull(options)) {
         observed = await this.selectModel(client, sessionId, started, resumed, request.requested, observed);
-        await this.selectMode(client, sessionId, started, [], resumed, request.requested);
+        await this.selectMode(client, sessionId, started, [], resumed, request.requested, learnModesAsync);
       }
       else {
-        const configured = await this.configure(client, sessionId, started, options, resumed, request.provider, request.requested, observed);
+        const configured = await this.configure(client, sessionId, started, options, resumed, request.provider, request.requested, observed,
+          learnModesAsync);
         observed = configured.observed;
         confirming = configured.confirming;
       }
@@ -987,7 +987,7 @@ export class AcpAdapter implements IProviderAdapter {
   }
 
   private async configure(client: AcpClient, sessionId: string, started: JsonReader, options: readonly AcpConfigOption[], resumed: boolean, provider: Provider | null,
-    requested: RequestedSettings, observed: ObservedSettings): Promise<AcpConfiguredSettings> {
+    requested: RequestedSettings, observed: ObservedSettings, learnModesAsync: () => Promise<void>): Promise<AcpConfiguredSettings> {
     let current = options;
     const model = this.modelOf(current);
     const choices = Object.isUndefined(model) ? null : this.choicesOf(model);
@@ -1008,7 +1008,7 @@ export class AcpAdapter implements IProviderAdapter {
       current = await this.setOption(client, sessionId, current, effort, level);
     const speeded = await this.selectSpeed(client, sessionId, current, requested.speed);
     current = speeded.options;
-    current = await this.selectMode(client, sessionId, started, current, resumed, requested);
+    current = await this.selectMode(client, sessionId, started, current, resumed, requested, learnModesAsync);
     const launched = this.agent.effortAtLaunch ? level : null;
     const check = Object.isNull(requested.model) ? null : this.checkUnavailableModel(provider, requested.model);
     const confirming = Object.isUndefined(chosen) ? check : null;
@@ -1126,12 +1126,15 @@ export class AcpAdapter implements IProviderAdapter {
   }
 
   private async selectMode(client: AcpClient, sessionId: string, started: JsonReader, options: readonly AcpConfigOption[], resumed: boolean,
-    requested: RequestedSettings): Promise<readonly AcpConfigOption[]> {
+    requested: RequestedSettings, learnModesAsync: () => Promise<void>): Promise<readonly AcpConfigOption[]> {
     const permission = this.agent.permissionSwitch;
-    const defaultMode = this.agent.modes.find(t => t.id === this.agent.defaultMode);
     const chosen = this.descriptor.learnsModes ? requested.mode : null;
     const option = options.find(t => t.category === Resources.acpModeCategory);
-    const modes = started.hasField(Resources.acpModesField) ? started.readNullableObject(Resources.acpModesField) : null;
+    const modes = this.readModes(started);
+    const omitsModes = Object.isUndefined(option) && Object.isNull(modes);
+    if (omitsModes && resumed && !Object.isNull(chosen) && this.agent.modes.length === 0)
+      await learnModesAsync();
+    const defaultMode = this.agent.modes.find(t => t.id === this.agent.defaultMode);
     const listed = Object.isUndefined(option) ? modes?.readObjectArray(Resources.acpAvailableModesField).map(t => t.readNonBlankString(Resources.idField)) ?? []
       : option.values;
     const own = !Object.isNull(chosen) && listed.includes(chosen) ? new ProviderMode(chosen, chosen) : null;
@@ -1141,7 +1144,7 @@ export class AcpAdapter implements IProviderAdapter {
     const session = !Object.isUndefined(wanted) && this.runsInDefault(wanted.id) ? defaultMode : wanted;
     const chosenUnrestricted = wanted?.unrestricted === true;
     let current = options;
-    const unlisted = Object.isUndefined(option) && Object.isNull(modes) && (this.agent.takesUnlistedModes === true || resumed && !Object.isNull(chosen));
+    const unlisted = omitsModes && (this.agent.takesUnlistedModes === true || resumed && !Object.isNull(chosen));
     const offered = unlisted ? this.agent.modes.map(t => t.id) : listed;
     if (!Object.isNull(chosen) && (wanted?.id !== chosen || !offered.includes(chosen)))
       throw this.modeRefusalOf(offered, chosen);
@@ -1165,6 +1168,15 @@ export class AcpAdapter implements IProviderAdapter {
     if (!Object.isUndefined(unrestricted))
       throw new SettingUnavailableException(Resources.formatUnrestrictedMode(this.descriptor.displayName, unrestricted.name));
     return current;
+  }
+
+  private readModes(started: JsonReader): JsonReader | null {
+    try {
+      return started.hasField(Resources.acpModesField) ? started.readNullableObject(Resources.acpModesField) : null;
+    }
+    catch {
+      throw new SettingUnavailableException(Resources.formatModesUnknown(this.descriptor.displayName));
+    }
   }
 
   private async learnModesAsync(provider: Provider | null, signal: AbortSignal, wait: ISecretWait | null): Promise<void> {

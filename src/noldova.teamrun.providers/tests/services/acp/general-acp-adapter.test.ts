@@ -121,16 +121,19 @@ export class GeneralAcpAdapterTests {
   }
 
   @TestMethod
-  @TestData("saved")
-  @TestData("missing")
-  @TestData(null)
-  public async runsInAModeItsSessionListsOnlyOnceItsModelIsChosen(resume: string | null): Promise<void> {
+  @TestData("saved", true)
+  @TestData("missing", true)
+  @TestData(null, true)
+  @TestData("saved", false)
+  @TestData("missing", false)
+  @TestData(null, false)
+  public async runsInAModeItsSessionListsOnlyOnceItsModelIsChosen(resume: string | null, listsAtFirst: boolean): Promise<void> {
     await using host = new GrokTestHost();
     const prompts = join(host.directory.path, "prompts.txt");
     const model = (current: string): JsonObject => ({ id: "model", name: "Model", category: "model", type: "select", currentValue: current,
       options: [{ value: "devin-a", name: "Devin A" }, { value: "devin-b", name: "Devin B" }] });
-    const adapter = GeneralAcpAdapterTests.listing(host, "ask", "ask", { TEAMRUN_FAKE_ACP_PROMPTS: prompts,
-      TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([model("devin-a"), GeneralAcpAdapterTests.modeOption("ask")]),
+    const adapter = GeneralAcpAdapterTests.listing(host, "omitted", "omitted", { TEAMRUN_FAKE_ACP_PROMPTS: prompts,
+      TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([model("devin-a"), ...listsAtFirst ? [GeneralAcpAdapterTests.modeOption("ask")] : []]),
       TEAMRUN_FAKE_ACP_MODEL_OPTIONS: JSON.stringify([model("devin-b"), GeneralAcpAdapterTests.modeOption("ask", "plan")]) });
 
     const result = await adapter.runTurn(host.request("hello", resume, "devin-b", null, null, "plan"), new RecordingTurnListener(), new AbortController().signal);
