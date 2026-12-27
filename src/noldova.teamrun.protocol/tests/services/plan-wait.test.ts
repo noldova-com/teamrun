@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, PlanWait, Resources } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, PlanWait, Provenance, RequestedSettings, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class PlanWaitTests {
@@ -46,7 +46,9 @@ export class PlanWaitTests {
   }
 
   private static message(id: string, author: MessageAuthor, details: readonly MessageDetail[]): Message {
-    return new Message(id, "chat", 1, author, null, MessageStatus.Completed, details, null, "t", null, "t");
+    const isReply = author === MessageAuthor.Provider;
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    return new Message(id, "chat", 1, author, null, MessageStatus.Completed, details, isReply ? provenance : null, "t", isReply ? "t" : null, "t");
   }
 
   private static text(payload: JsonValue): MessageDetail {
