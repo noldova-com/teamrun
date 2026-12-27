@@ -217,7 +217,7 @@ export class HistoryComponent implements IRowReveal {
     });
     effect(onCleanup => {
       const history = this.store.historyOf(this.chatId());
-      if (untracked(() => this.store.takeUnreadOpening(this.chatId())) || Object.isNull(history))
+      if (Object.isNull(history))
         untracked(() => this.paintTabFirst());
       if (Object.isNull(history) || !this.isTabPainted())
         return;

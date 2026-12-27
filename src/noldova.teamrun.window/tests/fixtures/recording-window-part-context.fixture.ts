@@ -100,7 +100,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly closedDocuments: DocumentMark[] = [];
   public readonly forgottenDocuments: DocumentMark[] = [];
   public readonly documents: DocumentContribution[] = [];
-  public readonly hasDocuments: Signal<boolean> = signal(false);
+  public readonly hasDocuments: WritableSignal<boolean> = signal(false);
   public readonly placeholders: PlaceholderContribution[] = [];
   public readonly searchSources: SearchSourceContribution[] = [];
   public readonly settingsPages: SettingsPageContribution[] = [];

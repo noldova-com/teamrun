@@ -138,8 +138,10 @@ export class TeamRunCommands {
     const conversation = store.conversation(conversationId);
     if (Object.isNull(conversation))
       context.openDocument(Resources.conversationDocumentName, conversationId, Resources.untitledConversation, { breadcrumb: [] });
-    else
+    else {
+      store.conversationOpening(conversation.id);
       ConversationActions.openTab(context, store, conversation, {});
+    }
   }
 
   private static async enableProvider(store: ChatStoreService, providerId: string | null): Promise<void> {
