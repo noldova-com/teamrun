@@ -147,6 +147,8 @@ export class TeammateIssuesServiceTests {
     const named = await TeammateIssuesServiceTests.listAsync(host, bob);
     await TeammateIssuesServiceTests.pushAsync(host, chat, bob, clone, "@Bob go on", "bob/12-again");
     await issues.whenIdleAsync();
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE branchPushes SET pushedAt = ? WHERE branch = 'bob/12-again'",
+      [new Date().toISOString()]));
     const again = await TeammateIssuesServiceTests.listAsync(host, bob);
     await TeammateIssuesServiceTests.giveAsync(host, "noldova-com/app#12", ann);
     await TeammateIssuesServiceTests.pushAsync(host, chat, ann, clone, "@Ann start", "ann/12");
