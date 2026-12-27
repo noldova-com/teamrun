@@ -56,14 +56,14 @@ describe("WorkRun", () => {
       [], null, "m1:steps", 7);
     const run = new WorkRun(asked, [asked], signal([said, ran, lone]));
 
-    expect([run.commands, run.entryHolding(["m1"], 7, null)?.key, run.entryHolding(["m1"], 4, null)?.key]).toEqual([1, "m1:steps:7", "m1:steps"]);
+    expect([run.tally().commands, run.entryHolding(["m1"], 7, null)?.key, run.entryHolding(["m1"], 4, null)?.key]).toEqual([1, "m1:steps:7", "m1:steps"]);
   });
 
   it("counts the background tasks that failed, and no failed command of a reply", () => {
     const entries = [true, false, true].map((isFailed, index) => new WorkEntry(`m1:wake:${index}`, WorkEntryKind.Command, asked, SampleData.timestamp, "Build",
       "Failed (exit code 1)", null, null, [], [], false, false, [], null, `m1:wake:${index}`, null, null, ProtocolResources.wakeCommandTask, isFailed));
 
-    expect([new WorkRun(asked, [asked], signal(entries)).failedTasks, new WorkRun(asked, [asked], signal([said])).failedTasks]).toEqual([2, 0]);
+    expect([new WorkRun(asked, [asked], signal(entries)).tally().failedTasks, new WorkRun(asked, [asked], signal([said])).tally().failedTasks]).toEqual([2, 0]);
   });
 
   it("lists no empty reply beside another entry, and lists it when there is nothing else", () => {

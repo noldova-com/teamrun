@@ -20,7 +20,7 @@ import { WorkTally } from "./work-tally";
 export class WorkRun {
   public readonly id: string;
   public readonly replies: readonly Message[];
-  private readonly tally: Signal<WorkTally> = computed(() => new WorkTally(this.built()));
+  public readonly tally: Signal<WorkTally> = computed(() => new WorkTally(this.built()));
 
   public constructor(public readonly first: Message, public readonly messages: readonly Message[], private readonly built: Signal<readonly WorkEntry[]>,
     public readonly waiting: readonly WaitingEntry[] = [], public readonly follower: Message | null = null,
@@ -31,26 +31,6 @@ export class WorkRun {
 
   public get entries(): readonly WorkEntry[] {
     return this.built();
-  }
-
-  public get names(): readonly string[] {
-    return this.tally().names;
-  }
-
-  public get received(): number {
-    return this.tally().received;
-  }
-
-  public get sent(): number {
-    return this.tally().sent;
-  }
-
-  public get commands(): number {
-    return this.tally().commands;
-  }
-
-  public get failedTasks(): number {
-    return this.tally().failedTasks;
   }
 
   public get requests(): readonly RequestEntry[] {
