@@ -55,6 +55,7 @@ Your teammates' Git tools work in an Azure DevOps repository as in any other; th
 
 The Git view lists the repository's changed files in two groups, **Changes** and **Staged**, as a tree of folders or as a list.
 During a merge that stopped on conflicts, a **Conflicts** group shows above them; it doesn't fold, and choosing a file there opens its conflicts to resolve them.
+When a cherry-pick or a revert has nothing left to commit, choose **Skip this commit** there or in the Git view.
 Choose a file to open its diff, where each change's actions sit in the gutter.
 While its diff is the tab in front, the file's row is marked in the list, whichever way you opened the diff.
 A file that's in both **Changes** and **Staged** is marked only in the group whose diff you see, and the mark follows the file when you stage or unstage it.
@@ -68,6 +69,8 @@ The colour of a line number and a stripe at the edge of the gutter mark a change
 Choose **Show 12 unchanged lines**, for example, to see the lines between two changes.
 
 ![A diff's header with the path src, app, greeting.ts, and app's list open: format.ts and greeting.ts, the open file, checked](/screenshots/git-diff-path.png)
+
+A staged file with a new name is compared with the file it was before, so you see only your edits.
 
 Open a file's diff again, and you're back at the line where you left it.
 TeamRun remembers this for the last 50 files while its window stays open, and only as long as neither side of the diff has changed.
@@ -84,6 +87,9 @@ With **Find in selection** on, **Replace all** changes nothing outside the selec
 - Discarding asks first, and **Discard all** names how many files it discards.
   A discard keeps a checkpoint, so **Recent actions** can undo it.
 - A long stage counts the files Git has added so far, with **Cancel**, which keeps what was already staged.
+- **Amend the last commit** adds the staged changes to your last commit, and fills in its message for you to change.
+  You can't amend a commit that is already pushed.
+  It turns itself off once the branch has another last commit.
 
 The branch card above the lists names the branch, with **Open history**, **Pull** and **Push**, or **Publish branch** for a branch that isn't on the remote yet.
 Point at a button for its name, or, for **Pull**, what it runs.
