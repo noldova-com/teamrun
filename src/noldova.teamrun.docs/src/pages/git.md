@@ -55,7 +55,7 @@ Your teammates' Git tools work in an Azure DevOps repository as in any other; th
 
 The Git view lists the repository's changed files in two groups, **Changes** and **Staged**, as a tree of folders or as a list.
 During a merge that stopped on conflicts, a **Conflicts** group shows above them; it doesn't fold, and choosing a file there opens its conflicts to resolve them.
-When a cherry-pick or a revert has nothing left to commit, choose **Skip this commit** there or in the Git view.
+When a cherry-pick or a revert has nothing left to commit, choose **Skip this commit** in the Git view or on the page of its conflicts.
 Choose a file to open its diff, where each change's actions sit in the gutter.
 While its diff is the tab in front, the file's row is marked in the list, whichever way you opened the diff.
 A file that's in both **Changes** and **Staged** is marked only in the group whose diff you see, and the mark follows the file when you stage or unstage it.

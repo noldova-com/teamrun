@@ -228,6 +228,10 @@ export class FormatterService {
       : message.details.find(t => t.kind === DetailKind.Note) ?? null;
   }
 
+  public static repliedChatOf(message: Message): string {
+    return FormatterService.wakeReceivedOf(message)?.chatId ?? message.chatId;
+  }
+
   public static isWakeCut(message: Message): boolean {
     return FormatterService.wakeDetailOf(message)?.isPartial === true;
   }

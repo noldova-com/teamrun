@@ -7,7 +7,7 @@
  */
 
 import {
-  BackgroundTask, BackgroundTaskStatus, Chat, CommandMoveParams, ContentClip, ContentRange, DetailKind, EventName, MessageDetail, MessageIdParams,
+  BackgroundTask, BackgroundTaskStatus, Chat, ChatListParams, CommandMoveParams, ContentClip, ContentRange, DetailKind, EventName, MessageDetail, MessageIdParams,
   MessageStatus, MethodName, ProviderKind
 } from "@noldova/teamrun.protocol";
 
@@ -77,6 +77,25 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     expect(feed.context.links).toEqual(["https://example.com/guide"]);
     await Wait.until(() => expect(feed.context.openedFiles).toEqual(["D:\\repo\\x.ts"]));
     expect([body.textContent.includes("Design"), body.textContent.includes(known), body.textContent.includes(unknown)]).toEqual([true, false, true]);
+  });
+
+  it("opens a reply's file in the folder of the chat it came from, and a message's in this chat's, from their opened entries on one line", async () => {
+    const elsewhere = new Chat("c9", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+    feed.context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.otherProject.id ? [elsewhere.toJson()] : [SampleData.conversation.toJson()]);
+    feed.from("Bob", "Read [the notes](notes.md).", 1, "c9")
+      .woken(["Alice"], 2, [], { wakeChatId: "c9", wakeReplies: [{ name: "Alice", status: ended, text: "Read [the readme](README.md)." }] });
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    for (const index of [0, 1])
+      await feed.clickAsync(".work-entry .work-row", index);
+    await Wait.until(() => expect(feed.all(".work-body a.nol-markdown-file-link")).toHaveLength(2), MarkdownWait.coldImport);
+
+    for (const link of feed.all(".work-body a.nol-markdown-file-link"))
+      link.click();
+
+    await Wait.until(() => expect(feed.context.openedFiles).toEqual(["D:\\repo\\notes.md", "D:\\other\\README.md"]));
+    expect(feed.all(".work-message").map(t => t.getAttribute(Resources.sourceChatAttribute))).toEqual(["c1", "c9"]);
   });
 
   it("names a line of chats that sent no reply by what it holds, when it counts no message, command or work", async () => {
