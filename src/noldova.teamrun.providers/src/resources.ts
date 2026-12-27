@@ -216,6 +216,7 @@ export class Resources {
   public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
+  public static readonly piChatlessFolder: string = "sessions-without-chat";
   public static readonly piMinimumVersion: readonly number[] = [1, 1, 0];
   public static readonly piVersionPattern: RegExp = /^(\d+)\.(\d+)\.(\d+)/u;
   public static readonly piModeArgument: string = "--mode";
@@ -5343,6 +5344,10 @@ export class Resources {
 
   public static formatPiRefused(command: string, error: string | null): string {
     return `Pi refused ${command}: ${error ?? "it gave no reason"}.`;
+  }
+
+  public static formatPiSessionGone(file: string): string {
+    return `There's no Pi session at ${file}.`;
   }
 
   public static formatPiExited(code: number | null, signal: string | null, stderr: string): string {

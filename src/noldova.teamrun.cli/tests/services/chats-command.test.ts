@@ -9,8 +9,8 @@
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  AuthStatus, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, ChatReplySettings, Harness, MessageStatus, Provider,
-  RequestedSettings, Teammate
+  AuthStatus, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, ChatPlace, ChatReplySettings, Harness, MessageStatus,
+  Organization, OrganizationChat, OrganizationParent, Provider, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -95,6 +95,25 @@ export class ChatsCommandTests {
       result.text);
     Assert.areEqual(JSON.stringify([["/work/plans", ["/work/site", "/work/docs"]], [null, null]]),
       JSON.stringify((result.value as Record<string, JsonValue>[]).map(t => [t["mainFolder"], t["extraFolders"]])));
+  }
+
+  @TestMethod
+  public async namesTheOrganizationsFolderForAChatThatWorksThereAndTheAttachedOneOverIt(): Promise<void> {
+    const own = new Chat("c7", null, "Alice", SampleData.time, SampleData.time, false, null, null, false, "/data/chats/c7", false, [], false, false,
+      null, new OrganizationChat("o1", "t1"));
+    const placed = new Chat("c8", null, "Plan", SampleData.time, SampleData.time, false, null, null, false, "/data/chats/c8", false, [], false, false,
+      null, null, new ChatPlace("o1", OrganizationParent.teammate("t1")));
+    const listed = [own, placed, own.withAttachedFolder("/work/site", SampleData.time)];
+    const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync())
+      .answer("teamrun.projectList", () => [])
+      .answer("teamrun.chatList", () => listed.map(t => t.toJson()))
+      .answer("teamrun.organizationList", () => [new Organization("o1", "Studio", "/work/studio", 0, SampleData.time, SampleData.time, [], [], []).toJson()]);
+
+    const result = await context.runAsync("teamrun.listChats");
+
+    Assert.areEqual("c7  Alice  no teammates  idle  main folder: /work/studio\nc8  Plan  no teammates  idle  main folder: /work/studio\n"
+      + "c7  Alice  no teammates  idle  main folder: /work/site", result.text);
+    Assert.areEqual("/work/studio /work/studio /work/site", (result.value as Record<string, JsonValue>[]).map(t => t["mainFolder"]).join(" "));
   }
 
   @TestMethod
@@ -188,6 +207,7 @@ export class ChatsCommandTests {
       .answer("teamrun.providerList", () => [new Provider("a1", "codex", "Work", "/profiles/a1", AuthStatus.LoggedIn, null, null, null, null,
         SampleData.time).toJson()])
       .answer("teamrun.teammateList", () => [SampleData.alice.toJson(), SampleData.chat.toJson()])
+      .answer("teamrun.organizationList", () => [])
       .answer("teamrun.messageListOpen", () => [SampleData.reply("m2", "c1", 1, MessageStatus.Running).toJson()])
       .answer("teamrun.chatListMembers", t => ChatIdParams.fromJson(t).chatId === "c1"
         ? ["t1", "t2"].map(u => new ChatMember("c1", u, SampleData.time, null, false).toJson()) : []);

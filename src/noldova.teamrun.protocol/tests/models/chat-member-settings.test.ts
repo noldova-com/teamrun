@@ -49,4 +49,25 @@ export class ChatMemberSettingsTests {
     Assert.areEqual("opus low other", [filled.model, filled.effort, filled.providerId].join(" "));
     Assert.throws(() => new ChatMemberSettings(null, null, null, " "), ArgumentException);
   }
+
+  @TestMethod
+  public leavesTheEffortAndSpeedToTheModelWhenItsDefaultsAreChosen(): void {
+    const own = new ChatMemberSettings("opus", "high", "fast");
+    const chosen = [new ChatMemberSettings("haiku", null, null, null, true), new ChatMemberSettings(null, null, null, null, false, true),
+      new ChatMemberSettings("haiku", null, null, null, true, true)];
+
+    const used = chosen.map(t => ChatMemberSettings.fromJson(t.toJson()).filledFrom(own));
+
+    Assert.areEqual("haiku null fast,opus high null,haiku null null", used.map(t => [t.model, t.effort, t.speed].map(String).join(" ")).join());
+    Assert.areEqual("true false,false true,true true", used.map(t => [t.usesDefaultEffort, t.usesDefaultSpeed].join(" ")).join());
+    Assert.areEqual(JSON.stringify({ model: "haiku", effort: null, speed: null, usesDefaultEffort: true }), JSON.stringify(chosen[0]?.toJson()));
+  }
+
+  @TestMethod
+  public refusesAValueTogetherWithTheModelsDefault(): void {
+    const effort = Assert.throws(() => new ChatMemberSettings(null, "low", null, null, true), ArgumentException);
+    const speed = Assert.throws(() => new ChatMemberSettings(null, null, "fast", null, false, true), ArgumentException);
+
+    Assert.areEqual("usesDefaultEffort usesDefaultSpeed", [effort.parameterName, speed.parameterName].join(" "));
+  }
 }
