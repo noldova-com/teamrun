@@ -35,6 +35,10 @@ export class PullRequestQuestion {
     return this.isNamed || this.skippedRules.length === 0;
   }
 
+  public get isReview(): boolean {
+    return this.action === PullRequestAction.Approve || this.action === PullRequestAction.RequestChanges;
+  }
+
   public static of(action: PullRequestAction, mergeMethod: MergeMethod | null, actions: PullRequestActions): PullRequestQuestion {
     const isMerge = action === PullRequestAction.Merge;
     const isPossible = isMerge
@@ -51,6 +55,6 @@ export class PullRequestQuestion {
 
   public isDoneIn(item: HostItem): boolean {
     return this.action === PullRequestAction.Merge ? item.state === ReferenceState.Merged && item.changes?.headCommit === this.commitId
-      : this.action === PullRequestAction.Close && item.state === ReferenceState.Closed;
+      : item.state === ReferenceState.Closed;
   }
 }

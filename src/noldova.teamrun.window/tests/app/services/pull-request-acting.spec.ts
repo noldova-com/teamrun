@@ -361,6 +361,46 @@ describe("PullRequestActing", () => {
     expect([acted, sent().length]).toEqual([0, 3]);
   });
 
+  it("never says that nothing was done from the moment an answer is lost, while the pull request is looked at and when that fails", async () => {
+    answers(PullRequestActionOutcome.Unanswered);
+    const endedNewer = new PullRequestActions(newer, "main", PullRequestBlock.NotOpen, PullRequestBlock.NotOpen, [], [], false, false, null);
+    const told = `There's a newer commit now, bbbbbbb. ${Resources.actingUntold}`;
+    for (const [action, method] of [[PullRequestAction.Merge, MergeMethod.Squash], [PullRequestAction.Close, null]] as const) {
+      await startAsync(actionsOf(), endedNewer);
+      const state = new DeferredResponse();
+      const count = context.requestCount(stateMethod);
+      context.answerModule(stateMethod, () => state.promise);
+      acting.ask(action, method);
+      const sending = acting.confirmAsync();
+      await Wait.until(() => expect(context.requestCount(stateMethod)).toBe(count + 1));
+      const during = [acting.isUnsure(), acting.notice()];
+      state.reject(new RuntimeRequestException(FailureCode.Disconnected, "The connection ended."));
+      await sending;
+
+      expect([during, [acting.isUnsure(), acting.notice()]]).toEqual([[true, told], [true, told]]);
+      shows(ReferenceState.Open);
+      await acting.checkAsync();
+      acting.cancel();
+    }
+  });
+
+  it("asks nothing more about a lost review of a pull request that has ended, which can be canceled at once", async () => {
+    answers(PullRequestActionOutcome.Unanswered);
+    for (const action of [PullRequestAction.Approve, PullRequestAction.RequestChanges]) {
+      await startAsync(actionsOf(), ended());
+      acting.ask(action);
+      acting.comment.set("Name the port.");
+      await acting.confirmAsync();
+
+      expect([acting.question()?.action, acting.comment(), acting.isUnsure(), acting.notice()])
+        .toEqual([action, "Name the port.", false, `${Resources.actingUntold} ${Resources.actingEnded}`]);
+      acting.cancel();
+      expect(acting.question()).toBeNull();
+    }
+
+    expect(context.requestCount(stateMethod)).toBe(0);
+  });
+
   it("allows nothing after a lost merge while what became of the pull request can't be read", async () => {
     await startAsync(actionsOf(), ended());
     answers(PullRequestActionOutcome.Unanswered);

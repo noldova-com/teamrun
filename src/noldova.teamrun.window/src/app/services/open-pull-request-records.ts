@@ -26,10 +26,12 @@ import type { PushedRepositoryReads } from "../models/pushed-repository-reads";
 import type { RecordedPullRequest } from "../models/recorded-pull-request";
 import { SourceFailure } from "../models/source-failure";
 import { PullRequestAccess } from "./pull-request-access";
+import { PullRequestActings } from "./pull-request-actings";
 import type { PullRequestWatch } from "./pull-request-watch";
 import type { PushedPullRequests } from "./pushed-pull-requests";
 
 export class OpenPullRequestRecords {
+  private readonly context: IWindowPartContext;
   private readonly pushed: PushedPullRequests;
   private readonly watch: PullRequestWatch;
   private readonly access: PullRequestAccess;
@@ -46,6 +48,7 @@ export class OpenPullRequestRecords {
   });
 
   public constructor(context: IWindowPartContext, pushed: PushedPullRequests, watch: PullRequestWatch) {
+    this.context = context;
     this.pushed = pushed;
     this.watch = watch;
     this.access = new PullRequestAccess(context);
@@ -96,7 +99,7 @@ export class OpenPullRequestRecords {
     const state = this.access.state();
     if (state !== TeammateSourceState.Shown) {
       const failure = this.accessFailure();
-      return new OpenPullRequestList(state, [], [], Object.isNull(failure) ? [] : [failure], state === TeammateSourceState.Reading);
+      return new OpenPullRequestList(state, [], [], [], Object.isNull(failure) ? [] : [failure], state === TeammateSourceState.Reading);
     }
     this.repositoryReads();
     return this.shownOf(record, entry.followed().filter(t => record.has(t.head.url)), Object.isNull(unread) ? [] : [unread]);
@@ -114,16 +117,21 @@ export class OpenPullRequestRecords {
 
   private followOpen(entry: PullRequestRecordEntry, record: PullRequestRecord): void {
     const previous = entry.followed();
+    const asked = new Set(previous.filter(t => this.isAsked(t.read()?.numbered(t.head.number))).map(t => t.head.url));
     entry.followed.set(record.pullRequests.flatMap(t => {
       const { open, isWhole } = this.repositoryOf(t);
       const isListed = open?.has(t.head.number) === true;
-      if (Object.isNull(open) || !isListed && isWhole)
+      if (Object.isNull(open) || !isListed && isWhole && !asked.has(t.head.url))
         return [];
       const branch = PullRequestBranch.recorded(t.host, t.path, t.head.branch, t.head.number);
       return [new FollowedPullRequest(t.head, branch, this.watch.follow(branch, t.head.number), isListed)];
     }));
     for (const followed of previous)
       this.watch.unfollow(followed.branch, followed.head.number);
+  }
+
+  private isAsked(item: ChatPullRequest | null | undefined): boolean {
+    return !Object.isNullOrUndefined(item) && PullRequestActings.isAsked(this.context, item.item.reference);
   }
 
   private repositoryOf(pullRequest: RecordedPullRequest): PushedRepositoryReads {
@@ -134,6 +142,7 @@ export class OpenPullRequestRecords {
     const failures = [...unread, ...record.unreadFolders.map(t => new SourceFailure(
       Resources.formatFailureKey(Resources.pushLogFailureSource, t), Resources.formatPushLogUnread(t), null))];
     const items: ChatPullRequest[] = [];
+    const asked: ChatPullRequest[] = [];
     const numbered: NumberedPullRequest[] = [];
     let isPending = false;
     const repositories = [...record.repositories.map(t => this.pushed.readsOf(t)), ...record.pullRequests.map(t => this.repositoryOf(t))]
@@ -168,17 +177,19 @@ export class OpenPullRequestRecords {
       const item = answer.numbered(head.number);
       if (item?.isOpen === true)
         items.push(item);
+      else if (!Object.isNull(item) && this.isAsked(item))
+        asked.push(item);
       else if (Object.isNull(item) && isListed)
         numbered.push(new NumberedPullRequest(branch.path, head.number, head.url));
     }
-    const isReading = isPending && items.length === 0 && numbered.length === 0 && failures.length === 0;
+    const isReading = isPending && items.length === 0 && asked.length === 0 && numbered.length === 0 && failures.length === 0;
     return isReading ? OpenPullRequestList.reading
-      : new OpenPullRequestList(TeammateSourceState.Shown, items.sort((a, b) => OpenPullRequestRecords.compare(a, b)), numbered,
+      : new OpenPullRequestList(TeammateSourceState.Shown, items.sort((a, b) => OpenPullRequestRecords.compare(a, b)), asked, numbered,
         failures, isPending);
   }
 
   private static failed(unread: SourceFailure): OpenPullRequestList {
-    return new OpenPullRequestList(TeammateSourceState.Failed, [], [], [unread], false);
+    return new OpenPullRequestList(TeammateSourceState.Failed, [], [], [], [unread], false);
   }
 
   private static rankOf(pullRequest: ChatPullRequest): number {

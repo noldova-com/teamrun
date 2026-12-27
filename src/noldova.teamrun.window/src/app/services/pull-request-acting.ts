@@ -36,7 +36,7 @@ export class PullRequestActing {
     const question = this.questionSignal();
     const actions = this.actionsSignal();
     return Object.isNull(question) || Object.isNull(actions) || question.commitId === actions.commitId ? null
-      : Resources.formatActingNewer(actions.commitId, this.untold());
+      : Resources.formatActingNewer(actions.commitId, this.unsure() || this.untold());
   });
   private reading: number = 0;
   private unread: string | null = null;
@@ -238,7 +238,7 @@ export class PullRequestActing {
   }
 
   private async isDoneAsync(question: PullRequestQuestion, actions: PullRequestActions): Promise<boolean | null> {
-    if (actions.mergeBlock !== PullRequestBlock.NotOpen)
+    if (question.isReview || actions.mergeBlock !== PullRequestBlock.NotOpen)
       return false;
     try {
       const item = await this.context.requestAsync(GitHubNames.readReferenceMethod, this.reference.toJson());

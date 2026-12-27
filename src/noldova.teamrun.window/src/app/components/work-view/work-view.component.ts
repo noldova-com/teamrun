@@ -32,6 +32,7 @@ import { ChatOpenPullRequests } from "../../services/chat-open-pull-requests";
 import { ChatPullRequests } from "../../services/chat-pull-requests";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { OpenPullRequestRecords } from "../../services/open-pull-request-records";
+import { PullRequestActings } from "../../services/pull-request-actings";
 import { PullRequestLooks } from "../../services/pull-request-looks";
 import { TeammateOpenIssues } from "../../services/teammate-open-issues";
 import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
@@ -110,7 +111,7 @@ export class WorkViewComponent {
     if (!this.hasAccess())
       return [];
     const groups = this.isAllChats() ? this.allGroups() : this.chatGroups();
-    const named = NameOrder.sort(groups.filter(t => t.total > 0 || t.issues.items.length > 0 || t.unread.length > 0), t => t.name);
+    const named = NameOrder.sort(groups.filter(t => !t.isEmpty), t => t.name);
     return [...named.filter(t => t.failing > 0), ...named.filter(t => t.failing === 0)];
   });
   protected readonly isHeadless: Signal<boolean> = computed(() => {
@@ -190,6 +191,10 @@ export class WorkViewComponent {
     this.panel.toggle(group);
   }
 
+  protected rowsOf(group: WorkGroup): readonly ChatPullRequest[] {
+    return [...group.items, ...group.asked];
+  }
+
   protected canAddTo(group: WorkGroup): boolean {
     return this.isOpen(group) && !Object.isNull(group.teammate);
   }
@@ -252,11 +257,15 @@ export class WorkViewComponent {
     const lists = [this.chatOpen(), ...this.teammatesHere().values()];
     const items = new Map([...this.chatList().items.filter(t => t.isOpen), ...lists.flatMap(t => t.items)].reverse().map(t => [t.item.url, t]));
     const numbered = new Map(lists.flatMap(t => t.numbered).filter(t => !items.has(t.url)).map(t => [t.url, t]));
+    const asked = [...new Map([...this.chatList().items.filter(t => !t.isOpen && PullRequestActings.isAsked(this.context, t.item.reference)),
+      ...lists.flatMap(t => t.asked)].filter(t => !items.has(t.item.url)).map(t => [t.item.url, t])).values()];
     const open = [...items.values()].sort((a, b) => OpenPullRequestRecords.compare(a, b));
     const teammateIds = this.teammateIds();
     const groups = teammateIds.map(id => this.teammateGroup(id, open.filter(t => this.teammateLists.hasRecorded(id, t.item.url) === true),
+      asked.filter(t => this.teammateLists.hasRecorded(id, t.item.url) === true),
       [...numbered.values()].filter(t => this.teammateLists.hasRecorded(id, t.url) === true), [], this.areOpenPending(), this.issuesOf(id).withoutFailures()));
     return [...groups, new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, true, open.filter(t => this.isNobodys(t.item.url)),
+      asked.filter(t => this.isNobodys(t.item.url)),
       [...numbered.values()].filter(t => this.isNobodys(t.url)), [], this.areOpenPending())];
   }
 
@@ -270,19 +279,19 @@ export class WorkViewComponent {
 
   private allGroups(): readonly WorkGroup[] {
     const groups = [...this.teammateReads()].map(([id, read]) => {
-      const { items, numbered, unread, isPending } = read();
+      const { items, asked, numbered, unread, isPending } = read();
       const issues = this.issuesOf(id);
-      return this.teammateGroup(id, items, numbered, SourceFailure.unique([...unread, ...issues.unread]), isPending, issues);
+      return this.teammateGroup(id, items, asked, numbered, SourceFailure.unique([...unread, ...issues.unread]), isPending, issues);
     });
     const areOwnersKnown = this.teammateIds().every(t => this.teammateLists.isRecordRead(t));
     return [...groups, ...[...this.otherChats()].map(([chatId, list]) => new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, true, list.items,
-      list.numbered, list.unread, list.isPending || !areOwnersKnown))];
+      list.asked, list.numbered, list.unread, list.isPending || !areOwnersKnown))];
   }
 
-  private teammateGroup(teammateId: string, items: readonly ChatPullRequest[], numbered: readonly NumberedPullRequest[],
-    unread: readonly SourceFailure[], isPending: boolean, issues: OpenIssueList): WorkGroup {
-    return new WorkGroup(this.keyOf(teammateId), this.teammateNameOf(teammateId), this.store.teammate(teammateId), false, items, numbered, unread, isPending,
-      issues);
+  private teammateGroup(teammateId: string, items: readonly ChatPullRequest[], asked: readonly ChatPullRequest[],
+    numbered: readonly NumberedPullRequest[], unread: readonly SourceFailure[], isPending: boolean, issues: OpenIssueList): WorkGroup {
+    return new WorkGroup(this.keyOf(teammateId), this.teammateNameOf(teammateId), this.store.teammate(teammateId), false, items, asked, numbered, unread,
+      isPending, issues);
   }
 
   private teammateNameOf(teammateId: string): string {

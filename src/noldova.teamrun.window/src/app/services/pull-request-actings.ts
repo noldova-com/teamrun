@@ -46,8 +46,13 @@ export class PullRequestActings {
       actings.release();
   }
 
+  public static isAsked(context: IWindowPartContext, reference: HostReference): boolean {
+    const acting = PullRequestActings.kept.get(context)?.actings.get(PullRequestActings.keyOf(reference));
+    return !Object.isUndefined(acting) && !Object.isNull(acting.question());
+  }
+
   public actingOf(reference: HostReference): PullRequestActing {
-    const key = Resources.formatActingKey(reference.host, reference.place, reference.owner, reference.repository, reference.number);
+    const key = PullRequestActings.keyOf(reference);
     const known = this.actings.get(key);
     if (!Object.isUndefined(known))
       return known;
@@ -61,5 +66,9 @@ export class PullRequestActings {
       return;
     for (const acting of this.actings.values())
       acting.forget();
+  }
+
+  private static keyOf(reference: HostReference): string {
+    return Resources.formatActingKey(reference.host, reference.place, reference.owner, reference.repository, reference.number);
   }
 }

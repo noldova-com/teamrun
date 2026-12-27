@@ -64,7 +64,7 @@ LICENSE file in the root directory of this source tree.
       }
       @if (isHeadless() || isOpen(group)) {
         <ul class="rows" [class.is-headless]="isHeadless()">
-          @for (item of group.items; track item.item.url) {
+          @for (item of rowsOf(group); track item.item.url) {
             <li><nol-teamrun-pull-request-row [item]="item" [hasLines]="true" /></li>
           }
           @for (item of group.numbered; track item.url) {

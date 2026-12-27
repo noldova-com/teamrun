@@ -8,8 +8,9 @@
 
 import { type Signal, signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostReference, HostSignIn, PullRequestHeadsQuery,
-  ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostReference, HostSignIn, MergeMethod, PullRequestAction,
+  PullRequestActionAnswer, PullRequestActionOutcome, PullRequestActions, PullRequestBlock, PullRequestHeadsQuery, ReferenceState,
+  ReviewDecision } from "@noldova/git.hosting.protocol";
 import { DiffTotals, GitChanged, GitDiffParams, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch,
   PushedRepository, Teammate, TeammateIdParams, type TeammateIssue, TeammateIssueGiveParams, TeammateIssueList, type TeammatePullRequest,
@@ -21,6 +22,7 @@ import { WorkViewComponent } from "../../../../src/app/components/work-view/work
 import { WorkScope } from "../../../../src/app/enums/work-scope";
 import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { PullRequestActings } from "../../../../src/app/services/pull-request-actings";
 import { PullRequestWatch } from "../../../../src/app/services/pull-request-watch";
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
 import { TeammateOpenPullRequests } from "../../../../src/app/services/teammate-open-pull-requests";
@@ -148,6 +150,7 @@ describe("WorkViewComponent", () => {
 
   afterEach(() => {
     page?.fixture.destroy();
+    PullRequestActings.release(context);
     ChatPullRequests.release(context);
     PushedPullRequests.release(context);
     ChatStoreService.release(context);
@@ -696,6 +699,51 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect(context.requestCount("git.diffTotals")).toBe((asks[0] ?? 0) + 1));
     await Wait.until(() => expect(shownGroups(shown)).toEqual(groups));
     expect(branchReads()).toBe(reads);
+  });
+
+  it("keeps a question whose answer was lost, uncounted, when its pull request ends, before and after it was looked at, until it is canceled", async () => {
+    const shown = await showAsync();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+    const commit = "a".repeat(40);
+    const looked = new DeferredResponse();
+    const open = new PullRequestActions(commit, "main", null, null, [MergeMethod.Squash], [], true, true, null);
+    const ended = new PullRequestActions(commit, "main", PullRequestBlock.NotOpen, PullRequestBlock.NotOpen, [], [], false, false, null);
+    context.answerModule("git-github.readPullRequestActions", () => open.toJson())
+      .answerModule("git-github.changePullRequest", () => new PullRequestActionAnswer(PullRequestActionOutcome.Unanswered).toJson());
+    const refresh = (): void => {
+      context.emit(EventName.BranchPushed, new PushedRepository("github.com", "noldova-com/app").toJson());
+      PullRequestWatch.of(context).readAll();
+    };
+    const acting = PullRequestActings.of(context).actingOf(new HostReference("git-github", "noldova-com", "app", 7));
+    const asked = (): readonly unknown[] => [acting.question()?.action, PartReads.text(shown.element, "nol-teamrun-pull-request-question .notice"),
+      (shown.element.querySelector("nol-teamrun-pull-request-question textarea") as HTMLTextAreaElement | null)?.value];
+    await acting.readAsync();
+    acting.ask(PullRequestAction.RequestChanges);
+    acting.comment.set("Name the port.");
+    context.answerModule("git-github.readPullRequestActions", () => looked.promise);
+    const sending = acting.confirmAsync();
+
+    put("app", 7, ReferenceState.Merged, "feature");
+    const heads = context.requestCount("git-github.readPullRequestHeads");
+    refresh();
+    await Wait.until(() => expect(context.requestCount("git-github.readPullRequestHeads")).toBeGreaterThan(heads));
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 5, Change 6", "Scout: Change 7"]));
+    expect(asked()).toEqual(["RequestChanges", Resources.actingUnsure, "Name the port."]);
+    looked.resolve(ended.toJson());
+    await sending;
+    const again = context.requestCount("git-github.readPullRequestHeads");
+    refresh();
+    await Wait.until(() => expect(context.requestCount("git-github.readPullRequestHeads")).toBeGreaterThan(again));
+    await Wait.until(() => expect(asked()).toEqual(["RequestChanges", `${Resources.actingUntold} ${Resources.actingEnded}`, "Name the port."]));
+
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2", "Scout: "]));
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2", "Scout: Change 7"]));
+    PartReads.one(shown.element, "nol-teamrun-pull-request-question .nol-teamrun-cancel").click();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2"]));
+    choose(shown, "This chat");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 5, Change 6"]));
   });
 
   it("keeps each branch's answer while the person changes between this chat and all chats", async () => {

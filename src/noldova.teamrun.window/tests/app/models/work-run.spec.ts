@@ -81,16 +81,17 @@ describe("WorkRun", () => {
     expect([holding([said, empty]), holding([empty]), holding([empty, said])]).toEqual(["m1:1", "m2:empty", "m1:1"]);
   });
 
-  it("reads its entries as often for an empty reply under many entries as for one under a single entry", () => {
+  it("reads its entries once for a jump, with the same id twice, with a second id to fall back on and under many entries", () => {
     const empty = new WorkEntry("m2:empty", WorkEntryKind.Empty, follower, SampleData.timestamp, "Lead", "Empty reply");
-    const readsWith = (above: number): number => {
+    const jump = (ids: readonly string[], above: number): readonly [string | undefined, number] => {
       const entries = [...Array.from({ length: above }, () => said), empty];
       const read = vi.fn(() => entries);
-      new WorkRun(asked, [asked, follower], true, read).entryHolding(["m2"], null, null);
-      return read.mock.calls.length;
+      const found = new WorkRun(asked, [asked, follower], true, read).entryHolding(ids, null, null);
+      return [found?.key, read.mock.calls.length];
     };
 
-    expect(readsWith(50)).toBe(readsWith(1));
+    expect([jump(["m2", "m2"], 1), jump(["m2", "m2"], 50), jump(["m1", "m2"], 50), jump(["m9", "m2"], 50)])
+      .toEqual([["m1:1", 1], ["m1:1", 1], ["m1:1", 1], ["m1:1", 1]]);
   });
 
   it("holds no entry for a search hit in a message the line has no entry of", () => {

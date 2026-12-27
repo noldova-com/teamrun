@@ -75,7 +75,8 @@ export class TeammatePullRequestsComponent {
   protected readonly issues: Signal<OpenIssueList> = computed(() => this.issueRead()());
   protected readonly failures: Signal<readonly string[]> = computed(() => [...new Set([...this.list().failures, ...this.issues().failures])]);
   protected readonly issueCount: Signal<number> = computed(() => this.issues().isPending ? 0 : this.issues().items.length);
-  protected readonly hasWork: Signal<boolean> = computed(() => this.list().total > 0 || this.issues().items.length > 0 || this.failures().length > 0);
+  protected readonly hasWork: Signal<boolean> = computed(() => this.list().total > 0 || this.list().asked.length > 0
+    || this.issues().items.length > 0 || this.failures().length > 0);
   protected readonly isShown: Signal<boolean> = computed(() => this.hasWork() || this.isAdding());
   protected readonly isCounted: Signal<boolean> = computed(() => !this.list().isPending && this.list().total > 0);
   protected readonly label: Signal<string> = computed(() => {
@@ -100,7 +101,7 @@ export class TeammatePullRequestsComponent {
   });
   protected readonly sections: Signal<readonly PullRequestSection[]> = computed(() => [
     new PullRequestSection(Resources.teammatePullRequestsFailingHeading, this.shown().filter(t => t.isFailing)),
-    new PullRequestSection(Resources.chatPullRequestsHeading, this.shown().filter(t => !t.isFailing), this.shownNumbered())
+    new PullRequestSection(Resources.chatPullRequestsHeading, [...this.shown().filter(t => !t.isFailing), ...this.list().asked], this.shownNumbered())
   ].filter(t => t.items.length + t.numbered.length > 0));
 
   public constructor() {

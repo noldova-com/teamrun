@@ -186,6 +186,7 @@ When it isn't possible for that commit, such as while its checks run, the questi
 When its base branch changed meanwhile, nothing is sent, and TeamRun asks again.
 When GitHub's answer gets lost, TeamRun reads the pull request before it lets you try again.
 When that doesn't show whether it was done, as for every review, the question stays with your text and says so.
+It stays in the list, even when the pull request is merged or closed meanwhile, until you cancel it.
 Only your own click does any of this; a teammate has no tool for it.
 
 ![A pull request in the Work view with its question open: Merge #231 and skip the rules? names the failed check and the missing review the merge skips and the commit it is for, with the buttons Cancel and Merge anyway](/screenshots/git-pull-request-question.png)

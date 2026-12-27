@@ -39,14 +39,15 @@ export class WorkRun {
   }
 
   public entryHolding(ids: readonly (string | null)[], step: number | null, text: string | null): WorkEntry | null {
-    const own = ids.map(id => id === this.follower?.id ? [] : this.listedOf(id)).find(t => t.length > 0) ?? [];
+    const { entries } = this;
+    const { listed } = new WorkTally(entries);
+    const own = ids.map(id => id === this.follower?.id ? [] : WorkRun.listedOf(id, entries, listed)).find(t => t.length > 0) ?? [];
     return own.find(t => !Object.isNull(step) && (t.loneStep === step || t.steps.some(u => u.detail.sequence === step)))
       ?? own.find(t => !Object.isNull(SearchMatch.rangeOf(t.text, text)))
       ?? own.find(t => !Object.isNull(t.text)) ?? own[0] ?? null;
   }
 
-  private listedOf(id: string | null): readonly WorkEntry[] {
-    const { entries, listed } = this;
+  private static listedOf(id: string | null, entries: readonly WorkEntry[], listed: readonly WorkEntry[]): readonly WorkEntry[] {
     const own = listed.filter(t => t.message.id === id);
     const empty = entries.findIndex(t => t.message.id === id && t.kind === WorkEntryKind.Empty);
     if (own.length > 0 || empty < 0)

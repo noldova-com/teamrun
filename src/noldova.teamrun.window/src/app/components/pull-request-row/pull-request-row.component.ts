@@ -53,7 +53,7 @@ export class PullRequestRowComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly failedMask: string = Resources.formatCssUrl(GitHubLooks.ofRun(CheckState.Failed).icon);
   protected readonly acting: Signal<PullRequestActing | null> = computed(() => this.item().isOpen
-    ? PullRequestActings.of(this.context).actingOf(this.item().item.reference) : null);
+    || PullRequestActings.isAsked(this.context, this.item().item.reference) ? PullRequestActings.of(this.context).actingOf(this.item().item.reference) : null);
   protected readonly look: Signal<PullRequestIconGroup> = computed(() => PullRequestLooks.groupOf(this.item().item.state, 1));
   protected readonly isTitleCut: Signal<boolean> = new TitleCut(this.titleText, this.item).isCut;
   protected readonly hasPassed: Signal<boolean> = computed(() => this.item().checksState === CheckState.Succeeded);
