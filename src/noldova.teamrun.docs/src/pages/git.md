@@ -69,6 +69,14 @@ Choose **Show 12 unchanged lines**, for example, to see the lines between two ch
 
 ![A diff's header with the path src, app, greeting.ts, and app's list open: format.ts and greeting.ts, the open file, checked](/screenshots/git-diff-path.png)
 
+Open a file's diff again, and you're back at the line where you left it.
+TeamRun remembers this for the last 50 files while its window stays open, and only as long as neither side of the diff has changed.
+
+To find text in a diff or a conflict, click in the text and press Ctrl+F (Cmd+F on macOS).
+**Find in selection** keeps the search to the part of a line you selected, or to the lines of a longer selection.
+Where you can edit the text, as on the new side of a file in **Changes** or in a conflict's result, **Show Replace** adds **Replace** and **Replace all**.
+With **Find in selection** on, **Replace all** changes nothing outside the selection.
+
 - Point at a file or folder row, or move the keyboard to it, for its buttons: **Stage** and **Discard** in Changes, **Unstage** in Staged.
   A folder's buttons act on every file under it.
 - Each group's header folds it, and its buttons act on the whole group: **Stage all** and **Discard all** on Changes, **Unstage all** on Staged.

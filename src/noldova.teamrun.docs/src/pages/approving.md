@@ -114,9 +114,10 @@ In that row, a link in a reply from another chat names the file in that chat's f
 
 ### When a reply ends
 
-A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy** and **Show stats** beside them when you point at or focus the reply.
+A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy message** and **Show stats** beside them when you point at or focus the reply.
 **Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
+After TeamRun restarts, a Claude teammate's first reply in a chat can show no tokens or cost; its next one shows its own again.
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
 
@@ -556,6 +557,9 @@ The red error says it once: the reply's header doesn't add **Failed**.
   To keep working, see [When usage runs out](sustain.md).
   Grok's answer that its usage balance is exhausted counts as a used-up plan too.
   A reply stopped at a usage limit keeps what the provider said after the stopped line.
+- When the provider can't open the teammate's session, for example because it starts slowly or there's no network, TeamRun tries once more.
+  If that fails too, the reply ends with the reason, and your next message tries the same session again.
+  When the provider says that the session is gone, the teammate starts a new one, and the chat says so.
 - When a reply fails again in the session the teammate's last reply failed in, the error says so, with Grok's or the agent's own words.
   **Start a new session** starts that teammate's next reply in a new session, as **Reset session** in the chat's teammates does.
   The button resets only the session that failed: it goes away once a later reply or a reset follows, so an old error can't end a newer session.
