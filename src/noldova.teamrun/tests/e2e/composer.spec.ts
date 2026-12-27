@@ -28,7 +28,7 @@ const DRAFT: string = "Fix the link in the notes first.";
 const MISSPELLED: string = "wrold";
 const SPELLED: string = "world";
 const CELLS: string = "Ana\t8";
-const PIXEL: string = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const PIXEL: string = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 test.describe("the composer", () => {
   test("offers the right word for a misspelled one from TeamRun's own dictionary on Linux", async ({ app }) => {
@@ -55,16 +55,15 @@ test.describe("the composer", () => {
     const field = page.getByRole("combobox", { name: "Message", exact: true });
     const pictures = page.locator(".nol-teamrun-composer-preview");
 
-    await app.electronApp.evaluate(({ clipboard, nativeImage }, [text, picture]) =>
-      clipboard.write({ text, html: `<table><tr><td>${text}</td></tr></table>`, image: nativeImage.createFromDataURL(picture) }), [CELLS, PIXEL] as const);
+    await app.electronApp.evaluate(({ clipboard, ClipboardItem }, [text, picture]) => clipboard.write([new ClipboardItem({
+      "text/plain": text, "text/html": `<table><tr><td>${text}</td></tr></table>`, "image/png": new Blob([Buffer.from(picture, "base64")], { type: "image/png" })
+    })]), [CELLS, PIXEL] as const);
     await field.press("ControlOrMeta+v");
     await expect(field).toHaveValue(CELLS);
     await expect(pictures).toHaveCount(0);
 
-    await app.electronApp.evaluate(({ clipboard, nativeImage }, picture) => {
-      clipboard.clear();
-      clipboard.writeImage(nativeImage.createFromDataURL(picture));
-    }, PIXEL);
+    await app.electronApp.evaluate(({ clipboard, ClipboardItem }, picture) =>
+      clipboard.write([new ClipboardItem({ "image/png": new Blob([Buffer.from(picture, "base64")], { type: "image/png" }) })]), PIXEL);
     await field.press("ControlOrMeta+v");
     await expect(pictures).toHaveCount(1, { timeout: 30_000 });
 
