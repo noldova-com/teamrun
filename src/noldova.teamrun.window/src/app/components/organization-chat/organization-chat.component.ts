@@ -17,6 +17,7 @@ import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { ComposerFanOut } from "../../models/composer-fan-out";
+import type { GroupSends } from "../../models/group-sends";
 import { OrganizationRecipientRow } from "../../models/organization-recipient-row";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { KeptComposerDraftService } from "../../services/kept-composer-draft.service";
@@ -40,17 +41,10 @@ export class OrganizationChatComponent {
   private readonly latest: WritableSignal<ReadonlyMap<string, MessageStatus>> = signal(new Map());
   private readonly opening: Map<string, Promise<string | null>> = new Map();
   private readonly reading: Set<string> = new Set();
-  private readonly sending: WritableSignal<boolean> = signal(false);
-  private readonly delivering: WritableSignal<string | null> = signal(null);
-  private readonly stopAsked: WritableSignal<boolean> = signal(false);
-  private readonly sentTo: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly skipped: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly queued: Map<string, WaitingMessage> = new Map();
-  private readonly replying: Signal<readonly string[]> = computed(() => [...this.sentTo()].filter(t => !Object.isNull(this.store.runningReplyOf(t))));
-  private readonly running: Signal<boolean> = computed(() => this.sending() || this.replying().length > 0);
+  private readonly sends: Signal<GroupSends> = computed(() => this.keptDrafts.groupSendsOf(this.organizations.id()));
+  private readonly replying: Signal<readonly string[]> = computed(() => [...this.sends().sentTo()].filter(t => !Object.isNull(this.store.runningReplyOf(t))));
+  private readonly running: Signal<boolean> = computed(() => this.sends().sending() || this.replying().length > 0);
   private readonly errorSignal: WritableSignal<string | null> = linkedSignal({ source: () => this.target(), computation: (): string | null => null });
-  private earlier: Promise<unknown> = Promise.resolve();
-  private stops: number = 0;
 
   public readonly target: ModelSignal<OrganizationTarget> = model.required<OrganizationTarget>();
 
@@ -92,15 +86,16 @@ export class OrganizationChatComponent {
   protected readonly draftKey: Signal<string> = computed(() => Resources.formatOrganizationDraftKey(this.organizations.id(), this.target()));
   protected readonly missed: Signal<string | null> = computed(() => {
     const missed = this.keptDrafts.missedOf(this.draftKey());
-    const names = this.store.teammates().filter(t => missed.includes(t.id)).map(t => t.name);
-    return names.length === 0 ? null : Resources.formatOrganizationMissed(names);
+    const names = this.store.teammates().filter(t => missed?.teammateIds.includes(t.id)).map(t => t.name);
+    return names.length === 0 ? null : Resources.formatOrganizationMissed(names, missed?.isInBox === true);
   });
   protected readonly fanOut: ComposerFanOut = new ComposerFanOut((text, attachments, sources) => this.sendToEach(text, attachments, sources),
-    computed(() => Resources.formatOrganizationReach(this.recipients().length)), this.running, computed(() => this.stopAsked() && this.running()), () => this.stop());
+    computed(() => Resources.formatOrganizationReach(this.recipients().length)), this.running,
+    computed(() => this.sends().stopAsked() && this.running()), () => this.stop());
   protected readonly rows: Signal<readonly OrganizationRecipientRow[]> = computed(() => this.recipients()
     .flatMap(id => this.store.teammates().filter(t => t.id === id)).map(teammate => {
     const chatId = this.chatOf(teammate.id);
-    const status = this.skipped().has(teammate.id) ? MessageStatus.Cancelled
+    const status = this.sends().skipped().has(teammate.id) ? MessageStatus.Cancelled
       : Object.isNull(chatId) ? undefined : this.store.runningReplyOf(chatId)?.status ?? this.ended().get(chatId) ?? this.latest().get(chatId);
     return new OrganizationRecipientRow(teammate.id, teammate.name,
       Object.isUndefined(status) ? Resources.organizationRecipientNoReply : Resources.organizationRecipientStatusLabels[status]);
@@ -111,6 +106,11 @@ export class OrganizationChatComponent {
     inject(DestroyRef).onDestroy(() => {
       stopWatching();
       this.environment.destroy();
+    });
+    effect(onCleanup => {
+      const sends = this.sends();
+      untracked(() => sends.enter());
+      onCleanup(() => sends.leave());
     });
     effect(() => {
       const teammateId = this.teammateId();
@@ -197,99 +197,94 @@ export class OrganizationChatComponent {
   private sendToEach(text: string, attachments: readonly AttachmentInput[], sources: readonly string[]): Promise<boolean> {
     const key = this.draftKey();
     const recipients = this.recipients();
-    const stops = this.stops;
-    const sending = this.earlier.then(() => this.stops === stops && this.sendNext(key, recipients, text, attachments, sources));
-    this.earlier = Promise.allSettled([sending]);
-    return sending;
+    const sends = this.sends();
+    return sends.next(() => this.sendNext(sends, key, recipients, text, attachments, sources));
   }
 
-  private async sendNext(key: string, recipients: readonly string[], text: string, attachments: readonly AttachmentInput[],
+  private async sendNext(sends: GroupSends, key: string, recipients: readonly string[], text: string, attachments: readonly AttachmentInput[],
     sources: readonly string[]): Promise<boolean> {
     const reached = this.keptDrafts.reachedBy(key, text, sources);
-    this.keptDrafts.miss(key, []);
+    this.keptDrafts.miss(key, text, sources, []);
     this.errorSignal.set(null);
-    this.stopAsked.set(false);
-    this.sentTo.set(new Set());
-    this.skipped.set(new Set());
-    this.queued.clear();
-    this.sending.set(true);
+    sends.clear();
+    sends.sending.set(true);
     try {
       let isTakenBack = false;
       const unreached = recipients.filter(t => !reached.has(t));
       for (const teammateId of unreached) {
-        const chatId = this.stopAsked() ? null : this.chatOf(teammateId) ?? await this.open(teammateId);
-        if (this.stopAsked()) {
-          this.skipped.set(new Set(unreached.slice(unreached.indexOf(teammateId))));
+        const chatId = sends.stopAsked() ? null : this.chatOf(teammateId) ?? await this.open(teammateId);
+        if (sends.stopAsked()) {
+          sends.skipped.set(new Set(unreached.slice(unreached.indexOf(teammateId))));
           break;
         }
-        if (!Object.isNull(chatId) && await this.deliver(text, chatId, attachments, teammateId)) {
+        if (!Object.isNull(chatId) && await this.deliver(sends, text, chatId, attachments, teammateId)) {
           reached.add(teammateId);
-          this.sentTo.update(t => new Set(t).add(chatId));
+          sends.sentTo.update(t => new Set(t).add(chatId));
         }
-        else if (this.stopAsked()) {
-          this.skipped.set(new Set(unreached.slice(unreached.indexOf(teammateId))));
+        else if (sends.stopAsked()) {
+          sends.skipped.set(new Set(unreached.slice(unreached.indexOf(teammateId))));
           isTakenBack = reached.size === 0;
           break;
         }
       }
       if (isTakenBack) {
-        this.stopAsked.set(false);
+        sends.stopAsked.set(false);
         return false;
       }
-      const isStopped = this.stopAsked();
+      const isStopped = sends.stopAsked();
       if (isStopped)
-        await this.stopReplies();
+        await this.stopReplies(sends);
       const missed = isStopped ? [] : unreached.filter(t => !reached.has(t));
-      this.keptDrafts.miss(key, missed);
+      this.keptDrafts.miss(key, text, sources, missed);
       if (missed.length === 0)
         reached.clear();
       return missed.length === 0;
     }
     finally {
-      this.sending.set(false);
+      sends.sending.set(false);
     }
   }
 
   private async stop(): Promise<void> {
-    this.stops++;
-    this.stopAsked.set(true);
-    const delivering = this.delivering();
-    if (!this.sending())
-      await this.stopReplies();
+    const sends = this.sends();
+    sends.askStop();
+    const delivering = sends.delivering();
+    if (!sends.sending())
+      await this.stopReplies(sends);
     else if (!Object.isNull(delivering))
       await this.store.takeBack(delivering);
   }
 
-  private async stopReplies(): Promise<void> {
-    const queued = [...this.queued.values()].filter(t => this.store.waitingOf(t.chatId).some(u => u.id === t.id));
-    this.queued.clear();
+  private async stopReplies(sends: GroupSends): Promise<void> {
+    const queued = [...sends.queued.values()].filter(t => this.store.waitingOf(t.chatId).some(u => u.id === t.id));
+    sends.queued.clear();
     await Promise.all([...queued.map(t => this.store.removeWaiting(t)), ...this.replying().map(t => this.store.stop(t))]);
-    this.stopAsked.set(false);
+    sends.stopAsked.set(false);
   }
 
-  private async deliver(text: string, chatId: string, attachments: readonly AttachmentInput[], teammateId: string): Promise<boolean> {
-    this.delivering.set(chatId);
+  private async deliver(sends: GroupSends, text: string, chatId: string, attachments: readonly AttachmentInput[], teammateId: string): Promise<boolean> {
+    sends.delivering.set(chatId);
     try {
-      return await this.sendTo(text, chatId, attachments, teammateId);
+      return await this.sendTo(sends, text, chatId, attachments, teammateId);
     }
     finally {
-      this.delivering.set(null);
+      sends.delivering.set(null);
     }
   }
 
-  private async sendTo(text: string, chatId: string, attachments: readonly AttachmentInput[], teammateId: string): Promise<boolean> {
+  private async sendTo(sends: GroupSends, text: string, chatId: string, attachments: readonly AttachmentInput[], teammateId: string): Promise<boolean> {
     if (Object.isNull(this.store.runningReplyOf(chatId))) {
       const outcome = await this.store.sendMessage(text, chatId, attachments, [], teammateId);
-      this.keepQueued(chatId, outcome?.waiting ?? null);
+      OrganizationChatComponent.keepQueued(sends, chatId, outcome?.waiting ?? null);
       return !Object.isNull(outcome);
     }
     const waiting = await this.store.addWaitingMessage(text, chatId, MessageDelivery.Queue, attachments, [], teammateId);
-    this.keepQueued(chatId, waiting);
+    OrganizationChatComponent.keepQueued(sends, chatId, waiting);
     return !Object.isNull(waiting);
   }
 
-  private keepQueued(chatId: string, waiting: WaitingMessage | null): void {
+  private static keepQueued(sends: GroupSends, chatId: string, waiting: WaitingMessage | null): void {
     if (!Object.isNull(waiting))
-      this.queued.set(chatId, waiting);
+      sends.queued.set(chatId, waiting);
   }
 }

@@ -920,7 +920,7 @@ describe("OrganizationViewComponent", () => {
     const chosenLabel = (): string => one(".nol-select-value", select()).textContent?.trim() ?? "";
 
     it("says why a send failed and whom it didn't reach once, in the panel, and not in the view's header", async () => {
-      const reasons = ["The runtime is busy.", Resources.formatOrganizationMissed(["Alice", "Bob"])];
+      const reasons = ["The runtime is busy.", Resources.formatOrganizationMissed(["Alice", "Bob"], true)];
       AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
       await create(context => context.answer(MethodName.OrganizationChatOpen, () => Promise.reject(new Error("The runtime is busy."))));
 

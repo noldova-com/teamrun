@@ -17,6 +17,8 @@ import type { IDraftView } from "../interfaces/i-draft-view";
 import type { IKeptDrafts } from "../interfaces/i-kept-drafts";
 import type { ComposerAttachment } from "../models/composer-attachment";
 import { ComposerDraft } from "../models/composer-draft";
+import { GroupMiss } from "../models/group-miss";
+import { GroupSends } from "../models/group-sends";
 import { KeptDraft } from "../models/kept-draft";
 import { KeptDraftEntry } from "../models/kept-draft-entry";
 
@@ -34,7 +36,9 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   private readonly sends: Map<KeptDraft, ComposerDraft> = new Map();
   private readonly rests: Map<string, ComposerDraft> = new Map();
   private readonly reached: Map<string, Map<string, Set<string>>> = new Map();
-  private readonly missed: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
+  private readonly missed: WritableSignal<ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>> = signal(new Map());
+  private readonly boxes: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
+  private readonly groups: Map<string, GroupSends> = new Map();
 
   public static of(context: IWindowPartContext): KeptComposerDraftService {
     const found = KeptComposerDraftService.services.get(context);
@@ -43,6 +47,12 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
     const service = new KeptComposerDraftService();
     KeptComposerDraftService.services.set(context, service);
     return service;
+  }
+
+  public groupSendsOf(organizationId: string): GroupSends {
+    const sends = this.groups.get(organizationId) ?? new GroupSends();
+    this.groups.set(organizationId, sends);
+    return sends;
   }
 
   public open(key: string, view: IDraftView): IComposerDraft {
@@ -71,6 +81,7 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
     const content = draft.take();
     this.sends.set(draft, content);
     this.rests.set(content.conversationId, content.emptied());
+    this.noteBox(content.conversationId, null);
   }
 
   public endSending(draft: KeptDraft, isSent: boolean): void {
@@ -95,17 +106,23 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
     return reached;
   }
 
-  public missedOf(key: string): readonly string[] {
-    return this.missed().get(key) ?? [];
+  public missedOf(key: string): GroupMiss | null {
+    const box = this.boxes().get(key);
+    const missed = this.missed().get(key);
+    if (Object.isUndefined(box) || Object.isUndefined(missed) || missed.size === 0)
+      return null;
+    const own = missed.get(box);
+    return Object.isUndefined(own) ? new GroupMiss([...new Set([...missed.values()].flat())], false) : new GroupMiss(own, true);
   }
 
-  public miss(key: string, teammateIds: readonly string[]): void {
-    const missed = new Map(untracked(this.missed));
+  public miss(key: string, text: string, sources: readonly string[], teammateIds: readonly string[]): void {
+    const message = Resources.formatOrganizationFanOutRetry(text, sources);
+    const missed = new Map(untracked(this.missed).get(key));
     if (teammateIds.length > 0)
-      missed.set(key, teammateIds);
-    else if (!missed.delete(key))
-      return;
-    this.missed.set(missed);
+      missed.set(message, teammateIds);
+    else
+      missed.delete(message);
+    this.missed.update(t => new Map(t).set(key, missed));
   }
 
   public takeOver(organizationId: string, keys: ReadonlyMap<string, string>): void {
@@ -153,16 +170,26 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
       this.attachments.set(key, draft.attachments);
     else
       this.attachments.delete(key);
+    this.noteBox(key, this.isSending(key) || draft.isEmpty ? null : draft);
     const entries = new Map(KeptComposerDraftService.read());
     if (!draft.isEmpty)
       entries.set(key, KeptDraftEntry.of(draft));
     else {
       this.reached.delete(key);
-      this.miss(key, []);
+      this.missed.update(t => new Map([...t].filter(([other]) => other !== key)));
       if (!entries.delete(key))
         return;
     }
     KeptComposerDraftService.write(entries);
+  }
+
+  private noteBox(key: string, draft: ComposerDraft | null): void {
+    const boxes = new Map(untracked(this.boxes));
+    if (Object.isNull(draft))
+      boxes.delete(key);
+    else
+      boxes.set(key, Resources.formatOrganizationFanOutRetry(draft.text.trim(), draft.attachments.map(t => t.key)));
+    this.boxes.set(boxes);
   }
 
   private static read(): ReadonlyMap<string, KeptDraftEntry> {

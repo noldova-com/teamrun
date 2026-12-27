@@ -3896,8 +3896,9 @@ export class Resources {
     return `${name} (leads ${department})`;
   }
 
-  public static formatOrganizationMissed(names: readonly string[]): string {
-    return `This message didn't reach ${Resources.formatNames(names)}. Send it again to reach ${names.length === 1 ? "that teammate" : "them"}.`;
+  public static formatOrganizationMissed(names: readonly string[], isInBox: boolean): string {
+    return isInBox ? `This message didn't reach ${Resources.formatNames(names)}. Send it again to reach ${names.length === 1 ? "that teammate" : "them"}.`
+      : `An earlier message didn't reach ${Resources.formatNames(names)}. The box has changed since, so sending goes to everyone.`;
   }
 
   public static formatOrganizationReach(count: number): string {

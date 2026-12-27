@@ -154,19 +154,50 @@ describe("KeptComposerDraftService", () => {
     });
   });
 
-  it("remembers whom a message reached and whom it missed until its text is gone", () => {
+  it("remembers whom a message reached until its text is gone", () => {
     const drafts = new KeptComposerDraftService();
     keep(drafts, "a+b", "Status?");
     drafts.reachedBy("a+b", "Status?", ["f1"]).add("alice");
-    drafts.miss("a+b", []);
-    drafts.miss("a+b", ["bob"]);
     const reached = [drafts.reachedBy("a+b", "Status?", ["f1"]), drafts.reachedBy("a+b", "Status?", []), drafts.reachedBy("c", "Status?", ["f1"])]
       .map(t => [...t]);
-    const missed = [drafts.missedOf("a+b"), drafts.missedOf("c")];
 
     keep(drafts, "a+b", "");
 
-    expect([reached, missed, [...drafts.reachedBy("a+b", "Status?", ["f1"])], drafts.missedOf("a+b")]).toEqual([[["alice"], [], []], [["bob"], []], [], []]);
+    expect([reached, [...drafts.reachedBy("a+b", "Status?", ["f1"])]]).toEqual([[["alice"], [], []], []]);
+  });
+
+  it("names whom a message missed with that message, says whether the box holds exactly it, and forgets them once the box is empty", () => {
+    const drafts = new KeptComposerDraftService();
+    const plan = new PickedAttachment(new File(["a"], "plan.txt"));
+    const draft = drafts.open("a+b", view);
+    const missedWith = (text: string, files: readonly PickedAttachment[] = []): unknown => {
+      draft.edit(new ComposerDraft("a+b", text, files));
+      const missed = drafts.missedOf("a+b");
+      return Object.isNull(missed) ? null : [missed.teammateIds, missed.isInBox];
+    };
+    const before = missedWith("First");
+    drafts.miss("a+b", "First", [], ["bob"]);
+    drafts.miss("a+b", "Second", [plan.key], ["alice", "bob"]);
+    const each = [missedWith("First\n"), missedWith("Second", [plan]), missedWith("Second"), missedWith("First and more")];
+    draft.startSending();
+    const during = drafts.missedOf("a+b");
+    draft.endSending(false);
+    drafts.miss("a+b", "Second", [plan.key], []);
+    const settled = [missedWith("Second", [plan]), missedWith("First")];
+    drafts.miss("a+b", "First", [], []);
+    const none = missedWith("First");
+    drafts.miss("a+b", "First", [], ["bob"]);
+    missedWith("");
+
+    expect([before, each, during, settled, none, missedWith("First")]).toEqual([null,
+      [[["bob"], true], [["alice", "bob"], true], [["bob", "alice"], false], [["bob", "alice"], false]], null,
+      [[["bob"], false], [["bob"], true]], null, null]);
+  });
+
+  it("shares one state of an organization's sends between its panels", () => {
+    const drafts = new KeptComposerDraftService();
+
+    expect([drafts.groupSendsOf("o1") === drafts.groupSendsOf("o1"), drafts.groupSendsOf("o1") === drafts.groupSendsOf("o2")]).toEqual([true, false]);
   });
 
   it("restores no draft from stored text that isn't JSON, and replaces it on the next change", () => {
