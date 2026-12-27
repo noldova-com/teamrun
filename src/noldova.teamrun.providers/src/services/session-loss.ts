@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { stat } from "node:fs/promises";
+
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
@@ -37,6 +39,10 @@ export class SessionLoss {
     return isMissing && data[Resources.sessionIdField] === sessionId
       || message === Resources.acpPathNotFound && data[Resources.codeField] === Resources.acpPathNotFoundCode
       || Object.values(data).some(t => Object.isString(t) && SessionLoss.isNamedIn(t, sessionId));
+  }
+
+  public static canBeJudgedInAsync(folder: string): Promise<boolean> {
+    return stat(folder).then(t => t.isDirectory(), () => false);
   }
 
   private static isJsonObject(value: JsonValue | null): value is JsonObject {

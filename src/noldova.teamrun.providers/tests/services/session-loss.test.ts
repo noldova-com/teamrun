@@ -6,9 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { writeFileSync } from "node:fs";
+
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AcpRequestException, SessionLoss } from "@noldova/teamrun.providers";
+
+import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class SessionLossTests {
@@ -50,6 +54,16 @@ export class SessionLossTests {
   @TestData("Path not found.")
   public takesNoOtherAnswerForAMissingSession(answer: string): void {
     Assert.isFalse(SessionLoss.isSaidIn(answer, SessionLossTests.opened));
+  }
+
+  @TestMethod
+  public async believesNoProviderWhileTheFolderIsMissingOrIsAFile(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    writeFileSync(directory.resolve("notes.md"), String.empty);
+
+    const judged = await Promise.all([directory.path, directory.resolve("missing"), directory.resolve("notes.md")].map(t => SessionLoss.canBeJudgedInAsync(t)));
+
+    Assert.areEqual("true,false,false", judged.join(","));
   }
 
   @TestMethod

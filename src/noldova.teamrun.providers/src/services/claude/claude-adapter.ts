@@ -442,7 +442,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
         return this.remember(request, turn);
       reason = String(turn.error);
-      if (SessionLoss.isSaidIn(ClaudeAdapter.withoutStderr(reason), resume))
+      if (SessionLoss.isSaidIn(ClaudeAdapter.withoutStderr(reason), resume) && await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
         break;
       if (isTried) {
         const failed = turn.toResult();

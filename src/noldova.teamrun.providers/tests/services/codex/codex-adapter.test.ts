@@ -4910,6 +4910,25 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData("gone")
+  @TestData("vanishing")
+  public async keepsASessionThatCodexDoesNotFindWhileTheChatsFolderIsMissing(threadId: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const asked = host.createRequest("complete", host.createProvider(), threadId);
+    const request = new TurnRequest(asked.provider, host.directory.resolve("unmounted"), asked.prompt, asked.requested, threadId);
+    const listener = new RecordingTurnListener();
+
+    const failed = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, threadId, false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.isTrue(failed.error?.includes("thread not found") ?? false, String(failed.error));
+    Assert.areEqual(0, listener.starts.length + listener.texts.length);
+  }
+
+  @TestMethod
   public async keepsASessionWhenTheAppServerQuotesAnMcpServerThatMissesOneOfItsOwn(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: "thread/resume",

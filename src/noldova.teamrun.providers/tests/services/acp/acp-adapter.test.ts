@@ -845,6 +845,24 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  @TestData("pathless", true, "grok-session")
+  @TestData("pathless", false, "pathless")
+  @TestData("missing", false, "missing")
+  public async givesASessionUpOnlyWhileTheChatsFolderIsThere(sessionId: string, isThere: boolean, kept: string): Promise<void> {
+    await using host = new GrokTestHost();
+    const asked = host.request("complete", sessionId);
+    const folder = isThere ? asked.workingDirectory : host.directory.resolve("unmounted");
+    const request = new TurnRequest(asked.provider, folder, asked.prompt, asked.requested, sessionId);
+    const listener = new RecordingTurnListener();
+
+    const result = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(request, listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([isThere ? TurnOutcome.Completed : TurnOutcome.Failed, kept, !isThere]),
+      JSON.stringify([result.outcome, result.nativeSessionId, result.isSessionUnopened]));
+    Assert.areEqual(isThere, existsSync(join(host.directory.path, "new-sessions.txt")));
+  }
+
+  @TestMethod
   public async keepsASessionWhenTheAgentsAnswerQuotesAnotherErrorThatSpeaksOfAMissingOne(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();

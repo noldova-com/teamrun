@@ -36,7 +36,9 @@ export class AcpSessionOpener {
         if (signal.aborted)
           throw error;
         const loadsNone = method === Resources.acpSessionLoad && error instanceof AcpRequestException && error.code === Resources.acpUnsupportedCode;
-        if (loadsNone || error instanceof AcpRequestException && SessionLoss.isSaidBy(error, resumeId))
+        const isGone = error instanceof AcpRequestException && SessionLoss.isSaidBy(error, resumeId)
+          && await SessionLoss.canBeJudgedInAsync(String(params[Resources.cwdField]));
+        if (loadsNone || isGone)
           return startsNew ? await AcpSessionOpener.startInsteadAsync(current, params, resumeId, FailureDescriber.describe(error), listener, timeout) : null;
         if (isTried)
           throw new SessionUnopenedException(error);

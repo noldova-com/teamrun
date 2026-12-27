@@ -480,7 +480,7 @@ export class CodexAdapter implements IProviderAdapter {
       return null;
     }
     catch (error) {
-      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error), threadId))
+      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error), threadId) || !await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
         throw new SessionUnopenedException(error);
       return new SessionLoss(threadId, CodexAdapter.describeFor(request.provider, error));
     }
@@ -2069,7 +2069,7 @@ export class CodexAdapter implements IProviderAdapter {
     catch (error) {
       if (signal.aborted || !client.isAlive)
         throw error;
-      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error), resumeId))
+      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error), resumeId) || !await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
         throw new SessionUnopenedException(error);
       if (request.compacts)
         return null;

@@ -14105,6 +14105,14 @@ export declare class SessionLoss {
   public static isSaidBy(refusal: AcpRequestException, sessionId: string): boolean;
 
   /**
+   * Whether a provider's word that a session is gone can be believed in a folder: only while the folder is there, since a provider can say the same of a
+   * session whose folder is missing, such as one on a network drive that isn't connected.
+   * @param folder The chat's folder.
+   * @returns Whether it is there.
+   */
+  public static canBeJudgedInAsync(folder: string): Promise<boolean>;
+
+  /**
    * Adds the note that a new session was started, with the reason and the lost session's id in its payload.
    * @param listener Where the note goes.
    */

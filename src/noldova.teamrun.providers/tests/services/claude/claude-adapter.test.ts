@@ -7038,6 +7038,23 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async keepsASessionThatClaudeCodeDoesNotFindWhileTheChatsFolderIsMissing(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const said = SdkMessages.failure("kept", "error_during_execution", ["No conversation found with session ID: kept"]);
+    host.factory.queued.push(new FakeClaudeQuery([said]), new FakeClaudeQuery([said]));
+    const asked = host.createRequest("Continue", null, "kept");
+    const request = new TurnRequest(asked.provider, host.directory.resolve("unmounted"), asked.prompt, asked.requested, "kept");
+    const listener = new RecordingTurnListener();
+
+    const failed = await host.createAdapter().runTurn(request, listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "kept", false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.areEqual("kept,kept", host.factory.optionsList.map(t => t.resume).join(","));
+    Assert.areEqual(0, listener.details.length);
+  }
+
+  @TestMethod
   public async keepsASessionWhenOnlyWhatClaudeCodeWroteToStderrSpeaksOfAMissingOne(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

@@ -397,6 +397,10 @@ export class FakeAcpAgent {
         if (this.sessionId === "signed-out") { this.fail(id, "Authentication required", -32000); return; }
         if (this.sessionId === "exhausted") { this.fail(id, "Usage balance exhausted", -32603); return; }
         if (this.sessionId === "moved") { this.fail(id, "Resource not found", -32002); return; }
+        if (this.sessionId === "pathless") {
+          this.fail(id, "Path not found.", -32603, { code: "FS_NOT_FOUND", detail: "No such file or directory (os error 2)" });
+          return;
+        }
         if (this.sessionId === "quoting") {
           this.fail(id, "Internal error", -32603, { error: { message: "Session not found" }, details: "docs: Session not found" });
           return;
