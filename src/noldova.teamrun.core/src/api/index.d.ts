@@ -23103,6 +23103,8 @@ export declare class BranchPush {
   public readonly branch: string;
   /** The commit. */
   public readonly commitId: string;
+  /** The commit the branch was at before, or only zeros when the push made the branch. */
+  public readonly previousCommitId: string;
   /** The clone's shared Git folder. */
   public readonly gitFolder: string;
   /** A checkout of the clone. */
@@ -23747,12 +23749,13 @@ export declare class IssueStore {
   /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate and a repository, while the push is still to be read. */
   public listUnreadCommitsAsync(now: number): Promise<readonly UnreadCommits[]>;
   /**
-   * Keeps which pushes couldn't be read.
-   * @param tried The ids of the pushes that were tried; what is kept of the others stays.
+   * Keeps which pushes couldn't be read, and forgets those that aren't to be read any more.
+   * @param listed The pushes that were to be read when the pass began.
+   * @param tried The ids of the pushes that were tried; what is kept of the other listed ones stays.
    * @param unread The ids of those that couldn't be read.
    * @returns Whether that changed.
    */
-  public noteReadPushes(tried: readonly string[], unread: readonly string[]): boolean;
+  public noteReadPushes(listed: readonly UnreadPush[], tried: readonly string[], unread: readonly string[]): boolean;
   /**
    * Lists the pushes of teammates whose commits' messages weren't read, the newest first, none older than `Resources.unreadCommitsLimit`, and none recorded
    * before TeamRun kept which commit the branch was at.

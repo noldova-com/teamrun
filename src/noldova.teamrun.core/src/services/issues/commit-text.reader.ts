@@ -80,13 +80,12 @@ export class CommitTextReader implements IEventListener {
   }
 
   private async readAsync(): Promise<void> {
-    if (!this.remotes.hasMessages)
-      return;
+    const listed = await this.context.issues.listUnreadPushesAsync(Date.now());
     const tried: string[] = [];
     const unread: string[] = [];
     let isNamed = false;
     try {
-      for (const push of await this.context.issues.listUnreadPushesAsync(Date.now())) {
+      for (const push of this.remotes.hasMessages ? listed : []) {
         if (this.signal.aborted)
           return;
         const started = performance.now();
@@ -100,7 +99,7 @@ export class CommitTextReader implements IEventListener {
       }
     }
     finally {
-      if ((this.context.issues.noteReadPushes(tried, unread) || isNamed) && !this.signal.aborted)
+      if ((this.context.issues.noteReadPushes(listed, tried, unread) || isNamed) && !this.signal.aborted)
         this.events.publish(new Event(EventName.TeammateIssuesChanged, null));
     }
   }

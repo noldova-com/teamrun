@@ -207,6 +207,52 @@ export class CommitTextReaderTests {
   }
 
   @TestMethod
+  public async tellsOfAnUnreadCloneUntilItsPushIsTooOldAlsoAfterAPassThatBroke(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const remotes = new FakePushRemotes();
+    const texts = CommitTextReaderTests.readerOf(host, remotes);
+    const { connection } = host.context.database;
+    await CommitTextReaderTests.pushAsync(host, await host.openProjectAsync(), await PushRecording.teammateAsync(host, "Bob"), remotes, "fix", "other");
+    const passAsync = async (): Promise<string> => {
+      await CommitTextReaderTests.passAsync(texts, host);
+      const { unreadCommits } = await new TeammateIssuesService(host.context, host.events).listAsync();
+      return `${unreadCommits.length} unread, ${host.listener.count(EventName.TeammateIssuesChanged)} told`;
+    };
+
+    remotes.messagesFailure = new Error("broken");
+    const failed = await passAsync();
+    remotes.messagesFailure = null;
+    await connection.executeAsync(new SqlQuery("CREATE TRIGGER refused BEFORE INSERT ON pushTexts BEGIN SELECT RAISE(ABORT, 'full'); END"));
+    const broke = await passAsync();
+    await connection.executeAsync(new SqlQuery("UPDATE branchPushes SET pushedAt = '2026-01-01T00:00:00.000Z'"));
+    const old = await passAsync();
+
+    Assert.areEqual("1 unread, 1 told", failed);
+    Assert.areEqual(failed, broke);
+    Assert.areEqual("0 unread, 2 told", old);
+    Assert.areEqual("0 unread, 2 told", await passAsync());
+  }
+
+  @TestMethod
+  public async leavesOutARecentPushRecordedBeforeTheCommitBeforeWasKept(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const remotes = new FakePushRemotes();
+    const texts = CommitTextReaderTests.readerOf(host, remotes);
+    const { connection } = host.context.database;
+    await CommitTextReaderTests.pushAsync(host, await host.openProjectAsync(), await PushRecording.teammateAsync(host, "Bob"), remotes,
+      "made", "moved", "upgraded");
+    await connection.executeAsync(new SqlQuery("UPDATE branchPushes SET previousCommitId = 'cccccccccc' WHERE branch = 'moved'"));
+    await connection.executeAsync(new SqlQuery("UPDATE branchPushes SET previousCommitId = NULL WHERE branch = 'upgraded'"));
+
+    await CommitTextReaderTests.passAsync(texts, host);
+
+    Assert.areEqual(`app origin/made new..${PushedClone.commit},app origin/moved cccccccccc..${PushedClone.commit}`, [...remotes.asked].sort().join());
+    Assert.areEqual("made,moved", (await connection.queryAsync(new SqlQuery("SELECT branch FROM pushTexts JOIN branchPushes ON id = pushId ORDER BY branch")))
+      .map(t => t.readString("branch")).join());
+    Assert.areEqual("", CommitTextReaderTests.failuresOf(host));
+  }
+
+  @TestMethod
   public async readsNothingWithoutAGitModuleThatGivesMessagesOrOfAnOldPush(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const remotes = new FakePushRemotes();
@@ -273,7 +319,7 @@ export class CommitTextReaderTests {
     await new CommitTextReader(host.context, remotes, host.events, host.log, new AbortController().signal, broken).runAsync();
 
     Assert.areNotEqual("", failed);
-    Assert.areEqual(`${failed},Couldn't read which issues pushed commits name: TypeError`, CommitTextReaderTests.failuresOf(host));
+    Assert.areEqual(`${failed},${failed},Couldn't read which issues pushed commits name: TypeError`, CommitTextReaderTests.failuresOf(host));
   }
 
   private static readerOf(host: CoreHost, remotes: FakePushRemotes): CommitTextReader {

@@ -66,10 +66,10 @@ export class IssueStore {
     return [...new Map(commits.map(t => [JSON.stringify(t.toJson()), t])).values()];
   }
 
-  public noteReadPushes(tried: readonly string[], unread: readonly string[]): boolean {
+  public noteReadPushes(listed: readonly UnreadPush[], tried: readonly string[], unread: readonly string[]): boolean {
     const before = this.unread;
     const others = new Set(tried);
-    this.unread = new Set([...[...before].filter(t => !others.has(t)), ...unread]);
+    this.unread = new Set([...listed.map(t => t.id).filter(t => before.has(t) && !others.has(t)), ...unread]);
     return this.unread.size !== before.size || unread.some(t => !before.has(t));
   }
 
