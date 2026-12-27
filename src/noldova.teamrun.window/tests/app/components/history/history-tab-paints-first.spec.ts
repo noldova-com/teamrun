@@ -54,17 +54,15 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
     expect(rows()).toBe(3);
   });
 
-  it("draws the messages once the empty tab is painted too when the chat was read before its tab was drawn", async () => {
+  it("draws the messages with the tab when the chat was read before its tab was drawn", async () => {
     const store = TestBed.inject(ChatStoreService);
     const waits = await showOtherAsync();
     store.conversationOpening("c1");
     await Wait.until(() => expect(isRead()).toBe(true));
     await feed.view.showAsync("c1");
-    const before = [paints.held.length - waits, rows()];
-    Required.of(paints.held.at(-1))();
     await feed.view.settleAsync();
 
-    expect(before).toEqual([1, 0]);
+    expect(paints.held).toHaveLength(waits);
     expect(rows()).toBe(3);
   });
 

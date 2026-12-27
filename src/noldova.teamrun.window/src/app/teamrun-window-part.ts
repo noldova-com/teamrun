@@ -41,7 +41,9 @@ import { ChatPullRequests } from "./services/chat-pull-requests";
 import { ChatStoreService } from "./services/chat-store.service";
 import { ChatTerminals } from "./services/chat-terminals";
 import { ClippedContentService } from "./services/clipped-content.service";
+import { ClockService } from "./services/clock.service";
 import { ComputerUseBorder } from "./services/computer-use-border";
+import { ConversationLoader } from "./services/conversation-loader";
 import { DailyBackupNote } from "./services/daily-backup-note";
 import { EngineResync } from "./services/engine-resync";
 import { ImageViewerService } from "./services/image-viewer.service";
@@ -140,7 +142,8 @@ export class TeamRunWindowPart implements IWindowPart {
     ChatPageAction.register(context, store);
     for (const source of TeamRunSearchSources.of(context))
       context.registerSearchSource(source);
-    context.registerDocument(new DocumentContribution(Resources.conversationDocumentName, () => import("./components/conversation/conversation.component").then(t => t.ConversationComponent),
+    const conversations = new ConversationLoader(store, new ClockService());
+    context.registerDocument(new DocumentContribution(Resources.conversationDocumentName, () => conversations.loadAsync(),
       ContentPadding.None, new WorkDotDocument()));
     context.registerDocument(new DocumentContribution(Resources.imageDocumentName, () => import("./components/image-document/image-document.component").then(t => t.ImageDocumentComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.organizationDocumentName,

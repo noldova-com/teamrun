@@ -177,6 +177,7 @@ export class Resources {
   public static readonly messagePageSize: number = 50;
   public static readonly historyReadsAtOnce: number = 1;
   public static readonly historyReadPatienceMilliseconds: number = 200;
+  public static readonly openingReadPatienceMilliseconds: number = 800;
   public static readonly slowSendMilliseconds: number = 1_000;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
   public static readonly stepTextLimit: number = 16 * 1024 * 1024;
