@@ -5536,6 +5536,10 @@ export declare class Resources {
    */
   public static readonly claudeRunInBackgroundField: string;
   /**
+   * The model Claude Code names on a message of its own, such as the notice of a usage limit, which no model wrote: `<synthetic>`.
+   */
+  public static readonly claudeNoticeModel: string;
+  /**
    * The status of the sub-agent tool's result for a sub-agent that finished: `completed`.
    */
   public static readonly claudeAgentCompletedStatus: string;
