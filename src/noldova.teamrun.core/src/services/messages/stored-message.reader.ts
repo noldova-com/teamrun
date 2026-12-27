@@ -8,10 +8,11 @@
 
 import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Approval, DetailKind, JsonDepth, Message, MessageAuthor, MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import type { ILog } from "../../interfaces/i-log.js";
+import { ExpandedRecord } from "../../models/expanded-record.js";
 import { Resources } from "../../resources.js";
 
 export class StoredMessageReader {
@@ -28,13 +29,13 @@ export class StoredMessageReader {
   }
 
   public read(record: DataRecord): Message | null {
-    const text = record.readString(Resources.jsonColumn);
     const row = StoredMessageReader.placeOf(record);
-    const json = this.objectOf(record);
-    if (Object.isNull(json))
-      return StoredMessageReader.standIn(row, text);
+    const reader = this.readerOf(record);
+    if (Object.isNull(reader))
+      return StoredMessageReader.standIn(row, record.readString(Resources.jsonColumn));
+    const json = reader.toJson();
     try {
-      return Message.fromJson(json);
+      return Message.fromReader(reader);
     }
     catch (error) {
       this.note(record, json, error);
@@ -43,13 +44,13 @@ export class StoredMessageReader {
       return Message.fromJson({ ...json, [ProtocolResources.detailsField]: this.detailsOf(record, json).map(t => t.toJson()) });
     }
     catch {
-      return StoredMessageReader.standIn({ ...json, ...row }, text);
+      return StoredMessageReader.standIn({ ...json, ...row }, record.readString(Resources.jsonColumn));
     }
   }
 
   public readDetails(record: DataRecord): readonly MessageDetail[] {
-    const json = this.objectOf(record);
-    return Object.isNull(json) ? [] : this.detailsOf(record, json);
+    const json = this.readerOf(record)?.toJson();
+    return Object.isUndefined(json) ? [] : this.detailsOf(record, json);
   }
 
   public readApprovals(records: readonly DataRecord[]): readonly Approval[] {
@@ -57,8 +58,8 @@ export class StoredMessageReader {
   }
 
   public readApproval(record: DataRecord): Approval | null {
-    const json = this.objectOf(record);
-    if (Object.isNull(json))
+    const json = this.readerOf(record)?.toJson();
+    if (Object.isUndefined(json))
       return null;
     try {
       return Approval.fromJson(json);
@@ -75,9 +76,10 @@ export class StoredMessageReader {
     this.logged.add(name);
   }
 
-  private objectOf(record: DataRecord): JsonObject | null {
+  private readerOf(record: DataRecord): JsonReader | null {
     try {
-      return JsonDepth.parse(record.readString(Resources.jsonColumn)).toJson();
+      return record instanceof ExpandedRecord ? JsonReader.fromValue(JsonDepth.limit(record.value, JsonReader.maximumDepth))
+        : JsonDepth.parse(record.readString(Resources.jsonColumn));
     }
     catch (error) {
       this.note(record, {}, error);

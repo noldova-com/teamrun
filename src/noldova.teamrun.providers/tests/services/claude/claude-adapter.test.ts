@@ -27,7 +27,7 @@ import { ApiKeyVendor, AuthStatus, BackgroundTaskStatus, ChatMemberSettings, Cla
   SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, Deadline, InvalidOperationException, ProcessCommand,
+import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, ClaudeProjectSetup, Deadline, InvalidOperationException, ProcessCommand,
   ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
@@ -1073,6 +1073,49 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async saysOncePerChatThatAProjectsOwnSetupIsNotLoadedUntilThePersonTrustsItInClaudeCodeAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const provider = host.createProvider();
+    const config = join(provider.profileDir, ".claude.json");
+    const project = host.directory.resolve("project");
+    const plain = host.directory.resolve("plain");
+    for (const folder of [provider.profileDir, project, plain])
+      mkdirSync(folder, { recursive: true });
+    writeFileSync(join(project, "CLAUDE.md"), "Rules");
+    const adapter = host.createAdapter();
+    const notesAsync = async (session: string, resume: string | null, folder: string, text: string, isolated: boolean = false): Promise<string> => {
+      writeFileSync(config, text);
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init(session, "none", null, []), SdkMessages.success(session, "done")]);
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(new TurnRequest(provider, folder, "Hi", new RequestedSettings("claude", null, null), resume, [], null, null, {}, false,
+        null, [], null, undefined, SharedMcpValues.none, null, isolated), listener, new AbortController().signal);
+      return listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|");
+    };
+    const trusting = JSON.stringify({ projects: { [realpathSync(project).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } } });
+
+    const first = await notesAsync("s-one", null, project, "{}");
+    const again = await notesAsync("s-one", "s-one", project, "{}");
+    const branched = await notesAsync("s-two", "s-one", project, "{}");
+    const onward = await notesAsync("s-two", "s-two", project, "{}");
+    const other = await notesAsync("s-three", null, project, "{}");
+    const quiet = [await notesAsync("s-four", null, plain, "{}"), await notesAsync("s-five", null, project, "{"),
+      await notesAsync("s-six", null, project, "{}", true), await notesAsync("s-seven", null, project, trusting)];
+    const later = await notesAsync("s-seven", "s-seven", project, "{}");
+    await adapter.shutdown();
+    const usual = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-usual", "none", null, []), SdkMessages.success("s-usual", "done")]);
+    const own = new RecordingTurnListener();
+    await usual.runTurn(new TurnRequest(null, project, "Hi", new RequestedSettings("claude", null, null), null), own, new AbortController().signal);
+    await usual.shutdown();
+
+    const note = Resources.formatClaudeProjectUntrusted(ClaudeProjectSetup.trustCommandOf(project, provider.profileDir, process.platform));
+    Assert.areEqual(JSON.stringify([note, "", "", "", note, note]), JSON.stringify([first, again, branched, onward, other, later]));
+    Assert.areEqual(JSON.stringify(["", "", "", ""]), JSON.stringify(quiet));
+    Assert.areEqual(Resources.formatClaudeProjectUntrusted(ClaudeProjectSetup.trustCommandOf(project, null, process.platform)),
+      own.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+  }
+
+  @TestMethod
   @Timeout(180_000)
   public async runsAProjectsHookInARealClaudeCodeTurnOnlyOnceThePersonTrustedThatProjectAsync(): Promise<void> {
     using host = new ClaudeTestHost();
@@ -1115,6 +1158,47 @@ export class ClaudeAdapterTests {
     Assert.areEqual("project", await hooksOf(projects));
     Assert.areEqual("clone", await hooksOf(clone));
     await Promise.all(exits);
+  }
+
+  @TestMethod
+  public async readsTrustAndServersOfAProviderInTheUsualFolderFromTheFileClaudeCodeKeepsThem(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const home = host.directory.resolve("home");
+    const usual = join(home, ".claude");
+    const named = host.directory.resolve("named");
+    const project = host.directory.resolve("project");
+    for (const folder of [usual, named, project])
+      mkdirSync(folder, { recursive: true });
+    const configOf = (server: string): string => JSON.stringify({ mcpServers: { [server]: { command: server } },
+      projects: { [realpathSync(project).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } } });
+    const read = async (folder: string, configDir: string | undefined): Promise<string> => {
+      const adapter = host.createAdapter({ ...host.environment, CLAUDE_CONFIG_DIR: configDir }, host.command, host.timings, home);
+      const provider = new Provider("acc-1", "claude", "Home", folder, AuthStatus.Unknown, null, null, null, null, "t").withOwnMcpServers(true);
+      const query = new FakeClaudeQuery([SdkMessages.init("s-usual", "none", null, []), SdkMessages.success("s-usual", "done")]);
+      host.factory.next = query;
+      await adapter.runTurn(new TurnRequest(provider, project, "Hi", new RequestedSettings("claude", null, null), null), new RecordingTurnListener(),
+        new AbortController().signal);
+      const listed = (await adapter.listOwnMcpServers(provider)).map(t => t.name).join(",");
+      await adapter.shutdown();
+      return [host.factory.lastOptions?.settingSources?.join(","), Object.keys(query.servers[0] ?? {}).join(","), listed].join("|");
+    };
+
+    writeFileSync(join(home, ".claude.json"), configOf("docs"));
+    Assert.areEqual("user,project,local|docs|docs", await read(usual, undefined));
+    Assert.areEqual("user||", await read(named, undefined));
+    writeFileSync(join(named, ".claude.json"), configOf("named"));
+    Assert.areEqual("user,project,local|named|named", await read(named, undefined));
+    Assert.areEqual("user,project,local|named|named", await read(named, named));
+    Assert.areEqual("user||", await read(usual, named));
+    for (const folder of [usual, named])
+      writeFileSync(join(folder, ".config.json"), String.empty);
+    Assert.areEqual("user,project,local|docs|docs", await read(usual, undefined));
+    Assert.areEqual("user,project,local|named|named", await read(named, undefined));
+    writeFileSync(join(usual, ".config.json"), configOf("older"));
+    writeFileSync(join(named, ".config.json"), JSON.stringify({ mcpServers: { older: { command: "older" } } }));
+    Assert.areEqual("user,project,local|older|older", await read(usual, undefined));
+    Assert.areEqual("user|older|older", await read(named, undefined));
+    Assert.areEqual("user|older|older", await read(named, named));
   }
 
   @TestMethod
@@ -4054,6 +4138,16 @@ export class ClaudeAdapterTests {
     const adapter = host.createAdapter();
 
     Assert.areEqual("true,false", [await adapter.hasSessionAsync(provider, "s-1"), await adapter.hasSessionAsync(provider, "s-2")].join(","));
+  }
+
+  @TestMethod
+  public async findsASessionOfTheUsualFolderWithoutAProvider(): Promise<void> {
+    using host = new ClaudeTestHost();
+    mkdirSync(host.directory.resolve(".claude/projects/D--work"), { recursive: true });
+    writeFileSync(host.directory.resolve(".claude/projects/D--work/s-1.jsonl"), "{}\n");
+    const adapter = host.createAdapter({ ...host.environment, CLAUDE_CONFIG_DIR: undefined }, undefined, undefined, host.directory.path);
+
+    Assert.areEqual("true,false", [await adapter.hasSessionAsync(null, "s-1"), await adapter.hasSessionAsync(null, "s-2")].join(","));
   }
 
   @TestMethod

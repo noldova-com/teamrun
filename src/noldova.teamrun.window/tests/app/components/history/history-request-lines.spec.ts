@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ApprovalRefusal, DetailKind, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ApprovalRefusal, DetailKind, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import { TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
@@ -16,6 +16,7 @@ import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { InactiveWindow } from "../../../fixtures/inactive-window.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -318,7 +319,11 @@ describe("HistoryComponent with answered requests in the collapsed messages line
   it("moves no focus into another chat shown while the window wasn't active", async () => {
     await leaveOnRequestAsync();
     await answerAsync();
-    requests.feed.view.fixture().componentRef.setInput("chatId", "c2");
+    const other = AnsweredRequests.chatIdOf("Dan");
+    const page = JSON.stringify(await requests.feed.context.requestAsync(FakeWindowPartContext.qualify(MethodName.MessagePage),
+      new MessagePageParams("c1", null, null, Resources.messagePageSize, false, false).toJson()));
+    requests.feed.context.answer(MethodName.MessagePage, () => JSON.parse(page.replaceAll('"c1"', JSON.stringify(other))));
+    await requests.feed.view.showAsync(other);
     await requests.feed.view.settleAsync();
     await Wait.until(() => expect(requests.heads()).toHaveLength(1));
     inactive.return();

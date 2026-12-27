@@ -200,6 +200,7 @@ export { ClaudeTurn } from "../services/claude/claude-turn.js";
 export { ClaudeUsageLedger } from "../services/claude/claude-usage-ledger.js";
 export { ClaudeUsageReader } from "../services/claude/claude-usage.reader.js";
 export { ClaudeInstructions } from "../services/claude/claude-instructions.js";
+export { ClaudeProjectSetup } from "../services/claude/claude-project-setup.js";
 export { AppServerClient } from "../services/codex/app-server-client.js";
 export { CodexAdapter } from "../services/codex/codex-adapter.js";
 export { CodexEnvironment } from "../services/codex/codex-environment.js";
