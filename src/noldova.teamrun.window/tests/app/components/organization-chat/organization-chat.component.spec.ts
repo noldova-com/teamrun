@@ -17,8 +17,8 @@ import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.wind
 import {
   AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, Department, DetailKind, EventName, Harness,
   Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
-  MessageStatus,
-  MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, OrganizationTargetKind, Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
+  MessageStatus, MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, OrganizationTargetKind,
+  Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
