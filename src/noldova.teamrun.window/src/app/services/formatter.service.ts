@@ -9,7 +9,7 @@
 import { Injectable } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { DetailKind, FileChangeReader, type FileChangeSummary, JsonDepth, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
+import { type ChatMemberSettings, DetailKind, FileChangeReader, type FileChangeSummary, JsonDepth, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
   PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ProviderModel, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
   Resources as ProtocolResources, SubAgent, type Teammate,
   ShownSize, TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
@@ -93,11 +93,12 @@ export class FormatterService {
     return Object.isUndefined(provider) ? name : Resources.formatProviderChoice(name, provider.label);
   }
 
-  public teammateSummary(teammate: Teammate, providers: readonly Provider[], kinds: readonly ProviderKind[], catalog?: ModelCatalog, thread: ChatThread | null = null): string {
+  public teammateSummary(teammate: Teammate, providers: readonly Provider[], kinds: readonly ProviderKind[], catalog?: ModelCatalog, thread: ChatThread | null = null,
+    settings: ChatMemberSettings = teammate.settingsWith(null)): string {
     const provider = providers.find(t => t.id === teammate.providerId);
-    const model = thread?.model ?? teammate.model;
+    const model = thread?.model ?? settings.model;
     return [this.teammateProvider(teammate, providers, kinds),
-      this.modelName(model, provider?.kind ?? null, kinds, catalog), ModelCatalog.effortNameIn(catalog, model, thread?.effort ?? teammate.effort)].join(Resources.titleSeparator);
+      this.modelName(model, provider?.kind ?? null, kinds, catalog), ModelCatalog.effortNameIn(catalog, model, thread?.effort ?? settings.effort)].join(Resources.titleSeparator);
   }
 
   public teammateProvider(teammate: Teammate, providers: readonly Provider[], kinds: readonly ProviderKind[]): string {
