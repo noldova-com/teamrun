@@ -19,7 +19,7 @@ export class PickedMentions {
     let last = 0;
     for (const chip of chips) {
       const teammate = available.find(t => t.teammateId === chip.id);
-      if (Object.isUndefined(teammate) || found.some(t => t.start === chip.start && t.mention.teammateId === chip.id))
+      if (Object.isUndefined(teammate) || found.some(t => t.start === chip.start && (t.mention.teammateId === chip.id || t.end > chip.end)))
         continue;
       result += text.slice(last, chip.start) + Resources.formatMention(teammate.name);
       last = chip.end;

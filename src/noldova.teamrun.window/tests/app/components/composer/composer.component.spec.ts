@@ -3504,7 +3504,11 @@ describe("ComposerComponent", () => {
       .toEqual(["Robert", true, "Ask @Robert", ["bob"]]);
   });
 
-  it("sends to the teammate picked, and shows them on the picker, after Backspace leaves a first word that two teammates share", async () => {
+  it.each([
+    { title: "to the teammate picked after Backspace leaves a first word that two teammates share", typed: "", text: "Ask @Anna Dev", id: "dev",
+      name: "Anna Dev" },
+    { title: "to the other teammate once their last word is typed after it", typed: " Docs", text: "Ask @Anna Docs", id: "docs", name: "Anna Docs" }
+  ])("sends $title, and shows them on the picker", async ({ typed, text, id, name }) => {
     const data = new TeammateFixture(context);
     data.teammates.push(new Teammate("dev", "Anna Dev", null, "a1", Harness.Provider, null, null, "t", "t"),
       new Teammate("docs", "Anna Docs", null, "a1", Harness.Provider, null, null, "t", "t"));
@@ -3518,12 +3522,13 @@ describe("ComposerComponent", () => {
     box().setSelectionRange(end, end);
     await key("Backspace");
     const shortened = box().value.trimEnd();
+    if (typed.length > 0)
+      await type(`${shortened}${typed}`);
     const shown = summary();
     await send();
     await Wait.until(() => expect(sent()).toHaveLength(1));
 
-    expect([shortened, shown?.includes("Anna Dev"), sent()[0]?.text.trimEnd(), sent()[0]?.mentionedTeammateIds])
-      .toEqual(["Ask @Anna", true, "Ask @Anna Dev", ["dev"]]);
+    expect([shortened, shown?.includes(name), sent()[0]?.text.trimEnd(), sent()[0]?.mentionedTeammateIds]).toEqual(["Ask @Anna", true, text, [id]]);
   });
 
   it("completes a name with spaces across the space it's typed with, writing the whole name as one mention", async () => {

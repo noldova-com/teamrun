@@ -21,7 +21,7 @@ describe("PickedMentions", () => {
     new PickedMentionsCase("a first word that only one teammate has", "Ask [@Code](mention:code) please", "Ask @Code please"),
     new PickedMentionsCase("a first word that two teammates share", "Ask [@Anna](mention:dev) and [@Anna](mention:docs) please",
       "Ask @Anna Dev and @Anna Docs please"),
-    new PickedMentionsCase("a shortened name before another teammate's last word", "Ask [@Anna](mention:dev) Docs", "Ask @Anna Dev Docs"),
+    new PickedMentionsCase("a shortened name completed to another teammate's", "Ask [@Anna](mention:dev) Docs", "Ask @Anna Docs"),
     new PickedMentionsCase("an old name that another teammate has now", "Ask [@Bob](mention:bob) and [@Bob](mention:carol)", "Ask @Robert and @Bob"),
     new PickedMentionsCase("a teammate who is gone", "Ask [@Dan](mention:dan) please", "Ask @Dan please")
   ])("gives $kind the names that find the teammates picked", ({ value, named }) => {
