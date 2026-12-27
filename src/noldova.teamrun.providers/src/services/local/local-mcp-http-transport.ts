@@ -13,6 +13,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 
+import { LocalHttpRequest } from "./local-http-request.js";
 import { LocalMcpMessageLimit } from "./local-mcp-message-limit.js";
 import { LocalResources } from "./local-resources.js";
 
@@ -59,10 +60,11 @@ export class LocalMcpHttpTransport implements Transport {
   }
 
   private async fetchAsync(address: string | URL, init?: RequestInit): Promise<Response> {
-    const { method, body, signal } = { ...init };
+    const { method, headers, body, signal } = { ...init };
     const goesOn = method === LocalResources.deleteMethod || String(body).includes(LocalResources.mcpCancelledMethod);
     const signals = [signal, goesOn ? null : this.ending.signal].filter(t => !Object.isNull(t) && !Object.isUndefined(t));
-    return LocalMcpMessageLimit.limit(await fetch(address, { ...init, signal: AbortSignal.any(signals) }), () => void this.close());
+    return LocalMcpMessageLimit.limit(await LocalHttpRequest.sendAsync(address, String(method), headers, Object.isString(body) ? body : null, AbortSignal.any(signals)),
+      () => void this.close());
   }
 
   private static ignore(): void {

@@ -60,7 +60,7 @@ export class ReplyOrigins {
     return message.details.some(t => JsonObjects.is(t.payload) && t.payload[ProtocolResources.sourceField] === source);
   }
 
-  private static isCompaction(reply: Message): boolean {
+  public static isCompaction(reply: Message): boolean {
     return reply.details.some(t => JsonObjects.is(t.payload) && t.payload[Resources.idleCompactionField] === true);
   }
 }

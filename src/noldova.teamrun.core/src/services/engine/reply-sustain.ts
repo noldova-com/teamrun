@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { AuthStatus, type ChatMember, ChatMemberParams, Event, EventName, type Message, type Provider,
+import { AuthStatus, type ChatMember, ChatMemberParams, Event, EventName, type Message, MessageAuthor, type Provider,
   RequestedSettings, type Teammate, TeammateFallback, type WrittenTime } from "@noldova/teamrun.protocol";
 
 import { SessionCarry } from "../../enums/session-carry.js";
@@ -45,6 +45,7 @@ import { EarlyNotes } from "./early-notes.js";
 import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
 import { ParticipantContext } from "./participant-context.js";
+import { ReplyOrigins } from "./reply-origins.js";
 import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { TurnState } from "./turn-state.js";
@@ -224,8 +225,13 @@ export class ReplySustain {
     const called = await this.teammates.findAsync(reply.teammateId);
     const failed = await this.messages.findAsync(reply.id);
     const provider = item.provider;
-    if (Object.isNull(called) || !called.sustain || Object.isNull(provider) || Object.isNull(run.limit) || item.run.isCancelled || Object.isNull(failed))
+    if (Object.isNull(called) || !called.sustain || Object.isNull(provider) || Object.isNull(run.limit) || item.run.isCancelled || Object.isNull(failed)
+      || ReplyOrigins.isCompaction(failed))
       return null;
+    const asked = await this.askedOfAsync(item);
+    if (Object.isNull(asked))
+      return null;
+    const stopped = ParticipantContext.keepingWakeOf(failed, item.continued);
     const teammate = await this.chats.teammateInAsync(called, reply.chatId);
     const ran = new TeammateFallback(provider.id, run.requested.model);
     const tried = new Set(await this.context.database.connection.runInTransactionAsync(async transaction => {
@@ -247,7 +253,7 @@ export class ReplySustain {
         return null;
       }
       const window = await this.messages.findWindowTokensAsync(entry.providerId, entry.model);
-      if (!Object.isNull(await context.createHandoverAsync(failed, item.trigger, failed, item.handOffs, window, item.instructions, summary)))
+      if (!Object.isNull(await context.createHandoverAsync(stopped, asked, stopped, item.handOffs, window, item.instructions, summary)))
         break;
       const account = await this.sustain.accountOfAsync(entry);
       await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, account, Resources.sustainAttemptNoRoom);
@@ -255,8 +261,8 @@ export class ReplySustain {
     }
     const placed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const place = await this.places.beforeWaitingAsync(reply.chatId, transaction);
-      const continued = await this.prepareTeammateReplyAsync(teammate, item.trigger, place.sequence,
-        new Date().toISOString(), item.hop, item.turns, item.chain, failed, transaction);
+      const continued = await this.prepareTeammateReplyAsync(teammate, asked, place.sequence,
+        new Date().toISOString(), item.hop, item.turns, item.chain, stopped, transaction);
       if (Object.isNull(continued) || item.run.isCancelled)
         return null;
       const moved = await this.places.makeRoomAsync(place, 1, transaction);
@@ -270,6 +276,13 @@ export class ReplySustain {
     this.state.follow(next);
     this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
     return next;
+  }
+
+  private async askedOfAsync(item: ReplyWork): Promise<Message | null> {
+    let asked: Message | null = item.trigger;
+    while (!Object.isNull(item.wake) && asked?.author === MessageAuthor.Provider && asked.teammateId === item.message.teammateId)
+      asked = Object.isNull(asked.inReplyTo) ? null : await this.messages.findAsync(asked.inReplyTo);
+    return asked;
   }
 
   private async noteAllOutAsync(run: ReplyRun, teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, skipped: ReadonlySet<string>,

@@ -927,6 +927,12 @@ export interface IProviderAdapter {
   readonly takesNotes?: boolean;
 
   /**
+   * Whether a summary TeamRun has the provider's model write for a compaction may take as long as it needs, since a slow model writes it, such as one
+   * on the person's own computer. Absent or `false`: TeamRun waits `Resources.ownSummaryTimeout`.
+   */
+  readonly hasSlowSummaries?: boolean;
+
+  /**
    * The mode a plan-first turn starts in, one of `modes`, read-only; the turn goes on in its requested `mode` once the person approves its plan.
    * Absent or `null` when the provider has none, and then a chat's Plan first doesn't apply to its replies.
    */
@@ -9629,6 +9635,16 @@ export declare class Resources {
    * The text of a continuation's prompt when the reply that stopped at a usage limit wrote nothing.
    */
   public static readonly sustainStoppedBeforeWriting: string;
+
+  /**
+   * What a continuation is told of a stopped turn that the provider had started by itself, before what that turn wrote: the note of its start.
+   */
+  public static formatSustainWoken(note: string): string;
+
+  /**
+   * What follows `formatSustainWoken` when that turn stopped before it wrote anything.
+   */
+  public static readonly sustainWokenStopped: string;
 
   /**
    * The window a handover's target is taken to have when no reply on its provider and model reported one.
