@@ -700,6 +700,7 @@ With the wheel, the trackpad and the keys, a chat scrolls without bars.
 Choose **Add files** (the **+** in the box), or paste or drop files on it.
 You can attach up to 10 files to a message: up to 10 MiB per image and 100 MiB per other file.
 Pasting more than 262,144 characters of text attaches it as a text file, `pasted.txt`, instead of filling the box.
+Cells copied from a spreadsheet come with a picture of them; TeamRun pastes their text and leaves the picture out.
 
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
 Your message lists each attached file on its own line, in order: its icon, its name and its size.

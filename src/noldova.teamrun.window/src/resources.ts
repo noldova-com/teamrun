@@ -227,6 +227,7 @@ export class Resources {
   public static readonly binaryMediaType: string = "application/octet-stream";
   public static readonly pastedTextMediaType: string = "text/plain";
   public static readonly pastedTextName: string = "pasted.txt";
+  public static readonly pastedPictureName: string = "image.png";
   public static readonly dataUrlSeparator: string = ",";
   public static readonly dataUrlStart: string = "data:";
   public static readonly enterKey: string = "Enter";
