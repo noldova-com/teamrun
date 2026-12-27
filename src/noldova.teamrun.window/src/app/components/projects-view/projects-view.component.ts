@@ -638,6 +638,6 @@ export class ProjectsViewComponent {
     const newest = this.store.newestConversationsOf(projectId).filter(t => !pinned.includes(t.id) && ProjectsViewComponent.isListed(t));
     const order = this.layout.layout().conversationOrderOf(projectId ?? Resources.chatsOrderKey);
     const named = order.map(id => newest.find(t => t.id === id)).filter((t): t is Chat => !Object.isUndefined(t));
-    return [...named, ...newest.filter(t => !order.includes(t.id))];
+    return [...newest.filter(t => !order.includes(t.id)), ...named];
   }
 }
