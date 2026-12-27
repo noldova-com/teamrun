@@ -62,8 +62,8 @@ describe("KeptComposerDraftService", () => {
 
       const kept = { "organization:o1:t8,t9": "Nobody's", "organization:o1:": "To none", "organization:o2:t1": "Elsewhere",
         [own]: "Old\n\nNew", [everyone]: "Older\n\nNewer" };
-      const first: unknown = JSON.parse(String(write.mock.calls[0]?.[1]));
-      expect([shown.take().text, shows, first, stored(), leftOf(drafts), drafts.leftOf("o2")]).toEqual(["Old\n\nNew", 1, kept, kept,
+      const writes: unknown[] = write.mock.calls.map(t => JSON.parse(t[1]));
+      expect([shown.take().text, shows, writes, stored(), leftOf(drafts), drafts.leftOf("o2")]).toEqual(["Old\n\nNew", 1, [kept], kept,
         [["organization:o1:t8,t9", ["t8", "t9"], "Nobody's"], ["organization:o1:", [], "To none"]], []]);
     });
 
@@ -102,6 +102,39 @@ describe("KeptComposerDraftService", () => {
 
       expect([failed, isPut, shown.take().text, stored(), leftOf(drafts)])
         .toEqual([[false, "New", before, 1], true, "Nobody's\n\nNew", { [own]: "Nobody's\n\nNew" }, []]);
+    });
+
+    it.each([
+      { name: "put in the box", from: "organization:o1:t9", move: (t: KeptComposerDraftService): unknown =>
+        t.putInBox("o1", Required.of(t.leftOf("o1")[0]), own) },
+      { name: "moved to its group", from: "organization:o1:t1,t2", move: (t: KeptComposerDraftService): unknown =>
+        t.takeOver("o1", new Map([["organization:o1:t1,t2", own]])) }
+    ])("goes above what was written since the storage was full, never in place of it, when it is $name", ({ from, move }) => {
+      const before = { [from]: "Old", [own]: "New" };
+      localStorage.setItem(key, JSON.stringify(before));
+      const drafts = new KeptComposerDraftService();
+      const shown = drafts.open(own, view);
+      drafts.takeOver("o1", new Map());
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("The storage is full.");
+      });
+      shown.edit(new ComposerDraft(own, "New, and longer", []));
+      move(drafts);
+      const failed = [shown.take().text, stored(), leftOf(drafts).length];
+      write.mockRestore();
+
+      move(drafts);
+
+      expect([failed, shown.take().text, stored(), leftOf(drafts)])
+        .toEqual([["New, and longer", before, 1], "Old\n\nNew, and longer", { [own]: "Old\n\nNew, and longer" }, []]);
+    });
+
+    it("leaves nothing behind when it holds no text", () => {
+      localStorage.setItem(key, JSON.stringify({ "organization:o1:t9": "" }));
+      const drafts = new KeptComposerDraftService();
+      drafts.takeOver("o1", new Map());
+
+      expect([drafts.putInBox("o1", Required.of(drafts.leftOf("o1")[0]), own), textOf(drafts, own), stored()]).toEqual([true, "", {}]);
     });
 
     it("goes below a message being sent from the same box, which the storage keeps too", () => {
@@ -339,15 +372,20 @@ describe("KeptComposerDraftService", () => {
       KeptComposerDraftService.of(context) === KeptComposerDraftService.of(SampleData.createContext())]).toEqual([true, false]);
   });
 
-  it("goes on when the storage refuses a change", () => {
+  it("goes on with what was written last when the storage refuses a change, and keeps that once it can", () => {
     const drafts = new KeptComposerDraftService();
     keep(drafts, "c", "Earlier");
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Full", "QuotaExceededError");
     });
 
     expect(() => keep(drafts, "c", "Later")).not.toThrow();
+    const later = textOf(drafts, "c");
     expect(() => keep(drafts, "c", "")).not.toThrow();
-    expect(textOf(drafts, "c")).toBe("Earlier");
+    const emptied = textOf(drafts, "c");
+    write.mockRestore();
+    keep(drafts, "c", "Last");
+
+    expect([later, emptied, textOf(drafts, "c"), JSON.parse(localStorage.getItem(key) ?? "null")]).toEqual(["Later", "", "Last", { c: "Last" }]);
   });
 });

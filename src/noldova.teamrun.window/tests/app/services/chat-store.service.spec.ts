@@ -6822,6 +6822,19 @@ describe("ChatStoreService", () => {
     });
   });
 
+  it("takes a withdrawal refused because the message waits no more as done, and records any other failure", async () => {
+    await store.initialize();
+    const waiting = new WaitingMessage("w1", MessageDelivery.Queue,
+      new MessageSendParams("c1", "First", SampleData.provenance.requested, "a1", [], [], "alice"), SampleData.timestamp);
+    context.answer(MethodName.WaitingMessageRemove, () => null);
+    const removed = [await store.withdrawWaiting(waiting), WaitingMessageIdParams.fromJson(context.parametersOf(MethodName.WaitingMessageRemove)).id];
+    context.refuse(MethodName.WaitingMessageRemove, ErrorCode.NotFound, "The message waits no more.", "w1");
+    const gone = [await store.withdrawWaiting(waiting), context.noticeText()];
+    context.fail(MethodName.WaitingMessageRemove, "The disk is full.");
+
+    expect([removed, gone, await store.withdrawWaiting(waiting), context.noticeText()]).toEqual([[true, "w1"], [true, null], false, "The disk is full."]);
+  });
+
   it("takes a cancel refused because the reply already ended as done, and records any other failure", async () => {
     await store.initialize();
     context.refuse(MethodName.MessageCancel, ErrorCode.Conflict, "Message m2 is not open.", "m2");

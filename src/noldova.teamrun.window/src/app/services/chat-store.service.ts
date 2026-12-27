@@ -2010,6 +2010,18 @@ export class ChatStoreService {
     }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
   }
 
+  public withdrawWaiting(waiting: WaitingMessage): Promise<boolean> {
+    return this.perform(async () => {
+      try {
+        await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
+      }
+      catch (error) {
+        if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, waiting.id))
+          throw error;
+      }
+    }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
+  }
+
   public sendWaitingNow(waiting: WaitingMessage): Promise<boolean> {
     return this.perform(async () => {
       await this.request(MethodName.WaitingMessageSendNow, new WaitingMessageIdParams(waiting.id).toJson());

@@ -37,6 +37,7 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   private readonly left: WritableSignal<ReadonlyMap<string, readonly LeftDraft[]>> = signal(new Map());
   private readonly sends: Map<KeptDraft, ComposerDraft> = new Map();
   private readonly rests: Map<string, ComposerDraft> = new Map();
+  private readonly unsaved: Map<string, ComposerDraft> = new Map();
   private readonly reached: Map<string, Map<string, Set<string>>> = new Map();
   private readonly missed: WritableSignal<ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>> = signal(new Map());
   private readonly boxes: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
@@ -161,11 +162,14 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
     if (boxes.size === 0)
       return true;
     for (const [key, box] of boxes)
-      entries.set(key, KeptDraftEntry.of(this.fullOf(key, box)));
+      KeptComposerDraftService.put(entries, key, this.fullOf(key, box));
     if (!KeptComposerDraftService.write(entries))
       return false;
-    for (const [key, box] of boxes)
-      this.setRest(key, box);
+    for (const [key, box] of boxes) {
+      this.unsaved.delete(key);
+      this.note(key, this.fullOf(key, box));
+      this.showRest(key, box);
+    }
     return true;
   }
 
@@ -193,7 +197,8 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   }
 
   private restOf(key: string): ComposerDraft {
-    return this.rests.get(key) ?? new ComposerDraft(key, KeptComposerDraftService.read().get(key)?.text ?? String.empty, this.attachments.get(key) ?? []);
+    return this.rests.get(key) ?? this.unsaved.get(key)
+      ?? new ComposerDraft(key, KeptComposerDraftService.read().get(key)?.text ?? String.empty, this.attachments.get(key) ?? []);
   }
 
   private fullOf(key: string, rest: ComposerDraft): ComposerDraft {
@@ -201,9 +206,13 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   }
 
   private setRest(key: string, rest: ComposerDraft): void {
+    this.store(key, rest);
+    this.showRest(key, rest);
+  }
+
+  private showRest(key: string, rest: ComposerDraft): void {
     if (this.isSending(key))
       this.rests.set(key, rest);
-    this.store(key, rest);
     for (const shown of this.opened)
       if (shown.take().conversationId === key && !this.sends.has(shown))
         shown.show(rest);
@@ -211,21 +220,24 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
 
   private store(key: string, rest: ComposerDraft): void {
     const draft = this.fullOf(key, rest);
+    this.note(key, draft);
+    const entries = new Map(KeptComposerDraftService.read());
+    if (!KeptComposerDraftService.put(entries, key, draft) || KeptComposerDraftService.write(entries))
+      this.unsaved.delete(key);
+    else
+      this.unsaved.set(key, rest);
+  }
+
+  private note(key: string, draft: ComposerDraft): void {
     if (draft.attachments.length > 0)
       this.attachments.set(key, draft.attachments);
     else
       this.attachments.delete(key);
     this.noteBox(key, this.isSending(key) || draft.isEmpty ? null : draft);
-    const entries = new Map(KeptComposerDraftService.read());
     if (!draft.isEmpty)
-      entries.set(key, KeptDraftEntry.of(draft));
-    else {
-      this.reached.delete(key);
-      this.missed.update(t => new Map([...t].filter(([other]) => other !== key)));
-      if (!entries.delete(key))
-        return;
-    }
-    KeptComposerDraftService.write(entries);
+      return;
+    this.reached.delete(key);
+    this.missed.update(t => new Map([...t].filter(([other]) => other !== key)));
   }
 
   private noteBox(key: string, draft: ComposerDraft | null): void {
@@ -253,6 +265,13 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
           entries.set(key, entry);
       }
     return entries;
+  }
+
+  private static put(entries: Map<string, KeptDraftEntry>, key: string, draft: ComposerDraft): boolean {
+    if (draft.isEmpty)
+      return entries.delete(key);
+    entries.set(key, KeptDraftEntry.of(draft));
+    return true;
   }
 
   private static write(entries: ReadonlyMap<string, KeptDraftEntry>): boolean {

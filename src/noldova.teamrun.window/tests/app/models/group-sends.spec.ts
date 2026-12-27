@@ -35,6 +35,20 @@ describe("GroupSends", () => {
     expect([isKept, sends.stopAsked()]).toEqual([true, false]);
   });
 
+  it("is preparing only while a send waits and none is being delivered", async () => {
+    const sends = new GroupSends();
+    const before = sends.isPreparing;
+    const sending = sends.next(() => Promise.resolve(true));
+    const waiting = sends.isPreparing;
+    sends.sending.set(true);
+    const delivering = sends.isPreparing;
+    sends.sending.set(false);
+    await sending;
+    await Wait.until(() => expect(sends.pending()).toBe(0));
+
+    expect([before, waiting, delivering, sends.isPreparing]).toEqual([false, true, false, false]);
+  });
+
   it("lets go of the last send's marks when a panel opens while no other is open and nothing is sent", () => {
     const sends = marked(new GroupSends());
 

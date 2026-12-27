@@ -30,6 +30,10 @@ export class GroupSends {
     return this.stop.promise;
   }
 
+  public get isPreparing(): boolean {
+    return this.pending() > 0 && !this.sending();
+  }
+
   public get lastStop(): number {
     return this.stops;
   }
