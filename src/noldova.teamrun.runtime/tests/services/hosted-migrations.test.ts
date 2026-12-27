@@ -66,7 +66,9 @@ export class HostedMigrationsTests {
       "20261225190000-organizationchatresponders",
       "20261226090000-chatinheritances",
       "20261226190000-owedcomparisons",
-      "20261226200000-teammateissues"
+      "20261226200000-teammateissues",
+      "20261226230000-packedpages",
+      "20261226230000-spacemoves"
     ].join(","), HostedMigrations.all.map(t => t.id).join(","));
     Assert.isTrue(HostedMigrations.all.every(t => t.statements.length > 0));
   }
