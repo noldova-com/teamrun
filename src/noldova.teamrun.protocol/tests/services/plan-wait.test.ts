@@ -22,8 +22,9 @@ export class PlanWaitTests {
   }
 
   @TestMethod
-  public goesOnAfterTeamRunsOwnLineOfSettingsACompactedSessionOrATeammateThatWentAhead(): void {
-    for (const source of [Resources.memberSettingsSource, Resources.sessionCompactedSource, Resources.wentAheadSource]) {
+  public goesOnAfterTeamRunsOwnLineOfSettingsAChangedOrCompactedSessionOrATeammateThatWentAhead(): void {
+    for (const source of [Resources.memberSettingsSource, Resources.sessionChangedSource, Resources.sessionCompactedSource,
+      Resources.wentAheadSource]) {
       Assert.isTrue(PlanWaitTests.goesOn(MessageAuthor.TeamRun, PlanWaitTests.note({ [Resources.sourceField]: source })));
       Assert.isFalse(PlanWaitTests.goesOn(MessageAuthor.Provider, PlanWaitTests.note({ [Resources.sourceField]: source })));
       Assert.isFalse(PlanWaitTests.goesOn(MessageAuthor.TeamRun, PlanWaitTests.text({ [Resources.sourceField]: source })));
