@@ -61,7 +61,9 @@ export class ClaudeMcpServers {
   }
 
   public static projectRootOf(folder: string): string {
-    return ClaudeMcpServers.mainRootOf(PersonInstructions.repositoryRoot(realpathSync(folder)));
+    const root = PersonInstructions.repositoryRoot(realpathSync(folder));
+    const [project = root] = ClaudeMcpServers.checkoutsListing(root);
+    return project;
   }
 
   private static async readAsync(file: string): Promise<{ readonly user: Record<string, unknown>; readonly projects: Record<string, unknown> }> {
@@ -100,9 +102,7 @@ export class ClaudeMcpServers {
   }
 
   private static projectKeyOf(folder: string): string {
-    const root = PersonInstructions.repositoryRoot(realpathSync(folder));
-    const [project = root] = ClaudeMcpServers.checkoutsListing(root);
-    return project.replaceAll(Resources.windowsFolderSeparator, Resources.claudeProjectKeySeparator);
+    return ClaudeMcpServers.projectRootOf(folder).replaceAll(Resources.windowsFolderSeparator, Resources.claudeProjectKeySeparator);
   }
 
   private static trustingFoldersOf(folder: string): readonly string[] {
