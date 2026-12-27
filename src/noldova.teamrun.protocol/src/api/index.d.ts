@@ -2020,6 +2020,14 @@ export declare class Resources {
   public static readonly mentionBacktick: string;
   public static readonly mentionTilde: string;
   public static readonly mentionFenceLength: number;
+  /** The most spaces the line that closes a code block may have before its marker, counted from where the block's own marker stands. */
+  public static readonly mentionFenceIndent: number;
+  /** What may stand on a line before the marker that opens a code block: spaces, tabs and list markers. */
+  public static readonly mentionFenceLeadPattern: RegExp;
+  /** A line that can close a code block: its indentation, then its marker, and nothing else. */
+  public static readonly mentionFenceClosePattern: RegExp;
+  /** The emphasis mark that a teammate's name can hold too. */
+  public static readonly mentionEmphasis: string;
   public static readonly mentionCandidatePattern: RegExp;
   public static readonly mentionNextWordPattern: RegExp;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]>;
@@ -20389,6 +20397,8 @@ export declare class SenderEnvironment {
  * longest available name that the following words spell, one space or more apart; a name ends where its last word does, so "@Code Reviewers"
  * mentions "Code", not "Code Reviewer". When no name matches, a first word that begins exactly one available name mentions that teammate,
  * so "@Chat" mentions "Chat GPT" unless another teammate's name also begins with "Chat".
+ * A code block runs to a line that holds only its own marker, at least as long, or to the text's end. A `_` that closes an emphasis opened on
+ * the line isn't part of a name, unless a teammate's name ends with it, so "__@Bob__" mentions "Bob" and "@Bob_" no one.
  */
 export declare class MentionResolver {
   /**
