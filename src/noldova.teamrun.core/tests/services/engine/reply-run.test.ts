@@ -22,9 +22,9 @@ import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, t
   ReplyCheckpoints, ReplyRun, ReplyWork, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
-  ContextUsage, ChatCreateParams, ChatIdParams, ChatMemberParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
+  ContextUsage, ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PictureSize,
-  PlanWindow, PlanWindowName, Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage,
+  PlanWindow, PlanWindowName, Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyPlan, ReplyRetryingPayload, ReplyUsage,
   RequestedSettings, SenderEnvironment, ShownSize, SteerHold, SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport,
   SubAgent, SubAgentStartParams, SubAgentStatus, SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
@@ -2858,6 +2858,52 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  @TestData("plan", "adds")
+  @TestData("plan", "ends")
+  @TestData("hand-off", "adds")
+  @TestData("hand-off", "ends")
+  public async keepsWhatIsSavedInAnEndedReplyRightBeforeItsSubAgentsStep(change: string, step: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running),
+      new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Tidy", null, null),
+      new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    host.adapter.extraDetails = [];
+    const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
+    const update = host.messages.updateHeldAsync.bind(host.messages);
+    host.messages.updateHeldAsync = async (message, held, isStreamed) => {
+      host.messages.updateHeldAsync = update;
+      if (change === "plan")
+        await host.engine.approvePlanAsync(new MessageIdParams(id));
+      else
+        await ReplyRunTests.noteElsewhereAsync(host, id);
+      return await update(message, held, isStreamed);
+    };
+
+    if (step === "ends")
+      await listener.onDetailAsync(ReplyRunTests.helper(SubAgentStatus.Completed));
+    else
+      for (const payload of [null, { output: "done" }])
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Command, "> ls", payload, "c1", "a1"));
+    const reply = await ReplyRunTests.messageAsync(host, id);
+    const details = reply.details;
+
+    Assert.areEqual(change === "plan", ReplyPlan.ofDetails(details)?.approved);
+    Assert.areEqual(change === "plan" ? 0 : 1, details.filter(t => t.text === "Not started").length);
+    Assert.areEqual(step === "ends" ? SubAgentStatus.Completed : SubAgentStatus.Running, ReplyRunTests.subAgentStatus(reply));
+    Assert.areEqual(step === "ends" ? "" : JSON.stringify({ output: "done" }),
+      details.filter(t => t.text === "> ls").map(t => JSON.stringify(t.payload)).join());
+    Assert.areEqual(details.map((_, index) => index).join(), details.map(t => t.sequence).join());
+  }
+
+  @TestMethod
   public async stopsFollowingASubAgentWhoseReplyIsGone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -3188,7 +3234,7 @@ export class ReplyRunTests {
     };
     const listPending = host.approvals.listPendingAsync.bind(host.approvals);
     const find = host.messages.findAsync.bind(host.messages);
-    const update = host.messages.updateAsync.bind(host.messages);
+    const update = host.messages.updateHeldAsync.bind(host.messages);
     host.approvals.listPendingAsync = async (messageId, transaction) => {
       await holdAsync("approvals");
       return listPending(messageId, transaction);
@@ -3197,9 +3243,9 @@ export class ReplyRunTests {
       await holdAsync("reply");
       return find(messageId, transaction);
     };
-    host.messages.updateAsync = async (message, transaction) => {
+    host.messages.updateHeldAsync = async (message, before, isStreamed) => {
       await holdAsync("save");
-      await update(message, transaction);
+      return await update(message, before, isStreamed);
     };
 
     const cancelling = Promise.allSettled([host.engine.cancelAsync(new MessageIdParams(id))]);
@@ -3223,7 +3269,7 @@ export class ReplyRunTests {
       await cancelling;
       host.approvals.listPendingAsync = listPending;
       host.messages.findAsync = find;
-      host.messages.updateAsync = update;
+      host.messages.updateHeldAsync = update;
     }
     const [cancelled] = await cancelling;
     const after = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
@@ -3265,11 +3311,11 @@ export class ReplyRunTests {
       }]
     ]);
     const during = [first, second];
-    const update = host.messages.updateAsync.bind(host.messages);
-    host.messages.updateAsync = async (message, transaction) => {
+    const update = host.messages.updateHeldAsync.bind(host.messages);
+    host.messages.updateHeldAsync = async (message, held, isStreamed) => {
       for (const step of during.shift()?.split(",") ?? [])
         await steps.get(step)?.();
-      await update(message, transaction);
+      return await update(message, held, isStreamed);
     };
 
     await host.engine.cancelAsync(new MessageIdParams(id));
@@ -3310,13 +3356,13 @@ export class ReplyRunTests {
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
     await host.engine.cancelAsync(new MessageIdParams(id));
-    const update = host.messages.updateAsync.bind(host.messages);
-    host.messages.updateAsync = () => Promise.reject(new RangeError("The disk is full."));
+    const update = host.messages.updateHeldAsync.bind(host.messages);
+    host.messages.updateHeldAsync = () => Promise.reject(new RangeError("The disk is full."));
 
     await listener.onTaskStartedAsync(new TaskStart("t1", "Explore", () => Promise.resolve(), "a1"));
     await listener.onDetailAsync(new TurnDetail(DetailKind.Note, "Not the helper's", null, null, "other"));
     await host.until("the failed save's line", () => host.log.lines.some(t => t.startsWith("A stopped reply")));
-    host.messages.updateAsync = update;
+    host.messages.updateHeldAsync = update;
     const unsaved = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
     await listener.onDetailAsync(ReplyRunTests.helper(SubAgentStatus.Completed));
 
@@ -3338,11 +3384,11 @@ export class ReplyRunTests {
     const id = Listed.at(sent.replies, 0).id;
     const listener = ReplyRunTests.listenerOf(host);
     const reported: Promise<void>[] = [];
-    const update = host.messages.updateAsync.bind(host.messages);
-    host.messages.updateAsync = async (message, transaction) => {
+    const update = host.messages.updateHeldAsync.bind(host.messages);
+    host.messages.updateHeldAsync = async (message, held, isStreamed) => {
       if (reported.length === 0)
         reported.push(listener.onDetailAsync(child));
-      await update(message, transaction);
+      return await update(message, held, isStreamed);
     };
 
     await host.engine.cancelAsync(new MessageIdParams(id));
@@ -3522,12 +3568,12 @@ export class ReplyRunTests {
     const { chatId, id, listener, stops } = await ReplyRunTests.followedAsync(host, [ReplyRunTests.helper(SubAgentStatus.Running)]);
     await listener.onTaskStartedAsync(ReplyRunTests.task("t1", "a1", stops));
     await host.engine.cancelAsync(new MessageIdParams(id));
-    const update = host.messages.updateAsync.bind(host.messages);
-    host.messages.updateAsync = () => Promise.reject(new RangeError("The disk is full."));
+    const update = host.messages.updateHeldAsync.bind(host.messages);
+    host.messages.updateHeldAsync = () => Promise.reject(new RangeError("The disk is full."));
     await listener.onTaskEndedAsync(new TaskEnd("t1", BackgroundTaskStatus.Stopped));
     await host.until("the release", () => !host.registry.uses.isUsed("fake"));
     const failed = await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(id)), RangeError);
-    host.messages.updateAsync = update;
+    host.messages.updateHeldAsync = update;
     const unsaved = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
 
     if (cause === "reply")
@@ -3551,10 +3597,10 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const child = new TurnDetail(DetailKind.SubAgent, "Read", new SubAgent("a2", "Explore", "Read", null, SubAgentStatus.Running, true).toJson(), "a2", "a1");
     const { id, listener } = await ReplyRunTests.followedAsync(host, [ReplyRunTests.helper(SubAgentStatus.Running)]);
-    const update = host.messages.updateStreamedAsync.bind(host.messages);
-    host.messages.updateStreamedAsync = () => Promise.reject(new RangeError("The disk is full."));
+    const update = host.messages.updateHeldAsync.bind(host.messages);
+    host.messages.updateHeldAsync = () => Promise.reject(new RangeError("The disk is full."));
     await Assert.throwsAsync(() => listener.onDetailAsync(child), RangeError);
-    host.messages.updateStreamedAsync = update;
+    host.messages.updateHeldAsync = update;
     const unsaved = ReplyRunTests.subAgentStatuses(await ReplyRunTests.messageAsync(host, id));
 
     await host.engine.cancelAsync(new MessageIdParams(id));
@@ -3569,7 +3615,7 @@ export class ReplyRunTests {
     const { chatId, id, listener, stops } = await ReplyRunTests.followedAsync(host, [ReplyRunTests.helper(SubAgentStatus.Running)]);
     await listener.onTaskStartedAsync(ReplyRunTests.task("t1", "a1", stops));
     await host.engine.cancelAsync(new MessageIdParams(id));
-    host.messages.updateAsync = () => Promise.reject(new RangeError("The disk is full."));
+    host.messages.updateHeldAsync = () => Promise.reject(new RangeError("The disk is full."));
     await listener.onTaskEndedAsync(new TaskEnd("t1", BackgroundTaskStatus.Stopped));
 
     await host.engine.forgetAsync([chatId]);
@@ -4514,6 +4560,15 @@ export class ReplyRunTests {
 
   private static subAgentStatuses(message: Message): string {
     return message.details.filter(t => t.kind === DetailKind.SubAgent).map(t => `${t.text}:${SubAgent.fromJson(t.payload).status}`).join();
+  }
+
+  private static noteElsewhereAsync(host: CoreHost, id: string): Promise<void> {
+    return host.context.database.connection.runInTransactionAsync(async transaction => {
+      const stored = await host.messages.findAsync(id, transaction);
+      Assert.isNotNull(stored);
+      await host.messages.updateAsync(stored.withDetail(new MessageDetail(stored.details.length, DetailKind.Note, "Not started",
+        { source: Resources.handOffSource }, "t")), transaction);
+    });
   }
 
   private static async changeElsewhereAsync(host: CoreHost, id: string): Promise<void> {

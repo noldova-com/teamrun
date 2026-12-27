@@ -1254,14 +1254,22 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const failure = new Error("The disk is full.");
     const update = host.messages.updateAsync.bind(host.messages);
+    const updateHeld = host.messages.updateHeldAsync.bind(host.messages);
     const failed = new Set<string>();
+    const failOnce = (message: Message): void => {
+      if (failed.has(message.id)
+        || !message.details.some(t => t.kind === DetailKind.SubAgent && t.text === "Queued" && SubAgent.fromJson(t.payload).status !== SubAgentStatus.Running))
+        return;
+      failed.add(message.id);
+      throw failure;
+    };
     host.messages.updateAsync = async (message, transaction) => {
-      if (!failed.has(message.id)
-        && message.details.some(t => t.kind === DetailKind.SubAgent && t.text === "Queued" && SubAgent.fromJson(t.payload).status !== SubAgentStatus.Running)) {
-        failed.add(message.id);
-        throw failure;
-      }
+      failOnce(message);
       await update(message, transaction);
+    };
+    host.messages.updateHeldAsync = async (message, held, isStreamed) => {
+      failOnce(message);
+      return await updateHeld(message, held, isStreamed);
     };
     const queued: string[] = [];
     const firstQueued = Promise.withResolvers<void>();
