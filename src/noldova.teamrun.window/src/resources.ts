@@ -673,6 +673,12 @@ export class Resources {
   public static readonly issuePathSeparator: string = ", ";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
+  public static readonly actingSignedOut: string = "Sign in to GitHub to do this. Nothing was sent.";
+  public static readonly actingChanged: string = "The pull request changed meanwhile, so nothing was sent. Look at it again.";
+  public static readonly actingRulesChanged: string = "What the rules ask for changed meanwhile, so nothing was sent. Look at it again.";
+  public static readonly actingUnsure: string = "GitHub's answer didn't come, so it isn't known yet whether this was done.";
+  public static readonly actingNotDone: string = "GitHub's answer didn't come, and nothing was done. You can try again.";
+  public static readonly actingRefused: string = "GitHub refused it and gave no reason.";
   public static readonly teammateDraftPullRequest: string = "Draft";
   public static readonly teammateReviewLabels: Readonly<Record<ReviewDecision, string>> = {
     [ReviewDecision.Waiting]: "Waiting for review",
@@ -3073,6 +3079,10 @@ export class Resources {
 
   public static formatPullRequests(count: number): string {
     return Resources.formatCount(count, "pull request", "pull requests");
+  }
+
+  public static formatActingRefused(reason: string): string {
+    return `GitHub refused it: ${reason}`;
   }
 
   public static formatOpenWork(issues: number, pullRequests: number): string {
