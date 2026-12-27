@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 
 import "@noldova/context.core";
 
+import { RunningProcess } from "../../processes/running-process.ts";
 import { OpeningFolder } from "../opening-folder.ts";
 import { ProfileException } from "../profile.exception.ts";
 import { StoppedRuns } from "./fixtures/stopped-runs.fixture.ts";
@@ -61,13 +62,13 @@ describe("OpeningLeftovers", () => {
     assert.equal(existsSync(folder), false);
   });
 
-  it("sees that program also when the terminal's width would cut its command line before the folder", async () => {
+  it("sees that program in the system's list, also when the terminal's width would cut its command line before the folder", async () => {
     const width = process.env["COLUMNS"];
     const folder = await runs.startStoppedAsync();
     await runs.openWithAsync(folder);
     process.env["COLUMNS"] = "80";
     try {
-      await runs.clearAsync();
+      await runs.clearAsync(() => RunningProcess.readAll());
     }
     finally {
       if (Object.isUndefined(width))
