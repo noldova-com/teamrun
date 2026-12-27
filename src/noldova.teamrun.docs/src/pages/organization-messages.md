@@ -130,6 +130,17 @@ Choose the teammate's name in the line to open the chat and answer there instead
 
 ![Two answered requests to send keys under a line that counts them, which say Keys hidden: an allowed one names the terminal Build, and a denied one says a terminal](/screenshots/organization-keys-hidden.png)
 
+### Requests of everyone below
+
+While a teammate below waits for you in its Organization chat, a row right above the message box of its manager's chat shows the request.
+It shows in the chat of every leader above that teammate, however many levels lie between them, and stays in sight while new messages come.
+Each row says who waits and what for, with **Allow** and **Deny**, or **Review** when the row can't show the whole request, or **Answer** for a question.
+Choose the name to open that teammate's chat, and point at it to see since when the request waits.
+The oldest request stands at the message box, and **4 more wait** beside it opens the others above it.
+One answer takes the request away everywhere it shows.
+
+![Five requests above the message box of Lead's chat: Dan's git push, Leo's file change, Zoe's question with Answer, Mia's long command with Review, and Bob's command with Allow, Deny and Show less](/screenshots/organization-requests-below.png)
+
 ## Organization chats
 
 Each teammate has one Organization chat in each organization it belongs to, titled like `Organization · Builder`.
