@@ -752,7 +752,7 @@ describe("OrganizationChatComponent", () => {
   });
 
   describe("a message an earlier version kept for a group that has other teammates by now", () => {
-    const old = "organization:my-organization:alice,bob,gone";
+    const old = "organization:my-organization:a-gone,alice,bob";
     const long = `First line\n${"word ".repeat(400)}end`;
     const stored = (): unknown => JSON.parse(Required.of(globalThis.localStorage.getItem(Resources.keptComposerDraftsStorageKey)));
     const put = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-organization-left-draft button");
@@ -779,6 +779,19 @@ describe("OrganizationChatComponent", () => {
 
       expect([before, put(), sent(), stored()]).toEqual([
         [["You wrote this to Alice, Bob and a removed teammate, and it isn't sent:"], "", [], { [old]: long }, 1, true, true], null, [], { [key]: long }]);
+    });
+
+    it.each([ThemeMode.Light, ThemeMode.Dark])("starts where the names above it and the box below it do, in the %s theme", async mode => {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      onTestFinished(() => AppearanceFixture.reset());
+      element().style.width = "22rem";
+      const start = (selector: string): number => Required.of(element().querySelector(selector)).getBoundingClientRect().left;
+
+      await Wait.until(() => {
+        for (const selector of [".nol-teamrun-organization-left-to", ".nol-teamrun-organization-left-text", ".nol-teamrun-organization-left-draft button",
+          ".nol-teamrun-composer-card"])
+          AppearanceFixture.expectPixels(start(selector), start(".nol-teamrun-organization-recipient-name"));
+      });
     });
 
     it("stays and says why when it can't be put in the box", async () => {

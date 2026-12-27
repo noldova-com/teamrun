@@ -155,7 +155,8 @@ export class OrganizationChatComponent {
   }
 
   protected leftTo(draft: LeftDraft): string {
-    return Resources.formatOrganizationLeftDraft(draft.teammateIds.map(t => this.store.teammate(t)?.name ?? Resources.organizationLeftDraftGone));
+    const names = draft.teammateIds.flatMap(t => this.store.teammate(t)?.name ?? []);
+    return Resources.formatOrganizationLeftDraft([...names, ...draft.teammateIds.slice(names.length).map(() => Resources.organizationLeftDraftGone)]);
   }
 
   protected putInBox(draft: LeftDraft): void {
