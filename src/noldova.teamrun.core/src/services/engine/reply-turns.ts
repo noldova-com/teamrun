@@ -234,9 +234,7 @@ export class ReplyTurns {
       finally {
         try {
           this.releaseAdopted(item);
-          await this.replySustain.noteLimitAsync(item.provider, run);
-          if (run.isSignInRefused && !Object.isNull(item.provider))
-            this.track(reply.chatId, this.noteSignInRefusedAsync(item.provider.id));
+          await this.noteRefusalAsync(item, run);
           const session = (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId;
           this.keptSessions.noteSession(reply.chatId, requested.kind, session);
           if (!Object.isNullOrUndefined(session) && session !== resume)
@@ -254,12 +252,27 @@ export class ReplyTurns {
       await this.waitAgainAsync(item, work);
       return;
     }
+    await this.goOnAsync(item, run, work);
+  }
+
+  public async endWakeAsync(item: ReplyWork, run: ReplyRun, work: ReplyWork[]): Promise<void> {
+    await this.noteRefusalAsync(item, run);
+    await this.goOnAsync(item, run, work);
+  }
+
+  private async noteRefusalAsync(item: ReplyWork, run: ReplyRun): Promise<void> {
+    await this.replySustain.noteLimitAsync(item.provider, run);
+    if (run.isSignInRefused && !Object.isNull(item.provider))
+      this.track(item.message.chatId, this.noteSignInRefusedAsync(item.provider.id));
+  }
+
+  private async goOnAsync(item: ReplyWork, run: ReplyRun, work: ReplyWork[]): Promise<void> {
     const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
-    this.state.continuing.delete(reply.id);
+    const wasContinuing = this.state.continuing.delete(item.message.id);
     if (!Object.isNull(continuation))
       work.splice(work.indexOf(item) + 1, 0, continuation);
-    else
-      await this.republishFailedAsync(reply.id);
+    else if (wasContinuing)
+      await this.republishFailedAsync(item.message.id);
     await this.teammateHandOffs.handOffAsync(item, work);
     item.end();
   }

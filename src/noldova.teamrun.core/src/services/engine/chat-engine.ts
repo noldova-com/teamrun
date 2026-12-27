@@ -271,7 +271,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly memories: TurnMemories;
   private readonly places: ReplyPlaces;
   private readonly completions: Map<string, Promise<void>> = new Map();
-  private readonly followed: Map<ReplyWork, Promise<void>> = new Map();
+  private readonly followed: Map<ReplyWork, Promise<ReplyRun>> = new Map();
   private readonly lastRuns: WeakMap<ReplyWork, ReplyRun> = new WeakMap();
   private readonly stoppedCommands: StoppedCommands = new StoppedCommands();
   private readonly reminders: SessionReminders;
@@ -2070,11 +2070,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       if (!this.followed.has(item) && !item.keepsPlace)
         await this.places.startAsync(item);
       if (!Object.isNull(item.wake)) {
-        await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
+        const run = await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
         this.followed.delete(item);
         this.releaseWake(item);
-        await this.teammateHandOffs.handOffAsync(item, work);
-        item.end();
+        await this.replyTurns.endWakeAsync(item, run, work);
         return;
       }
       if (await this.usageHandOffs.handOffUsageAsync(item, work, work.indexOf(item)))

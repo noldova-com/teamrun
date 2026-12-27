@@ -214,8 +214,20 @@ export class ParticipantContext {
     const steers = await this.steersIntoAsync(stopped);
     const teammates = await this.teammatesAsync();
     const lines = this.steerLinesOf(steers, await this.titlesAsync(steers), teammates);
-    return Resources.formatSustainContinued(this.dividedOf(stopped, steers, lines,
+    return ParticipantContext.continuedOf(stopped, this.dividedOf(stopped, steers, lines,
       t => withTools ? this.handoverTextOf(t, null, teammates) : this.textOf(t, teammates)), await this.editsAsync());
+  }
+
+  private static continuedOf(stopped: Message, written: string, edits: ReadonlyMap<string, string>): string {
+    const woken = ParticipantContext.wakeNoteOf(stopped);
+    if (Object.isUndefined(woken))
+      return Resources.formatSustainContinued(written, edits);
+    return [Resources.formatSustainWoken(woken.text), written.length === 0 ? Resources.sustainWokenStopped : Resources.formatSustainContinued(written, edits)]
+      .join(Resources.transcriptSeparator);
+  }
+
+  private static wakeNoteOf(reply: Message): MessageDetail | undefined {
+    return reply.details.find(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === Resources.wakeSource);
   }
 
   public async createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
@@ -233,7 +245,7 @@ export class ParticipantContext {
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
     const turns = all.filter(t => lines.has(t.sequence));
     const written = Object.isNull(continued) ? []
-      : [Resources.formatSustainContinued(this.dividedOf(continued, steers, this.steerLinesOf(steers, titles, teammates),
+      : [ParticipantContext.continuedOf(continued, this.dividedOf(continued, steers, this.steerLinesOf(steers, titles, teammates),
         t => this.handoverTextOf(t, null, teammates)), edits)];
     const opening = Resources.formatParticipantContext(reply.teammateName, true, lines.has(sent.sequence) ? Resources.transcriptSeparator + asked : String.empty,
       edits);
@@ -429,7 +441,7 @@ export class ParticipantContext {
   }
 
   private static async sessionOpenerOfAsync(messages: IMessagesService, reply: Message, transaction?: SqlTransaction): Promise<Message> {
-    const isWake = reply.details.some(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === Resources.wakeSource);
+    const isWake = !Object.isUndefined(ParticipantContext.wakeNoteOf(reply));
     const source = isWake && !Object.isNull(reply.inReplyTo) ? await messages.findAsync(reply.inReplyTo, transaction) : null;
     return Object.isNull(source) ? reply : ParticipantContext.sessionOpenerOfAsync(messages, source, transaction);
   }

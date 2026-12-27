@@ -82,7 +82,7 @@ export class SendPlanner {
   private readonly wakes: ChatWakes;
   private readonly sustain: SustainRouter;
   private readonly completions: Map<string, Promise<void>>;
-  private readonly followed: Map<ReplyWork, Promise<void>>;
+  private readonly followed: Map<ReplyWork, Promise<ReplyRun>>;
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
   private readonly canReply: IEngineCallbacks["canReply"];
@@ -106,7 +106,7 @@ export class SendPlanner {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, sends: ISendPlannerCallbacks, teammateReplies: TeammateReplies,
     permissions: PermissionAsks, titles: ChatTitles, organization: OrganizationService, wakes: ChatWakes, sustain: SustainRouter, completions: Map<string, Promise<void>>,
-    followed: Map<ReplyWork, Promise<void>>, savingSends: SavingSends, readHopLimit: () => number, readTurnLimit: () => number) {
+    followed: Map<ReplyWork, Promise<ReplyRun>>, savingSends: SavingSends, readHopLimit: () => number, readTurnLimit: () => number) {
     this.context = services.context;
     this.used = new UsedTeammates(services.context);
     this.chats = services.chats;
