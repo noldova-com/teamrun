@@ -18,22 +18,27 @@ export class RestyledElements {
 
   private static readonly categories: string = "devtools.timeline,blink.user_timing";
   private static readonly pass: string = "UpdateLayoutTree";
-  private static readonly readSize: number = 16_777_216;
   private static readonly steps: string[] = [];
   private static step: string = "nothing yet";
   private static since: number = 0;
+  private static last: Promise<unknown> = Promise.resolve();
 
   public static get progress(): string {
     return [...RestyledElements.steps, `waiting for ${RestyledElements.step} since ${RestyledElements.elapsed()} ms`].join(", ");
   }
 
   public static async prepareAsync(): Promise<void> {
-    await RestyledElements.startAsync();
-    await RestyledElements.endAsync();
+    await RestyledElements.countAsync(() => Promise.resolve());
     RestyledElements.isPrepared = true;
   }
 
-  public static async countAsync(runAsync: () => Promise<unknown>): Promise<number> {
+  public static countAsync(runAsync: () => Promise<unknown>): Promise<number> {
+    const counted = RestyledElements.last.then(() => RestyledElements.traceAsync(runAsync));
+    RestyledElements.last = Promise.allSettled([counted]);
+    return counted;
+  }
+
+  private static async traceAsync(runAsync: () => Promise<unknown>): Promise<number> {
     const id = crypto.randomUUID();
     let events: readonly unknown[] = [];
     await RestyledElements.startAsync();
@@ -60,7 +65,7 @@ export class RestyledElements {
     RestyledElements.steps.length = 0;
     RestyledElements.step = String.empty;
     RestyledElements.enter("the trace's start");
-    await cdp().send("Tracing.start", { categories: RestyledElements.categories, transferMode: "ReturnAsStream" });
+    await cdp().send("Tracing.start", { categories: RestyledElements.categories, transferMode: "ReportEvents" });
   }
 
   private static enter(step: string): void {
@@ -76,28 +81,26 @@ export class RestyledElements {
 
   private static async endAsync(): Promise<readonly unknown[]> {
     const session = cdp();
-    let complete: (stream: string) => void = () => undefined;
-    const completed = new Promise<string>(resolve => complete = resolve);
-    const finish = (payload: { readonly stream?: string }): void => complete(Required.of(payload.stream));
-    session.on("Tracing.tracingComplete", finish);
+    const events: unknown[] = [];
+    let complete: () => void = () => undefined;
+    const completed = new Promise<void>(resolve => complete = resolve);
+    const collect = (payload: { readonly value: readonly unknown[] }): void => {
+      for (const event of payload.value)
+        events.push(event);
+    };
+    session.on("Tracing.dataCollected", collect);
+    session.on("Tracing.tracingComplete", complete);
     try {
       RestyledElements.enter("the trace's end");
       await session.send("Tracing.end");
-      const handle = await completed;
       RestyledElements.enter("the trace's events");
-      const parts: string[] = [];
-      for (let isEnded = false; !isEnded;) {
-        const read = await session.send("IO.read", { handle, size: RestyledElements.readSize });
-        parts.push(read.data);
-        isEnded = read.eof;
-      }
-      await session.send("IO.close", { handle });
+      await completed;
       RestyledElements.enter("nothing more");
-      const events = RestyledElements.field(JSON.parse(parts.join(String.empty)), "traceEvents");
-      return Array.isArray(events) ? events : [];
+      return events;
     }
     finally {
-      session.off("Tracing.tracingComplete", finish);
+      session.off("Tracing.dataCollected", collect);
+      session.off("Tracing.tracingComplete", complete);
     }
   }
 
