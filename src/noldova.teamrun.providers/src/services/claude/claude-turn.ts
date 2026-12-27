@@ -408,7 +408,7 @@ export class ClaudeTurn {
 
   private async handleAssistantAsync(message: SDKAssistantMessage): Promise<void> {
     if (!Object.isNull(message.parent_tool_use_id)) {
-      await this.handleNestedAsync(message, message.parent_tool_use_id);
+      await this.handleNestedAsync(message);
       return;
     }
     if (message.error === Resources.rateLimitAssistantError && !Object.isNull(this.rejected))
@@ -434,12 +434,12 @@ export class ClaudeTurn {
     }
   }
 
-  private async handleNestedAsync(message: SDKAssistantMessage, parentToolUseId: string): Promise<void> {
-    const parent = this.subAgents.of(parentToolUseId);
+  private async handleNestedAsync(message: SDKAssistantMessage): Promise<void> {
+    const parent = this.subAgents.ofMessage(message);
     if (Object.isUndefined(parent))
       return;
     if (message.message.model !== Resources.claudeNoticeModel)
-      await this.subAgents.noteModelAsync(parentToolUseId, message.message.model);
+      await this.subAgents.noteModelAsync(parent.agent.toolUseId!, message.message.model);
     for (const [index, block] of message.message.content.entries())
       await this.handleBlockAsync(block, `${message.uuid}${Resources.requestIdSeparator}${index}`, parent);
   }
@@ -496,7 +496,7 @@ export class ClaudeTurn {
   }
 
   private async handleUserAsync(message: SDKUserMessage | SDKUserMessageReplay): Promise<void> {
-    const parent = Object.isNull(message.parent_tool_use_id) ? null : this.subAgents.of(message.parent_tool_use_id);
+    const parent = Object.isNull(message.parent_tool_use_id) ? null : this.subAgents.ofMessage(message);
     if (Object.isUndefined(parent))
       return;
 
