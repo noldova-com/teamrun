@@ -117,21 +117,21 @@ export class OpenPullRequestRecords {
 
   private followOpen(entry: PullRequestRecordEntry, record: PullRequestRecord): void {
     const previous = entry.followed();
-    const asked = new Set(previous.filter(t => this.isAsked(t.read()?.numbered(t.head.number))).map(t => t.head.url));
     entry.followed.set(record.pullRequests.flatMap(t => {
       const { open, isWhole } = this.repositoryOf(t);
       const isListed = open?.has(t.head.number) === true;
-      if (Object.isNull(open) || !isListed && isWhole && !asked.has(t.head.url))
+      const isKept = !isListed && isWhole;
+      if (Object.isNull(open) || isKept && Object.isNull(this.askedAt(t.head.url)))
         return [];
       const branch = PullRequestBranch.recorded(t.host, t.path, t.head.branch, t.head.number);
-      return [new FollowedPullRequest(t.head, branch, this.watch.follow(branch, t.head.number), isListed)];
+      return [new FollowedPullRequest(t.head, branch, this.watch.follow(branch, t.head.number), isListed, isKept)];
     }));
     for (const followed of previous)
       this.watch.unfollow(followed.branch, followed.head.number);
   }
 
-  private isAsked(item: ChatPullRequest | null | undefined): boolean {
-    return !Object.isNullOrUndefined(item) && PullRequestActings.isAsked(this.context, item.item.reference);
+  private askedAt(url: string): ChatPullRequest | null {
+    return PullRequestActings.of(this.context).askedAt(url);
   }
 
   private repositoryOf(pullRequest: RecordedPullRequest): PushedRepositoryReads {
@@ -142,7 +142,6 @@ export class OpenPullRequestRecords {
     const failures = [...unread, ...record.unreadFolders.map(t => new SourceFailure(
       Resources.formatFailureKey(Resources.pushLogFailureSource, t), Resources.formatPushLogUnread(t), null))];
     const items: ChatPullRequest[] = [];
-    const asked: ChatPullRequest[] = [];
     const numbered: NumberedPullRequest[] = [];
     let isPending = false;
     const repositories = [...record.repositories.map(t => this.pushed.readsOf(t)), ...record.pullRequests.map(t => this.repositoryOf(t))]
@@ -157,7 +156,7 @@ export class OpenPullRequestRecords {
         failures.push(new SourceFailure(Resources.formatFailureKey(Resources.pullRequestTextFailureSource, reads.repository.path), reads.textFailure,
           () => this.pushed.readAgain(reads.repository)));
     }
-    for (const { head, branch, read, isListed } of followed) {
+    for (const { head, branch, read, isListed, isKept } of followed) {
       const answer = read();
       if (Object.isNull(answer)) {
         isPending = true;
@@ -174,18 +173,26 @@ export class OpenPullRequestRecords {
       if (!Object.isNull(unreadNumber))
         failures.push(new SourceFailure(Resources.formatFailureKey(Resources.numberFailureSource, head.url), unreadNumber,
           () => this.watch.readAgain(branch)));
-      const item = answer.numbered(head.number);
-      if (item?.isOpen === true)
+      const item = answer.numbered(head.number) ?? (isListed ? this.askedAt(head.url) : null);
+      if (item?.isOpen === true && !isKept)
         items.push(item);
-      else if (!Object.isNull(item) && this.isAsked(item))
-        asked.push(item);
       else if (Object.isNull(item) && isListed)
         numbered.push(new NumberedPullRequest(branch.path, head.number, head.url));
     }
+    const asked = this.askedOf(record, followed, items);
     const isReading = isPending && items.length === 0 && asked.length === 0 && numbered.length === 0 && failures.length === 0;
     return isReading ? OpenPullRequestList.reading
       : new OpenPullRequestList(TeammateSourceState.Shown, items.sort((a, b) => OpenPullRequestRecords.compare(a, b)), asked, numbered,
         failures, isPending);
+  }
+
+  private askedOf(record: PullRequestRecord, followed: readonly FollowedPullRequest[], items: readonly ChatPullRequest[]): readonly ChatPullRequest[] {
+    return record.pullRequests.flatMap(({ head }) => {
+      const asked = this.askedAt(head.url);
+      if (Object.isNull(asked) || items.some(t => t.item.url === head.url))
+        return [];
+      return [followed.find(t => t.head.url === head.url)?.read()?.numbered(head.number) ?? asked];
+    });
   }
 
   private static failed(unread: SourceFailure): OpenPullRequestList {

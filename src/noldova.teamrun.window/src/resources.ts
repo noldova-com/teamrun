@@ -740,6 +740,7 @@ export class Resources {
   public static readonly actingUnsure: string = "GitHub's answer didn't come, so it isn't known yet whether this was done.";
   public static readonly actingUntold: string = "GitHub's answer didn't come, and TeamRun can't tell whether this was done. Check on GitHub first.";
   public static readonly actingNothingDone: string = "Nothing was done.";
+  public static readonly actingUnlisted: string = "TeamRun doesn't see this pull request among the open ones any more.";
   public static readonly actingEnded: string = "The pull request isn't open any more.";
   public static readonly actingNotAllowed: string = "GitHub doesn't let you do this here any more.";
   public static readonly actingMethodGone: string = "The repository doesn't allow this way to merge any more.";

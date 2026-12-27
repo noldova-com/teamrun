@@ -20,6 +20,13 @@ LICENSE file in the root directory of this source tree.
     }
   </p>
 }
+@if (homeless().length > 0) {
+  <ul class="rows is-headless">
+    @for (item of homeless(); track item.item.url) {
+      <li><nol-teamrun-pull-request-row [item]="item" [isUnlisted]="true" [chatId]="isAllChats() ? null : chatId()" [hasLines]="true" /></li>
+    }
+  </ul>
+}
 <div class="groups">
   @for (group of groups(); track group.key) {
     <section class="group" data-issue-owner [class.is-open]="isOpen(group)" [attr.aria-label]="group.name">
@@ -65,7 +72,8 @@ LICENSE file in the root directory of this source tree.
       @if (isHeadless() || isOpen(group)) {
         <ul class="rows" [class.is-headless]="isHeadless()">
           @for (item of rowsOf(group); track item.item.url) {
-            <li><nol-teamrun-pull-request-row [item]="item" [hasLines]="true" /></li>
+            <li><nol-teamrun-pull-request-row [item]="item" [isUnlisted]="group.asked.includes(item)" [chatId]="isAllChats() ? null : chatId()"
+              [hasLines]="true" /></li>
           }
           @for (item of group.numbered; track item.url) {
             <li><nol-teamrun-numbered-pull-request-row [item]="item" /></li>

@@ -114,6 +114,13 @@ export class WorkViewComponent {
     const named = NameOrder.sort(groups.filter(t => !t.isEmpty), t => t.name);
     return [...named.filter(t => t.failing > 0), ...named.filter(t => t.failing === 0)];
   });
+  protected readonly homeless: Signal<readonly ChatPullRequest[]> = computed(() => {
+    const chatId = this.chatId();
+    const shown = new Set(this.groups().flatMap(t => this.rowsOf(t)).map(t => t.item.url));
+    const actings = PullRequestActings.of(this.context);
+    const asked = this.isAllChats() ? actings.asked() : Object.isNull(chatId) ? [] : actings.askedIn(chatId);
+    return asked.filter(t => !shown.has(t.item.url));
+  });
   protected readonly isHeadless: Signal<boolean> = computed(() => {
     const [only, ...others] = this.groups();
     return !this.isAllChats() && others.length === 0 && !Object.isUndefined(only) && !Object.isNull(only.teammate);
@@ -257,8 +264,9 @@ export class WorkViewComponent {
     const lists = [this.chatOpen(), ...this.teammatesHere().values()];
     const items = new Map([...this.chatList().items.filter(t => t.isOpen), ...lists.flatMap(t => t.items)].reverse().map(t => [t.item.url, t]));
     const numbered = new Map(lists.flatMap(t => t.numbered).filter(t => !items.has(t.url)).map(t => [t.url, t]));
-    const asked = [...new Map([...this.chatList().items.filter(t => !t.isOpen && PullRequestActings.isAsked(this.context, t.item.reference)),
-      ...lists.flatMap(t => t.asked)].filter(t => !items.has(t.item.url)).map(t => [t.item.url, t])).values()];
+    const read = new Map([...this.chatList().items, ...lists.flatMap(t => t.asked)].map(t => [t.item.url, t]));
+    const kept = [...PullRequestActings.of(this.context).askedIn(chatId), ...lists.flatMap(t => t.asked)].map(t => t.item.url);
+    const asked = [...new Set(kept)].filter(t => !items.has(t)).flatMap(t => read.get(t) ?? PullRequestActings.of(this.context).askedAt(t) ?? []);
     const open = [...items.values()].sort((a, b) => OpenPullRequestRecords.compare(a, b));
     const teammateIds = this.teammateIds();
     const groups = teammateIds.map(id => this.teammateGroup(id, open.filter(t => this.teammateLists.hasRecorded(id, t.item.url) === true),

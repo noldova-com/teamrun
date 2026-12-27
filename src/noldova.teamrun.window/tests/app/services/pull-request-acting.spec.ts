@@ -13,6 +13,7 @@ import { RuntimeRequestException } from "@noldova/desktop.window";
 import { HostChanges, HostItem, HostReference, MergeMethod, MergeRule, MergeRuleKind, PullRequestAction, PullRequestActionAnswer, PullRequestActionOutcome,
   PullRequestActions, PullRequestBlock, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 
+import { ChatPullRequest } from "../../../src/app/models/chat-pull-request";
 import { PullRequestActing } from "../../../src/app/services/pull-request-acting";
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
@@ -45,6 +46,10 @@ describe("PullRequestActing", () => {
   const answers = (outcome: PullRequestActionOutcome, reason: string | null = null): void => {
     context.answerModule(changeMethod, () => new PullRequestActionAnswer(outcome, reason).toJson());
   };
+  const itemOf = (state: ReferenceState, commit: string): ChatPullRequest => ChatPullRequest.ofItem(new HostItem(reference,
+    ReferenceKind.PullRequest, state, "Fix the greeting", "https://github.com/octocat/hello-world/pull/7", null, 1,
+    state === ReferenceState.Open ? null : 2, 0, new HostChanges(1, 0, 1, "fix-greeting", "main", commit)));
+  const follow = (commit: string): void => acting.follow(itemOf(ReferenceState.Open, commit), false, null);
   const shows = (state: ReferenceState, commit: string = seen): void => {
     const changes = new HostChanges(1, 0, 1, "fix-greeting", "main", commit);
     context.answerModule(stateMethod, () => new HostItem(reference, ReferenceKind.PullRequest, state, "Fix the greeting",
@@ -165,10 +170,9 @@ describe("PullRequestActing", () => {
   it("tells of a newer commit as soon as the row shows one, and never merges it before the person has looked again", async () => {
     await startAsync(actionsOf(), actionsOf(newer));
     answers(PullRequestActionOutcome.Accepted);
-    acting.follow(undefined);
-    acting.follow(seen);
+    follow(seen);
     acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
-    acting.follow(newer);
+    follow(newer);
     await Wait.until(() => expect(acting.isOutdated()).toBe(true));
     await acting.confirmAsync();
     const before = [acting.question()?.commitId, acting.notice(), sent().length];
@@ -181,16 +185,15 @@ describe("PullRequestActing", () => {
 
   it("reads nothing for a commit without a question or for the question's own, and keeps what it knew when that read fails", async () => {
     await startAsync(actionsOf());
-    acting.follow(newer);
-    acting.follow(seen);
+    follow(newer);
+    follow(seen);
     acting.ask(PullRequestAction.Approve);
-    acting.follow(seen);
-    acting.follow(undefined);
-    acting.follow(newer);
-    acting.follow(seen);
+    follow(seen);
+    follow(newer);
+    follow(seen);
     const quiet = context.requestCount(readMethod);
     context.answerModule(readMethod, lost);
-    acting.follow(newer);
+    follow(newer);
     await Wait.until(() => expect(context.requestCount(readMethod)).toBe(quiet + 1));
     await Promise.resolve();
 
@@ -229,11 +232,11 @@ describe("PullRequestActing", () => {
   it("keeps the question and says why when the newer commit can't be merged, until another look finds that it can", async () => {
     await startAsync(actionsOf(), actionsOf(newer), actionsOf(newer, [failed], false), actionsOf(newer));
     answers(PullRequestActionOutcome.Accepted);
-    acting.follow(seen);
+    follow(seen);
     acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
     await acting.checkAsync();
     const unasked = context.requestCount(readMethod);
-    acting.follow(newer);
+    follow(newer);
     await Wait.until(() => expect(acting.isOutdated()).toBe(true));
     await acting.checkAsync();
     await acting.confirmAsync();
@@ -291,9 +294,9 @@ describe("PullRequestActing", () => {
   it("leaves a failed look's reason with its question when the person asks anew from the menu", async () => {
     await startAsync(actionsOf(), actionsOf(newer));
     answers(PullRequestActionOutcome.Refused, "Merging is locked.");
-    acting.follow(seen);
+    follow(seen);
     acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
-    acting.follow(newer);
+    follow(newer);
     await Wait.until(() => expect(acting.isOutdated()).toBe(true));
     context.answerModule(readMethod, lost);
     await acting.checkAsync();
@@ -399,6 +402,39 @@ describe("PullRequestActing", () => {
     }
 
     expect(context.requestCount(stateMethod)).toBe(0);
+  });
+
+  it("sends nothing once the pull request has left the open ones, until a look that began after that allows it", async () => {
+    await startAsync(actionsOf(), actionsOf());
+    answers(PullRequestActionOutcome.Accepted);
+    follow(seen);
+    acting.ask(PullRequestAction.RequestChanges);
+    acting.comment.set("Name the port.");
+    const held: (readonly [string | null, boolean, number])[] = [];
+    const tryAsync = async (): Promise<void> => {
+      await acting.confirmAsync();
+      held.push([acting.notice(), acting.needsLook(), sent().length]);
+    };
+    acting.follow(itemOf(ReferenceState.Open, seen), true, null);
+    await tryAsync();
+    const look = new DeferredResponse();
+    context.answerModule(readMethod, () => look.promise);
+    const looking = acting.checkAsync();
+    acting.follow(itemOf(ReferenceState.Closed, seen), true, null);
+    look.resolve(actionsOf().toJson());
+    await looking;
+    await tryAsync();
+    context.answerModule(readMethod, () => ended().toJson());
+    await acting.checkAsync();
+    await tryAsync();
+    const kept = [acting.question()?.action, acting.comment()];
+    context.answerModule(readMethod, () => actionsOf().toJson());
+    await acting.checkAsync();
+    acting.follow(itemOf(ReferenceState.Closed, seen), true, null);
+    await acting.confirmAsync();
+
+    expect(held).toEqual([[Resources.actingUnlisted, true, 0], [Resources.actingEnded, true, 0], [Resources.actingEnded, true, 0]]);
+    expect([kept, sent().length]).toEqual([["RequestChanges", "Name the port."], 1]);
   });
 
   it("allows nothing after a lost merge while what became of the pull request can't be read", async () => {

@@ -12,6 +12,7 @@ import type { HostReference } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
+import type { ChatPullRequest } from "../models/chat-pull-request";
 import { GitHubAccount } from "./github-account";
 import { PullRequestActing } from "./pull-request-acting";
 import { PullRequestTimer } from "./pull-request-timer";
@@ -46,13 +47,8 @@ export class PullRequestActings {
       actings.release();
   }
 
-  public static isAsked(context: IWindowPartContext, reference: HostReference): boolean {
-    const acting = PullRequestActings.kept.get(context)?.actings.get(PullRequestActings.keyOf(reference));
-    return !Object.isUndefined(acting) && !Object.isNull(acting.question());
-  }
-
   public actingOf(reference: HostReference): PullRequestActing {
-    const key = PullRequestActings.keyOf(reference);
+    const key = Resources.formatActingKey(reference.host, reference.place, reference.owner, reference.repository, reference.number);
     const known = this.actings.get(key);
     if (!Object.isUndefined(known))
       return known;
@@ -61,14 +57,22 @@ export class PullRequestActings {
     return acting;
   }
 
+  public asked(isWanted: (acting: PullRequestActing) => boolean = () => true): readonly ChatPullRequest[] {
+    return [...this.actings.values()].filter(t => !Object.isNull(t.question()) && isWanted(t)).map(t => t.shown).filter(t => !Object.isNull(t));
+  }
+
+  public askedAt(url: string): ChatPullRequest | null {
+    return this.asked().find(t => t.item.url === url) ?? null;
+  }
+
+  public askedIn(chatId: string): readonly ChatPullRequest[] {
+    return this.asked(t => t.isShownIn(chatId));
+  }
+
   private onSignIn(isSame: boolean): void {
     if (isSame)
       return;
     for (const acting of this.actings.values())
       acting.forget();
-  }
-
-  private static keyOf(reference: HostReference): string {
-    return Resources.formatActingKey(reference.host, reference.place, reference.owner, reference.repository, reference.number);
   }
 }

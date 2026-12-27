@@ -167,6 +167,7 @@ describe("TeammatePullRequestsComponent", () => {
     const actions = new PullRequestActions("a".repeat(40), "main", null, null, [MergeMethod.Squash], [], true, true, null);
     context.answerModule("git-github.readPullRequestActions", () => actions.toJson());
     const acting = PullRequestActings.of(context).actingOf(new HostReference("git-github", "noldova-com", "app", 1));
+    const card = openCard();
     await acting.readAsync();
     acting.ask(PullRequestAction.Approve);
 
@@ -175,7 +176,6 @@ describe("TeammatePullRequestsComponent", () => {
     context.emit(EventName.BranchPushed, app.toJson());
     context.emitModule("git-github.signInChanged", signIn.toJson());
     await Wait.until(() => expect(counts()).toEqual(["open"]));
-    const card = openCard();
     expect([texts(card, ".title"), texts(card, ".total"), card.querySelectorAll("nol-teamrun-pull-request-question").length,
       card.querySelector("nol-teamrun-pull-request-actions")]).toEqual([["Change 1"], [], 1, null]);
     PartReads.one(card, ".nol-teamrun-cancel").click();
