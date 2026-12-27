@@ -102,16 +102,30 @@ export class ComposerDraftService implements IComposerDrafts {
 
   private async restoreAsync(): Promise<void> {
     await this.tryKeptAsync(async () => {
-      const kept = await this.context.readKeptTextsAsync();
-      await Promise.all([...new Set(kept.map(t => t.key))].map(id => this.tryKeptAsync(() => this.restoreDraftAsync(id, kept.filter(t => t.key === id).map(t => KeptMessage.parse(t.text))))));
+      const kept = KeptMessage.withoutHeld((await this.context.readKeptTextsAsync()).flatMap(t => this.read(t)));
+      await Promise.all([...new Set(kept.map(t => t.conversationId))].map(id => this.tryKeptAsync(() => this.restoreDraftAsync(id, kept.filter(t => t.conversationId === id)))));
     });
+  }
+
+  private read(kept: KeptText): readonly KeptMessage[] {
+    try {
+      return [KeptMessage.from(kept)];
+    }
+    catch (error) {
+      this.context.log(Resources.formatKeptTextNotUsed(String(error)));
+      return [];
+    }
   }
 
   private async restoreDraftAsync(conversationId: string, kept: readonly KeptMessage[]): Promise<void> {
     if (await this.store.confirmConversation(conversationId))
       await this.draftOf(conversationId).restoreAsync(kept);
     else
-      await this.context.forgetKeptTextAsync(conversationId);
+      await this.forgetAsync(kept.flatMap(t => t.keys));
+  }
+
+  private async forgetAsync(keys: readonly string[]): Promise<void> {
+    await Promise.all(keys.map(t => this.context.forgetKeptTextAsync(t)));
   }
 
   private async tryKeptAsync(step: () => Promise<void>): Promise<void> {
@@ -166,7 +180,7 @@ export class ComposerDraftService implements IComposerDrafts {
     if (!Object.isUndefined(found))
       return found;
     const draft = new ChatDraft(conversationId, this.store, this.clock, this.saveInterval, t => this.registerUnsaved(conversationId, t),
-      () => void this.tryKeptAsync(() => this.context.forgetKeptTextAsync(conversationId)), () => void this.drafts.delete(conversationId));
+      t => void this.tryKeptAsync(() => this.forgetAsync(t)), () => void this.drafts.delete(conversationId));
     this.drafts.set(conversationId, draft);
     return draft;
   }

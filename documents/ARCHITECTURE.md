@@ -526,9 +526,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The next close tries each save once more, for as long, and then lets the window close even when a save fails, so a save that keeps failing or a draft that never loads keeps nobody from closing.
   When more was typed since the error, in any chat, that close counts as a first one again; text merged in from another window's draft doesn't count as typed.
   A page that is blocked saves nothing, so the window tells Noldova Desktop beforehand that it holds unsaved text: a `ChatDraft` calls `registerUnsavedText()` as soon as its text isn't what is saved, and releases it once the text is saved, sent or cleared, or its chat is deleted.
-  With that call it gives a function that returns the text, so a close or a quit that can't save it, because the window or the runtime doesn't answer, keeps it on the device in Noldova Desktop, under the chat's id; its files aren't kept.
-  With the text goes the revision of the draft it was changed from, and the id of a save that got no answer.
+  With that call it gives a function that returns the text, so a close or a quit that can't save it, because the runtime doesn't answer or the save fails, such as on a full disk, keeps it on the device in Noldova Desktop; its files aren't kept.
+  Each `ChatDraft` keeps its text under a key of its own, so it never takes the place of one that an earlier close kept and that isn't back in the draft yet.
+  With the text go the chat's id, the revision of the draft it was changed from, the id of a save that got no answer, and the keys of the kept texts that it already holds, which the next start leaves out.
   At the next start `ComposerDraftService` reads what was kept and puts each text into its chat's draft once that draft is read: it takes the place of the draft it was changed from and of one whose lines it holds, stays out when the draft already holds its lines, and else goes below it.
+  When another window saves the draft first, the kept text is put on the new draft again by the same rule, so two windows that both got it don't join it twice.
   It leaves the device once the draft is saved, or when the chat is gone.
   A draft of files alone and a waiting message's edit being saved are registered without a text, so the person reads that they will be lost.
   Each chat's draft has a registration of its own, and text typed after a save gets a new one, so **Close anyway** for one text doesn't cover another one started later.

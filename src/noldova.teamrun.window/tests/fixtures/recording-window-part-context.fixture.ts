@@ -126,6 +126,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public keptTexts: readonly KeptText[] = [];
   public readonly forgottenTexts: string[] = [];
   public keptTextsFailure: Error | null = null;
+  public keptTextsReading: Promise<unknown> = Promise.resolve();
   public readonly palettes: Type<unknown>[] = [];
   public readonly shownViews: string[] = [];
   public readonly hiddenViewDocks: ViewDockMark[] = [];
@@ -216,7 +217,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   }
 
   public readKeptTextsAsync(): Promise<readonly KeptText[]> {
-    return Object.isNull(this.keptTextsFailure) ? Promise.resolve(this.keptTexts) : Promise.reject(this.keptTextsFailure);
+    return this.keptTextsReading.then(() => Object.isNull(this.keptTextsFailure) ? this.keptTexts : Promise.reject(this.keptTextsFailure));
   }
 
   public forgetKeptTextAsync(key: string): Promise<void> {

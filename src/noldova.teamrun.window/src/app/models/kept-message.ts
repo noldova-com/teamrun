@@ -8,26 +8,43 @@
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
+import { KeptText } from "@noldova/desktop.protocol";
 import type { DraftState } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ComposerDraft } from "./composer-draft";
 
 export class KeptMessage {
-  public readonly text: string;
-  public readonly revision: number;
-  public readonly writeId: string | null;
+  private readonly key: string;
+  private readonly revision: number;
+  private readonly writeId: string | null;
+  private readonly held: readonly string[];
 
-  public constructor(text: string, revision: number, writeId: string | null) {
+  public readonly conversationId: string;
+  public readonly text: string;
+
+  public constructor(key: string, conversationId: string, text: string, revision: number, writeId: string | null, held: readonly string[]) {
+    this.key = key;
+    this.conversationId = conversationId;
     this.text = text;
     this.revision = revision;
     this.writeId = writeId;
+    this.held = held;
   }
 
-  public static parse(value: string): KeptMessage {
-    const reader = JsonReader.parse(value);
-    return new KeptMessage(reader.readString(Resources.keptDraftTextField), reader.readInteger(Resources.keptMessageRevisionField),
-      reader.readNullableString(Resources.keptMessageWriteField));
+  public get keys(): readonly string[] {
+    return [this.key, ...this.held];
+  }
+
+  public static from(kept: KeptText): KeptMessage {
+    const reader = JsonReader.parse(kept.text);
+    return new KeptMessage(kept.key, reader.readString(Resources.keptMessageChatField), reader.readString(Resources.keptDraftTextField),
+      reader.readInteger(Resources.keptMessageRevisionField), reader.readNullableString(Resources.keptMessageWriteField), reader.readStringArray(Resources.keptMessageHeldField));
+  }
+
+  public static withoutHeld(kept: readonly KeptMessage[]): readonly KeptMessage[] {
+    const held = new Set(kept.flatMap(t => t.held));
+    return kept.filter(t => !held.has(t.key));
   }
 
   public on(draft: ComposerDraft, state: DraftState): ComposerDraft {
@@ -41,12 +58,14 @@ export class KeptMessage {
     return KeptMessage.holds(this.text, draft.text) ? replaced : new ComposerDraft(draft.conversationId, this.text, []).below(draft);
   }
 
-  public toString(): string {
-    return JSON.stringify({
+  public toKept(name: string, hasFiles: boolean): KeptText {
+    return new KeptText(this.key, name, JSON.stringify({
+      [Resources.keptMessageChatField]: this.conversationId,
       [Resources.keptDraftTextField]: this.text,
       [Resources.keptMessageRevisionField]: this.revision,
-      [Resources.keptMessageWriteField]: this.writeId
-    });
+      [Resources.keptMessageWriteField]: this.writeId,
+      [Resources.keptMessageHeldField]: [...this.held]
+    }), hasFiles);
   }
 
   private isFrom(state: DraftState): boolean {
