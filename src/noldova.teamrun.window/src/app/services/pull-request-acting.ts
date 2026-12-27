@@ -105,6 +105,7 @@ export class PullRequestActing {
     if (this.isHeld || Object.isNull(actions))
       return;
     this.noticeSignal.set(null);
+    this.lookFailure.set(null);
     this.questionSignal.set(PullRequestQuestion.of(action, mergeMethod, actions));
   }
 

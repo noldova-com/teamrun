@@ -278,6 +278,25 @@ describe("PullRequestActing", () => {
     expect([acting.isLooking(), acting.question(), acting.notice()]).toEqual([false, null, null]);
   });
 
+  it("leaves a failed look's reason with its question when the person asks anew from the menu", async () => {
+    await startAsync(actionsOf(), actionsOf(newer));
+    answers(PullRequestActionOutcome.Refused, "Merging is locked.");
+    acting.follow(seen);
+    acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
+    acting.follow(newer);
+    await Wait.until(() => expect(acting.isOutdated()).toBe(true));
+    context.answerModule(readMethod, lost);
+    await acting.checkAsync();
+    const failure = acting.notice();
+    acting.ask(PullRequestAction.Merge, MergeMethod.Merge);
+    const anew = [acting.question()?.commitId, acting.needsLook(), acting.notice()];
+    await acting.confirmAsync();
+
+    expect(failure).toBe("GitHub couldn't be read: The connection ended.");
+    expect(anew).toEqual([newer, false, null]);
+    expect(acting.notice()).toBe("GitHub refused it: Merging is locked.");
+  });
+
   it("shows GitHub's refusal with its reason, or a sign-in that ended, and keeps the question", async () => {
     await startAsync(actionsOf());
     acting.ask(PullRequestAction.Close);
