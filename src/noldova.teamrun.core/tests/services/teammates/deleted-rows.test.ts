@@ -21,14 +21,28 @@ import { PushedClone } from "../../fixtures/pushed-clone.fixture.js";
 
 @TestClass
 export class DeletedRowsTests {
-  private static readonly marks: RegExp = /zebra|noldova-com|^\d{3,},X'/iu;
   private static readonly unreached: readonly string[] = [
     "__migrations", "accountLimits", "acpAgents", "apiKeys", "departments", "earlierIssues", "earlierPushes", "instructionEdits", "keptReplies",
     "messageText_config", "organizations", "owedComparisons", "owedReclaims", "owedRemovals", "projects", "providerUpdates", "providers",
     "removedApiKeyDigests", "sharedMcpServers", "spaceMoves"
   ];
-  private static readonly numbered: readonly string[] = [
-    "__changes", "messageText_config", "messageText_data", "owedPushes", "owedReclaims", "owedRemovals", "preferences", "sqlite_sequence"
+  private static readonly kept: readonly string[] = [
+    "__changes 0,'Approval','approvals-1','Delete','{\"id\":\"approvals-1\"}','time'",
+    "__changes 0,'Chat','id','Delete','{\"id\":\"id\"}','time'",
+    "__changes 0,'ChatMember','[\"id\",\"id\"]','Delete','{\"id\":\"[\\\"id\\\",\\\"id\\\"]\"}','time'",
+    "__changes 0,'Message','id','Delete','{\"id\":\"id\"}','time'",
+    "__changes 0,'Preference','usedTeammates','Update','[\"id\",\"id\"]','time'",
+    "__changes 0,'Teammate','id','Delete','{\"id\":\"id\"}','time'",
+    "__changes 0,'TeammatePlacement','my-organization/id','Delete','{\"id\":\"my-organization/id\"}','time'",
+    "messageText_config 'usermerge',0",
+    "messageText_data 1,X'size'",
+    "messageText_data 10,X'size'",
+    "owedPushes 'id'",
+    "owedRemovals 'ChatFolder','id'",
+    "owedRemovals 'Pages','id'",
+    "owedRemovals 'Scratch','id'",
+    "preferences 'usedTeammates','[\"id\",\"id\"]','time'",
+    "sqlite_sequence '__changes',0"
   ];
 
   @TestMethod
@@ -68,9 +82,7 @@ export class DeletedRowsTests {
 
     Assert.areEqual(1, settled.issues.length);
     Assert.areEqual(DeletedRowsTests.unreached.join("\n"), [...during.keys()].filter(t => !filled.has(t)).join("\n"));
-    Assert.areEqual(String.empty, [...left]
-      .filter(([table, rows]) => !DeletedRowsTests.numbered.includes(table) || rows.some(t => DeletedRowsTests.marks.test(t)))
-      .map(([table, rows]) => `${table}: ${rows.join(" | ")}`).join("\n"));
+    Assert.areEqual(DeletedRowsTests.kept.join("\n"), DeletedRowsTests.shapesOf(left).join("\n"));
   }
 
   private static async fillAsync(host: CoreHost, before: ReadonlyMap<string, readonly string[]>, teammate: Teammate, reply: Message): Promise<void> {
@@ -104,6 +116,14 @@ export class DeletedRowsTests {
       rows.set(name, (await connection.queryAsync(new SqlQuery(`SELECT ${columns.join(" || ',' || ")} AS row FROM "${name}"`))).map(t => t.readString("row")));
     }
     return rows;
+  }
+
+  private static shapesOf(left: ReadonlyMap<string, readonly string[]>): readonly string[] {
+    const shapes = [...left].flatMap(([table, rows]) => rows.map(row => {
+      const shape = row.replaceAll(/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gu, "id").replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "time");
+      return `${table} ${table === "messageText_data" ? shape.replace(/X'[\dA-F]*'/u, "X'size'") : shape.replace(/^\d+(?=,)|(?<=,)\d+$/gu, "0")}`;
+    }));
+    return [...new Set(shapes)].sort();
   }
 
   private static newOf(before: ReadonlyMap<string, readonly string[]>, rows: ReadonlyMap<string, readonly string[]>): ReadonlyMap<string, readonly string[]> {
