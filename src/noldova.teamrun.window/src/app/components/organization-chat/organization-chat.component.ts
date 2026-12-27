@@ -10,7 +10,9 @@ import { NgComponentOutlet } from "@angular/common";
 import { Component, computed, createEnvironmentInjector, DestroyRef, effect, EnvironmentInjector, inject, linkedSignal, model, type ModelSignal, type Signal, signal,
   type Type, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
-import { MessageAuthor, MessageDelivery, MessageStatus, OrganizationTarget, OrganizationTargetKind, type WaitingMessage } from "@noldova/teamrun.protocol";
+import {
+  type Message, MessageAuthor, MessageDelivery, MessageStatus, OrganizationTarget, OrganizationTargetKind, type WaitingMessage
+} from "@noldova/teamrun.protocol";
 import { TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -46,7 +48,7 @@ export class OrganizationChatComponent {
   private readonly opening: Map<string, Promise<string | null>> = new Map();
   private readonly reading: Set<string> = new Set();
   private readonly sends: Signal<GroupSends> = computed(() => this.keptDrafts.groupSendsOf(this.organizations.id()));
-  private readonly replying: Signal<readonly string[]> = computed(() => this.repliesOf(this.sends()));
+  private readonly replying: Signal<readonly string[]> = computed(() => this.repliesOf(this.sends().sentTo()).map(t => t.chatId));
   private readonly running: Signal<boolean> = computed(() => this.sends().pending() > 0 || this.replying().length > 0);
   private readonly errorSignal: WritableSignal<string | null> = linkedSignal({ source: () => this.target(), computation: (): string | null => null });
 
@@ -273,13 +275,17 @@ export class OrganizationChatComponent {
   }
 
   private async endReplies(sends: GroupSends): Promise<void> {
+    const sent = sends.sentTo();
+    const replies = new Map(this.repliesOf(sent).map(t => [t.id, t.chatId]));
     const queued = [...sends.queued.values()].filter(t => this.store.waitingOf(t.chatId).some(u => u.id === t.id));
     sends.queued.clear();
-    await Promise.all([...queued.map(t => this.store.removeWaiting(t)), ...this.repliesOf(sends).map(t => this.store.stop(t))]);
+    await Promise.all([...queued.map(t => this.store.removeWaiting(t)), ...[...replies.values()].map(t => this.store.stop(t))]);
+    if (sends.sentTo() === sent)
+      sends.sentTo.set(new Set(this.repliesOf(sent).filter(t => replies.has(t.id)).map(t => t.chatId)));
   }
 
-  private repliesOf(sends: GroupSends): readonly string[] {
-    return [...sends.sentTo()].filter(t => !Object.isNull(this.store.runningReplyOf(t)));
+  private repliesOf(chatIds: ReadonlySet<string>): readonly Message[] {
+    return [...chatIds].flatMap(t => this.store.runningReplyOf(t) ?? []);
   }
 
   private async deliver(sends: GroupSends, message: FanOutMessage, chatId: string, teammateId: string): Promise<boolean> {

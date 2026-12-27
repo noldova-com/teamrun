@@ -102,6 +102,7 @@ import { ComposerBar } from "../../models/composer-bar";
 import { ComposerDraft } from "../../models/composer-draft";
 import type { ComposerFanOut } from "../../models/composer-fan-out";
 import { FanOutMessage } from "../../models/fan-out-message";
+import type { FanOutSend } from "../../models/fan-out-send";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { FoldWidths } from "../../models/fold-widths";
 import { ImageViewerData } from "../../models/image-viewer-data";
@@ -1667,7 +1668,7 @@ export class ComposerComponent {
           this.store.reportHeldBack(conversationId, heldBack);
         return;
       }
-      preparing = this.prepare(draft, drafted, prepared);
+      preparing = this.prepare(draft, drafted, prepared, target.fanOut);
       const attachments = await (Object.isNull(target.fanOut) ? preparing : Promise.race([preparing, target.fanOut.ended]));
       if (Object.isNull(attachments))
         return;
@@ -1699,11 +1700,15 @@ export class ComposerComponent {
     }
   }
 
-  private async prepare(draft: IComposerDraft, drafted: readonly ComposerAttachment[], prepared: MessageAttachment[]): Promise<readonly AttachmentInput[]> {
+  private async prepare(draft: IComposerDraft, drafted: readonly ComposerAttachment[], prepared: MessageAttachment[],
+    fanOut: FanOutSend | null): Promise<readonly AttachmentInput[]> {
     if (drafted.some(t => !t.isSaved))
       await draft.flush();
-    for (const attachment of drafted)
+    for (const attachment of drafted) {
+      if (fanOut?.isOver === true)
+        break;
       prepared.push(await this.store.prepareAttachment(await attachment.toInput(t => this.store.grantFile(t))));
+    }
     return prepared.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path));
   }
 

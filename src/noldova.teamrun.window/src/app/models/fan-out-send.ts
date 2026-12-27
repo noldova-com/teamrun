@@ -15,10 +15,11 @@ export class FanOutSend {
   private readonly delivered: Promise<boolean>;
 
   public readonly ended: Promise<null>;
+  public isOver: boolean = false;
 
   public constructor(fanOut: ComposerFanOut) {
     this.delivered = fanOut.send(this.message.promise);
-    this.ended = this.delivered.then(() => null, () => null);
+    this.ended = this.delivered.then(() => this.end(), () => this.end());
   }
 
   public deliver(message: FanOutMessage): Promise<boolean> {
@@ -28,5 +29,10 @@ export class FanOutSend {
 
   public leave(): void {
     this.message.resolve(null);
+  }
+
+  private end(): null {
+    this.isOver = true;
+    return null;
   }
 }

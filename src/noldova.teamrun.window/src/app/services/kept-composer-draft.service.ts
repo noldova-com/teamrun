@@ -21,6 +21,7 @@ import { GroupMiss } from "../models/group-miss";
 import { GroupSends } from "../models/group-sends";
 import { KeptDraft } from "../models/kept-draft";
 import { KeptDraftEntry } from "../models/kept-draft-entry";
+import { ReturnedDrafts } from "../models/returned-drafts";
 
 export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   public static readonly provider: FactoryProvider = {
@@ -39,6 +40,9 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   private readonly missed: WritableSignal<ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>> = signal(new Map());
   private readonly boxes: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly groups: Map<string, GroupSends> = new Map();
+  private readonly orders: Map<KeptDraft, number> = new Map();
+  private readonly returned: Map<string, ReturnedDrafts> = new Map();
+  private started: number = 0;
 
   public static of(context: IWindowPartContext): KeptComposerDraftService {
     const found = KeptComposerDraftService.services.get(context);
@@ -80,22 +84,25 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
   public startSending(draft: KeptDraft): void {
     const content = draft.take();
     this.sends.set(draft, content);
+    this.orders.set(draft, ++this.started);
     this.rests.set(content.conversationId, content.emptied());
     this.noteBox(content.conversationId, null);
   }
 
   public endSending(draft: KeptDraft, isSent: boolean): void {
     const sent = this.sends.get(draft);
-    if (Object.isUndefined(sent))
+    const order = this.orders.get(draft);
+    if (Object.isUndefined(sent) || Object.isUndefined(order))
       return;
     const key = sent.conversationId;
     const rest = this.restOf(key);
     this.sends.delete(draft);
+    this.orders.delete(draft);
     if (isSent)
       sent.dispose();
     if (!this.isSending(key))
       this.rests.delete(key);
-    this.setRest(key, isSent ? rest : rest.below(sent));
+    this.setRest(key, isSent ? rest : this.takeBack(order, sent, rest));
   }
 
   public reachedBy(key: string, text: string, sources: readonly string[]): Set<string> {
@@ -141,6 +148,13 @@ export class KeptComposerDraftService implements IComposerDrafts, IKeptDrafts {
       if (!Object.isUndefined(target))
         this.setRest(target, this.restOf(target).below(new ComposerDraft(target, entry.text, [])));
     }
+  }
+
+  private takeBack(order: number, sent: ComposerDraft, rest: ComposerDraft): ComposerDraft {
+    const earlier = this.returned.get(sent.conversationId);
+    const returned = (earlier?.content.isSame(rest) === true ? earlier : new ReturnedDrafts(rest)).with(order, sent);
+    this.returned.set(sent.conversationId, returned);
+    return returned.content;
   }
 
   private isSending(key: string): boolean {
