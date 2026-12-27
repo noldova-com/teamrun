@@ -87,7 +87,8 @@ export class OrganizationChatComponent {
   protected readonly error: Signal<string | null> = this.errorSignal.asReadonly();
   protected readonly recipients: Signal<readonly string[]> = computed(() =>
     this.organizations.organization().recipientsOf(this.target(), this.store.teammates().map(t => t.id)));
-  protected readonly fanOutKey: Signal<string> = computed(() => Resources.formatOrganizationFanOutKey(this.organizations.id(), [...this.recipients()].sort()));
+  private readonly fanOutKey: Signal<string> = computed(() => Resources.formatOrganizationFanOutKey(this.organizations.id(), [...this.recipients()].sort()));
+  protected readonly draftKey: Signal<string> = computed(() => Resources.formatOrganizationDraftKey(this.organizations.id(), this.target()));
   protected readonly fanOut: ComposerFanOut = new ComposerFanOut((text, attachments, sources) => this.sendToEach(text, attachments, sources),
     computed(() => Resources.formatOrganizationReach(this.recipients().length)), this.running, computed(() => this.stopAsked() && this.running()), () => this.stop());
   protected readonly rows: Signal<readonly OrganizationRecipientRow[]> = computed(() => this.recipients()

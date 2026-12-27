@@ -9,8 +9,10 @@
 import "@noldova/context.core";
 
 import { ComposerDraft } from "../../../src/app/models/composer-draft";
+import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { KeptComposerDraftService } from "../../../src/app/services/kept-composer-draft.service";
 import { Resources } from "../../../src/resources";
+import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("KeptComposerDraftService", () => {
   const key = Resources.keptComposerDraftsStorageKey;
@@ -53,6 +55,43 @@ describe("KeptComposerDraftService", () => {
     localStorage.setItem(key, JSON.stringify(["Not", "drafts"]));
 
     expect([kept, textOf(drafts, "0")]).toEqual([["", "Kept", ""], ""]);
+  });
+
+  it("keeps a draft's files while the window lives, and lets them go once the draft holds none", () => {
+    const drafts = new KeptComposerDraftService();
+    const plan = new PickedAttachment(new File(["a"], "plan.txt"));
+    drafts.open("a+b").edit(new ComposerDraft("a+b", "Look at this", [plan]));
+    const again = drafts.open("a+b");
+    const kept = [again.take().text, again.take().attachments[0] === plan, again.takeMissing()];
+
+    again.edit(new ComposerDraft("a+b", "", []));
+
+    expect([kept, drafts.open("a+b").take().attachments, localStorage.getItem(key)]).toEqual([["Look at this", true, null], [], "{}"]);
+  });
+
+  it("says once after a reload which files are gone, and keeps the text", () => {
+    const file = new PickedAttachment(new File(["a"], "plan.txt"));
+    new KeptComposerDraftService().open("a+b").edit(new ComposerDraft("a+b", "Look at this", [file]));
+    const reloaded = new KeptComposerDraftService();
+    const draft = reloaded.open("a+b");
+    const shown = [draft.take().text, draft.take().attachments, draft.takeMissing()];
+
+    expect([shown, reloaded.open("a+b").takeMissing(), JSON.parse(localStorage.getItem(key) ?? "null")])
+      .toEqual([["Look at this", [], ["plan.txt"]], null, { "a+b": "Look at this" }]);
+  });
+
+  it("skips a stored draft without a text or a list of files, and a file without a name", () => {
+    localStorage.setItem(key, JSON.stringify({ a: { files: ["x"] }, b: { text: "Kept" }, c: { text: "Kept", files: "x" }, d: { text: "Kept", files: [1, "plan.txt"] } }));
+    const drafts = new KeptComposerDraftService();
+
+    expect([["a", "b", "c", "d"].map(t => textOf(drafts, t)), drafts.open("d").takeMissing()]).toEqual([["", "", "", "Kept"], ["plan.txt"]]);
+  });
+
+  it("is one for all composers of a window part", () => {
+    const context = SampleData.createContext();
+
+    expect([KeptComposerDraftService.of(context) === KeptComposerDraftService.of(context),
+      KeptComposerDraftService.of(context) === KeptComposerDraftService.of(SampleData.createContext())]).toEqual([true, false]);
   });
 
   it("goes on when the storage refuses a change", () => {

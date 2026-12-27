@@ -30,4 +30,11 @@ describe("KeptDraft", () => {
 
     expect([refused, draft.take().text, kept, dispose.mock.calls.length]).toEqual(["typed", "", ["typed", ""], 2]);
   });
+
+  it("names the files that are gone once, and keeps the draft without them from then on", () => {
+    const kept: string[] = [];
+    const draft = new KeptDraft(new ComposerDraft("c1", "stored", []), t => kept.push(t.text), ["plan.txt", "look.png"]);
+
+    expect([draft.takeMissing(), draft.takeMissing(), kept]).toEqual([["plan.txt", "look.png"], null, ["stored"]]);
+  });
 });

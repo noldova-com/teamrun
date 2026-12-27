@@ -513,16 +513,60 @@ describe("OrganizationChatComponent", () => {
     expect([failed, sent().slice(3).map(t => t.chatId)]).toEqual([[["org-alice", "org-bob", "org-reviewer"], "Status?", ["Status?"]], ["org-bob"]]);
   });
 
+  const pick = (name: string): void => {
+    const picker = element().querySelector<HTMLInputElement>('nol-teamrun-composer input[type="file"]');
+    if (Object.isNull(picker))
+      throw new Error("The panel's composer has no file picker.");
+    Object.defineProperty(picker, "files", { value: [new File(["plan"], name, { type: "text/plain" })], configurable: true });
+    picker.dispatchEvent(new Event("change"));
+  };
+
+  it("keeps a fan-out's unsent text and files while the person looks at one teammate's chat, and sends both", async () => {
+    kept = [chatOf("alice"), chatOf("bob")];
+    await create(OrganizationTarget.everyone);
+    pick("plan.txt");
+    await type("Status?");
+    await Wait.until(() => expect(texts(".nol-teamrun-composer-attachment-name")).toEqual(["plan.txt"]));
+
+    fixture.componentRef.setInput("target", OrganizationTarget.teammate("alice"));
+    await Wait.until(() => expect([element().querySelector(".nol-teamrun-composer-fan-out"), box()?.value]).toEqual([null, ""]));
+    fixture.componentRef.setInput("target", OrganizationTarget.everyone);
+
+    await Wait.until(() => expect([box()?.value, texts(".nol-teamrun-composer-attachment-name")]).toEqual(["Status?", ["plan.txt"]]));
+    await sendNow();
+    await Wait.until(() => expect(box()?.value).toBe(""));
+    expect(new Set(sent().map(t => `${t.text} ${t.attachments.map(u => u.name).join()}`))).toEqual(new Set(["Status? plan.txt"]));
+  });
+
+  it("keeps what the person writes to a department when a teammate joins it meanwhile, and sends it to that one too", async () => {
+    kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
+    await create(OrganizationTarget.department("d1"));
+    pick("plan.txt");
+    await type("Status?");
+
+    context.emit(EventName.OrganizationChanged, SampleData.organizationOf([design], placed("alice", "bob", "reviewer")).toJson());
+
+    await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual(["Goes to 3 teammates"]));
+    expect([box()?.value, texts(".nol-teamrun-composer-attachment-name")]).toEqual(["Status?", ["plan.txt"]]);
+    await sendNow();
+    await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["org-alice", "org-bob", "org-reviewer"]));
+  });
+
+  it("says which files of a fan-out's unsent message are gone after a reload", async () => {
+    globalThis.localStorage.setItem(Resources.keptComposerDraftsStorageKey,
+      JSON.stringify({ [Resources.formatOrganizationDraftKey("my-organization", OrganizationTarget.everyone)]: { text: "Status?", files: ["plan.txt"] } }));
+    await create(OrganizationTarget.everyone);
+
+    await Wait.until(() => expect(texts("nol-teamrun-composer nol-field-message")).toEqual([Resources.formatDraftFilesMissing(["plan.txt"])]));
+    expect(box()?.value).toBe("Status?");
+  });
+
   it("retries a file picked in the panel only to the recipient it didn't reach, though the file is prepared again under a new path", async () => {
     organization = SampleData.organizationOf([design], placed("alice", "bob", "reviewer"));
     kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
     refused = ["org-bob"];
     await create(OrganizationTarget.department("d1"));
-    const picker = element().querySelector<HTMLInputElement>('nol-teamrun-composer input[type="file"]');
-    if (Object.isNull(picker))
-      throw new Error("The panel's composer has no file picker.");
-    Object.defineProperty(picker, "files", { value: [new File(["plan"], "plan.txt", { type: "text/plain" })], configurable: true });
-    picker.dispatchEvent(new Event("change"));
+    pick("plan.txt");
     await type("Status?");
 
     await sendNow();
@@ -816,7 +860,7 @@ describe("OrganizationChatComponent", () => {
       .toEqual([[], [], "/reset"]);
   });
 
-  it("keeps a fan-out's unsent text for the same recipients across a new panel, and clears it once sent", async () => {
+  it("keeps a fan-out's unsent text for the same target across a new panel, and clears it once sent", async () => {
     await create(OrganizationTarget.department("d1"));
     await type("Draft for both");
     fixture.destroy();

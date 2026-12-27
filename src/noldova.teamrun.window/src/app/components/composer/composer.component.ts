@@ -167,7 +167,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
     PersonFlagsComponent,
     WaitingMessagesComponent
   ],
-  providers: [ChatStoreService.provider, ComposerDraftService.provider, KeptComposerDraftService, ImageViewerService.provider],
+  providers: [ChatStoreService.provider, ComposerDraftService.provider, KeptComposerDraftService.provider, ImageViewerService.provider],
   templateUrl: "./composer.component.html",
   styleUrls: ["../column.css", "./composer.component.css"],
   host: {
