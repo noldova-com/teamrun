@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ModelNames, type ProviderContextWindows, type ProviderMode, ProviderModel, type ProviderSpeed,
+import { ModelNames, type ProviderContextWindows, type ProviderKind, type ProviderMode, ProviderModel, type ProviderSpeed,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -143,6 +143,10 @@ export class ModelCatalog {
 
   public resolveMode(mode: string | null): string | null {
     return this.modes.some(t => t.id === mode) ? mode : null;
+  }
+
+  public keptMode(mode: string | null, kind: ProviderKind | undefined): string | null {
+    return kind?.learnsModes === true ? mode : this.resolveMode(mode);
   }
 
   public resolveEffort(model: string | null, effort: string | null): string | null {

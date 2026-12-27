@@ -4243,7 +4243,7 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 
-  it("scrolls 150 messages up under a wheel four screens a frame, reading at least two pages on the way, without a loading row in view", { timeout: 120_000 }, async () => {
+  it("scrolls 150 messages up under a wheel four screens a frame, reading at least two pages on the way, without a loading row in view", { timeout: 60_000 }, async () => {
     const read = context.count(MethodName.MessagePage);
     const loading = await long.scrollUntilReachedAsync(count - scrolled, view => {
       view.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));

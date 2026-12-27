@@ -193,7 +193,7 @@ TeamRun starts Copilot with `--model` set to the chosen model, whose id must sta
 A known limit: someone who set a default model in Copilot's own settings gets that model, not Auto, and Copilot doesn't say which over ACP.
 The effort picker offers the chosen model's levels, and for Auto, which lists none of its own, whether chosen as Copilot's default or as the Auto row Copilot lists, every level a listed model offers, from lowest to highest; TeamRun starts Copilot with `--reasoning-effort` set to the chosen level, so a new choice applies from the next turn, and leaves it out while no level is chosen.
 `minimal` needs Copilot CLI 1.0.69 or later.
-A chat resumes its Copilot session with `session/load`; when Copilot can't load it, TeamRun starts a new session with the chat's history.
+A chat resumes its Copilot session with `session/load`; when Copilot no longer has it, TeamRun starts a new session with the chat's history.
 
 ### Antigravity
 
@@ -638,7 +638,10 @@ A test page whose main thread freezes runs nothing more, so its test never reach
 So `src/noldova.teamrun.window/tests/running-tests.setup.ts` tells the Vitest process, through two browser commands that `src/vitest.config.mts` gives `scripts/angular/running-tests.ts`, when each test starts and ends, and Node keeps the time, where the frozen page can't stop it.
 A test still running 60 s after it started is logged with its full name, file first, and then what its page did when asked to evaluate `true`: answered, so the test waits on something that never came; didn't answer within 10 s, so the page's main thread is busy or frozen; or failed, so the run has lost the page.
 One that ends while its page is asked is logged as slow, not stuck.
-It only reports: it ends no test and adds no time limit.
+The page probe only reports what it finds.
+`scripts/angular/test-hang-guard.ts` watches each file from Node in the window's Angular tests, in each part and in the docs site's Angular tests.
+After two minutes without progress in a file, it names the file and the current test or hook when known, then fails the run even if other files are still running.
+It also watches for silence before the first file and between files, and stops when the last file finishes, before coverage reporting.
 
 The spec files that run in one browser session share its page's pointer, which stays where the last test left it, and whatever the next test draws under it shows its hover colours (#1501).
 So `src/noldova.teamrun.window/tests/pointer-away.setup.ts` moves the pointer off the page before every test, and `pointer-away.setup.spec.ts` beside it fails when a test starts with the pointer over the page.

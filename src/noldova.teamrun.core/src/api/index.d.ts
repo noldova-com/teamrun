@@ -5302,8 +5302,12 @@ export declare class Resources {
   public static readonly pullRequestTextAge: number;
   public static readonly checkPullRequestText: string;
   public static readonly savePullRequestText: string;
+  /** Forgets the texts of the pull requests no teammate has any more. */
+  public static readonly deleteUnusedPullRequestTexts: string;
   public static readonly settleIssue: string;
   public static readonly selectSettledIssues: string;
+  /** Forgets every settled issue but the given ones: a JSON array of their keys. */
+  public static readonly deleteOtherSettledIssues: string;
   public static readonly selectEarlierIssueMessages: string;
   public static readonly advanceEarlierIssues: string;
   public static readonly forgetEarlierIssues: string;
@@ -12247,6 +12251,11 @@ export declare class TurnResult {
    * message still carries everything the provider missed.
    */
   public readonly isSent: boolean;
+  /**
+   * Whether the turn failed because its native session couldn't be opened, though the provider didn't say that the session is gone. The session
+   * stays the teammate's, and after a second such failure in a row the reply offers a new one.
+   */
+  public readonly isSessionUnopened: boolean;
 
   /**
    * Initializes the result.
@@ -12259,11 +12268,25 @@ export declare class TurnResult {
    * @param limit The usage limit a failed turn reached, or `null` (the default).
    * @param code The provider's numeric error code for a failed turn, or `null` (the default).
    * @param isSent Whether the message was sent to the provider, `true` by default.
+   * @param isSessionUnopened Whether the native session couldn't be opened, `false` by default.
    * @throws ArgumentException when a failed turn has no error or another turn has one, a turn that didn't fail offers an action, reaches a
    * limit or has a code, or a non-null session or turn id is blank.
    */
   public constructor(outcome: TurnOutcome, nativeSessionId: string | null, observed: ObservedSettings, error: string | null, nativeTurnId?: string | null,
-    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null, isSent?: boolean);
+    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null, isSent?: boolean, isSessionUnopened?: boolean);
+
+  /**
+   * Creates the result of a turn whose native session couldn't be opened, so its message wasn't sent and the teammate keeps the session.
+   * @param nativeSessionId The session that couldn't be opened, which must not be blank.
+   * @param observed The observed settings.
+   * @param error Why it couldn't be opened.
+   * @param action The action the failed turn offers, or `null` (the default).
+   * @param limit The usage limit the turn reached, or `null` (the default).
+   * @param code The provider's numeric error code, or `null` (the default).
+   * @returns The result.
+   */
+  public static ofUnopenedSession(nativeSessionId: string, observed: ObservedSettings, error: string, action?: ReplyAction | null, limit?: UsageLimit | null,
+    code?: number | null): TurnResult;
 }
 
 /**
@@ -23678,13 +23701,16 @@ export declare class IssueStore {
    */
   public listUnreadTextsAsync(params: PullRequestsMatchParams, now: number, transaction: SqlTransaction): Promise<readonly string[]>;
   /**
-   * Keeps the numbers of the issues a pull request's text names in its own repository; the text itself isn't kept.
+   * Keeps the numbers of the issues a pull request's text names in its own repository while a teammate has the pull request; the text itself isn't kept.
    * @returns Whether the numbers or the commit are new.
    */
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
-  /** Keeps that numbers are closed issues or pull requests, up to what named them last when the host was asked. */
+  /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
-  /** Forgets what messages named to a deleted teammate. */
+  /**
+   * Forgets what messages named to a deleted teammate, the texts of pull requests no other teammate has and the settled issues no other teammate has.
+   * The teammate's pushes and pull requests are removed first.
+   */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 }
 

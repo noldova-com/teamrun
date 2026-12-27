@@ -309,6 +309,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When the new provider has no mode as strict as a chat's, it refuses the update, names the chat and changes nothing.
   In one chat only, a mode comes along by what it allows, as the rules for a teammate's provider in one chat below say.
 - A teammate's mode in one chat is its membership's `ChatMember.mode`, set with `ChatSetMemberMode`; `null` follows the teammate's own mode, and so does one its provider no longer lists, so a reply runs in the chat's mode while its provider lists it and in the teammate's otherwise, a hand-off's reply included.
+  A provider that learns its modes from its sessions (`ProviderKind.learnsModes`) gets the chat's mode whether it lists it or not, and its reply fails when it can't run in that mode.
+  The message box then shows that mode as the chosen one, also when it isn't listed.
+  Choosing the teammate's default always clears a chat's mode, also when that mode is the default by now, by its row in the list or, when the list doesn't hold it, by a row of its own.
 - A teammate's model, effort and speed in one chat are its membership's `ChatMember.settings`, set with `ChatSetMemberSettings`; `null` follows the teammate's own, and a set one runs every reply of that teammate in the chat, a hand-off's reply included, on its model, effort and speed, each filled from the teammate's own where it is `null`.
   `Teammate.settingsWith` is that one rule, which the engine, the message box, the members bar and Edit teammate share.
 - A teammate's provider in one chat is `ChatMemberSettings.providerId`, in the JSON only when it's set; without one the chat uses the teammate's own.
@@ -318,6 +321,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When the teammate answers on a provider again, by the person's choice, a new own provider or a usage limit, `ReplySustain.movedOfAsync` goes on in the session kept for it, and `ParticipantContext.createKeptAsync` tells it everything said in the chat since its last reply there, and a reply that stopped at a usage limit with its commands, file changes and results; the mode, the model and the folders are the chat's own now.
   When that doesn't fit in `joinPreambleMaximumCharacters`, or the provider no longer has the kept session (`IProviderAdapter.hasSessionAsync`), the turn starts a new session with a handover, which takes the kept one's place; when nothing is kept, it starts one as before.
   A provider that finds only while resuming that the session is gone starts a new one with the same handover, which goes along as the turn's fresh prompt.
+  An adapter gives a session up only when the provider itself answers that the session doesn't exist or can't be read, which `SessionLoss` reads from its answer's words; the words were taken from the real programs.
+  They count only when they name the opened session, or when the answer is nothing but the provider's known sentence, since an error text can quote what something else says of a session of its own, such as an MCP server that failed to start; what Claude Code wrote to stderr never counts, and in doubt the session stays.
+  For an ACP agent its code for a missing resource and the texts that stand directly in the answer's data count too, the texts only when they name the session, a missing resource with a name only when the name is the session's, and an error nested in the data never.
+  None of it counts while the chat's folder is missing, such as one on a network drive that isn't connected, since a provider can answer the same then.
+  An ACP agent that says at its start that it can't load sessions (`loadSession: false`) and offers no `session/resume`, or that answers `session/load` with `-32601`, that it doesn't have the method, can open no earlier session at all, so its session is given up too, and in the first case without asking for it.
+  OpenCode 1 and Kilo answer a missing session only with a general service failure, which doesn't say so: the session stays.
+  After any other failure to open it, such as no answer in time, no network, a sign-in, a limit or a program that ended, the adapter tries the same session once more, an ACP agent's in a new process.
+  When that fails too, the turn ends as `TurnResult.ofUnopenedSession`: its message counts as unsent, the reply fails with the reason, the teammate keeps the session, and its next message tries it again with everything it missed.
+  The failure's payload names the session (`FailedSession`), so a second such reply in a row offers a new session, and only the person or a reset ends the old one.
   A teammate's session in a chat is replaced only by one its provider named: a reply that ends before that, by a stop, by TeamRun quitting or since the program didn't start, leaves the session as it was, and the next reply gets that reply's message as one it missed.
   When a teammate's current session ends, or one kept for a provider that is deleted or moves its folder, the log says why.
   A reply whose command went to the provider alone, or was answered in its place, doesn't count as the last one there, since its session got nothing of what was said before it; the adapter says so with `ITurnListener.onCommandAlone`, the engine for `/compact`, and the reply keeps it as `Provenance.commandAlone`.
@@ -1144,7 +1156,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Its `initialize` names no version, so no version is refused, and its `cursor_login` method only reuses a sign-in made with `cursor-agent login`, so TeamRun never calls `authenticate`: `session/new` works without it, and one that fails with `-32000` reads it signed out.
   A signed-in check then runs `cursor-agent about`, with `NO_COLOR`, and takes its `CLI Version` as the version, its `Subscription Tier` as the plan and its `User Email` as the account; when `about` fails, the check stands without them.
   Cursor's model ids carry their settings in brackets, such as `default[]` for Auto, and `--model` takes them as listed.
-  Cursor answers `session/resume`, `session/fork` and `session/status` with `-32601`, so a chat resumes through `session/load`, which finds a session only in the folder it was made in; TeamRun resumes in the chat's folder, and a load that fails starts a new session with a note.
+  Cursor answers `session/resume`, `session/fork` and `session/status` with `-32601`, so a chat resumes through `session/load`, which finds a session only in the folder it was made in; TeamRun resumes in the chat's folder, and a load Cursor answers with `not found` starts a new session with a note.
   Cursor keeps a session only once a turn in it saved its conversation, so a session whose first turn Cursor refused can't be loaded: as read from the 2026.10.22-27dcf5f bundle, `session/load` then answers `-32602`, `Invalid params`, with Cursor's `Session "<id>" not found` in the error's `data.message`, which the note names after ACP's message, as it does for any ACP error whose data carries a reason its message doesn't.
   When its run fails for something the person has to do, Cursor sends no error, as read from that bundle.
   It sends a message chunk of two line breaks and `Please sign in to continue`, `Upgrade your plan to continue`, `Add a payment method to continue` or `Check your settings to continue`, and ends the prompt with `end_turn`.
@@ -2480,15 +2492,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A note line drawn in the reply before it stands between neither: a wake after it joins that reply as if the note weren't there.
   With Show only a reply's last text on, the note stands above the working line while a reply of the group runs, so the line keeps its place at the end.
   Such a wake becomes a row with its first step or a text that doesn't count as empty, and is one while it runs under a reply that failed, was cancelled or was interrupted.
-  A provider that can't resume a chat's native session and starts a new one says so in a note whose payload holds `source: "resume"`, "The native session could not be resumed, so a fresh one was started:" and the cause; the window shows it as a note about the chat, the reply's first line, above its Activity, in the same muted style, never as a step.
+  A provider that says a chat's native session is gone, so that the turn starts a new one, is told of in a note whose payload holds `source: "resume"` and the lost session's `nativeSessionId`, by which it can be set back, "The native session could not be resumed, so a fresh one was started:" and the cause; the window shows it as a note about the chat, the reply's first line, above its Activity, in the same muted style, never as a step.
   `CodexAdapter` sends `excludeTurns: true` with each `thread/resume` and `thread/fork`, so Codex leaves the thread's past turns, which TeamRun doesn't read, out of its answer; a Codex that doesn't know the field ignores it, and its answer can pass `Resources.rpcMaximumBufferedCharacters`, which stops the app-server.
   A Codex turn that fails before its message goes, such as for a mistake in Codex's `config.toml`, fails as unsent, also while the app-server runs, so the teammate keeps its session.
   The note about a fresh session comes once the fresh thread has started.
   All turns on one Codex account share an app-server, so another teammate's session can stop it while a turn resumes or makes ready to.
   The turn then tries its session once on an app-server of its own, which no other turn joins and which closes before the turn goes on.
   If the session resumes there, the turn resumes it on the shared app-server and runs; if the shared one stops again, the reply fails as unsent (`TurnResult.isSent`), so the teammate keeps its session.
-  When that happens to the same session in two replies in a row, the second one goes on in a fresh session, so a chat never gets stuck.
-  If it doesn't resume there either, the turn goes on in a fresh session with that note and the fresh prompt (`TurnRequest.withoutSession`), once per turn: if the fresh start stops too, the reply fails with its error.
+  If the app-server of its own fails to open the session too, the reply fails the same way.
+  Only when it says that the session is gone does the turn go on in a fresh session with that note and the fresh prompt (`TurnRequest.withoutSession`), once per turn: if the fresh start stops too, the reply fails with its error.
   A `thread/fork` the shared app-server stops under is made once more the same way, on an app-server of its own.
   At most `Resources.codexTrialLimit` such app-servers run at once, and the other turns and forks wait for one to exit, also when its stop is refused.
   Stop ends one that still starts, and a download that stops this way isn't refused.
@@ -3313,6 +3325,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `TeammateOpenIssues`, one for each window, asks GitHub for the issues of the teammates it shows, up to 500 at once with `readReferences`, and by itself for one that answer leaves out or that is on another host; it asks again every five minutes, not while the window is hidden, and not before GitHub's rate limit ends.
   It checks this before each request, also that the teammate is still shown and the account is the same, and drops an answer that comes for an account signed out meanwhile.
   An issue that is closed, or a number that is a pull request, goes back to the engine with `IssuesSettle` and the time of the newest message, push or pull request it was asked for, `newestAt`: `settledIssues` keeps it off every list until something newer names it.
+  Deleting a teammate deletes its names, and the rows of `pullRequestTexts` and `settledIssues` that no other teammate's pull request or issue needs; an answer that comes from GitHub after the deletion writes none.
   **This chat** shows only the issues in the repositories of the chat's branches.
   `IssueRowComponent` draws a row with the issue's title, repository and number.
 - The Sub-agents view, `teamrun.subAgents`, sits after Plans in the right dock's lower group and lists every sub-agent the shown chat's replies started themselves, one level deep, from Core's SubAgents page, which pages the replies with a `SubAgent` detail of their own through the partial index `IX_messageFacts_chatId_sequence_subAgents`, so a long chat isn't scanned; a sub-agent's own sub-agents stay in its row's steps.
@@ -3495,6 +3508,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   In a turn that read says after two seconds what it waits for and ends at Stop, as a provider's API key does, and a value that comes after the stop starts nothing.
   A value that's gone or can't be read refuses that start with its reason, and the next start reads it again.
 - `GeneralAcpAgent` runs every added agent: modes, models and effort come from the session's `mode`, `model` and `thought_level` options, images and MCP transports from `initialize`, and resume, list and close from `sessionCapabilities`.
+  It learns its modes from its sessions (`learnsModes`): from each turn's, a check of the sign-in or a list of its models.
+  A chat keeps the mode chosen for it, also after a start of TeamRun: Core passes that mode on whether the agent lists it or not, and each turn checks it against its own session before the message goes.
+  A session that goes on and names no modes gets the mode by `session/set_mode` when the agent lists it, which the adapter asks for first when it has read none; any other session must list the mode itself.
+  The reply fails when the session's modes aren't known, don't hold the chosen one or can't be set, and its message then counts as not sent, so the teammate's earlier session stays and the next message brings what the agent missed.
   Sign-in comes from `initialize`'s `authMethods`: an `agent` method goes through `authenticate`, and for a `terminal` method `ProviderSignInCommand` gives the window the agent's program and the method's arguments to run in a terminal, with the program's folder first on the `PATH`.
   A method whose program or arguments aren't plain words gives no command, since a terminal types its command into whatever shell it has.
   A local command's terminal sign-in runs its command alone, without its saved values, so a local command with arguments has none and signs in with its own command.

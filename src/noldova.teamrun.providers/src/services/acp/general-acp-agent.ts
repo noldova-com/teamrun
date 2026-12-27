@@ -87,7 +87,8 @@ export class GeneralAcpAgent implements IAcpAgent {
     environment: NodeJS.ProcessEnv, launchDirectory: string, locate: () => ProcessCommand | null = CommandSource.none,
     program: () => string | null = () => command?.executable ?? null, prepare: (() => Promise<void>) | null = null) {
     this.descriptor = new ProviderKind(id, displayName, true, true, null, null, true, null, false,
-      Resources.formatGeneralAcpSingleAccount(displayName), false, null, ProviderAbilityTable.acpAgent, false, true);
+      Resources.formatGeneralAcpSingleAccount(displayName), false, null, ProviderAbilityTable.acpAgent, false, true,
+      undefined, null, false, false, true, false, [], false, [], false, true);
     this.command = command;
     this.locate = locate;
     this.program = program;
@@ -120,7 +121,7 @@ export class GeneralAcpAgent implements IAcpAgent {
       UsualFolder.startFolder(workingDirectory, this.launchDirectory));
   }
 
-  public readSession(session: JsonReader): void {
+  public readSession(session: JsonReader, resumed: boolean = false): void {
     let learned: AcpSessionModes | null;
     try {
       learned = GeneralAcpAgent.modesOf(session);
@@ -129,7 +130,7 @@ export class GeneralAcpAgent implements IAcpAgent {
       return;
     }
     if (!Object.isNull(learned))
-      this.learn(learned.modes, learned.current);
+      this.learn(learned.modes, learned.current, resumed);
   }
 
   public mcpToolOf(tool: JsonReader): AcpMcpTool | null {
@@ -219,13 +220,13 @@ export class GeneralAcpAgent implements IAcpAgent {
     return Resources.formatGeneralAcpStopped(this.descriptor.displayName, reason);
   }
 
-  private learn(modes: readonly ProviderMode[], current: string | null): void {
+  private learn(modes: readonly ProviderMode[], current: string | null, resumed: boolean): void {
     const [first] = modes;
     if (Object.isUndefined(first))
       return;
     this.learnedModes = modes;
     if (Object.isNull(this.learnedDefault) || !modes.some(t => t.id === this.learnedDefault))
-      this.learnedDefault = !Object.isNull(current) && modes.some(t => t.id === current) ? current : first.id;
+      this.learnedDefault = resumed ? null : !Object.isNull(current) && modes.some(t => t.id === current) ? current : first.id;
   }
 
   private static modesOf(session: JsonReader): AcpSessionModes | null {

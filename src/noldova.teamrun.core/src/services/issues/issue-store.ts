@@ -27,8 +27,8 @@ export class IssueStore {
   }
 
   public async listAsync(): Promise<readonly TeammateIssue[]> {
-    return await this.context.database.connection.runInTransactionAsync(async transaction => TeammateIssues.listOf(await this.listMentionsAsync(transaction),
-      [...await this.listBranchWorkAsync(transaction), ...await this.listPullRequestWorkAsync(transaction)], await this.listSettledAsync(transaction)));
+    return await this.context.database.connection.runInTransactionAsync(async transaction =>
+      await this.listUnsettledAsync(await this.listSettledAsync(transaction), transaction));
   }
 
   public async nameAsync(teammateId: string, names: readonly IssueName[], namedAt: string): Promise<boolean> {
@@ -54,20 +54,32 @@ export class IssueStore {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       if (await transaction.executeAsync(new SqlQuery(Resources.checkPullRequestText, [readAt, params.url, params.commitId, numbers])) > 0)
         return false;
-      await transaction.executeAsync(new SqlQuery(Resources.savePullRequestText, [params.url, params.commitId, numbers, readAt, readAt]));
-      return true;
+      return await transaction.executeAsync(new SqlQuery(Resources.savePullRequestText,
+        [params.url, params.commitId, numbers, readAt, readAt, params.url])) > 0;
     });
   }
 
   public async settleAsync(params: TeammateIssueList): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
-      for (const { host, path, number, newestAt } of params.issues)
+      const keys = await this.listKeysAsync(transaction);
+      for (const { host, path, number, newestAt } of params.issues.filter(t => keys.includes(IssueWork.keyOf(t.host, t.path, t.number))))
         await transaction.executeAsync(new SqlQuery(Resources.settleIssue, [IssueWork.keyOf(host, path, number), newestAt]));
     });
   }
 
   public async removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteTeammateIssueNames, [teammateId]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteUnusedPullRequestTexts));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteOtherSettledIssues, [JSON.stringify(await this.listKeysAsync(transaction))]));
+  }
+
+  private async listKeysAsync(transaction: SqlTransaction): Promise<readonly string[]> {
+    return (await this.listUnsettledAsync(new Map<string, string>(), transaction)).map(t => IssueWork.keyOf(t.host, t.path, t.number));
+  }
+
+  private async listUnsettledAsync(settled: ReadonlyMap<string, string>, transaction: SqlTransaction): Promise<readonly TeammateIssue[]> {
+    return TeammateIssues.listOf(await this.listMentionsAsync(transaction),
+      [...await this.listBranchWorkAsync(transaction), ...await this.listPullRequestWorkAsync(transaction)], settled);
   }
 
   private async listMentionsAsync(transaction: SqlTransaction): Promise<readonly IssueMention[]> {

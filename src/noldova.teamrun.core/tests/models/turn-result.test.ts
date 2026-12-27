@@ -40,6 +40,17 @@ export class TurnResultTests {
   }
 
   @TestMethod
+  public holdsASessionThatCouldNotBeOpenedAsAnUnsentFailure(): void {
+    const plain = TurnResult.ofUnopenedSession("session-1", TurnResultTests.observed, "no answer");
+    const limited = TurnResult.ofUnopenedSession("session-1", TurnResultTests.observed, "no answer", ReplyAction.SignIn, new UsageLimit(null), -32603);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "session-1", "no answer", null, null, null, false, true]),
+      JSON.stringify([plain.outcome, plain.nativeSessionId, plain.error, plain.action, plain.limit, plain.code, plain.isSent, plain.isSessionUnopened]));
+    Assert.areEqual(JSON.stringify([ReplyAction.SignIn, true, -32603]), JSON.stringify([limited.action, limited.limit instanceof UsageLimit, limited.code]));
+    Assert.isFalse(new TurnResult(TurnOutcome.Failed, "session-1", TurnResultTests.observed, "no answer").isSessionUnopened);
+  }
+
+  @TestMethod
   public requiresAnErrorExactlyForFailures(): void {
     Assert.areEqual("error", Assert.throws(() => new TurnResult(TurnOutcome.Failed, null, TurnResultTests.observed, null), ArgumentException).parameterName);
     Assert.areEqual("error", Assert.throws(() => new TurnResult(TurnOutcome.Completed, null, TurnResultTests.observed, "odd"), ArgumentException).parameterName);

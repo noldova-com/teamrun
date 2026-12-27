@@ -86,6 +86,7 @@ export class TestAcpAgent implements IAcpAgent {
   public readUntrustedFolder?: (initialized: JsonReader, environment: NodeJS.ProcessEnv, workingDirectory: string | null) => string | null;
   public readMissingTools?: (initialized: JsonReader) => string | null;
   public isLimitNotice?: (text: string) => boolean;
+  public isUsageLimit?: (code: number | null, message: string) => boolean;
 
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string, prefersResume: boolean = true,
     sendsResourceLinks: boolean = true, signedIn: boolean | null = null, signInCommand: string | null = null) {

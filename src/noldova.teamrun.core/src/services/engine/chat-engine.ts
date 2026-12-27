@@ -238,6 +238,7 @@ import { OrganizationService } from "../organization/organization.service.js";
 import { ChatAccountConsent } from "../shared-mcp-servers/chat-account-consent.js";
 import { GitHubAccountAsks } from "../shared-mcp-servers/github-account-asks.js";
 import { EngineServices } from "./engine-services.js";
+import { FailedSession } from "./failed-session.js";
 import { FolderLeaves } from "./folder-leaves.js";
 import { KeptReplies } from "./kept-replies.js";
 import { KeptSessions } from "./kept-sessions.js";
@@ -801,7 +802,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return;
     const member = await this.chats.findMemberAsync(new ChatMemberParams(chat.id, teammateId), transaction);
     const last = await this.messages.findLastReplyAsync(chat.id, teammateId, Resources.maximumReplySequence, transaction);
-    if (member?.nativeSessionId !== nativeSessionId || last?.provenance?.nativeSessionId !== nativeSessionId)
+    if (member?.nativeSessionId !== nativeSessionId || Object.isNull(last) || FailedSession.of(last) !== nativeSessionId)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSessionResetStale(chat.title, nativeSessionId), [chat.id]);
   }
 
@@ -1631,7 +1632,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const chosen = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.mode ?? null;
     const adapter = this.registry.get(kind);
     const own = await this.outside.isOutsideAsync(chatId, transaction);
-    const mode = adapter.modes.some(t => t.id === chosen) ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
+    const keeps = !Object.isNull(chosen) && (adapter.descriptor.learnsModes || adapter.modes.some(t => t.id === chosen));
+    const mode = keeps ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
     return outside && !own && adapter.modes.some(t => t.id === mode && t.unrestricted) ? adapter.defaultMode : mode;
   }
 

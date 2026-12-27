@@ -1186,7 +1186,7 @@ export class AcpTasksTests {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
 
-    const result = await AcpTasksTests.adapter(host).runTurn(host.request("background", "crash", null, null, "background"), listener, new AbortController().signal);
+    const result = await AcpTasksTests.adapter(host).runTurn(host.request("background", "crash-once", null, null, "background"), listener, new AbortController().signal);
     const during = JSON.stringify([listener.taskStarts.length, listener.taskEnds.length, host.programs.ended.length]);
     AcpTasksTests.endTask(host, { willWake: false });
     await host.programs.endedAt(2);

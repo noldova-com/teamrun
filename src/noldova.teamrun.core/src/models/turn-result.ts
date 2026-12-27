@@ -24,6 +24,7 @@ export class TurnResult {
   public readonly limit: UsageLimit | null;
   public readonly code: number | null;
   public readonly isSent: boolean;
+  public readonly isSessionUnopened: boolean;
 
   public constructor(
     outcome: TurnOutcome,
@@ -34,7 +35,8 @@ export class TurnResult {
     action: ReplyAction | null = null,
     limit: UsageLimit | null = null,
     code: number | null = null,
-    isSent: boolean = true) {
+    isSent: boolean = true,
+    isSessionUnopened: boolean = false) {
     if (!Object.isNull(nativeSessionId))
       ArgumentException.throwIfNullOrWhitespace(nativeSessionId, Resources.nativeSessionIdParameterName);
     if (!Object.isNull(nativeTurnId))
@@ -57,5 +59,11 @@ export class TurnResult {
     this.limit = limit;
     this.code = code;
     this.isSent = isSent;
+    this.isSessionUnopened = isSessionUnopened;
+  }
+
+  public static ofUnopenedSession(nativeSessionId: string, observed: ObservedSettings, error: string, action: ReplyAction | null = null,
+    limit: UsageLimit | null = null, code: number | null = null): TurnResult {
+    return new TurnResult(TurnOutcome.Failed, nativeSessionId, observed, error, null, action, limit, code, false, true);
   }
 }

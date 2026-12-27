@@ -107,7 +107,7 @@ LICENSE file in the root directory of this source tree.
         [class.nol-teamrun-composer-in-menu]="fold() >= folds.accessInMenu" [variant]="variants.Outlined"
         [nolMenuTriggerFor]="several() ? recipientPermissionsMenu : permissionsMenu"
         [nolTooltip]="resources.chatPermissionsLabel" [attr.aria-label]="resources.formatChatPermissions(accessName())"
-        [disabled]="!several() && catalog().modes.length === 0">
+        [disabled]="!several() && hasNoModes()">
         <span #accessMark class="nol-teamrun-composer-glyph material-symbols-rounded" [class.nol-teamrun-composer-risky]="warns()"
           nolButtonIcon aria-hidden="true">{{ accessGlyph() }}</span>
         <span class="nol-teamrun-composer-summary">
@@ -176,7 +176,7 @@ LICENSE file in the root directory of this source tree.
     @if (responder(); as teammate) {
       @if (fold() >= folds.accessInMenu) {
         <button #permissionsRow type="button" nol-menu-item class="nol-teamrun-permissions" [label]="resources.chatPermissionsLabel" [value]="accessName()"
-          [icon]="accessGlyph()" [disabled]="catalog().modes.length === 0" [nolMenuTriggerFor]="permissionsMenu"></button>
+          [icon]="accessGlyph()" [disabled]="hasNoModes()" [nolMenuTriggerFor]="permissionsMenu"></button>
         <nol-menu-separator />
       }
       <div class="nol-teamrun-composer-columns">
@@ -299,6 +299,10 @@ LICENSE file in the root directory of this source tree.
               [tag]="choice.id === defaultModeId() ? defaultModeTag() : null" [checked]="choice.id === selectedMode()?.id"
               [disabled]="modelsLoading() || locked()"
               (triggered)="selectMode(teammate, choice.id, descriptor.displayName)"></button>
+          }
+          @if (offersDefaultMode()) {
+            <button type="button" nol-menu-item class="nol-teamrun-default-mode" [label]="resources.formatOwnDefaultMode(teammate.name)" [checked]="false" [disabled]="locked()"
+              (triggered)="followDefaultMode(teammate)"></button>
           }
           @for (refused of refusedModes(); track refused.name) {
             <button type="button" nol-menu-item class="nol-teamrun-refused-mode" [label]="refused.name" [icon]="refused.unrestricted ? resources.unrestrictedModeGlyph : null"

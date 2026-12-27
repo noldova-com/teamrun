@@ -1600,26 +1600,32 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
-  public async startsANewGrokWhenGrokExitsDuringTheResumeAndResumesItsSessionNext(): Promise<void> {
+  public async goesOnInItsSessionInANewGrokWhenGrokExitsOnceDuringTheResume(): Promise<void> {
     await using host = new GrokTestHost();
-    const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
 
-    const result = await adapter.runTurn(host.request("exit", "crash", null, null, "role-payload"), listener, new AbortController().signal);
+    const result = await host.createAdapter().runTurn(host.request("complete", "crash-once"), listener, new AbortController().signal);
 
-    Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.areEqual("grok-session", result.nativeSessionId);
-    Assert.isFalse(listener.starts[0]?.resumedNativeSession ?? true);
-    Assert.isTrue(listener.texts[0]?.startsWith("The native session could not be resumed, so a fresh one was started: ") ?? false);
-    Assert.isTrue(listener.texts.some(t => t.includes("role-payload")));
+    Assert.areEqual(`${TurnOutcome.Completed} crash-once`, `${result.outcome} ${result.nativeSessionId}`);
+    Assert.isTrue(listener.starts[0]?.resumedNativeSession ?? false);
+    Assert.areEqual(0, listener.texts.filter(t => t.includes("could not be resumed")).length);
     Assert.areEqual(2, host.programs.started.length);
+    await host.programs.endedAt(host.programs.started.length);
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
 
-    const next = new RecordingTurnListener();
-    const resumed = await adapter.runTurn(host.request("complete", result.nativeSessionId), next, new AbortController().signal);
-    Assert.areEqual(TurnOutcome.Completed, resumed.outcome);
-    Assert.areEqual("grok-session", resumed.nativeSessionId);
-    Assert.isTrue(next.starts[0]?.resumedNativeSession ?? false);
-    Assert.areEqual(0, next.texts.filter(t => t.includes("could not be resumed")).length);
+  @TestMethod
+  public async keepsItsSessionWhenGrokExitsDuringTheResumeTwice(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+
+    const result = await host.createAdapter().runTurn(host.request("exit", "crash", null, null, "role-payload"), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "crash", false, true]),
+      JSON.stringify([result.outcome, result.nativeSessionId, result.isSent, result.isSessionUnopened]));
+    Assert.areEqual(0, listener.starts.length + listener.texts.length);
+    Assert.areEqual(2, host.programs.started.length);
+    Assert.isFalse(existsSync(host.directory.resolve("new-sessions.txt")));
     await host.programs.endedAt(host.programs.started.length);
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
   }

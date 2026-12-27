@@ -6870,8 +6870,7 @@ export class ClaudeAdapterTests {
     const adapter = host.createAdapter();
     const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "Continue", new RequestedSettings("claude", null, null), resume, [],
       null, "full transcript", {}, true);
-    const missing = new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
-    missing.stderrLines.push("No conversation found with session ID: gone");
+    const missing = new FakeClaudeQuery([SdkMessages.failure("gone", "error_during_execution", ["No conversation found with session ID: gone"])]);
     host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.compactBoundary("s-1", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), SdkMessages.success("s-1", "ok")]);
     host.factory.queued.push(missing);
     const listener = new RecordingTurnListener();
@@ -6969,15 +6968,14 @@ export class ClaudeAdapterTests {
       JSON.stringify([host.factory.optionsList[1]?.resume ?? null, host.factory.optionsList[1]?.resumeSessionAt ?? null, host.factory.optionsList[1]?.forkSession ?? null]));
     Assert.areEqual("Continue,full transcript", host.factory.promptTexts.join(","));
     Assert.isTrue(listener.texts[0]?.startsWith("The native session could not be resumed, so a fresh one was started") ?? false);
-    Assert.areEqual(JSON.stringify({ source: "resume" }), JSON.stringify(listener.details[0]?.payload));
+    Assert.areEqual(JSON.stringify({ source: "resume", nativeSessionId: "gone" }), JSON.stringify(listener.details[0]?.payload));
   }
 
   @TestMethod
   public async startsAFreshSessionOnTheFreshPromptWhenTheResumeFailsAndResumesItNext(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
-    const missing = new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
-    missing.stderrLines.push("No conversation found with session ID: gone");
+    const missing = new FakeClaudeQuery([SdkMessages.failure("gone", "error_during_execution", ["No conversation found with session ID: gone"])]);
     host.factory.next = missing;
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("fresh", "none", null, []), SdkMessages.success("fresh", "ok")]),
       new FakeClaudeQuery([SdkMessages.failure("lost", "error_during_execution", ["No conversation found with session ID: lost"])]),
@@ -6991,7 +6989,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual("fresh", result.nativeSessionId);
     Assert.isFalse(listener.starts[0]?.resumedNativeSession ?? true);
     Assert.areEqual(1, listener.starts.length);
-    Assert.isTrue(listener.texts[0]?.startsWith("The native session could not be resumed, so a fresh one was started: Claude Code process exited with code 1") ?? false);
+    Assert.isTrue(listener.texts[0]?.startsWith("The native session could not be resumed, so a fresh one was started: error_during_execution: ") ?? false);
     Assert.isTrue(listener.texts[0]?.includes("No conversation found with session ID: gone") ?? false);
     Assert.areEqual("gone", host.factory.optionsList[0]?.resume);
     Assert.isUndefined(host.factory.optionsList[1]?.resume);
@@ -7013,10 +7011,77 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsASessionClaudeCodeFailedToOpenAndTriesItOnceMore(compacts: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const down = (): FakeClaudeQuery => new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
+    host.factory.next = down();
+    host.factory.queued.push(down(), down(), new FakeClaudeQuery([SdkMessages.init("kept", "none", null, []), SdkMessages.success("kept", "ok")]));
+    const request = new TurnRequest(null, host.directory.path, "Continue", new RequestedSettings("claude", null, null), "kept", [], null,
+      "full transcript", {}, compacts);
+    const lost = new RecordingTurnListener();
+    const found = new RecordingTurnListener();
+
+    const failed = await adapter.runTurn(request, lost, new AbortController().signal);
+    const answered = await adapter.runTurn(request, found, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "kept", "Claude Code process exited with code 1", false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.error, failed.isSent, failed.isSessionUnopened]));
+    Assert.areEqual(0, lost.details.length + lost.starts.length);
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "kept", true, true]),
+      JSON.stringify([answered.outcome, answered.nativeSessionId, answered.isSent, found.starts[0]?.resumedNativeSession]));
+    Assert.areEqual("kept,kept,kept,kept", host.factory.optionsList.map(t => t.resume).join(","));
+    const prompt = compacts ? "/compact" : "Continue";
+    Assert.areEqual([prompt, prompt, prompt, prompt].join(","), host.factory.promptTexts.join(","));
+  }
+
+  @TestMethod
+  public async keepsASessionThatClaudeCodeDoesNotFindWhileTheChatsFolderIsMissing(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const said = SdkMessages.failure("kept", "error_during_execution", ["No conversation found with session ID: kept"]);
+    host.factory.next = new FakeClaudeQuery([said]);
+    host.factory.queued.push(new FakeClaudeQuery([said]));
+    const asked = host.createRequest("Continue", null, "kept");
+    const request = new TurnRequest(asked.provider, host.directory.resolve("unmounted"), asked.prompt, asked.requested, "kept");
+    const listener = new RecordingTurnListener();
+
+    const failed = await host.createAdapter().runTurn(request, listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "kept", false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.areEqual("kept,kept", host.factory.optionsList.map(t => t.resume).join(","));
+    Assert.areEqual(0, listener.details.length);
+  }
+
+  @TestMethod
+  public async keepsASessionWhenOnlyWhatClaudeCodeWroteToStderrSpeaksOfAMissingOne(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const down = (): FakeClaudeQuery => {
+      const query = new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
+      query.stderrLines.push("docs: Session not found\ndocs: Session kept not found\n");
+      return query;
+    };
+    host.factory.next = down();
+    host.factory.queued.push(down());
+    const listener = new RecordingTurnListener();
+
+    const failed = await adapter.runTurn(ClaudeAdapterTests.resumeRequest(host, "kept"), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "kept", false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.isTrue(failed.error?.includes("docs: Session kept not found") ?? false, String(failed.error));
+    Assert.areEqual(0, listener.details.length + listener.starts.length);
+    Assert.areEqual("kept,kept", host.factory.optionsList.map(t => t.resume).join(","));
+  }
+
+  @TestMethod
   public async reportsTheFreshSessionsFailureAfterAFailedResume(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
-    host.factory.next = new FakeClaudeQuery([new FailureStep(new Error("not found"))]);
+    host.factory.next = new FakeClaudeQuery([new FailureStep(new Error("No conversation found with session ID: gone"))]);
     host.factory.queued.push(new FakeClaudeQuery([new FailureStep(new Error("still down"))]));
     const listener = new RecordingTurnListener();
 
@@ -7024,7 +7089,7 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual("still down", result.error);
-    Assert.areEqual("The native session could not be resumed, so a fresh one was started: not found", listener.texts[0]);
+    Assert.areEqual("The native session could not be resumed, so a fresh one was started: No conversation found with session ID: gone", listener.texts[0]);
     Assert.areEqual(2, host.factory.queries.length);
     Assert.areEqual("Continue,Continue", host.factory.promptTexts.join(","));
   }
@@ -7450,6 +7515,30 @@ export class ClaudeAdapterTests {
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, false, 1]), JSON.stringify([stopped.outcome, stopped.isSent, host.factory.queries.length]));
       Assert.areEqual(JSON.stringify(["/review", "Chat so far: hello\n\nagain"]), JSON.stringify(host.factory.promptTexts));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async stillSendsTheChatSoFarAfterACommandWhenItsSessionCouldNotBeOpenedAtFirst(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const reviewed = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "Reviewed")]);
+    reviewed.commands = [{ name: "review", description: "Review", argumentHint: "" }];
+    const down = (): FakeClaudeQuery => new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
+    host.factory.next = reviewed;
+    host.factory.queued.push(down(), down(), new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "Again")]));
+    const signal = new AbortController().signal;
+    const chat = "Chat so far: hello\n\nagain";
+
+    try {
+      await adapter.runTurn(ClaudeAdapterTests.commandRequest(host, "/review", null, "/review"), new RecordingTurnListener(), signal);
+      const failed = await adapter.runTurn(ClaudeAdapterTests.commandRequest(host, "again", "s-1", null, chat), new RecordingTurnListener(), signal);
+      const answered = await adapter.runTurn(ClaudeAdapterTests.commandRequest(host, "again", "s-1", null, chat), new RecordingTurnListener(), signal);
+
+      Assert.areEqual(JSON.stringify([true, "s-1", TurnOutcome.Completed]),
+        JSON.stringify([failed.isSessionUnopened, failed.nativeSessionId, answered.outcome]));
+      Assert.areEqual(JSON.stringify(["/review", chat, chat, chat]), JSON.stringify(host.factory.promptTexts));
     }
     finally { await adapter.shutdown(); }
   }
