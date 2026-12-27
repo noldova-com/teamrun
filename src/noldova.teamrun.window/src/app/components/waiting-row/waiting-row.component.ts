@@ -8,7 +8,7 @@
 
 import {
   afterNextRender, afterRenderEffect, Component, computed, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, output, type OutputEmitterRef,
-  type Signal, untracked, viewChild, type WritableSignal
+  type Signal, signal, untracked, viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -44,6 +44,7 @@ export class WaitingRowComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly what: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("what");
+  private readonly name: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("name");
   private offeredAt: number = Number.NEGATIVE_INFINITY;
 
   public readonly request: InputSignal<RequestOutOfSight> = input.required<RequestOutOfSight>();
@@ -59,6 +60,8 @@ export class WaitingRowComponent {
   private readonly isWhole: WritableSignal<boolean> = linkedSignal<string, boolean>({ source: this.place, computation: () => false });
   private readonly cutAt: WritableSignal<number> = linkedSignal<string, number>({ source: this.place, computation: () => 0 });
 
+  private readonly isNameCut: WritableSignal<boolean> = signal(false);
+
   private readonly approval: Signal<Approval> = computed(() => this.request().approval);
 
   protected readonly resources: typeof Resources = Resources;
@@ -70,7 +73,8 @@ export class WaitingRowComponent {
   protected readonly contextIds: string = `${this.nameId} ${this.id}`;
   protected readonly source: Signal<RequestSource> = computed(() => new RequestSource(this.request().note, this.store));
   protected readonly chat: Signal<Chat | null> = computed(() => this.request().note.chatId === this.historyChatId() ? null : this.source().chat);
-  protected readonly time: Signal<string> = computed(() => this.times.timeOn(this.request().note.createdAt, this.clock.now()));
+  private readonly time: Signal<string> = computed(() => this.times.timeOn(this.request().note.createdAt, this.clock.now()));
+  protected readonly nameTip: Signal<string> = computed(() => this.isNameCut() ? Resources.formatNameAt(this.source().name, this.time()) : this.time());
   protected readonly row: Signal<AnswerLineRow> = computed(() => {
     const { approval, note } = this.request();
     return new AnswerLineRow(approval, this.store.folderOf(note.chatId));
@@ -87,15 +91,17 @@ export class WaitingRowComponent {
       this.place();
       this.approval();
       this.allows();
+      this.others();
       this.offeredAt = this.clock.now();
     });
     afterRenderEffect(onCleanup => {
-      const what = this.what().nativeElement;
+      const [what, name] = [this.what().nativeElement, this.name().nativeElement];
       this.row();
       this.place();
-      const sizes = new ResizeObserver(() => this.measure(what));
+      const sizes = new ResizeObserver(() => this.measure(what, name));
       sizes.observe(what);
-      untracked(() => this.measure(what));
+      sizes.observe(name);
+      untracked(() => this.measure(what, name));
       onCleanup(() => sizes.disconnect());
     });
   }
@@ -119,8 +125,7 @@ export class WaitingRowComponent {
     const { allow } = this.row();
     if (!this.isOffered() || !this.allows() || Object.isNull(allow))
       return;
-    const what = this.what().nativeElement;
-    this.measure(what);
+    this.measure(this.what().nativeElement, this.name().nativeElement);
     if (this.allows())
       this.send(allow.id, null);
   }
@@ -169,10 +174,11 @@ export class WaitingRowComponent {
       event.stopPropagation();
   }
 
-  private measure(what: HTMLElement): void {
+  private measure(what: HTMLElement, name: HTMLElement): void {
     const width = this.rows().clientWidth;
     if (what.scrollWidth > what.clientWidth)
       this.cutAt.set(Math.max(this.cutAt(), width));
     this.isWhole.set(width > this.cutAt());
+    this.isNameCut.set(name.scrollWidth > name.clientWidth);
   }
 }

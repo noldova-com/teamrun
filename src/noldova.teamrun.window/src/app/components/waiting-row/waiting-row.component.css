@@ -40,7 +40,10 @@ button.name,
 
 .name {
   grid-column: 2;
+  min-width: 0;
   margin-inline-end: var(--nol-space-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);
 }

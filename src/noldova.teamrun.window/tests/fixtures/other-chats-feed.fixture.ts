@@ -432,8 +432,9 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
-  public async receiveAsync(): Promise<void> {
-    this.context.emit(EventName.MessageCreated, Required.of(this.messages.at(-1)).toJson());
+  public async receiveAsync(count: number = 1): Promise<void> {
+    for (const message of this.messages.slice(-count))
+      this.context.emit(EventName.MessageCreated, message.toJson());
     await this.view.settleAsync();
   }
 

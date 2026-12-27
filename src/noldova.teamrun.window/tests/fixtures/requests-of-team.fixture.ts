@@ -25,18 +25,24 @@ export class RequestsOfTeam extends OldRequests {
     ...["bob", "mia", "leo", "zoe"].map((t, index) => new TeammatePlacement(t, OrganizationParent.department("d1"), index + 1)),
     new TeammatePlacement("dan", OrganizationParent.teammate("bob"), 0)];
 
+  private readonly names: Map<string, string> = new Map<string, string>();
+
   public constructor(width: string = "900px") {
     super(width);
     const people = ["Lead", "Eve", ...RequestsOfTeam.below];
     this.feed.context.answer(MethodName.ChatList, t => (ChatListParams.fromJson(t).projectId === SampleData.project.id
       ? [new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp)] : people.map(u => RequestsOfTeam.chatOf(u))).map(u => u.toJson()))
       .answer(MethodName.OrganizationList, () => [SampleData.organizationOf([RequestsOfTeam.department], RequestsOfTeam.placements).toJson()])
-      .answer(MethodName.TeammateList, () => people.map(t => new Teammate(t.toLowerCase(), t, null, "a1", Harness.Provider, null, null, "t", "t").toJson()));
+      .answer(MethodName.TeammateList, () => people.map(t => new Teammate(t.toLowerCase(), this.names.get(t) ?? t, null, "a1", Harness.Provider, null, null, "t", "t").toJson()));
   }
 
   public wait(name: string, words: string, minute: number, kind: ApprovalKind = ApprovalKind.Command, payload: JsonValue = null,
     questions: readonly ApprovalQuestion[] = []): string {
     return this.askFrom(`org-${name.toLowerCase()}`, name, words, minute, kind, payload, questions);
+  }
+
+  public rename(name: string, shown: string): void {
+    this.names.set(name, shown);
   }
 
   public async openAsync(count: number): Promise<void> {

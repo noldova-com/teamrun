@@ -82,15 +82,18 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     await requests.openAsync(1);
     const place = topOf(Required.of(requests.row()));
     const places = new Set<number>();
-    for (let i = 0; i < 25; i++) {
-      requests.feed.own(`Is part ${i} done?`, 100 + i);
-      await requests.feed.receiveAsync();
-      requests.feed.reply(`Part ${i} is done.`, 100 + i);
-      await requests.feed.receiveAsync();
-      places.add(topOf(Required.of(requests.row())) - place);
-    }
+    const frames = await requests.framesAsync(async () => {
+      for (let i = 0; i < 5; i++) {
+        requests.talk(5, 100 + 5 * i);
+        await requests.feed.receiveAsync(10);
+        places.add(topOf(Required.of(requests.row())) - place);
+      }
+    });
 
     expect([...places]).toEqual([0]);
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.filter(t => !t.isShown)).toEqual([]);
+    expect(lastRow()?.textContent).toContain("Part 124 reads well.");
     expect(bottomOf(Required.of(lastRow()))).toBeLessThanOrEqual(place + 1);
   });
 
@@ -141,6 +144,24 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     await requests.pressAsync(requests.buttonOf(3, "Deny"));
     await requests.waitingAsync(3);
     expect(requests.decided()).toHaveLength(2);
+  });
+
+  it.each(["Review", "Deny"])("takes no press on %s right after a second request moved the buttons of a cut one in a narrow chat", async label => {
+    const first = requests.wait("Mia", long, 20);
+    requests.feed.view.element().style.width = "420px";
+    await requests.openAsync(1);
+    await requests.passGuardAsync();
+    const place = requests.buttonOf(0, label).getBoundingClientRect().left;
+
+    await requests.comeAsync(requests.wait("Bob", "npm test", 21));
+    expect(requests.buttonOf(0, label).getBoundingClientRect().left).toBeLessThan(place);
+    await requests.pressAsync(requests.buttonOf(0, label));
+    expect([requests.decided(), requests.feed.all("nol-teamrun-waiting-row nol-permission-card")]).toEqual([[], []]);
+
+    await requests.passGuardAsync();
+    await requests.pressAsync(requests.buttonOf(0, label));
+    expect(requests.decided()).toEqual(label === "Deny" ? [`${first} no`] : []);
+    expect(requests.feed.all("nol-teamrun-waiting-row nol-permission-card")).toHaveLength(label === "Deny" ? 0 : 1);
   });
 
   it("offers Review for a command it can't show whole, which opens the whole request and gives it the focus", async () => {
@@ -220,6 +241,21 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     expect([allow, deny].map(t => [t.getAttribute("aria-busy"), t.getAttribute("aria-disabled")])).toEqual([["true", "true"], [null, "true"]]);
     await requests.pressAsync(deny);
     expect(requests.decided()).toEqual([`${id} yes`]);
+  });
+
+  it("shortens a long name in a narrow chat, keeps the buttons in the row, and gives the whole name in the tooltip", async () => {
+    requests.wait("Zoe", "npm test", 20);
+    requests.wait("Bob", "npm run lint", 21);
+    const name = "Principal Documentation Engineer for the Trail Notes";
+    requests.rename("Zoe", name);
+    requests.feed.view.element().style.width = "360px";
+    await requests.openAsync(2);
+    const [row, shown] = [Required.of(requests.row()), Required.of(requests.feed.all("nol-teamrun-waiting-row .name")[0])];
+
+    expect(shown.scrollWidth).toBeGreaterThan(shown.clientWidth);
+    expect(row.scrollWidth).toBe(row.clientWidth);
+    expect(requests.more().getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
+    expect(await requests.timeAsync()).toBe(`${name}, 12:20 PM`);
   });
 
   it("says the folder a command runs in when it isn't the chat's", async () => {

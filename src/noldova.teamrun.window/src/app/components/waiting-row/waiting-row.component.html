@@ -8,9 +8,9 @@ LICENSE file in the root directory of this source tree.
 
 <span class="glyph material-symbols-rounded" aria-hidden="true">{{ resources.waitingGlyph }}</span>
 @if (chat(); as shown) {
-  <button type="button" class="name" [id]="nameId" [nolTooltip]="time()" [nolTooltipSide]="below" (click)="open(shown)" (nolTeamrunKeepsTab)="keep(shown)">{{ source().name }}</button>
+  <button #name type="button" class="name" [id]="nameId" [nolTooltip]="nameTip()" [nolTooltipSide]="below" (click)="open(shown)" (nolTeamrunKeepsTab)="keep(shown)">{{ source().name }}</button>
 } @else {
-  <span class="name" [id]="nameId" [nolTooltip]="time()" [nolTooltipSide]="below">{{ source().name }}</span>
+  <span #name class="name" [id]="nameId" [nolTooltip]="nameTip()" [nolTooltipSide]="below">{{ source().name }}</span>
 }
 <button #what type="button" class="nol-teamrun-answer-toggle what" [class.whole]="isOpen() && row().isQuestion" [id]="id" data-nol-teamrun-answerable
   [attr.aria-expanded]="isOpen()" [attr.aria-controls]="isOpen() ? cardId : null" [nolTooltip]="row().heading ?? row().words" [nolTooltipDisabled]="!isNamed()"

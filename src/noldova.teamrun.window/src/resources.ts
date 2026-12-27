@@ -3283,6 +3283,10 @@ export class Resources {
     return `${count} more`;
   }
 
+  public static formatNameAt(name: string, time: string): string {
+    return `${name}, ${time}`;
+  }
+
   public static formatOthersWait(count: number): string {
     return count === 1 ? " waits" : " wait";
   }
