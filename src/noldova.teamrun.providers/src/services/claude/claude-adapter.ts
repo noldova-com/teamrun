@@ -76,6 +76,7 @@ import { ClaudePlan } from "./claude-plan.js";
 import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeToolServer } from "./claude-tool-server.js";
 import { ClaudeTurn } from "./claude-turn.js";
+import { ClaudeProjectSetup } from "./claude-project-setup.js";
 import { ClaudePrompt } from "./claude-prompt.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 
@@ -115,6 +116,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly chats: Set<ClaudeChat> = new Set();
   private readonly chatProviders: WeakMap<ClaudeChat, string | null> = new WeakMap();
   private readonly unplacedMemory: WeakSet<ClaudeChat> = new WeakSet();
+  private readonly untrustedChats: WeakSet<ClaudeChat> = new WeakSet();
+  private readonly untrustedSessions: Set<string> = new Set();
   private readonly reportedEfforts: Map<string, string> = new Map();
   private readonly reportedWindows: Map<string, number> = new Map();
   private readonly listed: Map<string | null, readonly ProviderModel[]> = new Map();
@@ -757,8 +760,11 @@ export class ClaudeAdapter implements IProviderAdapter {
         if (withChat && !turn.isSent)
           this.sessionsWithoutChat.add(resume);
         stopWait.stop();
-        if (!Object.isNull(chat.sessionId))
+        if (!Object.isNull(chat.sessionId)) {
           this.keepPlan(chat.sessionId, chat.plan);
+          if (this.untrustedChats.has(chat))
+            this.untrustedSessions.add(chat.sessionId);
+        }
         if (request.isolated) {
           this.chats.delete(chat);
           void chat.stop();
@@ -902,6 +908,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     try {
       const reading = this.readsRoleAnewAsync(resume, command, environment);
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
+      if (trust === false && !request.isolated)
+        await this.tellUntrustedAsync(request, base, resume, listener, chat);
       await reading;
       this.throwIfStopped(shutdowns);
       if (Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress))
@@ -1035,6 +1043,17 @@ export class ClaudeAdapter implements IProviderAdapter {
       this.unplacedMemory.add(chat);
       return null;
     }
+  }
+
+  private async tellUntrustedAsync(request: TurnRequest, base: NodeJS.ProcessEnv, resume: string | null, listener: ITurnListener,
+    chat: ClaudeChat): Promise<void> {
+    if (!ClaudeProjectSetup.isIn(request.workingDirectory, this.folderOf(request.provider), this.homeDirectory))
+      return;
+    this.untrustedChats.add(chat);
+    if (!Object.isNull(resume) && this.untrustedSessions.has(resume))
+      return;
+    const command = ClaudeProjectSetup.trustCommandOf(request.workingDirectory, this.ownFolderOf(base, request.provider?.profileDir ?? null), this.platform);
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeProjectUntrusted(command), null, null));
   }
 
   private async trustsAsync(request: TurnRequest): Promise<boolean | null> {
