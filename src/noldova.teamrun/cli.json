@@ -43,7 +43,7 @@
     {
       "name": "teamrun.newChat",
       "summary": "Starts a chat, in a project or in a folder of its own.",
-      "description": "Starts an empty chat in the project, or without a project in an empty folder of its own, and prints its id and title. The teammate given with --teammate answers there; without one, the teammate used last does. When none was used yet, name one with each message or choose who answers in the window.",
+      "description": "Starts an empty chat in the project, or without a project in an empty folder of its own, and prints its id and title. The teammate given with --teammate answers there; without one, the teammate used last does, or the newest one when none was used yet. When there is no teammate, make one first.",
       "arguments": [
         { "name": "projectId", "description": "The id of the project the chat belongs to; a chat without a project when left out.", "required": false }
       ],
