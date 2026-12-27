@@ -1847,6 +1847,7 @@ export class Resources {
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly sustainStoppedBeforeWriting: string =
     "Your last turn stopped at a usage limit before it wrote anything. Answer the message above from the start.";
+  public static readonly sustainWokenStopped: string = "It stopped at a usage limit before it wrote anything. Go on from there.";
   public static readonly indexMessageText: string =
     `INSERT INTO messageText (rowid, text) SELECT m.rowid, ${Resources.formatMessageText("m")} FROM messages m WHERE ${Resources.formatSettled("m")}`;
   public static readonly createMessageText: readonly string[] = [
@@ -2901,6 +2902,10 @@ export class Resources {
 
   public static formatSustainReturned(kind: string, label: string, model: string | null): string {
     return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because its usage reset`;
+  }
+
+  public static formatSustainWoken(note: string): string {
+    return `Your last turn started by itself, after you answered the message above: ${note}`;
   }
 
   public static formatSustainContinued(written: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {

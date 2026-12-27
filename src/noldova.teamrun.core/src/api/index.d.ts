@@ -9615,6 +9615,16 @@ export declare class Resources {
   public static readonly sustainStoppedBeforeWriting: string;
 
   /**
+   * What a continuation is told of a stopped turn that the provider had started by itself, before what that turn wrote: the note of its start.
+   */
+  public static formatSustainWoken(note: string): string;
+
+  /**
+   * What follows `formatSustainWoken` when that turn stopped before it wrote anything.
+   */
+  public static readonly sustainWokenStopped: string;
+
+  /**
    * The window a handover's target is taken to have when no reply on its provider and model reported one.
    */
   public static readonly handoverDefaultWindowTokens: number;

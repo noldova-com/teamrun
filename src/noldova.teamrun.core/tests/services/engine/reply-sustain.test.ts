@@ -9,10 +9,10 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { AccountLimits, ChatEngine, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, UsageLimit } from "@noldova/teamrun.core";
+import { AccountLimits, ChatEngine, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow,
-  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
+  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyAction, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -554,6 +554,124 @@ export class ReplySustainTests {
 
     Assert.areEqual(work.id, host.adapter.requests.map(t => t.provider?.id).join(","));
     Assert.areEqual(1, (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === bob.id).length);
+  }
+
+  @TestMethod
+  @TestData("", "It stopped at a usage limit before it wrote anything. Go on from there.")
+  @TestData("The build passed, so I run the tests.", Resources.formatSustainContinued("The build passed, so I run the tests."))
+  public async goesOnOnTheNextEntryAfterALimitInATurnTheProviderStartedByItselfAndKeepsToItAfterwards(written: string, told: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), written, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "two");
+
+    const requests = host.adapter.requests;
+    Assert.areEqual([work.id, spare.id, spare.id].join(","), requests.map(t => t.provider?.id).join(","));
+    Assert.isTrue(requests[1]?.prompt.endsWith(["one", Resources.formatSustainWoken(Resources.formatWakeNote(null, "npm run build")), told]
+      .join(Resources.transcriptSeparator)) ?? false, requests[1]?.prompt);
+    const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+    const [answer, woken, continued] = messages.filter(t => t.teammateId === bob.id);
+    Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed, MessageStatus.Completed].join(","),
+      [answer, woken, continued].map(t => t?.status).join(","));
+    Assert.areEqual(`${answer?.id},${answer?.inReplyTo}`, `${woken?.inReplyTo},${continued?.inReplyTo}`);
+  }
+
+  @TestMethod
+  public async answersThePersonsMessageOnTheNextEntryWhenATurnThatFollowedAnotherSelfStartedTurnReachesTheLimit(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    const first = await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "I start the tests.", null);
+
+    await ReplySustainTests.wokenAsync(host, new TurnWake("item-2", "npm test"), "", new UsageLimit(null), null, first);
+
+    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === bob.id);
+    Assert.areEqual(spare.id, host.adapter.requests.at(-1)?.provider?.id);
+    Assert.areEqual(replies[1]?.id, replies[2]?.inReplyTo);
+    Assert.areEqual(replies[0]?.inReplyTo, replies.at(-1)?.inReplyTo);
+    Assert.areEqual(4, replies.length);
+  }
+
+  @TestMethod
+  @TestData("/review the last change")
+  @TestData("/compact")
+  public async sendsNoCommandFromTheMessageAboveWhenATurnTheProviderStartedByItselfGoesOnOnTheNextEntry(command: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await ReplySustainTests.ask(host, chat, bob, command);
+
+    await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "", new UsageLimit(null));
+
+    const requests = host.adapter.requests;
+    const last = requests.at(-1);
+    Assert.areEqual([work.id, work.id, spare.id].join(","), requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual([command, null].join(","), [requests.at(-2)?.command, last?.command].join(","));
+    Assert.areEqual(command === "/compact", requests.at(-2)?.compacts);
+    Assert.isFalse(last?.compacts ?? true);
+    Assert.isTrue(last?.prompt.includes(Resources.formatSustainWoken(Resources.formatWakeNote(null, "npm run build"))) ?? false, last?.prompt);
+  }
+
+  @TestMethod
+  public async tellsTheThirdEntryWhatWokeTheTeammateWhenTheSecondReachesItsLimitToo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [spare, other].map(u => new TeammateFallback(u.id, null, null)) }));
+    await ReplySustainTests.ask(host, chat, bob, "/review");
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
+
+    await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "", new UsageLimit(null));
+
+    const requests = host.adapter.requests;
+    Assert.areEqual([work.id, spare.id, other.id].join(","), requests.map(t => t.provider?.id).join(","));
+    Assert.isTrue(requests[2]?.prompt.endsWith([Resources.formatSustainWoken(Resources.formatWakeNote(null, "npm run build")),
+      Resources.formatSustainContinued("Working")].join(Resources.transcriptSeparator)) ?? false, requests[2]?.prompt);
+    Assert.isNull(requests[2]?.command ?? null);
+  }
+
+  @TestMethod
+  public async startsNoContinuationForAnIdleCompactionThatReachesTheLimitButStartsTheNextTurnElsewhere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    await ReplySustainTests.wokenAsync(host, new TurnWake(null, null, true), "", new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    const started = host.adapter.requests.length;
+    await ReplySustainTests.ask(host, chat, bob, "two");
+
+    Assert.areEqual(1, started);
+    Assert.areEqual([work.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+  }
+
+  @TestMethod
+  public async startsNoContinuationForASelfStartedTurnWhosePersonsMessageIsGone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    const first = await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "I start the tests.", null);
+    const [asked] = await host.messages.listAsync(new MessageListParams(chat.id, null));
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET json = json_set(json, '$.inReplyTo', NULL) WHERE id != ?",
+      [String(asked?.id)]));
+
+    await ReplySustainTests.wokenAsync(host, new TurnWake("item-2", "npm test"), "", new UsageLimit(null), null, first);
+
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async notesOnTheProviderASignInRefusedInATurnTheProviderStartedByItself(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, false);
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
+
+    await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "", null, ReplyAction.SignIn);
+
+    await host.until("the noted sign-in", async () => (await host.providers.findAsync(work.id))?.authStatus === AuthStatus.LoggedOut);
+    Assert.areEqual(1, host.adapter.requests.length);
   }
 
   @TestMethod
@@ -1921,6 +2039,22 @@ export class ReplySustainTests {
   private static async cardsAsync(host: CoreHost, chat: Chat, teammate: Teammate): Promise<readonly Approval[]> {
     const replies = (await ReplySustainTests.repliesAsync(host, chat)).filter(t => t.teammateId === teammate.id);
     return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
+  }
+
+  private static async wokenAsync(host: CoreHost, asked: TurnWake, written: string, limit: UsageLimit | null, action: ReplyAction | null = null,
+    source: WakeTurn | null = null): Promise<WakeTurn> {
+    const listener = source ?? host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    const wake = await listener.onWakeAsync(asked);
+    Assert.isNotNull(wake);
+    await wake.onStartedAsync(new TurnStart("session-1", true, null));
+    if (written.length > 0)
+      await wake.onDetailAsync(new TurnDetail(DetailKind.Text, written, null, "w-1"));
+    const failed = !Object.isNull(limit) || !Object.isNull(action);
+    wake.end(new TurnResult(failed ? TurnOutcome.Failed : TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null),
+      failed ? "The provider refused the turn." : null, null, action, limit));
+    await host.engine.waitForIdle();
+    return wake;
   }
 
   private static async ask(host: CoreHost, chat: Chat, teammate: Teammate, text: string): Promise<void> {
