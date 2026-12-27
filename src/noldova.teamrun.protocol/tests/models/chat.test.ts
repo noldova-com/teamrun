@@ -10,7 +10,9 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Chat, ChatPlace, ChatResponder, ForkedSession, OrganizationChat, OrganizationParent, RequestedSettings } from "@noldova/teamrun.protocol";
+import {
+  Chat, ChatPlace, ChatResponder, ForkedSession, Organization, OrganizationChat, OrganizationParent, RequestedSettings
+} from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ChatTests {
@@ -381,6 +383,22 @@ export class ChatTests {
   @TestMethod
   public reportsMissingFieldsWithTheirPath(): void {
     Assert.areEqual("$.title", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, title: undefined }), JsonException).path);
+  }
+
+  @TestMethod
+  public worksInItsProjectsFolderOrItsAttachedOneOrItsOrganizationsOrItsOwn(): void {
+    const organizations = [new Organization("o1", "Studio", "/work/studio", 0, "t1", "t1", [], [], []),
+      new Organization("o2", "Lab", null, 1, "t1", "t1", [], [], [])];
+    const chatIn = (organizationId: string): Chat =>
+      Chat.fromJson({ ...ChatTests.json, projectId: null, folder: "/own", organizationChat: new OrganizationChat(organizationId, "t1").toJson() });
+    const placed = Chat.fromJson({ ...ChatTests.json, projectId: null, folder: "/own",
+      place: new ChatPlace("o1", OrganizationParent.teammate("t1")).toJson() });
+    const inProject = Chat.fromJson(ChatTests.json);
+
+    Assert.areEqual("/work/studio /own /own /work/studio /own", [chatIn("o1"), chatIn("o2"), chatIn("gone"), placed, placed.withPlace(null, "t2")]
+      .map(t => t.mainFolderIn(null, organizations)).join(" "));
+    Assert.areEqual("/work/site", chatIn("o1").withAttachedFolder("/work/site", "t2").mainFolderIn(null, organizations));
+    Assert.areEqual("/work/app null", `${inProject.mainFolderIn("/work/app", organizations)} ${inProject.mainFolderIn(null, organizations)}`);
   }
 
   @TestMethod

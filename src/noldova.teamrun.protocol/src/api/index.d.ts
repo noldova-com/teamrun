@@ -6576,6 +6576,15 @@ export declare class Chat {
   public get pageWorkspace(): string;
 
   /**
+   * Gives the folder the chat's replies work in: its project's, or without a project the attached folder, else its organization's default folder,
+   * else the chat's own.
+   * @param projectRoot The root of the chat's project, or `null` when it has none or it can't be found.
+   * @param organizations The organizations, among them the one the chat belongs to or is placed in.
+   * @returns The folder, or `null` when the chat's project has no known root.
+   */
+  public mainFolderIn(projectRoot: string | null, organizations: readonly Organization[]): string | null;
+
+  /**
    * Reads a chat from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `projectId`, `title`, `createdAt`,
    * and `updatedAt`.
