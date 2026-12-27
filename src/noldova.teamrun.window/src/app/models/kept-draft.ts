@@ -10,34 +10,34 @@ import "@noldova/context.core";
 
 import type { IComposerDraft } from "../interfaces/i-composer-draft";
 import type { IDraftView } from "../interfaces/i-draft-view";
+import type { IKeptDrafts } from "../interfaces/i-kept-drafts";
 import type { ComposerDraft } from "./composer-draft";
 
 export class KeptDraft implements IComposerDraft {
-  private readonly keep: (draft: ComposerDraft) => void;
+  private readonly drafts: IKeptDrafts;
   private readonly view: IDraftView;
-  private readonly released: (draft: KeptDraft) => void;
   private content: ComposerDraft;
   private missing: readonly string[];
 
   public readonly ready: Promise<void> = Promise.resolve();
   public readonly isReading: boolean = false;
 
-  public constructor(content: ComposerDraft, keep: (draft: ComposerDraft) => void, view: IDraftView, released: (draft: KeptDraft) => void,
-    missing: readonly string[] = []) {
+  public constructor(content: ComposerDraft, drafts: IKeptDrafts, view: IDraftView, missing: readonly string[] = []) {
     this.content = content;
-    this.keep = keep;
+    this.drafts = drafts;
     this.view = view;
-    this.released = released;
     this.missing = [...missing];
   }
 
   public edit(draft: ComposerDraft): void {
     this.content = draft;
-    this.keep(draft);
+    this.drafts.keep(this);
   }
 
-  public add(older: ComposerDraft): void {
-    this.edit(this.content.below(older));
+  public show(draft: ComposerDraft): void {
+    if (this.content.isSame(draft))
+      return;
+    this.content = draft;
     this.view.show();
   }
 
@@ -50,19 +50,16 @@ export class KeptDraft implements IComposerDraft {
     if (missing.length === 0)
       return null;
     this.missing = [];
-    this.keep(this.content);
+    this.drafts.keep(this);
     return missing;
   }
 
   public startSending(): void {
-    return;
+    this.drafts.startSending(this);
   }
 
   public endSending(isSent: boolean): void {
-    if (!isSent)
-      return;
-    this.content.dispose();
-    this.edit(this.content.emptied());
+    this.drafts.endSending(this, isSent);
   }
 
   public flush(): Promise<boolean> {
@@ -70,7 +67,7 @@ export class KeptDraft implements IComposerDraft {
   }
 
   public release(): void {
-    this.released(this);
+    this.drafts.release(this);
     this.content.dispose();
   }
 }

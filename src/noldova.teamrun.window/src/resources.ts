@@ -3897,6 +3897,11 @@ export class Resources {
     return `${name} (leads ${department})`;
   }
 
+  public static formatOrganizationMissed(names: readonly string[], isInBox: boolean): string {
+    return isInBox ? `This message didn't reach ${Resources.formatNames(names)}. Send it again to reach ${names.length === 1 ? "that teammate" : "them"}.`
+      : `An earlier message didn't reach ${Resources.formatNames(names)}. The box has changed since, so sending goes to everyone.`;
+  }
+
   public static formatOrganizationReach(count: number): string {
     return count === 1 ? "Goes to 1 teammate" : `Goes to ${count} teammates`;
   }
@@ -3937,8 +3942,8 @@ export class Resources {
     return `Delete ${name}? Its units go, and its teammates leave it. The teammates themselves and their chats stay.`;
   }
 
-  public static formatOrganizationFanOutRetry(key: string, text: string, sources: readonly string[]): string {
-    return JSON.stringify([key, text, sources]);
+  public static formatOrganizationFanOutRetry(text: string, sources: readonly string[]): string {
+    return JSON.stringify([text, sources]);
   }
 
 

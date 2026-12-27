@@ -66,6 +66,15 @@ describe("Resources", () => {
     expect(Resources.formatOrganizationReach(count)).toBe(expected);
   });
 
+  it.each([
+    { names: ["Bob"], isInBox: true, expected: "This message didn't reach Bob. Send it again to reach that teammate." },
+    { names: ["Alice", "Bob"], isInBox: true, expected: "This message didn't reach Alice and Bob. Send it again to reach them." },
+    { names: ["Alice", "Bob"], isInBox: false,
+      expected: "An earlier message didn't reach Alice and Bob. The box has changed since, so sending goes to everyone." }
+  ])("names whom a message to a group didn't reach: $names, the message still in the box: $isInBox", ({ names, isInBox, expected }) => {
+    expect(Resources.formatOrganizationMissed(names, isInBox)).toBe(expected);
+  });
+
   it("names one, two or more teammates whose replies stop, and says how many stop", () => {
     expect([["Ada"], ["Ada", "Bob"], ["Ada", "Bob", "Carol"]].map(t => [Resources.formatStopReplies(t.length), Resources.formatNames(t)]))
       .toEqual([[Resources.cancelReplyLabel, "Ada"], ["Stop both replies", "Ada and Bob"], ["Stop all 3 replies", "Ada, Bob and Carol"]]);
