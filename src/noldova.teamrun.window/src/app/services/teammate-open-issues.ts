@@ -19,7 +19,7 @@ import { EventName, MethodName, ProtocolException, type TeammateIssue, TeammateI
 import { Resources } from "../../resources";
 import { TeammateSourceState } from "../enums/teammate-source-state";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
-import type { IssueAddress } from "../models/issue-address";
+import { IssueAddress } from "../models/issue-address";
 import { IssueRead } from "../models/issue-read";
 import { OpenIssueList } from "../models/open-issue-list";
 import { RateLimit } from "../models/rate-limit";
@@ -103,7 +103,7 @@ export class TeammateOpenIssues {
     if (state !== TeammateSourceState.Shown)
       return state === TeammateSourceState.Reading ? OpenIssueList.reading : OpenIssueList.none;
     const unread = this.unread();
-    const isAsked = (host: string, path: string): boolean => Object.isNull(repositories) || repositories.has(Resources.formatPullRequestRepositoryKey(host, path));
+    const isAsked = (host: string, path: string): boolean => Object.isNull(repositories) || repositories.has(Resources.formatPullRequestRepositoryKey(host, path).toLowerCase());
     const folders = new Set(this.unreadCommits().filter(t => t.teammateId === teammateId && isAsked(t.host, t.path)).map(t => t.folder));
     const failures = [...Object.isNull(unread) ? [] : [unread], ...[...folders]
       .map(t => new SourceFailure(Resources.formatFailureKey(Resources.commitFailureSource, t), Resources.formatCommitsUnread(t), null))];
@@ -133,8 +133,9 @@ export class TeammateOpenIssues {
   }
 
   public async findAsync(address: IssueAddress): Promise<HostItem | null> {
-    const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, address.toReference().toJson());
-    return Object.isNull(answer) ? null : HostItem.fromJson(answer);
+    const item = await this.readIssueAsync(address);
+    const own = Object.isNull(item) ? null : IssueAddress.parse(item.url);
+    return Object.isNull(own) || own.url === address.url ? item : this.readIssueAsync(own);
   }
 
   public async giveAsync(address: IssueAddress, teammateId: string, item: HostItem): Promise<void> {
@@ -168,6 +169,11 @@ export class TeammateOpenIssues {
       this.isListOwed = true;
     else if (this.holders.size > 0)
       this.listing = this.listAsync();
+  }
+
+  private async readIssueAsync(address: IssueAddress): Promise<HostItem | null> {
+    const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, address.toReference().toJson());
+    return Object.isNull(answer) ? null : HostItem.fromJson(answer);
   }
 
   private async decideAsync(address: IssueAddress, teammateId: string | null): Promise<void> {

@@ -121,6 +121,13 @@ describe("TeammateOpenIssues", () => {
     expect([shown(list), askedTogether(), askedAlone()]).toEqual([[1, 2, 3], [[1, 2]], []]);
   });
 
+  it("lists an issue of a chat's repository also when its name is written in other letter case", async () => {
+    issues = [named(1, "t1", "Noldova-com/App")];
+    await readAsync(lists.follow("t1"));
+
+    expect(lists.listOf("t1", new Set(["github.com/noldova-com/app"])).items).toHaveLength(1);
+  });
+
   it("finds an issue of the host, and none that isn't there", async () => {
     context.answerModule(aloneMethod, t => HostReference.fromJson(t).number === 3 ? PullRequestSamples.issue("app", 3).toJson() : null);
 

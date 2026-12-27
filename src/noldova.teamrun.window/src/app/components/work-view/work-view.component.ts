@@ -21,6 +21,8 @@ import { WorkScope } from "../../enums/work-scope";
 import type { ChatPullRequest } from "../../models/chat-pull-request";
 import { ChatPullRequestList } from "../../models/chat-pull-request-list";
 import type { NumberedPullRequest } from "../../models/numbered-pull-request";
+import { GivenIssueNote } from "../../models/given-issue-note";
+import type { IssueAddress } from "../../models/issue-address";
 import type { OpenIssueList } from "../../models/open-issue-list";
 import { OpenPullRequestList } from "../../models/open-pull-request-list";
 import type { RepositoryLines } from "../../models/repository-lines";
@@ -65,6 +67,7 @@ export class WorkViewComponent {
   private readonly teammateReads: WritableSignal<ReadonlyMap<string, Signal<OpenPullRequestList>>> = signal(new Map());
   private readonly injector: Injector = inject(Injector);
   private readonly addingKey: WritableSignal<string | null> = signal(null);
+  private readonly givenNote: WritableSignal<GivenIssueNote | null> = signal(null);
   private addButton: HTMLElement | null = null;
   private followedChat: string | null = null;
   private followedOpen: string | null = null;
@@ -95,7 +98,7 @@ export class WorkViewComponent {
     return new Map(this.teammateIds().map(t => [t, this.teammateLists.listOn(t, branches)]));
   });
   private readonly issueRepositories: Signal<ReadonlySet<string> | null> = computed(() => this.isAllChats() ? null
-    : new Set(this.chatList().branches.map(t => t.repository)));
+    : new Set(this.chatList().branches.map(t => t.repository.toLowerCase())));
   private readonly otherChats: Signal<ReadonlyMap<string, OpenPullRequestList>> = computed(() => this.areTeammatesKnown()
     ? this.openLists.listsWithout(url => this.teammateIds().some(t => this.teammateLists.hasRecorded(t, url) !== false))
     : new Map<string, OpenPullRequestList>());
@@ -162,6 +165,17 @@ export class WorkViewComponent {
       const groups = this.groups();
       untracked(() => this.panel.noteFailing(groups));
     });
+    effect(() => {
+      const open = new Set(this.groups().filter(t => this.canAddTo(t)).map(t => t.key));
+      untracked(() => {
+        if (!open.has(String(this.addingKey())))
+          this.addingKey.set(null);
+      });
+    });
+    effect(() => {
+      this.chatId();
+      untracked(() => this.givenNote.set(null));
+    });
   }
 
   protected chooseScope(scope: string): void {
@@ -187,6 +201,18 @@ export class WorkViewComponent {
   protected startAdding(group: WorkGroup, event: Event): void {
     this.addButton = event.currentTarget as HTMLElement;
     this.addingKey.set(group.key);
+    this.givenNote.set(null);
+  }
+
+  protected noteGiven(group: WorkGroup, address: IssueAddress): void {
+    const key = Resources.formatPullRequestRepositoryKey(address.host, address.path).toLowerCase();
+    if (this.issueRepositories()?.has(key) === false)
+      this.givenNote.set(new GivenIssueNote(group.key, Resources.formatIssueGivenElsewhere(address.name)));
+  }
+
+  protected givenNoteOf(group: WorkGroup): string | null {
+    const note = this.givenNote();
+    return note?.groupKey === group.key ? note.text : null;
   }
 
   protected stopAdding(): void {

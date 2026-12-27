@@ -56,7 +56,10 @@ LICENSE file in the root directory of this source tree.
           }
         </div>
         @if (canAddTo(group) && isAdding(group) && group.teammate; as teammate) {
-          <nol-teamrun-issue-add class="adding" [teammateId]="teammate.id" [chatId]="chatId()" (closed)="stopAdding()" />
+          <nol-teamrun-issue-add class="adding" [teammateId]="teammate.id" [chatId]="chatId()" (given)="noteGiven(group, $event)" (closed)="stopAdding()" />
+        }
+        @if (canAddTo(group) && givenNoteOf(group); as text) {
+          <p class="note in-group" role="status">{{ text }}</p>
         }
       }
       @if (isHeadless() || isOpen(group)) {

@@ -175,7 +175,7 @@ While TeamRun's window isn't in front, it reads them less often, and while the w
 The card shows five at first, and a button such as **Show 3 more pull requests** shows the rest; **Work** opens the Work view.
 
 An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, the title or text of its pull request, or the message of a commit it pushed.
-You can also give a teammate an issue yourself; then it shows at once.
+You can also give a teammate an issue yourself; then it shows at once, in the Work view under **All chats** when this chat doesn't work in its repository.
 Press **+** beside **Issues** in the teammate's card, or beside its name in the Work view, or choose **Add issue…** in the menu of its avatar above the chat.
 Write the issue's address, a name such as `owner/repository#12`, or only its number when the chat works in one GitHub repository, and press `Enter`.
 TeamRun says so when it can't find the issue, or when it's closed or a pull request.

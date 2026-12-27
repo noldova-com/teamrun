@@ -3383,7 +3383,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   **This chat** shows only the issues in the repositories of the chat's branches.
   `IssueRowComponent` draws a row with the issue's title, repository and number, and beside a teammate's name also the menu that takes the issue away.
   `IssueAddComponent` is the field of the card and of the Work view that gives an issue; both show it only while `accessState` is `Shown`, since it reads the issue first.
-  It takes an address, `owner/repository#12` or a number, and a number means an issue of the chat's only repository, the one `ChatPullRequests` lists; with several, or none, it asks for the repository.
+  It takes an address, `owner/repository#12` or a number, and a number means an issue of the chat's only repository, the one `ChatPullRequests` lists, with or without a checked-out branch; with several, none, or one that couldn't be read, it asks for the repository.
+  The issue is given under GitHub's own name for it, and a refusal that comes after the field has closed is a notification.
   `TeammateOpenIssues` reads the issue with `git-github.readReference` and refuses one that isn't there, is closed or is a pull request, then sends `TeammateIssueGive` and lists again with the item it read, so the row shows at once without another read.
   While the field is open, the card stays open as a pressed one does, and a teammate with nothing open shows its card's button only for that time.
 - The Sub-agents view, `teamrun.subAgents`, sits after Plans in the right dock's lower group and lists every sub-agent the shown chat's replies started themselves, one level deep, from Core's SubAgents page, which pages the replies with a `SubAgent` detail of their own through the partial index `IX_messageFacts_chatId_sequence_subAgents`, so a long chat isn't scanned; a sub-agent's own sub-agents stay in its row's steps.
