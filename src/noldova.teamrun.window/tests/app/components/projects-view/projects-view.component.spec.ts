@@ -3993,8 +3993,8 @@ describe("ProjectsViewComponent", () => {
     });
 
     it("lists no Organization chat under Chats before the organizations are read", async () => {
-      let answer = (_organizations: unknown): void => undefined;
-      const delayed = new Promise<unknown>(resolve => { answer = resolve; });
+      let answer = (_organizations: JsonValue): void => undefined;
+      const delayed = new Promise<JsonValue>(resolve => { answer = resolve; });
       conversations = [SampleData.conversation, scratch, grokChat];
       await create(t => t.answer(MethodName.TeammateList, () => [grok.toJson()]).answer(MethodName.OrganizationList, () => delayed));
       await Wait.until(() => expect(chats()).toContain(scratch.title));
