@@ -454,23 +454,23 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async runAfterStopAsync(request: TurnRequest, ticket: CodexKeyTicket, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
-    let failure: string | null;
+    let loss: SessionLoss | null;
     try {
-      failure = await this.useTrialServerAsync(request.provider, ticket, signal, t => this.tryResumeAsync(t, request, signal));
+      loss = await this.useTrialServerAsync(request.provider, ticket, signal, t => this.tryResumeAsync(t, request, signal));
       this.delivery.check(ticket);
       signal.throwIfAborted();
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, CodexAdapter.describeFor(request.provider, error), null);
+      if (signal.aborted)
+        return CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId);
+      const reason = CodexAdapter.describeFor(request.provider, SessionUnopenedException.reasonOf(error));
+      return error instanceof SessionUnopenedException ? CodexAdapter.failUnopened(request, reason, null) : CodexAdapter.failUnsent(request, reason, null);
     }
-    if (Object.isNull(failure))
-      return this.runOnServer(request, ticket, listener, signal, true);
-    const session = String(request.resumeNativeSessionId);
-    return SessionLoss.isSaidIn(failure) ? this.runOnServer(request.withoutSession(), ticket, listener, signal, false, new SessionLoss(session, failure))
-      : CodexAdapter.failUnopened(request, failure, null);
+    return Object.isNull(loss) ? this.runOnServer(request, ticket, listener, signal, true)
+      : this.runOnServer(request.withoutSession(), ticket, listener, signal, false, loss);
   }
 
-  private async tryResumeAsync(client: AppServerClient, request: TurnRequest, signal: AbortSignal): Promise<string | null> {
+  private async tryResumeAsync(client: AppServerClient, request: TurnRequest, signal: AbortSignal): Promise<SessionLoss | null> {
     const servers = await this.serversOffFor(client, request);
     await this.checkServerRouting(client, request);
     const threadId = String(request.resumeNativeSessionId);
@@ -480,7 +480,9 @@ export class CodexAdapter implements IProviderAdapter {
       return null;
     }
     catch (error) {
-      return CodexAdapter.describeFor(request.provider, error);
+      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error)))
+        throw new SessionUnopenedException(error);
+      return new SessionLoss(threadId, CodexAdapter.describeFor(request.provider, error));
     }
   }
 

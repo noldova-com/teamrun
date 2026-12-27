@@ -106,6 +106,7 @@ export class ResourcesTests {
   @TestData("Invalid params: session not found: ses_made_up_1", true)
   @TestData("Invalid params: Invalid session ID", true)
   @TestData('Invalid params: Session "0199a2b4-1111-7222-8333-444455556666" not found', true)
+  @TestData(String.raw`{"message":"Session \"0199a2b4-1111-7222-8333-444455556666\" not found"}`, true)
   @TestData("Invalid params: Unknown sessionId: ses_made_up_1", true)
   @TestData('Invalid session identifier "0199a2b4-1111-7222-8333-444455556666".', true)
   @TestData('{"detail":"No such file or directory (os error 2)","code":"FS_NOT_FOUND"}', true)

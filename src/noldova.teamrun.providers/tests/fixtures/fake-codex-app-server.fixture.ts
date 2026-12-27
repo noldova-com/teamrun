@@ -258,7 +258,7 @@ export class FakeCodexAppServer {
         if (FakeCodexAppServer.startsMcpServers(params))
           this.fail(id, -32000, "the person's MCP servers would start");
         else if (params["threadId"] === "vanishing" && !existsSync(join(String(process.env["CODEX_HOME"]), "vanished"))) {
-          writeFileSync(join(String(process.env["CODEX_HOME"]), "vanished"), String.empty);
+          writeFileSync(join(String(process.env["CODEX_HOME"]), "vanished"), "");
           process.exit(3);
         }
         else if (params["threadId"] === "crashing")
@@ -649,7 +649,7 @@ export class FakeCodexAppServer {
     const threadId = String(params["threadId"]);
     const mode = process.env["TEAMRUN_FAKE_CODEX_RESUME"];
     if (mode === "fails") {
-      this.fail(id, -32000, "resume refused");
+      this.fail(id, -32600, `no rollout found for thread id ${threadId}`);
       return;
     }
     if (mode === "endsTasks" && (this.terminals.get(threadId)?.length ?? 0) > 0) {

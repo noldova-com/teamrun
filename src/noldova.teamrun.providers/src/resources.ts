@@ -3935,8 +3935,8 @@ export class Resources {
 
   public static readonly sessionLossPatterns: readonly RegExp[] = [
     /\bno (?:conversation|message|rollout|session|thread) (?:was )?found\b/iu,
-    /\b(?:session|thread)(?: ["'`]?[\w.:-]+["'`]?)? not found\b/iu,
-    /\b(?:session|thread)(?: ["'`]?[\w.:-]+["'`]?)? (?:does not|doesn't|no longer) exists?\b/iu,
+    /\b(?:session|thread)(?: \\?["'`]?[\w.:-]+\\?["'`]?)? not found\b/iu,
+    /\b(?:session|thread)(?: \\?["'`]?[\w.:-]+\\?["'`]?)? (?:does not|doesn't|no longer) exists?\b/iu,
     /\bunknown (?:session|thread)(?: ?id)?\b/iu,
     /\binvalid session id(?:entifier)?\b/iu,
     /\brequires a valid session id\b/iu,

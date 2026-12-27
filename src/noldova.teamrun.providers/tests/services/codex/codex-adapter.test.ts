@@ -1589,7 +1589,7 @@ export class CodexAdapterTests {
     const shown: (string | null)[] = [];
     const listener = new RecordingTurnListener();
     for (const method of ["account/read", "turn/start", "thread/resume"]) {
-      const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: method, TEAMRUN_FAKE_CODEX_FAIL_TEXT: marker };
+      const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: method, TEAMRUN_FAKE_CODEX_FAIL_TEXT: `thread not found: ${marker}` };
       const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(host.starter));
       const signedIn = host.createAdapter(environment);
       try {
@@ -4889,10 +4889,12 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async givesASessionUpWhenAnAppServerOfItsOwnSaysThatItIsGone(): Promise<void> {
+  @TestData(false, "thread not found")
+  @TestData(true, "Codex reported the error ")
+  public async givesASessionUpWhenAnAppServerOfItsOwnSaysThatItIsGone(isKeyed: boolean, reason: string): Promise<void> {
     await using host = new CodexTestHost();
-    const provider = host.createProvider();
-    const adapter = host.createAdapter();
+    const provider = isKeyed ? host.createProvider().withApiKey("k1") : host.createProvider();
+    const adapter = isKeyed ? CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter)) : host.createAdapter();
     const listener = new RecordingTurnListener();
 
     const result = await adapter.runTurn(host.createRequest("complete", provider, "vanishing"), listener, new AbortController().signal);
@@ -4901,7 +4903,7 @@ export class CodexAdapterTests {
     const [note] = listener.details;
     Assert.areEqual(`${TurnOutcome.Completed} thread-1`, `${result.outcome} ${result.nativeSessionId}`);
     Assert.areEqual(JSON.stringify([false]), JSON.stringify(listener.starts.map(t => t.resumedNativeSession)));
-    Assert.isTrue(note?.text.includes("thread not found") ?? false, note?.text);
+    Assert.isTrue(note?.text.includes(reason) ?? false, note?.text);
     Assert.areEqual(JSON.stringify({ source: "resume", nativeSessionId: "vanishing" }), JSON.stringify(note?.payload));
     Assert.areEqual(3, host.programs.started.length);
   }
