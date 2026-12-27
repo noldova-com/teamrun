@@ -1939,6 +1939,45 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async keepsWhatWasSentWhenTheMarkOfACommandsSessionCantBeRemoved(): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const first = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, null, "/fix-tests", [], new Map()), new RecordingTurnListener(),
+      new AbortController().signal);
+    const mark = PiAdapterTests.holdMark(host);
+    const request = PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map());
+
+    const results = [await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal),
+      await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal)];
+    rmSync(mark, { recursive: true });
+    results.push(await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal));
+
+    Assert.areEqual(JSON.stringify(results.map(() => [TurnOutcome.Completed, null, true])), JSON.stringify(results.map(t => [t.outcome, t.error, t.isSent])));
+    Assert.areEqual(JSON.stringify(["The whole chat", "Again", "Again"].map(t => Resources.formatRolePrompt("Be brief", t))),
+      JSON.stringify(host.commands("prompt").slice(1).map(t => t["message"])));
+  }
+
+  @TestMethod
+  public async keepsThatACommandWasRefusedWhenTheMarkOfItsSessionCantBeRemoved(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "refuse-at-abort" });
+    const adapter = host.createAdapter();
+    const results: TurnResult[] = [];
+    for (const command of ["/fix-tests", null]) {
+      const controller = new AbortController();
+      const running = adapter.runTurn(PiAdapterTests.wholeChatRequest(host, results[0]?.nativeSessionId ?? null, command, [], new Map()), new RecordingTurnListener(),
+        controller.signal);
+      await Wait.until(() => host.commands("prompt").length === results.length + 1, "Pi did not get a prompt command.");
+      if (!Object.isNull(command))
+        PiAdapterTests.holdMark(host);
+      controller.abort();
+      results.push(await running);
+    }
+
+    Assert.areEqual(JSON.stringify(results.map(() => [TurnOutcome.Interrupted, false])), JSON.stringify(results.map(t => [t.outcome, t.isSent])));
+    Assert.areEqual(Resources.formatRolePrompt("Be brief", "Again"), host.commands("prompt").at(-1)?.["message"]);
+  }
+
+  @TestMethod
   public async hasNothingToCompactWhenTheSessionsFileIsGone(): Promise<void> {
     await using host = new PiTestHost();
     const listener = new RecordingTurnListener();
@@ -2040,6 +2079,15 @@ export class PiAdapterTests {
   private static stopAndFailAsync(controller: AbortController): Promise<void> {
     controller.abort();
     return Promise.reject(new Error("The listener failed."));
+  }
+
+  private static holdMark(host: PiTestHost): string {
+    const folder = host.directory.resolve("extension", Resources.piChatlessFolder);
+    const mark = join(folder, String(readdirSync(folder)[0]));
+    rmSync(mark);
+    mkdirSync(mark);
+    writeFileSync(join(mark, "held"), "held");
+    return mark;
   }
 
   private static wholeChatRequest(host: PiTestHost, resume: string | null, command: string | null, attachments: readonly MessageAttachment[],
