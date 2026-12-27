@@ -504,6 +504,8 @@ This notice goes to the manager's Organization chat only if it already exists an
 You can also answer the question from that notice; see [When a teammate waits for you](organization-messages.md#when-a-teammate-waits-for-you).
 
 Once answered, the card folds to each question with its answer.
+An answer goes only to the teammate that asked, also when it names another one.
+If an answer to a question that didn't hold up the reply can't be sent, such as while its provider is turned off, it waits [above the message box](messages.md#waiting-messages) with the reason, until you send or remove it.
 A secret answer shows as hidden and is never stored.
 
 Which providers ask this way:

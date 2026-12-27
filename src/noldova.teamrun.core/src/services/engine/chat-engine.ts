@@ -423,6 +423,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       currentRequestedAsync: (reply, requested, transaction) => this.currentRequestedAsync(reply, requested, transaction),
       requireMessageAsync: (messageId, transaction) => this.requireMessageAsync(messageId, transaction),
       sendWaitingAsync: chatId => this.waitingSends.sendWaitingAsync(chatId),
+      keepUnsentAnswerAsync: (params, failure, transaction) => this.waitingSends.keepUnsentAnswerAsync(params, failure, transaction),
+      publishWaitingAsync: chatId => this.waitingSends.publishWaitingAsync(chatId),
       findGroup: chatId => this.findGroup(chatId),
       findOpenReplyAsync: chatId => this.savingSends.findOpenReplyAsync(chatId),
       followUrgent: chatId => this.urgentSends.follow(chatId),

@@ -2148,6 +2148,54 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async sendsAnAnswerThatNamesAnotherTeammateToTheOneThatAskedAlone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const question = await WaitingSendsTests.askedAsync(host, chat);
+
+    await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", [], "Ask @Bob first")]));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual("Ask me,> Which platform?\n\nAsk @Bob first", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(2, replies.length);
+    Assert.areEqual(1, new Set(replies.map(t => t.teammateId)).size);
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+  }
+
+  @TestMethod
+  public async keepsARefusedAnswerWaitingWithItsReasonUntilThePersonSendsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const question = await WaitingSendsTests.askedAsync(host, chat);
+    WaitingSendsTests.notifyOnEvents(host);
+    const provider = await host.providerOfAsync();
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+
+    await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", [], "Ask @Bob first")]));
+    await host.until("the answer that waits", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length === 1);
+    await host.engine.waitForIdle();
+    const kept = Listed.at((await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages, 0);
+    const unsent = (await host.approvals.listUnsentAnswersAsync()).length;
+    const shown = host.listener.events.filter(t => t.name === EventName.WaitingMessagesChanged).flatMap(t => WaitingMessagesPayload.fromJson(t.payload).messages)
+      .map(t => t.id);
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
+    await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(kept.id));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual("> Which platform?\n\nAsk @Bob first", kept.message.text);
+    Assert.isFalse(String.isNullOrWhitespace(kept.failure));
+    Assert.areEqual(0, unsent);
+    Assert.isTrue(shown.includes(kept.id));
+    Assert.areEqual("Ask me,> Which platform?\n\nAsk @Bob first", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(1, new Set(replies.map(t => t.teammateId)).size);
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+  }
+
+  @TestMethod
   public async sendsAQueuedMessageOnceEveryAnswerBeforeItFailedToSend(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2172,7 +2220,8 @@ export class WaitingSendsTests {
 
     Assert.areEqual(2, host.log.lines.filter(t => t === Resources.formatQuestionReplyNotSent(chat.id, "ServiceException")).length, host.log.lines.join("\n"));
     Assert.isTrue(host.adapter.requests[1]?.prompt.includes("Queued") === true, String(host.adapter.requests[1]?.prompt));
-    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+    Assert.areEqual("> Which platform?\n\nWeb|> Which platform?\n\nWeb",
+      (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.filter(t => !Object.isNull(t.failure)).map(t => t.message.text).join("|"));
   }
 
   @TestMethod
@@ -2656,6 +2705,15 @@ export class WaitingSendsTests {
 
   private static notifyOnEvents(host: CoreHost): void {
     host.events.subscribe({ onEvent: () => ChangeSignal.notify() });
+  }
+
+  private static async askedAsync(host: CoreHost, chat: Chat): Promise<Approval> {
+    await host.teammates.createAsync(new TeammateCreateParams("Bob", null, (await host.createProviderAsync()).id, Harness.Provider, null, null));
+    host.adapter.questionPosts = [WaitingSendsTests.question()];
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Ask me"));
+    await host.engine.waitForIdle();
+    host.adapter.questionPosts = [];
+    return Listed.at(await host.approvals.listAsync(new ChatIdParams(chat.id)), 0);
   }
 
   private static question(): QuestionAsk {

@@ -478,7 +478,7 @@ export class SendPlanner {
     for (const id of Object.isNull(fixedTo) ? new Set(params.mentionedTeammateIds) : [])
       mentions.push(await this.requireTeammateAsync(id, transaction));
     const available = (await this.teammates.listAsync(transaction)).map(t => new TeammateMention(t.id, t.name));
-    const matches = !Object.isNull(fixedTo) || (!Object.isNull(outside) ? mentions.length === 0
+    const matches = !Object.isNull(fixedTo) || params.answersQuestion || (!Object.isNull(outside) ? mentions.length === 0
       : MentionCheck.matches(params.text, mentions.map(t => t.id), available, !Object.isNull(sender)));
     if (!matches)
       throw new ServiceException(ErrorCode.Conflict, Resources.mentionsChanged, []);
