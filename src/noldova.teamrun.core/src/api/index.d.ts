@@ -7601,11 +7601,13 @@ export declare class Resources {
   public static readonly selectChatsStillTitled: string;
   /**
    * Selects each chat that may hold a quoted phrase as `chatIdColumn`, the chats updated last first, with the rowids of its messages that
-   * match the phrase in the `messageText` index and of its open replies, which that index leaves out, as the JSON array `foundRowsColumn`.
+   * match the phrase in the `messageText` index and of its open replies, which that index leaves out, as the JSON array `foundRowsColumn`: the
+   * phrase and how many chats at most.
    */
   public static readonly selectChatsMatching: string;
   /**
-   * Selects as `selectChatsMatching` does for a text shorter than `trigramLength`, by a GLOB pattern over the index's whole text.
+   * Selects as `selectChatsMatching` does for a text shorter than `trigramLength`, by a GLOB pattern over the index's whole text: the pattern
+   * and how many chats at most.
    */
   public static readonly selectChatsContaining: string;
   /**

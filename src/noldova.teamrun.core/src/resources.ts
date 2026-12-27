@@ -3617,7 +3617,7 @@ export class Resources {
 
   public static formatChatsFound(rows: string): string {
     return `SELECT h.chatId, h.foundRows FROM (SELECT r.chatId, json_group_array(r.rowid) AS foundRows FROM (${rows} UNION ALL SELECT rowid FROM messages `
-      + `INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply}) t CROSS JOIN messages r ON r.rowid = t.rowid GROUP BY r.chatId) h JOIN chats c ON c.id = h.chatId ORDER BY c.updatedAt DESC`;
+      + `INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply}) t CROSS JOIN messages r ON r.rowid = t.rowid GROUP BY r.chatId) h JOIN chats c ON c.id = h.chatId ORDER BY c.updatedAt DESC LIMIT ?`;
   }
 
   public static formatHasPlanDetail(row: string | null): string {

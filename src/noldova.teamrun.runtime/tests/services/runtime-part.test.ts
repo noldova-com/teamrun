@@ -2388,7 +2388,7 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(context, "teamrun.chatSearch", { query: "nowhere", limit: 50 });
     await part.deactivateAsync();
 
-    Assert.areEqual([Resources.selectPhraseStep, Resources.selectChatsMatching, Resources.selectChatsByTitle].join("|"), database.background.join("|"));
+    Assert.areEqual([Resources.selectPhraseStep, Resources.selectChatsByTitle, Resources.selectChatsMatching].join("|"), database.background.join("|"));
     Assert.isFalse(database.own.some(t => database.background.includes(t)));
   }
 

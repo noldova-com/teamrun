@@ -854,24 +854,33 @@ export class ChatsService implements IChatsService {
     const holding = ChatsService.searchPattern(params.query);
     await this.requireSearchReadyAsync(this.context.database.connection);
     const word = params.query.trim();
-    const selected = [...word].length < Resources.trigramLength ? new MessageQuery(Resources.selectChatsContaining, [Resources.formatGlobPattern(word)], MessageReach.none)
-      : new MessageQuery(Resources.selectChatsMatching, [Resources.formatMatchPhrase(word)], MessageReach.none);
-    const matching = await this.background.readAsync(selected.query);
     const titled = await this.background.readAsync(new SqlQuery(Resources.selectChatsByTitle, [holding, params.limit]));
     const hits = new Map((await this.readTitledAsync(titled.map(t => t.readString(Resources.idColumn)), holding)).map(t => [t.chatId, t]));
     const most = hits.size + params.limit;
-    for (const found of matching) {
-      if (hits.size >= most)
-        break;
-      const chatId = found.readString(Resources.chatIdColumn);
-      if (hits.has(chatId))
-        continue;
-      await StepPace.yieldAsync();
-      const hit = await this.readLatestHoldingAsync(chatId, found.readString(Resources.foundRowsColumn), holding, params.query);
-      if (!Object.isNull(hit))
-        hits.set(chatId, hit);
+    const read = new Set(hits.keys());
+    let isWhole = false;
+    for (let limit = most; !isWhole && hits.size < most; limit *= 2) {
+      const matching = await this.background.readAsync(ChatsService.chatsHolding(word, limit).query);
+      isWhole = matching.length < limit;
+      for (const found of matching) {
+        if (hits.size >= most)
+          break;
+        const chatId = found.readString(Resources.chatIdColumn);
+        if (read.has(chatId))
+          continue;
+        read.add(chatId);
+        await StepPace.yieldAsync();
+        const hit = await this.readLatestHoldingAsync(chatId, found.readString(Resources.foundRowsColumn), holding, params.query);
+        if (!Object.isNull(hit))
+          hits.set(chatId, hit);
+      }
     }
     return new ChatSearchResult([...hits.values()].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, params.limit));
+  }
+
+  private static chatsHolding(word: string, limit: number): MessageQuery {
+    return [...word].length < Resources.trigramLength ? new MessageQuery(Resources.selectChatsContaining, [Resources.formatGlobPattern(word), limit], MessageReach.none)
+      : new MessageQuery(Resources.selectChatsMatching, [Resources.formatMatchPhrase(word), limit], MessageReach.none);
   }
 
   private readTitledAsync(chatIds: readonly string[], holding: string): Promise<readonly ChatSearchHit[]> {
