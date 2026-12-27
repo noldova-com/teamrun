@@ -21,16 +21,12 @@ import { TestProgram } from "../../fixtures/test-program.fixture.js";
 @TestClass
 export class ProgramOutputTests {
   private static readonly LENGTH: number = 3_000_000;
-  private static readonly SCRIPT: string = `const { spawn } = require("node:child_process");
-const holder = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 90000)"], { detached: true, stdio: ["ignore", "inherit", "ignore"], windowsHide: true });
-holder.unref();
-holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${String(ProgramOutputTests.LENGTH)}) + " END"));`;
   private static readonly WRITES: number = 200;
   private static readonly PIECE_COST: number = 1;
 
   @TestMethod
   public async readsAllThatAnEndedProgramWroteWhileAProgramItLeftHoldsItsOutput(): Promise<void> {
-    const program = spawn(process.execPath, ["-e", ProgramOutputTests.SCRIPT], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    const program = spawn(process.execPath, ["-e", ProgramOutputTests.scriptOf("setTimeout(() => undefined, 90000)")], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     let output = String.empty;
     program.stdout.setEncoding("utf8").on("data", (text: string) => output += text);
     await once(program, "exit");
@@ -46,24 +42,27 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
 
   @TestMethod
   public async readsAllThatAnEndedProgramWroteWhileAProgramItLeftWritesToItsOutputWithoutAPause(): Promise<void> {
-    const flood = "const { writeSync } = require('node:fs'); const end = Date.now() + 15000; while (Date.now() < end) try { writeSync(1, 'y'.repeat(500)); } "
-      + "catch (error) { if (error.code !== 'EAGAIN') process.exit(); }";
-    const script = ProgramOutputTests.SCRIPT.replace("\"setTimeout(() => undefined, 90000)\"", JSON.stringify(flood));
-    const program = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    const flood = "const { writeSync } = require('node:fs'); process.stdin.resume().once('end', () => { const end = Date.now() + 15000; "
+      + "while (Date.now() < end) try { writeSync(1, 'y'.repeat(500)); } catch (error) { if (error.code !== 'EAGAIN') process.exit(); } process.exit(); });";
+    const flooded = Promise.withResolvers<undefined>();
+    const program = spawn(process.execPath, ["-e", ProgramOutputTests.scriptOf(flood)], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     let output = String.empty;
     program.stdout.setEncoding("utf8").on("data", (text: string) => {
       output += text.replaceAll("y", String.empty);
+      if (text.includes("y"))
+        flooded.resolve(undefined);
       const start = performance.now();
       while (performance.now() - start < ProgramOutputTests.PIECE_COST);
     });
     ProgramOutput.pace(program.stdout);
     try {
       await once(program, "exit");
+      await flooded.promise;
 
       await ProgramOutput.readRestAsync(program.stdout);
 
       const [, body, end] = output.split(" ");
-      const next = await Promise.race([once(program.stdout, "data").then(() => "output"), once(program.stdout, "end").then(() => "end")]);
+      const next = program.stdout.readableEnded ? "ended" : await Promise.race([once(program.stdout, "data").then(() => "output"), once(program.stdout, "end").then(() => "end")]);
       Assert.areEqual(JSON.stringify([ProgramOutputTests.LENGTH, "END", "output"]), JSON.stringify([body?.length, end, next]));
     }
     finally {
@@ -186,5 +185,13 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
     await ProgramOutput.readRestAsync(closed);
 
     Assert.areEqual("true true", `${ended.readableEnded} ${closed.destroyed}`);
+  }
+
+  private static scriptOf(holder: string): string {
+    return `const { spawn } = require("node:child_process");
+const holder = spawn(process.execPath, ["-e", ${JSON.stringify(holder)}], { detached: true, stdio: ["pipe", "inherit", "ignore"], windowsHide: true });
+holder.unref();
+holder.stdin.unref();
+holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${String(ProgramOutputTests.LENGTH)}) + " END"));`;
   }
 }
