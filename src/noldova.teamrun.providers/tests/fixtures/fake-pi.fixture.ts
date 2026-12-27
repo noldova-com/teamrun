@@ -42,6 +42,7 @@ export class FakePi {
   private approval: ((confirmed: boolean) => void) | null = null;
   private dialogs: string[] = [];
   private compacting: ((error: string) => void) | null = null;
+  private refusing: ((error: string) => void) | null = null;
   private buffer: string = "";
 
   public constructor(program: FakeProgram) {
@@ -94,6 +95,7 @@ export class FakePi {
     this.program.input.setEncoding("utf8");
     this.program.input.on("data", (chunk: string) => this.receive(chunk));
     this.program.input.on("end", () => {
+      this.refusing?.("Agent is busy");
       if (this.environment["TEAMRUN_FAKE_PI_STAY"] === "1")
         this.program.stay();
       else
@@ -210,6 +212,10 @@ export class FakePi {
       case "abort":
         if (this.scenario !== "deaf")
           answer();
+        if (this.scenario === "refuse-at-abort") {
+          this.refusing?.("Agent is busy");
+          this.refusing = null;
+        }
         if (!Object.isNull(this.compacting)) {
           this.write({ type: "compaction_end", reason: "manual", aborted: true, willRetry: false });
           this.compacting("Compaction cancelled");
@@ -252,6 +258,10 @@ export class FakePi {
   private prompt(command: Json, answer: (data?: unknown) => void, refuse: (error: string) => void): void {
     if (this.scenario === "silent-prompt")
       return;
+    if (["refuse-at-abort", "refuse-at-end"].includes(this.scenario)) {
+      this.refusing = refuse;
+      return;
+    }
     if (this.scenario === "refuse-prompt") {
       refuse("Agent is busy");
       return;

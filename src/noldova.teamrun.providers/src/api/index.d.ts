@@ -7161,6 +7161,8 @@ export declare class Resources {
   public static readonly piCheckReleased: string;
   public static readonly piSettingsFile: string;
   public static readonly piExtensionFile: string;
+  /** The folder in Pi's extension folder that names the sessions which only ran a command so far, so that they get the whole chat with their next message, also after a restart. */
+  public static readonly piChatlessFolder: string;
   public static readonly piMinimumVersion: readonly number[];
   public static readonly piVersionPattern: RegExp;
   public static readonly piModeArgument: string;
@@ -7556,6 +7558,8 @@ export declare class Resources {
   public static formatPiTimedOut(command: string): string;
 
   public static formatPiRefused(command: string, error: string | null): string;
+
+  public static formatPiSessionGone(file: string): string;
 
   public static formatPiExited(code: number | null, signal: string | null, stderr: string): string;
 

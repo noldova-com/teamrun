@@ -581,6 +581,37 @@ export class WorkFoldersTests {
   }
 
   @TestMethod
+  public async listsForOutsideProgramsTheFolderEachChatsRepliesWorkIn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ada = await WorkFoldersTests.teammateAsync(host);
+    const shared = WorkFoldersTests.organizationFolder(host, "shared");
+    const site = WorkFoldersTests.organizationFolder(host, "site");
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", shared));
+    await host.organization.placeAsync(new TeammatePlaceParams(studio.id, ada.id, OrganizationParent.person, 0));
+    const own = await host.engine.openOrganizationChatAsync(new OrganizationChat(studio.id, ada.id));
+    const placed = Chat.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatCreate,
+      new ChatCreateParams(null, "Plan", null, new ChatPlace(studio.id, OrganizationParent.teammate(ada.id))).toJson()));
+    const listed: string[] = [];
+    const sendAsync = async (chatId: string): Promise<void> => {
+      await host.engine.sendAsync(new MessageSendParams(chatId, "Here", null, null, [], [], ada.id));
+      await host.engine.waitForIdle();
+      listed.push(String((await host.engine.listOutsideChatsAsync()).find(t => t[Resources.outsideIdField] === chatId)?.[Resources.outsideMainFolderField]));
+    };
+
+    await sendAsync(own.id);
+    await sendAsync(placed.id);
+    await WorkFoldersTests.attachAsync(host, own.id, site);
+    await sendAsync(own.id);
+    await host.chats.detachFolderAsync(new ChatFolderAttachParams(own.id, site));
+    await sendAsync(own.id);
+    await host.organization.updateOrganizationAsync(new OrganizationUpdateParams(studio.id, "Studio", null));
+    await sendAsync(own.id);
+
+    Assert.areEqual([shared, shared, site, shared, own.folder].join("|"), listed.join("|"));
+    Assert.areEqual(host.adapter.requests.map(t => t.workingDirectory).join("|"), listed.join("|"));
+  }
+
+  @TestMethod
   public async keepsAnOrganizationChatsOwnFolderOverItsOrganizations(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const ada = await WorkFoldersTests.teammateAsync(host);
@@ -598,10 +629,11 @@ export class WorkFoldersTests {
   }
 
   @TestMethod
-  public async runsAChatOfADeletedOrganizationInItsOwnFolder(): Promise<void> {
+  public async goesOnInTheOrganizationsFolderWithAChatOfADeletedOrganization(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const ada = await WorkFoldersTests.teammateAsync(host);
-    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", WorkFoldersTests.organizationFolder(host, "studio")));
+    const folder = WorkFoldersTests.organizationFolder(host, "studio");
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", folder));
     const chat = new OrganizationChat(studio.id, ada.id);
     const opened = await host.engine.openOrganizationChatAsync(chat);
     await host.organization.deleteOrganizationAsync(new OrganizationIdParams(studio.id));
@@ -609,7 +641,7 @@ export class WorkFoldersTests {
     await host.engine.sendAsync(new MessageSendParams(opened.id, "Still here", null, null, [], [], ada.id));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(opened.folder, host.adapter.requests[0]?.workingDirectory);
+    Assert.areEqual(folder, host.adapter.requests[0]?.workingDirectory);
     Assert.isFalse(host.adapter.requests[0]?.prompt.includes(Resources.organizationNoDepartment) ?? true);
   }
 
