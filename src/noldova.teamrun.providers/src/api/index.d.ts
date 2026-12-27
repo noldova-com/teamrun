@@ -17473,17 +17473,11 @@ export interface IAcpAgent {
   prepareProfile?(provider: Provider): void;
 
   /**
-   * Reads a session's answer, from a turn or a sign-in check: that of a new session, and of one that goes on too when the agent `learnsModes`; absent for an
+   * Reads a session's answer, from a turn or a sign-in check: that of a new session, and of one that goes on too when its `descriptor` says it `learnsModes`; absent for an
    * agent that reads nothing from it.
    * @param resumed Whether the session goes on, so that its current mode isn't the one the agent starts in.
    */
   readSession?(session: JsonReader, resumed?: boolean): void;
-
-  /**
-   * Whether the agent learns its modes from its sessions; absent for an agent whose modes are known. A turn with a mode chosen then fails before its prompt
-   * when its own session can't run in that mode.
-   */
-  readonly learnsModes?: boolean;
 
   /**
    * The command the agent signs in with in a terminal, or `null` when it has none.
@@ -18303,8 +18297,6 @@ export declare class AcpAdapter implements IProviderAdapter {
   public readonly profileSearch?: ProfileSearch;
   /** The agent's `modes`. */
   public readonly modes: readonly ProviderMode[];
-  /** Whether the agent's `learnsModes` is `true`. */
-  public get learnsModes(): boolean;
   /** The agent's `defaultMode`. */
   public readonly defaultMode: string | null;
   /**
@@ -18749,8 +18741,6 @@ export declare class GeneralAcpAgent implements IAcpAgent {
    * The mode the first new session ran in, kept while sessions list it, or the first listed mode; `null` before the first new session, and when a session that goes on no longer lists it.
    */
   public get defaultMode(): string | null;
-  /** `true`: the modes come from its sessions. */
-  public readonly learnsModes: boolean;
 
   /**
    * Runs the constructor's `prepare`, when there is one.

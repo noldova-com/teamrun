@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, Harness, MessageSendParams, type Teammate,
+import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, Harness, MessageSendParams, ProviderKind, type Teammate,
   TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -83,12 +83,13 @@ export class TeammateRepliesTests {
     const chosen = await send(chat.id);
     const elsewhere = await send(other.id);
     const listed = host.adapter.modeIds;
-    host.adapter.learnsModes = true;
+    const kind = host.adapter.descriptor;
+    host.adapter.descriptor = ProviderKind.fromJson({ ...kind.toJson(), learnsModes: true });
     host.adapter.modeIds = [];
     const unread = await send(chat.id);
     host.adapter.modeIds = ["plan"];
     const learned = [await send(chat.id), await send(chat.id)].join(",");
-    host.adapter.learnsModes = false;
+    host.adapter.descriptor = kind;
     host.adapter.modeIds = listed;
     await choose(ada, "gone");
     const unlisted = await send(chat.id);

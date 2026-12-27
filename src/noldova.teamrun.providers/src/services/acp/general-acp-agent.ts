@@ -55,7 +55,6 @@ export class GeneralAcpAgent implements IAcpAgent {
   public readonly authMeta: JsonObject | null = null;
   public readonly initializeMeta: JsonObject | null = null;
   public readonly stopReasons: readonly string[] = [Resources.acpRefusal];
-  public readonly learnsModes: boolean = true;
   public readonly prefersResume: boolean = true;
   public readonly forkMethods: readonly string[] = [];
   public readonly sendsResourceLinks: boolean = true;
@@ -88,7 +87,8 @@ export class GeneralAcpAgent implements IAcpAgent {
     environment: NodeJS.ProcessEnv, launchDirectory: string, locate: () => ProcessCommand | null = CommandSource.none,
     program: () => string | null = () => command?.executable ?? null, prepare: (() => Promise<void>) | null = null) {
     this.descriptor = new ProviderKind(id, displayName, true, true, null, null, true, null, false,
-      Resources.formatGeneralAcpSingleAccount(displayName), false, null, ProviderAbilityTable.acpAgent, false, true);
+      Resources.formatGeneralAcpSingleAccount(displayName), false, null, ProviderAbilityTable.acpAgent, false, true,
+      undefined, null, false, false, true, false, [], false, [], false, true);
     this.command = command;
     this.locate = locate;
     this.program = program;

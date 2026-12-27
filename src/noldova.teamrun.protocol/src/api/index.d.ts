@@ -3994,6 +3994,11 @@ export declare class Resources {
    * Name of a provider descriptor's flag that the kind can give an account free resets of its limits: `offersUsageResets`.
    */
   public static readonly offersUsageResetsField: string;
+
+  /**
+   * Name of a provider descriptor's flag that the kind learns its modes from its sessions: `learnsModes`.
+   */
+  public static readonly learnsModesField: string;
   /**
    * Name of a limit pool's field for how its models' ids start: `modelPrefix`.
    */
@@ -8639,6 +8644,12 @@ export declare class ProviderKind {
   public readonly offersUsageResets: boolean;
 
   /**
+   * `true` when the kind learns its modes from its sessions, so that its list can be empty or out of date before a turn has opened one. A mode chosen for a
+   * chat then stays its choice whether the list names it or not, and a reply whose session can't run in it fails.
+   */
+  public readonly learnsModes: boolean;
+
+  /**
    * The vendors whose API keys the kind's tool can run on, such as `Anthropic` for Claude, and none when it takes no key.
    */
   public readonly apiKeyVendors: readonly ApiKeyVendor[];
@@ -8673,6 +8684,7 @@ export declare class ProviderKind {
    * @param takesServerAddress Whether a provider of the kind can name a model server by its address; `false` by default.
    * @param limitPools The groups of models that each have limits of their own, copied; none by default.
    * @param offersUsageResets Whether the kind can give an account free resets of its limits; `false` by default.
+   * @param learnsModes Whether the kind learns its modes from its sessions; `false` by default.
    * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
    * one of `apiKeyVendors` isn't an `ApiKeyVendor`.
    */
@@ -8698,7 +8710,8 @@ export declare class ProviderKind {
     apiKeyVendors?: readonly ApiKeyVendor[],
     takesServerAddress?: boolean,
     limitPools?: readonly LimitPool[],
-    offersUsageResets?: boolean);
+    offersUsageResets?: boolean,
+    learnsModes?: boolean);
 
   /**
    * Finds the limit pool a model belongs to: the first whose `modelPrefix` the model's id starts with.
@@ -8751,7 +8764,7 @@ export declare class ProviderKind {
    * @param value The untrusted value, expected to carry `id`, `displayName`, `supportsResume`,
    * `supportsSignInCheck`, and optionally `supportsFork`,
    * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `sessionsChecked`,
-   * `takesServerAddress` and `offersUsageResets` (each `false` when absent),
+   * `takesServerAddress`, `offersUsageResets` and `learnsModes` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
    * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
    * (each `null` when absent), and `apiKeyVendors` and `limitPools` (none when absent).
@@ -8767,7 +8780,7 @@ export declare class ProviderKind {
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
    * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`,
-   * `apiKeyVendors`, `takesServerAddress`, `limitPools` and `offersUsageResets`.
+   * `apiKeyVendors`, `takesServerAddress`, `limitPools`, `offersUsageResets` and `learnsModes`.
    */
   public toJson(): JsonObject;
 }

@@ -29,7 +29,6 @@ export interface IProviderAdapter {
   readonly profileSearch?: ProfileSearch;
   readonly modes: readonly ProviderMode[];
   readonly defaultMode: string | null;
-  readonly learnsModes?: boolean;
   readonly explorerMode?: string;
   readonly explorerUnavailable?: string;
   readonly subAgentUnavailable?: string | undefined;

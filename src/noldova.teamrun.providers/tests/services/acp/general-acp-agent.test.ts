@@ -346,7 +346,7 @@ export class GeneralAcpAgentTests {
     const unnamed = `${fresh.modes.map(t => `${t.id}:${t.name}`).join(",")}|${fresh.defaultMode}`;
 
     Assert.areEqual("|null", before);
-    Assert.isTrue(agent.learnsModes);
+    Assert.isTrue(agent.descriptor.learnsModes);
     Assert.areEqual("|null", none);
     Assert.areEqual("code:code::false,ask:ask::false,plan:Plan:Plan first:false|ask", listed);
     Assert.areEqual("ask:ask::false,plan:Plan:Plan first:false|ask", kept);

@@ -2968,6 +2968,65 @@ describe("ComposerComponent", () => {
     expect([modeLabel(), memberModes()]).toEqual(["Full Access", [["c1", "bob", "read-only"]]]);
   });
 
+  describe("of a teammate whose agent learns its modes from its sessions", () => {
+    const learning = ProviderKind.fromJson({ ...SampleData.codex.toJson(), learnsModes: true });
+    const listing = (listed: readonly ProviderMode[]): void => {
+      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false,
+        listed, listed[0]?.id ?? null)).answer(MethodName.ProviderKindList, () => [learning.toJson(), SampleData.claude.toJson()]);
+    };
+    const rowNames = (): string[][] => modeRows().map(t => [String(t[0]), String(t[4])]);
+
+    it.each([1, 2])("shows the mode saved for the chat though its list of %i no longer has it, and clears it once the default is chosen", async count => {
+      new TeammateFixture(context).members = [new ChatMember("c1", "alice", "t", null, false, "gone")];
+      listing(modes.slice(0, count));
+      await prepare();
+      await render();
+      await ready();
+
+      const saved = modeLabel();
+      await click(access());
+      const rows = rowNames();
+      await close();
+      await chooseMode("Default");
+      await Wait.until(() => expect(modeLabel()).toBe("Default"));
+
+      expect([saved, rows]).toEqual([Resources.formatUnlisted("gone"), [[Resources.formatUnlisted("gone"), "true"],
+        ...modes.slice(0, count).map(t => [t.name, "false"]), [Resources.formatChangeDefaultMode("Alice"), "null"]]]);
+      expect(memberModes()).toEqual([["c1", "alice", null]]);
+    });
+
+    it.each([false, true])("lets the person follow the teammate's default again when it lists no mode (its list failed: %s)", async isFailed => {
+      new TeammateFixture(context).members = [new ChatMember("c1", "alice", "t", null, false, "gone")];
+      listing([]);
+      if (isFailed)
+        context.answer(MethodName.ProviderModelCatalog, () => { throw new Error("No list."); });
+      await prepare();
+      await render();
+      await ready();
+
+      const before = [modeLabel(), access().disabled];
+      await click(access());
+      const rows = rowNames();
+      await click(item(Resources.formatOwnDefaultMode("Alice")));
+      await Wait.until(() => expect(modeLabel()).toBe(Resources.permissionsLabel));
+
+      expect([before, rows]).toEqual([[Resources.formatUnlisted("gone"), false], [[Resources.formatUnlisted("gone"), "true"],
+        [Resources.formatOwnDefaultMode("Alice"), "false"], [Resources.formatChangeDefaultMode("Alice"), "null"]]]);
+      expect([memberModes(), access().disabled]).toEqual([[["c1", "alice", null]], true]);
+    });
+
+    it("names the mode saved for each of several recipients", async () => {
+      new TeammateFixture(context).members = [new ChatMember("c1", "alice", "t", null, false, "gone"), new ChatMember("c1", "bob", "t", null, false, "gone")];
+      listing([]);
+      await prepare();
+      await render();
+      await ready();
+      await type("@Bob and @Alice, have a look");
+
+      await Wait.until(() => expect(modeLabel()).toBe(Resources.formatUnlisted("gone")));
+    });
+  });
+
   it("names the named teammate's mode as not in the catalog when its provider no longer lists it", async () => {
     const data = new TeammateFixture(context);
     data.teammates = data.teammates.map(t => t.id === data.alice.id

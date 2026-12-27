@@ -468,7 +468,10 @@ export class FakeAcpAgent {
       const value = params.readString("value");
       this.sets.push(`${configId}=${value}`);
       if (Object.isNull(this.options)) throw new Error("The session has no config options");
+      if (process.env["TEAMRUN_FAKE_ACP_SET_ANSWER"] === "unchanged") { this.respond(id, { configOptions: this.options }); return; }
       this.options = this.options.map(t => t["id"] === configId ? { ...t, currentValue: value } : t);
+      if (configId === "model")
+        this.options = FakeAcpAgent.objects(process.env["TEAMRUN_FAKE_ACP_MODEL_OPTIONS"]) ?? this.options;
       if (process.env["TEAMRUN_FAKE_ACP_KEEP_OPTIONS"] === "1") writeFileSync(join(process.cwd(), "kept-options.json"), JSON.stringify(this.options));
       if (value === process.env["TEAMRUN_FAKE_ACP_EFFORTLESS_MODEL"])
         this.options = this.options.filter(t => t["category"] !== "thought_level");

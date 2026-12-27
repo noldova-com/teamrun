@@ -87,7 +87,6 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public effortLevels: readonly string[] | null = ["medium", "high"];
   public contextWindows: Readonly<Record<string, ProviderContextWindows>> = {};
   public modeIds: readonly string[] = [];
-  public learnsModes: boolean = false;
   public modeNames: ReadonlyMap<string, string> = new Map<string, string>();
   public unrestrictedModes: readonly string[] = [];
   public readOnlyModes: readonly string[] = [];

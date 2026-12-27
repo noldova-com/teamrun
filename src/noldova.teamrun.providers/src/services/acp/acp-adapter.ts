@@ -15,7 +15,7 @@ import { Resources as CoreResources, type ForkRequest, type ILog, type IProvider
   type TurnSteer, type TurnTools, UsageLimit, type WakeTurn }
   from "@noldova/teamrun.core";
 import { InstructionKey, RoleApplication, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type PlanWindow, ReplyAction, ReplyUsage, type Provider,
-  ProviderIdentity, type ProviderKind, type ProviderMode, ProviderModel, ProviderModelList, RequestedSettings, Resources as ProtocolResources,
+  ProviderIdentity, type ProviderKind, ProviderMode, ProviderModel, ProviderModelList, RequestedSettings, Resources as ProtocolResources,
   SenderEnvironment, type SharedMcpServerDefinition, type ProviderSignInCommand } from "@noldova/teamrun.protocol";
 
 import { MessageFraming } from "../../enums/message-framing.js";
@@ -129,10 +129,6 @@ export class AcpAdapter implements IProviderAdapter {
 
   public get modes(): readonly ProviderMode[] {
     return this.agent.modes;
-  }
-
-  public get learnsModes(): boolean {
-    return this.agent.learnsModes === true;
   }
 
   public get defaultMode(): string | null {
@@ -516,9 +512,9 @@ export class AcpAdapter implements IProviderAdapter {
       const options = AcpConfigOption.readAll(started);
       if (!Object.isNull(options))
         this.logOptions(options);
-      if (!resumed || this.learnsModes)
+      if (!resumed || this.descriptor.learnsModes)
         this.agent.readSession?.(started, resumed);
-      if (resumed && this.learnsModes && !Object.isNull(request.requested.mode) && this.agent.modes.length === 0)
+      if (resumed && this.descriptor.learnsModes && !Object.isNull(request.requested.mode) && this.agent.modes.length === 0)
         await this.learnModesAsync(request.provider, signal, listener.secretWait ?? null);
       if (Object.isNull(options)) {
         observed = await this.selectModel(client, sessionId, started, resumed, request.requested, observed);
@@ -1133,17 +1129,18 @@ export class AcpAdapter implements IProviderAdapter {
     requested: RequestedSettings): Promise<readonly AcpConfigOption[]> {
     const permission = this.agent.permissionSwitch;
     const defaultMode = this.agent.modes.find(t => t.id === this.agent.defaultMode);
-    const wanted = this.agent.modes.find(t => t.id === requested.mode) ?? defaultMode;
+    const chosen = this.descriptor.learnsModes ? requested.mode : null;
+    const option = options.find(t => t.category === Resources.acpModeCategory);
+    const modes = started.hasField(Resources.acpModesField) ? started.readNullableObject(Resources.acpModesField) : null;
+    const listed = Object.isUndefined(option) ? modes?.readObjectArray(Resources.acpAvailableModesField).map(t => t.readNonBlankString(Resources.idField)) ?? []
+      : option.values;
+    const own = !Object.isNull(chosen) && listed.includes(chosen) ? new ProviderMode(chosen, chosen) : null;
+    const wanted = own ?? this.agent.modes.find(t => t.id === requested.mode) ?? defaultMode;
     const switchedTo = !Object.isNull(permission) && wanted?.id === permission.mode ? wanted : null;
     const switching = !Object.isNull(switchedTo);
     const session = !Object.isUndefined(wanted) && this.runsInDefault(wanted.id) ? defaultMode : wanted;
     const chosenUnrestricted = wanted?.unrestricted === true;
-    const chosen = this.learnsModes ? requested.mode : null;
     let current = options;
-    const option = current.find(t => t.category === Resources.acpModeCategory);
-    const modes = started.hasField(Resources.acpModesField) ? started.readNullableObject(Resources.acpModesField) : null;
-    const listed = Object.isUndefined(option) ? modes?.readObjectArray(Resources.acpAvailableModesField).map(t => t.readNonBlankString(Resources.idField)) ?? []
-      : option.values;
     const unlisted = Object.isUndefined(option) && Object.isNull(modes) && (this.agent.takesUnlistedModes === true || resumed && !Object.isNull(chosen));
     const offered = unlisted ? this.agent.modes.map(t => t.id) : listed;
     if (!Object.isNull(chosen) && (wanted?.id !== chosen || !offered.includes(chosen)))
@@ -1156,6 +1153,8 @@ export class AcpAdapter implements IProviderAdapter {
       else if (Object.isUndefined(option) && session.id !== mode)
         await client.request(Resources.acpSessionSetMode, { sessionId, modeId: session.id });
       mode = current.find(t => t.category === Resources.acpModeCategory)?.currentValue ?? session.id;
+      if (!Object.isNull(chosen) && mode !== chosen)
+        throw this.modeRefusalOf(offered, chosen);
       this.sessionModes.set(client, session.id);
     }
     else if (!Object.isUndefined(session) && session.id !== this.agent.defaultMode)
