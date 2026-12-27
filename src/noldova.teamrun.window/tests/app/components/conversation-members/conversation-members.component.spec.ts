@@ -12,9 +12,11 @@ import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
+import { HostAccount, HostSignIn } from "@noldova/git.hosting.protocol";
 import {
   AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, ChatResponderParams, DataFolder, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName,
-  ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, RequestedSettings, Teammate
+  ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, PullRequestsMatch, RequestedSettings, Teammate,
+  TeammateIssueList, TeammatePullRequestList
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -43,6 +45,7 @@ import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { MenuRow } from "../../../fixtures/menu-row.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
+import { PullRequestBatches } from "../../../fixtures/pull-request-batches.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
@@ -418,6 +421,29 @@ describe("ConversationMembersComponent", () => {
     expect(offered).toEqual(["Bob", Resources.formatUnavailable("Offline"), Resources.showTeammatesTitle]);
     expect(memberActions).toEqual([Resources.chatSettingsLabel, Resources.resetSessionLabel, Resources.removeMemberLabel]);
     expect(data.members.map(t => t.teammateId)).toEqual(["bob"]);
+  });
+
+  it("opens the field for an issue from a member's menu once GitHub is signed in, and gives the focus back to the avatar on Escape", async () => {
+    await create(t => {
+      PullRequestBatches.serve(t)
+        .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
+        .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([], [], []).toJson())
+        .answer(MethodName.TeammateIssueList, () => new TeammateIssueList([]).toJson())
+        .answerModule("git-github.readSignIn", () => HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson());
+      t.changeDependency("git", true);
+      t.changeDependency("git-github", true);
+    });
+    await Wait.until(() => expect(context.allParametersOf(MethodName.TeammateIssueList)).not.toEqual([]));
+    member("Alice").focus();
+
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(menuItems().map(labelOf)).toEqual([Resources.chatSettingsLabel, "Add issue…", Resources.resetSessionLabel, Resources.removeMemberLabel]));
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(document, "nol-teamrun-issue-add input")));
+    expect(menuItems()).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+
+    await Wait.until(() => expect([document.querySelector("nol-teamrun-issue-add"), document.activeElement]).toEqual([null, member("Alice")]));
   });
 
   it("has the teammate added from Add's menu answer a chat nobody answers yet", async () => {

@@ -69,7 +69,7 @@
   cursor: pointer;
 }
 
-.group:not(.is-open, :last-child) > .head::after {
+.group:not(.is-open, :last-child) > .top > .head::after {
   position: absolute;
   inset-inline: 0;
   top: 100%;
@@ -79,6 +79,25 @@
 
 .head:hover {
   background-color: var(--nol-hover);
+}
+
+.top {
+  display: flex;
+  gap: var(--nol-space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.top > .head {
+  flex: 1 1 0;
+}
+
+.add-issue.is-open {
+  visibility: hidden;
+}
+
+.adding {
+  padding-inline: 2rem var(--nol-space-1);
 }
 
 .name {

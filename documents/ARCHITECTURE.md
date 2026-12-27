@@ -3381,7 +3381,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An issue that is closed, or a number that is a pull request, goes back to the engine with `IssuesSettle` and the time of the newest message, push or pull request it was asked for, `newestAt`: `settledIssues` keeps it off every list until something newer names it.
   Deleting a teammate deletes its names, leaves the issues somebody gave it to nobody, so none goes back to a teammate that had it before, and deletes the rows of `pullRequestTexts` and `settledIssues` that no other teammate's pull request or issue needs; an answer that comes from GitHub after the deletion writes none.
   **This chat** shows only the issues in the repositories of the chat's branches.
-  `IssueRowComponent` draws a row with the issue's title, repository and number.
+  `IssueRowComponent` draws a row with the issue's title, repository and number, and beside a teammate's name also the menu that takes the issue away.
+  `IssueAddComponent` is the field of the card and of the Work view that gives an issue; both show it only while `accessState` is `Shown`, since it reads the issue first.
+  It takes an address, `owner/repository#12` or a number, and a number means an issue of the chat's only repository, the one `ChatPullRequests` lists; with several, or none, it asks for the repository.
+  `TeammateOpenIssues` reads the issue with `git-github.readReference` and refuses one that isn't there, is closed or is a pull request, then sends `TeammateIssueGive` and lists again with the item it read, so the row shows at once without another read.
+  While the field is open, the card stays open as a pressed one does, and a teammate with nothing open shows its card's button only for that time.
 - The Sub-agents view, `teamrun.subAgents`, sits after Plans in the right dock's lower group and lists every sub-agent the shown chat's replies started themselves, one level deep, from Core's SubAgents page, which pages the replies with a `SubAgent` detail of their own through the partial index `IX_messageFacts_chatId_sequence_subAgents`, so a long chat isn't scanned; a sub-agent's own sub-agents stay in its row's steps.
   Its badge reads the SubAgents page only once the shown chat's own first page of messages is read.
   Like Plans, it registers with `ContentPadding.None`: its own scrolling area fills the pane, with the scrollbar at the end edge, and carries the view padding inside it.

@@ -648,6 +648,22 @@ export class Resources {
   public static readonly chatChangesViewIcon: IconName = "merge";
   public static readonly chatPullRequestsHeading: string = "Pull requests";
   public static readonly teammateIssuesHeading: string = "Issues";
+  public static readonly addIssueLabel: string = "Add issue";
+  public static readonly addIssueItemLabel: string = "Add issue…";
+  public static readonly issueFieldLabel: string = "Issue";
+  public static readonly issueFieldPlaceholder: string = "Issue number or address";
+  public static readonly issueAddLabel: string = "Add";
+  public static readonly issueMenuIcon: IconName = "more_horiz";
+  public static readonly issueNumberPattern: RegExp = /^#?(\d{1,9})$/u;
+  public static readonly issueNamePattern: RegExp = /^([\w.-]{1,100}\/[\w.-]{1,100})#(\d{1,9})$/;
+  public static readonly gitHubIssueAddress: string = "https://github.com/$1/issues/$2";
+  public static readonly issueAddressPattern: RegExp =
+    /^https?:\/\/([^/\s?#@]{1,255})\/([\w.-]{1,100}\/[\w.-]{1,100})\/issues\/(\d{1,9})\/?(?:[?#]\S*)?$/i;
+  public static readonly issueUnknownText: string = "Write the issue's number, its address, or a name such as owner/repository#12.";
+  public static readonly issueRepositoryUnknownText: string = "This chat has no GitHub repository yet, so name the issue's too, such as owner/repository#12.";
+  public static readonly issueRepositoriesText: string = "This chat works in several repositories, so name the issue's too, such as owner/repository#12.";
+  public static readonly issueOwnerSelector: string = "[data-issue-owner]";
+  public static readonly addIssueSelector: string = ".add-issue";
   public static readonly chatUncommittedHeading: string = "Uncommitted changes";
   public static readonly workUncommittedThisChatHeading: string = "Uncommitted changes · This chat";
   public static readonly workChatIcon: IconName = "chat_bubble";
@@ -3050,6 +3066,38 @@ export class Resources {
 
   public static formatIssuesUnread(path: string, reason: string): string {
     return `Couldn't read the issues of ${path}: ${reason}`;
+  }
+
+  public static formatIssueUrl(host: string, path: string, number: number): string {
+    return `https://${host}/${path}/issues/${number}`;
+  }
+
+  public static formatIssueRepository(owner: string, repository: string): string {
+    return `${owner}/${repository}`;
+  }
+
+  public static formatIssueName(path: string, number: number): string {
+    return `${path}#${number}`;
+  }
+
+  public static formatAddIssueTo(name: string): string {
+    return `Add issue to ${name}`;
+  }
+
+  public static formatRemoveIssueFrom(name: string): string {
+    return `Remove from ${name}`;
+  }
+
+  public static formatIssueNotFound(name: string): string {
+    return `TeamRun can't find ${name} on GitHub, or your sign-in may not read it.`;
+  }
+
+  public static formatNotAnIssue(name: string): string {
+    return `${name} is a pull request, not an issue.`;
+  }
+
+  public static formatIssueClosed(name: string): string {
+    return `${name} is closed already.`;
   }
 
   public static formatIssuesNotSettled(path: string, reason: string): string {

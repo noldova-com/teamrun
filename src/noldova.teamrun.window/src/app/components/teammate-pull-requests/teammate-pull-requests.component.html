@@ -8,8 +8,8 @@ LICENSE file in the root directory of this source tree.
 
 @if (isShown()) {
   <button type="button" class="counts" [attr.aria-label]="label()" [nolPopoverTrigger]="card" [nolPopoverOpenOn]="hover" [nolPopoverSide]="side"
-    [nolPopoverAlignment]="alignment" (opened)="startCard()" #trigger="nolPopoverTrigger">
-    @if (issues().items.length > 0) {
+    [nolPopoverAlignment]="alignment" [nolPopoverPins]="isAdding()" (opened)="startCard()" #trigger="nolPopoverTrigger">
+    @if (issues().items.length > 0 || !hasWork()) {
       <span class="group" data-count="issues">
         <span class="icon" aria-hidden="true" [style.mask-image]="issueLook.mask" [style.background-color]="issueLook.color"></span>
         @if (issueCount() > 0) {
@@ -17,7 +17,7 @@ LICENSE file in the root directory of this source tree.
         }
       </span>
     }
-    @if (list().total > 0 || issues().items.length === 0) {
+    @if (hasWork() && (list().total > 0 || issues().items.length === 0)) {
       <span class="group" data-count="open">
         <span class="icon" aria-hidden="true" [style.mask-image]="openLook.mask" [style.background-color]="openLook.color"></span>
         @if (isCounted()) {
@@ -50,7 +50,7 @@ LICENSE file in the root directory of this source tree.
         <button type="button" nol-icon-button class="changes" [icon]="resources.chatChangesViewIcon" [label]="resources.chatChangesTitle"
           [nolTooltip]="resources.chatChangesTitle" (click)="showChanges(trigger)"></button>
       </div>
-      <div class="body">
+      <div class="body" data-issue-owner>
         @for (note of failures(); track note) {
           <p class="note is-failure">{{ note }}</p>
         }
@@ -65,13 +65,22 @@ LICENSE file in the root directory of this source tree.
             }
           </ul>
         }
-        @if (shownIssues().length > 0) {
-          <h3 class="heading">{{ resources.teammateIssuesHeading }}</h3>
-          <ul class="rows">
-            @for (item of shownIssues(); track item.url) {
-              <li><nol-teamrun-issue-row [item]="item" /></li>
-            }
-          </ul>
+        @if (canAdd()) {
+          <div class="issues">
+            <h3 class="heading">{{ resources.teammateIssuesHeading }}</h3>
+            <button type="button" nol-icon-button class="add-issue" #addButton [class.is-open]="isAdding()" [icon]="resources.addIcon" [label]="resources.addIssueLabel"
+              [nolTooltip]="resources.addIssueLabel" (click)="startAdding()"></button>
+          </div>
+          @if (isAdding()) {
+            <nol-teamrun-issue-add class="adding" [teammateId]="teammateId()" [chatId]="chatId()" (closed)="stopAdding()" />
+          }
+          @if (shownIssues().length > 0) {
+            <ul class="rows">
+              @for (item of shownIssues(); track item.url) {
+                <li><nol-teamrun-issue-row [item]="item" [teammateId]="teammateId()" [teammateName]="name()" /></li>
+              }
+            </ul>
+          }
         }
       </div>
       @if (more(); as label) {

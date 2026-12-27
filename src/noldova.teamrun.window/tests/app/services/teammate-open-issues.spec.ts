@@ -12,8 +12,9 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { HostAccount, HostingNames, type HostItem, HostItemList, HostReference, HostReferenceList, HostSignIn,
   ReferenceState } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, TeammateIssue, TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, TeammateIssue, TeammateIssueGiveParams, TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
 
+import { IssueAddress } from "../../../src/app/models/issue-address";
 import type { OpenIssueList } from "../../../src/app/models/open-issue-list";
 import { TeammateOpenIssues } from "../../../src/app/services/teammate-open-issues";
 import { Resources } from "../../../src/resources";
@@ -79,6 +80,33 @@ describe("TeammateOpenIssues", () => {
 
   afterEach(() => {
     lists.stop();
+  });
+
+  it("shows an issue given to a teammate at once, without asking the host again, and drops one taken away", async () => {
+    context.answer(MethodName.TeammateIssueGive, t => {
+      const { teammateId } = TeammateIssueGiveParams.fromJson(t);
+      issues = Object.isNull(teammateId) ? issues.filter(u => u.number !== 1) : [...issues, named(3, teammateId)];
+      return null;
+    });
+    const list = lists.follow("t1");
+    await readAsync(list);
+    const address = new IssueAddress("github.com", "noldova-com/app", 3);
+
+    changed();
+    await lists.giveAsync(address, "t1", PullRequestSamples.issue("app", 3));
+    expect([shown(list), askedTogether(), askedAlone()]).toEqual([[1, 2, 3], [[1, 2]], []]);
+    await lists.takeAsync(new IssueAddress("github.com", "noldova-com/app", 1));
+
+    expect(shown(list)).toEqual([2, 3]);
+    expect(context.allParametersOf(MethodName.TeammateIssueGive)).toEqual([{ issue: "https://github.com/noldova-com/app/issues/3", teammateId: "t1" },
+      { issue: "https://github.com/noldova-com/app/issues/1", teammateId: null }]);
+  });
+
+  it("finds an issue of the host, and none that isn't there", async () => {
+    context.answerModule(aloneMethod, t => HostReference.fromJson(t).number === 3 ? PullRequestSamples.issue("app", 3).toJson() : null);
+
+    expect((await lists.findAsync(new IssueAddress("github.com", "noldova-com/app", 3)))?.title).toBe("Issue 3");
+    expect(await lists.findAsync(new IssueAddress("github.com", "noldova-com/app", 4))).toBeNull();
   });
 
   it("lists the open issues of each followed teammate, asked of the host together", async () => {

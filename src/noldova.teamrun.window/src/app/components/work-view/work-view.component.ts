@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, EnvironmentInjector, inject, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, EnvironmentInjector, inject, Injector, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubLooks } from "@noldova/git.github.window";
 import { CheckState, ReferenceState } from "@noldova/git.hosting.protocol";
 import { NameOrder } from "@noldova/teamrun.protocol";
-import { AvatarSize, ChoicePillsComponent, SelectOption, TooltipDirective } from "@noldova/ui.components.angular";
+import { AvatarSize, ChoicePillsComponent, IconButtonComponent, SelectOption, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { TeammateSourceState } from "../../enums/teammate-source-state";
@@ -35,6 +35,7 @@ import { TeammateOpenIssues } from "../../services/teammate-open-issues";
 import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
 import { UncommittedLines } from "../../services/uncommitted-lines";
 import { WorkPanelState } from "../../services/work-panel-state";
+import { IssueAddComponent } from "../issue-add/issue-add.component";
 import { IssueRowComponent } from "../issue-row/issue-row.component";
 import { LineTotalsComponent } from "../line-totals/line-totals.component";
 import { NumberedPullRequestRowComponent } from "../numbered-pull-request-row/numbered-pull-request-row.component";
@@ -46,8 +47,8 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
   providers: [ChatStoreService.provider],
   templateUrl: "./work-view.component.html",
   styleUrl: "./work-view.component.css",
-  imports: [ChoicePillsComponent, IssueRowComponent, LineTotalsComponent, NumberedPullRequestRowComponent, PullRequestRowComponent, TeammateAvatarComponent,
-    TooltipDirective]
+  imports: [ChoicePillsComponent, IconButtonComponent, IssueAddComponent, IssueRowComponent, LineTotalsComponent, NumberedPullRequestRowComponent,
+    PullRequestRowComponent, TeammateAvatarComponent, TooltipDirective]
 })
 export class WorkViewComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -62,6 +63,9 @@ export class WorkViewComponent {
   private readonly uncommitted: UncommittedLines = new UncommittedLines(this.context);
   private readonly chatRead: WritableSignal<Signal<ChatPullRequestList> | null> = signal(null);
   private readonly teammateReads: WritableSignal<ReadonlyMap<string, Signal<OpenPullRequestList>>> = signal(new Map());
+  private readonly injector: Injector = inject(Injector);
+  private readonly addingKey: WritableSignal<string | null> = signal(null);
+  private addButton: HTMLElement | null = null;
   private followedChat: string | null = null;
   private followedOpen: string | null = null;
 
@@ -170,6 +174,24 @@ export class WorkViewComponent {
 
   protected toggle(group: WorkGroup): void {
     this.panel.toggle(group);
+  }
+
+  protected canAddTo(group: WorkGroup): boolean {
+    return this.isOpen(group) && !Object.isNull(group.teammate);
+  }
+
+  protected isAdding(group: WorkGroup): boolean {
+    return this.addingKey() === group.key;
+  }
+
+  protected startAdding(group: WorkGroup, event: Event): void {
+    this.addButton = event.currentTarget as HTMLElement;
+    this.addingKey.set(group.key);
+  }
+
+  protected stopAdding(): void {
+    this.addingKey.set(null);
+    afterNextRender(() => this.addButton?.focus(), { injector: this.injector });
   }
 
   protected labelOf(group: WorkGroup): string {
