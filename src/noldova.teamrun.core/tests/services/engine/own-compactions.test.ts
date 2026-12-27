@@ -566,6 +566,36 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
+  @TestData(false, 1)
+  @TestData(true, 0)
+  public async givesASlowModelsSummaryTheTimeItNeedsUntilANextMessageHasWaitedForIt(isSlow: boolean, limits: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    host.adapter.hasSlowSummaries = isSlow;
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+    const closed = OwnCompactionsTests.turnClosed(host);
+    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+    await Promise.all([closed, held.reached.promise]);
+    host.adapter.usage = null;
+    const due = OwnCompactionsTests.dueAt(host, Resources.ownSummaryTimeout);
+    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice and next?", alice);
+    while (OwnCompactionsTests.dueAt(host, Resources.ownCompactionWaitLimit) === 0)
+      await host.timer.delayed;
+
+    host.timer.advance(Resources.ownCompactionWaitLimit);
+    await host.engine.waitForIdle();
+
+    const texts = (await OwnCompactionsTests.chatAsync(host, chat.id)).flatMap(t => t.details.map(d => d.text));
+    Assert.areEqual(limits, due);
+    Assert.areEqual(0, compactions.length);
+    Assert.isTrue(texts.some(t => t.startsWith("TeamRun couldn't compact Alice's session")), JSON.stringify(texts));
+    Assert.isTrue(host.adapter.requests.some(t => !t.isolated && t.prompt.includes("and next?")));
+  }
+
+  @TestMethod
   public async stopsACompactionWhoseChatIsRewoundOrDeletedAndPostsNothing(): Promise<void> {
     for (const deletes of [false, true]) {
       await using host = await CoreHost.createAsync();

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode, type SettingScope } from "@noldova/desktop.protocol";
 import { FileSaveOutcome, RuntimeRequestException } from "@noldova/desktop.window";
-import { AttachmentShare, type ErrorCode, type EventName, type MethodName } from "@noldova/teamrun.protocol";
+import { AttachmentShare, type ErrorCode, type EventName, MethodName } from "@noldova/teamrun.protocol";
 
 import type { ImageDimensions } from "../../src/app/models/image-dimensions";
 import { RecordedRequest } from "./recorded-request.fixture";
@@ -126,7 +126,7 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
       throw FakeWindowPartContext.cancelledRequest();
     const request = new RecordedRequest(method, parameters);
     this.requests.push(request);
-    const handler = this.handlers.get(method);
+    const handler = this.handlers.get(method) ?? this.wholeListHandler(method);
     if (Object.isUndefined(handler))
       throw new UnscriptedRequestError(method);
     if (Object.isUndefined(signal))
@@ -144,6 +144,13 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
     finally {
       settled.abort();
     }
+  }
+
+  private wholeListHandler(method: string): ((parameters: JsonValue) => Promise<JsonValue>) | undefined {
+    const list = this.handlers.get(FakeWindowPartContext.qualify(MethodName.ChatList));
+    if (method !== FakeWindowPartContext.qualify(MethodName.ChatListPart) || Object.isUndefined(list))
+      return undefined;
+    return async parameters => ({ chats: await list(parameters), next: null });
   }
 
   public override onEvent(event: string, listener: (payload: JsonValue) => void): () => void {

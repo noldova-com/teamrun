@@ -345,8 +345,8 @@ export class Resources {
     "CREATE INDEX IX_pullRequestPushes_pushId ON pullRequestPushes (pushId)",
     "INSERT INTO earlierPushes (position) VALUES ('')"];
   public static readonly insertBranchPush: string =
-    "INSERT OR IGNORE INTO branchPushes (id, chatId, teammateId, host, path, branch, commitId, gitFolder, folder, pushedAt, isHome, isShared) "
-    + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0 WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?) "
+    "INSERT OR IGNORE INTO branchPushes (id, chatId, teammateId, host, path, branch, commitId, gitFolder, folder, pushedAt, isHome, previousCommitId, isShared) "
+    + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0 WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?) "
     + "AND (? IS NULL OR EXISTS (SELECT 1 FROM teammates WHERE id = ?))";
   public static readonly selectSamePushes: string =
     "SELECT id, chatId, teammateId, isHome FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ?";
@@ -428,7 +428,7 @@ export class Resources {
   public static readonly clonedLogPattern: RegExp = /^[^\n]*\tclone: /u;
   public static readonly firstLogPattern: RegExp = /^0+ [^\n]*> (\d+) [+-]\d{4}\t([^\r\n]*)/u;
   public static readonly pushLogReason: string = "update by push";
-  public static readonly pushLogPattern: RegExp = /^[0-9a-f]+ ([0-9a-f]+) .*> (\d+) [+-]\d{4}\tupdate by push\s*$/u;
+  public static readonly pushLogPattern: RegExp = /^([0-9a-f]+) ([0-9a-f]+) .*> (\d+) [+-]\d{4}\tupdate by push\s*$/u;
   public static readonly quoteMarks: readonly string[] = ["\"", "'"];
   public static readonly escapableMarks: readonly string[] = ["\"", "'", " "];
   public static readonly commandEnds: readonly string[] = ["\n", ";", "|", "&", ")"];
@@ -521,6 +521,21 @@ export class Resources {
     "CREATE TABLE settledIssues (issue TEXT NOT NULL PRIMARY KEY, settledAt TEXT NOT NULL)",
     "CREATE TABLE earlierIssues (position TEXT NOT NULL PRIMARY KEY)",
     "INSERT INTO earlierIssues (position) VALUES ('')"];
+  public static readonly pushTextsMigrationId: string = "20261227080000_PushTexts";
+  public static readonly createPushTexts: string =
+    "CREATE TABLE pushTexts (pushId TEXT NOT NULL PRIMARY KEY REFERENCES branchPushes (id) ON DELETE CASCADE, numbers TEXT NOT NULL)";
+  public static readonly addPreviousCommit: string = "ALTER TABLE branchPushes ADD COLUMN previousCommitId TEXT";
+  public static readonly previousCommitIdColumn: string = "previousCommitId";
+  public static readonly noCommitPattern: RegExp = /^0+$/u;
+  public static readonly unreadCommitsLimit: number = 604_800_000;
+  public static readonly selectUnreadPushes: string =
+    "SELECT id, teammateId, host, path, json_extract(id, '$[3]') AS remote, branch, commitId, previousCommitId, folder FROM branchPushes "
+    + "WHERE teammateId IS NOT NULL AND isShared = 0 AND previousCommitId IS NOT NULL AND pushedAt > ? AND NOT EXISTS (SELECT 1 FROM pushTexts WHERE pushId = branchPushes.id) "
+    + "ORDER BY pushedAt DESC, id";
+  public static readonly savePushText: string = "INSERT OR REPLACE INTO pushTexts (pushId, numbers) SELECT id, ? FROM branchPushes WHERE id = ?";
+  public static readonly selectPushTextIssues: string =
+    "SELECT p.teammateId, p.host, p.path, p.pushedAt AS namedAt, json_object('numbers', json(t.numbers)) AS json "
+    + "FROM pushTexts t JOIN branchPushes p ON p.id = t.pushId WHERE p.teammateId IS NOT NULL AND p.isShared = 0 AND t.numbers <> '[]'";
   public static readonly nameIssue: string =
     "INSERT INTO issueNames (teammateId, host, repository, number, namedAt) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teammates WHERE id = ?) "
     + "ON CONFLICT(teammateId, host, repository, number) DO UPDATE SET namedAt = excluded.namedAt WHERE excluded.namedAt > issueNames.namedAt";
@@ -556,6 +571,7 @@ export class Resources {
   public static readonly authorColumn: string = "author";
   public static readonly askedIdColumn: string = "askedId";
   public static readonly urlColumn: string = "url";
+  public static readonly remoteColumn: string = "remote";
   public static readonly checkedAtColumn: string = "checkedAt";
   public static readonly repositoryColumn: string = "repository";
   public static readonly numberColumn: string = "number";
@@ -1847,6 +1863,7 @@ export class Resources {
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly sustainStoppedBeforeWriting: string =
     "Your last turn stopped at a usage limit before it wrote anything. Answer the message above from the start.";
+  public static readonly sustainWokenStopped: string = "It stopped at a usage limit before it wrote anything. Go on from there.";
   public static readonly indexMessageText: string =
     `INSERT INTO messageText (rowid, text) SELECT m.rowid, ${Resources.formatMessageText("m")} FROM messages m WHERE ${Resources.formatSettled("m")}`;
   public static readonly createMessageText: readonly string[] = [
@@ -2075,6 +2092,12 @@ export class Resources {
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";
   public static readonly selectChatsByProject: string = "SELECT json FROM chats WHERE projectId IS ? ORDER BY createdAt, rowid";
+  public static readonly selectFirstChats: string = "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? ORDER BY updatedAt DESC, id DESC LIMIT ?";
+  public static readonly selectNextChats: string =
+    "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND (updatedAt, id) < (?, ?) ORDER BY updatedAt DESC, id DESC LIMIT ?";
+  public static readonly chatListPartSize: number = 1000;
+  public static readonly selectAttachedFolders: string = "SELECT json_extract(json, '$.attachedFolder') AS folder FROM chats "
+    + "WHERE projectId IS NULL AND json_extract(json, '$.attachedFolder') IS NOT NULL GROUP BY folder ORDER BY MIN(createdAt), MIN(rowid)";
   public static readonly selectRecentChats: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
   public static readonly selectChatsWithoutMessagesByProject: string =
@@ -2546,6 +2569,8 @@ export class Resources {
   public static readonly noFileCopyReason: string = "TeamRun saved no copy of the files before this message.";
   public static readonly folderChangedReason: string = "The chat's folder has changed since this message.";
   public static readonly noReplyToUndoReason: string = "There is no reply to undo.";
+  public static readonly rewindToAskedReason: string = "This message went into a running reply, so the rewind goes back to the message that reply answers.";
+  public static readonly rewindToReplyReason: string = "This message went into a running reply, so the rewind goes back to the start of that reply.";
   public static readonly restoreRefusals: ReadonlyMap<string, string> = new Map([
     ["CheckpointMissing", "The checkpoint taken before that reply is gone, so no files were restored."],
     ["FolderMissing", "The project's folder is missing, so no files were restored."],
@@ -2901,6 +2926,10 @@ export class Resources {
 
   public static formatSustainReturned(kind: string, label: string, model: string | null): string {
     return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because its usage reset`;
+  }
+
+  public static formatSustainWoken(note: string): string {
+    return `Your last turn started by itself, after you answered the message above: ${note}`;
   }
 
   public static formatSustainContinued(written: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
@@ -3335,6 +3364,14 @@ export class Resources {
 
   public static formatRemoteHead(remote: string): string {
     return `ref: ${Resources.remoteRefsPath}/${remote}/`;
+  }
+
+  public static formatCommitTextUnread(folder: string, reason: string): string {
+    return `Couldn't read the messages of the commits pushed from ${folder}: ${reason}`;
+  }
+
+  public static formatCommitTextsNotRead(reason: string): string {
+    return `Couldn't read which issues pushed commits name: ${reason}`;
   }
 
   public static formatPushLogUnread(folder: string): string {
@@ -5084,6 +5121,20 @@ export class Resources {
 
   public static formatSessionReset(name: string, by: string | null): string {
     return Object.isNull(by) ? `Context reset for ${name}.` : `Context reset for ${name} by ${by}.`;
+  }
+
+  public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string {
+    const next = isKept ? `goes on in the session ${name} had there, or starts a new one when that no longer fits` : "starts a new session";
+    return `${name}'s provider changed to ${provider}, so the next reply in this chat ${next}.`;
+  }
+
+  public static formatSessionProviderMoved(name: string, provider: string, isFolder: boolean): string {
+    return `The ${isFolder ? "profile folder" : "server address"} of ${provider} changed, so ${name}'s next reply in this chat starts a new session.`;
+  }
+
+  public static formatSessionTakenOver(name: string, goesOn: boolean): string {
+    return `${name} took over this chat, so the next reply ${goesOn ? "goes on in another session than" : "starts a new session instead of"} `
+      + `the one ${name} last had here.`;
   }
 
   public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,

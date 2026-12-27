@@ -39,6 +39,7 @@
               "@noldova/ui.components.angular/styles/base.css",
               "@noldova/ui.components.angular/styles/kit-without-symbol-font.css",
               "@noldova/ui.components.angular/styles/site.css",
+              "@noldova/ui.components.angular/styles/site-docs.css",
               "src/styles.css"
             ]
           },

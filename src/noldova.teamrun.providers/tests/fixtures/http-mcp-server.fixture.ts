@@ -26,6 +26,7 @@ export class HttpMcpServer implements AsyncDisposable {
   public refusedMethod: string | null = null;
   public refusedText: string = "Refused.";
   public heldMethod: string | null = null;
+  public onHeld: () => void = () => undefined;
   public flood: string | null = null;
   public deleteStatus: number = 200;
   public holdsDelete: boolean = false;
@@ -63,6 +64,7 @@ export class HttpMcpServer implements AsyncDisposable {
         const reply = this.replyOf(request, body, method);
         if (method === this.heldMethod) {
           this.held.push(() => reply?.send(response));
+          this.onHeld();
           return;
         }
         if (!Object.isNull(reply))

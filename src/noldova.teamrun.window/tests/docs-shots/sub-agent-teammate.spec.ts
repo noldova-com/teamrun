@@ -36,6 +36,7 @@ import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../fixtures/teammate.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { ChatDetails } from "../../src/app/services/chat-details";
@@ -53,7 +54,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
   const sol = (status: SubAgentStatus, durationMs: number | null): MessageDetail => new MessageDetail(0, DetailKind.SubAgent, task,
     new SubAgent("sol", "Sol", task, null, status, false, null, null, durationMs, null, true, "Sol", "Default", "Full Access").toJson(), at);
   const waiting = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.AwaitingApproval, [sol(SubAgentStatus.Running, null)], codex, at, at,
-    null);
+    null, [], "builder", "Builder");
   const card = new Approval("ap1", "m2", ApprovalKind.Command, "commandExecution", "Run command: rm -rf build",
     { subAgent: task, subAgentTeammate: "Sol", subAgentMode: "Default", subAgentCappedFrom: "Full Access" }, [
       new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
@@ -64,7 +65,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
     new MessageDetail(1, DetailKind.Note,
       `Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on ${task}, which could change files.`, null, at, 0),
     SampleData.detail(2, DetailKind.Text, "Sol stopped before it changed anything. Here is the plan instead: remove the build folder, then rebuild once.")
-  ], codex, at, at, at);
+  ], codex, at, at, at, [], "builder", "Builder");
   const clock = new FakeClock(Date.parse(at) + 12_000);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
@@ -82,6 +83,7 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
     DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ApprovalList, () => approvals.map(t => t.toJson()))
+      .answer(MethodName.TeammateList, () => [TeammateFixture.plain("builder", "Builder").toJson()])
       .answer(MethodName.ApprovalListPending, () => approvals.map(t => t.toJson()))
       .answer(MethodName.MessageListOpen, () => shownReply.status === MessageStatus.Completed ? [] : [shownReply.toJson()])
       .answer(MethodName.MessagePage, () => SampleData.page([asked, shownReply], false, false).toJson());

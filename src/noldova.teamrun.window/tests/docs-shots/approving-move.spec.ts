@@ -28,6 +28,7 @@ import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../fixtures/teammate.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { ChatDetails } from "../../src/app/services/chat-details";
@@ -43,7 +44,7 @@ describe("the approving page's docs shot", () => {
     [new MessageDetail(0, DetailKind.Command, "> npm run dev", { tool: "Bash", toolUseId: "tool-1", movable: true, title: "Run npm run dev" },
       SampleData.timestamp)],
     new Provenance("a1", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, null), "s1", false),
-    SampleData.timestamp, SampleData.timestamp, null);
+    SampleData.timestamp, SampleData.timestamp, null, [], "builder", "Builder");
   const clock = new FakeClock(Date.parse(SampleData.timestamp) + 12_000);
   const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
   let context: FakeWindowPartContext;
@@ -57,6 +58,7 @@ describe("the approving page's docs shot", () => {
     context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => [claude.toJson()])
       .answer(MethodName.ApprovalList, () => [])
+      .answer(MethodName.TeammateList, () => [TeammateFixture.plain("builder", "Builder").toJson()])
       .answer(MethodName.MessagePage, () => SampleData.page([asked, running], false, false).toJson());
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     ChatDetails.register(context);
