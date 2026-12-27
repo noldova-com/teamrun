@@ -173,6 +173,27 @@ export class ChatHeirsTests {
   }
 
   @TestMethod
+  @TestData(false, "null null")
+  @TestData(true, "there work")
+  public async putsTheHeirsOwnSessionOnAnotherAccountAside(isKeptThere: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const alice = await ChatHeirsTests.teammateAsync(host, "Alice", work);
+    const chat = await OldChat.createAsync(host, new ChatInheritance(new RequestedSettings("fake", "fake-large", "high"), work.id));
+    const params = new ChatMemberParams(chat.id, alice.id);
+    await host.chats.addMemberAsync(params);
+    if (isKeptThere)
+      await host.chats.setMemberSessionAsync(params, "there", true, work.id);
+    await host.chats.setMemberSessionAsync(params, "own-session", true, spare.id);
+
+    const member = await ChatHeirsTests.memberAfterAsync(host, chat, alice);
+
+    Assert.areEqual(expected, `${member?.nativeSessionId} ${member?.sessionProviderId === work.id ? "work" : member?.sessionProviderId}`);
+    Assert.areEqual("own-session", member?.keptSessionOn(spare.id));
+    Assert.isFalse(host.log.lines.some(t => t.includes(Resources.sessionInheritedReason)));
+  }
+
+  @TestMethod
   public async givesTheChatsProviderSettingsAndSessionToTheHeirInThisChatOnly(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];

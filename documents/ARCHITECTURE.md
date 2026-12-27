@@ -319,7 +319,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When that doesn't fit in `joinPreambleMaximumCharacters`, or the provider no longer has the kept session (`IProviderAdapter.hasSessionAsync`), the turn starts a new session with a handover, which takes the kept one's place; when nothing is kept, it starts one as before.
   A provider that finds only while resuming that the session is gone starts a new one with the same handover, which goes along as the turn's fresh prompt.
   A teammate's session in a chat is replaced only by one its provider named: a reply that ends before that, by a stop, by TeamRun quitting or since the program didn't start, leaves the session as it was, and the next reply gets that reply's message as one it missed.
-  Whenever a stored session ends, the log says why.
+  When a teammate's current session ends, or one kept for a provider that is deleted or moves its folder, the log says why.
   A reply whose command went to the provider alone, or was answered in its place, doesn't count as the last one there, since its session got nothing of what was said before it; the adapter says so with `ITurnListener.onCommandAlone`, the engine for `/compact`, and the reply keeps it as `Provenance.commandAlone`.
   A `/` word that goes inside the prompt, such as "/tmp is full", counts like any message, and so does a command's reply an earlier TeamRun wrote.
   A reset forgets all the teammate's sessions in the chat; a rewind forgets the kept ones a removed reply ran in, or all of them when a removed message can't be read (`ChatsService.takeMemberBackAsync`); and a provider that is deleted or gets another folder forgets the ones kept for it in every chat; TeamRun's own compaction replaces only the current one.

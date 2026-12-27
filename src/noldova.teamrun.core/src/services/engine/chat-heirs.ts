@@ -119,7 +119,7 @@ export class ChatHeirs {
     const isThere = !Object.isNull(provider) && provider.kind === requested?.kind && this.registry.has(provider.kind);
     if (!Object.isNull(requested) && !isThere && !replaces)
       return chat;
-    const own = (await this.chats.findMemberAsync(params, transaction))?.nativeSessionId ?? null;
+    const before = await this.chats.findMemberAsync(params, transaction);
     let kept: RequestedSettings | null = null;
     if (!Object.isNull(requested) && isThere) {
       const adapter = this.registry.get(provider.kind);
@@ -143,9 +143,14 @@ export class ChatHeirs {
         const session = left.sessionReset ? null : await this.messages.findResumableSessionAsync(chatId, provider.kind, provider.id, transaction);
         if (!Object.isNull(session))
           await this.chats.setMemberSessionAsync(params, session, true, provider.id, transaction);
+        else if (!Object.isNullOrUndefined(before?.sessionProviderId) && before.sessionProviderId !== provider.id) {
+          const there = before.keptSessionOn(provider.id);
+          await this.chats.setMemberSessionAsync(params, there, !Object.isNull(there), provider.id, transaction);
+        }
       }
-      const next = (await this.chats.findMemberAsync(params, transaction))?.nativeSessionId;
-      if (!Object.isNull(own) && own !== next)
+      const own = before?.nativeSessionId;
+      const after = await this.chats.findMemberAsync(params, transaction);
+      if (!Object.isNullOrUndefined(own) && after?.nativeSessionId !== own && after?.keptSessions.some(t => t.nativeSessionId === own) !== true)
         this.log?.write(Resources.formatSessionEnded(chatId, heir.id, own, Resources.sessionInheritedReason));
     }
     await transaction.executeAsync(new SqlQuery(Resources.giveChatFlagsToHeir, [heir.id, chatId]));
