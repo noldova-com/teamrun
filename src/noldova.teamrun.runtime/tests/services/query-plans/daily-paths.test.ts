@@ -144,6 +144,9 @@ export class DailyPathsTests {
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     database.run("INSERT INTO __changes (entity, entityId, operation, payload, createdAt) VALUES ('Chat', 'c1', 'Update', '{}', '2026-12-27T00:00:00.000Z')");
     const recorder = new StatementRecorder(database);
+    database.run("INSERT INTO pages (id, chatId, json, updatedAt) VALUES ('p1', 'c1', '{}', '2026-12-27T00:00:00.000Z')");
+    database.run("INSERT INTO pageVersions (pageId, version, chatId, json, html, createdAt) "
+      + "VALUES ('p1', 1, 'c1', '{}', 'one', '2026-12-27T00:00:00.000Z'), ('p1', 2, 'c1', '{}', 'two', '2026-12-27T00:00:00.000Z')");
     recorder.startPath("Moving older data into its smaller form");
     const moved = pages.restart(recorder);
     const timer = new NodeTimer();
@@ -155,10 +158,11 @@ export class DailyPathsTests {
 
     const scans = new QueryPlanCheck(database).findFullScans(recorder.statements);
     Assert.areEqual("", pages.lines.join("\n"));
+    Assert.isTrue(recorder.statements.some(t => t.text.startsWith("UPDATE pageVersions SET html = '', packed")));
     Assert.areEqual("__changes null,messages IX_messages_chatId_sequence_open,pageVersions null",
       scans.map(t => AllowedRead.ofScan(t)).map(t => `${t.table} ${t.index}`).sort().join(), scans.join("\n"));
     for (const scan of scans.filter(t => t.table !== "messages"))
-      Assert.isTrue(/ WHERE (?:v\.rowid|sequence) > \? .*LIMIT (?:1|\?)$/.test(scan.statement.text), scan.statement.text);
+      Assert.isTrue(/ WHERE (?:rowid|sequence) > \? .*LIMIT \?$/.test(scan.statement.text), scan.statement.text);
   }
 
   private static async readCatalogAsync(context: RecordingPartContext, project: string): Promise<void> {

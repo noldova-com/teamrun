@@ -655,6 +655,7 @@ Its `SMALL` list holds statements that use a specific index over a small subset 
 `WHOLE` allows the command-line `teamrun search` to read all index text for a short phrase so it misses no older messages.
 The window tests exercise plain and spaced phrases, including a short word that cannot use trigrams.
 Message searches use a descending integer rowid cursor and a batch limit, with FTS5 phrase constraints when possible.
+A second test runs the clean-up that moves older data into its smaller form, and allows its questions about `__changes` and `pageVersions` only with a bound on the rows each reads.
 The plan check also exercises the title cursor and the lookup of matching messages by rowid.
 It checks the cursor cast in the SQL because a floating-point bound can make FTS5 revisit earlier rows without changing the reported plan.
 
