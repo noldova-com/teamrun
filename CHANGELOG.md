@@ -7,6 +7,92 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.45
+
+### Added
+
+- **Each teammate's open issues:** they show beside its pull requests above the chat, in its card and in the Work view (#1453).
+  An issue is a teammate's when a message to it named the issue, and its own branch or pull request names it too.
+- **Dragging the scrollbar in a long chat shows where you are:** grey bars stand in the places of messages that aren't loaded yet, instead of empty space, and the day and time of the message at the top show beside the scrollbar (#1476).
+- **A chat says when a project's Claude Code setup isn't loaded:** in a project you haven't trusted in Claude Code yet, a line in the reply says that its instructions, skills, hooks and settings aren't loaded, and holds the command that opens Claude Code there, so you can trust it (#2876).
+- **Find in a selection:** in a diff or a conflict in the Git view, the search and Replace all can keep to the part you selected (#2898).
+  The find bar has a new layout, in which nothing moves while the number of matches changes.
+
+### Changed
+
+- **Opening a chat:** many chats show their messages sooner after you click them (#2456).
+  While a long chat opens, the window usually stands still for a shorter time.
+- **A teammate answers in every chat:** there is no default teammate any more (#2688).
+  A new chat starts with the teammate you used last, and with no teammate yet, it helps you make your first one.
+  A chat where the default teammate answered goes on with the teammate you mentioned last there, or else the one you used last, with the provider, model, effort and permissions the chat had, and never with more permissions than the chat had or you gave that teammate.
+  When no permissions are within both, you choose them once in that chat before you send.
+  Its messages and reminders that wait go to that teammate, and with no teammate yet, they wait until you make one.
+- **What the default teammate noted about your projects:** the teammates you already have don't use those notes (#2688).
+  If you have none yet, the first one you make gets a copy.
+- **Going back in a chat:** every teammate keeps its session when its provider can do that, where only the default teammate did before (#2688).
+- **Older versions of pages take less space:** TeamRun keeps them compressed, and each still opens exactly as it was (#2716).
+  It does this in the background in small steps, once a backup of its data has been made and checked, and never while you open a chat or type.
+  The space this frees goes back to the disk bit by bit, also in the background.
+- **The rows of Background tasks are calmer:** their titles now have the same color as the teammates' names in the Explorer, and turn brighter under the pointer and while a row is open (#2774).
+- **A reply's changed files without lines:** the card with the files a reply changed, and the Edited files panel, tell their rows apart by spacing and by a background under the pointer (#2837).
+  An opened file and its changes stand out by a background of their own.
+- **A diff opens where you left it:** open a file's changes in the Git view again, and you're back at the line you were at, for the last 50 files and as long as the file is still the same (#2860).
+- **Going from one changed file to the next is calmer:** the file's name, the count, the buttons and the diff now change together, without the bar turning gray in between (#2860).
+- **A git repository inside a trusted folder needs its own trust, as in Claude Code:** a Claude teammate loads a project's settings only once you trusted that project in Claude Code itself (#2873).
+  To trust one, start `claude` in its folder once and accept the question there; for a provider in a folder of its own, start it with `CLAUDE_CONFIG_DIR` set to that folder.
+  Trust you give or take back there counts from the teammate's next reply.
+
+### Removed
+
+- **Choosing a provider or model in `teamrun send` and `teamrun chat`:** `--kind`, `--provider`, `--model` and `--effort` stop with a message, since the chat's teammate answers with its own (#2688).
+  Name another teammate with `@`, which also adds it to the chat, or one who is already there with `--teammate`; `new-chat --teammate` chooses who answers in a new chat.
+
+### Fixed
+
+- **Steps of more ACP agents name the TeamRun tool they call:** the Claude and Codex ACP adapters, fx, Goose, Kimi Code, Kilo, OpenCode 1, Mistral Vibe and Qwen Code now show a TeamRun tool's step like the built-in providers do, with its name and details, and text typed into a page or a terminal is masked in it (#1528).
+  Cursor's steps name the tool too, in the form its published program sends.
+  When Claude's ACP adapter or Qwen Code asks before a TeamRun tool that only reads, TeamRun allows it without a card.
+  A step of another MCP server of yours now gets a title like "Used search" with the Claude and Codex ACP adapters, Cursor, fx, Qwen Code and Goose, as with the built-in providers, and Codex's no longer looks like a command.
+  A script with which OpenCode 2 types into a page or a terminal is hidden, since it holds the text.
+- **No line comes in late above the message box:** when TeamRun starts with a chat open, the line about files a restore couldn't put back is there with the first messages, also when their folder is on a slow drive (#2617).
+- **After TeamRun compacts a teammate's context,** its next message no longer repeats what the summary already holds (#2749).
+- **Chats open and scroll with less work for the browser:** when more messages come into view, the ones already shown aren't styled again (#2771).
+- **A reply that an update stopped** shows the files it changed once TeamRun is open again (#2776).
+  A file changed after the stop isn't listed as the reply's.
+- **On Linux,** programs that a Codex sub-agent left running also end when an update restarts TeamRun (#2776).
+- **Long replies no longer keep TeamRun busy after they end:** while helpers of an ended reply still worked, TeamRun read and saved the whole reply again for each of their steps, which used a full processor core or more with a few long replies; now it saves only the step, and the same for a line added after the end, such as why a background command was stopped (#2782).
+- **A new chat gets its name also when you change the model first:** a chat whose model, effort, speed or provider was changed before its first message stayed "New chat"; now it is named after that message like any other (#2783).
+- **A teammate that waits for another's background work now gets its result:** when the other teammate answered a message in between, or a second teammate of the same chat waited for it too, the first one was woken with the text from before the work ended, and the result reached nobody (#2785).
+- **Two chats side by side each show what is theirs:** the chat you weren't working in showed its teammate's general model, effort and permission mode instead of the chat's own, with its settings locked, and after a restart its waiting messages were missing until you clicked it (#2786).
+- **A reply by Claude shows its own tokens and cost:** each reply counted everything its chat had used so far, so the figures grew with every message; now they are the reply's own, also after `/clear`, a restart or an interrupted reply (#2797).
+  When Claude Code doesn't give a continued chat's earlier total in time, the first reply after a restart shows no tokens or cost.
+  Replies from before this version keep the figures they were saved with.
+- **Claude Code in its usual folder, `~/.claude`, uses your project's setup:** in a project you trusted in Claude Code, its instructions, skills, hooks and allow rules now work in TeamRun as they do in your terminal, so its hooks run and some commands no longer ask you (#2798).
+  To take the trust back, set `hasTrustDialogAccepted` to `false` in `~/.claude.json` for the project's folder, for each trusted folder above it, and for a worktree's main checkout; the guide's page on permissions says more.
+  Your own MCP servers are listed for such a provider too, and passed on while its switch is on.
+- **Codex settings:** a changed model, effort or speed now works from the next message on, also in a chat in use and after a plan (#2815).
+  The reply names the model and effort that wrote it.
+  A review uses the settings chosen now.
+- **Codex wake:** a teammate whose mode was never chosen keeps the network access set in Codex's own settings when a background command wakes it (#2816).
+- **Codex session:** when a reply fails before Codex gets the message, such as for a mistake in Codex's settings file, the teammate keeps its session, and the next message goes on in it (#2817).
+- **Codex speed:** choosing Standard no longer says that the provider served another speed (#2820).
+- **Edits of an added agent:** an edit by an agent that sends whole files, such as Gemini CLI, shows only the lines it changed, and the counts are right (#2821).
+- **Steps of an added agent:** a step with an empty field no longer stops the agent and ends the reply (#2822).
+- **A reply's note names only files that changed:** after a reply, the note about changes made meanwhile could also name files next to the changed ones that nobody had touched, and undoing the whole folder could then be refused (#2860).
+  A note that is already in a chat stays as it is.
+- **Force push and Commit and push take only your branch:** they push the branch you confirmed, also when something switches to another branch at that moment (#2860).
+- **Undoing a reply keeps a folder's files:** when a file had become a folder of the same name, an undo could in rare cases delete the files in it (#2860).
+- **Chat mode:** a chat keeps the mode chosen for it after a restart (#2878).
+- **A teammate keeps its session when its reply is cut off right at the start:** a reply stopped, or ended by quitting TeamRun, before the provider had begun, or one whose program didn't start, no longer makes the teammate begin a new session without its earlier work (#2881).
+- **A teammate gives its session up only when the provider says that it is gone:** when a provider fails to open a session for another reason, such as a slow start, no network, a sign-in or a program that ended, TeamRun tries once more, and then the reply fails with the reason and the next message tries the same session again, instead of going on in a new session without the earlier work (#2884).
+- **Deleting a teammate deletes the addresses of its pull requests and the numbers of its issues too:** TeamRun kept them in its database although no other teammate needed them (#2894).
+- **Steps and command output keep their place in a chat:** they have their final height at once, so the messages below them no longer move just after they show (#2896).
+- **A search shows its first result again:** in a list you search, such as the one to add a teammate to an organization, a new search could leave the list scrolled down, and Enter then chose a result you didn't see (#2896).
+- **Undo in a conflict puts every conflict back:** after you undid a deletion over several conflicts, taking a side for one of them could replace the whole result (#2898).
+- **Unstaging a renamed file takes back all of it:** before, its old name stayed staged as deleted (#2898).
+  Its inline diff now shows what changed in it, not a whole new file.
+- **Undoing a reply brings back a folder's old name:** when only capital and small letters in the folder's name had changed, such as `Docs` to `docs`, and it held other folders, it kept the new name (#2898).
+
 ## 0.0.44
 
 ### Added
