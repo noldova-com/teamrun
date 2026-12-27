@@ -42,7 +42,10 @@ export class OutsideConnectionViewComponent {
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly connection: WritableSignal<OutsideConnection | null> = signal(null);
-  protected readonly reading: WritableSignal<string> = signal(Resources.readingOutside);
+  protected readonly isWaiting: WritableSignal<boolean> = signal(false);
+  protected readonly current: Signal<OutsideConnection | null> = computed(() => this.isWaiting() ? null : this.connection());
+  protected readonly reading: Signal<string> = computed(() =>
+    this.isWaiting() ? KeyringWait.textOf(navigator.platform, Resources.readingOutside) : Resources.readingOutside);
   protected readonly shown: WritableSignal<boolean> = signal(false);
   protected readonly copied: CopiedMoment<string> = new CopiedMoment<string>(this.clock);
   protected readonly resetting: WritableSignal<boolean> = signal(false);
@@ -51,15 +54,14 @@ export class OutsideConnectionViewComponent {
   protected readonly isReading: WritableSignal<boolean> = signal(false);
   protected readonly clipboard: ClipboardWriter | null = inject(ClipboardWriter, { optional: true });
   protected readonly setups: Signal<readonly { readonly title: string; readonly text: string }[]> = computed(() => {
-    const url = this.connection()?.url ?? null;
+    const url = this.current()?.url ?? null;
     return Object.isNull(url) ? [] : [{ title: Resources.outsideCodexSetup, text: Resources.formatCodexSetup(url) },
       { title: Resources.outsideClaudeSetup, text: Resources.formatClaudeSetup(url) }];
   });
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private reads: number = 0;
-  private readonly stopWaiting: () => void = this.clock.after(Resources.keyringWaitDelay,
-    () => this.reading.set(KeyringWait.textOf(navigator.platform, Resources.readingOutside)));
+  private stopWaiting: () => void = () => undefined;
 
   public constructor() {
     const release = this.context.onEvent(Resources.formatQualifiedName(EventName.OutsideConnectionChanged), () => void this.read());
@@ -88,7 +90,7 @@ export class OutsideConnectionViewComponent {
     try {
       const connection = await this.store.resetOutsideToken();
       this.reads++;
-      this.isReading.set(false);
+      this.endRead();
       this.show(connection);
     }
     catch (error) {
@@ -120,14 +122,27 @@ export class OutsideConnectionViewComponent {
   private async read(): Promise<void> {
     this.reads++;
     const read = this.reads;
-    this.isReading.set(true);
+    this.startRead();
     const answer = await this.store.readOutsideConnection().then(t => (): void => this.show(t),
       (error: unknown) => (): void => this.readError.set(OutsideConnectionViewComponent.textOf(error)));
     if (read !== this.reads)
       return;
-    this.stopWaiting();
-    this.isReading.set(false);
+    this.endRead();
     answer();
+  }
+
+  private startRead(): void {
+    if (this.isReading())
+      return;
+    this.isReading.set(true);
+    this.stopWaiting();
+    this.stopWaiting = this.clock.after(Resources.keyringWaitDelay, () => this.isWaiting.set(true));
+  }
+
+  private endRead(): void {
+    this.stopWaiting();
+    this.isWaiting.set(false);
+    this.isReading.set(false);
   }
 
   private static textOf(error: unknown): string {

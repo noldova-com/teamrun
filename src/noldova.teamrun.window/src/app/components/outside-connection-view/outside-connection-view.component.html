@@ -21,13 +21,13 @@ LICENSE file in the root directory of this source tree.
     </div>
   }
   <nol-configuration-table class="nol-teamrun-outside-connection" [heading]="resources.outsideTableTitle" [explanation]="resources.outsideHint">
-    @if (connection()?.token) {
+    @if (current()?.token) {
       <button type="button" nol-button nolConfigurationTableAction class="nol-teamrun-reset-token" [variant]="secondary" [disabled]="resetting()"
         (click)="reset()">{{ resources.resetTokenLabel }}</button>
     }
     <table nolConfigurationTable>
       <tbody>
-        @if (connection(); as shownConnection) {
+        @if (current(); as shownConnection) {
           <tr class="nol-teamrun-item nol-teamrun-outside-state">
             <th scope="row">{{ resources.outsideStateColumn }}</th>
             <td nolConfigurationTableFill>
@@ -68,7 +68,7 @@ LICENSE file in the root directory of this source tree.
               }
             </td>
           </tr>
-        } @else if (readError() === null) {
+        } @else if (isWaiting() || readError() === null) {
           <tr><td colspan="3" class="nol-teamrun-muted" role="status">{{ reading() }}</td></tr>
         }
       </tbody>

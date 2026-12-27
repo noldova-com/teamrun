@@ -210,6 +210,7 @@ export class OutsideSessions implements IMcpEndpointHost {
 
   private applyLater(): void {
     void this.applyAsync().catch((error: unknown) => this.log.write(Resources.formatOutsideNotApplied(CoreResources.formatFailureKind(error))));
+    this.publishChange();
   }
 
   private applyOnceAppChanges(): void {
@@ -228,9 +229,13 @@ export class OutsideSessions implements IMcpEndpointHost {
     const next = this.applying.then(work);
     this.applying = next.catch(() => undefined);
     await this.applying;
+    this.publishChange();
+    await next;
+  }
+
+  private publishChange(): void {
     if (!this.closed)
       this.sink.publish(new Event(EventName.OutsideConnectionChanged, null));
-    await next;
   }
 
   private async resetNowAsync(): Promise<void> {

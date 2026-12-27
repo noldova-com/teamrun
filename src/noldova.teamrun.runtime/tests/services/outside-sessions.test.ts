@@ -73,30 +73,54 @@ export class OutsideSessionsTests {
   }
 
   @TestMethod
-  public async saysEachTimeItsSettingsWereAppliedOrItsTokenResetUntilItCloses(): Promise<void> {
+  public async saysEachTimeItsSettingsStartToBeAppliedWereAppliedOrItsTokenResetUntilItCloses(): Promise<void> {
     await using rig = new Rig();
     rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
     const counts: number[] = [];
-    const settledAsync = async (): Promise<void> => {
+    const settledAsync = async (expected: number): Promise<void> => {
       await rig.sessions.readAsync();
-      await Rig.turnsUntilAsync(() => rig.sink.events.length > counts.length);
+      await Rig.turnsUntilAsync(() => rig.sink.events.length >= expected);
       counts.push(rig.sink.events.length);
     };
 
     await rig.sessions.startAsync();
-    await settledAsync();
+    await settledAsync(2);
     rig.settings.write(Resources.outsideSessionsSetting, true);
-    await settledAsync();
+    await settledAsync(4);
     await rig.sessions.resetAsync();
-    await settledAsync();
+    await settledAsync(5);
     rig.secrets.saveFailure = new Error("The keyring is locked.");
     await Assert.throwsAsync(() => rig.sessions.resetAsync(), Error);
-    await settledAsync();
+    await settledAsync(6);
     await rig.sessions.closeAsync();
 
-    Assert.areEqual("1,2,3,4", counts.join());
-    Assert.areEqual(4, rig.sink.events.length);
+    Assert.areEqual("2,4,5,6", counts.join());
+    Assert.areEqual(6, rig.sink.events.length);
     Assert.areEqual(EventName.OutsideConnectionChanged, [...new Set(rig.sink.events.map(t => t.name))].join());
+  }
+
+  @TestMethod
+  public async saysThatItsSettingsChangeWhileTheKeyringStillHoldsTheTokenAndAnswersAReadOnlyAfterIt(): Promise<void> {
+    await using rig = new Rig();
+    rig.secrets.saved.set(Resources.outsideTokenSecret, "kept");
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
+    await rig.sessions.startAsync();
+    await Rig.turnsUntilAsync(() => rig.sink.events.length >= 2);
+    const reads = Promise.withResolvers<void>();
+    rig.secrets.heldReads = reads.promise;
+    let answered = false;
+
+    rig.settings.write(Resources.outsideSessionsSetting, true);
+    const read = rig.sessions.readAsync().finally(() => { answered = true; });
+    await Rig.turnsUntilAsync(() => rig.secrets.reads > 0);
+    const held = `${rig.sink.events.length} ${answered}`;
+    reads.resolve();
+    const connection = await read;
+    await Rig.turnsUntilAsync(() => rig.sink.events.length >= 4);
+
+    Assert.areEqual("3 false", held);
+    Assert.areEqual("true kept", `${connection.enabled} ${connection.token}`);
+    Assert.areEqual(4, rig.sink.events.length);
   }
 
   @TestMethod

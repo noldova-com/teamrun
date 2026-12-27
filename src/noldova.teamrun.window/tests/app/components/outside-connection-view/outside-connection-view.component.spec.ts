@@ -245,6 +245,54 @@ describe("OutsideConnectionViewComponent", () => {
     expect([kept, reads()]).toEqual([[token], 3]);
   });
 
+  it("says what the system waits for instead of the old state once a later read takes long, counted from the first event, until it is answered", async () => {
+    connection = new OutsideConnection(false, url, null, null, null);
+    await create();
+    const answers: ((value: JsonValue) => void)[] = [];
+    context.answer(MethodName.OutsideConnectionRead, () => new Promise(resolve => answers.push(resolve)));
+    const states = (): string[][] => [cells().map(t => t[1] ?? ""), texts("[role=status]")];
+    context.emit(EventName.OutsideConnectionChanged, null);
+    clock.advance(Resources.keyringWaitDelay - 1);
+    context.emit(EventName.OutsideConnectionChanged, null);
+    await Wait.until(() => expect(answers).toHaveLength(2));
+    await fixture.whenStable();
+    const before = states();
+    clock.advance(1);
+    await fixture.whenStable();
+    const waiting = [...states(), texts(".nol-teamrun-outside-setup")];
+    answers.forEach(t => t(new OutsideConnection(true, url, token, null, null).toJson()));
+    await Wait.until(() => expect(states()).toEqual([["On", url, hidden], []]));
+
+    expect(before).toEqual([[Resources.outsideOff, url, Resources.outsideNoToken], []]);
+    expect(waiting).toEqual([[], [KeyringWait.textOf(navigator.platform, Resources.readingOutside)], []]);
+    expect(clock.remaining).toEqual([]);
+  });
+
+  it("says what the system waits for beside a failed read whose Retry takes long", async () => {
+    await create(t => t.answer(MethodName.OutsideConnectionRead, () => Promise.reject(new Error("The runtime stopped."))), clipboard, false);
+    await Wait.until(() => expect(texts(".nol-teamrun-retry-read")).toEqual([Resources.retryLabel]));
+    context.answer(MethodName.OutsideConnectionRead, () => new Promise(() => undefined));
+    await click(".nol-teamrun-retry-read");
+    const before = texts("[role=status]");
+    clock.advance(Resources.keyringWaitDelay);
+    await fixture.whenStable();
+
+    expect([before, texts("[role=status]")]).toEqual([[], [KeyringWait.textOf(navigator.platform, Resources.readingOutside)]]);
+  });
+
+  it("ends a read still waiting when a reset gives the connection", async () => {
+    await create();
+    context.answer(MethodName.OutsideConnectionRead, () => new Promise(() => undefined));
+    context.emit(EventName.OutsideConnectionChanged, null);
+    const running = clock.remaining;
+    await click(".nol-teamrun-reset-token");
+    await Wait.until(() => expect(clock.remaining).toEqual([]));
+    await click(".nol-teamrun-show-token");
+
+    expect(running).toEqual([Resources.keyringWaitDelay]);
+    expect(texts(".nol-teamrun-outside-token code")).toEqual([renewed]);
+  });
+
   it("keeps the answer of the latest read when an earlier one ends after it", async () => {
     await create();
     const answers: ((value: JsonValue) => void)[] = [];
