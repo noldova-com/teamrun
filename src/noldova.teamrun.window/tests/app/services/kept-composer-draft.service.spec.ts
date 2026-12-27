@@ -39,6 +39,18 @@ describe("KeptComposerDraftService", () => {
       .toEqual(["", "For one", { c: "For one" }]);
   });
 
+  it("removes what an earlier version kept by a group's recipients, and nothing else", () => {
+    const current = { "organization:o1:department:d1": "For the department", "a+b": "Kept" };
+    localStorage.setItem(key, JSON.stringify({ "organization:o1:t1,t2": "Old", "organization:o1:": "Older", ...current }));
+    const drafts = new KeptComposerDraftService();
+    const cleaned = localStorage.getItem(key);
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    const again = new KeptComposerDraftService();
+
+    expect([cleaned, write.mock.calls, textOf(drafts, "organization:o1:department:d1"), textOf(again, "a+b")])
+      .toEqual([JSON.stringify(current), [], "For the department", "Kept"]);
+  });
+
   it("restores no draft from stored text that isn't JSON, and replaces it on the next change", () => {
     localStorage.setItem(key, "{not json");
     const drafts = new KeptComposerDraftService();

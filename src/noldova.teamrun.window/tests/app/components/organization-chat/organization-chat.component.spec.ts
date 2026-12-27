@@ -513,6 +513,24 @@ describe("OrganizationChatComponent", () => {
     expect([failed, sent().slice(3).map(t => t.chatId)]).toEqual([[["org-alice", "org-bob", "org-reviewer"], "Status?", ["Status?"]], ["org-bob"]]);
   });
 
+  it("sends again only to the recipient it didn't reach and to one who joined meanwhile", async () => {
+    kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
+    refused = ["org-bob"];
+    await create(OrganizationTarget.department("d1"));
+    await type("Status?");
+    await sendNow();
+    await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["org-alice", "org-bob"]));
+    await fixture.whenStable();
+
+    refused = [];
+    context.emit(EventName.OrganizationChanged, SampleData.organizationOf([design], placed("alice", "bob", "reviewer")).toJson());
+    await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual(["Goes to 3 teammates"]));
+    await sendNow();
+    await Wait.until(() => expect(box()?.value).toBe(""));
+
+    expect(sent().slice(2).map(t => t.chatId)).toEqual(["org-bob", "org-reviewer"]);
+  });
+
   const pick = (name: string): void => {
     const picker = element().querySelector<HTMLInputElement>('nol-teamrun-composer input[type="file"]');
     if (Object.isNull(picker))

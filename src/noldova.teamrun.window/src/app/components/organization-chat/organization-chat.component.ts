@@ -87,7 +87,6 @@ export class OrganizationChatComponent {
   protected readonly error: Signal<string | null> = this.errorSignal.asReadonly();
   protected readonly recipients: Signal<readonly string[]> = computed(() =>
     this.organizations.organization().recipientsOf(this.target(), this.store.teammates().map(t => t.id)));
-  private readonly fanOutKey: Signal<string> = computed(() => Resources.formatOrganizationFanOutKey(this.organizations.id(), [...this.recipients()].sort()));
   protected readonly draftKey: Signal<string> = computed(() => Resources.formatOrganizationDraftKey(this.organizations.id(), this.target()));
   protected readonly fanOut: ComposerFanOut = new ComposerFanOut((text, attachments, sources) => this.sendToEach(text, attachments, sources),
     computed(() => Resources.formatOrganizationReach(this.recipients().length)), this.running, computed(() => this.stopAsked() && this.running()), () => this.stop());
@@ -170,7 +169,7 @@ export class OrganizationChatComponent {
   }
 
   private async sendToEach(text: string, attachments: readonly AttachmentInput[], sources: readonly string[]): Promise<boolean> {
-    const retrying = Resources.formatOrganizationFanOutRetry(this.fanOutKey(), text, sources);
+    const retrying = Resources.formatOrganizationFanOutRetry(this.draftKey(), text, sources);
     if (this.retrying !== retrying) {
       this.retrying = retrying;
       this.reached.clear();

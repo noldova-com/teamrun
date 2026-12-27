@@ -28,6 +28,13 @@ export class KeptComposerDraftService implements IComposerDrafts {
 
   private readonly attachments: Map<string, readonly ComposerAttachment[]> = new Map();
 
+  public constructor() {
+    const entries = KeptComposerDraftService.read();
+    const current = new Map([...entries].filter(([key]) => !Resources.recipientsDraftKeyPattern.test(key)));
+    if (current.size < entries.size)
+      KeptComposerDraftService.write(current);
+  }
+
   public static of(context: IWindowPartContext): KeptComposerDraftService {
     const found = KeptComposerDraftService.services.get(context);
     if (!Object.isUndefined(found))
