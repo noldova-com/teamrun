@@ -35,6 +35,7 @@ export class LocalResources {
   public static readonly sessionsFolderName: string = "local-sessions";
   public static readonly earlierImagesUnseen: string = "This model can't see images, so it isn't shown the earlier ones in this chat.";
   public static readonly noArguments: string = "{}";
+  public static readonly cutArguments: string = "{";
   public static readonly brokenCall: string = "The arguments of this call weren't a whole JSON object, so it wasn't run. Call the tool again with all of them.";
   public static readonly sessionWithoutMessages: string = "it holds no list of messages.";
   public static readonly modelExtension: string = ".gguf";
@@ -217,12 +218,17 @@ export class LocalResources {
   public static readonly toolCallsField: string = "tool_calls";
   public static readonly toolCallIdField: string = "tool_call_id";
   public static readonly finishReasonField: string = "finish_reason";
+  public static readonly lengthReason: string = "length";
   public static readonly maxToolCalls: number = 64;
   public static readonly maxServerModels: number = 200;
   public static readonly probeBatch: number = 4;
   public static readonly maxReadBytes: number = 4_000_000;
   public static readonly maxLineLength: number = 16_000_000;
   public static readonly lineTooLong: string = "The model server sent a line longer than 16 MB, so TeamRun stopped reading its answer.";
+  public static readonly answerTooLong: string =
+    "The model reached its limit of tokens, so its answer isn't whole. Ask it to go on, or choose a larger context window.";
+  public static readonly serverTaken: string =
+    "Waits for a reply that uses another local model or context window to end, since TeamRun runs one at a time.";
   public static readonly answerCut: string = "The model server's answer ended before it finished.";
   public static readonly turnIdField: string = "teamrun_turn_id";
   public static readonly filesField: string = "teamrun_files";

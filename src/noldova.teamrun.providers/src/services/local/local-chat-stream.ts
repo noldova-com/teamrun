@@ -25,6 +25,7 @@ export class LocalChatStream {
   private content: string = String.empty;
   private reasoning: string = String.empty;
   private finished: boolean = false;
+  private isCut: boolean = false;
   private promptTokens: number | null = null;
   private completionTokens: number | null = null;
 
@@ -86,8 +87,11 @@ export class LocalChatStream {
     }
     const choices = event.hasField(LocalResources.choicesField) ? event.readObjectArray(LocalResources.choicesField) : [];
     const [choice] = choices;
-    if (!Object.isUndefined(choice) && LocalChatStream.textOf(choice, LocalResources.finishReasonField).length > 0)
+    const reason = Object.isUndefined(choice) ? String.empty : LocalChatStream.textOf(choice, LocalResources.finishReasonField);
+    if (reason.length > 0) {
       this.finished = true;
+      this.isCut = reason === LocalResources.lengthReason;
+    }
     if (Object.isUndefined(choice) || !choice.hasField(LocalResources.deltaField))
       return;
     const delta = choice.readObject(LocalResources.deltaField);
@@ -127,8 +131,8 @@ export class LocalChatStream {
   }
 
   private answer(): LocalChatAnswer {
-    const calls = this.calls.filter(t => t.name.length > 0).map(t => t.toCall());
-    return new LocalChatAnswer(this.content, this.reasoning, calls, this.promptTokens, this.completionTokens);
+    const calls = this.calls.filter(t => t.name.length > 0).map(t => t.toCall(this.isCut));
+    return new LocalChatAnswer(this.content, this.reasoning, calls, this.promptTokens, this.completionTokens, this.isCut);
   }
 
   private static async *piecesOf(body: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {

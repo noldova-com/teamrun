@@ -128,8 +128,11 @@ export class LocalTurn {
       if (Object.isNull(answer))
         return;
       const calls = this.callIds.take(answer.toolCalls);
-      this.history.push(LocalChatMessage.assistant(answer.content, calls));
+      const isEndCut = answer.isCut && calls.length === 0 && !this.request.isolated;
+      this.history.push(LocalChatMessage.assistant(isEndCut && answer.content.trim().length === 0 ? LocalResources.answerTooLong : answer.content, calls));
       this.save();
+      if (isEndCut)
+        throw new Error(LocalResources.answerTooLong);
       if (calls.length === 0 || this.request.isolated)
         return;
       const results: LocalToolResult[] = [];

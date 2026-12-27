@@ -149,7 +149,7 @@ export class LocalAdapter implements IProviderAdapter {
       await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(earlier)));
       await listener.onObservedAsync(observed);
       const shared = await this.shared.openAsync(sessionId, request, listener, signal);
-      const endpoint = await this.endpointOf(model, request.requested.contextWindow, signal);
+      const endpoint = await this.endpointOf(model, request.requested.contextWindow, listener, signal);
       leased = Object.isNull(model.address);
       const thinking = this.thinkingOf(model);
       const run = LocalAdapter.observedOf(model, thinking, wanted);
@@ -278,11 +278,12 @@ export class LocalAdapter implements IProviderAdapter {
     return Object.isNull(length) ? LocalResources.contextSize : Math.min(length, LocalResources.contextSize);
   }
 
-  private async endpointOf(model: LocalModel, chosen: number | null, signal: AbortSignal): Promise<LocalEndpoint> {
+  private async endpointOf(model: LocalModel, chosen: number | null, listener: ITurnListener, signal: AbortSignal): Promise<LocalEndpoint> {
     if (!Object.isNull(model.address))
       return new LocalEndpoint(model.address, null);
     const file = model.file;
     const size = LocalAdapter.managedWindowOf(model, chosen);
+    let isTold = false;
     for (;;) {
       signal.throwIfAborted();
       if (!Object.isNull(this.starting))
@@ -294,6 +295,11 @@ export class LocalAdapter implements IProviderAdapter {
         return server.endpoint;
       }
       if (this.using > 0) {
+        if (!isTold) {
+          isTold = true;
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.serverTaken, null, null));
+          continue;
+        }
         await Promise.race([new Promise<void>(resume => this.drained.push(resume)), once(signal, LocalResources.abortEvent)]);
         continue;
       }

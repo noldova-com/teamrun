@@ -88,6 +88,22 @@ export class LocalShellTests {
   }
 
   @TestMethod
+  public async givesLettersOfAnyLanguageAsUtf8Async(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    writeFileSync(directory.resolve("grüße я.txt"), String.empty);
+    const command = "(Get-ChildItem).Name; cmd /c dir /b\nZz-Missingя";
+
+    await LocalShellTests.eachProgramAsync(async program => {
+      const [before, after] = await Promise.all([command, LocalShell.modules + command]
+        .map(t => LocalShellTests.runAsync(program, t, directory.path, LocalShellTests.RESTRICTED)));
+
+      Assert.isFalse(String(before?.[0]).includes("grüße"), String(before?.[0]));
+      Assert.areEqual(JSON.stringify(["grüße я.txt", "grüße я.txt"]), JSON.stringify(String(after?.[0]).trim().split(/\r?\n/u)), program);
+      Assert.isTrue(String(after?.[1]).includes("Zz-Missingя"), String(after?.[1]));
+    });
+  }
+
+  @TestMethod
   @TestData("$?; $Error.Count; @'\nkept text\n'@\nZz-Missing\n& ./script.ps1\n$Error.Count\nexit 3")
   @TestData("# A note\necho made\ncmd /c exit 5")
   public async runsACommandAsBeforeAlsoWhereThePolicyRefusesScriptsAsync(command: string): Promise<void> {

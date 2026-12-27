@@ -97,6 +97,16 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async givesTheModelLettersOfAnyLanguageFromACommandAsync(): Promise<void> {
+    const command = LocalAdapterTests.shell("Write-Output 'grüße я'", "echo 'grüße я'");
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command } }] });
+
+    await turn.runAsync({ mode: "allow-all" });
+
+    Assert.areEqual("grüße я\n[exit code 0]", String(turn.server.messages(1).at(-1)?.["content"]).replaceAll("\r", String.empty));
+  }
+
+  @TestMethod
   public async offersOnlyReadingToolsInReadOnlyAndRunsNoCommandItWasNotOfferedAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } }] });
 
@@ -1812,6 +1822,42 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  @TestData("content", "Half of", "Half of")
+  @TestData("reasoning_content", "Thinking of", LocalResources.answerTooLong)
+  public async failsAReplyWhoseAnswerWasCutAtTheTokenLimitAndKeepsItForTheNextAsync(field: string, text: string, kept: string): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ events: [{ choices: [{ delta: { [field]: text } }] }, { choices: [{ delta: {}, finish_reason: "length" }] }] },
+      { events: [{ choices: [{ delta: { content: "The rest." }, finish_reason: "stop" }] }] });
+
+    const cut = await turn.runAsync({});
+    const rest = await turn.runAsync({ prompt: "Go on.", resume: cut.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Failed, LocalResources.answerTooLong, true], [TurnOutcome.Completed, null, true]]),
+      JSON.stringify([cut, rest].map(t => [t.outcome, t.error, t.isSent])));
+    Assert.areEqual(JSON.stringify(["user", "assistant", "user"]), JSON.stringify(turn.server.messages(1).slice(-3).map(t => t["role"])));
+    Assert.areEqual(kept, turn.server.messages(1).at(-2)?.["content"]);
+  }
+
+  @TestMethod
+  public async runsNoCallThatWasCutBeforeItsArgumentsAndGoesOnAsync(): Promise<void> {
+    const call = { index: 0, id: "call-a", function: { name: "list_files" } };
+    await using turn = await LocalTurn.startAsync({ events: [{ choices: [{ delta: { tool_calls: [call] }, finish_reason: "length" }] }] });
+
+    const result = await turn.runAsync({});
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(LocalResources.brokenCall, turn.server.messages(1).at(-1)?.["content"]);
+  }
+
+  @TestMethod
+  public async takesACutAnswerToTeamRunsOwnQuestionAsItIsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ events: [{ choices: [{ delta: { content: "A summary" }, finish_reason: "length" }] }] });
+
+    const result = await turn.askIsolatedAsync({ isolated: true });
+
+    Assert.areEqual(TurnOutcome.Completed, result?.outcome);
+  }
+
+  @TestMethod
   public async signsInWithoutAskingTheServerAnythingAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync();
 
@@ -1982,6 +2028,7 @@ export class LocalAdapterTests {
     const gone = new AbortController();
     const impatience = new RecordingTurnListener();
     const withdrawal = new RecordingTurnListener();
+    const waiting = new RecordingTurnListener();
     turn.server.answer({ calls: [{ name: "run_command", arguments: { command: pause } }] });
 
     const holding = turn.runAsync({ managed: true, mode: "allow-all" });
@@ -1992,9 +2039,9 @@ export class LocalAdapterTests {
     writeFileSync(FakeLlamaServer.releaseOf(turn.record), String.empty);
     await Wait.untilOrSettled(() => turn.server.bodies.length === 1, holding);
     const sharing = await turn.runAsync({ managed: true });
-    const resized = turn.runAsync({ managed: true, contextWindow: 4096 });
+    const resized = turn.runAsync({ managed: true, contextWindow: 4096, listener: waiting });
     const withdrawing = turn.runAsync({ managed: true, contextWindow: 4096, signal: gone.signal, listener: withdrawal });
-    await Wait.untilOrSettled(() => withdrawal.observations.length === 1, withdrawing);
+    await Wait.untilOrSettled(() => LocalAdapterTests.notesOf(withdrawal).length === 1, withdrawing);
     gone.abort();
     const withdrawn = await withdrawing;
     writeFileSync(resumed, String.empty);
@@ -2006,6 +2053,8 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify(finished.map(t => t.outcome)));
     Assert.areEqual("4096", args[args.indexOf("--ctx-size") + 1]);
     Assert.areEqual(4, turn.server.bodies.length);
+    Assert.areEqual(JSON.stringify([[], [LocalResources.serverTaken], [LocalResources.serverTaken], []]),
+      JSON.stringify([impatience, waiting, withdrawal, turn.listener].map(t => LocalAdapterTests.notesOf(t))));
   }
 
   @TestMethod
