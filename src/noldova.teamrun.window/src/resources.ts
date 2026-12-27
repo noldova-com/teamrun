@@ -2454,7 +2454,7 @@ export class Resources {
   public static readonly actionsColumn: string = "Actions";
   public static readonly editLabel: string = "Edit";
   public static readonly unavailableTeammateLabel: string = "Unavailable";
-  public static readonly notInCatalogNote: string = "Not in catalog";
+  public static readonly notOfferedNote: string = "Not offered right now";
   public static readonly noProvidersForTeammate: string = "Add a provider first, in Providers.";
   public static readonly providersTitle: string = "Providers";
   public static readonly providersHint: string = "TeamRun runs each provider's own tool, signed in to your subscription.";
@@ -4482,7 +4482,7 @@ export class Resources {
   }
 
   public static formatUnlisted(value: string): string {
-    return `${value} (not in the current catalog)`;
+    return `${value} (not offered right now)`;
   }
 
   public static formatUnlistedModel(model: string): string {
