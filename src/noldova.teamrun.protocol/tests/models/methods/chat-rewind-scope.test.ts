@@ -15,16 +15,17 @@ export class ChatRewindScopeTests {
   @TestMethod
   public roundTripsWhatARewindRemovesPutsBackAndKeeps(): void {
     const json = { wholeFolderReason: "A removed reply took no checkpoint.", replies: 3, noRestoreReason: "No copy.", keepsSession: false,
-      lostSessionTitle: "Ana will forget this chat.", lostSessionReason: "Ana starts again." };
+      lostSessionTitle: "Ana will forget this chat.", lostSessionReason: "Ana starts again.",
+      startReason: "It goes back to the first message." };
 
     const value = ChatRewindScope.fromJson(json);
 
     Assert.areEqual("A removed reply took no checkpoint.", value.wholeFolderReason);
-    Assert.areEqual("3 No copy. false Ana will forget this chat. Ana starts again.",
-      `${value.replies} ${value.noRestoreReason} ${value.keepsSession} ${value.lostSessionTitle} ${value.lostSessionReason}`);
+    Assert.areEqual("3 No copy. false Ana will forget this chat. Ana starts again. It goes back to the first message.",
+      `${value.replies} ${value.noRestoreReason} ${value.keepsSession} ${value.lostSessionTitle} ${value.lostSessionReason} ${value.startReason}`);
     Assert.areEqual(JSON.stringify(json), JSON.stringify(value.toJson()));
     Assert.areEqual(JSON.stringify({ wholeFolderReason: null, replies: null, noRestoreReason: null, keepsSession: null, lostSessionTitle: null,
-      lostSessionReason: null }),
+      lostSessionReason: null, startReason: null }),
       JSON.stringify(ChatRewindScope.fromJson({ wholeFolderReason: null }).toJson()));
     Assert.isNull(ChatRewindScope.fromJson(new ChatRewindScope(null).toJson()).keepsSession);
   }
@@ -40,5 +41,6 @@ export class ChatRewindScopeTests {
       JsonException).path);
     Assert.areEqual("$.lostSessionReason", Assert.throws(() => ChatRewindScope.fromJson({ wholeFolderReason: null, lostSessionReason: 1 }),
       JsonException).path);
+    Assert.areEqual("$.startReason", Assert.throws(() => ChatRewindScope.fromJson({ wholeFolderReason: null, startReason: 1 }), JsonException).path);
   }
 }

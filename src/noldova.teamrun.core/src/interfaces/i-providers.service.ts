@@ -8,6 +8,7 @@
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type {
+  ChatMember,
   FirstLaunch,
   Provider,
   ProviderCreateParams,
@@ -26,7 +27,8 @@ export interface IProvidersService {
   findAsync(providerId: string, transaction?: SqlTransaction): Promise<Provider | null>;
   findUsualAsync(kind: string, transaction?: SqlTransaction): Promise<Provider | null>;
   createAsync(params: ProviderCreateParams): Promise<Provider>;
-  updateAsync(params: ProviderUpdateParams): Promise<Provider>;
+  updateAsync(params: ProviderUpdateParams,
+    leftAsync?: (before: Provider, after: Provider, members: readonly ChatMember[], transaction: SqlTransaction) => Promise<void>): Promise<Provider>;
   setEnabledAsync(params: ProviderEnabledParams): Promise<Provider>;
   setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider>;
   checkAsync(params: ProviderIdParams): Promise<Provider>;

@@ -20,6 +20,7 @@ import { Resources } from "../../resources.js";
 import type { EngineServices } from "./engine-services.js";
 import { KeptReplies } from "./kept-replies.js";
 import { ReplyOrder } from "./reply-order.js";
+import type { ReplyRun } from "./reply-run.js";
 import type { SavingSends } from "./saving-sends.js";
 import type { TurnState } from "./turn-state.js";
 
@@ -29,7 +30,7 @@ export class ReplyStops {
   private readonly log: ILog | null;
   private readonly state: TurnState;
   private readonly completions: Map<string, Promise<void>>;
-  private readonly followed: ReadonlyMap<ReplyWork, Promise<void>>;
+  private readonly followed: ReadonlyMap<ReplyWork, Promise<ReplyRun>>;
   private readonly savingSends: SavingSends;
   private readonly stopping: Map<ReplyWork, Promise<void>> = new Map();
   private readonly listedByStop: WeakSet<ReplyWork> = new WeakSet();
@@ -37,7 +38,7 @@ export class ReplyStops {
   private readonly keptReplies: KeptReplies;
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, completions: Map<string, Promise<void>>,
-    followed: ReadonlyMap<ReplyWork, Promise<void>>, savingSends: SavingSends, keptReplies: KeptReplies) {
+    followed: ReadonlyMap<ReplyWork, Promise<ReplyRun>>, savingSends: SavingSends, keptReplies: KeptReplies) {
     this.messages = services.messages;
     this.events = services.events;
     this.log = services.log;

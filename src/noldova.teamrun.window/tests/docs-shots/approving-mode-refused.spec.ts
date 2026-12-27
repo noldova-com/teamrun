@@ -29,6 +29,7 @@ import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../fixtures/teammate.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { ChatDetails } from "../../src/app/services/chat-details";
@@ -49,10 +50,12 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
   const asked = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
     [SampleData.detail(0, DetailKind.Text, "Start the dev server so I can check the new page.")], null, at, null, at);
   const stopped = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Interrupted,
-    [new MessageDetail(0, DetailKind.Note, stoppedNote, null, at)], claudeProvenance, at, at, at);
+    [new MessageDetail(0, DetailKind.Note, stoppedNote, null, at)], claudeProvenance, at, at, at,
+    [], "builder", "Builder");
   const restarted = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
     [new MessageDetail(0, DetailKind.Note, endedNote, null, at),
-      SampleData.detail(1, DetailKind.Text, "The dev server stopped with the old session, so I started it again on port 4200.")], claudeProvenance, at, at, at);
+      SampleData.detail(1, DetailKind.Text, "The dev server stopped with the old session, so I started it again on port 4200.")], claudeProvenance, at, at, at,
+    [], "builder", "Builder");
   const clock = new FakeClock(Date.parse(at) + 12_000);
   const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
   let context: FakeWindowPartContext;
@@ -72,6 +75,7 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
     context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => [claude.toJson()])
       .answer(MethodName.ApprovalList, () => [])
+      .answer(MethodName.TeammateList, () => [TeammateFixture.plain("builder", "Builder").toJson()])
       .answer(MethodName.MessagePage, () => SampleData.page([asked, shownReply], false, false).toJson());
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     ChatDetails.register(context);

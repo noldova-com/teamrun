@@ -7,8 +7,8 @@
  */
 
 import {
-  Chat, ChatListParams, ChatSearchHit, Department, ErrorCode, EventName, Harness, MethodName, Organization, OrganizationChat, OrganizationIdParams,
-  OrganizationParent, Teammate, TeammatePlacement
+  Chat, ChatListMark, ChatListParams, ChatListPart, ChatListPartParams, ChatSearchHit, Department, ErrorCode, EventName, Harness, MethodName, Organization,
+  OrganizationChat, OrganizationIdParams, OrganizationParent, Teammate, TeammatePlacement
 } from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
@@ -251,6 +251,15 @@ describe("OrganizationTabs", () => {
       await Wait.until(() => expect(changes().at(-1)).toEqual(["s1", "Organization · Builder", null, null]));
 
       expect([watched.loaded(), fresh.count(MethodName.ProjectList)]).toEqual([false, 0]);
+    });
+
+    it("gives a tab its look when its chat is in a later part of the list", async () => {
+      fresh.answer(MethodName.ChatListPart, t => Object.isNull(ChatListPartParams.fromJson(t).after)
+        ? new ChatListPart([writer], new ChatListMark(writer.updatedAt, writer.id)).toJson() : new ChatListPart([inStudio], null).toJson());
+      fresh.openConversationIds.set(new Set(["s1"]));
+      OrganizationTabs.register(fresh, watched);
+
+      await Wait.until(() => expect(titles()).toEqual([["s1", "Builder"]]));
     });
 
     it("gives a tab back its chat's own title once its teammate is deleted, and leaves the tab of a deleted chat alone", async () => {

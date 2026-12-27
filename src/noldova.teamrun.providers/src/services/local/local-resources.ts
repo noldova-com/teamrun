@@ -33,6 +33,10 @@ export class LocalResources {
     "LC_ALL", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES"];
   public static readonly authorizationHeader: string = "authorization";
   public static readonly sessionsFolderName: string = "local-sessions";
+  public static readonly earlierImagesUnseen: string = "This model can't see images, so it isn't shown the earlier ones in this chat.";
+  public static readonly noArguments: string = "{}";
+  public static readonly cutArguments: string = "{";
+  public static readonly brokenCall: string = "The arguments of this call weren't a whole JSON object, so it wasn't run. Call the tool again with all of them.";
   public static readonly sessionWithoutMessages: string = "it holds no list of messages.";
   public static readonly modelExtension: string = ".gguf";
   public static readonly loopback: string = "127.0.0.1";
@@ -99,7 +103,7 @@ export class LocalResources {
     "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.";
   public static readonly filesLeftOut: string = "The text of the added files no longer fits the model's context, so TeamRun left it out and the model has their paths.";
   public static readonly noRoom: string = "Stopped: this reply no longer fits the model's context, even without its earlier work.";
-  public static readonly noSummary: string = "Stopped: this reply filled the model's context, and the model wrote no summary to go on from.";
+  public static readonly noSummary: string = "Stopped: this reply filled the model's context, and the model wrote no summary to go on from. A new session goes on without the earlier messages.";
   public static readonly chatIdPattern: RegExp = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
   public static readonly thinkingOff: string = "off";
   public static readonly toolTextNote: string =
@@ -155,6 +159,7 @@ export class LocalResources {
   public static readonly dataField: string = "data";
   public static readonly idField: string = "id";
   public static readonly postMethod: string = "POST";
+  public static readonly emptyStatuses: readonly number[] = [204, 205, 304];
   public static readonly noRedirects: NonNullable<RequestInit["redirect"]> = "error";
   public static readonly jsonHeaders: Readonly<Record<string, string>> = { "content-type": "application/json" };
   public static readonly studioModelsPath: string = "/api/v0/models";
@@ -213,12 +218,17 @@ export class LocalResources {
   public static readonly toolCallsField: string = "tool_calls";
   public static readonly toolCallIdField: string = "tool_call_id";
   public static readonly finishReasonField: string = "finish_reason";
+  public static readonly lengthReason: string = "length";
   public static readonly maxToolCalls: number = 64;
   public static readonly maxServerModels: number = 200;
   public static readonly probeBatch: number = 4;
   public static readonly maxReadBytes: number = 4_000_000;
   public static readonly maxLineLength: number = 16_000_000;
   public static readonly lineTooLong: string = "The model server sent a line longer than 16 MB, so TeamRun stopped reading its answer.";
+  public static readonly answerTooLong: string =
+    "The model reached its limit of tokens, so its answer isn't whole. Ask it to go on, or choose a larger context window.";
+  public static readonly serverTaken: string =
+    "Waits for a reply that uses another local model or context window to end, since TeamRun runs one at a time.";
   public static readonly answerCut: string = "The model server's answer ended before it finished.";
   public static readonly turnIdField: string = "teamrun_turn_id";
   public static readonly filesField: string = "teamrun_files";
@@ -395,6 +405,14 @@ export class LocalResources {
     return `llama-server wasn't ready after ${String(seconds)} s.`;
   }
 
+  public static formatUnanswered(code: string): string {
+    return `The server closed the connection or couldn't be reached (${code}).`;
+  }
+
+  public static formatUnreadable(status: number): string {
+    return `The server's answer couldn't be read (status ${String(status)}).`;
+  }
+
   public static formatAnswered(status: number, text: string): string {
     return `The model's server answered ${String(status)}: ${text}`;
   }
@@ -433,7 +451,8 @@ export class LocalResources {
   }
 
   public static formatSummaryFailed(reason: string): string {
-    return `Stopped: this reply filled the model's context, and asking the model for a summary failed: ${reason}`;
+    return "Stopped: this reply filled the model's context, and asking the model for a summary failed. "
+      + `A new session goes on without the earlier messages. The reason: ${reason}`;
   }
 
   public static formatCurrentMessage(text: string): string {
@@ -457,6 +476,10 @@ export class LocalResources {
 
   public static formatImagesUnseen(names: readonly string[]): string {
     return `This model can't see images, so it got only the path of ${names.join(", ")}.`;
+  }
+
+  public static formatImagesLeftOut(count: number): string {
+    return `[${count === 1 ? "1 image is" : `${String(count)} images are`} left out here, since this model can't see images.]`;
   }
 
   public static formatFile(name: string, text: string, id: string): string {

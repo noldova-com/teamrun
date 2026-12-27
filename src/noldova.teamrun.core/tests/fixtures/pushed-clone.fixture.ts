@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export class PushedClone {
   public static readonly commit: string = "abcdef0123";
+  public static readonly none: string = "0000000000";
 
   public readonly path: string;
 
@@ -35,6 +36,7 @@ export class PushedClone {
   public push(branch: string, at: string, commit: string = PushedClone.commit, event: string = "update by push"): void {
     const file = join(this.path, ".git", "logs", "refs", "remotes", "origin", ...branch.split("/"));
     mkdirSync(dirname(file), { recursive: true });
-    appendFileSync(file, `${existsSync(file) ? "abcdef0123" : "0000000000"} ${commit} Somebody <somebody@example.com> ${Math.floor(Date.parse(at) / 1000)} +0000\t${event}\n`);
+    const before = existsSync(file) ? readFileSync(file, "utf8").trimEnd().split("\n").at(-1)?.split(" ")[1] : PushedClone.none;
+    appendFileSync(file, `${before} ${commit} Somebody <somebody@example.com> ${Math.floor(Date.parse(at) / 1000)} +0000\t${event}\n`);
   }
 }

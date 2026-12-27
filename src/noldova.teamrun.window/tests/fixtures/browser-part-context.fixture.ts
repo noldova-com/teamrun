@@ -67,6 +67,10 @@ export class BrowserPartContext extends RecordingWindowPartContext {
     return this.settings.has(name) ? this.settings.get(name) : super.readSetting(name);
   }
 
+  public override provideMenuGroup(): () => void {
+    return () => undefined;
+  }
+
   public override provideSettingCheck(): () => void {
     return () => undefined;
   }

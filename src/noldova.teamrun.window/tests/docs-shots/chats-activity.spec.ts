@@ -28,6 +28,7 @@ import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../fixtures/teammate.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { ChatDetails } from "../../src/app/services/chat-details";
@@ -47,10 +48,10 @@ describe("the chats page's docs shots of a reply's activity", () => {
   const testsOf = (status: string): MessageDetail => new MessageDetail(2, DetailKind.Command, `$ ${tests}\n/bin/bash -lc '${tests}'\nok 3 tests`,
     status === "completed" ? { command: `/bin/bash -lc '${tests}'`, status, exitCode: 0 } : { command: `/bin/bash -lc '${tests}'`, status }, at);
   const running = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Running, [thought, tree, testsOf("inProgress")],
-    codex, at, at, null);
+    codex, at, at, null, [], "builder", "Builder");
   const done = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
     [thought, tree, testsOf("completed"), SampleData.detail(3, DetailKind.Text, "The working tree is clean. All three parser tests passed.")],
-    codex, at, at, at);
+    codex, at, at, at, [], "builder", "Builder");
   const clock = new FakeClock(Date.parse(at) + 12_000);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
@@ -68,6 +69,7 @@ describe("the chats page's docs shots of a reply's activity", () => {
     DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ApprovalList, () => [])
+      .answer(MethodName.TeammateList, () => [TeammateFixture.plain("builder", "Builder").toJson()])
       .answer(MethodName.MessagePage, () => SampleData.page([asked, shownReply], false, false).toJson());
     ChatDetails.register(context);
     shown = signal(false);

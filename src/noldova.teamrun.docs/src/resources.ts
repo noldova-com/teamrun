@@ -35,11 +35,6 @@ export class Resources {
   public static readonly connectGroupLabel: string = "Connect";
   public static readonly versionPrefix: string = "v";
   public static readonly mainId: string = "nol-docs-main";
-  public static readonly menuLabel: string = "Pages";
-  public static readonly menuGroupLevel: number = 2;
-  public static readonly menuGlyph: string = "toc";
-  public static readonly onThisPageLabel: string = "On this page";
-  public static readonly currentLocation: string = "location";
   public static readonly homeLink: string = "/";
   public static readonly homeTitle: string = "TeamRun";
   public static readonly homePath: string = "";
@@ -75,10 +70,6 @@ export class Resources {
   public static readonly troubleshootingTitle: string = "Troubleshooting";
   public static readonly faqTitle: string = "FAQ";
   public static readonly changelogTitle: string = "Changelog";
-  public static readonly searchGlyph: string = "search";
-  public static readonly searchLabel: string = "Search the docs";
-  public static readonly searchResultsLabel: string = "Search results";
-  public static readonly searchEmpty: string = "No page matches.";
   public static readonly groupLabels: Readonly<Record<DocsGroup, string>> = {
     [DocsGroup.Start]: "Start",
     [DocsGroup.Chats]: "Working in chats",
