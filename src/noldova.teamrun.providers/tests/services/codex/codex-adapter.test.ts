@@ -1589,7 +1589,7 @@ export class CodexAdapterTests {
     const shown: (string | null)[] = [];
     const listener = new RecordingTurnListener();
     for (const method of ["account/read", "turn/start", "thread/resume"]) {
-      const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: method, TEAMRUN_FAKE_CODEX_FAIL_TEXT: `thread not found: ${marker}` };
+      const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: method, TEAMRUN_FAKE_CODEX_FAIL_TEXT: `thread not found: resumable, ${marker}` };
       const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(host.starter));
       const signedIn = host.createAdapter(environment);
       try {

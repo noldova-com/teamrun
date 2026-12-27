@@ -7041,7 +7041,8 @@ export class ClaudeAdapterTests {
   public async keepsASessionThatClaudeCodeDoesNotFindWhileTheChatsFolderIsMissing(): Promise<void> {
     using host = new ClaudeTestHost();
     const said = SdkMessages.failure("kept", "error_during_execution", ["No conversation found with session ID: kept"]);
-    host.factory.queued.push(new FakeClaudeQuery([said]), new FakeClaudeQuery([said]));
+    host.factory.next = new FakeClaudeQuery([said]);
+    host.factory.queued.push(new FakeClaudeQuery([said]));
     const asked = host.createRequest("Continue", null, "kept");
     const request = new TurnRequest(asked.provider, host.directory.resolve("unmounted"), asked.prompt, asked.requested, "kept");
     const listener = new RecordingTurnListener();
@@ -7058,10 +7059,13 @@ export class ClaudeAdapterTests {
   public async keepsASessionWhenOnlyWhatClaudeCodeWroteToStderrSpeaksOfAMissingOne(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
-    const queries = [1, 2].map(() => new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]));
-    for (const query of queries)
+    const down = (): FakeClaudeQuery => {
+      const query = new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
       query.stderrLines.push("docs: Session not found\ndocs: Session kept not found\n");
-    host.factory.queued.push(...queries);
+      return query;
+    };
+    host.factory.next = down();
+    host.factory.queued.push(down());
     const listener = new RecordingTurnListener();
 
     const failed = await adapter.runTurn(ClaudeAdapterTests.resumeRequest(host, "kept"), listener, new AbortController().signal);
