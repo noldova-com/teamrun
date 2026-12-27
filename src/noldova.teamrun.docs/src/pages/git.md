@@ -167,7 +167,7 @@ Each teammate above the chat has a count of its open issues and one of its open 
 Beside them stands how many have a failing check or, when none does, how many have checks running; a teammate with nothing open has no count.
 Rest the pointer on the counts, or reach them with `Tab`, for a card of them: failing pull requests first, each with its title, repository and number, its failed checks, and its review, then the issues.
 Choose a title to open the pull request or the issue, or a failed check to open its page.
-A push, a review, a merge or finished checks show within seconds when your GitHub account has access to GitHub's event streams, a preview GitHub grants to each account.
+A push, a review, a merge or finished checks show within seconds only when GitHub has let your account into its event streams, a preview with a wait list.
 Otherwise TeamRun reads each open pull request again about every 3 minutes, and about every minute while its checks run.
 With many open ones on a GitHub Enterprise server it reads each less often, with 30 about every 12 minutes.
 Opening a card reads that teammate's pull requests again when they are over a minute old.
