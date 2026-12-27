@@ -945,12 +945,7 @@ export class ChatsService implements IChatsService {
         if (Object.isUndefined(step))
           return false;
         before = step.readInteger(Resources.idColumn);
-        const count = step.readInteger(Resources.countColumn);
-        total += count;
-        if (count > 0 && hits.length < params.limit) {
-          const selected = new MessageQuery(Resources.selectSearchHits, [step.readString(Resources.foundRowsColumn), params.limit - hits.length, pattern], MessageReach.none);
-          hits.push(...this.searchHits(await this.table.queryAsync(selected, transaction), params.query));
-        }
+        total += step.readInteger(Resources.countColumn);
         remaining -= step.readInteger(Resources.positionColumn);
         if (remaining === 0 && total <= Resources.messageSearchCountCap) {
           if (await this.countOfAsync(new SqlQuery(Resources.hasEarlierIndexRow, [before]), transaction) > 0)
@@ -959,11 +954,33 @@ export class ChatsService implements IChatsService {
         }
         return total <= Resources.messageSearchCountCap && step.readInteger(Resources.positionColumn) === rows;
       });
+      if (!Object.isUndefined(step))
+        hits.push(...await this.readHitsAsync(step, params.limit - hits.length, params.query, pattern, signal));
       if (!more)
         return new MessageSearchResult(hits, Math.min(total, Resources.messageSearchCountCap), total > Resources.messageSearchCountCap);
       await StepPace.yieldAsync();
       signal?.throwIfAborted();
     }
+  }
+
+  private async readHitsAsync(step: DataRecord, most: number, query: string, pattern: string, signal?: AbortSignal): Promise<readonly MessageSearchHit[]> {
+    const count = Math.min(step.readInteger(Resources.countColumn), most);
+    const hits: MessageSearchHit[] = [];
+    let rows = Resources.firstHitStepRows;
+    let read = 0;
+    while (read < count) {
+      await StepPace.yieldAsync();
+      const started = performance.now();
+      const selected = new MessageQuery(Resources.selectSearchHits, [step.readString(Resources.foundRowsColumn), Math.min(rows, count - read), read, pattern], MessageReach.none);
+      hits.push(...await this.context.database.connection.runInTransactionAsync(async transaction => {
+        signal?.throwIfAborted();
+        await this.requireSearchReadyAsync(transaction);
+        return this.searchHits(await this.table.queryAsync(selected, transaction), query);
+      }));
+      read += rows;
+      rows = StepPace.next(rows, Resources.firstHitStepRows, Resources.maximumHitStepRows, performance.now() - started);
+    }
+    return hits;
   }
 
   private static searchPattern(query: string): string {

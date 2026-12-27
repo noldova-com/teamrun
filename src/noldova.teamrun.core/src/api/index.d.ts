@@ -6618,8 +6618,8 @@ export declare class Resources {
    */
   public static readonly selectSearchStep: string;
   /**
-   * Reads the messages and chats of the newest rowids in a JSON array, newest first. It takes the array, the most rows and a GLOB pattern, and leaves
-   * out a row whose text in the index no longer matches, since the array may come from an earlier read.
+   * Reads the messages and chats of the newest rowids in a JSON array, newest first. It takes the array, the most rows, the rows to pass over and a GLOB
+   * pattern, and leaves out a row whose text in the index no longer matches, since the array may come from an earlier read.
    */
   public static readonly selectSearchHits: string;
   /**
@@ -6635,6 +6635,11 @@ export declare class Resources {
    * Number of rows in each batch of a search in the messages, and the most in a batch of titles, which adapts to the time each read takes.
    */
   public static readonly maximumSearchStepRows: number;
+  /**
+   * Number of messages in the first step that reads the messages a search found, and the most a later step reads as the steps adapt to their time.
+   */
+  public static readonly firstHitStepRows: number;
+  public static readonly maximumHitStepRows: number;
   /** Reads a batch of phrase candidates below a rowid and keeps those matching the boundary GLOB. */
   public static readonly selectEdgeStep: string;
   /** Reads a batch of phrase rowids below a cursor, newest first. */

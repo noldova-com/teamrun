@@ -359,6 +359,48 @@ export class ChatSearchTests {
     Assert.areEqual("1 0", `${reader.statements.length} ${calls}`);
   }
 
+  @TestMethod
+  public async readsTheMessagesItFoundInStepsThatLetOtherRequestsInBetween(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Waiting");
+    for (let index = 0; index < 30; index++)
+      await host.messages.insertAsync(ChatSearchTests.ended(`m${index}`, chat.id, index, ["Two small tunnels"], "2026-01-01"));
+    const read = mock.method(host.context.messageTable, "queryAsync");
+
+    const result = await host.chats.searchMessagesAsync(new ChatSearchParams("tunnels", 25));
+    const steps = read.mock.calls.map(t => t.arguments[0].query).filter(t => t.text === Resources.selectSearchHits).map(t => t.parameters.slice(1, 3).map(Number));
+    read.mock.restore();
+
+    Assert.areEqual(Array.from({ length: 25 }, (_, t) => `m${29 - t}`).join(), result.hits.map(t => t.messageId).join());
+    Assert.areEqual(30, result.total);
+    Assert.areEqual(Resources.firstHitStepRows, steps[0]?.[0]);
+    Assert.isTrue(steps.length >= 4 && steps.every(([rows = 0]) => rows <= Resources.maximumHitStepRows));
+    Assert.areEqual(25, steps.reduce((total, [rows = 0]) => total + rows, 0));
+  }
+
+  @TestMethod
+  public async readsNoFurtherMessagesOnceANewQueryCancelsTheOldOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Waiting");
+    for (const [index, id] of ["m1", "m2", "m3"].entries())
+      await host.messages.insertAsync(ChatSearchTests.ended(id, chat.id, index, ["Two small tunnels"], "2026-01-01"));
+    const reason = new Error("A newer search came.");
+    const controller = new AbortController();
+    const table = host.context.messageTable;
+    const queryAsync = table.queryAsync.bind(table);
+    const read = mock.method(table, "queryAsync", (...values: Parameters<typeof queryAsync>) => {
+      controller.abort(reason);
+      return queryAsync(...values);
+    });
+
+    const refused = await Assert.throwsAsync(() => host.chats.searchMessagesAsync(new ChatSearchParams("tunnels", 50), controller.signal), Error);
+    const calls = read.mock.callCount();
+    read.mock.restore();
+
+    Assert.areEqual(reason.message, refused.message);
+    Assert.areEqual(1, calls);
+  }
+
   private static searches(host: CoreHost, query: string): readonly (() => Promise<number>)[] {
     return [
       async () => (await host.chats.searchAsync(new ChatSearchParams(query, 10))).hits.length,

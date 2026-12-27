@@ -1941,10 +1941,12 @@ export class Resources {
     + "json_group_array(id) FILTER (WHERE (' ' || text || ' ') GLOB ?) AS foundRows FROM "
     + "(SELECT rowid AS id, text FROM messageText WHERE rowid < CAST(? AS INTEGER) ORDER BY rowid DESC LIMIT ?) HAVING count(*) > 0)";
   public static readonly selectSearchHits: string =
-    "SELECT m.json, c.json AS chat FROM (SELECT value FROM json_each(?) ORDER BY value DESC LIMIT ?) t CROSS JOIN messageText i ON i.rowid = t.value "
+    "SELECT m.json, c.json AS chat FROM (SELECT value FROM json_each(?) ORDER BY value DESC LIMIT ? OFFSET ?) t CROSS JOIN messageText i ON i.rowid = t.value "
     + "CROSS JOIN messages m ON m.rowid = t.value JOIN chats c ON c.id = m.chatId WHERE (' ' || i.text || ' ') GLOB ? ORDER BY m.rowid DESC";
   public static readonly firstSearchStepRows: number = 64;
   public static readonly maximumSearchStepRows: number = 512;
+  public static readonly firstHitStepRows: number = 1;
+  public static readonly maximumHitStepRows: number = 8;
   public static readonly firstWrittenStepReplies: number = 1;
   public static readonly maximumWrittenStepReplies: number = 64;
   public static readonly selectEdgeStep: string =

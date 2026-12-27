@@ -1842,8 +1842,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Core asks its `IBackgroundReader` for that; without one, as in the core's own tests, the same queries run on the connection.
   For every query, `MessageSearch` reads batches below the previous batch's oldest rowid, newest first, and stops after the batch that passes the count cap.
   The SQL casts the cursor to an integer so FTS5 can start at that row even when the driver binds a number as a floating-point value.
-  After each batch a short transaction on the connection checks that the index is ready, then reads the messages the batch found, at most as many as the result still takes.
-  The batch is as of the last commit before it, so that transaction also leaves out a message whose text no longer matches.
+  After each batch a short transaction on the connection checks that the index is ready.
+  The messages the batch found, at most as many as the result still takes, are then read whole on the connection, commands' outputs included, so `readHitsAsync` reads them in steps of 1 to 8, `Resources.maximumHitStepRows`, each in a transaction of its own that checks the index again, sized for about 10 ms and with other requests let in between.
+  The batch is as of the last commit before it, so each step also leaves out a message whose text no longer matches.
   A later insert above the cursor stays out of this search and a change to an older message can be visible in a later batch.
   `ChatSearch`, which the `teamrun search` command asks, reads the same index for a chat whose title doesn't match, with the open replies, which the index leaves out, and says search isn't ready while the index is owed.
   It takes the message of each chat updated last that has the text within one `Text` detail, since the index joins a message's details with spaces: `IX_messages_chatId_updatedAt` gives a chat's found messages in that order, so it reads the JSON of few of them.
