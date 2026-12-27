@@ -269,7 +269,7 @@ describe("OutsideConnectionViewComponent", () => {
     const answers: ((value: JsonValue) => void)[] = [];
     context.answer(MethodName.OutsideConnectionRead, () => new Promise(resolve => answers.push(resolve)));
     await click(".nol-teamrun-retry-read");
-    await click(".nol-teamrun-retry-read");
+    part(".nol-teamrun-retry-read").dispatchEvent(new MouseEvent("click", { bubbles: true }));
     const waiting = [answers.length, part(".nol-teamrun-retry-read").getAttribute("aria-disabled")];
     answers.forEach(t => t(connection.toJson()));
     await Wait.until(() => expect(cells()[0]?.[1]).toBe("On"));
