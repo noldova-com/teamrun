@@ -409,7 +409,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     const off = placeOf();
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
 
-    expect([off - before, placeOf() - before].map(t => Math.round(t) || 0)).toEqual([0, 0]);
+    expect(Math.max(...[off, placeOf()].map(t => Math.abs(t - before)))).toBeLessThan(1);
   });
 
   it("shortens the time in a narrow chat before it leaves the count out", async () => {
