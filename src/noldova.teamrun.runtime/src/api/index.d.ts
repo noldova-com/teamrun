@@ -948,6 +948,8 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly deleteChatTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly giveIssueTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly addTeammateToChatTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly removeTeammateFromChatTool: string;
@@ -1121,6 +1123,18 @@ export declare class Resources {
   public static readonly alwaysLoadedMeta: JsonObject;
   /** The name of the tool that raises a flag for the person. */
   public static readonly flagTool: string;
+  /** The title of `teamrun_give_issue`. */
+  public static readonly giveIssueTitle: string;
+  /** The description of `teamrun_give_issue`. */
+  public static readonly giveIssueDescription: string;
+  /** `teamrun_give_issue`'s argument for the issue. */
+  public static readonly issueArgument: string;
+  /** The description of `teamrun_give_issue`'s `issue`. */
+  public static readonly issueDescription: string;
+  /** The description of `teamrun_give_issue`'s `teammate_id`. */
+  public static readonly issueTeammateIdDescription: string;
+  /** The field of `TeammateIssueGive` for the issue. */
+  public static readonly issueField: string;
   /** The title of `teamrun_flag_for_person`. */
   public static readonly flagTitle: string;
   /** The description of `teamrun_flag_for_person`. */
