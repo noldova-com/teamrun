@@ -1525,6 +1525,33 @@ describe("ChatStoreService", () => {
           .toEqual([1, 2, [false, false, "alice"], [["alice", null, null], ["bob", null, null]]]);
       });
 
+      it.each([
+        { name: "the model's own effort and speed where the teammate has others",
+          model: "gpt-5-mini", effort: null, speed: null, own: true, providerId: "a1", expected: [null, null, true, true] },
+        { name: "the chat's chosen effort and speed",
+          model: "gpt-5-mini", effort: "low", speed: "slow", own: true, providerId: "a1", expected: ["low", "slow", false, false] },
+        { name: "nothing of its own for a teammate without an effort or a speed",
+          model: "gpt-5-mini", effort: null, speed: null, own: false, providerId: "a1", expected: [null, null, false, false] },
+        { name: "the teammate's own for a chat whose model isn't known",
+          model: null, effort: null, speed: null, own: true, providerId: "a1", expected: [null, null, false, false] },
+        { name: "no choice on another provider, where the teammate's own doesn't apply",
+          model: "gpt-5-mini", effort: null, speed: null, own: true, providerId: "a2", expected: [null, null, false, false] }
+      ])("shows $name while it waits for the teammate's mode", async ({ model, effort, speed, own, providerId, expected }) => {
+        const requested = new RequestedSettings("codex", model, effort, speed);
+        const waiting = old.withModeAsked(Required.of(old.inheritance).withHeir("alice", requested, providerId));
+        const heir = new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5",
+          own ? "high" : null, SampleData.timestamp, SampleData.timestamp, own ? "fast" : null);
+        context.answer(MethodName.TeammateList, () => [heir.toJson()])
+          .answer(MethodName.ChatGoOn, () => waiting.toJson());
+        await store.initialize();
+        await store.selectConversation("c1");
+        await store.goOn("c1");
+
+        const settings = store.membersOf("c1").find(t => t.teammateId === "alice")?.settings;
+
+        expect([settings?.effort, settings?.speed, settings?.usesDefaultEffort, settings?.usesDefaultSpeed]).toEqual(expected);
+      });
+
       it("keeps the wait for a teammate the person chooses who needs a mode too", async () => {
         context.answer(MethodName.ChatResponderSet, () => asked.withModeAsked(Required.of(asked.inheritance).withHeir("bob", new RequestedSettings("codex", null, null), "a2")).toJson());
         await store.initialize();

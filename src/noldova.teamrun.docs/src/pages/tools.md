@@ -12,7 +12,7 @@ TeamRun gives every teammate, on every provider, more of its own:
 | MCP servers | Use the servers you share with them. | [MCP servers](mcp-servers.md) |
 | TeamRun itself | Work with chats, teammates and pages, as you would. | [Below](#teamruns-own-tools) |
 
-What a teammate may do without asking you follows the chat's permission mode: see [Permissions and plans](permissions.md) and [Following and approving the work](approving.md#permission-requests).
+What a teammate may do without asking you follows its permission mode in the chat: see [Permissions and plans](permissions.md) and [Following and approving the work](approving.md#permission-requests).
 Only you answer a card, in the window: no tool or command can answer one for you.
 
 ## TeamRun's own tools

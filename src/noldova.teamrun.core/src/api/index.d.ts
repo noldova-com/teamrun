@@ -2022,7 +2022,8 @@ export interface IProjectsService {
   findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null>;
 
   /**
-   * Opens a folder as a project, creating the project on first open.
+   * Opens a folder as a project, creating the project on first open. Without a transaction, a path that leads to a project's folder another way,
+   * such as through a link or in other letter case, gives that project.
    * @param params The absolute path of the folder.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The existing or created project.
@@ -15296,9 +15297,10 @@ export declare class ProjectsService implements IProjectsService {
    * @param events Where a change in a project folder's state is published, or null.
    * @param folders The probe that checks each folder within its deadline, and bounds a listing's wait for its checks.
    * @param log Where a check that fails, begun as a project opens, is written, or null.
+   * @param places Reads where the folders really are, to know a project's folder by another path.
    */
   public constructor(context: DatabaseContext, chats: IChatsService, drafts: IDraftsService | null, events: IEventSink | null,
-    folders: FolderProbe, log: ILog | null);
+    folders: FolderProbe, log: ILog | null, places?: RealPlaces);
 
   /**
    * Lists the projects, oldest first.
@@ -15399,7 +15401,8 @@ export declare class ProjectsService implements IProjectsService {
 
   /**
    * Opens a folder as a project, creating the project on first open, and checks its folder in the
-   * background, publishing a change and logging a check that fails.
+   * background, publishing a change and logging a check that fails. Without a transaction, a path that leads to a project's folder another way,
+   * such as through a link or in other letter case, gives that project.
    * @param params The absolute path of the folder.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The existing or created project.
