@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -19,6 +19,16 @@ import { ProcessControl } from "./fixtures/process-control.ts";
 
 class MadeUpStacks {
   public static readonly STUCK: string = MadeUpStacks.of("WindowServer", "com.apple.main-thread", 70);
+  public static readonly RAN: string = MadeUpStacks.STUCK.replace("70 samples (1-70)", "70 samples (1-70)    cpu time <0.001s");
+
+  public static threads(system: string = "0:04.12", user: string = "0:09.64", pid: number = 155): string {
+    return [
+      "USER             PID   TT   %CPU STAT PRI     STIME     UTIME COMMAND",
+      `_windowserver    ${pid}   ??    0.0 U    79R   ${system}   ${user} /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer -daemon`,
+      `                 ${pid}         0.0 S    37T   0:00.31   0:00.22 `,
+      String.empty
+    ].join("\n");
+  }
 
   public static of(name: string, queue: string, waiting: number, samples: number = 70): string {
     return [
@@ -43,8 +53,12 @@ class MadeUpCommands {
   public readonly ps: string;
   public readonly sudo: string;
   public readonly reports: string;
+  private readonly newStacks: string;
+  private readonly newThreads: string;
 
-  public constructor(testInfo: TestInfo, ps: string, spindump: string, log: string) {
+  public constructor(testInfo: TestInfo, ps: string, spindump: string | null, log: string) {
+    this.newStacks = testInfo.outputPath("new-stacks.txt");
+    this.newThreads = testInfo.outputPath("new-threads.txt");
     this.folder = testInfo.outputPath("kept", "hanging-start");
     this.ps = testInfo.outputPath("made-up-ps");
     this.sudo = testInfo.outputPath("programs", "made-up-sudo");
@@ -53,7 +67,10 @@ class MadeUpCommands {
     mkdirSync(this.reports);
     writeFileSync(this.ps, `#!/bin/sh\n${ps}\n`, { mode: 0o755 });
     writeFileSync(this.sudo, `#!/bin/sh\nshift\nPATH="${path.dirname(this.sudo)}:$PATH" exec "$@"\n`, { mode: 0o755 });
-    writeFileSync(testInfo.outputPath("programs", "spindump"), `#!/bin/sh\n${spindump}\n`, { mode: 0o755 });
+    writeFileSync(testInfo.outputPath("programs", "spindump"), `#!/bin/sh\n${spindump ?? `cat "${this.newStacks}"`}\n`, { mode: 0o755 });
+    writeFileSync(testInfo.outputPath("programs", "pgrep"), "#!/bin/sh\necho \"155 $*\"\n", { mode: 0o755 });
+    writeFileSync(testInfo.outputPath("programs", "ps"), `#!/bin/sh\necho "threads: $*"\ncat "${this.newThreads}"\n`, { mode: 0o755 });
+    this.sample(MadeUpStacks.STUCK);
     writeFileSync(testInfo.outputPath("programs", "log"), `#!/bin/sh\n${log}\n`, { mode: 0o755 });
   }
 
@@ -61,9 +78,17 @@ class MadeUpCommands {
     return new HangingStart(folder, ps, this.sudo, limit, most, this.reports);
   }
 
-  public record(stacks: string): void {
+  public record(stacks: string, threads: string = MadeUpStacks.threads(), age: number = 61): void {
     mkdirSync(this.folder, { recursive: true });
     writeFileSync(path.join(this.folder, HangingStart.STACKS), stacks);
+    writeFileSync(path.join(this.folder, HangingStart.THREADS), threads);
+    const written = Date.now() / 1_000 - age;
+    utimesSync(path.join(this.folder, HangingStart.THREADS), written, written);
+  }
+
+  public sample(stacks: string, threads: string = MadeUpStacks.threads()): void {
+    writeFileSync(this.newStacks, stacks);
+    writeFileSync(this.newThreads, threads);
   }
 
   public read(name: string): string {
@@ -87,6 +112,7 @@ test.describe("what a hanging start of the app waits for", () => {
     expect(made.read(HangingStart.PROCESSES)).toBe(`${HangingStart.PROCESSES_HEADER}\n1 0 Ss 10:00 0:01.00 launchd\n70 1 S 01:00 0:00.20 Electron\n`);
     expect(made.read(HangingStart.STACKS)).toBe("Process:          Electron [70]\nwaits for trustd\n\nProcess:          trustd [72]\nidle\n\n");
     expect(made.read(HangingStart.LOG)).toMatch(/^trustd: checked show --last 5m .*process MATCHES ".*syspolicyd\|trustd.*" OR \(process == "kernel" AND \(eventMessage CONTAINS\[c\] "gpu" OR /u);
+    expect(made.read(HangingStart.THREADS)).toBe(`threads: -M -p 155 -x WindowServer\n${MadeUpStacks.threads()}\n`);
     expect(made.read(HangingStart.REPORTS).trim().split("\n").sort()).toEqual([
       ...["Mail-made-up.ips", "WindowServer-made-up.diag", "gpuEvent-made-up.ips"].map(t => path.join(made.reports, t)),
       "the text of WindowServer-made-up.diag", "the text of gpuEvent-made-up.ips"
@@ -148,8 +174,13 @@ test.describe("what a hanging start of the app waits for", () => {
     expect(await hanging.recordAsync()).toBe(false);
   });
 
-  test("counts the window server as stuck only when its main thread waits for the graphics card in every sample", () => {
-    expect(HangingStart.isStuckIn(`${MadeUpStacks.of("Electron", "com.apple.main-thread", 3)}${MadeUpStacks.STUCK}`)).toBe(true);
+  test("finds the wait only when the window server's main thread waits for the graphics card in every sample and never ran", () => {
+    expect(HangingStart.waitIn(`${MadeUpStacks.of("Electron", "com.apple.main-thread", 3)}${MadeUpStacks.STUCK}`)).toBe([
+      "start + 3056 (dyld + 25904)",
+      "-[_MTLCommandBuffer initWithQueue:retainedReferences:synchronousDebugMode:] + 186 (Metal + 110435)",
+      "semaphore_wait_trap + 10 (libsystem_kernel.dylib + 2758)"
+    ].join("\n"));
+    expect(HangingStart.waitIn(MadeUpStacks.of("WindowServer", "com.apple.main-thread", 85, 85))).toBe(HangingStart.waitIn(MadeUpStacks.STUCK));
 
     expect([
       String.empty,
@@ -158,45 +189,67 @@ test.describe("what a hanging start of the app waits for", () => {
       MadeUpStacks.of("WindowServer", "com.apple.main-thread", 69),
       MadeUpStacks.of("WindowServer", "com.apple.VirtualDisplayListener", 70),
       MadeUpStacks.of("WindowServer", "com.apple.main-thread", 1, 1),
+      MadeUpStacks.RAN,
       MadeUpStacks.STUCK.replace("semaphore_wait_trap", "mach_msg2_trap"),
       MadeUpStacks.STUCK.replace("_MTLCommandBuffer", "SomethingElse")
-    ].map(t => HangingStart.isStuckIn(t))).toEqual(Array.from({ length: 8 }, () => false));
+    ].map(t => HangingStart.waitIn(t))).toEqual(Array.from({ length: 9 }, () => String.empty));
   });
 
-  test("fails a later start at once when the recording and a new sample both show the window server stuck", async ({}, testInfo) => {
-    const made = new MadeUpCommands(testInfo, "echo", `cat "${testInfo.outputPath("now.txt")}"`, "echo");
-    writeFileSync(testInfo.outputPath("now.txt"), MadeUpStacks.STUCK);
+  test("fails a later start at once when the window server's main thread hasn't moved since the recording", async ({}, testInfo) => {
+    const made = new MadeUpCommands(testInfo, "echo", null, "echo");
     made.record(MadeUpStacks.STUCK);
 
     await expect(made.hanging().refuseStuckAsync(true)).rejects.toThrow(HangingStart.STUCK);
     expect(HangingStart.STUCK).toMatch(/window server.*Rerunning the job is right\.$/u);
   });
 
-  test("lets a start go on without a recording, on another machine, and when only one of the two shows the window server stuck", async ({}, testInfo) => {
+  test("lets a start go on without a new sample when there is no recording, on another machine, or when the recording shows no wait", async ({}, testInfo) => {
     const sampled = testInfo.outputPath("sampled");
-    const now = testInfo.outputPath("now.txt");
-    const made = new MadeUpCommands(testInfo, "echo", `echo once >> "${sampled}"; cat "${now}"`, "echo");
+    const made = new MadeUpCommands(testInfo, "echo", `echo once >> "${sampled}"`, "echo");
     const hanging = made.hanging();
-    writeFileSync(now, MadeUpStacks.STUCK);
 
     await hanging.refuseStuckAsync(true);
     made.record(MadeUpStacks.STUCK);
     await hanging.refuseStuckAsync(false);
-    made.record(MadeUpStacks.of("WindowServer", "com.apple.main-thread", 12));
+    for (const recorded of [MadeUpStacks.of("WindowServer", "com.apple.main-thread", 12), MadeUpStacks.RAN]) {
+      made.record(recorded);
+      await hanging.refuseStuckAsync(true);
+    }
+    made.record(MadeUpStacks.STUCK, "not read: sudo was stopped at its limit.\n");
     await hanging.refuseStuckAsync(true);
-    expect(existsSync(sampled)).toBe(false);
 
+    expect(existsSync(sampled)).toBe(false);
+  });
+
+  test("lets a start go on when the recording is less than a minute old, since a slow graphics card may not have finished a command yet", async ({}, testInfo) => {
+    const made = new MadeUpCommands(testInfo, "echo", null, "echo");
+    made.record(MadeUpStacks.STUCK, undefined, 30);
+
+    await made.hanging().refuseStuckAsync(true);
+  });
+
+  test("lets a start go on when a slow graphics card still works: the main thread ran since the recording, runs now, or waits elsewhere", async ({}, testInfo) => {
+    const made = new MadeUpCommands(testInfo, "echo", null, "echo");
     made.record(MadeUpStacks.STUCK);
-    writeFileSync(now, MadeUpStacks.of("WindowServer", "com.apple.main-thread", 12));
-    await hanging.refuseStuckAsync(true);
-    expect(readFileSync(sampled, "utf8")).toBe("once\n");
+
+    for (const threads of [MadeUpStacks.threads("0:04.13"), MadeUpStacks.threads(undefined, "0:09.65"), MadeUpStacks.threads(undefined, undefined, 156)]) {
+      made.sample(MadeUpStacks.STUCK, threads);
+      await made.hanging().refuseStuckAsync(true);
+    }
+    for (const stacks of [MadeUpStacks.of("WindowServer", "com.apple.main-thread", 12), MadeUpStacks.RAN, MadeUpStacks.STUCK.replace("start + 3056", "start + 4001")]) {
+      made.sample(stacks);
+      await made.hanging().refuseStuckAsync(true);
+    }
   });
 
   test("lets a start go on when the new sample can't be read", async ({}, testInfo) => {
-    const made = new MadeUpCommands(testInfo, "echo", "exit 3", "echo");
+    const sampled = testInfo.outputPath("sampled");
+    const made = new MadeUpCommands(testInfo, "echo", `echo once >> "${sampled}"; exit 3`, "echo");
     made.record(MadeUpStacks.STUCK);
 
     await made.hanging().refuseStuckAsync(true);
+
+    expect(readFileSync(sampled, "utf8")).toBe("once\n");
   });
 
   test("adds the machine's state to one file, each with its time", async ({}, testInfo) => {
@@ -216,6 +269,7 @@ test.describe("what a hanging start of the app waits for", () => {
 
     expect(readFileSync(path.join(folder, HangingStart.PROCESSES), "utf8")).toMatch(/ launchd$/mu);
     expect(readFileSync(path.join(folder, HangingStart.STACKS), "utf8")).toMatch(/^Process: +WindowServer \[\d+\]/mu);
+    expect(HangingStart.standstillIn(MadeUpStacks.STUCK, readFileSync(path.join(folder, HangingStart.THREADS), "utf8"))).toMatch(/^\d+ \d+:\d\d\.\d\d /u);
     expect(readFileSync(path.join(folder, HangingStart.REPORTS), "utf8")).not.toMatch(/^not read: /u);
     const [first, second] = readFileSync(path.join(folder, HangingStart.LOG), "utf8").split("\n", 2);
     if (first !== "not read: sudo was stopped at its limit." || second !== "what came before:")
