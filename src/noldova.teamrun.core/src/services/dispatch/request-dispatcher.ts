@@ -571,7 +571,7 @@ export class RequestDispatcher {
       case MethodName.ProviderCreate:
         return (await this.providers.createAsync(ProviderCreateParams.fromJson(payload))).toJson();
       case MethodName.ProviderUpdate:
-        return (await this.providers.updateAsync(ProviderUpdateParams.fromJson(payload))).toJson();
+        return (await this.engine.updateProviderAsync(ProviderUpdateParams.fromJson(payload))).toJson();
       case MethodName.ProviderSetEnabled:
         return (await this.providers.setEnabledAsync(ProviderEnabledParams.fromJson(payload))).toJson();
       case MethodName.ProviderCheck:

@@ -927,6 +927,12 @@ export interface IProviderAdapter {
   readonly takesNotes?: boolean;
 
   /**
+   * Whether a summary TeamRun has the provider's model write for a compaction may take as long as it needs, since a slow model writes it, such as one
+   * on the person's own computer. Absent or `false`: TeamRun waits `Resources.ownSummaryTimeout`.
+   */
+  readonly hasSlowSummaries?: boolean;
+
+  /**
    * The mode a plan-first turn starts in, one of `modes`, read-only; the turn goes on in its requested `mode` once the person approves its plan.
    * Absent or `null` when the provider has none, and then a chat's Plan first doesn't apply to its replies.
    */
@@ -2246,15 +2252,17 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * on it is dropped, and every membership forgets its session on it, a kept one too; sessions on other
    * providers, and the provider's sessions after the move, are kept.
    * Rejects while a reply on the provider is open.
+   * @returns The members that left a session, a current or a kept one, as they were before.
    */
-  resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<void>;
+  resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Forgets the sessions kept for a provider in every chat, as when it is deleted; the current sessions stay.
    * @param providerId The provider.
    * @param transaction The transaction to write in.
+   * @returns The members that lost a kept session, as they were before.
    */
-  forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void>;
+  forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Removes memberships before deleting a teammate; rejects while an affected conversation has an open reply.
@@ -3341,6 +3349,8 @@ export interface IProvidersService {
    * sign-in check and forgets the provider sessions kept in the old one; a new directory that is empty gets the kind's `prepareProfile`.
    * It also sets or clears the server path the parameters name, which the runtime takes only from the app's main process.
    * @param params The provider id, the label, the absolute profile directory, the own servers' switch or `null`, and the server path or `null`.
+   * @param leftAsync What else to do in the same transaction for the chats' members whose session the provider's new profile folder or server
+   * address ended, given as they were before.
    * @returns The updated provider.
    * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist,
    * `ErrorCode.InvalidParams` when the directory or a server path is not absolute, a server path names a kind without
@@ -3351,7 +3361,8 @@ export interface IProvidersService {
    * and whatever the kind's `prepareProfile` throws, with the provider
    * left as it was.
    */
-  updateAsync(params: ProviderUpdateParams): Promise<Provider>;
+  updateAsync(params: ProviderUpdateParams,
+    leftAsync?: (before: Provider, after: Provider, members: readonly ChatMember[], transaction: SqlTransaction) => Promise<void>): Promise<Provider>;
 
   /**
    * Enables or disables a provider, keeps its row, folder and settings, and publishes
@@ -4222,7 +4233,17 @@ export interface IChatEngine {
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
 
   /**
-   * Updates a teammate as `ITeammatesService.updateAsync` does. When its provider changes, no chat gets a permission mode that allows more than before
+   * Updates a provider as `IProvidersService.updateAsync` does, and in the same transaction leaves a line in each chat where a teammate's session
+   * ended because the profile folder or the server address changed.
+   * @param params The changes.
+   * @returns The updated provider.
+   * @throws ServiceException as `IProvidersService.updateAsync` does.
+   */
+  updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
+
+  /**
+   * Updates a teammate as `ITeammatesService.updateAsync` does. When its provider changes, each chat that follows it and where it had a session gets
+   * a line that says so. When its provider changes, no chat gets a permission mode that allows more than before
    * unless the update names one: without a mode in `params`, the teammate's own comes along at the same level or a stricter one, and a mode chosen in a
    * chat stays there the same way.
    * @param params The changes.
@@ -9617,6 +9638,16 @@ export declare class Resources {
   public static readonly sustainStoppedBeforeWriting: string;
 
   /**
+   * What a continuation is told of a stopped turn that the provider had started by itself, before what that turn wrote: the note of its start.
+   */
+  public static formatSustainWoken(note: string): string;
+
+  /**
+   * What follows `formatSustainWoken` when that turn stopped before it wrote anything.
+   */
+  public static readonly sustainWokenStopped: string;
+
+  /**
    * The window a handover's target is taken to have when no reply on its provider and model reported one.
    */
   public static readonly handoverDefaultWindowTokens: number;
@@ -9868,6 +9899,29 @@ export declare class Resources {
    * @param by The name of the teammate that reset it, or `null` for the person.
    */
   public static formatSessionReset(name: string, by: string | null): string;
+
+  /**
+   * Formats the chat's line for a teammate whose own provider changed.
+   * @param name The teammate's name.
+   * @param provider The new provider's label.
+   * @param isKept Whether the chat keeps a session the teammate had on that provider.
+   */
+  public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string;
+
+  /**
+   * Formats the chat's line for a teammate whose session ended because its provider's profile folder or server address changed.
+   * @param name The teammate's name.
+   * @param provider The provider's label.
+   * @param isFolder Whether the folder changed, or else the server address.
+   */
+  public static formatSessionProviderMoved(name: string, provider: string, isFolder: boolean): string;
+
+  /**
+   * Formats the chat's line for a teammate that took over the chat and left its own session there.
+   * @param name The teammate's name.
+   * @param goesOn Whether it goes on in another session, or starts a new one.
+   */
+  public static formatSessionTakenOver(name: string, goesOn: boolean): string;
 
   /**
    * Formats the chat's line for a teammate's provider, model, effort and speed set or cleared in a chat, each by the name the person sees.
@@ -15534,15 +15588,17 @@ export declare class ChatsService implements IChatsService {
    * on it is dropped, and every membership forgets its session on it, a kept one too; sessions on other
    * providers, and the provider's sessions after the move, are kept.
    * Rejects while a reply on the provider is open.
+   * @returns The members that left a session, a current or a kept one, as they were before.
    */
-  public resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<void>;
+  public resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Forgets the sessions kept for a provider in every chat, as when it is deleted; the current sessions stay.
    * @param providerId The provider.
    * @param transaction The transaction to write in.
+   * @returns The members that lost a kept session, as they were before.
    */
-  public forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void>;
+  public forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Removes memberships before deleting a teammate; rejects while an affected conversation has an open reply.
@@ -17178,7 +17234,8 @@ export declare class ProvidersService implements IProvidersService {
   /**
    * @inheritdoc
    */
-  public updateAsync(params: ProviderUpdateParams): Promise<Provider>;
+  public updateAsync(params: ProviderUpdateParams,
+    leftAsync?: (before: Provider, after: Provider, members: readonly ChatMember[], transaction: SqlTransaction) => Promise<void>): Promise<Provider>;
 
   /**
    * @inheritdoc
@@ -17466,6 +17523,42 @@ export declare class OfferedChoice {
    * @returns The `model`, `effort` and `speed`, each `null` with none chosen.
    */
   public toNames(): JsonObject;
+}
+
+/**
+ * The line a chat gets when a teammate's next reply there doesn't go on in its last session.
+ */
+export declare class SessionChangedLine {
+  private constructor(teammate: Teammate, text: string);
+
+  /**
+   * The line for a teammate whose own provider changed.
+   * @param teammate The teammate, as it is after the change.
+   * @param provider Its new provider.
+   * @param isKept Whether the chat keeps a session the teammate had on that provider.
+   */
+  public static ofOwnProvider(teammate: Teammate, provider: Provider, isKept: boolean): SessionChangedLine;
+
+  /**
+   * The line for a teammate whose provider got another profile folder or server address.
+   * @param teammate The teammate.
+   * @param before The provider before the change.
+   * @param after The provider after it.
+   */
+  public static ofMovedProvider(teammate: Teammate, before: Provider, after: Provider): SessionChangedLine;
+
+  /**
+   * The line for a teammate that took over a chat without a teammate and left its own session there.
+   * @param teammate The teammate.
+   * @param goesOn Whether it goes on in another session, or starts a new one.
+   */
+  public static ofTakeOver(teammate: Teammate, goesOn: boolean): SessionChangedLine;
+
+  /**
+   * The note's one detail, with the text and the payload.
+   * @param createdAt When the session was left.
+   */
+  public toDetail(createdAt: string): MessageDetail;
 }
 
 /**
@@ -20078,6 +20171,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.deleteProviderAsync}.
    */
   public deleteProviderAsync(params: ProviderIdParams): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.updateProviderAsync}.
+   */
+  public updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
 
   /** Updates a teammate; when its provider changes, its mode and each chat's come along at the same level or a stricter one. */
   public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
@@ -22748,9 +22846,11 @@ export declare class ChatHeirs {
    * @param teammates The teammates.
    * @param registry The provider kinds, for their modes.
    * @param log The log that says why a teammate's own session ended, or `null`.
+   * @param insertLineAsync Puts a line in the chat, in the transaction that gives it to the teammate, and returns what tells the windows after it.
    */
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, providers: IProvidersService, teammates: ITeammatesService,
-    registry: ProviderKindRegistry, log: ILog | null);
+    registry: ProviderKindRegistry, log: ILog | null,
+    insertLineAsync: (chatId: string, line: SessionChangedLine, transaction: SqlTransaction) => Promise<() => void>);
 
   /**
    * Finds a chat, and gives it to its heir first when the default teammate left it. Calls for the same chat share one search.

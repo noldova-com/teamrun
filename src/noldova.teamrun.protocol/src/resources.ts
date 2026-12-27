@@ -220,6 +220,7 @@ export class Resources {
   public static readonly paragraphSeparator: string = "\n\n";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly sessionChangedSource: string = "sessionChanged";
   public static readonly wentAheadSource: string = "wentAhead";
   public static readonly sessionCompactedSource: string = "sessionCompacted";
   public static readonly throughSequenceField: string = "throughSequence";

@@ -88,6 +88,23 @@ export class LocalShellTests {
   }
 
   @TestMethod
+  public async givesLettersOfAnyLanguageAsUtf8Async(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    writeFileSync(directory.resolve("grüße я.txt"), String.empty);
+    const older = "[Console]::OutputEncoding = [Text.Encoding]::ASCII; ";
+    const command = "(Get-ChildItem).Name; cmd /c dir /b\nZz-Missingя";
+
+    await LocalShellTests.eachProgramAsync(async program => {
+      const [before, after] = await Promise.all([older + command, older + LocalShell.modules + command]
+        .map(t => LocalShellTests.runAsync(program, t, directory.path, LocalShellTests.RESTRICTED)));
+
+      Assert.isFalse(String(before?.[0]).includes("grüße"), String(before?.[0]));
+      Assert.areEqual(JSON.stringify(["grüße я.txt", "grüße я.txt"]), JSON.stringify(String(after?.[0]).trim().split(/\r?\n/u)), program);
+      Assert.isTrue(String(after?.[1]).includes("Zz-Missingя"), String(after?.[1]));
+    });
+  }
+
+  @TestMethod
   @TestData("$?; $Error.Count; @'\nkept text\n'@\nZz-Missing\n& ./script.ps1\n$Error.Count\nexit 3")
   @TestData("# A note\necho made\ncmd /c exit 5")
   public async runsACommandAsBeforeAlsoWhereThePolicyRefusesScriptsAsync(command: string): Promise<void> {
@@ -111,7 +128,7 @@ export class LocalShellTests {
     for (const name of ["Utility", "Management"])
       LocalShellTests.addModule(directory, join("Modules", `Microsoft.PowerShell.${name}`), "Get-Nothing", "nothing");
     const modules = LocalShell.modules.replace("$PSHOME", `'${directory.path}'`);
-    const locked = `$ExecutionContext.SessionState.LanguageMode = '${language}'; `;
+    const locked = `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ExecutionContext.SessionState.LanguageMode = '${language}'; `;
     const command = "$?; $Error.Count; echo made\n[IO.File]::Exists('a')\nZz-Missing\n$Error.Count\n[string]$ExecutionContext.SessionState.LanguageMode\n"
       + `Import-Module '${directory.resolve("Modules", "Microsoft.PowerShell.Utility")}'\nexit 3`;
 

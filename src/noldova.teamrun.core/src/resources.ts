@@ -1847,6 +1847,7 @@ export class Resources {
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly sustainStoppedBeforeWriting: string =
     "Your last turn stopped at a usage limit before it wrote anything. Answer the message above from the start.";
+  public static readonly sustainWokenStopped: string = "It stopped at a usage limit before it wrote anything. Go on from there.";
   public static readonly indexMessageText: string =
     `INSERT INTO messageText (rowid, text) SELECT m.rowid, ${Resources.formatMessageText("m")} FROM messages m WHERE ${Resources.formatSettled("m")}`;
   public static readonly createMessageText: readonly string[] = [
@@ -2901,6 +2902,10 @@ export class Resources {
 
   public static formatSustainReturned(kind: string, label: string, model: string | null): string {
     return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because its usage reset`;
+  }
+
+  public static formatSustainWoken(note: string): string {
+    return `Your last turn started by itself, after you answered the message above: ${note}`;
   }
 
   public static formatSustainContinued(written: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
@@ -5084,6 +5089,20 @@ export class Resources {
 
   public static formatSessionReset(name: string, by: string | null): string {
     return Object.isNull(by) ? `Context reset for ${name}.` : `Context reset for ${name} by ${by}.`;
+  }
+
+  public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string {
+    const next = isKept ? `goes on in the session ${name} had there, or starts a new one when that no longer fits` : "starts a new session";
+    return `${name}'s provider changed to ${provider}, so the next reply in this chat ${next}.`;
+  }
+
+  public static formatSessionProviderMoved(name: string, provider: string, isFolder: boolean): string {
+    return `The ${isFolder ? "profile folder" : "server address"} of ${provider} changed, so ${name}'s next reply in this chat starts a new session.`;
+  }
+
+  public static formatSessionTakenOver(name: string, goesOn: boolean): string {
+    return `${name} took over this chat, so the next reply ${goesOn ? "goes on in another session than" : "starts a new session instead of"} `
+      + `the one ${name} last had here.`;
   }
 
   public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean,

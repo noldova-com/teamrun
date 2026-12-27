@@ -130,6 +130,7 @@ export class FakeAcpAgent {
     input.on("line", line => this.receive(JsonReader.parse(line)));
     input.on("close", () => {
       if (this.garbled) writeFileSync(join(process.cwd(), "load-closed.txt"), "");
+      if (process.env["TEAMRUN_FAKE_ACP_NOTES_CLOSE"] === "1") writeFileSync(join(process.cwd(), "input-closed.txt"), "");
       if (process.env["TEAMRUN_FAKE_ACP_CLOSE_CHILD"] === "1")
         writeFileSync(join(process.cwd(), "close-child.txt"), String(FakeTaskTree.start(join(process.cwd(), "close-child-tree.txt"), 1, "stay", true).pid));
       if (this.garbled || process.env["TEAMRUN_FAKE_ACP_STAY_OPEN"] === "1") setInterval(() => undefined, 1000);
@@ -1048,7 +1049,8 @@ export class FakeAcpAgent {
 
   private startBackground(id: number, prompt: string): void {
     const tree = join(process.cwd(), `task-tree-${process.pid}-${++this.trees}.txt`);
-    const task = FakeTaskTree.start(tree, 2, "follow", process.env["TEAMRUN_FAKE_ACP_TASK_OUTLIVES"] === "1");
+    const mode = process.env["TEAMRUN_FAKE_ACP_TASK_LEAVES"] === "1" ? "leave" : "follow";
+    const task = FakeTaskTree.start(tree, 2, mode, process.env["TEAMRUN_FAKE_ACP_TASK_OUTLIVES"] === "1");
     const exited = (): void => {
       clearInterval(started);
       this.fail(id, "The task exited before it started");

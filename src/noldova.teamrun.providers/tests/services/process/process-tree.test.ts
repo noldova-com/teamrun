@@ -323,7 +323,7 @@ export class ProcessTreeTests {
 
   @Category("ProcessListing")
   @TestMethod
-  public async endsNothingUnderAProcessThatIsNotRunningOrThatRunsOnWindows(): Promise<void> {
+  public async endsNothingUnderAProcessThatIsNotRunning(): Promise<void> {
     using directory = new TemporaryDirectory();
     const path = directory.resolve("tree.txt");
     const program = WatchedTaskTree.start(path, 2);
@@ -334,13 +334,53 @@ export class ProcessTreeTests {
 
       await ProcessTreeTests.contextTree("linux", log).endDescendants(ProcessTreeTests.GONE);
       await ProcessTreeTests.contextTree("linux", log).endDescendants(0);
-      await ProcessTreeTests.contextTree("win32", log).endDescendants(root);
 
       Assert.areEqual(JSON.stringify([true, true, 0]), JSON.stringify([FakeTaskTree.runs(root), FakeTaskTree.runs(child), log.lines.length]));
     }
     finally {
       FakeTaskTree.endAll(path);
     }
+  }
+
+  @TestMethod
+  public async notesOnWindowsWhatRunsUnderAProcessAndEndsWhatIsLeftOfItOnceTheProcessHasExited(): Promise<void> {
+    const start = Date.now() - 60_000;
+    const [root, child, older, grandchild, late, reused] = [1001, 1002, 1003, 1004, 1005, 1006];
+    const remaining = [[ProcessTreeTests.ANCESTOR, 1, start - 60_000], [older, root, start - 10_000]];
+    const runner = new ListingCommandRunner([
+      ProcessTreeTests.listing("win32", [...remaining, [root, ProcessTreeTests.ANCESTOR, start], [child, root, start + 10_000],
+        [grandchild, child, start + 20_000], [reused, child, start + 20_000]]),
+      ProcessTreeTests.listing("win32", [...remaining, [grandchild, child, start + 20_000], [late, child, start + 25_000], [reused, 1, start + 50_000]]),
+      ProcessTreeTests.listing("win32", [...remaining, [reused, 1, start + 50_000]]),
+      ProcessTreeTests.listing("win32", [...remaining, [late, child, start + 25_000]])]);
+    const tree = ProcessTreeTests.tree("win32", runner);
+
+    await tree.endDescendants(root);
+    const noted = runner.calls;
+    await tree.endLeftovers(root, start, start + 30_000);
+    const ended = runner.calls;
+    await tree.endLeftovers(root, start, start + 30_000);
+
+    const script = runner.commands[2]?.arguments.at(-1);
+    Assert.isDefined(script);
+    Assert.areEqual("1,3,4", [noted, ended, runner.calls].join());
+    Assert.isTrue(script.startsWith(`${Resources.powershellStartedScript}$ids = @(${String(grandchild)}, ${String(late)}); ` +
+      `$starts = @(${String(start + 20_000)}, ${String(start + 25_000)}); `), script);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async notesNothingOnWindowsUnderAProcessThatIsNotListedOrWhenItCannotList(listed: boolean): Promise<void> {
+    const start = Date.now() - 60_000;
+    const left = ProcessTreeTests.listing("win32", [[1003, 1002, start]]);
+    const runner = new ListingCommandRunner([listed ? ProcessTreeTests.listing("win32", [[1002, 1001, start], [1003, 1002, start]]) : null, left]);
+    const tree = ProcessTreeTests.tree("win32", runner);
+
+    await tree.endDescendants(1001);
+    await tree.endLeftovers(1001, start, start + 30_000);
+
+    Assert.areEqual(2, runner.calls);
   }
 
   @TestMethod
@@ -352,11 +392,10 @@ export class ProcessTreeTests {
     const tree = new ProcessTree(platform, new ListingCommandRunner([null]), process.env, 10_000, new NodeTimer(), 100, undefined, null, undefined, log, context);
 
     const ended = [await tree.endOwnTree(1001, Date.now()), await tree.endOwnTree(1002, Date.now()), await tree.endOwnTree(0, Date.now())];
-    await tree.endDescendants(1001);
-    await tree.endDescendants(1002);
-    await tree.endDescendants(0);
-
     const windows = platform === "win32";
+    for (const processId of windows ? [] : [1001, 1002, 0])
+      await tree.endDescendants(processId);
+
     Assert.areEqual(JSON.stringify([false, false, false]), JSON.stringify(ended));
     Assert.areEqual(JSON.stringify(windows ? [1001, 1002] : [1001, 1002, 1001, 1002]), JSON.stringify(context.reads));
     Assert.areEqual(JSON.stringify([`tree 1002 ${String(grace)} 10000`, ...windows ? [] : [`descendants 1002 ${String(grace)} 10000`]]), JSON.stringify(context.ends));
