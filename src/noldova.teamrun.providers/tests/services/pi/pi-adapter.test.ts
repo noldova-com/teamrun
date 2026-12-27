@@ -1950,11 +1950,15 @@ export class PiAdapterTests {
     const results = [await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal),
       await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal)];
     rmSync(mark, { recursive: true });
+    writeFileSync(mark, String(first.nativeSessionId));
     results.push(await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal));
+    const isKept = existsSync(mark);
+    results.push(await host.createAdapter().runTurn(request, new RecordingTurnListener(), new AbortController().signal));
 
     Assert.areEqual(JSON.stringify(results.map(() => [TurnOutcome.Completed, null, true])), JSON.stringify(results.map(t => [t.outcome, t.error, t.isSent])));
-    Assert.areEqual(JSON.stringify(["The whole chat", "Again", "Again"].map(t => Resources.formatRolePrompt("Be brief", t))),
+    Assert.areEqual(JSON.stringify(["The whole chat", "Again", "Again", "Again"].map(t => Resources.formatRolePrompt("Be brief", t))),
       JSON.stringify(host.commands("prompt").slice(1).map(t => t["message"])));
+    Assert.isFalse(isKept);
   }
 
   @TestMethod
