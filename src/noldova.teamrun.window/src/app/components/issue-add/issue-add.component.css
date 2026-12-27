@@ -1,0 +1,29 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.form {
+  display: flex;
+  gap: var(--nol-space-2);
+  align-items: center;
+}
+
+.field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.failure {
+  margin: var(--nol-space-2) 0 0;
+  color: var(--nol-warning);
+  overflow-wrap: anywhere;
+}

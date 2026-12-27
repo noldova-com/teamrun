@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, Component, computed, effect, inject, Injector, input, type InputSignal, type Signal, signal, untracked,
+import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, type InputSignal, type Signal, signal, untracked, viewChild,
   type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
@@ -17,6 +17,7 @@ import { IconButtonComponent, OverlayAlignment, OverlaySide, PopoverDirective, P
   TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { TeammateSourceState } from "../../enums/teammate-source-state";
 import type { ChatPullRequest } from "../../models/chat-pull-request";
 import type { NumberedPullRequest } from "../../models/numbered-pull-request";
 import { OpenIssueList } from "../../models/open-issue-list";
@@ -26,6 +27,7 @@ import { PullRequestSection } from "../../models/pull-request-section";
 import { PullRequestLooks } from "../../services/pull-request-looks";
 import { TeammateOpenIssues } from "../../services/teammate-open-issues";
 import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
+import { IssueAddComponent } from "../issue-add/issue-add.component";
 import { IssueRowComponent } from "../issue-row/issue-row.component";
 import { NumberedPullRequestRowComponent } from "../numbered-pull-request-row/numbered-pull-request-row.component";
 import { PullRequestRowComponent } from "../pull-request-row/pull-request-row.component";
@@ -34,8 +36,8 @@ import { PullRequestRowComponent } from "../pull-request-row/pull-request-row.co
   selector: "nol-teamrun-teammate-pull-requests",
   templateUrl: "./teammate-pull-requests.component.html",
   styleUrl: "./teammate-pull-requests.component.css",
-  imports: [IconButtonComponent, IssueRowComponent, NumberedPullRequestRowComponent, PopoverDirective, PopoverTriggerDirective, PullRequestRowComponent,
-    TooltipDirective]
+  imports: [IconButtonComponent, IssueAddComponent, IssueRowComponent, NumberedPullRequestRowComponent, PopoverDirective, PopoverTriggerDirective,
+    PullRequestRowComponent, TooltipDirective]
 })
 export class TeammatePullRequestsComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -45,8 +47,17 @@ export class TeammatePullRequestsComponent {
   private readonly read: WritableSignal<Signal<OpenPullRequestList>> = signal(signal(OpenPullRequestList.reading));
   private readonly issueRead: WritableSignal<Signal<OpenIssueList>> = signal(signal(OpenIssueList.reading));
 
+  private readonly trigger: Signal<PopoverTriggerDirective | undefined> = viewChild(PopoverTriggerDirective);
+  private readonly counts: Signal<ElementRef<HTMLElement> | undefined> = viewChild(PopoverTriggerDirective, { read: ElementRef });
+  private readonly adder: Signal<IssueAddComponent | undefined> = viewChild(IssueAddComponent);
+  private readonly addButton: Signal<ElementRef<HTMLElement> | undefined> = viewChild("addButton", { read: ElementRef });
+  private origin: HTMLElement | null = null;
+  private isPinned: boolean = false;
+
   public readonly teammateId: InputSignal<string> = input.required<string>();
   public readonly name: InputSignal<string> = input.required<string>();
+  public readonly chatId: InputSignal<string | null> = input<string | null>(null);
+  public readonly canAdd: Signal<boolean> = computed(() => this.issueLists.accessState() === TeammateSourceState.Shown);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly hover: PopoverOpening = PopoverOpening.Hover;
@@ -56,6 +67,7 @@ export class TeammatePullRequestsComponent {
   protected readonly issueLook: PullRequestIconGroup = PullRequestLooks.openIssue();
   protected readonly failedMask: string = Resources.formatCssUrl(GitHubLooks.ofRun(CheckState.Failed).icon);
   protected readonly isOpen: WritableSignal<boolean> = signal(false);
+  protected readonly isAdding: WritableSignal<boolean> = signal(false);
   protected readonly list: Signal<OpenPullRequestList> = computed(() => this.read()());
   protected readonly items: Signal<readonly ChatPullRequest[]> = computed(() => this.list().items);
   protected readonly failing: Signal<readonly ChatPullRequest[]> = computed(() => this.items().filter(t => t.isFailing));
@@ -63,7 +75,8 @@ export class TeammatePullRequestsComponent {
   protected readonly issues: Signal<OpenIssueList> = computed(() => this.issueRead()());
   protected readonly failures: Signal<readonly string[]> = computed(() => [...new Set([...this.list().failures, ...this.issues().failures])]);
   protected readonly issueCount: Signal<number> = computed(() => this.issues().isPending ? 0 : this.issues().items.length);
-  protected readonly isShown: Signal<boolean> = computed(() => this.list().total > 0 || this.issues().items.length > 0 || this.failures().length > 0);
+  protected readonly hasWork: Signal<boolean> = computed(() => this.list().total > 0 || this.issues().items.length > 0 || this.failures().length > 0);
+  protected readonly isShown: Signal<boolean> = computed(() => this.hasWork() || this.isAdding());
   protected readonly isCounted: Signal<boolean> = computed(() => !this.list().isPending && this.list().total > 0);
   protected readonly label: Signal<string> = computed(() => {
     const isUnread = this.list().failures.length > 0;
@@ -102,6 +115,35 @@ export class TeammatePullRequestsComponent {
         this.issueLists.unfollow(teammateId);
       });
     });
+    effect(() => {
+      if (this.trigger()?.isOpen() === true || !this.isPinned)
+        return;
+      this.isPinned = false;
+      untracked(() => this.isAdding.set(false));
+    });
+  }
+
+  public addIssue(origin: HTMLElement): void {
+    this.origin = origin;
+    this.startAdding();
+  }
+
+  protected startAdding(): void {
+    this.isAdding.set(true);
+    afterNextRender(() => {
+      if (this.trigger()?.isOpen() !== true)
+        this.counts()?.nativeElement.click();
+      this.isPinned = true;
+      afterNextRender(() => this.adder()?.focus(), { injector: this.injector });
+    }, { injector: this.injector });
+  }
+
+  protected stopAdding(): void {
+    this.isAdding.set(false);
+    if (this.hasWork())
+      afterNextRender(() => this.addButton()?.nativeElement.focus(), { injector: this.injector });
+    else
+      this.origin?.focus();
   }
 
   protected startCard(): void {

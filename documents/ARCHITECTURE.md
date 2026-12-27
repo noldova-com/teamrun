@@ -3381,7 +3381,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An issue that is closed, or a number that is a pull request, goes back to the engine with `IssuesSettle` and the time of the newest message, push or pull request it was asked for, `newestAt`: `settledIssues` keeps it off every list until something newer names it.
   Deleting a teammate deletes its names, leaves the issues somebody gave it to nobody, so none goes back to a teammate that had it before, and deletes the rows of `pullRequestTexts` and `settledIssues` that no other teammate's pull request or issue needs; an answer that comes from GitHub after the deletion writes none.
   **This chat** shows only the issues in the repositories of the chat's branches.
-  `IssueRowComponent` draws a row with the issue's title, repository and number.
+  `IssueRowComponent` draws a row with the issue's title, repository and number, and beside a teammate's name also the menu that takes the issue away.
+  `IssueAddComponent` is the field of the card and of the Work view that gives an issue; both show it only while `accessState` is `Shown`, since it reads the issue first.
+  It takes an address, `owner/repository#12` or a number, and a number means an issue of the chat's only repository, the one `ChatPullRequests` lists; with several, or none, it asks for the repository.
+  `TeammateOpenIssues` reads the issue with `git-github.readReference` and refuses one that isn't there, is closed or is a pull request, then sends `TeammateIssueGive` and lists again with the item it read, so the row shows at once without another read.
+  While the field is open, the card stays open as a pressed one does, and a teammate with nothing open shows its card's button only for that time.
   A row of an open pull request in the card and in the Work view has a "…" menu that approves it, requests changes, merges it or closes it (#1471).
   `PullRequestActing` reads what the account may do with `git-github.readPullRequestActions` once the pointer or the focus has stayed on the row for 150 ms, and again after 10 seconds at the earliest; an account that may do nothing gets no button.
   `PullRequestActings` keeps one for each pull request and window, so an open question and its text outlive a row that is drawn anew, and forgets them all when another account signs in.

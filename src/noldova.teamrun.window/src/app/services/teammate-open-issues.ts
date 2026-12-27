@@ -13,11 +13,13 @@ import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostingProtocolException, HostItem, HostItemList, HostReferenceList } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, ProtocolException, type TeammateIssue, TeammateIssueList, type UnreadCommits } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, ProtocolException, type TeammateIssue, TeammateIssueGiveParams, TeammateIssueList,
+  type UnreadCommits } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { TeammateSourceState } from "../enums/teammate-source-state";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
+import type { IssueAddress } from "../models/issue-address";
 import { IssueRead } from "../models/issue-read";
 import { OpenIssueList } from "../models/open-issue-list";
 import { RateLimit } from "../models/rate-limit";
@@ -42,7 +44,9 @@ export class TeammateOpenIssues {
   private reads: Map<string, IssueRead> = new Map();
   private limit: RateLimit = new RateLimit();
   private account: number = 0;
+  private readonly given: Map<string, HostItem> = new Map();
   private cancel: (() => void) | null = null;
+  private listing: Promise<void> = Promise.resolve();
   private isListing: boolean = false;
   private isListOwed: boolean = false;
   private isReading: boolean = false;
@@ -124,6 +128,33 @@ export class TeammateOpenIssues {
     return new OpenIssueList(items, failures, isPending);
   }
 
+  public get accessState(): Signal<TeammateSourceState> {
+    return this.access.state;
+  }
+
+  public async findAsync(address: IssueAddress): Promise<HostItem | null> {
+    const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, address.toReference().toJson());
+    return Object.isNull(answer) ? null : HostItem.fromJson(answer);
+  }
+
+  public async giveAsync(address: IssueAddress, teammateId: string, item: HostItem): Promise<void> {
+    await this.decideAsync(address, teammateId);
+    const key = IssueRead.nameOf(address.host, address.path, address.number);
+    this.given.set(key, item);
+    await this.listAgainAsync();
+    this.given.delete(key);
+  }
+
+  public async takeAsync(address: IssueAddress): Promise<void> {
+    await this.decideAsync(address, null);
+    await this.listAgainAsync();
+  }
+
+  public static isExpected(error: unknown): error is Error {
+    return error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof HostingProtocolException
+      || error instanceof ProtocolException;
+  }
+
   public stop(): void {
     this.holders.clear();
     this.cancelWait();
@@ -136,7 +167,18 @@ export class TeammateOpenIssues {
     if (this.isListing)
       this.isListOwed = true;
     else if (this.holders.size > 0)
-      void this.listAsync();
+      this.listing = this.listAsync();
+  }
+
+  private async decideAsync(address: IssueAddress, teammateId: string | null): Promise<void> {
+    await this.context.requestAsync(Resources.formatQualifiedName(MethodName.TeammateIssueGive), new TeammateIssueGiveParams(address.url, teammateId).toJson());
+  }
+
+  private async listAgainAsync(): Promise<void> {
+    while (this.isListing)
+      await this.listing;
+    this.list();
+    await this.listing;
   }
 
   private async listAsync(): Promise<void> {
@@ -149,6 +191,11 @@ export class TeammateOpenIssues {
         const key = IssueRead.keyOf(issue);
         const read = this.reads.get(key) ?? IssueRead.of(issue);
         read?.nameAgain(issue);
+        const item = this.given.get(key);
+        if (!Object.isUndefined(item) && !Object.isNull(read)) {
+          read.start();
+          read.answer(item, this.timer.now() + Resources.pullRequestBranchReadInterval);
+        }
         if (!Object.isNull(read))
           reads.set(key, read);
       }
@@ -334,10 +381,5 @@ export class TeammateOpenIssues {
   private cancelWait(): void {
     this.cancel?.();
     this.cancel = null;
-  }
-
-  private static isExpected(error: unknown): error is Error {
-    return error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof HostingProtocolException
-      || error instanceof ProtocolException;
   }
 }

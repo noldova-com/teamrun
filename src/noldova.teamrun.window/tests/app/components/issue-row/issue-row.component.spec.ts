@@ -9,15 +9,18 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { ReferenceState } from "@noldova/git.hosting.protocol";
+import { MethodName, TeammateIssueGiveParams } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page } from "vitest/browser";
 
 import { IssueRowComponent } from "../../../../src/app/components/issue-row/issue-row.component";
+import { TeammateOpenIssues } from "../../../../src/app/services/teammate-open-issues";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("IssueRowComponent", () => {
@@ -39,6 +42,7 @@ describe("IssueRowComponent", () => {
 
   afterEach(() => {
     fixture.destroy();
+    TeammateOpenIssues.release(context);
     AppearanceFixture.reset();
   });
 
@@ -53,5 +57,38 @@ describe("IssueRowComponent", () => {
     await Wait.until(() => expect(document.querySelector("[role=tooltip]")?.textContent.trim()).toBe(title));
     button.click();
     expect(context.links).toEqual(["https://github.com/noldova-com/trail-notes/issues/214"]);
+  });
+
+  it("offers to take the issue from the teammate it stands beside, on the pointer and the keyboard, and says why it couldn't when that is a failure to expect", async () => {
+    expect(element().querySelector(".actions")).toBeNull();
+    fixture.componentRef.setInput("teammateId", "t1");
+    fixture.componentRef.setInput("teammateName", "Builder");
+    await fixture.whenStable();
+    const more = PartReads.one(element(), ".actions");
+    expect([more.getAttribute("aria-label"), getComputedStyle(more).opacity]).toEqual([`More: ${title}`, "0"]);
+    await page.elementLocator(element()).hover();
+    expect(getComputedStyle(more).opacity).toBe("1");
+    const taken: (string | null)[] = [];
+    context.answer(MethodName.TeammateIssueGive, t => {
+      const { issue, teammateId } = TeammateIssueGiveParams.fromJson(t);
+      taken.push(issue, teammateId);
+      return Promise.reject(PullRequestSamples.failure("The connection is closed."));
+    });
+
+    more.click();
+    const item = await Wait.until(() => PartReads.one(document, "[role=menuitem]"));
+    expect(item.textContent.trim()).toBe("Remove from Builder");
+    item.click();
+
+    await Wait.until(() => expect(PartReads.text(element(), "[role=alert]")).toBe("The connection is closed."));
+    expect(taken).toEqual(["https://github.com/noldova-com/trail-notes/issues/214", null]);
+    const failures = UnhandledRejections.catch();
+    onTestFinished(() => failures.stop());
+    const fault = new RangeError("Not a read failure.");
+    context.answer(MethodName.TeammateIssueGive, () => Promise.reject(fault));
+    more.click();
+    (await Wait.until(() => PartReads.one(document, "[role=menuitem]"))).click();
+    await Wait.until(() => expect(failures.reasons).toEqual([fault]));
+    expect(element().querySelector("[role=alert]")).toBeNull();
   });
 });

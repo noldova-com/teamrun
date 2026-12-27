@@ -44,7 +44,11 @@ export class IssueRead {
   }
 
   public static keyOf(issue: TeammateIssue): string {
-    return Resources.formatNumberedBranchKey(Resources.formatPullRequestRepositoryKey(issue.host, issue.path), issue.number);
+    return IssueRead.nameOf(issue.host, issue.path, issue.number);
+  }
+
+  public static nameOf(host: string, path: string, number: number): string {
+    return Resources.formatNumberedBranchKey(Resources.formatPullRequestRepositoryKey(host, path), number);
   }
 
   public get teammateId(): string {
