@@ -7,10 +7,8 @@
  */
 
 import assert from "node:assert/strict";
-import { setImmediate } from "node:timers/promises";
 import { describe, it } from "node:test";
 
-import type { IDelays } from "../interfaces/i-delays.ts";
 import type { ITestCommandContext } from "../interfaces/i-test-command-context.ts";
 import type { ITestPage } from "../interfaces/i-test-page.ts";
 import type { IVitestLogger } from "../interfaces/i-vitest-logger.ts";
@@ -18,46 +16,11 @@ import type { IVitestPluginContext } from "../interfaces/i-vitest-plugin-context
 import type { IVitestRun } from "../interfaces/i-vitest-run.ts";
 import { NodeDelays } from "../node-delays.ts";
 import { RunningTests } from "../running-tests.ts";
+import { ManualDelays } from "./fixtures/manual-delays.fixture.ts";
 
 const name = "app/history-message.component.spec.ts > HistoryMessageComponent > shows a tool call's output";
 const reported = `The test "${name}" has run for 60 s and not ended.`;
 const running = `The test "${name}" is still running`;
-
-class PendingDelay {
-  public readonly until: number;
-  public readonly resolve: () => void;
-
-  public constructor(until: number, resolve: () => void) {
-    this.until = until;
-    this.resolve = resolve;
-  }
-}
-
-class ManualDelays implements IDelays {
-  private readonly pending: Set<PendingDelay> = new Set();
-  private now: number = 0;
-
-  public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const delay = new PendingDelay(this.now + milliseconds, resolve);
-      this.pending.add(delay);
-      signal.addEventListener("abort", () => {
-        this.pending.delete(delay);
-        reject(signal.reason);
-      }, { once: true });
-    });
-  }
-
-  public async advanceAsync(milliseconds: number): Promise<void> {
-    this.now += milliseconds;
-    for (const delay of [...this.pending].filter(t => t.until <= this.now)) {
-      this.pending.delete(delay);
-      delay.resolve();
-    }
-    await setImmediate();
-    await setImmediate();
-  }
-}
 
 class FakeTestPage implements ITestPage {
   private readonly answer: () => Promise<unknown>;

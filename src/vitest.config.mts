@@ -22,6 +22,7 @@ import { PreBundleCheck } from "../scripts/angular/pre-bundle-check.ts";
 import { PreBundleRun } from "../scripts/angular/pre-bundle-run.ts";
 import { RunningTests } from "../scripts/angular/running-tests.ts";
 import { SpecTransformCheck } from "../scripts/angular/spec-transform-check.ts";
+import { TestHangGuard } from "../scripts/angular/test-hang-guard.ts";
 
 const compilerOptions: { paths: Record<string, string[]> } = JSON.parse(readFileSync(new URL("./tsconfig.spec.json", import.meta.url), "utf8")).compilerOptions;
 const runningTests = new RunningTests(new NodeDelays());
@@ -34,6 +35,7 @@ export default defineConfig({
     new ClassMetadataCoverage(),
     new KeptConnections(),
     new BrowserSessionDiagnostics(),
+    new TestHangGuard(),
     new PreBundleCheck((file, code) => parseSync(file, code, { sourceType: "module" }).errors,
       fileURLToPath(new URL("../_build/angular-pre-bundle.json", import.meta.url))),
     ...new SpecTransformCheck(fileURLToPath(new URL("../_build/angular-spec-transforms", import.meta.url))).plugins

@@ -16,6 +16,7 @@ import { defineConfig } from "vitest/config";
 import { ClassMetadataCoverage } from "../../scripts/angular/class-metadata-coverage.ts";
 import { FreeTestPorts } from "../../scripts/angular/free-test-ports.ts";
 import { KeptConnections } from "../../scripts/angular/kept-connections.ts";
+import { TestHangGuard } from "../../scripts/angular/test-hang-guard.ts";
 
 const paths: Record<string, string[]> = JSON.parse(readFileSync(new URL("./tsconfig.json", import.meta.url), "utf8")).compilerOptions.paths;
 const wildcard = "*";
@@ -30,7 +31,8 @@ const testHost: string = "127.0.0.1";
 export default defineConfig({
   plugins: [
     new ClassMetadataCoverage(),
-    new KeptConnections()
+    new KeptConnections(),
+    new TestHangGuard()
   ],
   resolve: {
     alias: Object.entries(paths).map(([name, targets]) => aliasOf(name, String(targets[0])))
