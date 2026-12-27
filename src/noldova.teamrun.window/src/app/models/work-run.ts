@@ -6,39 +6,59 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { computed, type Signal } from "@angular/core";
+
 import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import { WorkEntryKind } from "../enums/work-entry-kind";
-import { RequestEntry } from "./request-entry";
+import type { RequestEntry } from "./request-entry";
 import { SearchMatch } from "./search-match";
 import type { WaitingEntry } from "./waiting-entry";
 import type { WorkEntry } from "./work-entry";
+import { WorkTally } from "./work-tally";
 
 export class WorkRun {
   public readonly id: string;
   public readonly replies: readonly Message[];
-  public readonly names: readonly string[];
-  public readonly received: number;
-  public readonly sent: number;
-  public readonly commands: number;
-  public readonly failedTasks: number;
-  public readonly requests: readonly RequestEntry[];
-  public readonly listed: readonly WorkEntry[];
+  private readonly tally: Signal<WorkTally> = computed(() => new WorkTally(this.built()));
 
-  public constructor(public readonly first: Message, public readonly messages: readonly Message[], public readonly entries: readonly WorkEntry[],
+  public constructor(public readonly first: Message, public readonly messages: readonly Message[], private readonly built: Signal<readonly WorkEntry[]>,
     public readonly waiting: readonly WaitingEntry[] = [], public readonly follower: Message | null = null,
-    public readonly host: Message = first) {
+    public readonly host: Message = first, public readonly hasEntries: Signal<boolean> = computed(() => built().length > 0)) {
     this.id = first.id;
     this.replies = messages.filter(t => t.author === MessageAuthor.Provider);
-    const received = entries.filter(t => t.kind === WorkEntryKind.From);
-    this.names = [...new Set(received.flatMap(t => t.names))];
-    this.received = received.length;
-    this.sent = entries.filter(t => t.kind === WorkEntryKind.To).length;
-    this.commands = new Set(entries.filter(t => t.kind === WorkEntryKind.Command).map(t => t.sourceKey)).size;
-    this.failedTasks = new Set(entries.filter(t => t.isFailedTask).map(t => t.sourceKey)).size;
-    this.requests = entries.filter(t => t instanceof RequestEntry);
-    const others = entries.filter(t => t.kind !== WorkEntryKind.Empty);
-    this.listed = others.length > 0 ? others : entries;
+  }
+
+  public get entries(): readonly WorkEntry[] {
+    return this.built();
+  }
+
+  public get names(): readonly string[] {
+    return this.tally().names;
+  }
+
+  public get received(): number {
+    return this.tally().received;
+  }
+
+  public get sent(): number {
+    return this.tally().sent;
+  }
+
+  public get commands(): number {
+    return this.tally().commands;
+  }
+
+  public get failedTasks(): number {
+    return this.tally().failedTasks;
+  }
+
+  public get requests(): readonly RequestEntry[] {
+    return this.tally().requests;
+  }
+
+  public get listed(): readonly WorkEntry[] {
+    return this.tally().listed;
   }
 
   public entryHolding(ids: readonly (string | null)[], step: number | null, text: string | null): WorkEntry | null {

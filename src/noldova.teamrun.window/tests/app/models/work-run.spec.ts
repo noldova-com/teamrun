@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal } from "@angular/core";
+
 import { DetailKind, Message, MessageAuthor, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -25,7 +27,7 @@ describe("WorkRun", () => {
 
   it("opens the entry with the word rather than a longer word that contains it", () => {
     const earlier = new WorkEntry("m1:2", WorkEntryKind.From, asked, SampleData.timestamp, "Bob", String.empty, "Other");
-    const run = new WorkRun(asked, [asked], [earlier, said]);
+    const run = new WorkRun(asked, [asked], signal([earlier, said]));
 
     expect(run.entryHolding(["m1"], null, " the ")?.key).toBe("m1:1");
   });
@@ -35,16 +37,16 @@ describe("WorkRun", () => {
   });
 
   it("holds a search hit without words in its message's entry with a text, else in its first entry", () => {
-    expect([new WorkRun(asked, [asked], [quiet, said]).entryHolding(["m1"], null, null)?.key,
-      new WorkRun(asked, [asked], [quiet]).entryHolding(["m1"], null, null)?.key]).toEqual(["m1:1", "m1:0"]);
+    expect([new WorkRun(asked, [asked], signal([quiet, said])).entryHolding(["m1"], null, null)?.key,
+      new WorkRun(asked, [asked], signal([quiet])).entryHolding(["m1"], null, null)?.key]).toEqual(["m1:1", "m1:0"]);
   });
 
   it("holds a search hit in a step in the entry that lists the step", () => {
     const step = new ActivityEntry(SampleData.detail(4, DetailKind.Command, "> npm test"), null);
     const ran = new WorkEntry("m1:steps", WorkEntryKind.Command, asked, SampleData.timestamp, "Ran npm test", String.empty, null, null, [step]);
 
-    expect([new WorkRun(asked, [asked], [said, ran]).entryHolding(["m1"], 4, "links")?.key,
-      new WorkRun(asked, [asked], [said, ran]).entryHolding(["m1"], 5, null)?.key]).toEqual(["m1:steps", "m1:1"]);
+    expect([new WorkRun(asked, [asked], signal([said, ran])).entryHolding(["m1"], 4, "links")?.key,
+      new WorkRun(asked, [asked], signal([said, ran])).entryHolding(["m1"], 5, null)?.key]).toEqual(["m1:steps", "m1:1"]);
   });
 
   it("counts a reply's steps rows as one command, and holds a lone step that opens nothing in its own row", () => {
@@ -52,7 +54,7 @@ describe("WorkRun", () => {
     const ran = new WorkEntry("m1:steps", WorkEntryKind.Command, asked, SampleData.timestamp, "Ran npm test", String.empty, null, null, [step]);
     const lone = new WorkEntry("m1:steps:7", WorkEntryKind.Command, asked, SampleData.timestamp, "Open the page", String.empty, null, null, [], [], false, false,
       [], null, "m1:steps", 7);
-    const run = new WorkRun(asked, [asked], [said, ran, lone]);
+    const run = new WorkRun(asked, [asked], signal([said, ran, lone]));
 
     expect([run.commands, run.entryHolding(["m1"], 7, null)?.key, run.entryHolding(["m1"], 4, null)?.key]).toEqual([1, "m1:steps:7", "m1:steps"]);
   });
@@ -61,13 +63,13 @@ describe("WorkRun", () => {
     const entries = [true, false, true].map((isFailed, index) => new WorkEntry(`m1:wake:${index}`, WorkEntryKind.Command, asked, SampleData.timestamp, "Build",
       "Failed (exit code 1)", null, null, [], [], false, false, [], null, `m1:wake:${index}`, null, null, ProtocolResources.wakeCommandTask, isFailed));
 
-    expect([new WorkRun(asked, [asked], entries).failedTasks, new WorkRun(asked, [asked], [said]).failedTasks]).toEqual([2, 0]);
+    expect([new WorkRun(asked, [asked], signal(entries)).failedTasks, new WorkRun(asked, [asked], signal([said])).failedTasks]).toEqual([2, 0]);
   });
 
   it("lists no empty reply beside another entry, and lists it when there is nothing else", () => {
     const empty = new WorkEntry("m2:empty", WorkEntryKind.Empty, follower, SampleData.timestamp, "Lead", "Empty reply");
-    const mixed = new WorkRun(asked, [asked, follower], [quiet, said, empty]);
-    const alone = new WorkRun(follower, [follower], [empty]);
+    const mixed = new WorkRun(asked, [asked, follower], signal([quiet, said, empty]));
+    const alone = new WorkRun(follower, [follower], signal([empty]));
 
     expect([mixed.listed, mixed.entries]).toEqual([[quiet, said], [quiet, said, empty]]);
     expect(alone.listed).toEqual([empty]);
@@ -75,17 +77,17 @@ describe("WorkRun", () => {
 
   it("holds a search hit in an empty reply in the entry listed before it, else in the first one, and in the reply's own when it's all there is", () => {
     const empty = new WorkEntry("m2:empty", WorkEntryKind.Empty, follower, SampleData.timestamp, "Lead", "Empty reply");
-    const holding = (entries: readonly WorkEntry[]): string | null => new WorkRun(asked, [asked, follower], entries).entryHolding(["m2"], null, "ok")?.key ?? null;
+    const holding = (entries: readonly WorkEntry[]): string | null => new WorkRun(asked, [asked, follower], signal(entries)).entryHolding(["m2"], null, "ok")?.key ?? null;
 
     expect([holding([said, empty]), holding([empty]), holding([empty, said])]).toEqual(["m1:1", "m2:empty", "m1:1"]);
   });
 
   it("holds no entry for a search hit in a message the line has no entry of", () => {
-    expect(new WorkRun(asked, [asked], [said]).entryHolding(["m9", null], null, "links")).toBeNull();
+    expect(new WorkRun(asked, [asked], signal([said])).entryHolding(["m9", null], null, "links")).toBeNull();
   });
 
   it("leaves every jump to the joined follower to the follower's own row, also to words its entry holds", () => {
-    const run = new WorkRun(asked, [asked], [said, followed], [], follower);
+    const run = new WorkRun(asked, [asked], signal([said, followed]), [], follower);
 
     expect([run.entryHolding(["m2"], null, null), run.entryHolding(["m2"], null, "links")]).toEqual([null, null]);
   });

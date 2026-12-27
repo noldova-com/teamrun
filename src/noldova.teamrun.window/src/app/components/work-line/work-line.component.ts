@@ -256,7 +256,7 @@ export class WorkLineComponent implements ICopiedLine {
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() =>
-    [...this.run().entries.length > 0 ? this.copiedHead() : [], ...this.showsWork() ? this.copiedWork() : [], ...this.shown().flatMap((t, index) => this.copiedEntry(t, index))]);
+    [...this.run().hasEntries() ? this.copiedHead() : [], ...this.showsWork() ? this.copiedWork() : [], ...this.shown().flatMap((t, index) => this.copiedEntry(t, index))]);
 
   public constructor() {
     effect(onCleanup => {
