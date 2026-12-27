@@ -39,10 +39,9 @@ export class PlanUsageServiceTests {
   @TestMethod
   public async keepsAPlanUsePerLimitPoolSoOneIsUsedUpWhileAnotherHasRoom(): Promise<void> {
     await using host = await PlanUsageServiceTests.hostAtNowAsync();
-    const window = (percent: number, pool: string): PlanWindow => new PlanWindow(PlanWindowName.FiveHour, percent, PlanUsageServiceTests.at(1), null, null, false, null, pool);
 
-    const first = host.planUsage.record("antigravity", "acc-1", [window(100, "gemini"), window(10, "3p")], "2026-11-02T10:00:00.000Z", "Google AI Pro");
-    host.planUsage.record("antigravity", "acc-1", [window(20, "3p")], "2026-11-02T10:01:00.000Z");
+    const first = host.planUsage.record("antigravity", "acc-1", [PlanUsageServiceTests.poolWindow(100, "gemini"), PlanUsageServiceTests.poolWindow(10, "3p")], "2026-11-02T10:00:00.000Z", "Google AI Pro");
+    host.planUsage.record("antigravity", "acc-1", [PlanUsageServiceTests.poolWindow(20, "3p")], "2026-11-02T10:01:00.000Z");
 
     Assert.areEqual("gemini true", `${first.pool} ${first.usedUp}`);
     Assert.areEqual("gemini 100 true Google AI Pro;3p 20 false Google AI Pro",
@@ -57,12 +56,10 @@ export class PlanUsageServiceTests {
     await using host = await PlanUsageServiceTests.hostAtNowAsync();
     const limits = await PlanUsageServiceTests.keptAsync(host);
     const waiting = host.timer.pending;
-    const window = (percent: number, pool: string | null): PlanWindow =>
-      new PlanWindow(PlanWindowName.FiveHour, percent, PlanUsageServiceTests.at(1), null, null, false, null, pool);
-    host.planUsage.record("codex", "acc-1", [window(100, null)], "2026-11-02T10:00:00.000Z", "pro");
-    host.planUsage.record("codex", "acc-1", [window(100, "gemini"), window(20, "3p")], "2026-11-02T10:00:00.000Z");
-    host.planUsage.record("codex", "acc-2", [window(100, "gemini")], "2026-11-02T10:00:00.000Z");
-    host.planUsage.record("grok", "acc-1", [window(30, null)], "2026-11-02T10:00:00.000Z");
+    host.planUsage.record("codex", "acc-1", [PlanUsageServiceTests.poolWindow(100, null)], "2026-11-02T10:00:00.000Z", "pro");
+    host.planUsage.record("codex", "acc-1", [PlanUsageServiceTests.poolWindow(100, "gemini"), PlanUsageServiceTests.poolWindow(20, "3p")], "2026-11-02T10:00:00.000Z");
+    host.planUsage.record("codex", "acc-2", [PlanUsageServiceTests.poolWindow(100, "gemini")], "2026-11-02T10:00:00.000Z");
+    host.planUsage.record("grok", "acc-1", [PlanUsageServiceTests.poolWindow(30, null)], "2026-11-02T10:00:00.000Z");
     const before = host.planUsage.accountOf("acc-1");
 
     host.planUsage.forgetAccount("codex", "acc-1");
@@ -87,11 +84,10 @@ export class PlanUsageServiceTests {
     pools: string): Promise<void> {
     await using host = await PlanUsageServiceTests.hostAtNowAsync();
     const limits = await PlanUsageServiceTests.keptAsync(host);
-    const window = (percent: number, pool: string): PlanWindow => new PlanWindow(PlanWindowName.FiveHour, percent, PlanUsageServiceTests.at(1), null, null, false, null, pool);
-    host.planUsage.record("codex", "acc-1", [window(100, "gemini")], "2026-11-02T10:00:00.000Z", "pro");
+    host.planUsage.record("codex", "acc-1", [PlanUsageServiceTests.poolWindow(100, "gemini")], "2026-11-02T10:00:00.000Z", "pro");
     await limits.recordAsync(new LimitedAccount("acc-1"), "2026-11-02T10:00:00.000Z", PlanUsageServiceTests.at(1));
 
-    host.planUsage.record("codex", "acc-1", [window(10, "3p")], readAt, plan);
+    host.planUsage.record("codex", "acc-1", [PlanUsageServiceTests.poolWindow(10, "3p")], readAt, plan);
     await host.planUsage.whenKeptAsync();
 
     Assert.areEqual(cleared, host.listener.count(EventName.PlanUsageCleared));
@@ -292,6 +288,10 @@ export class PlanUsageServiceTests {
     const host = await CoreHost.createAsync();
     host.timer.advance(PlanUsageServiceTests.now);
     return host;
+  }
+
+  private static poolWindow(percent: number, pool: string | null): PlanWindow {
+    return new PlanWindow(PlanWindowName.FiveHour, percent, PlanUsageServiceTests.at(1), null, null, false, null, pool);
   }
 
   private static at(hours: number): string {
