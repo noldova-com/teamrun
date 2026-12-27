@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { once } from "node:events";
 import { PassThrough } from "node:stream";
 import "@noldova/context.core";
@@ -487,6 +488,40 @@ export class LocalCommandsTests {
     finally {
       held.resolve();
     }
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData("[]")
+  public async keepsAnEndedCommandForTheNextMessageWhenTheSessionIsGoneAsync(left: string | null): Promise<void> {
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." },
+      { text: "Done." }, { text: "Fine." });
+    const wake = new WakeTurn({});
+    chat.listener.wakeTurns.push(wake);
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    const file = join(chat.models.path, "local-sessions", `${String(first.nativeSessionId)}.json`);
+    if (Object.isNull(left))
+      rmSync(file);
+    else
+      writeFileSync(file, left);
+    chat.starter.signal("go");
+    await LocalCommandsTests.endedAsync(chat);
+    const listener = new RecordingTurnListener();
+
+    const woken = await wake.follow(listener, new AbortController().signal);
+    const asked = chat.server.bodies.length;
+    const kept = existsSync(file) ? readFileSync(file, "utf8") : null;
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId, freshPrompt: "The whole chat." });
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId, freshPrompt: "The whole chat again." });
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, false, 2, left]), JSON.stringify([woken.outcome, woken.isSent, asked, kept]));
+    Assert.isTrue(listener.texts.join().endsWith("The model learns what the command gave with your next message, together with the whole chat."), listener.texts.join());
+    const told = chat.server.messages(2).map(t => String(t["content"]));
+    Assert.areEqual(1, told.length);
+    Assert.isTrue(told[0]?.includes("finished\n[exit code 0]") === true && told[0].endsWith("The whole chat."), told[0]);
+    Assert.areEqual("Go.", chat.toldAt(3));
+    Assert.areEqual(3, chat.server.messages(3).length);
+    Assert.areEqual(1, chat.listener.wakes.length);
   }
 
   @TestMethod

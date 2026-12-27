@@ -21,6 +21,7 @@ import type { IProvidersService } from "../../interfaces/i-providers.service.js"
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
 import { Resources } from "../../resources.js";
+import type { OrganizationService } from "../organization/organization.service.js";
 import type { EngineServices } from "./engine-services.js";
 import { OutsideChats } from "./outside-chats.js";
 
@@ -30,18 +31,20 @@ export class OutsideMessages implements IOutsideMessages {
   private readonly messages: IMessagesService;
   private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
+  private readonly organization: OrganizationService;
   private readonly outside: OutsideChats;
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly requireTeammateAsync: IEngineCallbacks["requireTeammateAsync"];
   private readonly capEndsTasksAsync: IEngineCallbacks["capEndsTasksAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
 
-  public constructor(services: EngineServices, callbacks: IEngineCallbacks, continuing: ReadonlySet<string>) {
+  public constructor(services: EngineServices, callbacks: IEngineCallbacks, organization: OrganizationService, continuing: ReadonlySet<string>) {
     this.projects = services.projects;
     this.chats = services.chats;
     this.messages = services.messages;
     this.providers = services.providers;
     this.teammates = services.teammates;
+    this.organization = organization;
     this.outside = new OutsideChats(services.context, services.chats, services.messages, services.events, continuing);
     this.requireChatAsync = callbacks.requireChatAsync;
     this.requireTeammateAsync = callbacks.requireTeammateAsync;
@@ -66,6 +69,7 @@ export class OutsideMessages implements IOutsideMessages {
     const working = new Set((await this.messages.listOpenAsync()).map(t => t.chatId));
     const projects = new Map((await this.projects.listProjectsAsync()).map(t => [t.id, t]));
     const named = (teammate: Teammate): JsonObject => ({ [Resources.outsideIdField]: teammate.id, [Resources.outsideNameField]: teammate.name });
+    const organizations = await this.organization.listAsync();
     const listed: JsonObject[] = [];
     for (const chat of await this.chats.listRecentAsync(Resources.outsideChatsListed)) {
       const members = await this.membersOfAsync(chat.id);
@@ -74,7 +78,7 @@ export class OutsideMessages implements IOutsideMessages {
         [Resources.outsideIdField]: chat.id,
         [Resources.outsideTitleField]: chat.title,
         [Resources.outsideProjectField]: projects.get(chat.projectId ?? String.empty)?.name ?? null,
-        [Resources.outsideMainFolderField]: projects.get(chat.projectId ?? String.empty)?.rootPath ?? chat.folder,
+        [Resources.outsideMainFolderField]: chat.mainFolderIn(projects.get(chat.projectId ?? String.empty)?.rootPath ?? null, organizations),
         [Resources.outsideExtraFoldersField]: [...chat.extraFolders],
         [Resources.outsideTeammateField]: Object.isNull(answerer) ? null : named(answerer),
         [Resources.outsideTeammatesField]: members.map(named),
