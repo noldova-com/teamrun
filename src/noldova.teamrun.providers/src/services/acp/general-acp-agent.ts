@@ -9,7 +9,7 @@
 import { basename, delimiter, dirname } from "node:path";
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import type { ProfileSearch, SharedMcpRefusal } from "@noldova/teamrun.core";
 import { InstructionKey, type Provider, ProviderKind, ProviderMode, type ProviderModel, ProviderSignInCommand, type RequestedSettings, type SharedMcpTransport } from "@noldova/teamrun.protocol";
 
@@ -31,6 +31,7 @@ import { CommandSource } from "../../models/command-source.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import { Resources } from "../../resources.js";
+import { UsageValues } from "../usage-values.js";
 import { UsualFolder } from "../usual-folder.js";
 import { AcpEnvironment } from "./acp-environment.js";
 import { AcpUsageReader } from "./acp-usage.reader.js";
@@ -133,7 +134,8 @@ export class GeneralAcpAgent implements IAcpAgent {
 
   public mcpToolOf(tool: JsonReader): AcpMcpTool | null {
     return AcpMcpTool.read(tool, [Resources.acpMetaField, Resources.geminiCliMetaField, Resources.geminiCliMcpField],
-      Resources.geminiCliServerNameField, Resources.geminiCliToolNameField);
+      Resources.geminiCliServerNameField, Resources.geminiCliToolNameField)
+      ?? GeneralAcpAgent.claudeToolOf(tool.toJson()) ?? GeneralAcpAgent.gooseToolOf(tool) ?? GeneralAcpAgent.codexToolOf(tool);
   }
 
   public readUntrustedFolder(initialized: JsonReader, environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null {
@@ -245,6 +247,32 @@ export class GeneralAcpAgent implements IAcpAgent {
   private static textOf(reader: JsonReader, field: string): string | null {
     const text = reader.readOptionalString(field)?.trim() ?? String.empty;
     return text.length === 0 ? null : text;
+  }
+
+  private static claudeToolOf(tool: JsonObject): AcpMcpTool | null {
+    const meta = UsageValues.fieldOf(tool, Resources.acpMetaField);
+    return GeneralAcpAgent.namedToolOf(UsageValues.fieldOf(meta, Resources.claudeAcpMetaField, Resources.claudeAcpToolNameField))
+      ?? GeneralAcpAgent.namedToolOf(UsageValues.fieldOf(meta, Resources.claudeAcpToolNameField));
+  }
+
+  private static namedToolOf(name: JsonValue | undefined): AcpMcpTool | null {
+    const parts = Object.isString(name) ? Resources.claudeAcpToolPattern.exec(name) : null;
+    return AcpMcpTool.of(parts?.[1], parts?.[2]);
+  }
+
+  private static gooseToolOf(tool: JsonReader): AcpMcpTool | null {
+    const call = AcpMcpTool.read(tool, [Resources.acpMetaField, Resources.gooseMetaField, Resources.gooseToolCallField],
+      Resources.gooseServerField, Resources.gooseToolField);
+    if (Object.isNull(call))
+      return null;
+    const prefix = `${call.server}${Resources.gooseToolSeparator}`;
+    return call.tool.startsWith(prefix) ? AcpMcpTool.of(call.server, call.tool.slice(prefix.length)) : null;
+  }
+
+  private static codexToolOf(tool: JsonReader): AcpMcpTool | null {
+    return UsageValues.fieldOf(tool.toJson(), Resources.acpMetaField, Resources.codexAcpMcpCallField) === true
+      ? AcpMcpTool.read(tool, [Resources.acpRawInputField], Resources.codexAcpServerField, Resources.codexAcpToolField,
+        Resources.codexAcpArgumentsField, Resources.codexAcpDispatcher) : null;
   }
 
   private static isGemini(initialized: JsonReader): boolean {

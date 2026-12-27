@@ -25,6 +25,7 @@ import type { IAcpToDoListReader } from "../../interfaces/i-acp-to-do-list.reade
 import type { IAcpToDoReader } from "../../interfaces/i-acp-to-do.reader.js";
 import type { IAcpUsageReader } from "../../interfaces/i-acp-usage.reader.js";
 import { AcpLaunch } from "../../models/acp-launch.js";
+import { AcpMcpTool } from "../../models/acp-mcp-tool.js";
 import type { AcpModelMember } from "../../models/acp-model-member.js";
 import type { AcpPermissionSwitch } from "../../models/acp-permission-switch.js";
 import { CommandSource } from "../../models/command-source.js";
@@ -158,6 +159,11 @@ export class CursorAgent implements IAcpAgent {
 
   public readEffort(_session: JsonReader): string | null {
     return null;
+  }
+
+  public mcpToolOf(tool: JsonReader): AcpMcpTool | null {
+    return AcpMcpTool.read(tool, [Resources.acpRawInputField], Resources.cursorMcpServerField, Resources.cursorMcpToolField,
+      Resources.cursorMcpArgumentsField, Resources.cursorMcpDispatcher);
   }
 
   public memberOf(_value: string, _name: string): AcpModelMember | null {

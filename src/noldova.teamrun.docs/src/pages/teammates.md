@@ -64,13 +64,15 @@ If the new provider has no mode that strict, TeamRun names the chat and changes 
 
 ![Permission mode in Edit teammate for Reviewer, with a note that the chat Trail notes keeps its own choice: Read Only](/screenshots/teammates-chat-choice.png)
 
+A changed **Role** counts from the teammate's next reply, in the chats you already have too.
+
 You rename a teammate here only, not in the Organization view.
 
 ## Teammates in a chat
 
 - **Call one:** type `@` and its name; the list offers your teammates, with those not yet in the chat under **Other teammates**.
   A teammate you mention joins the chat and answers.
-- **See who's in:** the members bar above the message box shows each member.
+- **See who's in:** the members bar at the top of the chat shows each member.
 - **Add one without a message:** **Add chat member** (the **+** in the members bar).
   A teammate's [Organization chat](organization-messages.md#organization-chats) has none: only that teammate is in it.
   With no teammates yet, its **Manage teammates** takes you to where you make one.

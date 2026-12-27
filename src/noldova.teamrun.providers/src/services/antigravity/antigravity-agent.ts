@@ -180,7 +180,7 @@ export class AntigravityAgent implements IAcpAgent {
   public mcpToolOf(tool: JsonReader): AcpMcpTool | null {
     return tool.toJson()[Resources.nameField] === Resources.antigravityMcpToolName
       ? AcpMcpTool.read(tool, [Resources.acpRawInputField], Resources.antigravityMcpServerField, Resources.antigravityMcpToolField,
-        Resources.antigravityMcpArgumentsField) : null;
+        Resources.antigravityMcpArgumentsField, Resources.antigravityMcpToolName) : null;
   }
 
   public memberOf(_value: string, _name: string): AcpModelMember | null {

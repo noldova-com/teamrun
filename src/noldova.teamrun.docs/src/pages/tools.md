@@ -77,7 +77,7 @@ You can [read those parts from the command line](command-line.md#long-outputs) t
 
 | Asks | Tools |
 |---|---|
-| Never | Tools that only read, such as listing chats or reading messages. |
+| Never | Tools that only read, such as listing chats or reading messages, and small changes: creating or renaming a chat, adding a teammate to a chat, starting a sub-agent, and showing a page or a canvas. |
 | Medium risk | Sending a message to another chat, stopping another chat's replies, resetting another teammate's session, setting another teammate's model, effort or speed for a chat, taking a teammate out of a chat, moving a chat to a project, changing a chat's folders, opening a project, adding or changing a teammate, and creating or changing an organization. |
 | High risk | Deleting a chat, forgetting a project, deleting a teammate or changing its provider, deleting an organization, a unit or a unit type, and running a background task. |
 
@@ -85,7 +85,7 @@ These cards offer **Allow once** and **Deny**.
 In an [unrestricted mode](permissions.md#unrestricted-modes), the medium-risk ones and starting a background task show no card.
 A teammate can't delete its own chat, forget its own project, or take out or delete itself.
 
-On Antigravity, and on an added ACP agent that names them as Gemini CLI does, only TeamRun's tools that read run without asking; the others ask.
+On Antigravity, and on an added ACP agent that names them when it asks, as Gemini CLI, Claude's own ACP adapter and Qwen Code do, only TeamRun's tools that read run without asking; the others ask.
 On fx and on other added ACP agents, TeamRun's tools that read ask too.
 
 ## Canvas
@@ -117,10 +117,10 @@ Hold Space to drag over an artboard too.
 A teammate can start helpers of two kinds, to share its work:
 
 - **An explorer** only reads.
-  It runs on Claude Code and Pi, whose read-only mode TeamRun can rely on.
+  It runs on Claude Code, Pi and Local models, whose read-only mode TeamRun can rely on.
   Codex runs none, since your own Codex rules could let a command run outside its read-only sandbox.
-- **A helper** is a new session of the teammate's provider, working in the chat's folder.
-  It shows in the reply as a **Helper** row.
+- **A helper** is a new session of the teammate's provider, or another teammate of the chat, working in the chat's folder.
+  It shows in the reply as a **Helper** row, or under that teammate's name.
 
 A reply runs at most 4 at once, and only one helper works in a folder at a time: a second waits its turn.
 They show in the **Sub-agents** panel, each with **Stop sub-agent**.
