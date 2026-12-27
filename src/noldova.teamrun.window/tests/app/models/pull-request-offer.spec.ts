@@ -45,7 +45,8 @@ describe("PullRequestOffer", () => {
   it("gives a reason for each action that isn't possible any more", () => {
     const actionsOf = (mergeBlock: PullRequestBlock | null, methods: readonly MergeMethod[] = []): PullRequestActions =>
       new PullRequestActions("a".repeat(40), "main", mergeBlock, mergeBlock, methods, [], false, false, null);
-    const refusals = [PullRequestBlock.NotOpen, PullRequestBlock.Draft, PullRequestBlock.NoRight].map(t => PullRequestOffer.refusalOf(PullRequestAction.Merge, actionsOf(t)));
+    const refusals = [PullRequestBlock.NotOpen, PullRequestBlock.Draft, PullRequestBlock.NoRight]
+      .map(t => PullRequestOffer.refusalOf(PullRequestAction.Merge, actionsOf(t)));
 
     expect(refusals).toEqual([Resources.actingEnded, "It can't merge yet: it's a draft.", Resources.actingNotAllowed]);
     expect(PullRequestOffer.refusalOf(PullRequestAction.Merge, actionsOf(null, [MergeMethod.Squash]))).toBe(Resources.actingMethodGone);

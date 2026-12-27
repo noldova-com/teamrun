@@ -40,8 +40,9 @@ export class PullRequestQuestion {
     const isPossible = isMerge
       ? actions.mergeMethods.some(t => t === mergeMethod) && (actions.unmetRules.length === 0 || actions.canSkipRules)
       : action === PullRequestAction.Close ? actions.canClose : Object.isNull(actions.reviewBlock);
-    return new PullRequestQuestion(action, actions.commitId, actions.baseBranch, isMerge ? mergeMethod : null, isMerge && isPossible ? actions.unmetRules : [], false,
-      isPossible ? null : PullRequestOffer.refusalOf(action, actions));
+    const rules = isMerge && isPossible ? actions.unmetRules : [];
+    const refusal = isPossible ? null : PullRequestOffer.refusalOf(action, actions);
+    return new PullRequestQuestion(action, actions.commitId, actions.baseBranch, isMerge ? mergeMethod : null, rules, false, refusal);
   }
 
   public named(): PullRequestQuestion {

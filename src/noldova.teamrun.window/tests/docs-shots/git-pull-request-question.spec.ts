@@ -10,7 +10,8 @@ import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostItem, HostPullRequestHeads, HostReference,
-  HostSignIn, MergeMethod, MergeRule, MergeRuleKind, PullRequestActions, PullRequestHeadsQuery, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+  HostSignIn, MergeMethod, MergeRule, MergeRuleKind, PullRequestActions, PullRequestHeadsQuery, ReferenceKind, ReferenceState,
+  ReviewDecision } from "@noldova/git.hosting.protocol";
 import { DiffTotals, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, CreatedPullRequestList, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams, TeammateIssueList,
   TeammatePullRequestList } from "@noldova/teamrun.protocol";
@@ -39,11 +40,11 @@ describe("the git page's docs shot of a pull request's question", () => {
   let frame: HTMLElement;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  const put = (repository: string, number: number, title: string, check: CheckState, decision: ReviewDecision = ReviewDecision.Waiting): void => {
+  const put = (repository: string, number: number, title: string, check: CheckState): void => {
     const url = `https://github.com/noldova-com/${repository}/pull/${number}`;
     const item = new HostItem(new HostReference("git-github", "noldova-com", repository, number), ReferenceKind.PullRequest, ReferenceState.Open, title, url,
       null, number, null, 0, new HostChanges(9, 2, 1, `b${number}`, "main", "a".repeat(40)));
-    answers.set(`b${number}`, new BranchPullRequest(item, [new HostCheck("Tests", check, `${url}/checks`)], decision));
+    answers.set(`b${number}`, new BranchPullRequest(item, [new HostCheck("Tests", check, `${url}/checks`)], ReviewDecision.Waiting));
   };
   const listOf = (numbers: readonly number[]): TeammatePullRequestList => {
     const own = [...answers.values()].flatMap(t => t.pullRequest ?? []).filter(t => numbers.includes(t.reference.number));
@@ -55,12 +56,11 @@ describe("the git page's docs shot of a pull request's question", () => {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     answers = new Map();
     put("trail-notes", 231, "Keep the list's place when a note is saved", CheckState.Failed);
-    put("trail-notes", 229, "Add a distance to each trail note", CheckState.Succeeded, ReviewDecision.Approved);
     context = PullRequestBatches.serve(SampleData.createContext());
     const data = new TeammateFixture(context);
     data.teammates = [TeammateFixture.plain("builder", "Builder")];
     data.members = data.teammates.map(t => new ChatMember(SampleData.conversation.id, t.id, SampleData.timestamp, null, false));
-    const own = new Map([["builder", [231, 229]]]);
+    const own = new Map([["builder", [231]]]);
     const actions = new PullRequestActions("4f2c91a".padEnd(40, "0"), "main", null, null, [MergeMethod.Squash],
       [new MergeRule(MergeRuleKind.FailedCheck, "Tests"), new MergeRule(MergeRuleKind.MissingReview)], true, true, null);
     context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList([]).toJson())
@@ -111,7 +111,7 @@ describe("the git page's docs shot of a pull request's question", () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
-    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-pull-request-row")).toHaveLength(2));
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-pull-request-row")).toHaveLength(1));
     await Wait.until(() => expect(element().querySelectorAll(".repositories > li")).toHaveLength(1));
     const row = PartReads.one(element(), "nol-teamrun-pull-request-row");
     row.dispatchEvent(new PointerEvent("pointerenter"));
