@@ -15,6 +15,7 @@ import { ChatInheritance } from "./chat-inheritance.js";
 import { ChatPlace } from "./chat-place.js";
 import { ChatResponder } from "./chat-responder.js";
 import { ForkedSession } from "./forked-session.js";
+import type { Organization } from "./organization.js";
 import { OrganizationChat } from "./organization-chat.js";
 
 export class Chat {
@@ -193,6 +194,15 @@ export class Chat {
       null, this.planFirst, this.approvedPlanTeammates, this.approvedResponderPlan, this.titleChosen, null, this.organizationChat, this.place,
       this.extraFolders, this.allowedGitHubAccounts, this.refusedGitHubAccounts, this.defaultResponder, null,
       [...new Set([this.pageWorkspace, ...this.pageWorkspaces])].filter(t => t !== projectId), this.inheritance);
+  }
+
+  public mainFolderIn(projectRoot: string | null, organizations: readonly Organization[]): string | null {
+    if (!Object.isNull(this.projectId))
+      return projectRoot;
+    if (!Object.isNull(this.attachedFolder))
+      return this.attachedFolder;
+    const organizationId = this.organizationChat?.organizationId ?? this.place?.organizationId ?? null;
+    return organizations.find(t => t.id === organizationId)?.folder ?? this.folder;
   }
 
   public withFolder(folder: string | null): Chat {
