@@ -258,7 +258,7 @@ export class ReplyPicturesTests {
     return new TurnDetail(DetailKind.Note, "Make a picture", { tool: "other", ...image }, id, parent);
   }
 
-  private static storedPathOf(detail: MessageDetail): string | null {
+  private static storedPathOf(detail: MessageDetail): string | undefined {
     return JsonReader.fromValue(detail.payload).readOptionalString("storedPath");
   }
 
