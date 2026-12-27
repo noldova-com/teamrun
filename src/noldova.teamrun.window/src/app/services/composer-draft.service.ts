@@ -38,6 +38,7 @@ export class ComposerDraftService implements IComposerDrafts {
   private readonly clock: ClockService;
   private readonly saveInterval: number;
   private readonly drafts: Map<string, ChatDraft> = new Map();
+  private readonly handedOver: Set<string> = new Set();
 
   private constructor(context: IWindowPartContext, store: ChatStoreService, clock: ClockService, saveInterval: number) {
     this.context = context;
@@ -75,6 +76,7 @@ export class ComposerDraftService implements IComposerDrafts {
   }
 
   public async save(): Promise<void> {
+    this.handedOver.clear();
     const told = new Set([...this.drafts.values()].filter(t => t.isTold));
     for (const draft of this.drafts.values())
       draft.startClosing();
@@ -125,7 +127,13 @@ export class ComposerDraftService implements IComposerDrafts {
   }
 
   private keptOf(draft: ComposerDraft): KeptText {
+    this.handedOver.add(draft.conversationId);
     return new KeptText(draft.conversationId, Resources.formatKeptMessageName(this.titleOf(draft.conversationId)), draft.text, draft.attachments.length > 0);
+  }
+
+  private isHandedOver(): boolean {
+    const unsaved = [...this.drafts.values()].filter(t => t.holdsUnsaved);
+    return unsaved.length > 0 && unsaved.every(t => this.handedOver.has(t.conversationId));
   }
 
   private tell(told: ReadonlySet<ChatDraft>): readonly ChatDraft[] {
@@ -139,7 +147,10 @@ export class ComposerDraftService implements IComposerDrafts {
 
   private waitFor(saving: Promise<unknown>, isRefused: boolean): Promise<void> {
     return new Promise((resolve, reject) => {
-      const stopWait = this.clock.after(Resources.draftCloseTimeout, resolve);
+      const stopWait = this.clock.after(Resources.draftCloseTimeout, () => {
+        if (!this.isHandedOver())
+          resolve();
+      });
       void saving.finally(stopWait).then(() => resolve(), reject);
       if (isRefused)
         resolve();

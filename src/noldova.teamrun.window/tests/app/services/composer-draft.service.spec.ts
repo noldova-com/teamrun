@@ -462,6 +462,31 @@ describe("ComposerDraftService", () => {
     expect([stored.textOf("c1"), context.count(MethodName.DraftSave)]).toEqual(["typed", 1]);
   });
 
+  it("waits on for a slow save once Noldova Desktop has read the text of every unsaved draft, and refuses the close while one isn't read", async () => {
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    const other = await DraftBox.openAsync(drafts, "c2");
+    box.type("typed");
+    other.type("also typed");
+    const saves = [stored.holdSave(), stored.holdSave()];
+    const [first] = context.textReaders.values();
+    const refused = expect(drafts.save()).rejects.toThrow(Resources.draftStillSaving);
+    first?.();
+    clock.advance(Resources.draftCloseTimeout);
+    await refused;
+    box.type("typed again");
+
+    const closing = drafts.save();
+    for (const read of context.textReaders.values())
+      read();
+    clock.advance(Resources.draftCloseTimeout);
+    for (const save of saves)
+      save.resolve(null);
+    await closing;
+
+    expect([stored.textOf("c1"), stored.textOf("c2")]).toEqual(["typed again", "also typed"]);
+  });
+
   it("refuses the close while a closed tab's text isn't saved, also when the close begins during the save that then fails, until a save stores it", async () => {
     const drafts = services.provide();
     const box = await DraftBox.openAsync(drafts);
