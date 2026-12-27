@@ -718,7 +718,7 @@ export class ChatsService implements IChatsService {
   }
 
   public returnMemberAsync(params: ChatMemberParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember> {
-    return this.changeProviderAsync(params, mode, null, Resources.sessionProviderResetReason, transaction);
+    return this.changeProviderAsync(params, mode, null, Resources.sessionProviderChangedReason, transaction);
   }
 
   private async changeProviderAsync(params: ChatMemberParams, mode: string | null, settings: ChatMemberSettings | null, reason: string,
