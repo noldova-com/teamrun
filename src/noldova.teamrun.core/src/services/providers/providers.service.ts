@@ -288,8 +288,7 @@ export class ProvidersService implements IProvidersService {
     if (Object.isNull(recordedCheck) || checked.authStatus !== AuthStatus.LoggedIn)
       return checked;
     const noted = await this.changeAsync(checked.id, t =>
-      this.recordedChecks.get(t.id) !== recordedCheck || t.authStatus !== AuthStatus.LoggedIn
-        || t.lastCheckedAt !== checked.lastCheckedAt || !isOnItsAccount() ? t
+      this.recordedChecks.get(t.id) !== recordedCheck || t.authStatus !== AuthStatus.LoggedIn || !isOnItsAccount() ? t
         : t.withCheck(AuthStatus.Expired, t.identity, t.harnessVersion, t.lastCheckedAt, null));
     this.events.publish(new Event(EventName.ProviderUpdated, noted.toJson()));
     return noted;

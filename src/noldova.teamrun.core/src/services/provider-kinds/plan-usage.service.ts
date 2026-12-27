@@ -27,7 +27,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   private readonly stops: Map<string, LimitStop> = new Map();
   private readonly accounts: Map<string, number> = new Map();
   private limits: AccountLimits | null = null;
-  private writes: Promise<void> = Promise.resolve();
+  private writes: Promise<unknown> = Promise.resolve();
 
   public constructor(events: IEventSink, timer: ITimer = new NodeTimer()) {
     this.events = events;
@@ -76,8 +76,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     this.limits = limits;
   }
 
-  public whenKeptAsync(): Promise<void> {
-    return this.writes;
+  public async whenKeptAsync(): Promise<void> {
+    await this.writes;
   }
 
   public list(): readonly PlanUsage[] {
@@ -138,8 +138,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   private forgetStoredLimit(providerId: string | null): void {
     if (Object.isNull(this.limits) || Object.isNull(providerId))
       return;
-    const forgotten = this.limits.forgetAsync(new LimitedAccount(providerId, null)).catch(() => undefined);
-    this.writes = this.writes.then(() => forgotten);
+    this.writes = Promise.allSettled([this.writes, this.limits.forgetAsync(new LimitedAccount(providerId, null))]);
   }
 
   private hold(kind: string, providerId: string | null, pool: string | null, stop: LimitStop): void {
