@@ -15,9 +15,12 @@ export class FakeGitLinkReferences implements IGitLinkReferences {
   public readonly folders: (string | null)[] = [];
   public readonly opened: string[] = [];
   private readonly sourceOf: (folder: string | null) => ILinkReferenceSource;
+  private readonly hostPrefix: string;
 
-  public constructor(source: ILinkReferenceSource, sourceOf: (folder: string | null) => ILinkReferenceSource = () => source) {
+  public constructor(source: ILinkReferenceSource, sourceOf: (folder: string | null) => ILinkReferenceSource = () => source,
+    hostPrefix: string = FakeGitLinkReferences.hostScheme) {
     this.sourceOf = sourceOf;
+    this.hostPrefix = hostPrefix;
   }
 
   public referencesFor(folder: string | null): ILinkReferenceSource | null {
@@ -26,7 +29,7 @@ export class FakeGitLinkReferences implements IGitLinkReferences {
   }
 
   public opens(folder: string, url: string): boolean {
-    if (!url.startsWith(FakeGitLinkReferences.hostScheme))
+    if (!url.startsWith(this.hostPrefix))
       return false;
     this.opened.push(`${folder} ${url}`);
     return true;

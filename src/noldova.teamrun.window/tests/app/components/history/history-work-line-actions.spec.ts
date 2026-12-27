@@ -89,7 +89,8 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     const other = SampleData.otherProject.rootPath;
     const icon = new LinkReferenceImage(
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==");
-    const itemOf = (folder: string | null): string => `${FakeGitLinkReferences.hostScheme}item-12-in-${folder === other ? "other" : "own"}`;
+    const items = "https://git.example.com/items/";
+    const itemOf = (folder: string | null): string => `${items}${folder === other ? "other" : "own"}/12`;
     const sources = new Map([own, other].map(t => [t, new FakeLinkReferenceSource(new Map([[itemOf(t), new LinkReference("Item 12", "Work item", icon)]]),
       new Map([["#12", itemOf(t)]]))]));
     let git: FakeGitLinkReferences;
@@ -98,7 +99,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     beforeEach(async () => {
       const elsewhere = new Chat("c9", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
       const none = new FakeLinkReferenceSource();
-      git = new FakeGitLinkReferences(none, t => sources.get(t ?? String.empty) ?? none);
+      git = new FakeGitLinkReferences(none, t => sources.get(t ?? String.empty) ?? none, items);
       withdraw = GitLinkReferences.provide(git);
       feed.context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
         .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.otherProject.id ? [elsewhere.toJson()] : [SampleData.conversation.toJson()]);
