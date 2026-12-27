@@ -3710,13 +3710,13 @@ export declare class Resources {
   public static readonly usedPercentField: string;
   public static readonly resetsAtField: string;
   /**
-   * The length in minutes of Codex's five-hour window.
+   * The length in minutes of each window Codex limits a plan by.
    */
-  public static readonly codexFiveHourMinutes: number;
+  public static readonly codexWindowMinutes: ReadonlyMap<PlanWindowName, number>;
   /**
-   * The length in minutes of Codex's weekly window.
+   * How far a window's reported length may be from its usual one, as a share of it; Codex's own client allows the same.
    */
-  public static readonly codexWeeklyMinutes: number;
+  public static readonly codexWindowTolerance: number;
   public static readonly millisecondsPerSecond: number;
   public static readonly percentScale: number;
   /**
@@ -9341,6 +9341,12 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatSleep(milliseconds: number | null): string;
+  /**
+   * Formats the note for a picture file that Codex looked at.
+   * @param path The file.
+   * @returns The text.
+   */
+  public static formatViewedImage(path: string): string;
   /**
    * Formats a web search.
    * @param query The query.

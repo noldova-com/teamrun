@@ -71,6 +71,10 @@ describe("UsageFormatterService", () => {
       usage.unnamedResetQuestion(new PlanUsage("codex", "a1", [week], SampleData.timestamp, null, true), 1)]).toEqual([plain, plain, plain]);
     expect(counted(2, week)).toBe("Use one free reset now? You still have 38% of this week left. You can't undo this.");
     expect(counted(3)).toBe("Use one free reset now? You'll have 2 left. You can't undo this.");
+    expect(counted(1, ...[PlanWindowName.Yearly, PlanWindowName.Monthly, PlanWindowName.Daily].map(t => new PlanWindow(t, 40, null))))
+      .toContain("60% of today and 60% of this month and 60% of this year left");
+    expect(limits(usage, plan(new PlanWindow(PlanWindowName.Monthly, 40, null), new PlanWindow(PlanWindowName.Daily, 40, null))).map(t => t[0]))
+      .toEqual(["Day", "Month"]);
   });
 
   it("names a reset by its kind and its end, and the only one in the row by its kind when the provider names it", () => {

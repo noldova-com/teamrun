@@ -64,6 +64,8 @@ export class CodexItemReader {
       case Resources.webSearchItemType:
         return new TurnDetail(DetailKind.Note, Resources.formatWebSearch(item.readString(Resources.queryField)),
           { [Resources.toolField]: Resources.webSearchItemType, [Resources.readOnlyField]: true, title: ToolTitleReader.titleOf(Resources.webSearchItemType, item.toJson()) }, id);
+      case Resources.imageViewItemType:
+        return CodexItemReader.readImageView(item.readString(Resources.pathField), id);
       case Resources.contextCompactionItemType:
         return new TurnDetail(DetailKind.Note, Resources.formatContextCompacted(Resources.codexDisplayName), Resources.compactionPayload, id);
       case Resources.enteredReviewModeItemType:
@@ -111,6 +113,11 @@ export class CodexItemReader {
     };
 
     return new TurnDetail(DetailKind.Note, Resources.formatGeneratedImage(savedPath), payload, id);
+  }
+
+  private static readImageView(path: string, id: string): TurnDetail {
+    return new TurnDetail(DetailKind.Note, Resources.formatViewedImage(path),
+      { [Resources.toolField]: Resources.imageViewItemType, [Resources.readOnlyField]: true, [Resources.titleField]: Resources.formatReadTitle([path]) }, id);
   }
 
   private static readSleep(item: JsonReader): TurnDetail {

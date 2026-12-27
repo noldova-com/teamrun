@@ -124,7 +124,7 @@ export class PlanUsageTests {
     Assert.throws(() => new PlanUsage("codex", " ", [], "2026-10-22T01:00:00.000Z"), ArgumentException);
     Assert.throws(() => new PlanUsage("codex", null, [], " "), ArgumentException);
     Assert.throws(() => new PlanUsageParams("codex", " "), ArgumentException);
-    Assert.throws(() => PlanWindow.fromJson({ name: "Daily", usedPercent: 1, resetsAt: null, used: null, allowance: null, unlimited: false, balance: null }),
+    Assert.throws(() => PlanWindow.fromJson({ name: "Hourly", usedPercent: 1, resetsAt: null, used: null, allowance: null, unlimited: false, balance: null }),
       JsonException);
     Assert.throws(() => PlanWindow.fromJson({ name: "Weekly", usedPercent: 1, resetsAt: null }), JsonException);
   }

@@ -54,6 +54,7 @@ export class OrganizationDepartmentDialogComponent {
   public readonly closed: OutputEmitterRef<void> = output<void>();
 
   public static open(dialogs: DialogService, store: ChatStoreService, organization: OrganizationStoreService, parent: OrganizationParent): void {
+    organization.clearActionError();
     const dialog = dialogs.open(OrganizationDepartmentDialogComponent, ".nol-teamrun-department-name");
     dialog.componentRef?.setInput("store", store);
     dialog.componentRef?.setInput("organization", organization);

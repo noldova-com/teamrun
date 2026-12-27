@@ -1462,6 +1462,7 @@ export class ComposerComponent {
       this.flags.endReading(conversationId, this.text());
     this.attachments.set(attachments);
     this.attachmentError.set(null);
+    this.clearSignOutNotes();
     this.showPreviews(attachments);
     void this.follow(this.draft);
   }
@@ -1596,8 +1597,7 @@ export class ComposerComponent {
     if (!this.canSend())
       return;
 
-    this.signOutNote.set(null);
-    this.signOutFailure.set(null);
+    this.clearSignOutNotes();
     const resets = this.resetTargetsOf();
     if (!Object.isNull(resets) && this.isFanOut()) {
       this.signOutNote.set(Resources.resetFanOutRefused);
@@ -1864,13 +1864,22 @@ export class ComposerComponent {
     return this.store.teammateIn(this.conversationId(), mentioned ?? null)?.providerId ?? this.chosenProvider();
   }
 
+  private clearSignOutNotes(): void {
+    this.signOutNote.set(null);
+    this.signOutFailure.set(null);
+  }
+
   private async signOutAsync(providerId: string | null): Promise<void> {
     const provider = this.store.providers().find(t => t.id === providerId && this.store.canSignOut(t));
     if (Object.isUndefined(provider)) {
       this.signOutFailure.set(Resources.logoutUnavailable);
       return;
     }
-    const report = (message: string): void => this.signOutFailure.set(message);
+    const conversationId = this.shownConversationId;
+    const report = (message: string): void => {
+      if (conversationId === this.shownConversationId)
+        this.signOutFailure.set(message);
+    };
     const draft = this.draft;
     let isConfirmed = false;
     this.startSending(draft);
@@ -1883,6 +1892,8 @@ export class ComposerComponent {
     if (!isConfirmed)
       return;
     const isSignedOut = await ProviderSignOut.signOutAsync(this.store, provider, report);
+    if (conversationId !== this.shownConversationId)
+      return;
     if (Object.isNull(isSignedOut))
       this.signOutNote.set(Resources.formatSignOutUnknown(provider.label));
     else

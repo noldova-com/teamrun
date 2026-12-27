@@ -24,8 +24,10 @@ const CLOSE_PANEL: string = "teamrun_close_panel";
 const VIEW_CLOSED: string = "browser.viewClosed";
 const PAGE_NOT_CHANGED: string = "Browser page:";
 
-test("a teammate's Browser call, asked from the message box, opens the chat's page as a document with its tab and reaches it, and the chat's message box is empty again", async ({ app }, testInfo) => {
+test("starts the app with the engine's random local port for each new connection off, whose connect at times fails with ERR_NO_BUFFER_SPACE on Windows, and a teammate's Browser call, asked from the message box, opens the chat's page as a document with its tab and reaches it, and the chat's message box is empty again", async ({ app }, testInfo) => {
   const page = await app.openChatAsync();
+  const disabled = await app.electronApp.evaluate(({ app: electron }) => electron.commandLine.getSwitchValue("disable-features"));
+  expect(disabled.split(",")).toContain("TcpPortRandomizationWin");
 
   await app.submitAsync(`${CodexDouble.BROWSER_PREFIX}${SNAPSHOT}`);
 
@@ -190,12 +192,4 @@ test("a teammate's click, key, typing into a password field and submit of the fo
     await LocalServer.closeAsync(server);
     await LocalServer.closeAsync(awayServer);
   }
-});
-
-test("starts the app with the engine's random local port for each new connection off, whose connect at times fails with ERR_NO_BUFFER_SPACE on Windows", async ({ app }) => {
-  await app.startAsync();
-
-  const disabled = await app.electronApp.evaluate(({ app: electron }) => electron.commandLine.getSwitchValue("disable-features"));
-
-  expect(disabled.split(",")).toContain("TcpPortRandomizationWin");
 });

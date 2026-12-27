@@ -8,9 +8,12 @@
 
 export enum PlanWindowName {
   FiveHour = "FiveHour",
+  Daily = "Daily",
   Weekly = "Weekly",
   WeeklyOpus = "WeeklyOpus",
   WeeklySonnet = "WeeklySonnet",
+  Monthly = "Monthly",
+  Yearly = "Yearly",
   MonthlyPremiumRequests = "MonthlyPremiumRequests",
   MonthlyChatRequests = "MonthlyChatRequests",
   MonthlyCompletions = "MonthlyCompletions",

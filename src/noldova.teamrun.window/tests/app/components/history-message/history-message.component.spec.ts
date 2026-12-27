@@ -7495,10 +7495,7 @@ describe("HistoryMessageComponent", () => {
       await fixture.whenStable();
       const footer = one(".nol-message-footer");
       const opacity = (): string => getComputedStyle(footer).opacity;
-      const settled = async (): Promise<void> => {
-        for (let running = footer.getAnimations(); running.length > 0; running = footer.getAnimations())
-          await Promise.allSettled(running.map(t => t.finished));
-      };
+      const settled = (): Promise<void> => Wait.until(() => expect(footer.getAnimations()).toHaveLength(0));
       await userEvent.unhover(one(".nol-message"));
       await Wait.until(() => expect(opacity()).toBe("0"));
 

@@ -1242,7 +1242,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public async approvePlanAsync(params: MessageIdParams): Promise<MessageSendOutcome> {
     await this.goOnAsync((await this.requireMessageAsync(params.messageId)).chatId);
-    const { reply, approved, teammateId } = await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const approval = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const reply = await this.requireMessageAsync(params.messageId, transaction);
       const chat = await this.chats.findAsync(reply.chatId, transaction);
       const plan = ReplyPlan.ofDetails(reply.details);
@@ -1250,26 +1250,33 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       if (!reply.awaitsPlanApproval(chat) || Object.isNull(plan) || Object.isNull(plan.title) || Object.isNull(teammateId)
         || !await this.messages.isPlanWaitingAsync(reply, transaction))
         throw new ServiceException(ErrorCode.Conflict, Resources.formatPlanNotAwaitingApproval(reply.id), [reply.id]);
-      const approved = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Plan, plan.title,
-        new ReplyPlan([], null, plan.text, false, true).toJson(), new Date().toISOString()));
-      await this.messages.updateAsync(approved, transaction);
+      const approval = new PlanApproval(reply, plan.title, plan.text, teammateId);
+      await this.messages.updateAsync(approval.approved, transaction);
       await this.chats.approvePlanAsync(reply.chatId, teammateId, transaction);
-      return new PlanApproval(reply, approved, teammateId);
+      return approval;
     });
+    const { reply, teammateId } = approval;
     try {
       const prompt = Resources.formatInstruction(InstructionKey.PlanApproved, await this.context.instructionEdits.readTextsAsync());
       const followed = await this.sendOrQueueAsync(new MessageSendParams(reply.chatId, prompt, null, null, [], [], teammateId));
-      this.events.publish(new Event(EventName.MessageUpdated, approved.toJson()));
+      const stored = await this.messages.findAsync(reply.id);
+      if (!Object.isNull(stored))
+        this.events.publish(new Event(EventName.MessageUpdated, stored.toJson()));
       this.events.publish(new Event(EventName.StateInvalidated, null));
       return followed;
     }
     catch (error) {
-      await this.context.database.connection.runInTransactionAsync(async transaction => {
-        if (!await this.messages.isPlanWaitingAsync(reply, transaction))
-          return;
-        await this.messages.updateEndedAsync(reply, transaction);
+      const reopened = await this.context.database.connection.runInTransactionAsync(async transaction => {
+        const stored = await this.messages.findAsync(reply.id, transaction);
+        if (Object.isNull(stored) || !await this.messages.isPlanWaitingAsync(reply, transaction))
+          return null;
+        const waiting = approval.withdrawnFrom(stored);
+        await this.messages.updateAsync(waiting, transaction);
         await this.chats.reopenPlanAsync(reply.chatId, teammateId, transaction);
+        return approval.hasLaterSteps(stored) ? waiting : null;
       });
+      if (!Object.isNull(reopened))
+        this.events.publish(new Event(EventName.MessageUpdated, reopened.toJson()));
       throw error;
     }
   }

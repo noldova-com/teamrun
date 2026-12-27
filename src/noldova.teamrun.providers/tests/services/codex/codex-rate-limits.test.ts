@@ -25,6 +25,16 @@ export class CodexRateLimitsTests {
   }
 
   @TestMethod
+  public namesTheDailyMonthlyAndYearlyWindowsAlsoWhereTheirLengthIsALittleOff(): void {
+    const named = (minutes: number): string =>
+      CodexRateLimitsTests.format(new CodexRateLimits().merge({ primary: { usedPercent: 100, windowDurationMins: minutes } }));
+
+    Assert.areEqual("Daily 100 null,Monthly 100 null,Yearly 100 null", [1440, 43_200, 525_600].map(named).join(","));
+    Assert.areEqual("FiveHour 100 null,Weekly 100 null,Monthly 100 null,Yearly 100 null", [299, 10_079, 44_640, 527_040].map(named).join(","));
+    Assert.areEqual(",,", [284, 316, 20_160].map(named).join(","));
+  }
+
+  @TestMethod
   public keepsEarlierWindowsThatALaterReportLeavesOut(): void {
     const limits = new CodexRateLimits();
 

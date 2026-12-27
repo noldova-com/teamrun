@@ -51,13 +51,16 @@ export class OrganizationDepartmentDialogPart {
     return field instanceof HTMLInputElement ? field.value : "";
   }
 
-  public static async openAsync(organization: Organization, create: () => Promise<null> = () => Promise.resolve(null)): Promise<OrganizationDepartmentDialogPart> {
+  public static async openAsync(organization: Organization, create: () => Promise<null> = () => Promise.resolve(null),
+    before: (context: FakeWindowPartContext, organizations: OrganizationStoreService) => Promise<void> = () => Promise.resolve()):
+    Promise<OrganizationDepartmentDialogPart> {
     const context = SampleData.createContext().answer(MethodName.OrganizationList, () => [organization.toJson()]).answer(MethodName.DepartmentCreate, () => create());
     new TeammateFixture(context);
     TestBed.configureTestingModule({});
     const store = ChatStoreService.of(context);
     const organizations = new OrganizationStoreService(context, new OrganizationScope());
     await Wait.until(() => expect([store.loaded(), organizations.organization().nodeTypes.length]).toEqual([true, organization.nodeTypes.length]));
+    await before(context, organizations);
     OrganizationDepartmentDialogComponent.open(TestBed.inject(DialogService), store, organizations, OrganizationParent.department("design"));
     const part = new OrganizationDepartmentDialogPart(context);
     await Wait.until(() => expect(PartReads.text(document, `${OrganizationDepartmentDialogPart.DIALOG} .nol-dialog-title`)).toBeTruthy());
