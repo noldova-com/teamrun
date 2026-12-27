@@ -63,7 +63,8 @@ It trusts a release source only as far as the checks below go.
 
 ## Acting on a pull request for the person
 
-- **Only the person's click:** approving, requesting changes, merging and closing start only from the buttons of the question under a pull request's row, which only the row's own menu opens. No message, page, event or saved state opens or confirms one, and no tool of a teammate does either.
+- **Only the person's click:** approving, requesting changes, merging and closing start only from the buttons of the question under a pull request's row, which only the row's own menu opens.
+  No message, page, event or saved state opens or confirms one, and no tool of a teammate does either.
 - **What the person saw:** the request names the commit, the base branch and each rule the person agreed to skip, and the Git module sends nothing when one of them is another by then.
 - **Once:** nothing is sent again by itself, also not after a lost answer.
 - **The account:** when another account signs in, open questions are forgotten, so an answer meant for one account is never sent with another.
