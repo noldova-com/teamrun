@@ -11,6 +11,8 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { type PullRequestsMatchParams, type PullRequestTextParams, type TeammateIssue, type TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
 
+import type { IssueAddress } from "../../models/issue-address.js";
+import { IssueDecision } from "../../models/issue-decision.js";
 import { IssueMention } from "../../models/issue-mention.js";
 import { IssueName } from "../../models/issue-name.js";
 import { IssueWork } from "../../models/issue-work.js";
@@ -87,6 +89,20 @@ export class IssueStore {
     return numbers.length > 0;
   }
 
+  public async giveAsync(address: IssueAddress, teammateId: string, decidedAt: string): Promise<boolean> {
+    return await this.context.database.connection.runInTransactionAsync(async transaction =>
+      await IssueStore.decideAsync(address, teammateId, true, decidedAt, transaction));
+  }
+
+  public async takeAsync(address: IssueAddress, decidedAt: string): Promise<boolean> {
+    const key = IssueWork.keyOf(address.host, address.path, address.number);
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const held = (await this.listUnsettledAsync(await this.listSettledAsync(transaction), transaction))
+        .find(t => IssueWork.keyOf(t.host, t.path, t.number) === key);
+      return !Object.isUndefined(held) && await IssueStore.decideAsync(address, held.teammateId, false, decidedAt, transaction);
+    });
+  }
+
   public async settleAsync(params: TeammateIssueList): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       const keys = await this.listKeysAsync(transaction);
@@ -97,6 +113,7 @@ export class IssueStore {
 
   public async removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteTeammateIssueNames, [teammateId]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteTeammateIssueDecisions, [teammateId]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteUnusedPullRequestTexts));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOtherSettledIssues, [JSON.stringify(await this.listKeysAsync(transaction))]));
   }
@@ -108,7 +125,7 @@ export class IssueStore {
   private async listUnsettledAsync(settled: ReadonlyMap<string, string>, transaction: SqlTransaction): Promise<readonly TeammateIssue[]> {
     return TeammateIssues.listOf(await this.listMentionsAsync(transaction),
       [...await this.listBranchWorkAsync(transaction), ...await this.listTextWorkAsync(Resources.selectPullRequestIssues, transaction),
-        ...await this.listTextWorkAsync(Resources.selectPushTextIssues, transaction)], settled);
+        ...await this.listTextWorkAsync(Resources.selectPushTextIssues, transaction)], settled, await this.listDecisionsAsync(transaction));
   }
 
   private async listMentionsAsync(transaction: SqlTransaction): Promise<readonly IssueMention[]> {
@@ -133,6 +150,18 @@ export class IssueStore {
   private async listSettledAsync(transaction: SqlTransaction): Promise<ReadonlyMap<string, string>> {
     return new Map((await transaction.queryAsync(new SqlQuery(Resources.selectSettledIssues))).map(t =>
       [t.readString(Resources.issueColumn), t.readString(Resources.settledAtColumn)]));
+  }
+
+  private async listDecisionsAsync(transaction: SqlTransaction): Promise<readonly IssueDecision[]> {
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectIssueDecisions))).map(t => new IssueDecision(new IssueWork(
+      t.readString(Resources.teammateIdColumn), t.readString(Resources.hostColumn), t.readString(Resources.pathColumn), t.readInteger(Resources.numberColumn),
+      t.readString(Resources.decidedAtColumn)), t.readInteger(Resources.isGivenColumn) === 1));
+  }
+
+  private static async decideAsync(address: IssueAddress, teammateId: string, isGiven: boolean, decidedAt: string, transaction: SqlTransaction): Promise<boolean> {
+    const { host, path, number } = address;
+    return await transaction.executeAsync(new SqlQuery(Resources.decideIssue,
+      [IssueWork.keyOf(host, path, number), host, path, number, isGiven ? 1 : 0, decidedAt, teammateId])) > 0;
   }
 
   private static commitOf(id: string): string | null {

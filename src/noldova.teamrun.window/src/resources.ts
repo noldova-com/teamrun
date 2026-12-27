@@ -1170,6 +1170,7 @@ export class Resources {
       "move a command to the background")],
     ["teamrun_answer_person", new ToolStepWords("Answering you", "Answered you", "answer you")],
     ["teamrun_take_waiting_messages", new ToolStepWords("Taking in waiting messages", "Took in waiting messages", "take in waiting messages")],
+    ["teamrun_give_issue", new ToolStepWords("Giving a teammate an issue", "Gave a teammate an issue", "give a teammate an issue")],
     ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
     ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
     ["teamrun_cancel_reminder", new ToolStepWords("Cancelling a reminder", "Cancelled a reminder", "cancel a reminder")],

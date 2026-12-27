@@ -133,6 +133,7 @@ export enum MethodName {
   PullRequestTextSave = "PullRequestTextSave",
   TeammateIssueList = "TeammateIssueList",
   IssuesSettle = "IssuesSettle",
+  TeammateIssueGive = "TeammateIssueGive",
   MessageSearch = "MessageSearch",
   MessageList = "MessageList",
   MessageListOpen = "MessageListOpen",

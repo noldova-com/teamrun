@@ -1325,6 +1325,11 @@ export declare enum MethodName {
    */
   IssuesSettle = "IssuesSettle",
   /**
+   * Gives an issue to a teammate, whoever has it now, or takes it from the teammate that has it. It counts from then on, before any work on the issue.
+   * Payload: `TeammateIssueGiveParams`. Result: none.
+   */
+  TeammateIssueGive = "TeammateIssueGive",
+  /**
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message
    * text index, the newest first, each with a snippet around the match, and how many there are in all. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
    */
@@ -22037,6 +22042,38 @@ export declare class UnreadCommits {
   public static fromReader(reader: JsonReader): UnreadCommits;
 
   /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `TeammateIssueGive`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class TeammateIssueGiveParams {
+  /** The issue as a person writes it: its address, or `owner/repository#12` for one on GitHub. */
+  public readonly issue: string;
+  /** The teammate that gets it, or `null` to take it from the one that has it. */
+  public readonly teammateId: string | null;
+
+  /**
+   * Initializes them.
+   * @param issue The issue as a person writes it: its address, or `owner/repository#12` for one on GitHub.
+   * @param teammateId The teammate that gets it, or `null` to take it from the one that has it.
+   * @throws ArgumentException When a text is blank.
+   */
+  public constructor(issue: string, teammateId: string | null);
+
+  /**
+   * Validates and creates them from a parsed JSON value.
+   * @param value A parsed JSON value.
+   * @param path The JSON path the errors report; `$` when omitted.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromJson(value: unknown, path?: string): TeammateIssueGiveParams;
+
+  /** Renders the JSON object `fromJson` accepts. */
   public toJson(): JsonObject;
 }
 

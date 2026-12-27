@@ -283,7 +283,8 @@ export class ResourcesTests {
     Assert.isTrue(note.includes("\n`teamrun_flag_for_person` puts one line in front of the person, "));
     Assert.isTrue(note.includes("\nIn an organization, `teamrun_organization_place` gives your manager, units, direct reports and the chats placed under you, "
       + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time, "
-      + "ending your turn after each, since a new turn always brings the replies' last text once they end, and reach a deeper teammate through the report who manages it.\n"));
+      + "ending your turn after each, since a new turn always brings the replies' last text once they end, and reach a deeper teammate through the report who manages it. "
+      + "When the work you give someone is an issue, say so with `teamrun_give_issue`, so that it shows beside them before they start.\n"));
     Assert.isTrue(note.includes("\nA read-only mode refuses `teamrun_send_message`, so in one, answer such a message in your reply instead.\n"));
     Assert.isTrue(note.includes("\nTeamRun's tools read the app: `teamrun_list_chats` lists each chat with whether a reply is running and the provider, "
       + "model, effort and mode each of its teammates uses there, which can differ from the teammate's own, and `teamrun_list_teammates` lists every "

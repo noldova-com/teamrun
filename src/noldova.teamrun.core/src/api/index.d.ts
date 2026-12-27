@@ -118,6 +118,7 @@ import type {
   PushedRepository,
   PushedRepositoryList,
   TeammateIssue,
+  TeammateIssueGiveParams,
   TeammateIssueList,
   TeammatePullRequestList,
   TeammatePullRequest,
@@ -23864,15 +23865,40 @@ export declare class IssueNameReader {
   public static numbersOf(text: string, host: string, path: string): readonly number[];
 }
 
+/** One issue in a repository. */
+export declare class IssueAddress {
+  /** The repository's host, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on it. */
+  public readonly path: string;
+  /** The issue's number. */
+  public readonly number: number;
+  public constructor(host: string, path: string, number: number);
+  /** Reads an issue's address, or `owner/repository#12` for one on GitHub; `null` when the text is neither. */
+  public static parse(text: string): IssueAddress | null;
+}
+
+/** That somebody gave an issue to a teammate or took it away. */
+export declare class IssueDecision {
+  /** The issue, the teammate, and when it was decided as `namedAt`. */
+  public readonly work: IssueWork;
+  /** Whether the teammate got the issue; `false` when it was taken from it. */
+  public readonly isGiven: boolean;
+  public constructor(work: IssueWork, isGiven: boolean);
+}
+
 /** Decides which issues teammates have. */
 export declare class TeammateIssues {
   /**
    * A teammate has an issue when a message to it named the issue and its own work names it too. When that holds for two teammates, the one a message
    * named it to last has it. A settled issue stays out until a message, a push or a pull request names it later.
+   * An issue somebody gave is its teammate's at once. What was named or done before an issue was given or taken away doesn't count for it any more.
    * @param settled What named each issue last when it was known to be closed or a pull request, as a time, by `IssueWork.keyOf`.
+   * @param decisions The issues somebody gave or took away, each once with the last time; none when omitted.
    * @returns The issues, the one named last first.
    */
-  public static listOf(mentions: readonly IssueMention[], works: readonly IssueWork[], settled: ReadonlyMap<string, string>): readonly TeammateIssue[];
+  public static listOf(mentions: readonly IssueMention[], works: readonly IssueWork[], settled: ReadonlyMap<string, string>,
+    decisions?: readonly IssueDecision[]): readonly TeammateIssue[];
 }
 
 /** Reads and writes what tells which issues teammates have. */
@@ -23895,6 +23921,16 @@ export declare class IssueStore {
    * @returns Whether the numbers or the commit are new.
    */
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
+  /**
+   * Gives an issue to a teammate, whoever has it.
+   * @returns Whether there is such a teammate.
+   */
+  public giveAsync(address: IssueAddress, teammateId: string, decidedAt: string): Promise<boolean>;
+  /**
+   * Takes an issue from the teammate that has it.
+   * @returns Whether a teammate had it.
+   */
+  public takeAsync(address: IssueAddress, decidedAt: string): Promise<boolean>;
   /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
   /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate and a repository, while the push is still to be read. */
@@ -23915,7 +23951,7 @@ export declare class IssueStore {
   /** Keeps the issue numbers a push's commits name; whether there are any. */
   public savePushTextAsync(push: UnreadPush, messages: readonly string[]): Promise<boolean>;
   /**
-   * Forgets what messages named to a deleted teammate, the texts of pull requests no other teammate has and the settled issues no other teammate has.
+   * Forgets what messages named to a deleted teammate, the issues given to it or taken from it, the texts of pull requests no other teammate has and the settled issues no other teammate has.
    * The teammate's pushes and pull requests are removed first.
    */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
@@ -23974,16 +24010,28 @@ export interface ITeammateIssuesService {
   listAsync(): Promise<TeammateIssueList>;
   /** Keeps which issues a pull request's text names. */
   saveTextAsync(params: PullRequestTextParams): Promise<void>;
+  /**
+   * Gives an issue to a teammate, or takes it from the one that has it.
+   * @throws ServiceException `InvalidParams` when the text names no issue, and `NotFound` when there is no such teammate or none has the issue.
+   */
+  giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   /** Leaves closed issues and pull requests out until they are named again. */
   settleAsync(params: TeammateIssueList): Promise<void>;
 }
 
-/** Answers from what is kept and publishes `TeammateIssuesChanged` after a pull request's text. */
+/** Answers from what is kept and publishes `TeammateIssuesChanged` after a pull request's text and after an issue was given or taken away. */
 export declare class TeammateIssuesService implements ITeammateIssuesService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listAsync(): Promise<TeammateIssueList>;
   public saveTextAsync(params: PullRequestTextParams): Promise<void>;
+  public giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   public settleAsync(params: TeammateIssueList): Promise<void>;
+}
+
+/** Creates the table for the issues somebody gave to a teammate or took away. */
+export declare class IssueDecisionsMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** Creates the tables for the issues teammates have and owes the reading of the messages saved before. */

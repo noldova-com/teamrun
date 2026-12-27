@@ -526,6 +526,22 @@ export class Resources {
     "CREATE TABLE pushTexts (pushId TEXT NOT NULL PRIMARY KEY REFERENCES branchPushes (id) ON DELETE CASCADE, numbers TEXT NOT NULL)";
   public static readonly addPreviousCommit: string = "ALTER TABLE branchPushes ADD COLUMN previousCommitId TEXT";
   public static readonly previousCommitIdColumn: string = "previousCommitId";
+  public static readonly issueDecisionsMigrationId: string = "20261227100000_IssueDecisions";
+  public static readonly createIssueDecisions: string =
+    "CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT NOT NULL, host TEXT NOT NULL, path TEXT NOT NULL, number INTEGER NOT NULL, "
+    + "isGiven INTEGER NOT NULL, decidedAt TEXT NOT NULL)";
+  public static readonly decideIssue: string =
+    "INSERT OR REPLACE INTO issueDecisions (issue, teammateId, host, path, number, isGiven, decidedAt) SELECT ?, id, ?, ?, ?, ?, ? FROM teammates WHERE id = ?";
+  public static readonly selectIssueDecisions: string = "SELECT teammateId, host, path, number, isGiven, decidedAt FROM issueDecisions";
+  public static readonly deleteTeammateIssueDecisions: string = "DELETE FROM issueDecisions WHERE teammateId = ?";
+  public static readonly isGivenColumn: string = "isGiven";
+  public static readonly decidedAtColumn: string = "decidedAt";
+  public static readonly wholeIssueAddressPattern: RegExp =
+    /^https?:\/\/([^/\s?#@]{1,255})\/([\w.-]{1,100}\/[\w.-]{1,100})\/issues\/(\d{1,9})\/?(?:[?#]\S*)?$/i;
+  public static readonly wholeIssueNamePattern: RegExp = /^([\w.-]{1,100}\/[\w.-]{1,100})#(\d{1,9})$/;
+  public static readonly gitHubIssueAddress: string = "https://github.com/$1/issues/$2";
+  public static readonly unknownIssueMessage: string =
+    "Name the issue by its address, or as owner/repository#12 when it is on GitHub.";
   public static readonly noCommitPattern: RegExp = /^0+$/u;
   public static readonly unreadCommitsLimit: number = 604_800_000;
   public static readonly selectUnreadPushes: string =
@@ -4920,6 +4936,10 @@ export class Resources {
         + "CROSS JOIN messages m ON m.id = f.known WHERE true";
   }
 
+  public static formatIssueNotGiven(path: string, number: number): string {
+    return `No teammate has ${path}#${number}.`;
+  }
+
   public static formatTeammateNotFound(id: string): string {
     return `Teammate not found: ${id}.`;
   }
@@ -5332,7 +5352,8 @@ export class Resources {
         return "In an organization, `teamrun_organization_place` gives your manager, units, direct reports and the chats placed under you, "
           + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time, "
           + "ending your turn after each, since a new turn always brings the replies' last text once they end, "
-          + "and reach a deeper teammate through the report who manages it.";
+          + "and reach a deeper teammate through the report who manages it. "
+          + "When the work you give someone is an issue, say so with `teamrun_give_issue`, so that it shows beside them before they start.";
       case InstructionKey.Background:
         return "`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes you with a new "
           + "turn and its last lines once it ends, so end your turn instead of waiting for it.";
