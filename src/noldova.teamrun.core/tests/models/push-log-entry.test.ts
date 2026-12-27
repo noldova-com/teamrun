@@ -13,6 +13,6 @@ import { PushLogEntry } from "@noldova/teamrun.core";
 export class PushLogEntryTests {
   @TestMethod
   public givesItsTimeAsAnIsoTimestamp(): void {
-    Assert.areEqual("1970-01-01T00:00:10.000Z", new PushLogEntry("/a/.git", "/a", "origin", "b", "abcdef0", 10).pushedAt);
+    Assert.areEqual("1970-01-01T00:00:10.000Z", new PushLogEntry("/a/.git", "/a", "origin", "b", "abcdef0", 10, "0000000").pushedAt);
   }
 }

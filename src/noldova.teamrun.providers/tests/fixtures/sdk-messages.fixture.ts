@@ -16,6 +16,7 @@ import type {
   SDKBackgroundTasksChangedMessage,
   SDKCommandsChangedMessage,
   SDKCompactBoundaryMessage,
+  SDKModelRefusalFallbackMessage,
   SDKPartialAssistantMessage,
   SDKRateLimitEvent,
   SDKRateLimitInfo,
@@ -42,6 +43,7 @@ import type {
 } from "@anthropic-ai/sdk/resources/beta/messages/messages.mjs";
 import type { ContentBlockParam, ImageBlockParam, TextBlockParam, ToolResultBlockParam } from "@anthropic-ai/sdk/resources";
 
+import "@noldova/context.core";
 import type { IClaudeMessageStateFrame } from "@noldova/teamrun.providers";
 
 type Uuid = SDKAssistantMessage["uuid"];
@@ -223,6 +225,18 @@ export class SdkMessages {
 
   public static compactBoundary(sessionId: string, uuid: Uuid): SDKCompactBoundaryMessage {
     return { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 180_000, post_tokens: 20_000 }, uuid, session_id: sessionId };
+  }
+
+  public static refusalFallback(sessionId: string, retracted?: readonly string[]): SDKModelRefusalFallbackMessage {
+    return {
+      type: "system", subtype: "model_refusal_fallback", trigger: "refusal", direction: "retry", original_model: "claude-opus-5",
+      fallback_model: "claude-sonnet-5", request_id: null, content: "Another model answers.", uuid: SdkMessages.ZERO_UUID, session_id: sessionId,
+      ...Object.isUndefined(retracted) ? {} : { retracted_message_uuids: [...retracted] }
+    };
+  }
+
+  public static uuid(digit: string): Uuid {
+    return `${digit.repeat(8)}-${digit.repeat(4)}-${digit.repeat(4)}-${digit.repeat(4)}-${digit.repeat(12)}`;
   }
 
   public static promptTooLong(sessionId: string, failed: boolean): SDKResultMessage {

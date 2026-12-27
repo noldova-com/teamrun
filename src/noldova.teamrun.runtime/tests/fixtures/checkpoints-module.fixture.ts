@@ -151,6 +151,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("reportWaiting");
   }
 
+  public setLauncherEntries(): void {
+    return;
+  }
+
   public keepAwake(reason: string): WorkItem {
     return this.awake.begin(reason);
   }

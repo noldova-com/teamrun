@@ -96,13 +96,13 @@ export class TeammateDialogComponent {
   protected readonly mode: WritableSignal<string | null> = linkedSignal(() => this.teammate()?.mode ?? null);
   protected readonly contextWindow: WritableSignal<number | null> = linkedSignal(() => this.teammate()?.contextWindow ?? null);
   protected readonly chosenSustain: WritableSignal<boolean> = linkedSignal(() => this.teammate()?.sustain ?? false);
-  protected readonly sustain: Signal<boolean> = computed(() => this.chosenSustain() && this.descriptor()?.reportsLimits !== false);
-  protected readonly sustainRefusal: Signal<string | null> = computed(() => this.refusedSustain() && this.descriptor()?.reportsLimits !== false ? this.error() : null);
-  protected readonly handOffsRefusal: Signal<string | null> = computed(() => this.refusedHandOffs() && this.descriptor()?.reportsLimits !== false ? this.error() : null);
+  protected readonly sustain: Signal<boolean> = computed(() => this.chosenSustain() && this.readsLimits());
+  protected readonly sustainRefusal: Signal<string | null> = computed(() => this.refusedSustain() && this.readsLimits() ? this.error() : null);
+  protected readonly handOffsRefusal: Signal<string | null> = computed(() => this.refusedHandOffs() && this.readsLimits() ? this.error() : null);
   protected readonly fallbacks: WritableSignal<readonly TeammateFallback[]> = linkedSignal(() => this.teammate()?.fallbacks ?? []);
   protected readonly resetsSoonestFirst: WritableSignal<boolean> = linkedSignal(() => this.teammate()?.resetsSoonestFirst ?? true);
   protected readonly usageHandOffs: WritableSignal<readonly string[]> = linkedSignal(() => this.teammate()?.usageHandOffs ?? []);
-  protected readonly savedHandOffs: Signal<readonly string[]> = computed(() => this.descriptor()?.reportsLimits !== false ? this.usageHandOffs() : []);
+  protected readonly savedHandOffs: Signal<readonly string[]> = computed(() => this.readsLimits() ? this.usageHandOffs() : []);
   protected readonly customWindow: WritableSignal<string | null> = signal(null);
   protected readonly catalog: WritableSignal<ModelCatalog | null> = signal(null);
   protected readonly loading: WritableSignal<boolean> = signal(false);
@@ -135,6 +135,8 @@ export class TeammateDialogComponent {
   protected readonly provider: Signal<Provider | undefined> = computed(() => this.store().providers().find(t => t.id === this.providerId()));
   protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => ProviderModel.findIn(this.catalog()?.models ?? [], this.model()));
   protected readonly descriptor: Signal<ProviderKind | undefined> = computed(() => this.store().kinds().find(t => t.id === this.provider()?.kind));
+  protected readonly readsLimits: Signal<boolean> = computed(() =>
+    this.descriptor()?.reportsLimits !== false && Object.isNull(this.provider()?.serverAddress ?? null));
   protected readonly defaultModel: Signal<string> = computed(() =>
     this.descriptor()?.defaultModelName ?? Resources.formatDefaultModel(this.catalog()?.defaultModelName ?? null));
   protected readonly effortRefusal: Signal<string | null> = computed(() => AbilityRefusal.of(this.descriptor(), ProviderAbility.ChooseEffort, Resources.changeEffortAction));

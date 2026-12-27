@@ -36,12 +36,16 @@ import {
   ChatMemberModeParams,
   ChatMemberSettings,
   ChatMemberSettingsParams,
+  ChatPlace,
   ChatPlanFirstParams,
   ComputerUseGrant,
   Chat,
   ChatCreateParams,
   ChatInheritance,
+  ChatListMark,
   ChatListParams,
+  ChatListPart,
+  ChatListPartParams,
   ChatMember,
   ChatPosition,
   ChatRenameParams,
@@ -84,7 +88,9 @@ import {
   MessageStatus,
   MethodName,
   ModelListSource,
+  Organization,
   OrganizationChat,
+  OrganizationParent,
   OwnMcpServer,
   OwnMcpServerState,
   PlanUsage,
@@ -298,7 +304,7 @@ describe("ChatStoreService", () => {
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved", "teamrun.modelListWaitsChanged", "teamrun.notPutBackChanged",
-      "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
+      "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.outsideConnectionChanged", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageCleared", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammateIssuesChanged", "teamrun.teammatePullRequestsChanged", "teamrun.usedTeammatesChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
@@ -315,7 +321,7 @@ describe("ChatStoreService", () => {
   it("calls the runtime part's methods by their qualified names", async () => {
     await store.initialize();
     await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
-      "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatList", "teamrun.chatList", "teamrun.messageListOpen", "teamrun.approvalListPending",
+      "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
       "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
   });
 
@@ -1520,6 +1526,33 @@ describe("ChatStoreService", () => {
         expect(waiting).toEqual([[true, false, "alice"], [["alice", "gpt-5-mini", "a2"], ["bob", null, null]], true]);
         expect([others, context.count(MethodName.ChatGoOn), state(), settings()])
           .toEqual([1, 2, [false, false, "alice"], [["alice", null, null], ["bob", null, null]]]);
+      });
+
+      it.each([
+        { name: "the model's own effort and speed where the teammate has others",
+          model: "gpt-5-mini", effort: null, speed: null, own: true, providerId: "a1", expected: [null, null, true, true] },
+        { name: "the chat's chosen effort and speed",
+          model: "gpt-5-mini", effort: "low", speed: "slow", own: true, providerId: "a1", expected: ["low", "slow", false, false] },
+        { name: "nothing of its own for a teammate without an effort or a speed",
+          model: "gpt-5-mini", effort: null, speed: null, own: false, providerId: "a1", expected: [null, null, false, false] },
+        { name: "the teammate's own for a chat whose model isn't known",
+          model: null, effort: null, speed: null, own: true, providerId: "a1", expected: [null, null, false, false] },
+        { name: "no choice on another provider, where the teammate's own doesn't apply",
+          model: "gpt-5-mini", effort: null, speed: null, own: true, providerId: "a2", expected: [null, null, false, false] }
+      ])("shows $name while it waits for the teammate's mode", async ({ model, effort, speed, own, providerId, expected }) => {
+        const requested = new RequestedSettings("codex", model, effort, speed);
+        const waiting = old.withModeAsked(Required.of(old.inheritance).withHeir("alice", requested, providerId));
+        const heir = new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5",
+          own ? "high" : null, SampleData.timestamp, SampleData.timestamp, own ? "fast" : null);
+        context.answer(MethodName.TeammateList, () => [heir.toJson()])
+          .answer(MethodName.ChatGoOn, () => waiting.toJson());
+        await store.initialize();
+        await store.selectConversation("c1");
+        await store.goOn("c1");
+
+        const settings = store.membersOf("c1").find(t => t.teammateId === "alice")?.settings;
+
+        expect([settings?.effort, settings?.speed, settings?.usesDefaultEffort, settings?.usesDefaultSpeed]).toEqual(expected);
       });
 
       it("keeps the wait for a teammate the person chooses who needs a mode too", async () => {
@@ -2845,6 +2878,30 @@ describe("ChatStoreService", () => {
       SampleData.timestamp, SampleData.timestamp, SampleData.timestamp))).toBe(false);
   });
 
+  it("says a plan still waits after a message sent into its reply and a change of settings, and no longer once another message follows", async () => {
+    const planned = new Message("m4", "c1", 4, MessageAuthor.Provider, "m3", MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
+      new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
+      SampleData.timestamp);
+    const after = (sequence: number, author: MessageAuthor, detail: MessageDetail): Message => new Message(`m${sequence}`, "c1", sequence, author, null,
+      MessageStatus.Completed, [detail], null, SampleData.timestamp, null, SampleData.timestamp);
+    const steered = after(5, MessageAuthor.User, new MessageDetail(0, DetailKind.Text, "Keep the index", { steeredInto: "m4" }, SampleData.timestamp));
+    const settings = after(6, MessageAuthor.TeamRun, new MessageDetail(0, DetailKind.Note, "You set the model.",
+      { source: "memberSettings" }, SampleData.timestamp));
+    const asked = after(7, MessageAuthor.User, new MessageDetail(0, DetailKind.Text, "What about the logs?", null, SampleData.timestamp));
+    const chat = [...numbered.slice(0, 4), planned, steered, settings];
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.withPlanFirst(true).toJson()])
+      .answer(MethodName.MessagePage, t => pageOf(chat, t).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    const waits = TestBed.runInInjectionContext(() => computed(() => store.awaitsPlanApproval(planned)));
+    expect(waits()).toBe(true);
+
+    context.emit(EventName.MessageCreated, asked.toJson());
+
+    expect(waits()).toBe(false);
+  });
+
   it("removes what a rewind from elsewhere took while the history was reading", async () => {
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();
@@ -3806,7 +3863,7 @@ describe("ChatStoreService", () => {
   it("keeps a chat this window creates while a resync's list is under way, listed the whole time Core is asked about it", async () => {
     await store.initialize();
     const listing = new DeferredResponse();
-    const lists = context.count(MethodName.ChatList);
+    const lists = context.count(MethodName.ChatListPart);
     const listed: boolean[] = [];
     context.answer(MethodName.ChatList, () => listing.promise).answer(MethodName.ChatCreate, () => second.toJson())
       .answer(MethodName.ChatListMembers, () => {
@@ -3814,7 +3871,7 @@ describe("ChatStoreService", () => {
         return [];
       });
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(lists + 2));
+    await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(lists + 2));
 
     const creating = store.createConversation("Second");
     await Wait.until(() => expect(store.conversation("c2")).not.toBeNull());
@@ -3844,10 +3901,10 @@ describe("ChatStoreService", () => {
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     const listing = new DeferredResponse();
-    const lists = context.count(MethodName.ChatList);
+    const lists = context.count(MethodName.ChatListPart);
     context.answer(MethodName.ChatList, () => listing.promise).fail(MethodName.ChatListMembers, "The runtime stopped.");
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(lists + 2));
+    await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(lists + 2));
 
     context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
     listing.resolve([second.toJson()]);
@@ -3941,13 +3998,122 @@ describe("ChatStoreService", () => {
     const listed = new DeferredResponse();
     context.answer(MethodName.ChatList, () => listed.promise);
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(4));
+    await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(4));
 
     context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     listed.resolve([SampleData.conversation.toJson()]);
 
     await Wait.until(() => expect(store.isBusy()).toBe(false));
     expect(store.conversation("c1")).toBeNull();
+  });
+
+  it("shows a list of one part only once its first load has ended", async () => {
+    const open = new DeferredResponse();
+    context.answer(MethodName.MessageListOpen, () => open.promise);
+    const loading = store.initialize();
+
+    await Wait.until(() => expect(context.count(MethodName.MessageListOpen)).toBe(1));
+    const before = [store.loaded(), ...store.conversationsOf("p1").map(t => t.id)];
+    open.resolve([]);
+    await loading;
+
+    expect(before).toEqual([false]);
+    expect([store.loaded(), ...store.conversationsOf("p1").map(t => t.id)]).toEqual([true, "c1"]);
+  });
+
+  describe("with more chats than one part of the list holds", () => {
+    const early = new Chat("c-early", "p1", "Early", "2026-01-01T08:00:00.000Z", "2026-01-01T08:00:00.000Z");
+    const late = new Chat("c-late", "p1", "Late", "2026-02-01T08:00:00.000Z", "2026-02-01T08:00:00.000Z");
+    let rest: DeferredResponse;
+
+    beforeEach(() => {
+      rest = new DeferredResponse();
+      context.answer(MethodName.ChatListPart, t => {
+        const { projectId, after } = ChatListPartParams.fromJson(t);
+        if (Object.isNull(projectId))
+          return new ChatListPart([], null).toJson();
+        return Object.isNull(after) ? new ChatListPart([late], new ChatListMark(late.updatedAt, late.id)).toJson() : rest.promise;
+      });
+    });
+
+    function shown(): readonly string[] {
+      return store.conversationsOf("p1").map(t => `${t.id} ${t.title}`);
+    }
+
+    it("shows the project and the chats changed last at once, and each chat in its order once the last part is in", async () => {
+      const loading = store.initialize();
+      await Wait.until(() => expect(shown()).toEqual(["c-late Late"]));
+      const before = [store.loaded(), ...store.projects().map(t => t.id), ...store.teammates().map(t => t.id)];
+
+      rest.resolve(new ChatListPart([early], null).toJson());
+      await loading;
+
+      expect(before).toEqual([false, ...store.projects().map(t => t.id), ...store.teammates().map(t => t.id)]);
+      expect([store.loaded(), ...shown()]).toEqual([true, "c-early Early", "c-late Late"]);
+      expect(context.allParametersOf(MethodName.ChatListPart).map(t => ChatListPartParams.fromJson(t).after?.id ?? null)).toEqual([null, null, "c-late", null]);
+    });
+
+    it("shows with the first part which teammate was used last, that each can work, and which folders are missing", async () => {
+      context.answer(MethodName.TeammateList, () => [SampleData.teammate.toJson(), TeammateFixture.plain("bob", "Bob").toJson()])
+        .answer(MethodName.UsedTeammateList, () => new UsedTeammatesPayload(["bob"]).toJson())
+        .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project, true)]);
+      const state = (): readonly unknown[] => [store.lastUsedTeammate()?.id, ...store.teammates().map(t => store.teammateStopReason(t.id)), store.isFolderMissing("p1")];
+      const loading = store.initialize();
+      await Wait.until(() => expect(shown()).toEqual(["c-late Late"]));
+      const before = [store.loaded(), ...state()];
+
+      rest.resolve(new ChatListPart([early], null).toJson());
+      await loading;
+
+      expect(before).toEqual([false, "bob", null, null, true]);
+      expect([store.loaded(), ...state()]).toEqual([true, "bob", null, null, true]);
+    });
+
+    for (const method of [MethodName.MessageListOpen, MethodName.ApprovalListPending, MethodName.ProviderKindInstallationList])
+      it(`keeps the chats and teammates it shows when ${method} fails later in the first load`, async () => {
+        context.fail(method, `${method} failed`);
+        rest.resolve(new ChatListPart([early], null).toJson());
+
+        await store.initialize();
+
+        expect(context.noticeText()).toBe(`${method} failed`);
+        expect(store.loaded()).toBe(false);
+        expect(shown()).toEqual(["c-late Late"]);
+        expect(store.teammates().map(t => store.teammateStopReason(t.id))).toEqual(store.teammates().map(() => null));
+      });
+
+    it("keeps a deletion that arrives between two parts", async () => {
+      const loading = store.initialize();
+      await Wait.until(() => expect(shown()).toEqual(["c-late Late"]));
+
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c-early").toJson());
+      rest.resolve(new ChatListPart([early], null).toJson());
+      await loading;
+
+      expect(shown()).toEqual(["c-late Late"]);
+    });
+
+    it("keeps a chat this window creates while the first part is under way, and asks Core about it only after the last part", async () => {
+      const created = new Chat("c-new", "p1", "New", "2026-04-01T08:00:00.000Z", "2026-04-01T08:00:00.000Z");
+      const first = new DeferredResponse();
+      context.answer(MethodName.ChatListPart, t => {
+        const { projectId, after } = ChatListPartParams.fromJson(t);
+        return Object.isNull(projectId) ? new ChatListPart([], null).toJson() : Object.isNull(after) ? first.promise : rest.promise;
+      }).answer(MethodName.ChatListMembers, () => []).answer(MethodName.ChatCreate, () => created.toJson());
+      const loading = store.initialize();
+      await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(2));
+      await store.createConversation("New", "p1");
+      const before = context.count(MethodName.ChatListMembers);
+
+      first.resolve(new ChatListPart([late], new ChatListMark(late.updatedAt, late.id)).toJson());
+      await Wait.until(() => expect(shown()).toEqual(["c-late Late", "c-new New"]));
+      const asked = context.count(MethodName.ChatListMembers) - before;
+      rest.resolve(new ChatListPart([early], null).toJson());
+      await loading;
+
+      expect([asked, context.count(MethodName.ChatListMembers) > before]).toEqual([0, true]);
+      expect(shown()).toEqual(["c-early Early", "c-late Late", "c-new New"]);
+    });
   });
 
   it("ignores a send without a conversation", async () => {
@@ -3965,6 +4131,31 @@ describe("ChatStoreService", () => {
     expect([store.folderOf("c5"), store.folderOf("c1"), store.folderOf("missing")]).toEqual(["/data/chats/c5", SampleData.project.rootPath, null]);
     expect(await store.countFolderFilesAsync("c5", ChatAction.DeleteChat)).toBe(4);
     expect(ChatIdParams.fromJson(context.parametersOf(MethodName.ChatFolderCount) ?? null).chatId).toBe("c5");
+  });
+
+  it("gives a chat in an organization the organization's default folder once it is read, follows it when it changes, and keeps an attached folder", async () => {
+    const chatIn = (id: string, attached: string | null, isOwned: boolean): Chat => new Chat(id, null, id, SampleData.timestamp, SampleData.timestamp, false, null, null,
+      false, attached ?? `/data/chats/${id}`, false, [], false, false, attached, isOwned ? new OrganizationChat("o1", "alice") : null,
+      isOwned ? null : new ChatPlace("o1", OrganizationParent.teammate("alice")));
+    const organization = (folder: string | null): JsonValue =>
+      new Organization("o1", "Shop", folder, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson();
+    const list = new DeferredResponse();
+    context.answer(MethodName.OrganizationList, () => list.promise)
+      .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId)
+        ? [chatIn("owned", null, true), chatIn("placed", null, false), chatIn("attached", "/work/app", true)].map(u => u.toJson()) : []);
+    await store.initialize();
+    const folders = (): readonly (string | null)[] => ["owned", "placed", "attached"].map(t => store.folderOf(t));
+
+    const unread = folders();
+    list.resolve([organization("/work/site")]);
+    await Wait.until(() => expect(store.folderOf("owned")).toBe("/work/site"));
+    const read = folders();
+    context.emit(EventName.OrganizationChanged, organization("/work/new"));
+    const changed = folders();
+    context.emit(EventName.OrganizationChanged, organization(null));
+
+    expect([unread, read, changed, folders()]).toEqual([["/data/chats/owned", "/data/chats/placed", "/work/app"], ["/work/site", "/work/site", "/work/app"],
+      ["/work/new", "/work/new", "/work/app"], ["/data/chats/owned", "/data/chats/placed", "/work/app"]]);
   });
 
   it("gives a chat's extra folders, and its scratch folder too once it has read the data folder, for a chat it doesn't know as well", async () => {
@@ -4016,13 +4207,13 @@ describe("ChatStoreService", () => {
       .answer(MethodName.ChatListEmpty, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [scratch.toJson()] : []);
     await store.initialize();
     const listed = context.requests
-      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatList))
+      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatListPart))
       .map(t => ChatListParams.fromJson(t.parameters).projectId);
 
     const created = await store.createConversation(null, null, "t1");
     const empty = await store.listEmptyConversations(null);
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(4));
+    await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(4));
     await Wait.until(() => expect(store.isBusy()).toBe(false));
 
     expect(listed).toEqual(["p1", null]);

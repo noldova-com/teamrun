@@ -62,13 +62,13 @@ export class ReplyLinePart {
     return part;
   }
 
-  public static wakeOf(received: WakeReceived, notes: readonly string[] = []): Message {
+  public static wakeOf(received: WakeReceived, notes: readonly string[] = [], chatId: string = "c2", text: string = "Woken."): Message {
     const at = SampleData.timestamp;
     const payload: JsonObject = { source: "chatWake", wakeId: "w1-wake", wakeSourceMessageId: "q0", wakeChatId: Required.of(received.chatId),
       wakeReplies: received.replies.map(t => ({ name: t.name, status: t.status, text: t.text })) };
 
-    return new Message("w1", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Text, "Woken.", payload, at), ...notes.map((t, index) => new MessageDetail(index + 1, DetailKind.Note, t, null, at))],
+    return new Message("w1", chatId, 0, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, text, payload, at), ...notes.map((t, index) => new MessageDetail(index + 1, DetailKind.Note, t, null, at))],
       null, at, null, at, [], null, null, [], new MessageSender(Required.of(received.chatId), "t1", Required.of(received.replies[0]).name));
   }
 

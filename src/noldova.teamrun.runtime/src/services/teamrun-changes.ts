@@ -105,6 +105,12 @@ export class TeamRunChanges {
       Resources.deleteTeammateTitle, Resources.deleteTeammateDescription,
       { [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.teammateIdDescription) }, [Resources.teammateIdArgument], ToolRisk.High),
     MethodName.TeammateDelete, new Map([[Resources.teammateIdArgument, Resources.teammateIdField]]), true, ChangeGuard.Caller),
+    new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.giveIssueTool, Resources.giveIssueTitle, Resources.giveIssueDescription, {
+      [Resources.issueArgument]: TeamRunChanges.text(Resources.issueDescription),
+      [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.issueTeammateIdDescription)
+    }, [Resources.issueArgument]), MethodName.TeammateIssueGive, new Map([
+      [Resources.issueArgument, Resources.issueField], [Resources.teammateIdArgument, Resources.teammateIdField]
+    ]), false, ChangeGuard.None, { [Resources.teammateIdField]: null }),
     new TeamRunChange(TeamRunChanges.organizing(Resources.createOrganizationTool, Resources.createOrganizationTitle, Resources.createOrganizationDescription,
       { [Resources.nameArgument]: TeamRunChanges.text(Resources.organizationNameDescription) }, [Resources.nameArgument]),
     MethodName.OrganizationCreate, new Map([[Resources.nameArgument, Resources.nameField]]), true, ChangeGuard.None, { [Resources.folderField]: null }),

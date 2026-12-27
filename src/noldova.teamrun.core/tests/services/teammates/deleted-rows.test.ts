@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { IssueRecorder, Resources } from "@noldova/teamrun.core";
+import { IssueAddress, IssueRecorder, Resources } from "@noldova/teamrun.core";
 import {
   ChatIdParams, type Message, OrganizationParent, PullRequestTextParams, type Teammate, TeammateIdParams, TeammateIssueList, TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
@@ -34,6 +34,7 @@ export class DeletedRowsTests {
     "__changes 0,'Preference','usedTeammates','Update','[\"id\",\"id\"]','time'",
     "__changes 0,'Teammate','id','Delete','{\"id\":\"id\"}','time'",
     "__changes 0,'TeammatePlacement','my-organization/id','Delete','{\"id\":\"my-organization/id\"}','time'",
+    "issueDecisions '[\"github.com\",\"noldova-com/app\",7341]',NULL,'github.com','noldova-com/app',7341,'time'",
     "messageText_config 'usermerge',0",
     "messageText_data 1,X'size'",
     "messageText_data 10,X'size'",
@@ -62,12 +63,15 @@ export class DeletedRowsTests {
       () => clone.push("zebra-7341", new Date().toISOString()));
     await PushRecording.recorderOf(host).recordAsync(reply);
     await issues.whenIdleAsync();
+    for (const push of await host.context.issues.listUnreadPushesAsync(Date.now()))
+      await host.context.issues.savePushTextAsync(push, ["Closes #7341"]);
     const opened = PushRecording.openedOf(8452, "zebra-7341");
     await PushRecording.matchAsync(host, "noldova-com/app", opened);
     const text = new PullRequestTextParams("github.com", "noldova-com/app", opened.head.url, PushedClone.commit, "Closes #7341");
     await host.context.issues.saveTextAsync(text, new Date().toISOString());
     const settled = new TeammateIssueList(await host.context.issues.listAsync());
     await host.context.issues.settleAsync(settled);
+    await host.context.issues.giveAsync(new IssueAddress("github.com", "noldova-com/app", 7341), bob.id, new Date(Date.now() + 1000).toISOString());
     await DeletedRowsTests.fillAsync(host, before, bob, reply);
     const during = await DeletedRowsTests.rowsAsync(host);
 

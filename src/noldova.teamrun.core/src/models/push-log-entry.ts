@@ -13,14 +13,16 @@ export class PushLogEntry {
   public readonly branch: string;
   public readonly commit: string;
   public readonly seconds: number;
+  public readonly previous: string;
 
-  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number) {
+  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number, previous: string) {
     this.gitFolder = gitFolder;
     this.folder = folder;
     this.remote = remote;
     this.branch = branch;
     this.commit = commit;
     this.seconds = seconds;
+    this.previous = previous;
   }
 
   public get pushedAt(): string {

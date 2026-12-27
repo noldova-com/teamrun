@@ -82,6 +82,7 @@ export class ClaudeTurn {
   private approvalCounter: number = 0;
   private readonly stream: DeltaStream;
   private readonly streamBlockIds: Map<number, string> = new Map();
+  private readonly texts: Map<string, TurnDetail[]> = new Map();
   private readonly denied: Set<string> = new Set();
   private readonly allowed: Set<string> = new Set();
   private readonly terminalCalls: Map<string, TerminalToolCall> = new Map();
@@ -281,6 +282,8 @@ export class ClaudeTurn {
         if (this.leftAlone && !Object.isUndefined(message.permissionMode))
           this.reportMode();
       }
+      else if (message.subtype === Resources.modelRefusalFallbackSubtype)
+        await this.takeBackAsync(message.retracted_message_uuids);
       else if (message.subtype === Resources.compactBoundarySubtype) {
         await this.stream.flushAsync();
         await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatContextCompacted(Resources.claudeDisplayName), Resources.compactionPayload,
@@ -406,9 +409,22 @@ export class ClaudeTurn {
     await this.listener.onObservedAsync(this.currentObserved);
   }
 
+  private async takeBackAsync(messages: readonly string[] | undefined): Promise<void> {
+    if (Object.isUndefined(messages))
+      return;
+    for (const id of messages) {
+      const texts = this.texts.get(id);
+      this.texts.delete(id);
+      if (!Object.isUndefined(texts))
+        for (const text of texts)
+          await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeAnswerTakenBack, null, text.providerItemId, text.parentItemId));
+    }
+  }
+
   private async handleAssistantAsync(message: SDKAssistantMessage): Promise<void> {
+    await this.takeBackAsync(message.supersedes);
     if (!Object.isNull(message.parent_tool_use_id)) {
-      await this.handleNestedAsync(message, message.parent_tool_use_id);
+      await this.handleNestedAsync(message);
       return;
     }
     if (message.error === Resources.rateLimitAssistantError && !Object.isNull(this.rejected))
@@ -419,14 +435,14 @@ export class ClaudeTurn {
     for (const [index, block] of message.message.content.entries()) {
       const position = this.deliveredBlocks + index;
       const streamed = this.streamBlockIds.get(position);
-      await this.handleBlockAsync(block, streamed ?? `${message.uuid}${Resources.requestIdSeparator}${index}`);
+      await this.handleBlockAsync(block, streamed ?? `${message.uuid}${Resources.requestIdSeparator}${index}`, message.uuid);
       if (!Object.isUndefined(streamed)) {
         this.stream.forget(streamed);
         this.streamBlockIds.delete(position);
       }
     }
     this.deliveredBlocks += message.message.content.length;
-    if (message.message.model !== this.currentObserved.model) {
+    if (message.message.model !== Resources.claudeNoticeModel && message.message.model !== this.currentObserved.model) {
       const observed = this.currentObserved;
       this.currentObserved = new ObservedSettings(observed.kind, message.message.model, observed.effort, observed.harnessVersion,
         observed.unavailableModel, observed.speed, observed.speedUnavailable);
@@ -434,19 +450,23 @@ export class ClaudeTurn {
     }
   }
 
-  private async handleNestedAsync(message: SDKAssistantMessage, parentToolUseId: string): Promise<void> {
-    const parent = this.subAgents.of(parentToolUseId);
+  private async handleNestedAsync(message: SDKAssistantMessage): Promise<void> {
+    const parent = this.subAgents.ofMessage(message);
     if (Object.isUndefined(parent))
       return;
-    await this.subAgents.noteModelAsync(parentToolUseId, message.message.model);
+    if (message.message.model !== Resources.claudeNoticeModel)
+      await this.subAgents.noteModelAsync(parent.agent.toolUseId!, message.message.model);
     for (const [index, block] of message.message.content.entries())
-      await this.handleBlockAsync(block, `${message.uuid}${Resources.requestIdSeparator}${index}`, parent);
+      await this.handleBlockAsync(block, `${message.uuid}${Resources.requestIdSeparator}${index}`, message.uuid, parent);
   }
 
-  private async handleBlockAsync(block: BetaContentBlock, id: string, parent: IClaudeSubAgent | null = null): Promise<void> {
+  private async handleBlockAsync(block: BetaContentBlock, id: string, messageId: string, parent: IClaudeSubAgent | null = null): Promise<void> {
     if (block.type === Resources.textBlockType) {
-      if (!String.isNullOrWhitespace(block.text))
-        await this.listener.onDetailAsync(new TurnDetail(Object.isNull(parent) ? DetailKind.Text : DetailKind.Note, block.text, null, id, parent?.itemId ?? null));
+      if (String.isNullOrWhitespace(block.text))
+        return;
+      const text = new TurnDetail(Object.isNull(parent) ? DetailKind.Text : DetailKind.Note, block.text, null, id, parent?.itemId ?? null);
+      this.texts.set(messageId, [...this.texts.get(messageId) ?? [], text]);
+      await this.listener.onDetailAsync(text);
       return;
     }
     if (block.type === Resources.thinkingBlockType) {
@@ -495,7 +515,7 @@ export class ClaudeTurn {
   }
 
   private async handleUserAsync(message: SDKUserMessage | SDKUserMessageReplay): Promise<void> {
-    const parent = Object.isNull(message.parent_tool_use_id) ? null : this.subAgents.of(message.parent_tool_use_id);
+    const parent = Object.isNull(message.parent_tool_use_id) ? null : this.subAgents.ofMessage(message);
     if (Object.isUndefined(parent))
       return;
 

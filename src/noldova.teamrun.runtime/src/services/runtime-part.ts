@@ -37,12 +37,14 @@ import {
   ScratchRulesService,
   UnusedFilesService,
   ChatsService,
+  ConnectionReader,
   DiskRoom,
   QuietTime,
   SpaceMover,
   ApiKeyStore,
   ApiKeysService,
   InstructionsService,
+  CommitTextReader,
   IssueRecorder,
   NotPutBackService,
   PersonFlagsService,
@@ -130,6 +132,7 @@ import { PanelTool } from "./panel-tool.js";
 import { DiskWaitNotice } from "./disk-wait-notice.js";
 import { DiskWaits } from "./disk-waits.js";
 import { ModuleDatabaseProvider } from "./module-database-provider.js";
+import { ModuleDatabaseReader } from "./module-database.reader.js";
 import { PermissionAnswerer } from "./permission-answerer.js";
 import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js";
 import { ProviderCreateMethod } from "./provider-create-method.js";
@@ -239,6 +242,7 @@ export class RuntimePart implements IRuntimePart {
   private sweepStop: AbortController | null = null;
   private recorder: PushRecorder | null = null;
   private issues: IssueRecorder | null = null;
+  private commitTexts: CommitTextReader | null = null;
   private sweeping: Promise<void> = Promise.resolve();
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
@@ -336,6 +340,7 @@ export class RuntimePart implements IRuntimePart {
         await this.sweeping;
         await this.recorder?.whenIdleAsync();
         await this.issues?.whenIdleAsync();
+        await this.commitTexts?.whenIdleAsync();
         await this.tasks?.closeAsync();
       }
       finally {
@@ -359,6 +364,7 @@ export class RuntimePart implements IRuntimePart {
           this.sweepStop = null;
           this.recorder = null;
           this.issues = null;
+          this.commitTexts = null;
           this.sweeping = Promise.resolve();
         }
       }
@@ -395,7 +401,7 @@ export class RuntimePart implements IRuntimePart {
     this.registry = registry;
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
-    const chats = new ChatsService(database, drafts, context.log);
+    const chats = new ChatsService(database, drafts, context.log, new ModuleDatabaseReader(context.database, new ConnectionReader(database)));
     const projects = new ProjectsService(database, chats, drafts, events, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), context.log);
     const messages = new MessagesService(database);
     const approvals = new ApprovalsService(database);
@@ -475,7 +481,12 @@ export class RuntimePart implements IRuntimePart {
     this.subscriptions.push(events.subscribe(recorder));
     const issues = new IssueRecorder(database, messages, events, context.log);
     this.subscriptions.push(events.subscribe(issues));
+    const sweepStop = new AbortController();
+    this.sweepStop = sweepStop;
+    const commitTexts = new CommitTextReader(database, remotes, events, context.log, sweepStop.signal);
+    this.subscriptions.push(events.subscribe(commitTexts));
     this.recorder = recorder;
+    this.commitTexts = commitTexts;
     this.issues = issues;
     const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)), homedir());
     const apps = new RuntimeAppDescriptions(() => context.findService(Resources.computerUseAppsService, RuntimeAppDescriptions.isApps));
@@ -519,15 +530,13 @@ export class RuntimePart implements IRuntimePart {
     this.mover = new SpaceMover(connection, [new ChangeRecordMove(connection), new PageVersionMove(connection, pages)],
       async () => await context.database.findCheckedBackupAsync?.() ?? null, new Date(performance.timeOrigin), this.quiet, new DiskRoom(context.moduleFolder),
       context.log, this.databaseTimer);
-    const sweepStop = new AbortController();
-    this.sweepStop = sweepStop;
     this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
       new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
-      new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal), issues.runAsync(sweepStop.signal)]).then(() => undefined);
+      new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal), issues.runAsync(sweepStop.signal), commitTexts.runAsync()]).then(() => undefined);
     context.onClientClosed(t => clients.close(t));
     context.onWindowKeys(t => drafts.sweepWritesAsync(t));
     const outside = new OutsideSessions(context.settings, context.secrets, engine, events, new NodeTimer(),
-      () => this.endpoints(context.log), context.log, context.appWindows);
+      () => this.endpoints(context.log), context.log, context.appWindows, events);
     this.outside = outside;
     await outside.startAsync();
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideConnectionRead), new OutsideConnectionMethod(() => outside.readAsync()));

@@ -1,0 +1,81 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+
+import { GroupSends } from "../../../src/app/models/group-sends";
+
+describe("GroupSends", () => {
+  const marked = (sends: GroupSends): GroupSends => {
+    sends.sentTo.set(new Set(["org-alice"]));
+    sends.skipped.set(new Set(["bob"]));
+    sends.stopAsked.set(true);
+    return sends;
+  };
+  const marksOf = (sends: GroupSends): unknown[] => [[...sends.sentTo()], [...sends.skipped()], sends.stopAsked()];
+  const kept = [["org-alice"], ["bob"], true];
+
+  it("lets go of the last send's marks when a panel opens while no other is open and nothing is sent", () => {
+    const sends = marked(new GroupSends());
+
+    sends.enter();
+
+    expect(marksOf(sends)).toEqual([[], [], false]);
+  });
+
+  it("keeps the marks when a second panel opens beside the first, and lets them go once both were closed", () => {
+    const sends = new GroupSends();
+    sends.enter();
+    marked(sends).enter();
+    const both = marksOf(sends);
+    sends.leave();
+    sends.leave();
+
+    sends.enter();
+
+    expect([both, marksOf(sends)]).toEqual([kept, [[], [], false]]);
+  });
+
+  it("keeps the marks when a panel opens while a send runs", async () => {
+    const sends = marked(new GroupSends());
+    let finish = (_: boolean): void => undefined;
+    const sending = sends.next(() => new Promise<boolean>(resolve => {
+      finish = resolve;
+    }));
+    await Promise.resolve();
+
+    sends.enter();
+    finish(true);
+
+    expect([marksOf(sends), await sending]).toEqual([kept, true]);
+  });
+
+  it("starts a send only after the one before, also when that one fails, and none that waited when a stop came", async () => {
+    const sends = new GroupSends();
+    const started: string[] = [];
+    let fail = (_: Error): void => undefined;
+    const send = (name: string): Promise<boolean> => {
+      started.push(name);
+      return Promise.resolve(true);
+    };
+    const first = sends.next(() => new Promise<boolean>((_, reject) => {
+      started.push("first");
+      fail = reject;
+    }));
+    const stopped = sends.next(() => send("stopped"));
+    await Promise.resolve();
+    sends.askStop();
+    const second = sends.next(() => send("second"));
+    const during = [...started];
+
+    fail(new Error("Not sent."));
+
+    await expect(first).rejects.toThrow("Not sent.");
+    expect([during, await stopped, await second, started]).toEqual([["first"], false, true, ["first", "second"]]);
+  });
+});

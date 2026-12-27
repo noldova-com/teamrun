@@ -46,6 +46,7 @@ export class MethodNameTests {
     Assert.areEqual("ProjectsLayoutRead", MethodName.ProjectsLayoutRead);
     Assert.areEqual("ProjectsLayoutSave", MethodName.ProjectsLayoutSave);
     Assert.areEqual("ChatList", MethodName.ChatList);
+    Assert.areEqual("ChatListPart", MethodName.ChatListPart);
     Assert.areEqual("ChatListEmpty", MethodName.ChatListEmpty);
     Assert.areEqual("ChatCreate", MethodName.ChatCreate);
     Assert.areEqual("ChatRename", MethodName.ChatRename);
@@ -80,6 +81,7 @@ export class MethodNameTests {
     Assert.areEqual("PullRequestTextSave", MethodName.PullRequestTextSave);
     Assert.areEqual("TeammateIssueList", MethodName.TeammateIssueList);
     Assert.areEqual("IssuesSettle", MethodName.IssuesSettle);
+    Assert.areEqual("TeammateIssueGive", MethodName.TeammateIssueGive);
     Assert.areEqual("PersonFlagList", MethodName.PersonFlagList);
     Assert.areEqual("PersonAnswer", MethodName.PersonAnswer);
     Assert.areEqual("WaitingMessagesTake", MethodName.WaitingMessagesTake);

@@ -108,15 +108,16 @@ Rest the pointer on a chip for the file's card, with when the file last changed 
 A reply that is only such a link shows the card under it.
 On the card, the file's name opens the file, and the folder's name shows it in the file manager; right-click either for the same menu.
 The menu works wherever such a chip shows: in a reply's text and steps, in the **Activity** panel, and in the row that says what came back when work wakes the chat.
-In that row, a link in a reply from another chat names the file in that chat's folder.
+A link in a reply that came back from another chat names the file in that chat's folder.
 
 ![A file's chip in a reply's thought in the Activity panel, its menu open with Open and the folder item](/screenshots/file-chip-menu.png)
 
 ### When a reply ends
 
-A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy** and **Show stats** beside them when you point at or focus the reply.
+A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy message** and **Show stats** beside them when you point at or focus the reply.
 **Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
+After TeamRun restarts, a Claude teammate's first reply in a chat can show no tokens or cost; its next one shows its own again.
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
 
@@ -166,6 +167,7 @@ With **Plan first** on for a chat (see [Permissions and plans](permissions.md#pl
 ![An Approve the plan card with the start of a plan, formatted, a Show all button under it, and Approve plan and Keep planning](/screenshots/approving-plan-card.png)
 
 Writing to the teammate instead of approving starts another planning turn.
+Choosing another model, effort or speed for the teammate leaves the plan waiting, so you can still approve it.
 A refused plan shows **Not approved**, and an approved one **Approved**.
 
 Plan first holds for each teammate on its own: once a teammate's plan is approved, its later replies run as usual, while the others still plan first.
@@ -504,6 +506,8 @@ This notice goes to the manager's Organization chat only if it already exists an
 You can also answer the question from that notice; see [When a teammate waits for you](organization-messages.md#when-a-teammate-waits-for-you).
 
 Once answered, the card folds to each question with its answer.
+An answer goes only to the teammate that asked, also when it names another one.
+If an answer to a question that didn't hold up the reply can't be sent, such as while its provider is turned off, it waits [above the message box](messages.md#waiting-messages) with the reason, until you send or remove it.
 A secret answer shows as hidden and is never stored.
 
 Which providers ask this way:
@@ -556,6 +560,9 @@ The red error says it once: the reply's header doesn't add **Failed**.
   To keep working, see [When usage runs out](sustain.md).
   Grok's answer that its usage balance is exhausted counts as a used-up plan too.
   A reply stopped at a usage limit keeps what the provider said after the stopped line.
+- When the provider can't open the teammate's session, for example because it starts slowly or there's no network, TeamRun tries once more with most providers.
+  If it still can't, the reply ends with the reason, and your next message tries the same session again.
+  When the provider says that the session is gone, the teammate starts a new one, and the chat says so.
 - When a reply fails again in the session the teammate's last reply failed in, the error says so, with Grok's or the agent's own words.
   **Start a new session** starts that teammate's next reply in a new session, as **Reset session** in the chat's teammates does.
   The button resets only the session that failed: it goes away once a later reply or a reset follows, so an old error can't end a newer session.

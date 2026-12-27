@@ -52,6 +52,7 @@ export class EventNameTests {
     Assert.areEqual("WindowReloadRequested", EventName.WindowReloadRequested);
     Assert.areEqual("WaitingMessagesChanged", EventName.WaitingMessagesChanged);
     Assert.areEqual("PlanUsageUpdated", EventName.PlanUsageUpdated);
+    Assert.areEqual("PlanUsageCleared", EventName.PlanUsageCleared);
     Assert.areEqual("ProviderKindsChanged", EventName.ProviderKindsChanged);
     Assert.areEqual("OrganizationChanged", EventName.OrganizationChanged);
     Assert.areEqual("OrganizationLayoutUpdated", EventName.OrganizationLayoutUpdated);
@@ -60,6 +61,7 @@ export class EventNameTests {
     Assert.areEqual("PersonFlagsChanged", EventName.PersonFlagsChanged);
     Assert.areEqual("NotPutBackChanged", EventName.NotPutBackChanged);
     Assert.areEqual("DailyBackupChanged", EventName.DailyBackupChanged);
+    Assert.areEqual("OutsideConnectionChanged", EventName.OutsideConnectionChanged);
   }
 
   @TestMethod

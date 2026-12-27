@@ -278,6 +278,44 @@ describe("ReplyLineComponent", () => {
       .toEqual([true, ["Sent by the Code Reviewer."], null]);
   });
 
+  it("opens a reply's files and references in the folder of the chat it came from, not the receiving chat's, a picture too", async () => {
+    const elsewhere = new Chat("c9", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+    const text = "Read [the readme](README.md) and see [the picture](shot.png).";
+    const received = new WakeReceived("c9", [new WakeReply("Alice", MessageStatus.Completed, text)], null, null);
+    const git = new FakeGitLinkReferences(new FakeLinkReferenceSource(new Map()));
+    const withdraw = GitLinkReferences.provide(git);
+    try {
+      part = await ReplyLinePart.createAsync(received, 0, context => {
+        void context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
+          .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.otherProject.id ? [elsewhere.toJson()] : [SampleData.conversation.toJson()]);
+      }, ReplyLinePart.wakeOf(received, [], "c1", `Alice replied: ${text}`));
+      await Wait.until(() => expect(part.text(".sent-chat")).toBe("in Elsewhere"));
+      await userEvent.click(PartReads.one(part.root, ".sent-toggle"));
+      await Wait.until(() => expect(part.root.querySelectorAll(".sent-text a.nol-markdown-file-link")).toHaveLength(2), MarkdownWait.coldImport);
+
+      for (const link of part.root.querySelectorAll<HTMLElement>(".sent-text a.nol-markdown-file-link"))
+        link.click();
+
+      await Wait.until(() => expect(part.context.openedFiles).toEqual(["D:\\other\\README.md", "D:\\other\\shot.png"]));
+      expect([git.folders.at(-1), PartReads.one(part.root, ".sent-markdown").getAttribute(Resources.sourceChatAttribute), document.querySelector("nol-teamrun-image-viewer")])
+        .toEqual(["D:\\other", "c9", null]);
+    } finally {
+      withdraw();
+    }
+  });
+
+  it("opens no file of this chat's folder for a link in a reply from a chat that's gone, and says so", async () => {
+    const received = new WakeReceived("c5", [new WakeReply("Alice", MessageStatus.Completed, "Read [the readme](README.md).")], null, null);
+    part = await ReplyLinePart.createAsync(received, 0, () => undefined, ReplyLinePart.wakeOf(received, [], "c1"));
+    await userEvent.click(PartReads.one(part.root, ".sent-toggle"));
+    await Wait.until(() => expect(part.root.querySelector(".sent-text a.nol-markdown-file-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+    PartReads.one(part.root, ".sent-text a.nol-markdown-file-link").click();
+
+    await Wait.until(() => expect(part.context.shownNotices().map(t => t.text)).toEqual([Resources.formatLinkedFileRefused("README.md")]));
+    expect(part.context.openedFiles).toEqual([]);
+  });
+
   it("names no chat for a reply whose chat it doesn't know", async () => {
     const message = new Message("m9", "c1", 8, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Done.")], null,
       SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], new MessageSender("c5", "t1", "Code Reviewer"));

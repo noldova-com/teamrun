@@ -55,6 +55,7 @@ Your teammates' Git tools work in an Azure DevOps repository as in any other; th
 
 The Git view lists the repository's changed files in two groups, **Changes** and **Staged**, as a tree of folders or as a list.
 During a merge that stopped on conflicts, a **Conflicts** group shows above them; it doesn't fold, and choosing a file there opens its conflicts to resolve them.
+When a cherry-pick or a revert has nothing left to commit, choose **Skip this commit** in the Git view or on the page of its conflicts.
 Choose a file to open its diff, where each change's actions sit in the gutter.
 While its diff is the tab in front, the file's row is marked in the list, whichever way you opened the diff.
 A file that's in both **Changes** and **Staged** is marked only in the group whose diff you see, and the mark follows the file when you stage or unstage it.
@@ -69,12 +70,26 @@ Choose **Show 12 unchanged lines**, for example, to see the lines between two ch
 
 ![A diff's header with the path src, app, greeting.ts, and app's list open: format.ts and greeting.ts, the open file, checked](/screenshots/git-diff-path.png)
 
+A staged file with a new name is compared with the file it was before, so you see only your edits.
+
+Open a file's diff again, and you're back at the line where you left it.
+TeamRun remembers this for the last 50 files while its window stays open, and only as long as neither side of the diff has changed.
+
+To find text in a diff or a conflict, click in the text and press Ctrl+F (Cmd+F on macOS).
+**Find in selection** keeps the search to the part of a line you selected, or to the lines of a longer selection.
+Select more than one word first, or the button stays off.
+Where you can edit the text, as on the new side of a file in **Changes** or in a conflict's result, **Show Replace** adds **Replace** and **Replace all**.
+With **Find in selection** on, **Replace all** changes nothing outside the selection.
+
 - Point at a file or folder row, or move the keyboard to it, for its buttons: **Stage** and **Discard** in Changes, **Unstage** in Staged.
   A folder's buttons act on every file under it.
 - Each group's header folds it, and its buttons act on the whole group: **Stage all** and **Discard all** on Changes, **Unstage all** on Staged.
 - Discarding asks first, and **Discard all** names how many files it discards.
   A discard keeps a checkpoint, so **Recent actions** can undo it.
 - A long stage counts the files Git has added so far, with **Cancel**, which keeps what was already staged.
+- **Amend the last commit** adds the staged changes to your last commit, and fills in its message for you to change.
+  You can't amend a commit that is already pushed.
+  It turns itself off once the branch has another last commit.
 
 The branch card above the lists names the branch, with **Open history**, **Pull** and **Push**, or **Publish branch** for a branch that isn't on the remote yet.
 Point at a button for its name, or, for **Pull**, what it runs.
@@ -159,9 +174,15 @@ Opening a card reads that teammate's pull requests again when they are over a mi
 While TeamRun's window isn't in front, it reads them less often, and while the window is hidden, not until it shows again.
 The card shows five at first, and a button such as **Show 3 more pull requests** shows the rest; **Work** opens the Work view.
 
-An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, or the title or text of its pull request.
+An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, the title or text of its pull request, or the message of a commit it pushed.
+A teammate can also give another one an issue with a tool; then it shows at once.
+It stays there, whatever a later message or commit names, until somebody gives it to another teammate, takes it away, or it's closed.
+An issue that was taken away belongs to nobody until somebody gives it again.
 An issue that a message only mentions doesn't show, and neither does a closed one.
 When it fits two teammates, the one a message named it to last has it.
+TeamRun reads the messages of commits from the clone after each push, and tries again for seven days when it can't read them.
+It keeps only the numbers of the issues they name.
+It reads only the commits that push brought, at most 100 of them and 1 MB of text, and leaves out those that are on another branch of the remote too, such as after a merge.
 TeamRun reads the messages of your earlier chats for this in the background, and asks GitHub for the issues it shows again every 5 minutes.
 
 ![Three teammates above a chat: Builder has 2 open issues and 4 open pull requests, one failing, and its card is open with the failing one first and the issues last; Reviewer has 1 issue and 2 pull requests, one with checks running](/screenshots/git-teammate-pull-requests.png)
@@ -173,7 +194,7 @@ A warning sign by the counts means something couldn't be read, such as a reposit
 - **Git**, in the chat's folder: status, diff, log and branches; stage and unstage; create and switch a branch; commit, push and pull.
 - **GitHub**, while you're signed in: read issues and pull requests, read a pull request's checks, and create a pull request.
 
-Steps that change something, such as a commit or a push, ask you first by their risk, as the chat's [permission mode](permissions.md) says.
+Steps that change something, such as a commit or a push, ask you first by their risk, as the teammate's [permission mode](permissions.md) in that chat says.
 The card names the module and the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`.
 
 ## GitHub links in a chat
@@ -188,7 +209,7 @@ When you come back to the window, the chips in view that can still change are re
 
 - `owner/repository#123` counts too.
 - A bare `#123` counts as an item of the chat's own repository, when the folder's Git remote is on `github.com`.
-- The message's text stays as typed, so **Copy** keeps the plain link.
+- The message's text stays as typed, so **Copy message** keeps the plain link.
 
 Signed out, offline, or with the GitHub module off, a link stays a plain link, and nothing asks you to sign in.
 

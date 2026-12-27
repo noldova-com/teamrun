@@ -50,13 +50,14 @@ export class InitialMigrationTests {
     Assert.areEqual([
       "__changes", "__migrations", "accountLimits", "acpAgents", "apiKeys", "approvals", "backgroundTasks", "branchPushes", "chatTeammates", "chatWakes", "chats",
       "clearedPlans", "createdPullRequests", "departments", "draftWrites", "drafts", "earlierIssues", "earlierPushes", "handoverSummaries", "instructionEdits",
+      "issueDecisions",
       "issueNames",
       "keptReplies",
       "messageContentUses", "messageContents", "messageFacts", "messageText", "messageText_config",
       "messageText_content", "messageText_data", "messageText_docsize", "messageText_idx", "messages", "notPutBack", "openReplySteps", "organizations",
       "owedComparisons", "owedPushes",
       "owedReclaims", "owedRemovals", "personFlags", "preferences", "projects", "providerUpdates",
-      "providers", "pullRequestPushes", "pullRequestTexts", "readingPositions", "removedApiKeyDigests", "runOutputs", "sessionReminders", "settledIssues", "sharedMcpServers", "spaceMoves", "sqlite_sequence", "sustainAttempts", "teammatePlacements", "teammatePullRequests",
+      "providers", "pullRequestPushes", "pullRequestTexts", "pushTexts", "readingPositions", "removedApiKeyDigests", "runOutputs", "sessionReminders", "settledIssues", "sharedMcpServers", "spaceMoves", "sqlite_sequence", "sustainAttempts", "teammatePlacements", "teammatePullRequests",
       "teammates", "waitingMessages"
     ].join(","), tables.join(","));
     Assert.areEqual(31, indexes.filter(t => t.startsWith("IX_")).length);

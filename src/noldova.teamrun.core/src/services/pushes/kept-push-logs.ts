@@ -68,7 +68,7 @@ export class KeptPushLogs {
     for (const line of text.split(Resources.lineSeparator)) {
       const match = Resources.pushLogPattern.exec(line);
       if (!Object.isNull(match))
-        lines.push(new PushLogLine(String(match[1]), Number(match[2])));
+        lines.push(new PushLogLine(String(match[2]), Number(match[3]), String(match[1])));
     }
     return lines;
   }

@@ -13,14 +13,21 @@ LICENSE file in the root directory of this source tree.
       <button type="button" nol-button class="nol-teamrun-dismiss" [variant]="text" (click)="error.set(null)">{{ resources.dismissLabel }}</button>
     </div>
   }
+  @if (readError(); as message) {
+    <div class="nol-teamrun-error nol-teamrun-read-failed" role="alert">
+      <span class="nol-teamrun-error-text">{{ message }}</span>
+      <button type="button" nol-button class="nol-teamrun-dismiss nol-teamrun-retry-read" [variant]="text" [attr.aria-disabled]="isReading()"
+        (click)="retry()">{{ resources.retryLabel }}</button>
+    </div>
+  }
   <nol-configuration-table class="nol-teamrun-outside-connection" [heading]="resources.outsideTableTitle" [explanation]="resources.outsideHint">
-    @if (connection()?.token) {
+    @if (current()?.token) {
       <button type="button" nol-button nolConfigurationTableAction class="nol-teamrun-reset-token" [variant]="secondary" [disabled]="resetting()"
         (click)="reset()">{{ resources.resetTokenLabel }}</button>
     }
     <table nolConfigurationTable>
       <tbody>
-        @if (connection(); as shownConnection) {
+        @if (current(); as shownConnection) {
           <tr class="nol-teamrun-item nol-teamrun-outside-state">
             <th scope="row">{{ resources.outsideStateColumn }}</th>
             <td nolConfigurationTableFill>
@@ -61,7 +68,7 @@ LICENSE file in the root directory of this source tree.
               }
             </td>
           </tr>
-        } @else {
+        } @else if (isWaiting() || readError() === null) {
           <tr><td colspan="3" class="nol-teamrun-muted" role="status">{{ reading() }}</td></tr>
         }
       </tbody>

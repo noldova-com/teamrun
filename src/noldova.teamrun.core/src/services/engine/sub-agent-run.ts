@@ -76,6 +76,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
   private level: number;
   private mode: string;
   private handed: HandedTeammate | null;
+  private planAccount: number = 0;
   private launched: string | null = null;
   private launchGate: ILaunchGate | null = null;
   private row: SubAgent;
@@ -215,6 +216,8 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
         return;
       }
       this.launched = kind;
+      if (!Object.isNull(this.handed))
+        this.planAccount = this.parent.planAccountOf(this.handed.provider.id);
       const result = await adapter.runTurn(prepared, this, this.controller.signal);
       this.session = result.nativeSessionId;
       status = result.outcome === TurnOutcome.Failed ? SubAgentStatus.Failed
@@ -348,7 +351,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     if (Object.isNull(this.handed))
       await this.parent.onPlanUsageAsync(windows, readAt);
     else
-      this.parent.notePlanUsage(this.handed.provider.kind, this.handed.provider.id, windows, readAt);
+      this.parent.notePlanUsage(this.handed.provider.kind, this.handed.provider.id, this.planAccount, windows, readAt);
   }
 
   public onPlanLeftAsync(): Promise<void> {

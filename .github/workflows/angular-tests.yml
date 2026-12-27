@@ -47,7 +47,7 @@ jobs:
     steps:
       - name: Move the checkout, npm's temporary files and its cache off the system disk on Windows arm64
         if: inputs.target == 'Windows arm64'
-        uses: noldova-com/.github/.github/actions/dev-drive@9e81310696b70f1624deae6c94c227384f5f83dc # v2.71.0
+        uses: noldova-com/.github/.github/actions/dev-drive@3a67b75f3f3a9e6bceb03709b24855123f2ad959 # v2.73.0
         with:
           path: ${{ env.CHECKOUT }}
 
@@ -89,16 +89,15 @@ jobs:
           VITEST_MAX_WORKERS: ${{ inputs.target == 'macOS arm64' && '3' || '' }}
         run: npm run test:angular -- $SHARD
 
+      # A hosted Mac can lose its network for minutes: the action then waits up to 10 minutes and uploads once more.
       - name: Keep the part's blob report for the merge
         if: strategy.job-total > 1
-        timeout-minutes: 5
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 15
+        uses: noldova-com/.github/.github/actions/keep-artifact@3a67b75f3f3a9e6bceb03709b24855123f2ad959 # v2.73.0
         with:
           name: angular-blob-${{ inputs.target }}-${{ matrix.part }}
           path: ${{ env.CHECKOUT || github.workspace }}/_build/angular-blob.json
-          if-no-files-found: error
           retention-days: 1
-          overwrite: true
 
       - name: Keep the Angular tests' log, pre-bundle and failure screenshots
         if: failure() && steps.test.outcome == 'failure'
@@ -140,7 +139,7 @@ jobs:
     steps:
       - name: Move the checkout, npm's temporary files and its cache off the system disk on Windows arm64
         if: inputs.target == 'Windows arm64'
-        uses: noldova-com/.github/.github/actions/dev-drive@9e81310696b70f1624deae6c94c227384f5f83dc # v2.71.0
+        uses: noldova-com/.github/.github/actions/dev-drive@3a67b75f3f3a9e6bceb03709b24855123f2ad959 # v2.73.0
         with:
           path: ${{ env.CHECKOUT }}
 

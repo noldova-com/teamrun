@@ -70,6 +70,19 @@ export class ProgramRecorderTests {
   }
 
   @TestMethod
+  public async tellsAStartedProgramThatHasExitedFromOneThatStillRuns(): Promise<void> {
+    const programs = new ProgramRecorder();
+    const stopped = ProgramRecorderTests.start(programs, new ProcessCommand(process.execPath, ["-e", "setInterval(() => undefined, 1000)"]));
+    await programs.untilAsync(() => programs.started.length === 1, "The program did not start.");
+    const before = programs.started.map(t => t.hasExited);
+
+    await stopped.stopAsync();
+
+    Assert.areEqual("false,true", [...before, ...programs.started.map(t => t.hasExited)].join(","));
+    await programs.closedAsync();
+  }
+
+  @TestMethod
   public async namesAWaitThatTheEndOfAFailedRunCutsOffAndHowEachProgramEnded(): Promise<void> {
     const url = new URL("./program-recorder.fixture.js", import.meta.url).href;
     const script = `import { setImmediate } from "node:timers/promises";

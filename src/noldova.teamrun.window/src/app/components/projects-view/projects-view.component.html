@@ -30,9 +30,9 @@ LICENSE file in the root directory of this source tree.
       (cdkDropListDropped)="dropPin($event)">
       @if (isGroupOpen(groups.Pinned)) {
         @for (conversation of pinnedConversations(); track conversation.id) {
-          <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id"
+          <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id" [cdkDragDisabled]="!store.loaded()"
             (cdkDragStarted)="holdRows(menu)" (cdkDragEnded)="releaseRows()">
-            <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: pinsTree, parentKey: null, depth: 0, movable: true }" />
+            <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: pinsTree, parentKey: null, depth: 0, movable: store.loaded() }" />
           </div>
         }
       }
@@ -174,9 +174,9 @@ LICENSE file in the root directory of this source tree.
                   [treeLabel]="resources.noConversations" [treeParent]="project.id" aria-disabled="true">{{ resources.noConversations }}</p>
               }
               @for (conversation of shownConversationsOf(project.id); track conversation.id) {
-                <div cdkDrag cdkDragBoundary=".nol-teamrun-project-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id"
+                <div cdkDrag cdkDragBoundary=".nol-teamrun-project-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id" [cdkDragDisabled]="!store.loaded()"
                   (cdkDragStarted)="holdRows(menu)" (cdkDragEnded)="releaseRows()">
-                  <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: projectsTree, parentKey: project.id, depth: 1, movable: true }" />
+                  <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: projectsTree, parentKey: project.id, depth: 1, movable: store.loaded() }" />
                 </div>
               }
               @if (hiddenCountOf(project.id) > 0) {
@@ -200,9 +200,9 @@ LICENSE file in the root directory of this source tree.
       (cdkDropListDropped)="dropChat($event)">
       @if (isGroupOpen(groups.Chats)) {
         @for (conversation of shownChats(); track conversation.id) {
-          <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id"
+          <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id" [cdkDragDisabled]="!store.loaded()"
             (cdkDragStarted)="holdRows(menu)" (cdkDragEnded)="releaseRows()">
-            <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: chatsTree, parentKey: null, depth: 0, movable: true }" />
+            <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: chatsTree, parentKey: null, depth: 0, movable: store.loaded() }" />
           </div>
         }
         @if (chats().length > shownChats().length) {

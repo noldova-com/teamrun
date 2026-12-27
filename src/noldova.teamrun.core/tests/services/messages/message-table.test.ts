@@ -61,6 +61,7 @@ export class MessageTableTests {
     const first = OpenReply.withStep(reply, "one");
     const second = OpenReply.withStep(first, "two");
     const marks: boolean[] = [];
+    let settled = second;
     {
       using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
         if ([Resources.upsertOpenReplyStep, Resources.updateMessage].includes(t.text))
@@ -71,11 +72,14 @@ export class MessageTableTests {
       await host.messages.updateAsync(second);
       const ended = second.withStatus(MessageStatus.Completed, "t");
       await host.messages.updateStreamedAsync(ended);
-      await host.messages.updateStreamedAsync(OpenReply.withStep(ended, "three"));
+      const third = OpenReply.withStep(ended, "three");
+      await host.messages.updateStreamedAsync(third);
+      settled = OpenReply.withSubAgentDone(third);
+      await host.messages.updateStreamedAsync(settled);
     }
 
-    Assert.areEqual("true,false,false,true", marks.join());
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(reply.id))?.status);
+    Assert.areEqual("true,false,false,true,false", marks.join());
+    Assert.areEqual(JSON.stringify(settled.toJson()), await OpenReply.readStoredAsync(host.context));
   }
 
   @TestMethod
@@ -581,6 +585,31 @@ export class MessageTableTests {
 
     Assert.isTrue(!Object.isNull(noted) && await host.messages.isSavedAsync(noted));
     Assert.isFalse(await host.messages.isSavedAsync(ended));
+  }
+
+  @TestMethod
+  @TestData(false, "nothing", true)
+  @TestData(false, "whole", true)
+  @TestData(false, "note", false)
+  @TestData(false, "deleted", false)
+  @TestData(true, "nothing", true)
+  @TestData(true, "whole", true)
+  @TestData(true, "note", false)
+  @TestData(true, "deleted", false)
+  public async savesAnEndedRepliesStepOnlyOverTheReplyItWasAddedTo(isDone: boolean, change: string, isUpdated: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    const ended = (isDone ? OpenReply.withSubAgentDone(reply) : reply).withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateAsync(ended);
+    if (change === "note")
+      await host.messages.updateFoundAsync(ended.withDetail(MessageTableTests.noteAt(ended.details.length, "one")));
+    else
+      await MessageTableTests.changeAsync(host, ended, change);
+    const before = await host.messages.findAsync(ended.id);
+    const next = OpenReply.withStep(ended, "next");
+
+    Assert.areEqual(isUpdated, await host.messages.updateHeldAsync(next, ended, false));
+    Assert.areEqual(JSON.stringify(isUpdated ? next.toJson() : before?.toJson()), JSON.stringify((await host.messages.findAsync(ended.id))?.toJson()));
   }
 
   private static noteAt(sequence: number, text: string): MessageDetail {
