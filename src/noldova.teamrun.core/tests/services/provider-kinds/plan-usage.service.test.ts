@@ -69,6 +69,30 @@ export class PlanUsageServiceTests {
   }
 
   @TestMethod
+  @TestData("account")
+  @TestData("plan")
+  public async keepsTheNewAccountsLimitWhileAnEarlierWriteIsStillWaiting(left: string): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const limits = await PlanUsageServiceTests.keptAsync(host);
+    const account = new LimitedAccount("acc-1", null);
+    const recordAsync = limits.recordAsync.bind(limits);
+    const held = Promise.withResolvers<void>();
+    limits.recordAsync = (...write) => held.promise.then(() => recordAsync(...write));
+    host.planUsage.record("codex", "acc-1", [], "2026-11-02T09:00:00.000Z", "pro");
+    host.planUsage.stop("gemini", "acc-2", "neon", PlanUsageServiceTests.at(1));
+
+    if (left === "account")
+      host.planUsage.forgetAccount("codex", "acc-1");
+    else
+      host.planUsage.record("codex", "acc-1", [], "2026-11-02T10:00:00.000Z", "plus");
+    await recordAsync(account, "2026-11-02T10:00:00.000Z", null);
+    held.resolve();
+    await host.planUsage.whenKeptAsync();
+
+    Assert.isTrue(await limits.isOutAsync(account, host.timer.now(), null));
+  }
+
+  @TestMethod
   public async forgetsEveryUseAndStopOfAProvidersOldAccountAndSaysSo(): Promise<void> {
     await using host = await PlanUsageServiceTests.hostAtNowAsync();
     const limits = await PlanUsageServiceTests.keptAsync(host);

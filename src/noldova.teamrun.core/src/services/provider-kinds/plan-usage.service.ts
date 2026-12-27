@@ -131,8 +131,15 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
         this.planReads.delete(key);
         this.usages.delete(key);
       }
-    this.write(providerId, null, null);
+    this.forgetStoredLimit(providerId);
     this.events.publish(new Event(EventName.PlanUsageCleared, new PlanUsageParams(kind, providerId).toJson()));
+  }
+
+  private forgetStoredLimit(providerId: string | null): void {
+    if (Object.isNull(this.limits) || Object.isNull(providerId))
+      return;
+    const forgotten = this.limits.forgetAsync(new LimitedAccount(providerId, null)).catch(() => undefined);
+    this.writes = this.writes.then(() => forgotten);
   }
 
   private hold(kind: string, providerId: string | null, pool: string | null, stop: LimitStop): void {
@@ -163,7 +170,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     this.write(providerId, pool, stop);
   }
 
-  private write(providerId: string | null, pool: string | null, stop: LimitStop | null): void {
+  private write(providerId: string | null, pool: string, stop: LimitStop | null): void {
     const limits = this.limits;
     if (Object.isNull(limits) || Object.isNull(providerId))
       return;

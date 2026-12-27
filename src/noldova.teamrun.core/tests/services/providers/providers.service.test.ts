@@ -472,6 +472,34 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async keepsANewerCheckStoredInTheSameMillisecondBetweenARefusalsTwoWrites(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const params = new ProviderIdParams(provider.id);
+    const answer = Promise.withResolvers<SignInCheck>();
+    host.adapter.signInCheck = answer.promise;
+    mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    try {
+      const refused = host.providers.noteSignInRefusedAsync(params, () => true);
+      while (host.adapter.checkedProviders.length === 0)
+        await ChangeSignal.next();
+      const newer = host.providers.checkAsync(params);
+      while (host.adapter.checkedProviders.length === 1)
+        await ChangeSignal.next();
+
+      answer.resolve(new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("one@example.com", "plus"), "1.0.0", null));
+      const [told, checked] = await Promise.all([refused, newer]);
+
+      Assert.areEqual(AuthStatus.LoggedIn, checked.authStatus);
+      Assert.areEqual(AuthStatus.LoggedIn, told.authStatus);
+      Assert.areEqual(AuthStatus.LoggedIn, (await host.providers.findAsync(provider.id))?.authStatus);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public async checksAProviderThroughItsAdapterAndPublishesTheUpdate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
