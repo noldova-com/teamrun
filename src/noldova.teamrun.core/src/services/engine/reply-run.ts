@@ -1559,10 +1559,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const provenance = this.provenance;
     this.shown.note(t => t.withProvenance(provenance));
     this.message = this.message.withProvenance(provenance);
-    if (!result.isSent)
-      await this.restoreMemberSessionAsync(started);
-    else if (!Object.isNull(nativeSessionId))
+    if (result.isSent)
       await this.saveMemberSessionAsync();
+    else
+      await this.restoreMemberSessionAsync(started);
     const outcome = Object.isNull(this.unconfirmed) ? result.outcome : TurnOutcome.Interrupted;
     if (outcome === TurnOutcome.Failed && Object.isNull(result.limit) && Object.isNull(result.action)
       && await this.yieldToUpdateAsync(Resources.formatTurnKindCoded(Resources.failedTurnKind, result.code)))
@@ -1728,7 +1728,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async saveMemberSessionAsync(): Promise<void> {
-    if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId))
+    if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId) || Object.isNull(this.provenance.nativeSessionId))
       return;
     const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
     const opened = Object.isNull(first) ? this.message : first;
@@ -1738,9 +1738,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const current = await this.chats.findMemberAsync(params);
     if (Object.isUndefined(this.memberBefore))
       this.memberBefore = current;
-    const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
-      || current.sessionProviderId !== account || !Object.isNull(current.forkedSession) && Object.isNull(current.forkedSession.resumeAt))
+      || current.sessionProviderId !== this.provenance.providerId || !Object.isNull(current.forkedSession) && Object.isNull(current.forkedSession.resumeAt))
       await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, this.provenance.providerId);
     if (await ParticipantContext.isResetSinceAsync(this.messages, opened))
       await this.chats.forgetMemberSessionsAsync(params);
