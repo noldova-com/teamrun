@@ -2068,6 +2068,8 @@ export class Resources {
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";
   public static readonly selectChatsByProject: string = "SELECT json FROM chats WHERE projectId IS ? ORDER BY createdAt, rowid";
+  public static readonly selectAttachedFolders: string = "SELECT json_extract(json, '$.attachedFolder') AS folder FROM chats "
+    + "WHERE projectId IS NULL AND json_extract(json, '$.attachedFolder') IS NOT NULL GROUP BY folder ORDER BY MIN(createdAt), MIN(rowid)";
   public static readonly selectRecentChats: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
   public static readonly selectChatsWithoutMessagesByProject: string =

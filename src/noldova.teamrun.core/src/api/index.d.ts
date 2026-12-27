@@ -7510,6 +7510,10 @@ export declare class Resources {
    */
   public static readonly selectChatsByProject: string;
   /**
+   * Selects each folder attached to a conversation without a project once, the one of the oldest conversation first.
+   */
+  public static readonly selectAttachedFolders: string;
+  /**
    * Selects the JSON of every conversation that holds a message, the one with the latest message first: the limit.
    */
   public static readonly selectRecentChats: string;

@@ -347,6 +347,25 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
+  public async listsEachAttachedFolderOnceInTheOrderOfTheOldestChats(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const first = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const second = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const third = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await host.chats.createAsync(new ChatCreateParams(null, null));
+    const site = ChatsServiceTests.folder(join(host.directory.path, "site"), {});
+    const app = ChatsServiceTests.folder(join(host.directory.path, "app"), {});
+
+    const listedNone = await ChatsServiceTests.listAttachedAsync(host);
+    await ChatsServiceTests.attachAsync(host, third.id, site);
+    await ChatsServiceTests.attachAsync(host, second.id, app);
+    await ChatsServiceTests.attachAsync(host, first.id, site);
+
+    Assert.areEqual(String.empty, listedNone);
+    Assert.areEqual(`${site} false,${app} false`, await ChatsServiceTests.listAttachedAsync(host));
+  }
+
+  @TestMethod
   public async answersTheAttachedFolderListWithTheLastKnownStateOnceItsWaitPassesAndPublishesWhatTheCheckFindsLater(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
