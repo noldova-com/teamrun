@@ -61,7 +61,6 @@ export class ReplyLineComponent implements ICopiedLine {
   private readonly injector: Injector = inject(Injector);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
-  private readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
   private readonly shown: Signal<Message> = computed(() => this.clipped.withLoaded(this.message()));
 
   public readonly message: InputSignal<Message> = input.required<Message>();
@@ -82,6 +81,8 @@ export class ReplyLineComponent implements ICopiedLine {
   protected readonly loading: ToolCallOutputState = ToolCallOutputState.Loading;
   protected readonly failed: ToolCallOutputState = ToolCallOutputState.Failed;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
+  protected readonly sourceChatId: Signal<string> = computed(() => FormatterService.repliedChatOf(this.message()));
+  private readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.sourceChatId()));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
   protected readonly label: Signal<string> = computed(() => this.counted()
     ? `${Resources.formatGroupedCount(1)}${Resources.groupedFrom}${this.reply().name}` : Resources.formatReplyFrom(this.reply().name));
