@@ -2739,13 +2739,21 @@ export interface IMessagesService {
   readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange>;
   /**
    * Hides a chat's finished plans from its Plan panel: each provider reply with a plan that is approved, or whose reply is no longer pending,
-   * running or awaiting approval and isn't the chat's last reply waiting for its plan's approval. Each is stored in `clearedPlans` with its
-   * latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
-   * @param chat The chat, which decides whether its last reply waits for approval.
+   * running or awaiting approval and whose plan doesn't wait for the person's approval, as `isPlanWaitingAsync` tells.
+   * Each is stored in `clearedPlans` with its latest top-level plan detail's sequence, so a newer plan shows the reply again; the replies themselves are unchanged.
+   * @param chat The chat, which decides whether a reply's plan waits for approval.
    * @param transaction The transaction to write in, or a new one.
    * @returns The chat, the time of the clear and the cleared replies' ids, possibly none.
    */
   clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
+
+  /**
+   * Reads whether nothing after a plan's reply ended the plan's wait for the person's approval, as `PlanWait.goesOnAfter` tells of each message.
+   * @param reply The reply whose plan waits.
+   * @param transaction The transaction to read in.
+   * @returns Whether the plan can still be approved, by the messages after it.
+   */
+  isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
 
   /**
    * Finds the conversation's reply that is pending, running, or awaiting approval.
@@ -15818,6 +15826,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public clearFinishedPlansAsync(chat: Chat, transaction?: SqlTransaction): Promise<PlansClearedPayload>;
+
+  /**
+   * @inheritdoc
+   */
+  public isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
 
   /**
    * @inheritdoc

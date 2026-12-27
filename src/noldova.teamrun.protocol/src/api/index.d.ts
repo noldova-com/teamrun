@@ -2503,6 +2503,10 @@ export declare class Resources {
    */
   public static readonly memberSettingsSource: string;
   /**
+   * The planPassingSources protocol values: the `source` of each of TeamRun's own notes after which a plan still waits for the person's approval.
+   */
+  public static readonly planPassingSources: readonly string[];
+  /**
    * The sessionResetSource protocol value: the `source` of the note a session reset posts as the chat's divider, whose payload names the
    * teammate whose session was reset by `teammateId`, `null` for the chat's default teammate, and `teammateName`, and the teammate that reset it
    * by `byTeammateId` and `byName`, both `null` for the person.
@@ -16849,6 +16853,20 @@ export declare class ReplyPart {
    * @param steer The message that came in after them, or `null` for the last part.
    */
   public constructor(details: readonly MessageDetail[], steer: Message | null);
+}
+
+/**
+ * Tells which messages after a plan leave it waiting for the person's approval.
+ */
+export declare class PlanWait {
+  /**
+   * Reads whether a plan still waits after a message: one that was sent into the reply that wrote the plan, or TeamRun's own line about
+   * settings changed in the chat, a compacted session or a teammate that went ahead. A session's reset, another reply and any other
+   * message end the wait.
+   * @param message A message that stands after the plan's reply.
+   * @param plan The reply whose plan waits.
+   */
+  public static goesOnAfter(message: Message, plan: Message): boolean;
 }
 
 /**

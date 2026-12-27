@@ -224,6 +224,7 @@ export class Resources {
   public static readonly throughAtField: string = "throughAt";
   public static readonly newSessionField: string = "newSession";
   public static readonly memberSettingsSource: string = "memberSettings";
+  public static readonly planPassingSources: readonly string[] = [Resources.memberSettingsSource, Resources.sessionCompactedSource, Resources.wentAheadSource];
   public static readonly byTeammateIdField: string = "byTeammateId";
   public static readonly byNameField: string = "byName";
   public static readonly wakeChatField: string = "wakeChatId";

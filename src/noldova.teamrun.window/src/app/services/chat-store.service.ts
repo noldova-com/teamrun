@@ -110,6 +110,7 @@ import {
   type OwnMcpServer,
   PlanUsage,
   PlanUsageParams,
+  PlanWait,
   Project,
   ProjectFolderChange,
   ProjectIdParams,
@@ -1998,9 +1999,14 @@ export class ChatStoreService {
 
   public awaitsPlanApproval(message: Message): boolean {
     const history = this.windowOf(message.chatId)?.history() ?? null;
-    if (Object.isNull(history))
+    if (Object.isNull(history) || !message.awaitsPlanApproval(this.findConversation(message.chatId)))
       return false;
-    return message.sequence === history.length() - 1 && message.awaitsPlanApproval(this.findConversation(message.chatId));
+    for (let sequence = history.length() - 1; sequence > message.sequence; sequence--) {
+      const later = history.rowAt(sequence);
+      if (Object.isNull(later) || !PlanWait.goesOnAfter(later, message))
+        return false;
+    }
+    return true;
   }
 
   public async approvePlan(message: Message): Promise<boolean> {

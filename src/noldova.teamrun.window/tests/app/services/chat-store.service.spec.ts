@@ -2845,6 +2845,30 @@ describe("ChatStoreService", () => {
       SampleData.timestamp, SampleData.timestamp, SampleData.timestamp))).toBe(false);
   });
 
+  it("says a plan still waits after a message sent into its reply and a change of settings, and no longer once another message follows", async () => {
+    const planned = new Message("m4", "c1", 4, MessageAuthor.Provider, "m3", MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
+      new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
+      SampleData.timestamp);
+    const after = (sequence: number, author: MessageAuthor, detail: MessageDetail): Message => new Message(`m${sequence}`, "c1", sequence, author, null,
+      MessageStatus.Completed, [detail], null, SampleData.timestamp, null, SampleData.timestamp);
+    const steered = after(5, MessageAuthor.User, new MessageDetail(0, DetailKind.Text, "Keep the index", { steeredInto: "m4" }, SampleData.timestamp));
+    const settings = after(6, MessageAuthor.TeamRun, new MessageDetail(0, DetailKind.Note, "You set the model.",
+      { source: "memberSettings" }, SampleData.timestamp));
+    const asked = after(7, MessageAuthor.User, new MessageDetail(0, DetailKind.Text, "What about the logs?", null, SampleData.timestamp));
+    const chat = [...numbered.slice(0, 4), planned, steered, settings];
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.withPlanFirst(true).toJson()])
+      .answer(MethodName.MessagePage, t => pageOf(chat, t).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    const waits = TestBed.runInInjectionContext(() => computed(() => store.awaitsPlanApproval(planned)));
+    expect(waits()).toBe(true);
+
+    context.emit(EventName.MessageCreated, asked.toJson());
+
+    expect(waits()).toBe(false);
+  });
+
   it("removes what a rewind from elsewhere took while the history was reading", async () => {
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();

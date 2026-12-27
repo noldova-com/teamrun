@@ -483,6 +483,31 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async keepsAPlanThatWaitsWhenOnlyAMessageSentIntoItsReplyAndTeamRunsOwnLinesFollowAndClearsItOnceAnotherMessageDoes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.setPlanFirstAsync(new ChatPlanFirstParams((await host.createChatAsync()).id, true));
+    const plans = new PlanReplies(host);
+    const follow = async (sequence: number, author: MessageAuthor, detail: MessageDetail): Promise<string> => {
+      await host.messages.insertAsync(new Message(`later-${sequence}`, chat.id, sequence, author, null, MessageStatus.Completed, [detail],
+        null, "t", null, "t"));
+      return (await host.messages.clearFinishedPlansAsync(chat)).messageIds.join(",");
+    };
+    await host.messages.insertAsync(PlanReplies.reply(chat.id, 1, MessageStatus.Completed, [PlanReplies.plan(0, "# Waits")]));
+
+    const steered = await follow(2, MessageAuthor.User, new MessageDetail(0, DetailKind.Text, "Keep the index",
+      { [ProtocolResources.steeredIntoField]: "reply-1" }, "t"));
+    const settings = await follow(3, MessageAuthor.TeamRun, new MessageDetail(0, DetailKind.Note, "You set the model.",
+      { [ProtocolResources.sourceField]: ProtocolResources.memberSettingsSource }, "t"));
+    const waiting = await plans.idsAsync(chat.id);
+    const asked = await follow(4, MessageAuthor.User, new MessageDetail(0, DetailKind.Text, "What about the logs?", null, "t"));
+
+    Assert.areEqual(";", `${steered};${settings}`);
+    Assert.areEqual("reply-1", waiting);
+    Assert.areEqual("reply-1", asked);
+    Assert.areEqual(String.empty, await plans.idsAsync(chat.id));
+  }
+
+  @TestMethod
   public async showsOnlyATeammatesNewerPlanInThePlanPanelOnceItReplacesAnUnfinishedOneAndKeepsFinishedPlansAndOtherTeammates(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
