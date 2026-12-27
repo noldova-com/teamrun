@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatIdParams, ChatRewindScope, type Chat, type ChatMember, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
   DetailKind, ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, MessageStatus, PlainReplyReader, type Project,
-  type Provider } from "@noldova/teamrun.protocol";
+  type Provider, ReplyDivision, ReplyStartReader } from "@noldova/teamrun.protocol";
 
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
@@ -28,6 +28,7 @@ import { ForkRequest } from "../../models/fork-request.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
 import { RestoreBlock } from "../../models/restore-block.js";
 import { RestorePlan } from "../../models/restore-plan.js";
+import { RewindStart } from "../../models/rewind-start.js";
 import { RewoundChat } from "../../models/rewound-chat.js";
 import { TakenBackSession } from "../../models/taken-back-session.js";
 import { WorkFolder } from "../../models/work-folder.js";
@@ -90,7 +91,8 @@ export class KeptSessions {
     const folder = await this.requireWorkFolderAsync(chat, true);
     if (!Object.isNull(await this.findOpenReplyAsync(chat.id)))
       throw new ReplyInProgressException(chat);
-    const target = await this.requireTargetAsync(chat, params.messageId);
+    const start = await this.startOfAsync(await this.requireTargetAsync(chat, params.messageId));
+    const target = start.message;
 
     const projectLease = this.context.projectActivity.enter(folder.path);
     try {
@@ -103,13 +105,14 @@ export class KeptSessions {
             Resources.formatRewindNotSavedAfterRestore(error instanceof Error ? error.message : String(error)), [], { cause: error });
       });
       this.summaries.forgetFrom(chat.id, target.sequence);
-      await this.removals.finishAsync(KeptSessions.sentNamesOf(rewound.removed.filter(t => t.id !== target.id || t.author !== MessageAuthor.User)),
+      await this.removals.finishAsync(KeptSessions.sentNamesOf(rewound.removed.filter(t => t.id !== start.draft.id || t.author !== MessageAuthor.User)),
         t => Resources.formatSentFilesNotRemoved(chat.id, Resources.formatFailureReason(t)));
       this.context.reclaimSpace();
       this.events.publish(new Event(EventName.ChatRewound, new ChatRewoundPayload(chat.id, target.sequence).toJson()));
       this.events.publish(new Event(EventName.StateInvalidated, null));
 
-      return new ChatRewindResult(rewound.chat, rewound.removed.map(t => t.id), restored?.files ?? null, rewound.isForked, restored?.refusal ?? null);
+      return new ChatRewindResult(rewound.chat, rewound.removed.map(t => t.id), restored?.files ?? null, rewound.isForked, restored?.refusal ?? null,
+        start.draft.id === params.messageId ? null : start.draft);
     }
     finally {
       const late = this.checkpoints?.lateRestoreOf(folder) ?? null;
@@ -128,7 +131,7 @@ export class KeptSessions {
   public async rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope> {
     const chat = await this.requireAnswererAsync(params.chatId);
     const folder = await this.requireWorkFolderAsync(chat, false);
-    const target = await this.requireTargetAsync(chat, params.messageId);
+    const { message: target, reason: startReason } = await this.startOfAsync(await this.requireTargetAsync(chat, params.messageId));
     const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
     const firstReply = await this.firstReplyAsync(going);
     const replies = await this.countShownAsync(going, params);
@@ -138,12 +141,12 @@ export class KeptSessions {
     const lostTitle = lost.length === 0 ? null : Resources.formatSessionsLost(lost.map(t => t.name));
     const lostReason = await this.lostReasonAsync(lost, target);
     if (!params.restoreFiles)
-      return new ChatRewindScope(null, replies, null, keepsSession, lostTitle, lostReason);
+      return new ChatRewindScope(null, replies, null, keepsSession, lostTitle, lostReason, startReason);
     if (Object.isUndefined(firstReply))
-      return new ChatRewindScope(null, replies, Resources.noReplyToUndoReason, keepsSession, lostTitle, lostReason);
+      return new ChatRewindScope(null, replies, Resources.noReplyToUndoReason, keepsSession, lostTitle, lostReason, startReason);
     const plan = await this.planRestoreAsync(folder, firstReply, going);
-    return plan instanceof RestorePlan ? new ChatRewindScope(plan.wholeFolderReason, replies, null, keepsSession, lostTitle, lostReason)
-      : new ChatRewindScope(null, replies, plan.reason, keepsSession, lostTitle, lostReason);
+    return plan instanceof RestorePlan ? new ChatRewindScope(plan.wholeFolderReason, replies, null, keepsSession, lostTitle, lostReason, startReason)
+      : new ChatRewindScope(null, replies, plan.reason, keepsSession, lostTitle, lostReason, startReason);
   }
 
   public async releaseFolderAsync(chatId: string, signal?: AbortSignal): Promise<void> {
@@ -259,6 +262,23 @@ export class KeptSessions {
     if (target.chatId !== chat.id)
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotInChat(target.id, chat.title), [target.id, chat.id]);
     return target;
+  }
+
+  private async startOfAsync(target: Message): Promise<RewindStart> {
+    const replyId = ReplyDivision.steeredIntoOf(target);
+    const reply = Object.isNull(replyId) ? null : await this.messages.findAsync(replyId);
+    if (Object.isNull(reply))
+      return new RewindStart(target, target, null);
+    const asked = Object.isNull(reply.inReplyTo) ? null : await this.messages.findAsync(reply.inReplyTo);
+    if (Object.isNull(asked) || asked.author === MessageAuthor.Provider)
+      return new RewindStart(reply, target, Resources.rewindToReplyReason);
+    return new RewindStart(asked, KeptSessions.isPersons(asked) ? asked : target, Resources.rewindToAskedReason);
+  }
+
+  private static isPersons(message: Message): boolean {
+    const { sender } = message;
+    return message.author === MessageAuthor.User && !new ReplyStartReader().isFromAnotherChat(message)
+      && (Object.isNull(sender) || !sender.outside && sender.chatId === message.chatId);
   }
 
   private async restoreAsync(folder: WorkFolder, reply: Message, going: readonly Message[]): Promise<CheckpointRestore> {

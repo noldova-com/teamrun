@@ -2043,7 +2043,8 @@ export class ChatStoreService {
       const params = new ChatRewindParams(conversationId, target.id, restoreFiles);
       result = ChatRewindResult.fromJson(await this.request(MethodName.ChatRewind, params.toJson()));
       this.storeConversation(result.chat);
-      this.applyRewound(new ChatRewoundPayload(conversationId, fromSequence));
+      const first = this.messageIndexes.get(conversationId)?.find(result.removedMessageIds[0] ?? target.id)?.sequence ?? fromSequence;
+      this.applyRewound(new ChatRewoundPayload(conversationId, Math.min(first, fromSequence)));
       const removed = new Set(result.removedMessageIds);
       this.updateApprovals(t => t.filter(u => !removed.has(u.messageId)));
       if (!Object.isNull(result.restoreRefusal))

@@ -36,12 +36,14 @@ import {
   MessageAuthor,
   MessageDetail,
   MessageListParams,
+  MessageSender,
   MessageSendParams,
   MessageStatus,
   MethodName,
   ProjectIdParams,
   Request,
   RequestedSettings,
+  Resources as ProtocolResources,
   TeammateCreateParams,
   TeammateIdParams,
   TeammateUpdateParams
@@ -307,6 +309,43 @@ export class KeptSessionsTests {
 
     Assert.areEqual("4,3,2", counts.join());
     Assert.areEqual([first.sent.id, reply.id, "w0", "w1", "w2"].join(), rewound.removedMessageIds.join());
+  }
+
+  @TestMethod
+  @TestData("reply", "reply,steered", "none", Resources.rewindToReplyReason)
+  @TestData(null, "reply,steered", "none", Resources.rewindToReplyReason)
+  @TestData("elsewhere", "elsewhere,reply,steered", "none", Resources.rewindToAskedReason)
+  @TestData("outside", "outside,reply,steered", "none", Resources.rewindToAskedReason)
+  @TestData("woken", "woken,reply,steered", "none", Resources.rewindToAskedReason)
+  @TestData("beside", "beside,reply,steered", "beside", Resources.rewindToAskedReason)
+  @TestData("missing", "steered", "none", null)
+  public async goesBackToWhereTheReplyAMessageWasSentIntoBeganAndOffersOnlyThePersonsOwnWordsBack(asked: string | null, removed: string, draft: string,
+    reason: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    const earlier = Listed.at(first.replies, 0);
+    const senders: Readonly<Record<string, MessageSender>> = { elsewhere: new MessageSender("c9", "t9", "Ada"),
+      outside: new MessageSender("c9", null, "Ada", true), beside: new MessageSender(chat.id, null, "Ada") };
+    const wakeReplies = [{ name: "Ada", status: MessageStatus.Completed, text: "Done" }];
+    const payload = asked === "woken" ? { source: ProtocolResources.chatWakeSource, wakeChatId: "c9", wakeReplies } : null;
+    const answered = asked === "reply" ? earlier.id : asked;
+    if (!Object.isNull(asked) && !["reply", "missing"].includes(asked))
+      await host.messages.insertAsync(new Message(asked, chat.id, earlier.sequence + 1, MessageAuthor.User, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, "Ask", payload, "t")], null, "t", null, "t", [], null, null, [], senders[asked] ?? null));
+    if (asked !== "missing")
+      await host.messages.insertAsync(new Message("reply", chat.id, earlier.sequence + 2, MessageAuthor.Provider, answered, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, "Done", null, "t")], earlier.provenance, "t", "t", "t"));
+    await host.messages.insertAsync(new Message("steered", chat.id, earlier.sequence + 3, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Also do B", { steeredInto: "reply" }, "t")], null, "t", null, "t"));
+
+    const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, "steered", false));
+    const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, "steered", false));
+
+    Assert.areEqual(reason, scope.startReason);
+    Assert.areEqual(removed, rewound.removedMessageIds.join(","));
+    Assert.areEqual(draft, rewound.draft?.id ?? "none");
   }
 
   @TestMethod

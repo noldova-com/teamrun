@@ -816,6 +816,7 @@ export class Resources {
   public static readonly rewindKeepsSessionText: string = "The next reply still knows what was said before.";
   public static readonly rewindFreshSessionText: string = "The next reply starts fresh and is told what was said before; in a long chat, only the latest part.";
   public static readonly restoreFilesLabel: string = "Also put the files back as they were before this message";
+  public static readonly restoreFilesThereLabel: string = "Also put the files back as they were then";
   public static readonly restoringFilesLabel: string = "Restoring files…";
   public static readonly rewindingLabel: string = "Rewinding…";
   public static readonly rewindProgressDelay: number = 500;
@@ -4774,6 +4775,11 @@ export class Resources {
     if (replies === 0)
       return Resources.rewindRemovedText;
     return `This removes this message and everything after it, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
+  }
+
+  public static formatRewindRemovedFromThere(replies: number): string {
+    const included = replies === 0 ? String.empty : `, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}`;
+    return `This removes everything from there on${included}.`;
   }
 
   public static formatReplyCount(count: number): string {
