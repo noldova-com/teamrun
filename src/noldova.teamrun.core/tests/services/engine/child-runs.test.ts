@@ -3572,10 +3572,10 @@ export class ChildRunsTests {
 
     const reply = await ChildRunsTests.sendAsync(host, chat);
     await host.until("the reply's end", async () => await ChildRunsTests.statusAsync(host, reply.id) === MessageStatus.Completed, host.runs());
-    await host.until("the first helper", () => host.adapter.requests.some(t => t.prompt === "First."), host.runs());
+    await host.until("the first helper", () => host.adapter.requests.some(t => t.prompt === "First."));
     const before = servers();
     held.resolve();
-    await host.until("the second helper", () => host.adapter.requests.some(t => t.prompt === "Second."), host.runs());
+    await host.until("the second helper", () => host.adapter.requests.some(t => t.prompt === "Second."));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify(["First. search"]), before);
