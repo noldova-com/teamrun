@@ -99,6 +99,14 @@ export class AcpChannelTests {
     const shown = (id: string): string => JSON.stringify(listener.details.filter(t => t.providerItemId === `agent-tool-${id}`)
       .map(t => [t.text, JsonReader.fromValue(t.payload).readString("status")]));
     Assert.areEqual(JSON.stringify([["Edit a.ts", "in_progress"], ["Edit a.ts", "in_progress"], ["Edit a.ts", ended]]), shown("e"));
+    const [first, again, last] = listener.details.filter(t => t.providerItemId === "agent-tool-e");
+    const known = (detail: TurnDetail | undefined): string => {
+      const payload = JsonReader.fromValue(detail?.payload ?? {});
+      return JSON.stringify([detail?.kind, payload.readString("kind"), payload.readValue("locations")]);
+    };
+    Assert.areEqual(JSON.stringify([first?.kind, first?.payload]), JSON.stringify([again?.kind, again?.payload]).replace("tool_call_update", "tool_call"));
+    Assert.areEqual(JSON.stringify([DetailKind.FileChange, "edit", [{ path: "/w/a.ts" }]]), known(first));
+    Assert.areEqual(known(first), known(last));
     Assert.areEqual(JSON.stringify([["Agent tool", "pending"]]), shown("n"));
     Assert.areEqual(JSON.stringify([["Agent tool", ended]]), shown("d"));
     Assert.areEqual(JSON.stringify({ outcome: { outcome: "selected", optionId: "yes" } }), JSON.stringify(answer));
