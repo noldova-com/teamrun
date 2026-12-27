@@ -214,7 +214,8 @@ describe("ConversationMembersComponent", () => {
     await create(u => {
       const limitPools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
       u.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools }]);
-      u.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "gpt-5", "Fixture", ["low", "high"], true, null, true, "high"),
+      u.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+        new ProviderModel("gpt-5", "gpt-5", "Fixture", ["low", "high"], true, null, true, "high"),
         new ProviderModel("gpt-other", "Other", "Fixture", ["low", "high"], false, null, true, "high")]));
       u.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1",
         [new PlanWindow(PlanWindowName.FiveHour, 100, null, null, null, false, null, "other")], "2026-10-22T09:00:00.000Z", null, true).toJson()]);

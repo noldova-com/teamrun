@@ -93,12 +93,13 @@ export class FormatterService {
     return Object.isUndefined(provider) ? name : Resources.formatProviderChoice(name, provider.label);
   }
 
-  public teammateSummary(teammate: Teammate, providers: readonly Provider[], kinds: readonly ProviderKind[], catalog?: ModelCatalog, thread: ChatThread | null = null,
-    settings: ChatMemberSettings = teammate.settingsWith(null)): string {
+  public teammateSummary(teammate: Teammate, providers: readonly Provider[], kinds: readonly ProviderKind[], catalog?: ModelCatalog,
+    thread: ChatThread | null = null, settings: ChatMemberSettings = teammate.settingsWith(null)): string {
     const provider = providers.find(t => t.id === teammate.providerId);
     const model = thread?.model ?? settings.model;
     return [this.teammateProvider(teammate, providers, kinds),
-      this.modelName(model, provider?.kind ?? null, kinds, catalog), ModelCatalog.effortNameIn(catalog, model, thread?.effort ?? settings.effort)].join(Resources.titleSeparator);
+      this.modelName(model, provider?.kind ?? null, kinds, catalog),
+      ModelCatalog.effortNameIn(catalog, model, thread?.effort ?? settings.effort)].join(Resources.titleSeparator);
   }
 
   public teammateProvider(teammate: Teammate, providers: readonly Provider[], kinds: readonly ProviderKind[]): string {
