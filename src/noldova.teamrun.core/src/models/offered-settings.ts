@@ -28,8 +28,8 @@ export class OfferedSettings {
     if (Object.isUndefined(model))
       return Object.isNull(settings.model) ? null
         : new SettingRefusal(ProtocolResources.modelField, Resources.formatModelNotOffered(provider, settings.model, list.models.map(t => t.id)));
-    const effort = settings.effort ?? ownEffort;
-    const speed = settings.speed ?? ownSpeed;
+    const effort = settings.usesDefaultEffort ? null : settings.effort ?? ownEffort;
+    const speed = settings.usesDefaultSpeed ? null : settings.speed ?? ownSpeed;
     if (!Object.isNull(effort) && !Object.isNull(model.effortLevels) && !model.effortLevels.includes(effort))
       return new SettingRefusal(ProtocolResources.effortField,
         Resources.formatEffortNotOffered(model.displayName, effort, model.effortLevels, Object.isNull(settings.effort)));

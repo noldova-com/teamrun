@@ -207,7 +207,7 @@ describe("Resources", () => {
     expect(Resources.formatPermissionsAndPicker("Full Access", "@Coder · GPT-6 Sol · Medium"))
       .toBe("Permissions, model and effort: Full Access, @Coder · GPT-6 Sol · Medium");
     expect(Resources.formatUnavailable("Offline")).toBe("Offline (unavailable)");
-    expect(Resources.formatUnlisted("old-model")).toBe("old-model (not in the current catalog)");
+    expect(Resources.formatUnlisted("old-model")).toBe("old-model (not offered right now)");
   });
 
   it("names the picker's teammate rows, a model it can't choose and its provider's default model", () => {
