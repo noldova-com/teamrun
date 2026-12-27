@@ -15,7 +15,7 @@ import { type Locator, expect } from "playwright/test";
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
-const CUT_OFF: string = "The runtime stopped before this reply ended.";
+const CUT_OFF: string = "Interrupted";
 
 test("the window that stayed open shows what came while the runtime was gone, and opens a new chat", async ({ app }) => {
   const page = await app.openChatAsync();
