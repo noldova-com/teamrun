@@ -206,9 +206,9 @@
     "@noldova/desktop.electron": "0.0.91",
     "@noldova/desktop.protocol": "0.0.91",
     "@noldova/desktop.runtime": "0.0.91",
-    "@noldova/git": "0.0.81",
-    "@noldova/git.azure-devops": "0.0.81",
-    "@noldova/git.github": "0.0.81",
+    "@noldova/git": "0.0.82",
+    "@noldova/git.azure-devops": "0.0.82",
+    "@noldova/git.github": "0.0.82",
     "@noldova/teamrun": "0.0.45",
     "@noldova/terminal": "0.0.30"
   },

@@ -13,7 +13,8 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   When a saved message lost part of its data, the older daily backup stays until that is brought back or you let the backup go in Settings.
 - **Provider accounts.**
   Each provider's own tool keeps its sign-in.
-  If you choose a [saved key for Claude Code](providers.md#claude-code), TeamRun hands it to Claude Code.
+  If you choose a saved key for [Claude Code](providers.md#claude-code), [Codex](providers.md#codex) or [Pi](providers.md#pi), TeamRun hands it to that tool.
+  For Pi, TeamRun opens the profile's sign-in file, `auth.json`, whenever it starts Pi: it adds or removes only an entry of its own, which holds no key, and keeps nothing it reads there.
   Antigravity's CLI keeps its sign-in in your computer's keychain, which TeamRun never reads; TeamRun asks the CLI whether it is signed in.
 - **What a sign-in check answers:** whether a provider is signed in, and the email or user name, plan, organization and sign-in method where the provider's tool gives them.
   For OpenCode, Antigravity, Pi, fx and Muse Code it keeps only whether the provider is signed in.
@@ -29,6 +30,9 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **The browser's history:** the addresses and titles of the pages you visit in tabs of your own, when you visited them and their sites' icons are kept on your computer only, in a file of their own that is in no backup of TeamRun's.
   Shortly after it starts and then once a day, TeamRun deletes visits older than 90 days and, beyond 50,000 visits, the oldest ones.
   Pages of a chat's Browser page and pages a teammate opened aren't in it.
+  The zoom you gave a site is kept there too, until you go back to the usual size, for at most 2,000 sites in your own tabs and as many in the chats of each workspace.
+  In your own tabs it also goes with the site's last page in the history, or 90 days after you gave it when the history has no page of that site.
+  In a workspace's chats it also goes when you choose **Cookies and sign-ins** in **Clear browsing data…** in a chat's Browser page there.
   A page you remove is overwritten in the file about a second later; if another program is using the file just then, TeamRun tries again until it's done.
   Meanwhile a copy of the pages that stay is beside the file; after a crash, that copy goes when the history is next opened.
   The names of sites you removed can stay in the file, so that the address field stops completing them.
@@ -36,8 +40,14 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   [Find a page you visited](browser.md#find-a-page-you-visited) says how to remove them.
 - **The browser's open tabs:** the address and icon of each open page, and the title of each tab of your own, are kept in the browser's own database, so the tabs come back after a restart.
   They go when you close the tab, but can stay in the same two places as a removed bookmark.
+- **The pages behind each open tab of your own:** up to 50 for its Back and Forward, with the text you typed there, until you close the tab.
+  They are encrypted with your system's secret storage; without one, they aren't kept on the disk, and those of a sleeping tab stay in memory until TeamRun ends.
+  A page on which you filled in a password, a card's number or a one-time code keeps no text, as far as TeamRun can tell such a field.
+  Removing a site or a page from the history removes it here too.
+  **Clear history…** removes all of them, and so does **Clear browsing data…** when you choose **History**, whatever the time, or **Cookies and sign-ins** there.
+  **Save history** doesn't change them.
 - **What you answered to sites:** for each site, the browser keeps whether you allowed or blocked the camera, the microphone or reading what you copied, on your computer only and also after a restart.
-  **Delete what sites saved…** in Settings and **Clear browsing data…** in a tab's **More** menu delete these answers; [Site details](browser.md#when-a-site-asks-for-your-camera-microphone-or-what-you-copied) changes a single one.
+  **Clear browsing data…** in a tab's **More** menu deletes these answers when you choose **Your answers to sites** there; [Site details](browser.md#when-a-site-asks-for-your-camera-microphone-or-what-you-copied) changes a single one.
 - **The tabs you closed last:** the browser remembers the last 25 tabs of your own that you closed, with their addresses, titles and icons, in memory only, so the list is gone once TeamRun ends.
   When the browser [starts with one tab only](browser.md#choose-what-opens-at-the-start), your own tabs from last time are in that list too, so it can then hold more than 25.
 - **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
@@ -148,7 +158,7 @@ For the log of a step you open, GitHub names an address, and TeamRun downloads t
 | sign in to Azure DevOps, and use its repositories and work items | `dev.azure.com` and `vssps.dev.azure.com`, and `login.microsoftonline.com` when you sign in with Microsoft |
 | write to a teammate on a [local model](providers.md#local-models), or list its models | the model server at the address you gave |
 | open a page in the browser | that page |
-| search from the browser's address field | the search engine chosen in Settings: `duckduckgo.com` unless you change it, or `www.bing.com`, `www.google.com` or `search.brave.com` |
+| search from the browser's address field, or for text you selected on a page | the search engine chosen in Settings: `duckduckgo.com` unless you change it, or `www.bing.com`, `www.google.com` or `search.brave.com` |
 | type in that field while **Suggestions from the search engine** is on; it's off until you turn it on | the same engine, for its suggestions: `duckduckgo.com`, `api.bing.com`, `suggestqueries.google.com` or `search.brave.com` |
 
 A request for suggestions holds what you typed so far, with no cookies and no name of TeamRun or you; the engine sees your computer's network address.

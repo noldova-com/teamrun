@@ -17,23 +17,23 @@ describe("Wait", () => {
   };
 
   describe("until", () => {
-    it("goes on after a hold longer than its limit until the page has had a frame and a turn", async () => {
+    it.each([0, 400])("goes on past its limit until the page has had two frames, after a hold of %s ms", async held => {
       const page = new SetPageTime();
       let shown = "";
       let checks = 0;
       const waited = Wait.until(() => {
-        if (++checks === 4) {
-          shown = "Ready";
-          page.draw();
-          page.turn();
-        }
+        page.pass(1);
+        if (++checks === 4)
+          page.onFrame(() => page.onTurn(() => shown = "Ready"));
+        if (checks > 5)
+          page.drawTwice();
         expect(shown).toBe("Ready");
       }, { timeout: 1, page });
 
-      page.pass(400);
+      page.pass(held);
       await waited;
 
-      expect(checks).toBe(4);
+      expect(checks).toBe(6);
     });
 
     it("says in its failure how long the page was held, after the check's own error", async () => {
