@@ -8,8 +8,10 @@
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { UsageException } from "@noldova/desktop.cli";
-import { ContentClip, type Chat, ChatListParams, DetailKind, Message, MessageAuthor, MessageDetail, MessagePage, MessagePageParams, MessageSender, MessageStatus }
-  from "@noldova/teamrun.protocol";
+import {
+  ContentClip, type Chat, ChatListParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageDetailsPageParams, MessagePage, MessagePageParams,
+  MessageSender, MessageStatus
+} from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -318,6 +320,33 @@ export class MessagesCommandTests {
       `#0 Provider (Completed), ${MessagesCommandTests.period(0, 3)}: Reading.`, "[#1 came in here, during this reply]",
       `#0 Provider (continued), ${MessagesCommandTests.period(3, 9)}: Yes.`
     ].join("\n"), first.text);
+  }
+
+  @TestMethod
+  public async readsTheEarlierPartOfAReplyThatItsPageLeftOut(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const clip = (length: number): ContentClip[] => [new ContentClip(ContentClip.pathOf(["payload", "output"]), length)];
+    const last = [MessagesCommandTests.step(4, DetailKind.Command, "> test", 4), MessagesCommandTests.step(5, DetailKind.Text, "All good.", 5)];
+    const reply = MessagesCommandTests.replied(1, last, 6).withDetails(last, true);
+    const page = new MessagePage([reply, MessagesCommandTests.steer("m3", 2, "Also the notes", "m2", 3)], false, false, 2);
+    const earlier = [reply.withDetails([MessagesCommandTests.step(1, DetailKind.Text, "I look.", 1),
+      new MessageDetail(2, DetailKind.Command, "> ls", null, MessagesCommandTests.timeAt(2), null, clip(5_000)),
+      new MessageDetail(3, DetailKind.Command, "> build", null, MessagesCommandTests.timeAt(2), null, clip(400_000))], true),
+    reply.withDetails([MessagesCommandTests.step(0, DetailKind.Text, "First the names.", 0)])];
+    context.answer("teamrun.messagePage", () => page.toJson()).answer("teamrun.messageDetailsPage", () => earlier.shift()?.toJson() ?? null);
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
+
+    Assert.areEqual([
+      `#1 Provider (Completed), ${MessagesCommandTests.period(0, 3)}: First the names.\n\nI look. `
+        + "[detail 3 shows the start of the 400,000 characters at $.\"payload\".\"output\"; "
+        + "read them with teamrun teamrun read-content m2 '$.\"payload\".\"output\"' --detail 3]",
+      `#2 User (Completed, came in during #1), ${MessagesCommandTests.period(3)}: Also the notes`,
+      `#1 Provider (continued), ${MessagesCommandTests.period(3, 6)}: All good.`
+    ].join("\n"), result.text);
+    Assert.areEqual("4 true, 1 true", context.payloadsOf("teamrun.messageDetailsPage").map(t => MessageDetailsPageParams.fromJson(t))
+      .map(t => `${t.beforeSequence} ${t.shortensSteps}`).join(", "));
+    Assert.areEqual(JSON.stringify(page.toJson()), JSON.stringify(result.value));
   }
 
   private static untimed(text: string | null): string {

@@ -31,9 +31,12 @@ export class MessagesCommand extends TeamRunCommand {
       values.readInteger(Resources.limitValue));
     const page = await this.shownAsync(params, signal);
     const titles = page.messages.some(t => !Object.isNull(t.sender)) ? await this.chatTitles(signal) : new Map<string, string>();
-    const known = [...page.messages, ...await this.followingAsync(params.chatId, page, signal)];
-    const listed = new Set(page.messages.map(t => t.id));
-    const lines = page.messages.filter(t => !listed.has(ReplyDivision.steeredIntoOf(t) ?? String.empty))
+    const messages: Message[] = [];
+    for (const message of page.messages)
+      messages.push(await this.wholeAsync(message, signal));
+    const known = [...messages, ...await this.followingAsync(params.chatId, page, signal)];
+    const listed = new Set(messages.map(t => t.id));
+    const lines = messages.filter(t => !listed.has(ReplyDivision.steeredIntoOf(t) ?? String.empty))
       .flatMap(t => MessagesCommand.linesOf(t, listed, known, titles, this.powerShell));
     return new CliCommandResult(page.toJson(), Resources.formatList(lines));
   }
@@ -51,6 +54,13 @@ export class MessagesCommand extends TeamRunCommand {
       first = read.messages[0];
     }
     return new MessagePage(pages.flatMap(t => t.messages).filter(t => !t.isReadElsewhere), read.hasEarlier, page.hasLater, page.count, pages.flatMap(t => t.askedReplyIds));
+  }
+
+  private async wholeAsync(message: Message, signal: AbortSignal): Promise<Message> {
+    if (!message.hasEarlierDetails)
+      return message;
+    const whole = await this.readRestAsync(message, signal, true);
+    return whole.withDetails(whole.details.filter(t => message.details.includes(t) || MessagesCommand.isShown(t)));
   }
 
   private async pageAsync(params: MessagePageParams, signal: AbortSignal): Promise<MessagePage> {
@@ -102,11 +112,19 @@ export class MessagesCommand extends TeamRunCommand {
   }
 
   private static describe(messageId: string, details: readonly MessageDetail[], powerShell: boolean): string {
-    const text = details.filter(t => t.kind === DetailKind.Text || t.kind === DetailKind.Error)
+    const text = details.filter(t => MessagesCommand.isText(t))
       .map(t => MessagesCommand.textOf(messageId, t, powerShell))
       .join(Resources.paragraphSeparator);
     const notes = details.flatMap(t => MessagesCommand.notesOf(messageId, t, powerShell));
     return [text, ...notes].filter(t => t.length > 0).join(Resources.wordSeparator);
+  }
+
+  private static isShown(detail: MessageDetail): boolean {
+    return MessagesCommand.isText(detail) || detail.cuts.length > 0 || detail.clips.some(t => t.length > ProtocolResources.contentClipLength);
+  }
+
+  private static isText(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.Text || detail.kind === DetailKind.Error;
   }
 
   private static statusOf(message: Message, known: readonly Message[]): string {

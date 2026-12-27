@@ -59,6 +59,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 export class OversizedChatTests {
   private static readonly OUTPUT_LENGTH: number = 17_000_000;
   private static readonly REPLIES: number = 28;
+  private static readonly STEPS: number = 600;
   private static readonly UNITS: number = 2_000;
   private static readonly WRITTEN_AT: string = "2026-12-22T20:00:00.000Z";
 
@@ -171,6 +172,37 @@ export class OversizedChatTests {
       }
       Assert.isTrue(read.content.map(t => t.value).join(String.empty).includes(text));
       Assert.areEqual(Resources.toolAnswerCut, opened.content.at(-1)?.value);
+    }
+    finally {
+      await part.deactivateAsync();
+    }
+  }
+
+  @TestMethod
+  public async givesATeammateTheFirstAndTheLastWordsOfAReplyWithMoreStepsThanOnePageHolds(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new GivenRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+    try {
+      const chatId = await OversizedChatTests.createChatAsync(context, directory.path);
+      const steps = Array.from({ length: OversizedChatTests.STEPS }, (_, index) =>
+        new MessageDetail(index + 1, DetailKind.Command, "$ run", { output: "o".repeat(3_500) }, "t"));
+      await OversizedChatTests.seedAsync(database, directory.path, [OversizedChatTests.reply(chatId, 0,
+        [new MessageDetail(0, DetailKind.Text, "I start here.", null, "t"), ...steps, new MessageDetail(OversizedChatTests.STEPS + 1, DetailKind.Text, "I end here.", null, "t")])]);
+      const page = MessagePage.fromJson(await OversizedChatTests.callAsync(context, MethodName.MessagePage,
+        new MessagePageParams(chatId, null, null, 1).toJson()));
+      const session = context.tools.openSession(`${chatId}/default`, {});
+
+      const listed = await session.callAsync("teamrun_list_messages", { chat_id: chatId, limit: 1 });
+      session.end();
+
+      Assert.isTrue(page.messages[0]?.hasEarlierDetails === true);
+      Assert.isFalse(listed.isFailure);
+      const text = listed.content.map(t => t.value).join(String.empty);
+      Assert.isTrue(text.includes("I start here.\n\nI end here."), text.slice(0, 500));
     }
     finally {
       await part.deactivateAsync();
