@@ -159,8 +159,9 @@ export class ReplyTurns {
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
-    const compacts = ParticipantContext.asksToCompact(item.trigger);
-    const slashCommand = ParticipantContext.commandOf(item.trigger);
+    const isWoken = ParticipantContext.isWoken(item.continued);
+    const compacts = !isWoken && ParticipantContext.asksToCompact(item.trigger);
+    const slashCommand = isWoken ? null : ParticipantContext.commandOf(item.trigger);
     let run = this.createRun(item, folder, requested, posted ?? item.message);
     let tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
     this.state.turns.set(token, item);

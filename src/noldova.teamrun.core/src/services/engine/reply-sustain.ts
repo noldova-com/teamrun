@@ -231,6 +231,7 @@ export class ReplySustain {
     const asked = await this.askedOfAsync(item);
     if (Object.isNull(asked))
       return null;
+    const stopped = ParticipantContext.keepingWakeOf(failed, item.continued);
     const teammate = await this.chats.teammateInAsync(called, reply.chatId);
     const ran = new TeammateFallback(provider.id, run.requested.model);
     const tried = new Set(await this.context.database.connection.runInTransactionAsync(async transaction => {
@@ -252,7 +253,7 @@ export class ReplySustain {
         return null;
       }
       const window = await this.messages.findWindowTokensAsync(entry.providerId, entry.model);
-      if (!Object.isNull(await context.createHandoverAsync(failed, asked, failed, item.handOffs, window, item.instructions, summary)))
+      if (!Object.isNull(await context.createHandoverAsync(stopped, asked, stopped, item.handOffs, window, item.instructions, summary)))
         break;
       const account = await this.sustain.accountOfAsync(entry);
       await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, account, Resources.sustainAttemptNoRoom);
@@ -261,7 +262,7 @@ export class ReplySustain {
     const placed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const place = await this.places.beforeWaitingAsync(reply.chatId, transaction);
       const continued = await this.prepareTeammateReplyAsync(teammate, asked, place.sequence,
-        new Date().toISOString(), item.hop, item.turns, item.chain, failed, transaction);
+        new Date().toISOString(), item.hop, item.turns, item.chain, stopped, transaction);
       if (Object.isNull(continued) || item.run.isCancelled)
         return null;
       const moved = await this.places.makeRoomAsync(place, 1, transaction);

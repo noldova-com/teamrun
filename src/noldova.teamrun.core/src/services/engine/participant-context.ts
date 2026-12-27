@@ -226,6 +226,15 @@ export class ParticipantContext {
       .join(Resources.transcriptSeparator);
   }
 
+  public static isWoken(stopped: Message | null): boolean {
+    return !Object.isNull(stopped) && !Object.isUndefined(ParticipantContext.wakeNoteOf(stopped));
+  }
+
+  public static keepingWakeOf(stopped: Message, before: Message | null): Message {
+    const woken = Object.isNull(before) || ParticipantContext.isWoken(stopped) ? undefined : ParticipantContext.wakeNoteOf(before);
+    return Object.isUndefined(woken) ? stopped : stopped.withDetail(woken);
+  }
+
   private static wakeNoteOf(reply: Message): MessageDetail | undefined {
     return reply.details.find(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === Resources.wakeSource);
   }

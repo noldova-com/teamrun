@@ -595,6 +595,44 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  @TestData("/review the last change")
+  @TestData("/compact")
+  public async sendsNoCommandFromTheMessageAboveWhenATurnTheProviderStartedByItselfGoesOnOnTheNextEntry(command: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await ReplySustainTests.ask(host, chat, bob, command);
+
+    await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "", new UsageLimit(null));
+
+    const requests = host.adapter.requests;
+    const last = requests.at(-1);
+    Assert.areEqual([work.id, work.id, spare.id].join(","), requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual([command, null].join(","), [requests.at(-2)?.command, last?.command].join(","));
+    Assert.areEqual(command === "/compact", requests.at(-2)?.compacts);
+    Assert.isFalse(last?.compacts ?? true);
+    Assert.isTrue(last?.prompt.includes(Resources.formatSustainWoken(Resources.formatWakeNote(null, "npm run build"))) ?? false, last?.prompt);
+  }
+
+  @TestMethod
+  public async tellsTheThirdEntryWhatWokeTheTeammateWhenTheSecondReachesItsLimitToo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [new TeammateFallback(spare.id, null, null), new TeammateFallback(other.id, null, null)] }));
+    await ReplySustainTests.ask(host, chat, bob, "/review");
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
+
+    await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "", new UsageLimit(null));
+
+    const requests = host.adapter.requests;
+    Assert.areEqual([work.id, spare.id, other.id].join(","), requests.map(t => t.provider?.id).join(","));
+    Assert.isTrue(requests[2]?.prompt.endsWith([Resources.formatSustainWoken(Resources.formatWakeNote(null, "npm run build")),
+      Resources.formatSustainContinued("Working")].join(Resources.transcriptSeparator)) ?? false, requests[2]?.prompt);
+    Assert.isNull(requests[2]?.command ?? null);
+  }
+
+  @TestMethod
   public async startsNoContinuationForAnIdleCompactionThatReachesTheLimitButStartsTheNextTurnElsewhere(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
