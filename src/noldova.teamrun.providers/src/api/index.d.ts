@@ -5449,6 +5449,11 @@ export declare class Resources {
    * The subtype of Claude Code's system message that marks where it compacted its context: `compact_boundary`.
    */
   public static readonly compactBoundarySubtype: "compact_boundary";
+  /**
+   * The subtype of Claude Code's system message that says another model answers after a refusal, and which messages that takes back:
+   * `model_refusal_fallback`.
+   */
+  public static readonly modelRefusalFallbackSubtype: "model_refusal_fallback";
   public static readonly statusSubtype: "status";
   public static readonly compactingStatus: "compacting";
   /**
@@ -7476,6 +7481,10 @@ export declare class Resources {
   public static readonly claudeWakeWentIdle: string;
   public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
+  /**
+   * The note that stands in place of a text Claude Code took back, such as after a refusal or a dropped response.
+   */
+  public static readonly claudeAnswerTakenBack: string;
   public static readonly claudeDenied: string;
   public static readonly claudeUnownedToolDenied: string;
   /**
