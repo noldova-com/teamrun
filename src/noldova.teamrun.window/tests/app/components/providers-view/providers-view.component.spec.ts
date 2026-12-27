@@ -1620,7 +1620,7 @@ describe("ProvidersViewComponent", () => {
   });
 
   it("edits a provider in its dialog from its menu, starting from its name and folder", async () => {
-    await create(t => t.answer(MethodName.ProviderCheck, () => new Provider("a2", "claude", "Office", "D:\\profiles\\office", AuthStatus.LoggedIn, null, "1.0",
+    await create(t => t.answer(MethodName.ProviderCheck, () => new Provider("a2", "grok", "Office", "D:\\profiles\\office", AuthStatus.LoggedIn, null, "1.0",
       SampleData.timestamp, null, SampleData.timestamp).toJson()));
     context.chosenFolder = "D:\\profiles\\office";
 
