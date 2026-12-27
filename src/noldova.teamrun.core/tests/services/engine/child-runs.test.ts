@@ -79,6 +79,7 @@ import {
   type Project,
   ProjectOpenParams,
   ProviderEnabledParams,
+  ProviderIdentity,
   ProviderIdParams,
   QuestionAnswer,
   QuestionOption,
@@ -3675,6 +3676,33 @@ export class ChildRunsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([["other", dana.providerId]]), JSON.stringify(host.planUsage.list().map(t => [t.kind, t.providerId])));
+  }
+
+  @TestMethod
+  public async keepsNoPlanUseATeammateSubAgentReportsOfAnAccountItsProviderLeftMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    const chat = await host.createChatAsync();
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const provider = new ProviderIdParams(String(dana.providerId));
+    await host.providers.checkAsync(provider);
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const kept: number[] = [];
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      await listener.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 40, null)], new Date(0).toISOString());
+      kept.push(host.planUsage.list().length);
+      other.signInCheck = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("other@example.com", "plus"), "1.0.0", null);
+      await host.providers.checkAsync(provider);
+      await listener.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 100, null)], new Date(1).toISOString());
+      kept.push(host.planUsage.list().length);
+    };
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,0", kept.join());
   }
 
   private static readonly refusedStarts: readonly SubAgentStartParams[] = [

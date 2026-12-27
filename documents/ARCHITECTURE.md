@@ -4768,8 +4768,8 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   `ProviderAccounts` compares a provider before and after each change: another profile folder, API key or server address, a check that finds it signed out, or one that finds another account, organization or plan than the last one known, which a failed check in between doesn't erase.
   `ProvidersService` then deletes the provider's `accountLimits` rows in the transaction that stores the change, and `PlanUsageService.forgetAccount` drops its plan uses and stops and publishes `PlanUsageCleared`, so no window shows the old numbers or the status Usage limit.
   A plan read that names another plan than the one kept does the same.
-  A plan read or a reply that began on the old account reports nothing any more (`IPlanUsageService.accountOf`).
-  A change the provider doesn't report, such as a bigger plan of the same name, isn't seen, and the limit then ends at its reset.
+  A plan read, a reply or a sub-agent on a provider of its own that began on the old account reports nothing any more (`IPlanUsageService.accountOf`).
+  A change the provider doesn't report, such as a bigger plan of the same name, isn't seen, and the limit then ends at its reset, or once the person signs out and in again.
 
 ### Which entry a turn uses
 
