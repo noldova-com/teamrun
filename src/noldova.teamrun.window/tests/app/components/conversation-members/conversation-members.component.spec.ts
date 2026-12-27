@@ -547,7 +547,7 @@ describe("ConversationMembersComponent", () => {
         data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", "fast")];
       });
 
-      for (const [label, held] of new Map([["GPT-5 mini", "gpt-5-mini default default"], ["Medium", "gpt-5-mini medium default"], ["GPT-5", "gpt-5 - -"]])) {
+      for (const [label, held] of new Map([["GPT-5 mini", "gpt-5-mini default default"], ["Low", "gpt-5-mini low default"], ["GPT-5", "gpt-5 low -"]])) {
         await ChatSettingsMenu.openAsync("Alice", member, settle);
         await Wait.until(() => expect(ChatSettingsMenu.rows().map(labelOf)).toContain(label));
         menuItem(label).click();
