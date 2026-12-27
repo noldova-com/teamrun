@@ -1070,7 +1070,7 @@ export class AcpTasksTests {
     const line = [host.command.executable, ...host.command.arguments].map(t => `"${t}"`).join(" ");
     writeFileSync(file, windows ? `@${line} %*\r\n` : `#!/bin/sh\nexec ${line} "$@"\n`);
     chmodSync(file, 0o755);
-    const started = windows ? new ProcessCommand("cmd.exe", ["/d", "/c", file]) : new ProcessCommand(file, []);
+    const started = windows ? new ProcessCommand(String(process.env["COMSPEC"]), ["/d", "/c", file]) : new ProcessCommand(file, []);
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_NOTES_CLOSE: "1" }, throughFile ? started : host.command, host.terminator,
       host.closingTimings, new NodeProcessStarter(host.terminator), host.realTree(undefined, host.closingTimings));
 
