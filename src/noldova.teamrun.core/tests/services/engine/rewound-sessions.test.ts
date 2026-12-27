@@ -383,6 +383,22 @@ export class RewoundSessionsTests {
   }
 
   @TestMethod
+  public async writesToTheLogOnceWhenASessionStartsAgainUnderItsOwnId(): Promise<void> {
+    await using host = await CoreHost.createAsync(true);
+    const chat = await host.createChatAsync();
+    const alice = await RewoundSessionsTests.teammateAsync(host, "Alice");
+    await RewoundSessionsTests.askAsync(host, chat, alice, "ask one");
+    host.adapter.emptied = ["session-1"];
+    await RewoundSessionsTests.askAsync(host, chat, alice, "ask two");
+    host.adapter.emptied = [];
+    await RewoundSessionsTests.askAsync(host, chat, alice, "ask three");
+
+    const of = `The session of the teammate ${alice.id} in the chat ${chat.id}`;
+    Assert.areEqual([`${of} began (session-1): ${Resources.sessionFirstReason}.`, `${of} began (session-1): ${Resources.formatSessionNotFound("session-1")}.`].join("\n"),
+      host.log.lines.filter(t => t.startsWith("The session of")).join("\n"));
+  }
+
+  @TestMethod
   public async writesToTheLogWhenASessionBeginsGoesBackAndEndsAndWhyWithNothingOfTheMessages(): Promise<void> {
     await using host = await CoreHost.createAsync(true);
     const chat = await host.createChatAsync();

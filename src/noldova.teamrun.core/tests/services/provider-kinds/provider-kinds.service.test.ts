@@ -83,7 +83,8 @@ export class ProviderKindsServiceTests {
       [new TeammateFallback(provider.id, "opus")]));
     for (const teammate of [ada, bo, cy]) {
       await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
-      await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, new ChatMemberSettings(teammate === bo ? "sonnet-5" : "opus", "high")));
+      const settings = new ChatMemberSettings(teammate === bo ? "sonnet-5" : "opus", "high", null, null, false, true);
+      await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, settings));
     }
     const requested = new RequestedSettings("fake", "opus", "high", null, "plan", true);
     const fork = new ForkedSession("fake", provider.id, "fork-1");
@@ -94,7 +95,7 @@ export class ProviderKindsServiceTests {
       const members = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
       const left = await Promise.all(old.map(async t => (await host.chats.findAsync(t.id))?.inheritance));
       return JSON.stringify([first?.model, first?.fallbacks.map(t => [t.model, t.effort]), second?.model, third?.model, third?.fallbacks.map(t => t.model),
-        members.map(t => [t.settings?.model, t.settings?.effort]), left.map(t => t?.requested?.model ?? null),
+        members.map(t => [t.settings?.model, t.settings?.effort, t.settings?.usesDefaultSpeed]), left.map(t => t?.requested?.model ?? null),
         [left[0]?.requested?.mode, left[0]?.requested?.planFirst, left[0]?.sessionReset, left[0]?.forkedSession?.nativeSessionId, left[0]?.planApproved]]);
     };
 
@@ -107,7 +108,8 @@ export class ProviderKindsServiceTests {
     host.adapter.movingIds = { "opus-6": ["opus"], "sonnet-5": ["sonnet"] };
     await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
 
-    Assert.areEqual(JSON.stringify(["opus-5", [["opus", null], ["sonnet-5", "high"]], null, "opus", ["opus-5"], [["opus-5", "high"], ["sonnet-5", "high"], ["opus", "high"]],
+    Assert.areEqual(JSON.stringify(["opus-5", [["opus", null], ["sonnet-5", "high"]], null, "opus", ["opus-5"],
+      [["opus-5", "high", true], ["sonnet-5", "high", true], ["opus", "high", true]],
       ["opus-5", "opus", "sonnet-5", null], ["plan", true, true, "fork-1", true]]), first);
     Assert.areEqual(first, await saved());
     Assert.areEqual("1,1", [told, host.listener.count(EventName.StateInvalidated)].join(","));
