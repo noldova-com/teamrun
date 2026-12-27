@@ -17,6 +17,7 @@ import { BrowserSessionDiagnostics } from "../scripts/angular/browser-session-di
 import { ClassMetadataCoverage } from "../scripts/angular/class-metadata-coverage.ts";
 import { FreeTestPorts } from "../scripts/angular/free-test-ports.ts";
 import { KeptConnections } from "../scripts/angular/kept-connections.ts";
+import { probeEnd, probeStart } from "../scripts/probe.ts";
 import { NodeDelays } from "../scripts/angular/node-delays.ts";
 import { PreBundleCheck } from "../scripts/angular/pre-bundle-check.ts";
 import { PreBundleRun } from "../scripts/angular/pre-bundle-run.ts";
@@ -49,6 +50,8 @@ export default defineConfig({
     browser: {
       commands: {
         __vitest_screenshot: new ShortScreenshotNames().screenshot,
+        probeStart,
+        probeEnd,
         noldovaTestStarted: runningTests.started,
         noldovaTestEnded: runningTests.ended,
         teamrunDocsShots: () => process.env["TEAMRUN_WINDOW_DOCS_SHOTS"] === "1"

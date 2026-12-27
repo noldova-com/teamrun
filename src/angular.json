@@ -36,7 +36,8 @@
               "noldova.teamrun.window/tests/resource-timing.setup.ts",
               "noldova.teamrun.window/tests/page-stalls.setup.ts",
               "noldova.teamrun.window/tests/resize-observer-loops.setup.ts",
-              "noldova.teamrun.window/tests/kit-stylesheet.setup.ts"
+              "noldova.teamrun.window/tests/kit-stylesheet.setup.ts",
+              "noldova.teamrun.window/tests/probe.setup.ts"
             ],
             "watch": false,
             "coverage": true,

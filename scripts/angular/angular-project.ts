@@ -21,6 +21,7 @@ import { JsonFields } from "../totals/json-fields.ts";
 import { AngularSpecs } from "../parts/angular-specs.ts";
 import type { PartSpecs } from "../parts/part-specs.ts";
 import type { SpecPart } from "../parts/spec-part.ts";
+import { nextVariant } from "../probe.ts";
 import { AngularTestReport } from "./angular-test-report.ts";
 import { AngularTestRun } from "./angular-test-run.ts";
 import { PreBundleRun } from "./pre-bundle-run.ts";
@@ -163,7 +164,7 @@ export class AngularProject {
       path.join(this.root, AngularProject.LOG_FILE),
       output,
       output,
-      PreBundleRun.environment(isRetrying ? { ...process.env, [AngularProject.RETRY_VARIABLE]: AngularProject.RETRY_ON } : process.env));
+      PreBundleRun.environment(isRetrying ? { ...process.env, ...nextVariant(this.root), [AngularProject.RETRY_VARIABLE]: AngularProject.RETRY_ON } : { ...process.env, ...nextVariant(this.root) }));
     const results = existsSync(report) ? await this.readResultsAsync(report) : null;
     return new AngularTestRun(
       exitCode,
