@@ -33,6 +33,7 @@ export class LocalResources {
     "LC_ALL", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES"];
   public static readonly authorizationHeader: string = "authorization";
   public static readonly sessionsFolderName: string = "local-sessions";
+  public static readonly sessionWithoutMessages: string = "it holds no list of messages.";
   public static readonly modelExtension: string = ".gguf";
   public static readonly loopback: string = "127.0.0.1";
   public static readonly windowsPlatform: string = "win32";
@@ -344,6 +345,10 @@ export class LocalResources {
 
   public static formatSessionUnknown(file: string): string {
     return `There's no local session at ${file}.`;
+  }
+
+  public static formatSessionDamaged(file: string, reason: string): string {
+    return `The local session at ${file} is damaged: ${reason}`;
   }
 
   public static formatNoTool(name: string): string {

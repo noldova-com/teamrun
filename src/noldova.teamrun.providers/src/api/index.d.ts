@@ -7554,6 +7554,8 @@ export declare class Resources {
 
   public static formatPiRefused(command: string, error: string | null): string;
 
+  public static formatPiSessionGone(file: string): string;
+
   public static formatPiExited(code: number | null, signal: string | null, stderr: string): string;
 
   public static formatPiEventFailed(type: string, error: string): string;

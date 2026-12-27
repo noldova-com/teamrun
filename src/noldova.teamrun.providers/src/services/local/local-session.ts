@@ -13,15 +13,30 @@ import { Resources as CoreResources } from "@noldova/teamrun.core";
 
 import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exception.js";
 import { LocalChatMessage } from "../../models/local-chat-message.js";
+import { LocalSavedSession } from "../../models/local-saved-session.js";
 import type { LocalToolCall } from "../../models/local-tool-call.js";
+import { FailureDescriber } from "../failure-describer.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalSession {
-  public static load(file: string): LocalChatMessage[] {
+  public static open(file: string): LocalSavedSession {
     if (!existsSync(file))
-      return [];
-    const parsed = JsonReader.parseValue(readFileSync(file, "utf8"));
-    return Array.isArray(parsed) ? LocalSession.markContext(LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t))), t => t.withKnownContext()) : [];
+      return new LocalSavedSession([], LocalResources.formatSessionUnknown(file));
+    const text = readFileSync(file, "utf8");
+    try {
+      const parsed = JsonReader.parseValue(text);
+      if (!Array.isArray(parsed))
+        return new LocalSavedSession([], LocalResources.formatSessionDamaged(file, LocalResources.sessionWithoutMessages));
+      const history = LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t)));
+      return new LocalSavedSession(LocalSession.markContext(history, t => t.withKnownContext()), null);
+    }
+    catch (error) {
+      return new LocalSavedSession([], LocalResources.formatSessionDamaged(file, FailureDescriber.describe(error)));
+    }
+  }
+
+  public static load(file: string): readonly LocalChatMessage[] {
+    return LocalSession.open(file).history;
   }
 
   public static save(file: string, history: readonly LocalChatMessage[]): void {
@@ -38,9 +53,10 @@ export class LocalSession {
   }
 
   public static compact(file: string, summary: string, keptTokens: number, heading: string): void {
-    if (!existsSync(file))
-      throw new Error(LocalResources.formatSessionUnknown(file));
-    const history = LocalSession.load(file);
+    const saved = LocalSession.open(file);
+    if (!Object.isNull(saved.lostReason))
+      throw new Error(saved.lostReason);
+    const history = saved.history;
     const [first] = history;
     const system = !Object.isUndefined(first) && first.role === LocalResources.systemRole ? first : null;
     const turns = history.slice(Object.isNull(system) ? 0 : 1);

@@ -12,9 +12,9 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, type SessionCompaction, type SharedMcpRefusal,
-  SignInCheck, TurnOutcome, type TurnRequest, TurnResult,
+  SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult,
   TurnStart } from "@noldova/teamrun.core";
-import { AuthStatus, ForkedSession, InstructionKey, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList,
+import { AuthStatus, DetailKind, ForkedSession, InstructionKey, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList,
   type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
 import type { ILeftoverSweep } from "../../interfaces/i-leftover-sweep.js";
@@ -125,7 +125,7 @@ export class LocalAdapter implements IProviderAdapter {
   }
 
   private async runSessionAsync(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, sessionId: string): Promise<TurnResult> {
-    const resumed = !Object.isNull(request.resumeNativeSessionId);
+    const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
     const wanted = request.requested.effort ?? (request.isolated ? LocalResources.thinkingOff : null);
     let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, wanted, null);
     let leased = false;
@@ -134,7 +134,12 @@ export class LocalAdapter implements IProviderAdapter {
       const model = await this.sources.findAsync(Object.isNull(request.provider) ? null : request.provider.serverAddress, request.requested.model, signal);
       const window = LocalAdapter.windowOf(model, request.requested.contextWindow);
       observed = LocalAdapter.observedOf(model, this.thinkingOf(model), wanted);
-      await listener.onStartedAsync(new TurnStart(sessionId, resumed));
+      const saved = Object.isNull(request.resumeNativeSessionId) ? null : LocalSession.open(file);
+      const lostReason = Object.isNull(saved) ? null : saved.lostReason;
+      const earlier = Object.isNull(saved) || !Object.isNull(lostReason) ? null : saved.history;
+      if (!Object.isNull(lostReason))
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(lostReason), Resources.resumeNotePayload, null));
+      await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(earlier)));
       await listener.onObservedAsync(observed);
       const shared = await this.shared.openAsync(sessionId, request, listener, signal);
       const endpoint = await this.endpointOf(model, request.requested.contextWindow, signal);
@@ -146,7 +151,6 @@ export class LocalAdapter implements IProviderAdapter {
         await listener.onObservedAsync(observed);
       }
       const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
-      const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
       const commands = this.commands.beginTurn(sessionId, request, listener);
       const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
         thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared,
@@ -155,7 +159,7 @@ export class LocalAdapter implements IProviderAdapter {
         }, commands);
       begun = turn;
       this.turns.set(sessionId, turn);
-      await turn.runAsync(resumed);
+      await turn.runAsync(earlier);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);
     }
     catch (error) {

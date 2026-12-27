@@ -7,9 +7,9 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
@@ -182,7 +182,7 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
-    const resume = request.resumeNativeSessionId;
+    let resume = request.resumeNativeSessionId;
     let observed = new ObservedSettings(Resources.piKindId, null, null, null);
     const refused = CommandRefusal.of(this.descriptor.displayName, request, t => Resources.piBuiltInCommandNames.includes(t) ? Resources.piBuiltInCommandsAbility : null);
     if (!Object.isNull(refused)) {
@@ -215,6 +215,15 @@ export class PiAdapter implements IProviderAdapter {
       if (!Object.isNull(unsupported))
         return new TurnResult(TurnOutcome.Failed, resume, observed, unsupported, null, null, null, null, false);
       const taken = await this.take(key, resume, request);
+      if (Object.isNull(taken) && !Object.isNull(resume) && !existsSync(resolve(request.workingDirectory, resume))) {
+        if (request.compacts) {
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, CoreResources.nothingToCompact, null, null));
+          return new TurnResult(TurnOutcome.Completed, null, observed, null);
+        }
+        if (!this.sessionsWithoutChat.has(resume))
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(Resources.formatPiSessionGone(resume)), Resources.resumeNotePayload, null));
+        resume = null;
+      }
       sender = Object.isNull(taken) ? SenderEnvironment.read(request.environment) : taken.sender;
       const served = Object.isNull(taken) && !request.isolated ? PiAdapter.serve(request.tools) : null;
       try {

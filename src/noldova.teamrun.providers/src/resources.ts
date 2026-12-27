@@ -5317,6 +5317,10 @@ export class Resources {
     return `Pi refused ${command}: ${error ?? "it gave no reason"}.`;
   }
 
+  public static formatPiSessionGone(file: string): string {
+    return `There's no Pi session at ${file}.`;
+  }
+
   public static formatPiExited(code: number | null, signal: string | null, stderr: string): string {
     const suffix = String.isNullOrWhitespace(stderr) ? String.empty : `: ${stderr}`;
     return `Pi exited (code ${String(code)}, signal ${String(signal)})${suffix}`;

@@ -119,8 +119,8 @@ export class LocalTurn {
     return this.saved;
   }
 
-  public async runAsync(resumed: boolean): Promise<void> {
-    await this.startAsync(resumed);
+  public async runAsync(earlier: readonly LocalChatMessage[] | null): Promise<void> {
+    await this.startAsync(earlier);
     for (let step = 0; ; step++) {
       const answer = await this.answerInRoomAsync(step);
       if (Object.isNull(answer))
@@ -156,10 +156,10 @@ export class LocalTurn {
     this.listener.onPlanReturned?.();
   }
 
-  private async startAsync(resumed: boolean): Promise<void> {
+  private async startAsync(earlier: readonly LocalChatMessage[] | null): Promise<void> {
     const request = this.request;
-    if (resumed)
-      this.history.push(...LocalSession.load(this.file));
+    if (!Object.isNull(earlier))
+      this.history.push(...earlier);
     await this.listToolsAsync();
     const instructions = Object.isNull(request.tools) && !Object.isNull(request.instructionsWithoutTools) ? request.instructionsWithoutTools
       : request.instructions;
@@ -168,7 +168,7 @@ export class LocalTurn {
       this.context = split.chat;
       this.history.splice(0, this.history.length, ...LocalSession.withInstructions(this.history, split.fixed));
     }
-    const asked = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
+    const asked = !Object.isNull(earlier) || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
     const ended = this.takeEnds(this.room.charactersFor(this.history, this.id));
     const prompt = [...Object.isNull(ended) ? [] : [ended], ...!Object.isNull(ended) && asked === LocalResources.commandsEnded ? [] : [asked],
       ...this.mode === LocalResources.planMode ? [LocalResources.planNote] : []].join("\n\n");
