@@ -12,5 +12,5 @@ export interface IPushRemotes {
   readonly isReady: boolean;
   readonly hasMessages: boolean;
   readAsync(folder: string, remote: string): Promise<PushRemote | null>;
-  readMessagesAsync(folder: string, remote: string, branch: string, commitId: string): Promise<readonly string[] | null>;
+  readMessagesAsync(folder: string, remote: string, branch: string, commitId: string, previousCommitId: string | null): Promise<readonly string[] | null>;
 }

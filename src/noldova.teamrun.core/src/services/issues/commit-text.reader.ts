@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Event, EventName, UnreadCommits } from "@noldova/teamrun.protocol";
+import { Event, EventName } from "@noldova/teamrun.protocol";
 
 import type { IEventListener } from "../../interfaces/i-event-listener.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -82,26 +82,32 @@ export class CommitTextReader implements IEventListener {
   private async readAsync(): Promise<void> {
     if (!this.remotes.hasMessages)
       return;
-    const unread: UnreadCommits[] = [];
+    const tried: string[] = [];
+    const unread: string[] = [];
     let isNamed = false;
-    for (const push of await this.context.issues.listUnreadPushesAsync(Date.now())) {
-      if (this.signal.aborted)
-        return;
-      const started = performance.now();
-      const messages = await this.messagesOfAsync(push);
-      if (Object.isNull(messages))
-        unread.push(new UnreadCommits(push.teammateId, push.folder));
-      else
-        isNamed = await this.context.issues.savePushTextAsync(push, messages) || isNamed;
-      await this.pace.restAsync(performance.now() - started, this.signal);
+    try {
+      for (const push of await this.context.issues.listUnreadPushesAsync(Date.now())) {
+        if (this.signal.aborted)
+          return;
+        const started = performance.now();
+        const messages = await this.messagesOfAsync(push);
+        if (Object.isNull(messages))
+          unread.push(push.id);
+        else
+          isNamed = await this.context.issues.savePushTextAsync(push, messages) || isNamed;
+        tried.push(push.id);
+        await this.pace.restAsync(performance.now() - started, this.signal);
+      }
     }
-    if (this.context.issues.noteUnreadCommits(unread) || isNamed)
-      this.events.publish(new Event(EventName.TeammateIssuesChanged, null));
+    finally {
+      if ((this.context.issues.noteReadPushes(tried, unread) || isNamed) && !this.signal.aborted)
+        this.events.publish(new Event(EventName.TeammateIssuesChanged, null));
+    }
   }
 
   private async messagesOfAsync(push: UnreadPush): Promise<readonly string[] | null> {
     try {
-      return await this.remotes.readMessagesAsync(push.folder, push.remote, push.branch, push.commitId) ?? [];
+      return await this.remotes.readMessagesAsync(push.folder, push.remote, push.branch, push.commitId, push.previousCommitId) ?? [];
     }
     catch (error) {
       this.log.write(Resources.formatCommitTextUnread(push.folder, Resources.formatFailureKind(error)));

@@ -272,9 +272,11 @@ export interface IGitRepositories {
    * @param branch The branch's name on the remote.
    * @param commit The pushed commit.
    * @param signal Withdraws the call.
-   * @returns The messages, or `null` when the repository doesn't hold the commit.
+   * @param previous The commit the branch was at before the push, whose commits are left out, or `null` for a push that made the branch.
+   * @returns The messages, or `null` when the repository doesn't hold one of the commits.
    */
-  readPushedMessagesAsync?(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[] | null>;
+  readPushedMessagesAsync?(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal,
+    previous: string | null): Promise<readonly string[] | null>;
   /**
    * Reads one remote of the repository that holds a folder.
    * @param folder The folder.
@@ -735,6 +737,8 @@ export declare class Resources {
   public static readonly numberField: string;
   /** How long reading the address of a pushed clone's remote may take: 30 seconds. */
   public static readonly pushRemoteTimeout: number;
+  /** Why pushed commits can't be read once the Git module is gone. */
+  public static readonly gitMessagesGone: string;
   /** Why an opened pull request's answer can't be read: it has no text. */
   public static readonly createdPullRequestTextMissing: string;
   /** The binding of a session's working folder for the Git modules' tools, `git.folder`. */
@@ -3274,7 +3278,7 @@ export declare class PushRemotes implements IPushRemotes {
   public get isReady(): boolean;
   public get hasMessages(): boolean;
   public readAsync(folder: string, remote: string): Promise<PushRemote | null>;
-  public readMessagesAsync(folder: string, remote: string, branch: string, commitId: string): Promise<readonly string[] | null>;
+  public readMessagesAsync(folder: string, remote: string, branch: string, commitId: string, previousCommitId: string | null): Promise<readonly string[] | null>;
 }
 
 /**

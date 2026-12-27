@@ -16,6 +16,7 @@ import { EventName, MethodName, TeammateIssue, TeammateIssueList, UnreadCommits 
 
 import type { OpenIssueList } from "../../../src/app/models/open-issue-list";
 import { TeammateOpenIssues } from "../../../src/app/services/teammate-open-issues";
+import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
@@ -209,12 +210,16 @@ describe("TeammateOpenIssues", () => {
   });
 
   it("says whose pushed commits couldn't be read, beside the issues", async () => {
-    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues, [new UnreadCommits("t1", "/work/app")]).toJson());
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues, [new UnreadCommits("t1", "github.com", "noldova-com/app", "/work/app"),
+      new UnreadCommits("t1", "github.com", "noldova-com/fork", "/work/app"), new UnreadCommits("t1", "github.com", "noldova-com/other", "/work/other")]).toJson());
     const [list, other] = [lists.follow("t1"), lists.follow("t2")];
+    const unread = (folder: string): string => `Couldn't read the commits pushed from ${folder}, so some issues may be missing.`;
     await readAsync(list);
 
     expect([shown(list), list().failures, other().failures])
-      .toEqual([[1, 2], ["Couldn't read the commits pushed from /work/app, so some issues may be missing."], []]);
+      .toEqual([[1, 2], [unread("/work/app"), unread("/work/other")], []]);
+    expect([["app"], ["app", "fork"], ["other"], ["none"], []].map(t => lists.listOf("t1", new Set(t.map(name =>
+      Resources.formatPullRequestRepositoryKey("github.com", `noldova-com/${name}`)))).failures.length)).toEqual([1, 1, 1, 0, 0]);
   });
 
   it("says when the sign-in couldn't be checked and checks it again when asked", async () => {

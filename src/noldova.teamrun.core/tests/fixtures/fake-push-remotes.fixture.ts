@@ -18,6 +18,7 @@ export class FakePushRemotes implements IPushRemotes {
   public hasMessages: boolean = true;
   public messagesFailure: Error | null = null;
   public onMessages: (() => void) | null = null;
+  public hold: Promise<void> | null = null;
   public readonly messages: Map<string, readonly string[]> = new Map();
   public readonly asked: string[] = [];
 
@@ -29,9 +30,13 @@ export class FakePushRemotes implements IPushRemotes {
     return Promise.resolve(this.unknown.has(name) ? null : new PushRemote("github.com", `noldova-com/${name}`));
   }
 
-  public readMessagesAsync(folder: string, remote: string, branch: string, commitId: string): Promise<readonly string[] | null> {
-    this.asked.push(`${basename(folder)} ${remote}/${branch} ${commitId}`);
+  public async readMessagesAsync(folder: string, remote: string, branch: string, commitId: string,
+    previousCommitId: string | null): Promise<readonly string[] | null> {
+    this.asked.push(`${basename(folder)} ${remote}/${branch} ${previousCommitId ?? "new"}..${commitId}`);
     this.onMessages?.();
-    return Object.isNull(this.messagesFailure) ? Promise.resolve(this.messages.get(branch) ?? null) : Promise.reject(this.messagesFailure);
+    await this.hold;
+    if (!Object.isNull(this.messagesFailure))
+      throw this.messagesFailure;
+    return this.messages.get(commitId) ?? this.messages.get(branch) ?? null;
   }
 }

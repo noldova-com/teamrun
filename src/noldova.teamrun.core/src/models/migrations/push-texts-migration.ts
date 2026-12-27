@@ -17,5 +17,6 @@ export class PushTextsMigration extends SqlMigration {
 
   public override apply(builder: MigrationBuilder): void {
     builder.executeSql(Resources.createPushTexts);
+    builder.executeSql(Resources.addPreviousCommit);
   }
 }

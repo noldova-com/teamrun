@@ -56,7 +56,7 @@ export class CommitTextReaderTests {
     await CommitTextReaderTests.pushAsync(host, await host.openProjectAsync("beta"), null, remotes, "nobodys");
     await texts.whenIdleAsync();
 
-    Assert.areEqual(`app origin/fix ${PushedClone.commit}`, remotes.asked.join());
+    Assert.areEqual(`app origin/fix new..${PushedClone.commit}`, remotes.asked.join());
     Assert.areEqual("noldova-com/app#12", await CommitTextReaderTests.listAsync(host));
     Assert.areEqual(1, host.listener.count(EventName.TeammateIssuesChanged));
     await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM branchPushes"));
@@ -118,6 +118,92 @@ export class CommitTextReaderTests {
     Assert.areEqual(6, asked);
     Assert.areEqual(asked, remotes.asked.length);
     Assert.areEqual(4, host.log.lines.filter(t => t.startsWith("Couldn't read the messages of the commits pushed from ")).length);
+  }
+
+  @TestMethod
+  public async countsAPushOnlyForTheCommitsItBroughtToABranchTwoTeammatesPush(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const remotes = new FakePushRemotes();
+    remotes.messages.set("aaaaaaaaaa", ["Closes #12"]).set("bbbbbbbbbb", ["Closes #13"]);
+    const texts = CommitTextReaderTests.readerOf(host, remotes);
+    const project = await host.openProjectAsync();
+    const [bob, cid] = [await PushRecording.teammateAsync(host, "Bob"), await PushRecording.teammateAsync(host, "Cid")];
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    const pushAsync = async (teammate: Teammate, commit: string, seconds: number): Promise<void> => {
+      const at = (offset: number): string => new Date(Date.now() + (seconds + offset) * 1000).toISOString();
+      const reply = await PushRecording.askAsync(host, await host.createChatAsync(project), `@${teammate.name} take #12`, teammate,
+        PushRecording.ended("git -C app push origin fix", commit));
+      clone.push("fix", at(0), commit);
+      await host.context.issues.nameAsync(teammate.id, [new IssueName("", "", 12)], at(0));
+      await PushRecording.recorderOf(host, remotes).recordAsync(PushRecording.movedTo(reply, at(-1), at(1)));
+    };
+
+    await pushAsync(bob, "aaaaaaaaaa", -1000);
+    await pushAsync(cid, "bbbbbbbbbb", -500);
+    await CommitTextReaderTests.passAsync(texts, host);
+
+    Assert.areEqual("app origin/fix aaaaaaaaaa..bbbbbbbbbb,app origin/fix new..aaaaaaaaaa", remotes.asked.join());
+    Assert.areEqual(`${bob.id}#12`, (await host.context.issues.listAsync()).map(t => `${t.teammateId}#${t.number}`).join());
+  }
+
+  @TestMethod
+  public async tellsNoUnreadCloneOfADeletedTeammateWhenItsReadFailedBeforeOrFailsAfterwards(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const remotes = new FakePushRemotes();
+    const texts = CommitTextReaderTests.readerOf(host, remotes);
+    const project = await host.openProjectAsync();
+    const mates = [await PushRecording.teammateAsync(host, "Bob"), await PushRecording.teammateAsync(host, "Cid"), await PushRecording.teammateAsync(host, "Dan")];
+    for (const [index, mate] of mates.entries())
+      await CommitTextReaderTests.pushAsync(host, project, mate, remotes, `fix-${index}`);
+    const unreadAsync = async (): Promise<string> => (await host.context.issues.listUnreadCommitsAsync(Date.now()))
+      .map(t => String(mates.find(mate => mate.id === t.teammateId)?.name)).sort().join();
+    const deleteAsync = async (index: number): Promise<void> => {
+      await host.dispatcher.dispatch(new Request("r", MethodName.TeammateDelete, new TeammateIdParams(String(mates[index]?.id)).toJson()));
+    };
+    remotes.messagesFailure = new Error("broken");
+
+    await CommitTextReaderTests.passAsync(texts, host);
+    const all = await unreadAsync();
+    await deleteAsync(0);
+    const others = await unreadAsync();
+    const held = Promise.withResolvers<void>();
+    const asked = Promise.withResolvers<void>();
+    remotes.onMessages = () => asked.resolve();
+    remotes.hold = held.promise;
+    const pass = CommitTextReaderTests.passAsync(texts, host);
+    await asked.promise;
+    await deleteAsync(1);
+    held.resolve();
+    await pass;
+
+    Assert.areEqual("Bob,Cid,Dan", all);
+    Assert.areEqual("Cid,Dan", others);
+    Assert.areEqual("Dan", await unreadAsync());
+  }
+
+  @TestMethod
+  public async tellsOfTheIssuesSavedBeforeALaterWriteFailed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const remotes = new FakePushRemotes();
+    const texts = CommitTextReaderTests.readerOf(host, remotes);
+    const project = await host.openProjectAsync();
+    await CommitTextReaderTests.pushAsync(host, project, await PushRecording.teammateAsync(host, "Bob"), remotes, "fix", "other");
+    const { connection } = host.context.database;
+    await connection.executeAsync(new SqlQuery("CREATE TRIGGER refused BEFORE INSERT ON pushTexts WHEN (SELECT count(*) FROM pushTexts) > 0 "
+      + "BEGIN SELECT RAISE(ABORT, 'full'); END"));
+    remotes.messages.set("fix", ["Closes #12"]).set("other", ["Closes #12"]);
+
+    await CommitTextReaderTests.passAsync(texts, host);
+    const heard = host.listener.count(EventName.TeammateIssuesChanged);
+    const listed = await CommitTextReaderTests.listAsync(host);
+    await connection.executeAsync(new SqlQuery("DROP TRIGGER refused"));
+    remotes.messages.set("fix", []).set("other", []);
+    await CommitTextReaderTests.passAsync(texts, host);
+
+    Assert.areEqual(1, heard);
+    Assert.areEqual("noldova-com/app#12", listed);
+    Assert.areEqual(1, host.listener.count(EventName.TeammateIssuesChanged));
+    Assert.areEqual(3, remotes.asked.length);
   }
 
   @TestMethod

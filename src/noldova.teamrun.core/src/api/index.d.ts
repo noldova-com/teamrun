@@ -5447,7 +5447,7 @@ export declare class Resources {
   public static readonly firstLogPattern: RegExp;
   /** The reason Git logs for a push: `update by push`. */
   public static readonly pushLogReason: string;
-  /** Matches a push in a remote branch's log and captures its commit and its time in seconds. */
+  /** Matches a push in a remote branch's log and captures the commit the branch was at before, its commit and its time in seconds. */
   public static readonly pushLogPattern: RegExp;
   /** The quotes of a command. */
   public static readonly quoteMarks: readonly string[];
@@ -22952,8 +22952,13 @@ export interface IPushRemotes {
   readonly hasMessages: boolean;
   /** Reads a remote's address, or `null` when the clone has no such remote or its address names no repository. */
   readAsync(folder: string, remote: string): Promise<PushRemote | null>;
-  /** Reads the messages of the commits a push brought to a remote branch, or `null` when the clone or the commit is gone. */
-  readMessagesAsync(folder: string, remote: string, branch: string, commitId: string): Promise<readonly string[] | null>;
+  /**
+   * Reads the messages of the commits a push brought to a remote branch, without those the branch had at `previousCommitId`, the commit it was at before;
+   * `null` for that one when the push made the branch.
+   * @returns The messages, or `null` when the clone can be read but no longer holds one of the two commits.
+   * @throws When the clone can't be read, such as when its folder is missing, or the Git module is gone.
+   */
+  readMessagesAsync(folder: string, remote: string, branch: string, commitId: string, previousCommitId: string | null): Promise<readonly string[] | null>;
 }
 
 /** A checkout and its shared Git folder, which every worktree of one clone has in common. */
@@ -22979,7 +22984,9 @@ export declare class PushLogEntry {
   public readonly commit: string;
   /** When Git logged it, in seconds since 1970. */
   public readonly seconds: number;
-  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number);
+  /** The commit the branch was at before, only zeros when the push made the branch. */
+  public readonly previous: string;
+  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number, previous: string);
   /** When Git logged it, as an ISO 8601 timestamp. */
   public get pushedAt(): string;
 }
@@ -23009,7 +23016,9 @@ export declare class PushLogLine {
   public readonly commit: string;
   /** When Git logged it, in seconds since 1970. */
   public readonly seconds: number;
-  public constructor(commit: string, seconds: number);
+  /** The commit the branch was at before, only zeros when the push made the branch. */
+  public readonly previous: string;
+  public constructor(commit: string, seconds: number, previous: string);
 }
 
 /** Keeps the pushes read from log files, so a file that hasn't changed is read once. */
@@ -23735,11 +23744,19 @@ export declare class IssueStore {
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
   /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
-  /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate. */
-  public get unreadCommits(): readonly UnreadCommits[];
-  /** Keeps them; whether they changed. */
-  public noteUnreadCommits(unread: readonly UnreadCommits[]): boolean;
-  /** Lists the pushes of teammates whose commits' messages weren't read, the newest first, none older than `Resources.unreadCommitsLimit`. */
+  /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate and a repository, while the push is still to be read. */
+  public listUnreadCommitsAsync(now: number): Promise<readonly UnreadCommits[]>;
+  /**
+   * Keeps which pushes couldn't be read.
+   * @param tried The ids of the pushes that were tried; what is kept of the others stays.
+   * @param unread The ids of those that couldn't be read.
+   * @returns Whether that changed.
+   */
+  public noteReadPushes(tried: readonly string[], unread: readonly string[]): boolean;
+  /**
+   * Lists the pushes of teammates whose commits' messages weren't read, the newest first, none older than `Resources.unreadCommitsLimit`, and none recorded
+   * before TeamRun kept which commit the branch was at.
+   */
   public listUnreadPushesAsync(now: number): Promise<readonly UnreadPush[]>;
   /** Keeps the issue numbers a push's commits name; whether there are any. */
   public savePushTextAsync(push: UnreadPush, messages: readonly string[]): Promise<boolean>;
@@ -23766,9 +23783,12 @@ export declare class UnreadPush {
   public readonly branch: string;
   /** The pushed commit. */
   public readonly commitId: string;
+  /** The commit the branch was at before, or `null` when the push made the branch. */
+  public readonly previousCommitId: string | null;
   /** The checkout the push came from. */
   public readonly folder: string;
-  public constructor(id: string, teammateId: string, host: string, path: string, remote: string, branch: string, commitId: string, folder: string);
+  public constructor(id: string, teammateId: string, host: string, path: string, remote: string, branch: string, commitId: string,
+    previousCommitId: string | null, folder: string);
 }
 
 /**
@@ -23820,7 +23840,7 @@ export declare class TeammateIssuesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
-/** Creates the table for the issue numbers pushed commits name. */
+/** Creates the table for the issue numbers pushed commits name, and the column for the commit a branch was at before a push. */
 export declare class PushTextsMigration extends SqlMigration {
   /** Uses the fixed migration id. */
   public constructor();

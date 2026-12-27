@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import type { PullRequestsMatchParams, PullRequestTextParams, TeammateIssue, TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
+import { type PullRequestsMatchParams, type PullRequestTextParams, type TeammateIssue, type TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
 
 import { IssueMention } from "../../models/issue-mention.js";
 import { IssueName } from "../../models/issue-name.js";
@@ -22,7 +22,7 @@ import { TeammateIssues } from "./teammate-issues.js";
 
 export class IssueStore {
   private readonly context: DatabaseContext;
-  private unread: readonly UnreadCommits[] = [];
+  private unread: ReadonlySet<string> = new Set();
 
   public constructor(context: DatabaseContext) {
     this.context = context;
@@ -61,22 +61,24 @@ export class IssueStore {
     });
   }
 
-  public get unreadCommits(): readonly UnreadCommits[] {
-    return this.unread;
+  public async listUnreadCommitsAsync(now: number): Promise<readonly UnreadCommits[]> {
+    const commits = (await this.listUnreadPushesAsync(now)).filter(t => this.unread.has(t.id)).map(t => new UnreadCommits(t.teammateId, t.host, t.path, t.folder));
+    return [...new Map(commits.map(t => [JSON.stringify(t.toJson()), t])).values()];
   }
 
-  public noteUnreadCommits(unread: readonly UnreadCommits[]): boolean {
-    const distinct = [...new Map(unread.map(t => [JSON.stringify(t.toJson()), t])).values()];
-    const isChanged = JSON.stringify(distinct) !== JSON.stringify(this.unread);
-    this.unread = distinct;
-    return isChanged;
+  public noteReadPushes(tried: readonly string[], unread: readonly string[]): boolean {
+    const before = this.unread;
+    const others = new Set(tried);
+    this.unread = new Set([...[...before].filter(t => !others.has(t)), ...unread]);
+    return this.unread.size !== before.size || unread.some(t => !before.has(t));
   }
 
   public async listUnreadPushesAsync(now: number): Promise<readonly UnreadPush[]> {
     return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectUnreadPushes,
       [new Date(now - Resources.unreadCommitsLimit).toISOString()]))).map(t => new UnreadPush(t.readString(Resources.idColumn),
       t.readString(Resources.teammateIdColumn), t.readString(Resources.hostColumn), t.readString(Resources.pathColumn), t.readString(Resources.remoteColumn),
-      t.readString(Resources.branchColumn), t.readString(Resources.commitIdColumn), t.readString(Resources.folderColumn)));
+      t.readString(Resources.branchColumn), t.readString(Resources.commitIdColumn), IssueStore.commitOf(t.readString(Resources.previousCommitIdColumn)),
+      t.readString(Resources.folderColumn)));
   }
 
   public async savePushTextAsync(push: UnreadPush, messages: readonly string[]): Promise<boolean> {
@@ -131,5 +133,9 @@ export class IssueStore {
   private async listSettledAsync(transaction: SqlTransaction): Promise<ReadonlyMap<string, string>> {
     return new Map((await transaction.queryAsync(new SqlQuery(Resources.selectSettledIssues))).map(t =>
       [t.readString(Resources.issueColumn), t.readString(Resources.settledAtColumn)]));
+  }
+
+  private static commitOf(id: string): string | null {
+    return Resources.noCommitPattern.test(id) ? null : id;
   }
 }

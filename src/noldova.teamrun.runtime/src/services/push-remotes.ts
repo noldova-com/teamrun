@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FailureCode } from "@noldova/desktop.protocol";
+import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { type IPushRemotes, PushRemote } from "@noldova/teamrun.core";
@@ -35,22 +35,17 @@ export class PushRemotes implements IPushRemotes {
       return Object.isNull(address) || Object.isNull(address.host) || Object.isNull(address.path) ? null : new PushRemote(address.host, address.path);
     }
     catch (error) {
-      return PushRemotes.outsideRepository(error);
+      if (error instanceof MethodFailureException && error.failure.code === FailureCode.NotFound)
+        return null;
+      throw error;
     }
   }
 
-  public async readMessagesAsync(folder: string, remote: string, branch: string, commitId: string): Promise<readonly string[] | null> {
-    try {
-      return await this.find()?.readPushedMessagesAsync?.(folder, remote, branch, commitId, AbortSignal.timeout(Resources.pushRemoteTimeout)) ?? null;
-    }
-    catch (error) {
-      return PushRemotes.outsideRepository(error);
-    }
-  }
-
-  private static outsideRepository(error: unknown): null {
-    if (error instanceof MethodFailureException && error.failure.code === FailureCode.NotFound)
-      return null;
-    throw error;
+  public async readMessagesAsync(folder: string, remote: string, branch: string, commitId: string,
+    previousCommitId: string | null): Promise<readonly string[] | null> {
+    const reading = this.find()?.readPushedMessagesAsync?.(folder, remote, branch, commitId, AbortSignal.timeout(Resources.pushRemoteTimeout), previousCommitId);
+    if (Object.isUndefined(reading))
+      throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.gitMessagesGone));
+    return await reading;
   }
 }

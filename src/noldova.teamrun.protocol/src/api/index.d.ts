@@ -21828,15 +21828,21 @@ export declare class TeammateIssue {
 export declare class UnreadCommits {
   /** The teammate that pushed. */
   public readonly teammateId: string;
+  /** The host of the repository the push went to, such as `github.com`. */
+  public readonly host: string;
+  /** The path of that repository. */
+  public readonly path: string;
   /** The clone's folder. */
   public readonly folder: string;
 
   /**
    * Initializes it.
    * @param teammateId The teammate that pushed.
+   * @param host The host of the repository the push went to, such as `github.com`.
+   * @param path The path of that repository.
    * @param folder The clone's folder.
    */
-  public constructor(teammateId: string, folder: string);
+  public constructor(teammateId: string, host: string, path: string, folder: string);
 
   /**
    * Validates and creates it.

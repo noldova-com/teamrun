@@ -12,7 +12,7 @@ import { PushLogEntry, PushStep, ShownPush } from "@noldova/teamrun.core";
 @TestClass
 export class PushStepTests {
   private static entryOf(branch: string, seconds: number, commit: string = "abcdef0"): PushLogEntry {
-    return new PushLogEntry("/a/.git", "/a", "origin", branch, commit, seconds);
+    return new PushLogEntry("/a/.git", "/a", "origin", branch, commit, seconds, "0000000");
   }
 
   private static matchedBy(step: PushStep, entries: readonly PushLogEntry[]): string {

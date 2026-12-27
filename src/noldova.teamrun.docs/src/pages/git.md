@@ -159,9 +159,12 @@ Opening a card reads that teammate's pull requests again when they are over a mi
 While TeamRun's window isn't in front, it reads them less often, and while the window is hidden, not until it shows again.
 The card shows five at first, and a button such as **Show 3 more pull requests** shows the rest; **Work** opens the Work view.
 
-An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, the title or text of its pull request, or the message of a commit it pushed in the last seven days.
+An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, the title or text of its pull request, or the message of a commit it pushed.
 An issue that a message only mentions doesn't show, and neither does a closed one.
 When it fits two teammates, the one a message named it to last has it.
+TeamRun reads the messages of commits from the clone after each push, and tries again for seven days when it can't read them.
+It keeps only the numbers of the issues they name.
+It reads only the commits that push brought, at most 100 of them and 1 MB of text, and leaves out those that are on another branch of the remote too, such as after a merge.
 TeamRun reads the messages of your earlier chats for this in the background, and asks GitHub for the issues it shows again every 5 minutes.
 
 ![Three teammates above a chat: Builder has 2 open issues and 4 open pull requests, one failing, and its card is open with the failing one first and the issues last; Reviewer has 1 issue and 2 pull requests, one with checks running](/screenshots/git-teammate-pull-requests.png)

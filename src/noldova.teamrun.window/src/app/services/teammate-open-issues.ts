@@ -99,16 +99,17 @@ export class TeammateOpenIssues {
     if (state !== TeammateSourceState.Shown)
       return state === TeammateSourceState.Reading ? OpenIssueList.reading : OpenIssueList.none;
     const unread = this.unread();
-    const failures = [...Object.isNull(unread) ? [] : [unread], ...this.unreadCommits().filter(t => t.teammateId === teammateId)
-      .map(t => new SourceFailure(Resources.formatFailureKey(Resources.commitFailureSource, t.folder), Resources.formatCommitsUnread(t.folder), null))];
+    const isAsked = (host: string, path: string): boolean => Object.isNull(repositories) || repositories.has(Resources.formatPullRequestRepositoryKey(host, path));
+    const folders = new Set(this.unreadCommits().filter(t => t.teammateId === teammateId && isAsked(t.host, t.path)).map(t => t.folder));
+    const failures = [...Object.isNull(unread) ? [] : [unread], ...[...folders]
+      .map(t => new SourceFailure(Resources.formatFailureKey(Resources.commitFailureSource, t), Resources.formatCommitsUnread(t), null))];
     const issues = this.issues();
     this.answers();
     if (Object.isNull(issues))
       return new OpenIssueList([], failures, Object.isNull(unread));
     const items: HostItem[] = [];
     let isPending = false;
-    for (const issue of issues.filter(t => t.teammateId === teammateId
-      && (Object.isNull(repositories) || repositories.has(Resources.formatPullRequestRepositoryKey(t.host, t.path))))) {
+    for (const issue of issues.filter(t => t.teammateId === teammateId && isAsked(t.host, t.path))) {
       const read = this.reads.get(IssueRead.keyOf(issue));
       if (Object.isUndefined(read) || !read.isKnown && Object.isNull(read.failure)) {
         isPending = true;

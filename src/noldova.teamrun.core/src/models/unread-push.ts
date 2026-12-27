@@ -14,9 +14,11 @@ export class UnreadPush {
   public readonly remote: string;
   public readonly branch: string;
   public readonly commitId: string;
+  public readonly previousCommitId: string | null;
   public readonly folder: string;
 
-  public constructor(id: string, teammateId: string, host: string, path: string, remote: string, branch: string, commitId: string, folder: string) {
+  public constructor(id: string, teammateId: string, host: string, path: string, remote: string, branch: string, commitId: string,
+    previousCommitId: string | null, folder: string) {
     this.id = id;
     this.teammateId = teammateId;
     this.host = host;
@@ -24,6 +26,7 @@ export class UnreadPush {
     this.remote = remote;
     this.branch = branch;
     this.commitId = commitId;
+    this.previousCommitId = previousCommitId;
     this.folder = folder;
   }
 }

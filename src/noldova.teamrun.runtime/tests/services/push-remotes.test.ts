@@ -51,28 +51,31 @@ export class PushRemotesTests {
     let answer: () => Promise<readonly string[] | null> = () => Promise.resolve(["Fix #12"]);
     let found: IGitRepositories | null = null;
     const remotes = new PushRemotes(() => found);
-    const early = [remotes.hasMessages, await remotes.readMessagesAsync("/a", "origin", "fix", "f1")];
+    const readAsync = (): Promise<readonly string[] | null> => remotes.readMessagesAsync("/a", "origin", "fix", "f2", "f1");
+    const early = remotes.hasMessages;
+    await Assert.throwsAsync(readAsync, MethodFailureException);
     found = PushRemotesTests.repositoriesOf(() => Promise.resolve(null));
-    const older = [remotes.hasMessages, await remotes.readMessagesAsync("/a", "origin", "fix", "f1")];
+    const older = remotes.hasMessages;
+    await Assert.throwsAsync(readAsync, MethodFailureException);
     const asked: string[] = [];
     found = {
       readRemoteAsync: () => Promise.resolve(null),
-      readPushedMessagesAsync: (folder, remote, branch, commit) => {
-        asked.push(`${folder} ${remote}/${branch} ${commit}`);
+      readPushedMessagesAsync: (folder, remote, branch, commit, _signal, previous) => {
+        asked.push(`${folder} ${remote}/${branch} ${previous}..${commit}`);
         return answer();
       }
     };
 
-    const messages = await remotes.readMessagesAsync("/a", "origin", "fix", "f1");
+    const messages = await readAsync();
+    answer = () => Promise.resolve(null);
+    const gone = await readAsync();
     answer = () => Promise.reject(new MethodFailureException(new Failure(FailureCode.NotFound, "No repository.")));
-    const outside = await remotes.readMessagesAsync("/b", "origin", "fix", "f1");
-    answer = () => Promise.reject(new Error("broken"));
 
-    Assert.areEqual("false,,false,", [...early, ...older].join());
+    Assert.areEqual("false false", `${early} ${older}`);
     Assert.isTrue(remotes.hasMessages);
     Assert.areEqual("Fix #12", messages?.join());
-    Assert.isNull(outside);
-    Assert.areEqual("/a origin/fix f1,/b origin/fix f1", asked.join());
-    await Assert.throwsAsync(() => remotes.readMessagesAsync("/a", "origin", "fix", "f1"), Error);
+    Assert.isNull(gone);
+    Assert.areEqual("/a origin/fix f1..f2,/a origin/fix f1..f2", asked.join());
+    await Assert.throwsAsync(readAsync, MethodFailureException);
   }
 }
