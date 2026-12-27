@@ -28,6 +28,10 @@ describe("RequestOutOfSightComponent", () => {
     expect(frames.filter(t => t.isShown !== isShown || t.covered > 1)).toEqual([]);
     expect([...new Set(frames.map(t => t.end))]).toHaveLength(1);
   };
+  const openRowAsync = async (): Promise<void> => {
+    requests.toggle().click();
+    await requests.feed.view.settleAsync();
+  };
   const bottomOf = (element: Element): number => element.getBoundingClientRect().bottom;
 
   beforeEach(() => {
@@ -36,13 +40,13 @@ describe("RequestOutOfSightComponent", () => {
 
   afterEach(() => requests.feed.release());
 
-  it("shows a request far above the chat's end right above the message box, with its time and Allow and Deny", async () => {
+  it("shows a request far above the chat's end right above the message box, with its time in the name's tooltip and Allow and Deny", async () => {
     requests.talk(4, 0).ask("npm test", 20);
     requests.talk(30, 21);
     await open();
 
-    expect(requests.words()).toContain("Lead is waiting for your answer, 12:20 PM");
-    expect(requests.words()).toContain("npm test");
+    expect(requests.words()).toBe("pan_tool Lead npm test Allow Deny");
+    expect(await requests.timeAsync()).toBe("12:20 PM");
     expect(requests.button("Allow").getBoundingClientRect().height).toBeGreaterThan(0);
     expect(requests.button("Deny").getBoundingClientRect().height).toBeGreaterThan(0);
     const box = Required.of(requests.feed.all(".nol-teamrun-composer-card")[0]);
@@ -132,7 +136,7 @@ describe("RequestOutOfSightComponent", () => {
     requests.talk(30, 21);
     await open();
 
-    expect(requests.words()).toContain("Dec 12");
+    expect(await requests.timeAsync()).toContain("Dec 12");
   });
 
   it("moves nothing in the chat while it opens at its end", async () => {
@@ -173,44 +177,47 @@ describe("RequestOutOfSightComponent", () => {
     expect(added.filter(t => t instanceof HTMLElement)).toEqual([]);
   });
 
-  it("comes over the chat's end without moving it, and gives the end its place once the reader scrolls on", async () => {
-    requests.talk(4, 0);
-    const index = requests.work(20);
-    requests.talk(30, 21);
-    await requests.feed.openWithComposerAsync();
-    const { places } = await requests.feed.view.paintedAsync(async () => {
-      await requests.askLaterAsync(index, "npm test", 60);
-      await requests.shownAsync(true);
-    }, lastRow);
-    expect(places).toHaveLength(1);
-    expect(requests.room()).toBe(0);
-
-    const viewport = Required.of(requests.feed.view.viewport());
-    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -10 }));
-    expect(requests.room()).toBe(0);
-    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
-    await requests.feed.view.settleAsync();
-    expect(requests.room()).toBeGreaterThan(0);
-    expect(requests.feed.view.fromEnd()).toBeLessThan(1);
-    expect(bottomOf(Required.of(lastRow()))).toBeLessThanOrEqual(Required.of(requests.row()).getBoundingClientRect().top + 1);
-  });
-
-  it("gives the chat's end its place by the keys that scroll down, and by no other", async () => {
+  it("lifts a chat at its end above the row as it comes, and a request opened there covers the end until the reader scrolls on", async () => {
     requests.talk(4, 0);
     const index = requests.work(20);
     requests.talk(30, 21);
     await requests.feed.openWithComposerAsync();
     await requests.askLaterAsync(index, "npm test", 60);
     await requests.shownAsync(true);
+    const room = requests.room();
+    expect(room).toBeGreaterThan(0);
+    expect(requests.feed.view.fromEnd()).toBeLessThan(1);
+    expect(bottomOf(Required.of(lastRow()))).toBeLessThanOrEqual(Required.of(requests.row()).getBoundingClientRect().top + 1);
+
+    await openRowAsync();
+    const viewport = Required.of(requests.feed.view.viewport());
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -10 }));
+    expect(requests.room()).toBe(room);
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
+    await requests.feed.view.settleAsync();
+    expect(requests.room()).toBeGreaterThan(room);
+    expect(requests.feed.view.fromEnd()).toBeLessThan(1);
+    expect(bottomOf(Required.of(lastRow()))).toBeLessThanOrEqual(Required.of(requests.row()).getBoundingClientRect().top + 1);
+  });
+
+  it("gives the chat's end its place above an opened request by the keys that scroll down, and by no other", async () => {
+    requests.talk(4, 0);
+    const index = requests.work(20);
+    requests.talk(30, 21);
+    await requests.feed.openWithComposerAsync();
+    await requests.askLaterAsync(index, "npm test", 60);
+    await requests.shownAsync(true);
+    await openRowAsync();
+    const room = requests.room();
     const viewport = Required.of(requests.feed.view.viewport());
 
     viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
-    expect(requests.room()).toBe(0);
+    expect(requests.room()).toBe(room);
     viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
-    expect(requests.room()).toBeGreaterThan(0);
+    expect(requests.room()).toBeGreaterThan(room);
   });
 
-  it("gives the chat's end its place with the next new text", async () => {
+  it("gives the chat's end its place above an opened request with the next new text", async () => {
     requests.talk(4, 0);
     const index = requests.work(20);
     requests.talk(30, 21);
@@ -220,10 +227,11 @@ describe("RequestOutOfSightComponent", () => {
     await requests.growAsync(last, 3);
     await requests.askLaterAsync(index, "npm test", 61);
     await requests.shownAsync(true);
-    expect(requests.room()).toBe(0);
+    await openRowAsync();
+    const room = requests.room();
 
     await requests.growAsync(last, 4);
-    expect(requests.room()).toBeGreaterThan(0);
+    expect(requests.room()).toBeGreaterThan(room);
     expect(requests.feed.view.fromEnd()).toBeLessThan(1);
   });
 
@@ -279,14 +287,14 @@ describe("RequestOutOfSightComponent", () => {
     await requests.feed.openWithComposerAsync();
     await requests.waitingAsync(3);
     expect(requests.words()).toContain("npm test");
-    expect(requests.words()).toContain("12:20 PM · 2 more wait");
+    expect(requests.words()).toContain("2 more wait");
 
     await requests.passGuardAsync();
     requests.button("Deny").focus();
     requests.button("Deny").click();
     await requests.waitingAsync(2);
     expect(requests.words()).toContain("npm run lint");
-    expect(requests.words()).toContain("12:30 PM · 1 more waits");
+    expect(requests.words()).toContain("1 more waits");
     expect(document.activeElement).toBe(requests.toggle());
     requests.button("Allow").click();
     await requests.feed.view.settleAsync();
@@ -312,7 +320,7 @@ describe("RequestOutOfSightComponent", () => {
     expect(Required.of(requests.feed.all("nol-teamrun-composer")[0]).contains(document.activeElement)).toBe(true);
   });
 
-  it("opens the whole request above the pressed line, which stays where it is, and moves nothing in the chat", async () => {
+  it("opens the whole request right above the message box, under its row, and moves nothing in the chat", async () => {
     requests.talk(4, 0).ask("npm test", 20);
     requests.talk(30, 21);
     await open();
@@ -323,8 +331,8 @@ describe("RequestOutOfSightComponent", () => {
     }, lastRow);
     const card = Required.of(Required.of(requests.row()).querySelector("nol-permission-card"));
     expect(card.textContent).toContain("npm test");
-    expect(requests.toggle().getBoundingClientRect().top).toBeCloseTo(place, 0);
-    expect(bottomOf(card)).toBeLessThanOrEqual(place);
+    expect(card.getBoundingClientRect().top).toBeGreaterThanOrEqual(bottomOf(requests.toggle()));
+    expect(bottomOf(card)).toBeCloseTo(bottomOf(Required.of(requests.row())), 0);
     expect(places).toHaveLength(1);
 
     requests.toggle().click();
@@ -332,7 +340,7 @@ describe("RequestOutOfSightComponent", () => {
     expect(requests.toggle().getBoundingClientRect().top).toBeCloseTo(place, 0);
   });
 
-  it.each([220, 420, 960])("keeps clear of the button to the latest message in a chat %i px wide, also when opened, where the pressed line stays, and leaves the chat its place", async width => {
+  it.each([220, 420, 960])("keeps clear of the button to the latest message in a chat %i px wide, also when opened, and leaves the chat its place", async width => {
     requests.feed.release();
     TestBed.resetTestingModule();
     requests = new OldRequests(`${width}px`);
@@ -342,11 +350,9 @@ describe("RequestOutOfSightComponent", () => {
     await requests.feed.scrollToAsync("m40");
     const space = (): number => Required.of(requests.row()).getBoundingClientRect().top - bottomOf(Required.of(requests.feed.all(".nol-virtual-list-jump-shown")[0]));
     const spaces = [space()];
-    const place = requests.toggle().getBoundingClientRect().top;
     requests.toggle().click();
     await requests.feed.view.settleAsync();
     spaces.push(space());
-    expect(requests.toggle().getBoundingClientRect().top).toBeCloseTo(place, 0);
     expect(bottomOf(requests.toggle())).toBeLessThanOrEqual(bottomOf(Required.of(requests.row())));
 
     expect(Math.min(...spaces)).toBeGreaterThanOrEqual(4);

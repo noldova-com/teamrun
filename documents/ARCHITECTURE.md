@@ -843,15 +843,21 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A split word is still one line to the line clamp, so the lines' height is limited to four too, and a word of more lines is cut there like any other text.
   The row compares the words' width and height with the room they have when it is drawn, when its width changes and again when **Allow** is pressed, so text that grew since sends nothing.
   The request a person opens on a waiting line is in the chat's `SourceChoices`, by the line's message id, from the click until the request closes, so it holds when the row leaves the history and comes back.
-  A chat's own open request whose card is out of sight has the same line above the message box (`nol-teamrun-request-out-of-sight`), for the oldest one by its time, with how many more wait.
+  A chat's own open request whose card is out of sight has a row above the message box (`nol-teamrun-request-out-of-sight`), one line high: who waits, what for and the answers.
+  In an Organization chat, the open requests in the Organization chats of everyone below its teammate have such rows too, at any depth (`RequestsBelow` goes from manager to manager), and these always show.
+  All come from what the window already holds, its pending requests and organizations, so opening a chat reads nothing for them.
+  The oldest by its time stands at the message box, and how many more wait beside it opens the others above it.
+  Each row (`nol-teamrun-waiting-row`) offers **Allow** by the waiting line's rule: it compares its text with its room when it is drawn, when either changes and again at the press, and a text cut at one width stays cut until the row gets wider.
+  A row takes no answer in its first half second, and none in the half second after the rows above the message box, the count of those that wait or the opened request change, since another answer may then lie under the pointer.
   `RequestSightService` watches each request's card in the list's viewport with one `IntersectionObserver`, and a new request is judged only after a look at the list, so a card in view never flashes the row.
   While a chat opens, the cards' own places in the list decide, read once after the list has measured its rows and before that frame is painted, and a request with no card drawn counts as out of sight, so the row is there in the first frame.
   Until then the row is drawn but hidden (`isUnplaced`).
   Its room comes with the next render, so for the first frame `RequestRoom.lift` moves the list up by the row's height.
   The row belongs to the chat whose rows the history draws (`drawnChatId`), so while the next chat is still read, none of its requests is looked at or shown.
-  The row lies over the list's end, and the list gets shorter by the row's height (`RequestRoom`) only when that moves nothing in view: while the chat opens, while the reader isn't at its end, when they scroll the list down, or with the next text; a key or a wheel turn that a control, a text box or a part with its own scrolling inside a row takes gives no room.
-  Until then the row covers the last lines, and the place a row leaves stays empty until new text or the reader's scrolling uses it.
-  The opened request stands above its line there, so the pressed line stays where it is.
+  The row lies over the list's end, and the list gets shorter by the row's height (`RequestRoom`) when a row comes, so a chat at its end shows its last line above the row and a reader further up sees nothing move.
+  For an opened request it gets shorter only when that moves nothing in view: while the chat opens, while the reader isn't at its end, when they scroll the list down, or with the next text; a key or a wheel turn that a control, a text box or a part with its own scrolling inside a row takes gives no room.
+  Until then the opened request covers the last lines, and the place a row leaves stays empty until new text or the reader's scrolling uses it.
+  The opened request stands alone there, under its row and right above the message box, and one higher than its room scrolls from its start, with the answers after its text.
   Once a request to send keys to a terminal has ended, its line and its card start with **Keys hidden** and name the terminal (`HiddenKeys`).
   Terminal's own request carries the name; for a provider's, which has only the terminal's id, the window takes the latest name from that chat's steps: those of its running replies and every message page it reads, kept once the reply ends or the chat closes (`ChatStoreService.terminalNameOf`).
   When it knows none, it reads the page of messages up to the reply that asked, once (`readTerminalNames`), and says "a terminal" when no step there names it.

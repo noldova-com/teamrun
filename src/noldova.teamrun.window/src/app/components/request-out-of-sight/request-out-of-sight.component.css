@@ -19,7 +19,8 @@
 
 .card {
   display: flex;
-  flex-direction: column-reverse;
+  flex: 0 1 auto;
+  flex-direction: column;
   box-sizing: border-box;
   min-height: 0;
   margin-block-start: var(--nol-space-2);
@@ -30,10 +31,25 @@
   pointer-events: auto;
 }
 
+.card.list {
+  flex-direction: column-reverse;
+  max-height: calc(8.5 * (1.5rem + var(--nol-space-1)));
+}
+
 .card.unplaced {
   visibility: hidden;
 }
 
-nol-teamrun-waiting-line {
+.rows {
+  display: grid;
   flex: none;
+  grid-template-columns: auto auto minmax(0, max-content) auto auto minmax(max-content, 1fr);
+  grid-auto-rows: minmax(1.5rem, auto);
+  align-items: center;
+  row-gap: var(--nol-space-1);
+  max-width: var(--nol-teamrun-column-width);
+  margin-inline: var(--nol-teamrun-column-side) calc(var(--nol-teamrun-column-end) - (100cqw - 100%));
+  color: var(--nol-text);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
 }

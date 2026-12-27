@@ -6,8 +6,13 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@for (request of shown(); track request.approvalId) {
-  <section #card class="card" [class.unplaced]="isUnplaced()" [attr.aria-label]="resources.requestOutOfSightLabel">
-    <nol-teamrun-waiting-line [note]="request.note" [noteId]="request.approvalId" [approvalId]="request.approvalId" [others]="request.others" [historyChatId]="chatId()" />
+@if (shown().length > 0) {
+  <section #card class="card" [class.unplaced]="isUnplaced()" [class.list]="openId() === null" [attr.aria-label]="resources.requestOutOfSightLabel">
+    <div #rows class="rows" role="list">
+      @for (request of shown(); track request.id) {
+        <nol-teamrun-waiting-row role="listitem" [request]="request" [historyChatId]="chatId()" [others]="$last ? hidden().length - 1 : 0" [isListOpen]="isListOpen()"
+          [isOpen]="openId() === request.id" [place]="place()" [rows]="rows" (toggled)="toggle(request.id)" (listToggled)="toggleList()" />
+      }
+    </div>
   </section>
 }

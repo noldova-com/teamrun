@@ -1633,6 +1633,8 @@ export class Resources {
     [ApprovalKind.Permission]: null
   };
   public static readonly answerLineIdPrefix: string = "nol-teamrun-answer-line-";
+  public static readonly waitingRowIdPrefix: string = "nol-teamrun-waiting-row-";
+  public static readonly waitingRowNameSuffix: string = "-name";
   public static readonly answerLineWordsSuffix: string = "-words";
   public static readonly answerLineCardSuffix: string = "-card";
   public static readonly answerLineLabelSuffix: string = "-line";
@@ -1640,6 +1642,8 @@ export class Resources {
   public static readonly answerLineCardAnswerSelector: string = ".nol-permission-card-answer";
   public static readonly answerLineNextSelector: string = ".nol-teamrun-answer-toggle[data-nol-teamrun-answerable]";
   public static readonly answerLineHistorySelector: string = "nol-teamrun-history";
+  public static readonly moreRequestsSelector: string = ".nol-teamrun-waiting-more";
+  public static readonly namedAnswerKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.Question];
   public static readonly answerLineGuardMilliseconds: number = 500;
   public static readonly heldKeys: readonly string[] = ["Enter", " "];
   public static readonly answerLineBreaks: RegExp = /(?<!\s)\s*\n\s*/gu;
@@ -3342,7 +3346,15 @@ export class Resources {
   }
 
   public static formatOtherRequests(count: number): string {
-    return count === 1 ? "1 more waits" : `${count} more wait`;
+    return `${count} more`;
+  }
+
+  public static formatNameAt(name: string, time: string): string {
+    return `${name}, ${time}`;
+  }
+
+  public static formatOthersWait(count: number): string {
+    return count === 1 ? " waits" : " wait";
   }
 
   public static formatMoreFlags(count: number): string {

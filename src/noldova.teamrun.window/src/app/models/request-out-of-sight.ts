@@ -6,16 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Approval } from "@noldova/teamrun.protocol";
+
 import type { WaitingNote } from "./waiting-note";
 
 export class RequestOutOfSight {
-  public readonly approvalId: string;
+  public readonly approval: Approval;
   public readonly note: WaitingNote;
-  public readonly others: number;
 
-  public constructor(approvalId: string, note: WaitingNote, others: number) {
-    this.approvalId = approvalId;
+  public constructor(approval: Approval, note: WaitingNote) {
+    this.approval = approval;
     this.note = note;
-    this.others = others;
+  }
+
+  public get id(): string {
+    return this.approval.id;
   }
 }

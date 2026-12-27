@@ -12,27 +12,31 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import type { Approval, Message } from "@noldova/teamrun.protocol";
+import type { Approval, Chat, Message, Organization } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../resources";
 import { RequestFocus } from "../../models/request-focus";
 import { RequestOutOfSight } from "../../models/request-out-of-sight";
 import { RequestRoom } from "../../models/request-room";
+import { RequestsBelow } from "../../models/requests-below";
+import type { SourceChoices } from "../../models/source-choices";
 import { WaitingNote } from "../../models/waiting-note";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
+import { OrganizationCatalog } from "../../services/organization-catalog";
 import { RequestSightService } from "../../services/request-sight.service";
-import { WaitingLineComponent } from "../waiting-line/waiting-line.component";
+import { WaitingRowComponent } from "../waiting-row/waiting-row.component";
 
 @Component({
   selector: "nol-teamrun-request-out-of-sight",
-  imports: [WaitingLineComponent],
+  imports: [WaitingRowComponent],
   templateUrl: "./request-out-of-sight.component.html",
   styleUrls: ["../column.css", "./request-out-of-sight.component.css"]
 })
 export class RequestOutOfSightComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly sight: RequestSightService = inject(RequestSightService);
   private readonly injector: Injector = inject(Injector);
@@ -40,8 +44,8 @@ export class RequestOutOfSightComponent {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly cards: Signal<readonly ElementRef<HTMLElement>[]> = viewChildren<ElementRef<HTMLElement>>("card");
   private askedIds: ReadonlySet<string> = new Set<string>();
-  private shownId: string | null = null;
   private isRoomDue: boolean = false;
+  private height: number = 0;
 
   public readonly chatId: InputSignal<string> = input.required<string>();
   public readonly history: InputSignal<HTMLElement> = input.required<HTMLElement>();
@@ -60,12 +64,32 @@ export class RequestOutOfSightComponent {
     computation: (key, before) => Object.isNull(key) ? before?.value === true : untracked(this.open).length > 0
   });
 
-  protected readonly resources: typeof Resources = Resources;
-  protected readonly shown: Signal<readonly RequestOutOfSight[]> = computed(() => {
-    const [inView, checked, away, isUnplaced] = [this.sight.inView(), this.checkedIds(), this.awayIds(), this.isUnplaced()];
-    const hidden = this.open().filter(t => isUnplaced || (checked.has(t.id) ? !inView.has(t.id) : away.has(t.id)));
-    return hidden.slice(0, 1).map(t => new RequestOutOfSight(t.id, new WaitingNote(this.chatId(), t.messageId, this.nameOf(t), t.createdAt), hidden.length - 1));
+  private readonly below: Signal<readonly RequestOutOfSight[]> = computed(() => {
+    const [top, organizations] = [this.store.conversation(this.chatId()), this.organizations.organizations()];
+    return this.store.pendingApprovals().flatMap(t => this.belowOf(t, top, organizations));
   });
+  private readonly choices: Signal<SourceChoices> = computed(() => this.store.sourceChoicesOf(this.chatId()));
+
+  protected readonly resources: typeof Resources = Resources;
+  protected readonly hidden: Signal<readonly RequestOutOfSight[]> = computed(() => {
+    const [inView, checked, away, isUnplaced] = [this.sight.inView(), this.checkedIds(), this.awayIds(), this.isUnplaced()];
+    const own = this.open().filter(t => isUnplaced || (checked.has(t.id) ? !inView.has(t.id) : away.has(t.id)))
+      .map(t => new RequestOutOfSight(t, new WaitingNote(this.chatId(), t.messageId, this.nameOf(t), t.createdAt)));
+    return [...own, ...this.below()].toSorted((a, b) => Date.parse(a.approval.createdAt) - Date.parse(b.approval.createdAt));
+  });
+  private readonly listChatId: Signal<string | null> = computed(() => this.hidden().length > 1 ? this.chatId() : null);
+  protected readonly isListOpen: WritableSignal<boolean> = linkedSignal<string | null, boolean>({
+    source: this.listChatId,
+    computation: () => false
+  });
+  protected readonly openId: WritableSignal<string | null> = linkedSignal(() => this.hidden().map(t => t.id).find(t => this.choices().requestOf(t) === t) ?? null);
+  protected readonly shown: Signal<readonly RequestOutOfSight[]> = computed(() => {
+    const [hidden, openId] = [this.hidden(), this.openId()];
+    if (!Object.isNull(openId))
+      return hidden.filter(t => t.id === openId);
+    return this.isListOpen() ? hidden.toReversed() : hidden.slice(0, 1);
+  });
+  protected readonly place: Signal<string> = computed(() => JSON.stringify([this.openId(), ...this.shown().map(t => t.id)]));
 
   public constructor() {
     const destroy = inject(DestroyRef);
@@ -98,12 +122,13 @@ export class RequestOutOfSightComponent {
       this.openingKey();
       if (Object.isNull(target) || !this.isUnplaced())
         return;
-      const places = new ResizeObserver(() => this.place(target));
+      const places = new ResizeObserver(() => this.settle(target));
       target.viewport.querySelectorAll(Resources.listRowsSelector).forEach(t => places.observe(t));
       onCleanup(() => places.disconnect());
     });
     afterRenderEffect(() => {
       this.cards();
+      this.place();
       this.isOpening();
       this.isReaderAtEnd();
       this.isUnplaced();
@@ -121,17 +146,40 @@ export class RequestOutOfSightComponent {
       if (this.sight.looks() > 0)
         this.checkedIds.set(this.askedIds);
     });
-    effect(() => this.keepFocus(this.shown()[0]?.approvalId ?? null));
+    effect(() => this.keepFocus(this.hidden().map(t => t.id)));
   }
 
-  private place(room: RequestRoom): void {
+  protected toggle(id: string): void {
+    this.openId.update(t => t === id ? null : id);
+    this.choices().chooseRequest(id, this.openId());
+  }
+
+  protected toggleList(): void {
+    const openId = this.openId();
+    this.isRoomDue = true;
+    if (Object.isNull(openId))
+      this.isListOpen.update(t => !t);
+    else {
+      this.toggle(openId);
+      this.isListOpen.set(true);
+    }
+    afterNextRender(() => this.host.querySelector<HTMLElement>(Resources.moreRequestsSelector)?.focus(), { injector: this.injector });
+  }
+
+  private belowOf(approval: Approval, top: Chat | null, organizations: readonly Organization[]): readonly RequestOutOfSight[] {
+    const chat = this.store.chatOfReply(approval.messageId);
+    return Object.isNull(chat) || !RequestsBelow.isBelow(chat, top, organizations) ? []
+      : [new RequestOutOfSight(approval, new WaitingNote(chat.id, approval.messageId, null, approval.createdAt))];
+  }
+
+  private settle(room: RequestRoom): void {
     const { viewport } = room;
     if (!this.isUnplaced() || viewport.clientHeight === 0 || Object.isNull(viewport.querySelector(Resources.listRowSelector)))
       return;
     const away = this.open().map(t => t.id).filter(t => !RequestOutOfSightComponent.isInView(viewport, t));
     this.awayIds.set(new Set(away));
     this.isUnplaced.set(false);
-    if (away.length === 0)
+    if (this.hidden().length === 0)
       return;
     this.isRoomDue = true;
     this.changeDetector.detectChanges();
@@ -156,14 +204,24 @@ export class RequestOutOfSightComponent {
 
   private takeRoom(room: RequestRoom | null): void {
     const isUnplaced = untracked(this.isUnplaced);
-    room?.want(this.cards().length === 0 || isUnplaced ? 0 : this.host.offsetHeight, isUnplaced || this.isRoomDue || untracked(this.isOpening));
+    const height = this.cards().length === 0 || isUnplaced ? 0 : this.host.offsetHeight;
+    const isLifting = height > this.height && Object.isNull(untracked(this.openId));
+    this.height = height;
+    room?.want(height, isUnplaced || this.isRoomDue || isLifting || untracked(this.isOpening));
   }
 
-  private keepFocus(id: string | null): void {
-    const isLeft = !Object.isNull(this.shownId) && this.shownId !== id && this.host.contains(this.host.ownerDocument.activeElement);
-    this.shownId = id;
-    if (isLeft)
-      afterNextRender(() => RequestFocus.moveOn(this.context, this.chatId(), [this.host]), { injector: this.injector });
+  private keepFocus(ids: readonly string[]): void {
+    const focused = this.host.ownerDocument.activeElement;
+    const id = this.host.contains(focused) ? focused?.closest(`[${Resources.approvalIdAttribute}]`)?.getAttribute(Resources.approvalIdAttribute) : null;
+    if (Object.isNullOrUndefined(id) || ids.includes(id))
+      return;
+    afterNextRender(() => {
+      const next = [...this.host.querySelectorAll<HTMLElement>(Resources.answerLineNextSelector)].at(-1);
+      if (Object.isUndefined(next))
+        RequestFocus.moveOn(this.context, this.chatId(), []);
+      else
+        next.focus();
+    }, { injector: this.injector });
   }
 
   private viewport(): HTMLElement | null {
