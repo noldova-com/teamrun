@@ -129,6 +129,7 @@ export { PullRequestTextParams } from "../models/methods/pull-request-text-param
 export { PullRequestsMatch } from "../models/methods/pull-requests-match.js";
 export { PullRequestsMatchParams } from "../models/methods/pull-requests-match-params.js";
 export { PushedRepositoryList } from "../models/methods/pushed-repository-list.js";
+export { TeammateIssueGiveParams } from "../models/methods/teammate-issue-give-params.js";
 export { TeammateIssueList } from "../models/methods/teammate-issue-list.js";
 export { TeammatePullRequestList } from "../models/methods/teammate-pull-request-list.js";
 export { ChatSearchHit } from "../models/methods/chat-search-hit.js";

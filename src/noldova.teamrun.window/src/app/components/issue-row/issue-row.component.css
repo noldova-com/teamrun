@@ -10,6 +10,7 @@
   display: flex;
   gap: var(--nol-space-2);
   align-items: flex-start;
+  position: relative;
   min-width: 0;
 }
 
@@ -26,6 +27,29 @@
 .text {
   flex: 1 1 0;
   min-width: 0;
+}
+
+.actions {
+  position: absolute;
+  inset-block-start: calc(var(--nol-space-1) * -1);
+  inset-inline-end: calc(var(--nol-space-1) * -1);
+  opacity: 0;
+}
+
+:host(:hover) .actions,
+.actions:focus-visible,
+.actions[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.has-actions {
+  padding-inline-end: 1.5rem;
+}
+
+.failure {
+  margin: var(--nol-space-1) 0 0;
+  color: var(--nol-warning);
+  overflow-wrap: anywhere;
 }
 
 .title {
@@ -101,6 +125,12 @@
 
   .title-text {
     -webkit-line-clamp: 1;
+  }
+}
+
+@media (hover: none) {
+  .actions {
+    opacity: 1;
   }
 }
 

@@ -100,7 +100,9 @@ export class ClaudeMcpServers {
   }
 
   private static projectKeyOf(folder: string): string {
-    return ClaudeMcpServers.projectRootOf(folder).replaceAll(Resources.windowsFolderSeparator, Resources.claudeProjectKeySeparator);
+    const root = PersonInstructions.repositoryRoot(realpathSync(folder));
+    const [project = root] = ClaudeMcpServers.checkoutsListing(root);
+    return project.replaceAll(Resources.windowsFolderSeparator, Resources.claudeProjectKeySeparator);
   }
 
   private static trustingFoldersOf(folder: string): readonly string[] {

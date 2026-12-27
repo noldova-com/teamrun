@@ -113,13 +113,15 @@ const runCommandAsync = async (page: Page, title: string): Promise<void> => {
   await page.keyboard.press("Enter");
 };
 
-test("the top bar's Browser button stands alone at the row's end, sized and focused like the row's Settings button in light, dark and forced colors, and with its command opens the chat's Browser page or brings it forward, and says why it can't with no chat open",
+test("the top bar shows the Layout button on Windows and Linux and none on macOS, where the menu bar's View menu lists the docks and panels, and its Browser button stands alone at the row's end, sized and focused like the row's Settings button in light, dark and forced colors, and with its command opens the chat's Browser page or brings it forward, and says why it can't with no chat open",
   async ({ app }, testInfo) => {
     const page = await app.openChatAsync();
     const action = page.locator(ACTION);
     const end = page.locator(END_ACTIONS);
     const row = page.locator("nol-window-row");
     const settings = row.getByRole("button", { name: "Settings", exact: true });
+    await expect(settings).toBeVisible();
+    await expect(row.getByRole("button", { name: "Layout", exact: true })).toHaveCount(process.platform === "darwin" ? 0 : 1);
     await expect(action).toBeEnabled({ timeout: 30_000 });
     await expect(action).toHaveAccessibleName(OFFERED);
     await expect(end.getByRole("button")).toHaveCount(1);
@@ -164,13 +166,6 @@ test("the top bar's Browser button stands alone at the row's end, sized and focu
     await expect(page.locator(".cdk-overlay-container nol-tooltip")).toHaveText(UNAVAILABLE);
     expect(app.unexpectedFailures).toEqual([]);
   });
-
-test("the top bar shows the Layout button on Windows and Linux, and none on macOS, where the menu bar's View menu lists the docks and panels", async ({ app }) => {
-  const row = (await app.openChatAsync()).locator("nol-window-row");
-  await expect(row.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
-  await expect(row.getByRole("button", { name: "Layout", exact: true })).toHaveCount(process.platform === "darwin" ? 0 : 1);
-  expect(app.unexpectedFailures).toEqual([]);
-});
 
 test("at 200% zoom the top bar's Browser button keeps its place at the row's end and the Settings button's size, inside the window, overlapping no other button of the row, in light, dark and forced colors, and opens the chat's Browser page",
   async ({ app }, testInfo) => {

@@ -21,6 +21,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
 import { HeldPortServer } from "../fixtures/held-port-server.fixture.js";
+import { RecordingEventSink } from "../fixtures/recording-event-sink.fixture.js";
 import { RefusingServer } from "../fixtures/refusing-server.fixture.js";
 
 @TestClass
@@ -69,6 +70,57 @@ export class OutsideSessionsTests {
     Assert.isTrue(again.sessions.acceptsSessionToken(token));
     Assert.isFalse(again.sessions.acceptsSessionToken("wrong"));
     Assert.areEqual(1, again.secrets.saves);
+  }
+
+  @TestMethod
+  public async saysEachTimeItsSettingsStartToBeAppliedWereAppliedOrItsTokenResetUntilItCloses(): Promise<void> {
+    await using rig = new Rig();
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
+    const counts: number[] = [];
+    const settledAsync = async (expected: number): Promise<void> => {
+      await rig.sessions.readAsync();
+      await Rig.turnsUntilAsync(() => rig.sink.events.length >= expected);
+      counts.push(rig.sink.events.length);
+    };
+
+    await rig.sessions.startAsync();
+    await settledAsync(2);
+    rig.settings.write(Resources.outsideSessionsSetting, true);
+    await settledAsync(4);
+    await rig.sessions.resetAsync();
+    await settledAsync(5);
+    rig.secrets.saveFailure = new Error("The keyring is locked.");
+    await Assert.throwsAsync(() => rig.sessions.resetAsync(), Error);
+    await settledAsync(6);
+    await rig.sessions.closeAsync();
+
+    Assert.areEqual("2,4,5,6", counts.join());
+    Assert.areEqual(6, rig.sink.events.length);
+    Assert.areEqual(EventName.OutsideConnectionChanged, [...new Set(rig.sink.events.map(t => t.name))].join());
+  }
+
+  @TestMethod
+  public async saysThatItsSettingsChangeWhileTheKeyringStillHoldsTheTokenAndAnswersAReadOnlyAfterIt(): Promise<void> {
+    await using rig = new Rig();
+    rig.secrets.saved.set(Resources.outsideTokenSecret, "kept");
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
+    await rig.sessions.startAsync();
+    await Rig.turnsUntilAsync(() => rig.sink.events.length >= 2);
+    const reads = Promise.withResolvers<void>();
+    rig.secrets.heldReads = reads.promise;
+    let answered = false;
+
+    rig.settings.write(Resources.outsideSessionsSetting, true);
+    const read = rig.sessions.readAsync().finally(() => { answered = true; });
+    await Rig.turnsUntilAsync(() => rig.secrets.reads > 0);
+    const held = `${rig.sink.events.length} ${answered}`;
+    reads.resolve();
+    const connection = await read;
+    await Rig.turnsUntilAsync(() => rig.sink.events.length >= 4);
+
+    Assert.areEqual("3 false", held);
+    Assert.areEqual("true kept", `${connection.enabled} ${connection.token}`);
+    Assert.areEqual(4, rig.sink.events.length);
   }
 
   @TestMethod
@@ -644,6 +696,7 @@ class Rig implements AsyncDisposable {
   public readonly secrets: MemorySecrets;
   public readonly outside: FakeOutside = new FakeOutside();
   public readonly events: EventHub = new EventHub();
+  public readonly sink: RecordingEventSink = new RecordingEventSink();
   public readonly timer: HeldTimer = new HeldTimer();
   public readonly log: RecordingLog = new RecordingLog();
   public readonly windows: FakeAppWindows = new FakeAppWindows();
@@ -657,7 +710,8 @@ class Rig implements AsyncDisposable {
   public constructor(settings: DeclaredSettings = new DeclaredSettings(), secrets: MemorySecrets = new MemorySecrets()) {
     this.settings = settings;
     this.secrets = secrets;
-    this.sessions = new OutsideSessions(settings, secrets, this.outside, this.events, this.timer, () => this.endpoint(), this.log, this.windows);
+    this.sessions = new OutsideSessions(settings, secrets, this.outside, this.events, this.timer, () => this.endpoint(), this.log, this.windows,
+      this.sink);
   }
 
   public static async onAsync(): Promise<Rig> {

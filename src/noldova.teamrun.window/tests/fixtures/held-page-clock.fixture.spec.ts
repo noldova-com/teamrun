@@ -23,7 +23,10 @@ describe("HeldPageClock", () => {
   it("never passes on the first check, however long that takes", () => {
     check(5_000);
     const passed = [clock.hasPassed(1)];
+    page.drawTwice();
     check();
+    clock.hasPassed(1);
+    page.drawTwice();
     passed.push(clock.hasPassed(1));
 
     expect(passed).toEqual([false, true]);
@@ -33,25 +36,31 @@ describe("HeldPageClock", () => {
     check();
     page.pass(5_000);
     check();
-    page.draw();
-    page.turn();
-
-    expect([clock.hasPassed(21), clock.hasPassed(20)]).toEqual([false, true]);
-  });
-
-  it("passes after a hold only once the page has had a frame and then a turn", () => {
-    check();
-    page.pass(51);
-    check();
-    const passed = [clock.hasPassed(1)];
-    page.turn();
-    passed.push(clock.hasPassed(1));
-    page.draw();
-    passed.push(clock.hasPassed(1));
-    page.turn();
-    passed.push(clock.hasPassed(1));
+    const passed = [clock.hasPassed(21)];
+    page.drawTwice();
+    passed.push(clock.hasPassed(21), clock.hasPassed(20));
+    page.drawTwice();
+    passed.push(clock.hasPassed(20));
 
     expect(passed).toEqual([false, false, false, true]);
+  });
+
+  it("passes only once the page has had two frames after the limit, each with a turn, also when nothing held the page", () => {
+    check();
+    page.drawTwice();
+    page.pass(20);
+    check();
+    const passed = [clock.hasPassed(20)];
+    for (let frame = 0; frame < 2; frame++) {
+      page.turn();
+      passed.push(clock.hasPassed(20));
+      page.draw();
+      passed.push(clock.hasPassed(20));
+      page.turn();
+      passed.push(clock.hasPassed(20));
+    }
+
+    expect(passed).toEqual([false, false, false, false, false, false, true]);
   });
 
   it("isn't put off by holds that come after the one at which the limit passed", () => {
@@ -62,6 +71,8 @@ describe("HeldPageClock", () => {
     page.draw();
     page.pass(400);
     check();
+    page.turn();
+    page.draw();
     page.turn();
     page.pass(400);
     passed.push(clock.hasPassed(1));
@@ -74,8 +85,12 @@ describe("HeldPageClock", () => {
     check(60);
     const error = new Error("Not yet.");
     const explained = clock.explain(error);
+    const passed = [clock.hasPassed(121)];
+    clock.hasPassed(120);
+    page.drawTwice();
+    passed.push(clock.hasPassed(121), clock.hasPassed(120));
 
-    expect([clock.hasPassed(121), clock.hasPassed(120), explained === error, error.message]).toEqual([false, true, true, "Not yet."]);
+    expect([passed, explained === error, error.message]).toEqual([[false, false, true], true, "Not yet."]);
   });
 
   it("adds the time the page was held to the check's own error, or to a new one with that error as its cause when its message is read-only", () => {

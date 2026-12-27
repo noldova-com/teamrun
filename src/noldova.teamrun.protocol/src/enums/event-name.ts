@@ -38,6 +38,7 @@ export enum EventName {
   TeammatePullRequestsChanged = "TeammatePullRequestsChanged",
   TeammateIssuesChanged = "TeammateIssuesChanged",
   PlanUsageUpdated = "PlanUsageUpdated",
+  PlanUsageCleared = "PlanUsageCleared",
   BackgroundTaskUpdated = "BackgroundTaskUpdated",
   BackgroundTaskOutput = "BackgroundTaskOutput",
   ProjectsLayoutUpdated = "ProjectsLayoutUpdated",
@@ -58,5 +59,6 @@ export enum EventName {
   MessageSending = "MessageSending",
   MessageSendAbandoned = "MessageSendAbandoned",
   DailyBackupChanged = "DailyBackupChanged",
-  ModelListWaitsChanged = "ModelListWaitsChanged"
+  ModelListWaitsChanged = "ModelListWaitsChanged",
+  OutsideConnectionChanged = "OutsideConnectionChanged"
 }

@@ -36,5 +36,8 @@ LICENSE file in the root directory of this source tree.
   @if (error(); as shown) {
     <p class="nol-teamrun-organization-chat-error" role="alert">{{ shown }}</p>
   }
+  @if (missed(); as shown) {
+    <p class="nol-teamrun-organization-chat-error" role="alert">{{ shown }}</p>
+  }
   <nol-teamrun-composer class="composer" [conversationId]="draftKey()" [fanOut]="fanOut" [inPanel]="true" />
 }

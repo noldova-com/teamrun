@@ -38,7 +38,7 @@ export class SummaryTurn implements ITurnListener {
     const result = await adapter.askIsolated?.(request, turn, signal);
     if (Object.isNullOrUndefined(result))
       return null;
-    const text = [...turn.texts.values()].join(Resources.transcriptSeparator).trim();
+    const text = [...turn.texts.values()].filter(t => t.length > 0).join(Resources.transcriptSeparator).trim();
     if (result.outcome !== TurnOutcome.Completed || text.length === 0)
       throw new OwnSummaryUnansweredException(result.outcome);
     return text;
@@ -51,6 +51,8 @@ export class SummaryTurn implements ITurnListener {
   public onDetailAsync(detail: TurnDetail): Promise<void> {
     if (detail.kind === DetailKind.Text)
       this.texts.set(detail.providerItemId ?? String(this.texts.size), detail.text);
+    else if (!Object.isNull(detail.providerItemId) && this.texts.has(detail.providerItemId))
+      this.texts.set(detail.providerItemId, String.empty);
     return Promise.resolve();
   }
 

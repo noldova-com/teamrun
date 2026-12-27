@@ -43,7 +43,7 @@ describe("HistoryComponent with messages selected that aren't drawn", () => {
     return Required.of([...paragraph.childNodes].find(t => t instanceof Text));
   };
 
-  const selectAsync = async (first: number, last: number): Promise<void> => {
+  const selectAsync = async (first: number, last: number): Promise<number> => {
     await feed.openAsync();
     const viewport = Required.of(feed.view.viewport());
     viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
@@ -54,8 +54,10 @@ describe("HistoryComponent with messages selected that aren't drawn", () => {
     await feed.view.settleAsync();
     await feed.scrollToEndAsync();
     await Wait.until(() => expect(textOf(last).data).toBe("Text "));
+    const asked = feed.context.requests.length;
     selection.setBaseAndExtent(textOf(first), 0, textOf(last), 4);
     await feed.view.settleAsync();
+    return asked;
   };
 
   const copy = (target: Element = Required.of(feed.view.viewport())): ClipboardEvent => {
@@ -81,9 +83,8 @@ describe("HistoryComponent with messages selected that aren't drawn", () => {
     addTo(middle);
     feed.from("Bob", "Folded words.", middle).from("Ann", "More folded words.", middle + 1);
     addTo(count);
-    await selectAsync(2, count - 1);
+    const asked = await selectAsync(2, count - 1);
     const top = Required.of(feed.view.viewport()).scrollTop;
-    const asked = feed.context.requests.length;
 
     const [text, markdown] = await copiedAsync();
 

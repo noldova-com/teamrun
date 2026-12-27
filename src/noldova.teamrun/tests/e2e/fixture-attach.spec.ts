@@ -9,9 +9,10 @@
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect } from "playwright/test";
+import { type Page, expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
+import { HiddenPage } from "./fixtures/hidden-page.ts";
 import { LinkedSite } from "./fixtures/linked-site.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 import { WindowLeave } from "./fixtures/window-leave.ts";
@@ -62,6 +63,73 @@ test("lists each web view's guest with its contents and every web contents with 
     const guest = lines.find(t => t.startsWith("guest connected=true ") && t.includes(` url=${url} `)) ?? "";
     const id = /contents=(\d+)/u.exec(guest)?.[1] ?? "none";
     expect([id, lines.some(t => t.startsWith(`contents ${id} type=webview url=${url} `))]).toEqual([expect.stringMatching(/^\d+$/u), true]);
+  }
+  finally {
+    await site.closeAsync();
+  }
+});
+
+test("takes a picture of the window and the page that shows, and only the tree of a page behind another tab, which never gives a picture", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  const site = await LinkedSite.startAsync();
+  try {
+    await app.nameLocalSitesAsync(site.origin);
+    await site.openFirstAsync(page);
+    for (const step of LinkedSite.STEPS.slice(0, 1)) {
+      await site.pressAsync(app.electronApp, step);
+      await site.expectShownAsync(app.electronApp, page, step.to, LinkedSite.openedNameOf(step));
+    }
+
+    await app.attachAsync(testInfo, false);
+    const names = testInfo.attachments.map(t => t.name);
+    const trees = testInfo.attachments.filter(t => /^window-\d+\.txt$/u.test(t.name)).map(t => {
+      const [address, ...tree] = String(t.body).split("\n");
+      const known = ["button \"Settings\"", "heading \"One\"", "heading \"Two\""].filter(u => tree.join("\n").includes(u));
+      return [address, names.includes(t.name.replace(".txt", "")), known];
+    });
+
+    expect(trees).toEqual(expect.arrayContaining([[page.url(), true, ["button \"Settings\""]], [site.urlOf("Two"), true, ["heading \"Two\""]],
+      [`${site.urlOf("One")} ${HiddenPage.NOTE}`, false, ["heading \"One\""]]]));
+    expect(trees.length).toBe(3);
+  }
+  finally {
+    await site.closeAsync();
+  }
+});
+
+test("tells a hidden page and the app's window apart while another page doesn't answer", async ({ app }) => {
+  const page = await app.openChatAsync();
+  const site = await LinkedSite.startAsync();
+  try {
+    await app.nameLocalSitesAsync(site.origin);
+    await site.openFirstAsync(page);
+    for (const step of LinkedSite.STEPS.slice(0, 1)) {
+      await site.pressAsync(app.electronApp, step);
+      await site.expectShownAsync(app.electronApp, page, step.to, LinkedSite.openedNameOf(step));
+    }
+    const pageOf = (title: string): Page => {
+      const found = app.electronApp.windows().find(t => t.url() === site.urlOf(title));
+      if (Object.isUndefined(found))
+        throw new Error(`No page shows ${site.urlOf(title)}.`);
+      return found;
+    };
+    const silent = pageOf("Two");
+    const session = await app.electronApp.context().newCDPSession(silent);
+    const seen: (boolean | null)[] = [];
+    let answer: Promise<unknown> = Promise.resolve();
+    try {
+      await session.send("Debugger.enable");
+      const paused = new Promise<boolean>(resolve => session.once("Debugger.paused", () => resolve(true)));
+      answer = silent.evaluate("debugger; 'answered'").catch((error: unknown) => String(error));
+      seen.push(await TeamRunApp.withinAsync(paused, 10_000, null));
+      for (const asked of [pageOf("One"), page])
+        seen.push(await TeamRunApp.withinAsync(HiddenPage.isHiddenAsync(app.electronApp, asked), 10_000, null));
+    }
+    finally {
+      await session.detach();
+    }
+
+    expect([...seen, await answer]).toEqual([true, true, false, "answered"]);
   }
   finally {
     await site.closeAsync();

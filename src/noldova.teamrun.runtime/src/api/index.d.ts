@@ -7,6 +7,7 @@
  */
 
 import type { Server } from "node:http";
+import type { SQLOutputValue } from "node:sqlite";
 
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
@@ -65,6 +66,7 @@ import type {
   IEventListener,
   IEventSink,
   ILastingWorkSource,
+  IBackgroundReader,
   IClock,
   ILog,
   IOpenedFile,
@@ -948,6 +950,8 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly deleteChatTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly giveIssueTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly addTeammateToChatTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly removeTeammateFromChatTool: string;
@@ -1121,6 +1125,40 @@ export declare class Resources {
   public static readonly alwaysLoadedMeta: JsonObject;
   /** The name of the tool that raises a flag for the person. */
   public static readonly flagTool: string;
+  /** The GitHub module's service for one issue or pull request, `git-github.references`, which `IssueGiveTool` finds as an optional dependency's service. */
+  public static readonly gitHubReferencesService: string;
+  /** The kind the GitHub module gives an issue. */
+  public static readonly gitHubIssueKind: string;
+  /** Why an issue couldn't be read while the GitHub module isn't on. */
+  public static readonly gitHubNotOn: string;
+  /** Why an issue couldn't be read when GitHub doesn't show its repository. */
+  public static readonly gitHubRepositoryHidden: string;
+  /** Why an issue couldn't be read when the answer took too long. */
+  public static readonly gitHubTooSlow: string;
+  /** How long `teamrun_give_issue` waits for GitHub, in milliseconds. */
+  public static readonly issueReadTimeout: number;
+  /** An issue's or pull request's short name, `owner/repository#12`. */
+  public static formatIssueName(path: string, number: number): string;
+  /** The refusal of an issue GitHub doesn't find. */
+  public static formatIssueNotFound(name: string): string;
+  /** The refusal of a pull request. */
+  public static formatNotAnIssue(name: string): string;
+  /** The refusal of a closed issue. */
+  public static formatIssueClosed(name: string): string;
+  /** The answer when an issue was given but couldn't be read. */
+  public static formatIssueGivenUnread(name: string, reason: string): string;
+  /** The title of `teamrun_give_issue`. */
+  public static readonly giveIssueTitle: string;
+  /** The description of `teamrun_give_issue`. */
+  public static readonly giveIssueDescription: string;
+  /** `teamrun_give_issue`'s argument for the issue. */
+  public static readonly issueArgument: string;
+  /** The description of `teamrun_give_issue`'s `issue`. */
+  public static readonly issueDescription: string;
+  /** The description of `teamrun_give_issue`'s `teammate_id`. */
+  public static readonly issueTeammateIdDescription: string;
+  /** The field of `TeammateIssueGive` for the issue. */
+  public static readonly issueField: string;
   /** The title of `teamrun_flag_for_person`. */
   public static readonly flagTitle: string;
   /** The description of `teamrun_flag_for_person`. */
@@ -3093,6 +3131,61 @@ export declare class OwnSettingsTool implements IToolHandler {
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
 
+/** An issue or pull request as the GitHub module's `git-github.references` answers it, with the fields TeamRun reads. */
+export interface IGitHubItem {
+  /** What it is: `Issue` or `PullRequest`. */
+  readonly kind: string;
+  /** When it was closed, or `null` while it is open. */
+  readonly closedAt: number | null;
+}
+
+/** The GitHub module's service for one issue or pull request, `git-github.references`, as TeamRun calls it. */
+export interface IGitHubReferences {
+  /**
+   * Reads the issue or pull request with this number.
+   * @param host The repository's host.
+   * @param path The repository's owner and name.
+   * @param number The number.
+   * @param signal Withdraws the call.
+   * @returns The item, or `null` only when GitHub answered "not found", which it also does for a repository no signed-in account can read.
+   * @throws {MethodFailureException} When it can't be read for another reason, such as nobody being signed in.
+   */
+  readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<IGitHubItem | null>;
+
+  /**
+   * Says whether a signed-in account can read the repository, which tells an issue that isn't there from one in a repository GitHub doesn't show.
+   * @param host The repository's host.
+   * @param path The repository's owner and name.
+   * @param signal Withdraws the call.
+   * @returns Whether GitHub shows the repository.
+   * @throws {MethodFailureException} When GitHub can't be asked, such as when nobody is signed in.
+   */
+  canReadAsync(host: string, path: string, signal: AbortSignal): Promise<boolean>;
+}
+
+/** Handles `teamrun_give_issue`: reads the issue first, so that the caller hears of one that isn't there. */
+export declare class IssueGiveTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param giver The tool that gives the issue or takes it away.
+   * @param find Finds the GitHub module's service, or `null` while that module isn't on.
+   * @param timeout How long the read may take, in milliseconds.
+   */
+  public constructor(giver: IToolHandler, find: () => IGitHubReferences | null, timeout?: number);
+
+  /** Whether a published service is the GitHub module's service for one issue or pull request. */
+  public static isGitHubReferences(service: object): service is IGitHubReferences;
+
+  /**
+   * Gives the issue once GitHub shows it as an open issue, and also when it can't be read, which the answer then says with the reason. Taking an issue
+   * away reads nothing.
+   * @param call The call.
+   * @returns The giver's answer, or a line that the issue was given unread.
+   * @throws {ToolFailureException} `Refused` when GitHub shows the repository but not the issue, when it is closed or a pull request; and the giver's failures.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
 /**
  * Handles `teamrun_reset_session`: resets the session of a teammate in the caller's chat, or the caller's own, through
  * `MethodName.ChatSessionReset` with the calling turn's token.
@@ -3578,10 +3671,11 @@ export declare class OutsideSessions implements IMcpEndpointHost {
    * @param endpointOf Makes the endpoint each time the sessions start listening.
    * @param log Takes a line when the port can't be opened.
    * @param appWindows The app's windows, whose change, a window opening or closing or the main process connecting or going, applies a token read that waited again.
+   * @param sink Gets `OutsideConnectionChanged` each time changed settings start to be applied, were applied, or the token was reset, until `closeAsync`.
    */
   public constructor(settings: IModuleSettings, secrets: IModuleSecrets, outside: IOutsideMessages,
     events: IEventSubscriptions, timer: ITimer, endpointOf: () => McpHttpEndpoint, log: ILog,
-    appWindows: IAppWindowChanges);
+    appWindows: IAppWindowChanges, sink: IEventSink);
 
   /**
    * Follows both settings and the app's windows from now on and, without waiting, starts applying them: when the sessions are on,
@@ -4719,6 +4813,27 @@ export declare class ModuleDatabaseTransaction extends SqlTransaction {
 }
 
 /**
+ * Reads the module's database in Noldova Desktop's own thread, so a long query holds no other request.
+ */
+export declare class ModuleDatabaseReader implements IBackgroundReader {
+  /**
+   * Initializes the reader.
+   * @param database The module's database.
+   * @param without Reads instead when Noldova Desktop can't read in a thread.
+   */
+  public constructor(database: IModuleDatabase, without: IBackgroundReader);
+
+  /**
+   * Reads the rows of a query, as they were committed when the thread started it.
+   * @param query The query, which only reads.
+   * @param signal Stops the read when it aborts; a read that hasn't started is then never run.
+   * @returns A promise of the rows, in the query's order.
+   * @throws DataException when a value is not text, a number or null.
+   */
+  public readAsync(query: SqlQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+}
+
+/**
  * The SQL session over the module's database that a `ModuleDatabaseConnection` runs its statements in.
  */
 export declare class ModuleDatabaseSession extends SqlSession {
@@ -4766,6 +4881,14 @@ export declare class ModuleDatabaseSession extends SqlSession {
    * Closes the session, not the database.
    */
   public override closeAsync(): Promise<void>;
+
+  /**
+   * Makes a record of a row.
+   * @param row The row as SQLite gives it.
+   * @returns The record.
+   * @throws DataException when a value is not text, a number or null.
+   */
+  public static toRecord(row: Record<string, SQLOutputValue>): DataRecord;
 }
 
 /**

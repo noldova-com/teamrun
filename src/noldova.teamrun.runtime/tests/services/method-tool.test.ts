@@ -104,6 +104,19 @@ export class MethodToolTests {
   }
 
   @TestMethod
+  public async givesATeammateAnIssueAndTakesItAwayWhenNoneIsNamedWithoutAsking(): Promise<void> {
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const tool = MethodToolTests.toolOf("teamrun_give_issue", new ChangeServices(), handler);
+
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { issue: "noldova-com/app#12", teammate_id: "t2" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { issue: "noldova-com/app#12" }, permissions));
+
+    Assert.areEqual(JSON.stringify([{ teammateId: "t2", issue: "noldova-com/app#12" }, { teammateId: null, issue: "noldova-com/app#12" }]), JSON.stringify(handler.payloads));
+    Assert.areEqual(0, permissions.requests.length);
+  }
+
+  @TestMethod
   public async placesANewChatUnderAUnitOrTeammateOfAnOrganizationTheCallerIsPlacedIn(): Promise<void> {
     const services = new ChangeServices();
     services.organizations.push(MethodToolTests.studio());

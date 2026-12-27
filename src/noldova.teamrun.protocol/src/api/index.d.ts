@@ -331,11 +331,15 @@ export declare enum PlanStepStatus {
  */
 export declare enum PlanWindowName {
   /**
-   * The rolling 5-hour window, from Claude's `five_hour` or a Codex window of 300 minutes.
+   * The rolling 5-hour window, from Claude's `five_hour` or a Codex window of about 300 minutes.
    */
   FiveHour = "FiveHour",
   /**
-   * The weekly window, from Claude's `seven_day` or a Codex window of 10080 minutes.
+   * A Codex window of about a day.
+   */
+  Daily = "Daily",
+  /**
+   * The weekly window, from Claude's `seven_day` or a Codex window of about 10080 minutes.
    */
   Weekly = "Weekly",
   /**
@@ -346,6 +350,14 @@ export declare enum PlanWindowName {
    * Claude's weekly window for Sonnet models, `seven_day_sonnet`.
    */
   WeeklySonnet = "WeeklySonnet",
+  /**
+   * A Codex window of about 30 days.
+   */
+  Monthly = "Monthly",
+  /**
+   * A Codex window of about a year.
+   */
+  Yearly = "Yearly",
   /**
    * GitHub Copilot's monthly premium requests, `premium_interactions`.
    */
@@ -1325,6 +1337,11 @@ export declare enum MethodName {
    */
   IssuesSettle = "IssuesSettle",
   /**
+   * Gives an issue to a teammate, whoever has it now, or takes it from the teammate that has it. It counts from then on, before any work on the issue.
+   * Payload: `TeammateIssueGiveParams`. Result: none.
+   */
+  TeammateIssueGive = "TeammateIssueGive",
+  /**
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message
    * text index, the newest first, each with a snippet around the match, and how many there are in all. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
    */
@@ -1862,6 +1879,10 @@ export declare enum EventName {
    */
   PlanUsageUpdated = "PlanUsageUpdated",
   /**
+   * A provider's plan uses belong to an account or a plan it no longer runs on. Drop every one kept for it and read again. Payload: `PlanUsageParams`.
+   */
+  PlanUsageCleared = "PlanUsageCleared",
+  /**
    * A background task started or ended. Payload: `BackgroundTask`, with its output so far.
    */
   BackgroundTaskUpdated = "BackgroundTaskUpdated",
@@ -1957,7 +1978,9 @@ export declare enum EventName {
    * A provider's model list has waited for a saved secret for two seconds, or the secret's read ended. Payload: every list that waits now, as
    * `ModelListWaitList` answers.
    */
-  ModelListWaitsChanged = "ModelListWaitsChanged"
+  ModelListWaitsChanged = "ModelListWaitsChanged",
+  /** The outside sessions' settings were applied or their token was reset, so `OutsideConnectionRead` can answer something else. Payload: none. */
+  OutsideConnectionChanged = "OutsideConnectionChanged"
 }
 
 /**
@@ -2025,6 +2048,21 @@ export declare class Resources {
   public static readonly mentionBacktick: string;
   public static readonly mentionTilde: string;
   public static readonly mentionFenceLength: number;
+  /** How many columns further in than the block's own marker the marker that closes a code block may stand. */
+  public static readonly mentionFenceIndent: number;
+  /** What may stand on a line before the marker that opens a code block: spaces, tabs and list markers. */
+  public static readonly mentionFenceLeadPattern: RegExp;
+  /** The start of a line that can open a code block: what may stand before the marker, then the marker. */
+  public static readonly mentionFenceOpenPattern: RegExp;
+  /** The first character of a code block's marker. */
+  public static readonly mentionFenceMarkerPattern: RegExp;
+  public static readonly mentionTab: string;
+  /** A tab reaches to the next multiple of this many columns. */
+  public static readonly mentionTabWidth: number;
+  /** A line that can close a code block: its indentation, then its marker, and nothing else. */
+  public static readonly mentionFenceClosePattern: RegExp;
+  /** The emphasis mark that a teammate's name can hold too. */
+  public static readonly mentionEmphasis: string;
   public static readonly mentionCandidatePattern: RegExp;
   public static readonly mentionNextWordPattern: RegExp;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]>;
@@ -20596,6 +20634,9 @@ export declare class SenderEnvironment {
  * longest available name that the following words spell, one space or more apart; a name ends where its last word does, so "@Code Reviewers"
  * mentions "Code", not "Code Reviewer". When no name matches, a first word that begins exactly one available name mentions that teammate,
  * so "@Chat" mentions "Chat GPT" unless another teammate's name also begins with "Chat".
+ * A code block runs to a line that holds only its own marker, at least as long, or to the text's end. A `_` that closes an emphasis opened on
+ * the line isn't part of a name, unless a teammate's name ends with it, so "__@Bob__" mentions "Bob" and "@Bob_" no one.
+ * Code inside a sentence, closed or not, ends before a line that opens a code block.
  */
 export declare class MentionResolver {
   /**
@@ -22054,6 +22095,38 @@ export declare class UnreadCommits {
   public static fromReader(reader: JsonReader): UnreadCommits;
 
   /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `TeammateIssueGive`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class TeammateIssueGiveParams {
+  /** The issue as a person writes it: its address, or `owner/repository#12` for one on GitHub. */
+  public readonly issue: string;
+  /** The teammate that gets it, or `null` to take it from the one that has it. */
+  public readonly teammateId: string | null;
+
+  /**
+   * Initializes them.
+   * @param issue The issue as a person writes it: its address, or `owner/repository#12` for one on GitHub.
+   * @param teammateId The teammate that gets it, or `null` to take it from the one that has it.
+   * @throws ArgumentException When a text is blank.
+   */
+  public constructor(issue: string, teammateId: string | null);
+
+  /**
+   * Validates and creates them from a parsed JSON value.
+   * @param value A parsed JSON value.
+   * @param path The JSON path the errors report; `$` when omitted.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromJson(value: unknown, path?: string): TeammateIssueGiveParams;
+
+  /** Renders the JSON object `fromJson` accepts. */
   public toJson(): JsonObject;
 }
 

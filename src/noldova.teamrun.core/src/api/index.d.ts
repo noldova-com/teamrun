@@ -118,6 +118,7 @@ import type {
   PushedRepository,
   PushedRepositoryList,
   TeammateIssue,
+  TeammateIssueGiveParams,
   TeammateIssueList,
   TeammatePullRequestList,
   TeammatePullRequest,
@@ -1778,6 +1779,21 @@ export interface IPlanUsageService {
   forgetLimitAsync(providerId: string): Promise<void>;
 
   /**
+   * Drops everything kept of a provider's plan use, its limit pools' stops included, once the provider runs on another account, and publishes
+   * `PlanUsageCleared`. A plan read that names another plan than the one kept does the same by itself, before it is kept.
+   * @param kind The kind's id.
+   * @param providerId The `Provider` id.
+   */
+  forgetAccount(kind: string, providerId: string): void;
+
+  /**
+   * Tells a provider's accounts apart, so what a read or a reply that began on an earlier one reports can be left out.
+   * @param providerId The `Provider` id, or `null` for the provider's default sign-in, whose number never changes.
+   * @returns A number that stays the same until `forgetAccount`.
+   */
+  accountOf(providerId: string | null): number;
+
+  /**
    * Stops a limit pool once its provider refused a reply at its limit, and publishes its plan use. The stop holds until its reset, or until a read
    * that began after it shows room in every window of the pool; a later read can move the reset only later.
    * @param kind The kind's id.
@@ -2611,7 +2627,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many match in all.
    * @param params The text and the most messages.
-   * @param signal Stops a superseded search before its next batch.
+   * @param signal Stops a superseded search at once; a batch the background reader has begun runs to its end unseen.
    * @returns The messages and their total.
    * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
@@ -3004,6 +3020,15 @@ export interface IMessagesService {
    * @returns Whether a stored message had its id and was replaced.
    */
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
+   * Saves a step of an ended reply's own work, such as its sub-agent's, only while the stored reply is still the one the step was added to. The check
+   * and the save are one transaction, so an approved plan or a note saved in the meantime is never written over.
+   * @param message The reply with the step.
+   * @param held The reply as the caller had it before the step.
+   * @param isStreamed Whether its provider streamed the step, as in `updateStreamedAsync`.
+   * @returns Whether it was saved: false when the stored reply changed or is gone, so the caller reads it again and repeats the step.
+   */
+  updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean>;
   /**
    * Saves an ended reply that was read before, keeping the picture sizes stored since then.
    * @param message The reply to save; its own picture sizes are not used.
@@ -3405,6 +3430,13 @@ export interface IProvidersService {
    */
   checkAsync(params: ProviderIdParams): Promise<Provider>;
 
+  /**
+   * Calls a listener each time a provider runs on another account than before, right before that change's `ProviderUpdated`: on another profile
+   * directory, API key or server address, after a check found it signed out or signed in with another account, organization or plan than the last
+   * one known, whose limits no longer count. The limits kept for the provider are gone by then.
+   * @param listener Takes the provider as it is now.
+   */
+  onAccountChanged(listener: (provider: Provider) => void): void;
   /**
    * Checks a provider whose service refused its sign-in during a reply, as `checkAsync` does, and records `AuthStatus.Expired` when the check still
    * finds it signed in, since the check reads the stored sign-in and the service just refused it; the next check decides again.
@@ -6639,11 +6671,12 @@ export declare class Resources {
    */
   public static readonly selectSearchStep: string;
   /**
-   * Reads the matching messages and chats for a JSON array of rowids, newest first, up to the remaining result limit.
+   * Reads the messages and chats of the newest rowids in a JSON array, newest first. It takes the array, the most rows, the rows to pass over and a GLOB
+   * pattern, and leaves out a row whose text in the index no longer matches, since the array may come from an earlier read.
    */
   public static readonly selectSearchHits: string;
   /**
-   * Number of rows in the first batch of a search.
+   * Number of rows in the first batch of a search in the chats' titles.
    */
   public static readonly firstSearchStepRows: number;
   /**
@@ -6652,9 +6685,14 @@ export declare class Resources {
   public static readonly firstWrittenStepReplies: number;
   public static readonly maximumWrittenStepReplies: number;
   /**
-   * Maximum rows per batch as the search adapts to the time each read takes.
+   * Number of rows in each batch of a search in the messages, and the most in a batch of titles, which adapts to the time each read takes.
    */
   public static readonly maximumSearchStepRows: number;
+  /**
+   * Number of messages in the first step that reads the messages a search found, and the most a later step reads as the steps adapt to their time.
+   */
+  public static readonly firstHitStepRows: number;
+  public static readonly maximumHitStepRows: number;
   /** Reads a batch of phrase candidates below a rowid and keeps those matching the boundary GLOB. */
   public static readonly selectEdgeStep: string;
   /** Reads a batch of phrase rowids below a cursor, newest first. */
@@ -7590,16 +7628,22 @@ export declare class Resources {
    */
   public static readonly selectPlacedChats: string;
   /**
-   * Selects the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first.
+   * Selects the ids of the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first, up to a limit.
    */
   public static readonly selectChatsByTitle: string;
   /**
+   * Selects the conversations of a JSON array of ids whose title still matches the GLOB pattern, the latest first, since the ids come from an earlier read.
+   */
+  public static readonly selectChatsStillTitled: string;
+  /**
    * Selects each chat that may hold a quoted phrase as `chatIdColumn`, the chats updated last first, with the rowids of its messages that
-   * match the phrase in the `messageText` index and of its open replies, which that index leaves out, as the JSON array `foundRowsColumn`.
+   * match the phrase in the `messageText` index and of its open replies, which that index leaves out, as the JSON array `foundRowsColumn`: the
+   * phrase and how many chats at most.
    */
   public static readonly selectChatsMatching: string;
   /**
-   * Selects as `selectChatsMatching` does for a text shorter than `trigramLength`, by a GLOB pattern over the index's whole text.
+   * Selects as `selectChatsMatching` does for a text shorter than `trigramLength`, by a GLOB pattern over the index's whole text: the pattern
+   * and how many chats at most.
    */
   public static readonly selectChatsContaining: string;
   /**
@@ -12686,11 +12730,11 @@ export declare abstract class SteppedWork {
 export declare class SearchIndexRebuild extends SteppedWork {
   /**
    * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
-   * reads the index asks in the same transaction, so no `VACUUM` comes in between.
-   * @param transaction The transaction that reads the index next.
+   * uses rowids from the index asks in the transaction that reads their messages, so no `VACUUM` comes in between.
+   * @param source The transaction, or the connection for a first look.
    * @returns A promise of whether it's owed.
    */
-  public static isOwedAsync(transaction: SqlTransaction): Promise<boolean>;
+  public static isOwedAsync(source: SqlConnection | SqlTransaction): Promise<boolean>;
 
   /**
    * Reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes allow,
@@ -12958,6 +13002,38 @@ export interface IMessagePreparer {
    * @returns A promise of what to store; it rejects when the work fails or is stopped.
    */
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/** Runs a query that would hold every other request for long, such as a search over all messages, beside them. */
+export interface IBackgroundReader {
+  /**
+   * Reads the rows of a query. They are as of the last commit before the read, so a caller checks in a transaction of its own what may have changed.
+   * @param query The query, which only reads.
+   * @param signal Stops the read when it aborts; a read that hasn't started is then never run.
+   * @returns A promise of the rows, in the query's order.
+   * @throws The signal's reason once it aborts, or whatever the read throws.
+   */
+  readAsync(query: SqlQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+}
+
+/**
+ * Runs the queries on the context's own connection, one with every other request, for a database whose host can't read beside it.
+ */
+export declare class ConnectionReader implements IBackgroundReader {
+  /**
+   * Initializes the reader.
+   * @param context The context whose database it reads.
+   */
+  public constructor(context: DatabaseContext);
+
+  /**
+   * Reads the rows of a query.
+   * @param query The query.
+   * @param signal Stops the read before it starts.
+   * @returns A promise of the rows, in the query's order.
+   * @throws The signal's reason when it aborted before.
+   */
+  public readAsync(query: SqlQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
 }
 
 /** Where missing stored values and steps that can't be read are taken from, such as an older backup. */
@@ -15448,8 +15524,9 @@ export declare class ChatsService implements IChatsService {
    * @param context The context of the data directory.
    * @param drafts The drafts a deleted conversation takes with it, or null when there are none.
    * @param log Where a failed move logs the copies it couldn't remove, or null for none.
+   * @param background Reads the search index beside the other requests; by default the context's own connection reads it.
    */
-  public constructor(context: DatabaseContext, drafts?: IDraftsService | null, log?: ILog | null);
+  public constructor(context: DatabaseContext, drafts?: IDraftsService | null, log?: ILog | null, background?: IBackgroundReader);
 
   /**
    * Lists memberships in join order; the conversation must exist.
@@ -15823,8 +15900,8 @@ export declare class ChatsService implements IChatsService {
   /**
    * Finds the conversations whose title or messages contain the text. An outer space matches a space, a line break or a text edge.
    * Even a short query looks through the entire index, with one hit per conversation, the title
-   * when it matches and else the last saved matching message with a snippet, the latest conversation first, at most the limit, read in one
-   * transaction. While the index is owed it reads nothing and starts `DatabaseContext.reclaimOwedSpace`, as `searchMessagesAsync` does.
+   * when it matches and else the last saved matching message with a snippet, the latest conversation first, at most the limit. The background
+   * reader reads the index, and one transaction reads the messages. While the index is owed it reads nothing and starts `DatabaseContext.reclaimOwedSpace`, as `searchMessagesAsync` does.
    * @param params The text and the most hits.
    * @returns The hits.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
@@ -15845,16 +15922,16 @@ export declare class ChatsService implements IChatsService {
 
   /**
    * Finds messages through the `messageText` index. An outer space matches a space, a line break or an end of the text.
-   * Each batch reads the index in its own
-   * transaction and releases the connection between batches. An older row can change before its batch is read.
+   * The background reader reads each batch of the index, and a short transaction then reads the messages it found, so the other requests go on
+   * meanwhile. An older row can change before its batch is read, and one that no longer holds the text by the second read isn't returned.
    * Returns the newest matches first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
    * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
-   * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
+   * owed, as `SearchIndexRebuild.isOwedAsync` says, it returns nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
    * @param params The text and the most messages.
-   * @param signal Stops a superseded search before its next batch.
+   * @param signal Stops a superseded search at once; a batch the background reader has begun runs to its end unseen.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
@@ -16136,6 +16213,7 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean>;
   public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
@@ -17213,6 +17291,16 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
+  public forgetAccount(kind: string, providerId: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public accountOf(providerId: string | null): number;
+
+  /**
+   * @inheritdoc
+   */
   public list(): readonly PlanUsage[];
 
   /**
@@ -17295,6 +17383,11 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public checkAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
+  public onAccountChanged(listener: (provider: Provider) => void): void;
 
   /**
    * @inheritdoc
@@ -19123,6 +19216,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public timeWith(timer: ITimer): void;
 
   /**
+   * Whether the reply's provider changed its account since the reply began, so the limits and the plan use the reply reports belong to the old one.
+   */
+  public get leftItsAccount(): boolean;
+
+  /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
    */
   public readonly ceiling: ModeCeiling;
@@ -19547,13 +19645,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanLeftAsync(mode: string): Promise<void>;
 
   /**
-   * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's.
+   * The number of the account a provider has now, as `IPlanUsageService.accountOf` gives it; 0 when the reply keeps no plan use.
+   * @param providerId The provider, or null for one that has none.
+   */
+  public planAccountOf(providerId: string | null): number;
+
+  /**
+   * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's, unless that provider changed its account meanwhile.
    * @param kind The sub-agent's provider kind.
    * @param providerId The sub-agent's provider.
+   * @param account What `planAccountOf` gave for that provider when the sub-agent's turn began.
    * @param windows The windows, each under the provider's own name.
    * @param readAt When the read began, as ISO 8601.
    */
-  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void;
+  public notePlanUsage(kind: string, providerId: string, account: number, windows: readonly PlanWindow[], readAt: string): void;
 
   /**
    * @inheritdoc
@@ -22716,6 +22821,8 @@ export declare class MessageTable {
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /** Whether a message is the very one last saved here, and nothing else changed the stored one since; it doesn't notice a deletion made elsewhere. */
   public isSaved(message: Message): boolean;
+  /** Whether the stored message is just as the caller has it: the very one last saved here, or one that reads the same. */
+  public isHeldAsync(message: Message, transaction: SqlTransaction): Promise<boolean>;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
   /**
@@ -22759,8 +22866,10 @@ export declare class MessageTable {
    * @param message The reply.
    * @param isStreamed Whether it holds only what its provider streamed since the last save, so it's an `UnflushedTransaction`; the save that ends the
    *   reply never is.
+   * @param held The reply the stored one must still be, or null to save it whatever is stored.
+   * @returns Whether it was saved: false when the stored reply isn't `held` any more, or is gone.
    */
-  public updateOpenAsync(message: Message, isStreamed: boolean): Promise<void>;
+  public updateOpenAsync(message: Message, isStreamed: boolean, held?: Message | null): Promise<boolean>;
   /**
    * Adds a step at the end of an ended reply as one row of `openReplySteps`, in a transaction of its own that also adds the reply's `Update` to the
    * change feed, so it costs no whole write however long the reply is.
@@ -23867,15 +23976,47 @@ export declare class IssueNameReader {
   public static numbersOf(text: string, host: string, path: string): readonly number[];
 }
 
+/** One issue in a repository. */
+export declare class IssueAddress {
+  /** The repository's host, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on it. */
+  public readonly path: string;
+  /** The issue's number. */
+  public readonly number: number;
+  public constructor(host: string, path: string, number: number);
+  /** Reads an issue's address, or `owner/repository#12` for one on GitHub; `null` when the text is neither. */
+  public static parse(text: string): IssueAddress | null;
+}
+
+/** That somebody gave an issue to a teammate or took it away. */
+export declare class IssueDecision {
+  /** The issue. */
+  public readonly address: IssueAddress;
+  /** The teammate that got it; `null` when it was taken away, or when that teammate was deleted. */
+  public readonly teammateId: string | null;
+  /** When it was decided. */
+  public readonly decidedAt: string;
+  public constructor(address: IssueAddress, teammateId: string | null, decidedAt: string);
+  /** The issue as `IssueWork.keyOf` names it. */
+  public get key(): string;
+  /** Tells whether the decision still holds: it does until the issue is known to be closed, which nobody asks for one that belongs to nobody. */
+  public isHeld(settled: ReadonlyMap<string, string>): boolean;
+}
+
 /** Decides which issues teammates have. */
 export declare class TeammateIssues {
   /**
    * A teammate has an issue when a message to it named the issue and its own work names it too. When that holds for two teammates, the one a message
    * named it to last has it. A settled issue stays out until a message, a push or a pull request names it later.
+   * An issue somebody gave is its teammate's at once, whatever is named or done later, until somebody gives it again, takes it away or it is closed.
+   * After a close, only what was named and done since the decision counts. One somebody took away is nobody's until somebody gives it again.
    * @param settled What named each issue last when it was known to be closed or a pull request, as a time, by `IssueWork.keyOf`.
+   * @param decisions The issues somebody gave or took away, each once with the last time; none when omitted.
    * @returns The issues, the one named last first.
    */
-  public static listOf(mentions: readonly IssueMention[], works: readonly IssueWork[], settled: ReadonlyMap<string, string>): readonly TeammateIssue[];
+  public static listOf(mentions: readonly IssueMention[], works: readonly IssueWork[], settled: ReadonlyMap<string, string>,
+    decisions?: readonly IssueDecision[]): readonly TeammateIssue[];
 }
 
 /** Reads and writes what tells which issues teammates have. */
@@ -23898,6 +24039,16 @@ export declare class IssueStore {
    * @returns Whether the numbers or the commit are new.
    */
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
+  /**
+   * Gives an issue to a teammate, whoever has it.
+   * @returns Whether there is such a teammate.
+   */
+  public giveAsync(address: IssueAddress, teammateId: string, decidedAt: string): Promise<boolean>;
+  /**
+   * Takes an issue from the teammate that has it.
+   * @returns Whether a teammate had it.
+   */
+  public takeAsync(address: IssueAddress, decidedAt: string): Promise<boolean>;
   /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
   /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate and a repository, while the push is still to be read. */
@@ -23918,7 +24069,7 @@ export declare class IssueStore {
   /** Keeps the issue numbers a push's commits name; whether there are any. */
   public savePushTextAsync(push: UnreadPush, messages: readonly string[]): Promise<boolean>;
   /**
-   * Forgets what messages named to a deleted teammate, the texts of pull requests no other teammate has and the settled issues no other teammate has.
+   * Forgets what messages named to a deleted teammate, leaves the issues given to it to nobody, and forgets the texts of pull requests no other teammate has and the settled issues no other teammate has.
    * The teammate's pushes and pull requests are removed first.
    */
   public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
@@ -23977,16 +24128,28 @@ export interface ITeammateIssuesService {
   listAsync(): Promise<TeammateIssueList>;
   /** Keeps which issues a pull request's text names. */
   saveTextAsync(params: PullRequestTextParams): Promise<void>;
+  /**
+   * Gives an issue to a teammate, or takes it from the one that has it.
+   * @throws ServiceException `InvalidParams` when the text names no issue, and `NotFound` when there is no such teammate or none has the issue.
+   */
+  giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   /** Leaves closed issues and pull requests out until they are named again. */
   settleAsync(params: TeammateIssueList): Promise<void>;
 }
 
-/** Answers from what is kept and publishes `TeammateIssuesChanged` after a pull request's text. */
+/** Answers from what is kept and publishes `TeammateIssuesChanged` after a pull request's text and after an issue was given or taken away. */
 export declare class TeammateIssuesService implements ITeammateIssuesService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listAsync(): Promise<TeammateIssueList>;
   public saveTextAsync(params: PullRequestTextParams): Promise<void>;
+  public giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   public settleAsync(params: TeammateIssueList): Promise<void>;
+}
+
+/** Creates the table for the issues somebody gave to a teammate or took away. */
+export declare class IssueDecisionsMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** Creates the tables for the issues teammates have and owes the reading of the messages saved before. */

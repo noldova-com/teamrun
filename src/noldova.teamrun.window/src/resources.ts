@@ -648,6 +648,22 @@ export class Resources {
   public static readonly chatChangesViewIcon: IconName = "merge";
   public static readonly chatPullRequestsHeading: string = "Pull requests";
   public static readonly teammateIssuesHeading: string = "Issues";
+  public static readonly addIssueLabel: string = "Add issue";
+  public static readonly addIssueItemLabel: string = "Add issue…";
+  public static readonly issueFieldLabel: string = "Issue";
+  public static readonly issueFieldPlaceholder: string = "Issue number or address";
+  public static readonly issueAddLabel: string = "Add";
+  public static readonly issueMenuIcon: IconName = "more_horiz";
+  public static readonly issueNumberPattern: RegExp = /^#?(\d{1,9})$/u;
+  public static readonly issueNamePattern: RegExp = /^([\w.-]{1,100}\/[\w.-]{1,100})#(\d{1,9})$/;
+  public static readonly gitHubIssueAddress: string = "https://github.com/$1/issues/$2";
+  public static readonly issueAddressPattern: RegExp =
+    /^https?:\/\/([^/\s?#@]{1,255})\/([\w.-]{1,100}\/[\w.-]{1,100})\/issues\/(\d{1,9})\/?(?:[?#]\S*)?$/i;
+  public static readonly issueUnknownText: string = "Write the issue's number, its address, or a name such as owner/repository#12.";
+  public static readonly issueRepositoryUnknownText: string = "This chat has no GitHub repository yet, so name the issue's too, such as owner/repository#12.";
+  public static readonly issueRepositoriesText: string = "This chat works in several repositories, so name the issue's too, such as owner/repository#12.";
+  public static readonly issueOwnerSelector: string = "[data-issue-owner]";
+  public static readonly addIssueSelector: string = ".add-issue";
   public static readonly chatUncommittedHeading: string = "Uncommitted changes";
   public static readonly workUncommittedThisChatHeading: string = "Uncommitted changes · This chat";
   public static readonly workChatIcon: IconName = "chat_bubble";
@@ -1035,13 +1051,19 @@ export class Resources {
   public static readonly fullPercent: number = 100;
   public static readonly planPeriods: ReadonlyMap<PlanWindowName, string> = new Map([
     [PlanWindowName.FiveHour, "these 5 hours"],
-    [PlanWindowName.Weekly, "this week"]
+    [PlanWindowName.Daily, "today"],
+    [PlanWindowName.Weekly, "this week"],
+    [PlanWindowName.Monthly, "this month"],
+    [PlanWindowName.Yearly, "this year"]
   ]);
   public static readonly planWindowLabels: Readonly<Record<PlanWindowName, string>> = {
     [PlanWindowName.FiveHour]: "5-hour",
+    [PlanWindowName.Daily]: "Daily",
     [PlanWindowName.Weekly]: "Weekly",
     [PlanWindowName.WeeklyOpus]: "Weekly Opus",
     [PlanWindowName.WeeklySonnet]: "Weekly Sonnet",
+    [PlanWindowName.Monthly]: "Monthly",
+    [PlanWindowName.Yearly]: "Yearly",
     [PlanWindowName.MonthlyPremiumRequests]: "Monthly premium requests",
     [PlanWindowName.MonthlyChatRequests]: "Monthly chat requests",
     [PlanWindowName.MonthlyCompletions]: "Monthly completions",
@@ -1052,9 +1074,12 @@ export class Resources {
   };
   public static readonly planWindowShortLabels: Readonly<Record<PlanWindowName, string>> = {
     [PlanWindowName.FiveHour]: "5h",
+    [PlanWindowName.Daily]: "Day",
     [PlanWindowName.Weekly]: "Week",
     [PlanWindowName.WeeklyOpus]: "Opus week",
     [PlanWindowName.WeeklySonnet]: "Sonnet week",
+    [PlanWindowName.Monthly]: "Month",
+    [PlanWindowName.Yearly]: "Year",
     [PlanWindowName.MonthlyPremiumRequests]: "Premium",
     [PlanWindowName.MonthlyChatRequests]: "Chat",
     [PlanWindowName.MonthlyCompletions]: "Completions",
@@ -1173,6 +1198,7 @@ export class Resources {
       "move a command to the background")],
     ["teamrun_answer_person", new ToolStepWords("Answering you", "Answered you", "answer you")],
     ["teamrun_take_waiting_messages", new ToolStepWords("Taking in waiting messages", "Took in waiting messages", "take in waiting messages")],
+    ["teamrun_give_issue", new ToolStepWords("Giving a teammate an issue", "Gave a teammate an issue", "give a teammate an issue")],
     ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
     ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
     ["teamrun_cancel_reminder", new ToolStepWords("Cancelling a reminder", "Cancelled a reminder", "cancel a reminder")],
@@ -2282,6 +2308,7 @@ export class Resources {
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
     [ChatAction.EndFlag]: "Couldn't end the flag",
     [ChatAction.EndNotPutBack]: "Couldn't end the note about files not put back",
+    [ChatAction.GiveIssue]: "Couldn't give the issue",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
     [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };
@@ -3049,6 +3076,46 @@ export class Resources {
 
   public static formatIssuesUnread(path: string, reason: string): string {
     return `Couldn't read the issues of ${path}: ${reason}`;
+  }
+
+  public static formatIssueUrl(host: string, path: string, number: number): string {
+    return `https://${host}/${path}/issues/${number}`;
+  }
+
+  public static formatIssueRepository(owner: string, repository: string): string {
+    return `${owner}/${repository}`;
+  }
+
+  public static formatIssueName(path: string, number: number): string {
+    return `${path}#${number}`;
+  }
+
+  public static formatAddIssueTo(name: string): string {
+    return `Add issue to ${name}`;
+  }
+
+  public static formatRemoveIssueFrom(name: string): string {
+    return `Remove from ${name}`;
+  }
+
+  public static formatIssueRepositoriesUnread(reason: string): string {
+    return `Name the issue's repository too, such as owner/repository#12. ${reason}`;
+  }
+
+  public static formatIssueGivenElsewhere(name: string): string {
+    return `${name} is given. This chat doesn't work in its repository, so it shows under All chats.`;
+  }
+
+  public static formatIssueNotFound(name: string): string {
+    return `TeamRun can't find ${name} on GitHub, or your sign-in may not read it.`;
+  }
+
+  public static formatNotAnIssue(name: string): string {
+    return `${name} is a pull request, not an issue.`;
+  }
+
+  public static formatIssueClosed(name: string): string {
+    return `${name} is closed already.`;
   }
 
   public static formatIssuesNotSettled(path: string, reason: string): string {
@@ -3896,6 +3963,11 @@ export class Resources {
     return `${name} (leads ${department})`;
   }
 
+  public static formatOrganizationMissed(names: readonly string[], isInBox: boolean): string {
+    return isInBox ? `This message didn't reach ${Resources.formatNames(names)}. Send it again to reach ${names.length === 1 ? "that teammate" : "them"}.`
+      : `An earlier message didn't reach ${Resources.formatNames(names)}. The box has changed since, so sending goes to everyone.`;
+  }
+
   public static formatOrganizationReach(count: number): string {
     return count === 1 ? "Goes to 1 teammate" : `Goes to ${count} teammates`;
   }
@@ -3936,8 +4008,8 @@ export class Resources {
     return `Delete ${name}? Its units go, and its teammates leave it. The teammates themselves and their chats stay.`;
   }
 
-  public static formatOrganizationFanOutRetry(key: string, text: string, sources: readonly string[]): string {
-    return JSON.stringify([key, text, sources]);
+  public static formatOrganizationFanOutRetry(text: string, sources: readonly string[]): string {
+    return JSON.stringify([text, sources]);
   }
 
 

@@ -30,7 +30,8 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 @Component({
   imports: [TeammatePullRequestsComponent],
-  template: "<nol-teamrun-teammate-pull-requests [teammateId]=\"teammateId()\" name=\"Builder\" />"
+  template: "<nol-teamrun-teammate-pull-requests #work [teammateId]=\"teammateId()\" name=\"Builder\" />"
+    + "<button class=\"avatar\" #avatar (click)=\"work.addIssue(avatar)\">B</button>"
 })
 class CountsHostComponent {
   public readonly teammateId: WritableSignal<string> = signal("t1");
@@ -121,7 +122,7 @@ describe("TeammatePullRequestsComponent", () => {
     const card = openCard();
 
     expect([card.getAttribute("aria-label"), PartReads.text(card, ".name"), PartReads.text(card, ".total")]).toEqual(["Builder", "Builder", "5 pull requests"]);
-    expect(texts(card, ".heading")).toEqual(["Failing", "Pull requests"]);
+    expect(texts(card, ".heading")).toEqual(["Failing", "Pull requests", "Issues"]);
     expect(texts(card, ".title")).toEqual(["Change 5", "Change 4", "Change 3", "Change 2", "Change 1"]);
     expect(texts(card, ".place")).toEqual(["app#5", "app#4", "app#3", "app#2", "app#1"]);
     expect([...card.querySelectorAll(".state")].map(t => texts(t, ".check, .checks-state, .review"))).toEqual([
@@ -197,6 +198,84 @@ describe("TeammatePullRequestsComponent", () => {
     PartReads.one(card, ".more").click();
     await Wait.until(() => expect([card.querySelectorAll("nol-teamrun-issue-row").length, card.querySelector(".more")]).toEqual([3, null]));
     await Wait.until(() => expect(document.activeElement?.textContent).toBe("Issue 8"));
+  });
+
+  it("adds an issue from the card, whose field takes the place of its button and keeps the card open, and shows it at once", async () => {
+    let numbers = [7];
+    nameIssues(7);
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(numbers.map(t => PullRequestSamples.namedIssue("t1", "app", t))).toJson())
+      .answerModule("git-github.readReference", () => PullRequestSamples.issue("app", 8).toJson())
+      .answer(MethodName.TeammateIssueGive, () => {
+        numbers = [7, 8];
+        return null;
+      });
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["issues 1"]));
+    await screen.elementLocator(button()).hover();
+    const card = await Wait.until(() => PartReads.one(document, ".card"));
+    const add = PartReads.one(card, ".add-issue");
+    expect([add.getAttribute("aria-label"), card.querySelector("input")]).toEqual(["Add issue", null]);
+
+    await screen.elementLocator(add).click();
+    const field = await Wait.until(() => PartReads.inputOf(PartReads.one(card, "input")));
+    await Wait.until(() => expect([document.activeElement, getComputedStyle(add).visibility]).toEqual([field, "hidden"]));
+    await screen.elementLocator(PartReads.one(page.element, ".avatar")).hover();
+    await userEvent.fill(field, "noldova-com/app#8");
+    await userEvent.keyboard("{Enter}");
+
+    await Wait.until(() => expect([texts(card, ".title"), card.querySelector("input"), document.activeElement]).toEqual([["Issue 7", "Issue 8"], null, add]));
+    expect([context.requestCount("git-github.readReference"), document.querySelector(".card")]).toEqual([1, card]);
+    await screen.elementLocator(add).click();
+    await Wait.until(() => expect(document.activeElement).toBe(card.querySelector("input")));
+    await screen.elementLocator(PartReads.one(page.element, ".avatar")).hover();
+    await userEvent.keyboard("{Escape}");
+    await Wait.until(() => expect([card.querySelector("input"), document.activeElement, document.querySelector(".card")]).toEqual([null, add, card]));
+    await Wait.until(() => expect(document.querySelector("[role=tooltip]")?.textContent.trim()).toBe("Add issue"));
+    await userEvent.keyboard("{Escape}");
+    await Wait.until(() => expect([document.querySelector("[role=tooltip]"), document.querySelector(".card")]).toEqual([null, card]));
+    await userEvent.keyboard("{Escape}");
+    await Wait.until(() => expect(document.querySelector(".card")).toBeNull());
+  });
+
+  it("opens a card with the field for a teammate that has nothing yet, and goes away again on Escape and on a press beside it", async () => {
+    nameIssues();
+    await showAsync();
+    const avatar = PartReads.one(page.element, ".avatar");
+    expect(page.element.querySelector(".counts")).toBeNull();
+
+    avatar.click();
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(PartReads.one(document, ".card"), "input")));
+    expect([counts(), button().getAttribute("aria-label"), texts(document, ".card .heading")]).toEqual([["issues"], "Builder", ["Issues"]]);
+    await userEvent.keyboard("{Escape}");
+
+    await Wait.until(() => expect([page.element.querySelector(".counts"), document.querySelector(".card"), document.activeElement]).toEqual([null, null, avatar]));
+    avatar.click();
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(PartReads.one(document, ".card"), "input")));
+    document.body.click();
+
+    await Wait.until(() => expect([page.element.querySelector(".counts"), document.querySelector(".card")]).toEqual([null, null]));
+  });
+
+  it("takes an issue from the teammate in a row's menu and moves the focus to the button that adds one", async () => {
+    let numbers = [7, 8];
+    nameIssues(7, 8);
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(numbers.map(t => PullRequestSamples.namedIssue("t1", "app", t))).toJson())
+      .answer(MethodName.TeammateIssueGive, () => {
+        numbers = [8];
+        return null;
+      });
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["issues 2"]));
+    const card = openCard();
+    await Wait.until(() => expect(document.activeElement).toBe(card));
+
+    PartReads.one(card, "nol-teamrun-issue-row .actions").focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(document.activeElement?.textContent.trim()).toBe("Remove from Builder"));
+    await userEvent.keyboard("{Enter}");
+
+    await Wait.until(() => expect(texts(card, ".title")).toEqual(["Issue 8"]));
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(card, ".add-issue")));
   });
 
   it("shows only issues for a teammate with no pull request, and says when they couldn't be read", async () => {

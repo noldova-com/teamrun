@@ -1620,7 +1620,8 @@ describe("ProvidersViewComponent", () => {
   });
 
   it("edits a provider in its dialog from its menu, starting from its name and folder", async () => {
-    await create();
+    await create(t => t.answer(MethodName.ProviderCheck, () => new Provider("a2", "grok", "Office", "D:\\profiles\\office", AuthStatus.LoggedIn, null, "1.0",
+      SampleData.timestamp, null, SampleData.timestamp).toJson()));
     context.chosenFolder = "D:\\profiles\\office";
 
     await choose(".nol-teamrun-edit", row("Home"));
@@ -1640,7 +1641,8 @@ describe("ProvidersViewComponent", () => {
     expect([params.providerId, params.label, params.profileDir]).toEqual(["a2", "Office", "D:\\profiles\\office"]);
     expect(document.querySelector(".nol-dialog-title")).toBeNull();
     expect(texts(".nol-teamrun-item-name")).toEqual(["Work", "Office"]);
-    expect(statusOf("Office")).toBe(Resources.providerStatusLabels[AuthStatus.Unknown]);
+    expect(ProviderIdParams.fromJson(context.parametersOf(MethodName.ProviderCheck)).providerId).toBe("a2");
+    await Wait.until(() => expect(statusOf("Office")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedIn]));
   });
 
   it("asks Remove in the provider's row, naming the teammates that use it, keeps it on Keep with the focus back on its menu, and removes it on Remove with the " +

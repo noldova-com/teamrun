@@ -228,6 +228,12 @@ export class Resources {
   public static readonly computerUseChatActions: readonly string[] = [Resources.computerUseScreenAction, Resources.computerUseAppAction];
   public static readonly computerUseAppsService: string = "computer-use.apps";
   public static readonly gitHubAccessService: string = "git-github.access";
+  public static readonly gitHubReferencesService: string = "git-github.references";
+  public static readonly gitHubIssueKind: string = "Issue";
+  public static readonly gitHubNotOn: string = "TeamRun's GitHub part isn't on.";
+  public static readonly gitHubRepositoryHidden: string = "The repository isn't there, or no GitHub account signed in to TeamRun can read it.";
+  public static readonly gitHubTooSlow: string = "GitHub didn't answer in time.";
+  public static readonly issueReadTimeout: number = 10_000;
   public static readonly gitRepositoriesService: string = "git.repositories";
   public static readonly originRemote: string = "origin";
   public static readonly gitHubHost: string = "github.com";
@@ -636,6 +642,16 @@ export class Resources {
   public static readonly takeWaitingOrder: string = "They come one at a time while you use tools. They were queued to be read after your current work: "
     + "answer or note each one, but do its work in the order the person asked for. One that no longer fits into this reply starts its own reply afterwards.";
   public static readonly alwaysLoadedMeta: JsonObject = { "anthropic/alwaysLoad": true };
+  public static readonly giveIssueTool: string = "teamrun_give_issue";
+  public static readonly giveIssueTitle: string = "Give a teammate an issue";
+  public static readonly giveIssueDescription: string = "Says which teammate works on an issue, so that the person sees it beside that teammate, also before any "
+    + "work on it. It sends no message. An issue belongs to one teammate: giving it again moves it. Without teammate_id, it takes the issue from the teammate that has it. "
+    + "It refuses an issue that isn't there or is closed, and a pull request.";
+  public static readonly issueArgument: string = "issue";
+  public static readonly issueDescription: string = "The issue's address, or owner/repository#12 when it is on GitHub.";
+  public static readonly issueTeammateIdDescription: string = "The id of the teammate that gets the issue, as teamrun_list_teammates gives it. "
+    + "Leave it out to take the issue away.";
+  public static readonly issueField: string = "issue";
   public static readonly flagTool: string = "teamrun_flag_for_person";
   public static readonly flagTitle: string = "Flag something for the person";
   public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "
@@ -902,6 +918,26 @@ export class Resources {
 
   public static formatEventTooLarge(name: string, length: number, limit: number): string {
     return `The event ${name} is ${length} characters, over the frame limit of ${limit}, so it was not sent.`;
+  }
+
+  public static formatIssueName(path: string, number: number): string {
+    return `${path}#${number}`;
+  }
+
+  public static formatIssueNotFound(name: string): string {
+    return `Nothing was given: ${name} isn't there.`;
+  }
+
+  public static formatNotAnIssue(name: string): string {
+    return `Nothing was given: ${name} is a pull request, not an issue.`;
+  }
+
+  public static formatIssueClosed(name: string): string {
+    return `Nothing was given: ${name} is closed.`;
+  }
+
+  public static formatIssueGivenUnread(name: string, reason: string): string {
+    return `Done, but TeamRun couldn't read ${name}, so check that it's there: ${reason}`;
   }
 
   public static formatSharedMcpAccountInactive(account: string): string {

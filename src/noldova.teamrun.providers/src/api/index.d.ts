@@ -3710,13 +3710,13 @@ export declare class Resources {
   public static readonly usedPercentField: string;
   public static readonly resetsAtField: string;
   /**
-   * The length in minutes of Codex's five-hour window.
+   * The length in minutes of each window Codex limits a plan by.
    */
-  public static readonly codexFiveHourMinutes: number;
+  public static readonly codexWindowMinutes: ReadonlyMap<PlanWindowName, number>;
   /**
-   * The length in minutes of Codex's weekly window.
+   * How far a window's reported length may be from its usual one, as a share of it; Codex's own client allows the same.
    */
-  public static readonly codexWeeklyMinutes: number;
+  public static readonly codexWindowTolerance: number;
   public static readonly millisecondsPerSecond: number;
   public static readonly percentScale: number;
   /**
@@ -5450,6 +5450,11 @@ export declare class Resources {
    * The subtype of Claude Code's system message that marks where it compacted its context: `compact_boundary`.
    */
   public static readonly compactBoundarySubtype: "compact_boundary";
+  /**
+   * The subtype of Claude Code's system message that says another model answers after a refusal, and which messages that takes back:
+   * `model_refusal_fallback`.
+   */
+  public static readonly modelRefusalFallbackSubtype: "model_refusal_fallback";
   public static readonly statusSubtype: "status";
   public static readonly compactingStatus: "compacting";
   /**
@@ -6824,9 +6829,10 @@ export declare class Resources {
   public static readonly routedTeamRunToolPrefix: string;
   /**
    * An ACP title or routed tool name that names one of TeamRun's tools, in the recorded forms `teamrun__<tool>` (Grok), `teamrun-<tool>` (Copilot),
-   * `mcp__teamrun__<tool>` (Kimi Code), `mcp_teamrun.<tool>` (Vibe), `mcp_teamrun_<tool>` (fx) and `teamrun_<tool>` (Kilo and OpenCode 1), with the
-   * tool's name in its group. The last two forms count only for a tool whose own name starts with `browser_`, `computer_`, `git_`, `teamrun_` or
-   * `terminal_`, so that a bare `teamrun_list_chats` isn't read as `list_chats`.
+   * `mcp__teamrun__<tool>` (Kimi Code), `mcp_teamrun.<tool>` (Vibe), `mcp_teamrun_<tool>` (fx), `teamrun_<tool>` (Kilo and OpenCode 1),
+   * `teamrun · <tool>` (siGit Code) and `teamrun/<tool>` (fast-agent), with the tool's name in its group. The last four forms count only for a tool
+   * whose own name starts with `browser_`, `computer_`, `git_`, `teamrun_` or `terminal_`, so that a bare `teamrun_list_chats` isn't read as
+   * `list_chats`, nor a file's path such as `teamrun/notes` as a tool.
    */
   public static readonly acpTeamRunToolPattern: RegExp;
   /** A TeamRun tool's name: letters and digits joined by single `_`. */
@@ -7491,6 +7497,10 @@ export declare class Resources {
   public static readonly claudeWakeWentIdle: string;
   public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
+  /**
+   * The note that stands in place of a text Claude Code took back, such as after a refusal or a dropped response.
+   */
+  public static readonly claudeAnswerTakenBack: string;
   public static readonly claudeDenied: string;
   public static readonly claudeUnownedToolDenied: string;
   /**
@@ -9332,6 +9342,12 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatSleep(milliseconds: number | null): string;
+  /**
+   * Formats the note for a picture file that Codex looked at.
+   * @param path The file.
+   * @returns The text.
+   */
+  public static formatViewedImage(path: string): string;
   /**
    * Formats a web search.
    * @param query The query.

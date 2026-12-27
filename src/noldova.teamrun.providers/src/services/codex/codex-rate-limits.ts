@@ -75,10 +75,15 @@ export class CodexRateLimits {
       : new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, amount);
   }
 
+  private static nameOf(minutes: number): PlanWindowName | null {
+    const named = [...Resources.codexWindowMinutes].find(([, length]) => Math.abs(minutes - length) <= length * Resources.codexWindowTolerance);
+    return Object.isUndefined(named) ? null : named[0];
+  }
+
   private static windowOf(value: JsonValue | undefined): PlanWindow | null {
     const window = UsageValues.objectOf(value);
-    const minutes = window?.[Resources.windowDurationMinsField];
-    const name = minutes === Resources.codexFiveHourMinutes ? PlanWindowName.FiveHour : minutes === Resources.codexWeeklyMinutes ? PlanWindowName.Weekly : null;
+    const minutes = UsageValues.count(window?.[Resources.windowDurationMinsField]);
+    const name = Object.isNull(minutes) ? null : CodexRateLimits.nameOf(minutes);
     const resetsAt = UsageValues.count(window?.[Resources.resetsAtField]);
 
     return UsageValues.window(name, window?.[Resources.usedPercentField], Object.isNull(resetsAt) ? null : new Date(resetsAt * Resources.millisecondsPerSecond).toISOString());

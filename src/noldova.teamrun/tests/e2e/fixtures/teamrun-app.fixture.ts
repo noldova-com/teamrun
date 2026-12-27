@@ -29,6 +29,7 @@ import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
 import { CrashDump } from "./crash-dump.ts";
 import { HangingStart } from "./hanging-start.ts";
+import { HiddenPage } from "./hidden-page.ts";
 import type { HolderListing } from "./holder-listing.ts";
 import { LaunchedApps } from "./launched-apps.ts";
 import { MachineState } from "./machine-state.ts";
@@ -36,6 +37,7 @@ import { PointerPlace } from "./pointer-place.ts";
 import { PollTiming } from "./poll-timing.ts";
 import { ProcessControl } from "./process-control.ts";
 import { ProcessStatus } from "./process-status.ts";
+import type { SavedWork } from "./saved-work.ts";
 import { StartedProcess } from "./started-process.ts";
 import { StartedTests } from "./started-tests.ts";
 import { WindowSize } from "./window-size.ts";
@@ -143,10 +145,11 @@ export class TeamRunApp {
   private left: readonly string[] = [];
   private ended: HolderListing | null = null;
 
-  public constructor(isTraced: boolean = false, runtimeLimit: number = TeamRunApp.RUNTIME_TIMEOUT) {
+  public constructor(isTraced: boolean = false, runtimeLimit: number = TeamRunApp.RUNTIME_TIMEOUT, saved: SavedWork | null = null) {
     this.isTraced = isTraced;
     this.runtimeLimit = runtimeLimit;
-    this.work = TeamRunApp.makeWork(TeamRunApp.workRootOf(process.platform, tmpdir()), work => TeamRunApp.prepareWork(process.platform, work));
+    this.work = saved?.restore()
+      ?? TeamRunApp.makeWork(TeamRunApp.workRootOf(process.platform, tmpdir()), work => TeamRunApp.prepareWork(process.platform, work));
     this.home = path.join(this.work, "home");
     this.data = path.join(this.work, TeamRunApp.DATA_FOLDER);
     this.appData = (WindowsElevation.create()?.isElevated() ?? false) ? `${this.data}${TeamRunApp.ELEVATED_SUFFIX}` : this.data;
@@ -783,11 +786,13 @@ export class TeamRunApp {
         continue;
       if (!Object.isNull(application))
         await TeamRunApp.endRefusedNavigationAsync(application, window.url());
-      const shot = await window.screenshot({ timeout: TeamRunApp.SNAPSHOT_TIMEOUT }).catch(() => null);
+      const isHidden = !Object.isNull(application)
+        && await TeamRunApp.withinAsync(HiddenPage.isHiddenAsync(application, window).catch(() => false), TeamRunApp.SNAPSHOT_TIMEOUT, false);
+      const shot = isHidden ? null : await window.screenshot({ timeout: TeamRunApp.SNAPSHOT_TIMEOUT }).catch(() => null);
       if (!Object.isNull(shot))
         await testInfo.attach(`window-${index}`, { body: shot, contentType: "image/png" });
       const tree = await window.locator("body").ariaSnapshot({ timeout: TeamRunApp.SNAPSHOT_TIMEOUT }).catch((error: unknown) => String(error));
-      await testInfo.attach(`window-${index}.txt`, { body: `${window.url()}\n${tree}`, contentType: "text/plain" });
+      await testInfo.attach(`window-${index}.txt`, { body: `${window.url()}${isHidden ? ` ${HiddenPage.NOTE}` : ""}\n${tree}`, contentType: "text/plain" });
       if (failed)
         process.stdout.write(`window ${index}, ${window.url()}:\n${tree}\n`);
       if (!failed)
@@ -896,12 +901,42 @@ export class TeamRunApp {
       process.stdout.write(`The app's trace wasn't kept: ${failure}\n`);
   }
 
-  public async closeAsync(failed: boolean): Promise<void> {
+  public async runAsync(testInfo: TestInfo, use: (app: TeamRunApp) => Promise<void>, saved: SavedWork | null = null): Promise<void> {
+    let isUsed = false;
+    try {
+      await use(this);
+      isUsed = true;
+    }
+    finally {
+      const failed = !isUsed || testInfo.status !== testInfo.expectedStatus;
+      try {
+        if (failed)
+          await MachineState.attachAsync(testInfo);
+        await this.keepTraceAsync(testInfo, failed);
+        await this.attachAsync(testInfo, failed);
+      }
+      finally {
+        try {
+          await this.closeAsync(failed, saved);
+        }
+        finally {
+          await this.attachCrashesAsync(testInfo);
+        }
+      }
+    }
+    expect(this.closeFault, "what was wrong with the app's exit when the test closed it").toBeNull();
+    expect(this.liveRegistryRequests, "the requests the run made to the live ACP registry's host, which the ACP registry double refused").toEqual([]);
+    expect(this.leftPrograms, `the runtime and its programs that still ran ${this.runtimeLimit} ms after the app ended, which the fixture then ended`).toEqual([]);
+  }
+
+  public async closeAsync(failed: boolean, saved: SavedWork | null = null): Promise<void> {
     try {
       await this.endAppAsync();
       await this.endRuntimeAsync();
       if (failed)
         this.stopStartedPrograms();
+      else
+        saved?.save(this.work);
     }
     finally {
       this.reached = TeamRunApp.liveRequestsOf(this.registryLog);
@@ -1094,30 +1129,8 @@ export const test = base.extend<ITeamRunFixtures>({
     await use();
     StartedTests.end();
   }, { auto: true }],
-  app: async ({ isAppTraced, runtimeLimit }, use, testInfo) => {
-    const app = new TeamRunApp(isAppTraced, runtimeLimit);
-    try {
-      await use(app);
-    }
-    finally {
-      const failed = testInfo.status !== testInfo.expectedStatus;
-      try {
-        if (failed)
-          await MachineState.attachAsync(testInfo);
-        await app.keepTraceAsync(testInfo, failed);
-        await app.attachAsync(testInfo, failed);
-      }
-      finally {
-        try {
-          await app.closeAsync(failed);
-        }
-        finally {
-          await app.attachCrashesAsync(testInfo);
-        }
-      }
-    }
-    expect(app.closeFault, "what was wrong with the app's exit when the test closed it").toBeNull();
-    expect(app.liveRegistryRequests, "the requests the run made to the live ACP registry's host, which the ACP registry double refused").toEqual([]);
-    expect(app.leftPrograms, `the runtime and its programs that still ran ${runtimeLimit} ms after the app ended, which the fixture then ended`).toEqual([]);
+  savedWork: [null, { option: true }],
+  app: async ({ isAppTraced, runtimeLimit, savedWork }, use, testInfo) => {
+    await new TeamRunApp(isAppTraced, runtimeLimit, savedWork).runAsync(testInfo, use);
   }
 });

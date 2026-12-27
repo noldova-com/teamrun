@@ -58,7 +58,7 @@ export class ReplyLinksService {
   }
 
   public openFile(target: string, message: Message, rootPath: string | null, images: readonly ViewedImage[] = []): void {
-    const linked = Object.isNull(rootPath) ? []
+    const linked = Object.isNull(rootPath) || rootPath !== this.store.folderOf(message.chatId) ? []
       : new WrittenImageReader().markdownLinkImagePathsOf(message, rootPath).map(t => ViewedImage.written(message.chatId, message.id, t));
     this.openChatFile(target, message.chatId, rootPath, [...linked, ...images]);
   }

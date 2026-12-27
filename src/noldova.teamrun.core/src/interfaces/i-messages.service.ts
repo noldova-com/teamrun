@@ -61,6 +61,7 @@ export interface IMessagesService {
   updateStreamedAsync(message: Message): Promise<void>;
   isSavedAsync(message: Message): Promise<boolean>;
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean>;
   updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;

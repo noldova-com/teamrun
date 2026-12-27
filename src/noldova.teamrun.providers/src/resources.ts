@@ -2139,8 +2139,8 @@ export class Resources {
   public static readonly useToolFields: readonly string[] = ["tool_name", "tool_input", "tool_input_file", "variant"];
   public static readonly useToolFileFormField: string = "file";
   public static readonly routedTeamRunToolPrefix: string = "teamrun__";
-  public static readonly acpTeamRunToolPattern: RegExp =
-    /^(?:(?:mcp__)?teamrun__|mcp_teamrun\.|teamrun-|(?:mcp_)?teamrun_(?=(?:browser|computer|git|teamrun|terminal)_))([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
+  public static readonly acpTeamRunToolPattern: RegExp = new RegExp("^(?:(?:mcp__)?teamrun__|mcp_teamrun\\.|teamrun-"
+    + "|(?:(?:mcp_)?teamrun_|teamrun/|teamrun · )(?=(?:browser|computer|git|teamrun|terminal)_))([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$", "u");
   public static readonly teamRunToolNamePattern: RegExp = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u;
   public static readonly approvedToolNamePattern: RegExp = /^[A-Za-z0-9_-]+$/;
   public static readonly terminalEscapes: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;
@@ -2913,8 +2913,9 @@ export class Resources {
   public static readonly windowDurationMinsField: string = "windowDurationMins";
   public static readonly usedPercentField: string = "usedPercent";
   public static readonly resetsAtField: string = "resetsAt";
-  public static readonly codexFiveHourMinutes: number = 300;
-  public static readonly codexWeeklyMinutes: number = 10080;
+  public static readonly codexWindowMinutes: ReadonlyMap<PlanWindowName, number> = new Map([[PlanWindowName.FiveHour, 300], [PlanWindowName.Daily, 1440],
+    [PlanWindowName.Weekly, 10_080], [PlanWindowName.Monthly, 43_200], [PlanWindowName.Yearly, 525_600]]);
+  public static readonly codexWindowTolerance: number = 0.05;
   public static readonly millisecondsPerSecond: number = 1000;
   public static readonly percentScale: number = 100;
   public static readonly claudeModelUsageField: string = "modelUsage";
@@ -3061,6 +3062,7 @@ export class Resources {
   public static readonly initSubtype: "init" = "init";
   public static readonly thinkingTokensSubtype: "thinking_tokens" = "thinking_tokens";
   public static readonly compactBoundarySubtype: "compact_boundary" = "compact_boundary";
+  public static readonly modelRefusalFallbackSubtype: "model_refusal_fallback" = "model_refusal_fallback";
   public static readonly statusSubtype: "status" = "status";
   public static readonly compactingStatus: "compacting" = "compacting";
   public static readonly taskStartedSubtype: "task_started" = "task_started";
@@ -3237,6 +3239,7 @@ export class Resources {
   public static readonly claudeWakeWentIdle: string = "Nothing more answered this: Claude Code stopped without finishing it.";
   public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";
   public static readonly turnNotSettled: string = "The turn has not ended yet, so it has no result.";
+  public static readonly claudeAnswerTakenBack: string = "Claude Code took back what it wrote here and answered again.";
   public static readonly claudeDenied: string = "Denied by the TeamRun user.";
   public static readonly claudeUnownedToolDenied: string = "TeamRun stopped this: no turn it let run asked for the tool.";
 
@@ -4190,6 +4193,10 @@ export class Resources {
       return `Waiting up to ${seconds}s`;
     const minutes = Math.floor(seconds / 60);
     return minutes < 60 ? `Waiting up to ${minutes}m ${seconds % 60}s` : `Waiting up to ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  }
+
+  public static formatViewedImage(path: string): string {
+    return `Viewed image: ${path}`;
   }
 
   public static formatWebSearch(query: string): string {

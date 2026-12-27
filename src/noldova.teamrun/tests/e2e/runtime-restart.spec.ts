@@ -63,6 +63,7 @@ for (const isWhole of [false, true]) {
       }
       await app.endByForceAsync();
       await app.startAsync();
+      await app.page.getByRole("tree", { name: "Chats" }).getByRole("treeitem").click({ timeout: 60_000 });
     };
     await app.openChatAsync();
     await app.sendAsync(`${CodexDouble.HOLD_PREFIX}First half`);

@@ -42,4 +42,11 @@ export class SetPageTime extends PageTime {
     for (const run of this.turns.splice(0))
       run();
   }
+
+  public drawTwice(): void {
+    for (let frame = 0; frame < 2; frame++) {
+      this.draw();
+      this.turn();
+    }
+  }
 }

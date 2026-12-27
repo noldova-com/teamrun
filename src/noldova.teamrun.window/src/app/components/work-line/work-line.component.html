@@ -108,8 +108,8 @@ LICENSE file in the root directory of this source tree.
         @if (loadedOf(entry); as loaded) {
           <div class="work-body" role="region" [attr.aria-label]="entry.lead" [attr.data-lone-step]="entry.steps.length === 1 ? entry.key : null">
             @if (loaded.text; as text) {
-              <nol-markdown-view class="work-message" [text]="linked(bodyOf(loaded, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
-                [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)"
+              <nol-markdown-view class="work-message" [attr.data-nol-teamrun-source-chat]="sourceChatOf(entry)" [text]="linked(bodyOf(loaded, text))" [mentions]="mentions()"
+                [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="textReferencesOf(entry)" (linkOpen)="openLink($event, entry)" (fileActivate)="openFile($event, entry)"
                 [nolTeamrunTextClick]="isNote(entry) ? row : null" [selectable]="true" />
             }
             @if (clipOf(loaded); as clip) {
@@ -138,7 +138,7 @@ LICENSE file in the root directory of this source tree.
             }
             @if (entry.steps.length > 0 && !entry.isThought) {
               <nol-teamrun-activity-block [class.single]="entry.steps.length === 1" [message]="loaded.message" [entries]="loaded.steps" [hasSummary]="false" [rootPath]="folder()" [teammates]="store.teammates()"
-                [expansion]="expansionOf(entry)" [mentions]="mentions()" [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)" />
+                [expansion]="expansionOf(entry)" [mentions]="mentions()" [references]="references()" (linkOpen)="openLink($event, entry)" (fileActivate)="openFile($event, entry)" />
             }
           </div>
         }

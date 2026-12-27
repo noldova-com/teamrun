@@ -22,33 +22,45 @@ LICENSE file in the root directory of this source tree.
 }
 <div class="groups">
   @for (group of groups(); track group.key) {
-    <section class="group" [class.is-open]="isOpen(group)" [attr.aria-label]="group.name">
+    <section class="group" data-issue-owner [class.is-open]="isOpen(group)" [attr.aria-label]="group.name">
       @if (!isHeadless()) {
-        <button type="button" class="head" [attr.aria-label]="labelOf(group)" [attr.aria-expanded]="isOpen(group)" (click)="toggle(group)">
-          @if (group.isChat) {
-            <span class="chat material-symbols-rounded" aria-hidden="true">{{ resources.workChatIcon }}</span>
-          } @else {
-            <nol-teamrun-teammate-avatar [teammate]="group.teammate" [size]="byline" [decorative]="true" />
+        <div class="top">
+          <button type="button" class="head" [attr.aria-label]="labelOf(group)" [attr.aria-expanded]="isOpen(group)" (click)="toggle(group)">
+            @if (group.isChat) {
+              <span class="chat material-symbols-rounded" aria-hidden="true">{{ resources.workChatIcon }}</span>
+            } @else {
+              <nol-teamrun-teammate-avatar [teammate]="group.teammate" [size]="byline" [decorative]="true" />
+            }
+            <span class="name" data-truncates [nolTooltip]="group.name" [nolTooltipTruncated]="true">{{ group.name }}</span>
+            <span class="arrow material-symbols-rounded" aria-hidden="true">{{ isOpen(group) ? resources.expandedIcon : resources.collapsedIcon }}</span>
+            @if (!isOpen(group)) {
+              <span class="counts" aria-hidden="true">
+                @if (group.unread.length > 0) {
+                  <span class="unread material-symbols-rounded">{{ resources.pullRequestsUnreadIcon }}</span>
+                }
+                @if (!group.isPending && group.failing > 0) {
+                  <span class="count is-failing"><span class="icon" [style.mask-image]="failedMask"></span>{{ resources.formatFailedCount(group.failing) }}</span>
+                }
+                @if (group.issueCount > 0) {
+                  <span class="count"><span class="icon" [style.mask-image]="issueMask"></span>{{ group.issueCount }}</span>
+                }
+                @if (!group.isPending && group.total > 0) {
+                  <span class="count"><span class="icon" [style.mask-image]="openMask"></span>{{ group.total }}</span>
+                }
+              </span>
+            }
+          </button>
+          @if (canAddTo(group)) {
+            <button type="button" nol-icon-button class="add-issue" [class.is-open]="isAdding(group)" [icon]="resources.addIcon"
+              [label]="resources.formatAddIssueTo(group.name)" [nolTooltip]="resources.addIssueLabel" (click)="startAdding(group, $event)"></button>
           }
-          <span class="name" data-truncates [nolTooltip]="group.name" [nolTooltipTruncated]="true">{{ group.name }}</span>
-          <span class="arrow material-symbols-rounded" aria-hidden="true">{{ isOpen(group) ? resources.expandedIcon : resources.collapsedIcon }}</span>
-          @if (!isOpen(group)) {
-            <span class="counts" aria-hidden="true">
-              @if (group.unread.length > 0) {
-                <span class="unread material-symbols-rounded">{{ resources.pullRequestsUnreadIcon }}</span>
-              }
-              @if (!group.isPending && group.failing > 0) {
-                <span class="count is-failing"><span class="icon" [style.mask-image]="failedMask"></span>{{ resources.formatFailedCount(group.failing) }}</span>
-              }
-              @if (group.issueCount > 0) {
-                <span class="count"><span class="icon" [style.mask-image]="issueMask"></span>{{ group.issueCount }}</span>
-              }
-              @if (!group.isPending && group.total > 0) {
-                <span class="count"><span class="icon" [style.mask-image]="openMask"></span>{{ group.total }}</span>
-              }
-            </span>
-          }
-        </button>
+        </div>
+        @if (canAddTo(group) && isAdding(group) && group.teammate; as teammate) {
+          <nol-teamrun-issue-add class="adding" [teammateId]="teammate.id" [chatId]="chatId()" (given)="noteGiven(group, $event)" (closed)="stopAdding()" />
+        }
+        @if (canAddTo(group) && givenNoteOf(group); as text) {
+          <p class="note in-group" role="status">{{ text }}</p>
+        }
       }
       @if (isHeadless() || isOpen(group)) {
         <ul class="rows" [class.is-headless]="isHeadless()">
@@ -59,7 +71,7 @@ LICENSE file in the root directory of this source tree.
             <li><nol-teamrun-numbered-pull-request-row [item]="item" /></li>
           }
           @for (item of group.issues.items; track item.url) {
-            <li><nol-teamrun-issue-row [item]="item" /></li>
+            <li><nol-teamrun-issue-row [item]="item" [teammateId]="group.teammate?.id ?? null" [teammateName]="group.name" /></li>
           }
         </ul>
         @for (failure of group.unread; track failure.key) {

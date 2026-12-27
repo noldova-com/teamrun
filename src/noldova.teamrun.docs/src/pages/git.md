@@ -55,6 +55,7 @@ Your teammates' Git tools work in an Azure DevOps repository as in any other; th
 
 The Git view lists the repository's changed files in two groups, **Changes** and **Staged**, as a tree of folders or as a list.
 During a merge that stopped on conflicts, a **Conflicts** group shows above them; it doesn't fold, and choosing a file there opens its conflicts to resolve them.
+When a cherry-pick or a revert has nothing left to commit, choose **Skip this commit** in the Git view or on the page of its conflicts.
 Choose a file to open its diff, where each change's actions sit in the gutter.
 While its diff is the tab in front, the file's row is marked in the list, whichever way you opened the diff.
 A file that's in both **Changes** and **Staged** is marked only in the group whose diff you see, and the mark follows the file when you stage or unstage it.
@@ -68,6 +69,8 @@ The colour of a line number and a stripe at the edge of the gutter mark a change
 Choose **Show 12 unchanged lines**, for example, to see the lines between two changes.
 
 ![A diff's header with the path src, app, greeting.ts, and app's list open: format.ts and greeting.ts, the open file, checked](/screenshots/git-diff-path.png)
+
+A staged file with a new name is compared with the file it was before, so you see only your edits.
 
 Open a file's diff again, and you're back at the line where you left it.
 TeamRun remembers this for the last 50 files while its window stays open, and only as long as neither side of the diff has changed.
@@ -84,6 +87,9 @@ With **Find in selection** on, **Replace all** changes nothing outside the selec
 - Discarding asks first, and **Discard all** names how many files it discards.
   A discard keeps a checkpoint, so **Recent actions** can undo it.
 - A long stage counts the files Git has added so far, with **Cancel**, which keeps what was already staged.
+- **Amend the last commit** adds the staged changes to your last commit, and fills in its message for you to change.
+  You can't amend a commit that is already pushed.
+  It turns itself off once the branch has another last commit.
 
 The branch card above the lists names the branch, with **Open history**, **Pull** and **Push**, or **Publish branch** for a branch that isn't on the remote yet.
 Point at a button for its name, or, for **Pull**, what it runs.
@@ -145,7 +151,7 @@ For a repository with 100 or more open pull requests, it asks at most every 30 m
 The **Work** view in the right dock lists open pull requests with their checks, review and lines added and removed, and under them each teammate's open issues; choose a title to open one.
 **This chat** shows the shown chat's, in a group for each teammate when they belong to more than one, and **All chats** shows every teammate's and every chat's.
 A teammate's group shows its avatar, and a chat's own group a chat sign.
-**This chat** shows only the issues in the repositories of the chat's branches.
+**This chat** shows only the issues in the chat's repositories, with or without a checked-out branch.
 In **All chats** a group stays folded with its counts, unless one of its pull requests has a failing check; choose a group's name to fold or open it.
 Under the pull requests, each of the shown chat's repositories shows its uncommitted files and lines.
 Changes without counted lines, such as only pictures, show no line numbers.
@@ -161,7 +167,7 @@ Each teammate above the chat has a count of its open issues and one of its open 
 Beside them stands how many have a failing check or, when none does, how many have checks running; a teammate with nothing open has no count.
 Rest the pointer on the counts, or reach them with `Tab`, for a card of them: failing pull requests first, each with its title, repository and number, its failed checks, and its review, then the issues.
 Choose a title to open the pull request or the issue, or a failed check to open its page.
-A push, a review, a merge or finished checks show within seconds when your GitHub account has access to GitHub's event streams, a preview GitHub grants to each account.
+A push, a review, a merge or finished checks show within seconds only when GitHub has let your account into its event streams, a preview with a wait list.
 Otherwise TeamRun reads each open pull request again about every 3 minutes, and about every minute while its checks run.
 With many open ones on a GitHub Enterprise server it reads each less often, with 30 about every 12 minutes.
 Opening a card reads that teammate's pull requests again when they are over a minute old.
@@ -169,6 +175,16 @@ While TeamRun's window isn't in front, it reads them less often, and while the w
 The card shows five at first, and a button such as **Show 3 more pull requests** shows the rest; **Work** opens the Work view.
 
 An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, the title or text of its pull request, or the message of a commit it pushed.
+You can also give a teammate an issue yourself; then it shows at once, in the Work view under **All chats** when this chat doesn't work in its repository.
+Press **+** beside **Issues** in the teammate's card, or beside its name in the Work view, or choose **Add issue…** in the menu of its avatar above the chat.
+Write the issue's address, a name such as `owner/repository#12`, or only its number when the chat works in one GitHub repository, and press `Enter`.
+TeamRun says so when it can't find the issue, or when it's closed or a pull request.
+To take an issue away, rest the pointer on its row, press **…** and choose **Remove from** with the teammate's name.
+Giving an issue sends the teammate no message and starts no work.
+These controls show while you're signed in to GitHub.
+A teammate can also give another one an issue with a tool.
+It stays there, whatever a later message or commit names, until somebody gives it to another teammate, takes it away, or it's closed.
+An issue that was taken away belongs to nobody until somebody gives it again.
 An issue that a message only mentions doesn't show, and neither does a closed one.
 When it fits two teammates, the one a message named it to last has it.
 TeamRun reads the messages of commits from the clone after each push, and tries again for seven days when it can't read them.

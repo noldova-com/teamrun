@@ -47,6 +47,7 @@ export class OrganizationAddTeammateDialogComponent {
   public readonly closed: OutputEmitterRef<void> = output<void>();
 
   public static open(dialogs: DialogService, store: ChatStoreService, organization: OrganizationStoreService, parent: OrganizationParent, title: string): void {
+    organization.clearActionError();
     const dialog = dialogs.open(OrganizationAddTeammateDialogComponent, ".nol-teamrun-add-teammate-choice");
     dialog.componentRef?.setInput("store", store);
     dialog.componentRef?.setInput("organization", organization);

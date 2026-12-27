@@ -14,7 +14,15 @@ export class Resources {
   public static readonly mentionBacktick: string = "`";
   public static readonly mentionTilde: string = "~";
   public static readonly mentionFenceLength: number = 3;
-  public static readonly mentionCandidatePattern: RegExp = /(?<![\p{L}\p{M}\p{Nd}_@.\/:\-])@([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
+  public static readonly mentionFenceIndent: number = 3;
+  public static readonly mentionFenceLeadPattern: RegExp = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*$/u;
+  public static readonly mentionFenceOpenPattern: RegExp = /[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(?:`{3,}|~{3,})/uy;
+  public static readonly mentionFenceMarkerPattern: RegExp = /[`~]/u;
+  public static readonly mentionTab: string = "\t";
+  public static readonly mentionTabWidth: number = 4;
+  public static readonly mentionFenceClosePattern: RegExp = /^[ \t]*(?:`{3,}|~{3,})[ \t]*\r?$/u;
+  public static readonly mentionEmphasis: string = "_";
+  public static readonly mentionCandidatePattern: RegExp = /(?<![\p{L}\p{M}\p{Nd}@.\/:\-]_*)@([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionNextWordPattern: RegExp = / +([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionQuotedLinePattern: RegExp = / {0,3}>[^\n]*/uy;
   public static readonly mentionTokenStart: string = "[";
@@ -541,6 +549,7 @@ export class Resources {
   public static readonly commitIdField: string = "commitId";
   public static readonly unreadTextsField: string = "unreadTexts";
   public static readonly issuesField: string = "issues";
+  public static readonly issueField: string = "issue";
   public static readonly namedAtField: string = "namedAt";
   public static readonly newestAtField: string = "newestAt";
   public static readonly isWholeField: string = "isWhole";

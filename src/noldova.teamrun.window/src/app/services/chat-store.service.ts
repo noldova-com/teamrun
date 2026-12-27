@@ -108,6 +108,7 @@ import {
   NameOrder,
   OutsideConnection,
   type OwnMcpServer,
+  type Organization,
   PlanUsage,
   PlanUsageParams,
   PlanWait,
@@ -231,6 +232,7 @@ import { ClockService } from "./clock.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
+import { OrganizationCatalog } from "./organization-catalog";
 import { PlanReads } from "./plan-reads";
 import { StepTextBudget } from "./step-text-budget";
 
@@ -548,6 +550,10 @@ export class ChatStoreService {
     return store;
   }
 
+  public static organizationIdOf(conversation: Chat): string | null {
+    return conversation.organizationChat?.organizationId ?? conversation.place?.organizationId ?? null;
+  }
+
   public static watch(context: IWindowPartContext): ChatStoreService {
     const found = ChatStoreService.stores.get(context);
     if (!Object.isUndefined(found))
@@ -834,7 +840,10 @@ export class ChatStoreService {
 
   public folderOf(conversationId: string): string | null {
     const conversation = this.findConversation(conversationId);
-    return conversation?.folder ?? this.projects().find(t => t.id === conversation?.projectId)?.rootPath ?? null;
+    if (Object.isNull(conversation))
+      return null;
+    const root = this.projects().find(t => t.id === conversation.projectId)?.rootPath ?? null;
+    return conversation.mainFolderIn(root, Object.isNull(ChatStoreService.organizationIdOf(conversation)) ? [] : this.organizations());
   }
 
   public isFolderMissing(projectId: string): boolean {
@@ -2257,11 +2266,16 @@ export class ChatStoreService {
     return this.perform(async () => {
       const params = new ProviderUpdateParams(providerId, label, profileDir, null, binaryPath, serverAddress);
       const before = this.providersSignal();
-      const provider = Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson()));
-      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
-      if (!Object.isNull(provider.serverAddress) && !before.some(t => t.id === provider.id && t.serverAddress === provider.serverAddress))
-        void this.checkProvider(provider.id, report);
+      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson())), report);
     }, report);
+  }
+
+  private takeChangedProvider(before: readonly Provider[], provider: Provider, report: (message: string) => void): void {
+    this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+    const signsInAsBefore = before.some(t => t.id === provider.id && t.profileDir === provider.profileDir && t.binaryPath === provider.binaryPath
+      && t.apiKeyId === provider.apiKeyId && t.serverAddress === provider.serverAddress);
+    if (provider.enabled && !signsInAsBefore)
+      void this.checkProvider(provider.id, report);
   }
 
   public async setProviderEnabled(providerId: string, enabled: boolean,
@@ -2482,8 +2496,9 @@ export class ChatStoreService {
 
   public async setProviderApiKey(providerId: string, apiKeyId: string | null, report: (message: string) => void): Promise<boolean> {
     return this.perform(async () => {
-      const provider = Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, new ProviderApiKeySetParams(providerId, apiKeyId).toJson()));
-      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+      const params = new ProviderApiKeySetParams(providerId, apiKeyId);
+      const before = this.providersSignal();
+      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, params.toJson())), report);
     }, report);
   }
 
@@ -2987,6 +3002,12 @@ export class ChatStoreService {
       case EventName.PlanUsageUpdated:
         this.upsertPlanUsage(PlanUsage.fromJson(event.payload));
         break;
+      case EventName.PlanUsageCleared: {
+        const { kind, providerId } = PlanUsageParams.fromJson(event.payload);
+        this.planReads.delete(ChatStoreService.planReadKey(kind, providerId));
+        this.planUsagesSignal.update(t => t.filter(u => u.kind !== kind || u.providerId !== providerId));
+        break;
+      }
       case EventName.DetailAppended:
       case EventName.DetailUpdated: {
         const payload = DetailEventPayload.fromJson(event.payload);
@@ -3804,6 +3825,10 @@ export class ChatStoreService {
     }
     if (this.selectedConversationId() === conversation.id)
       this.selectedProjectIdSignal.set(conversation.projectId);
+  }
+
+  private organizations(): readonly Organization[] {
+    return untracked(() => OrganizationCatalog.of(this.context)).organizations();
   }
 
   private findConversation(conversationId: string | null): Chat | null {

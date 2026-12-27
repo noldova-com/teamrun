@@ -112,6 +112,14 @@ export class MessageTable {
     return this.saved.get(message.id)?.holds(message) === true;
   }
 
+  public async isHeldAsync(message: Message, transaction: SqlTransaction): Promise<boolean> {
+    if (this.isSaved(message))
+      return true;
+    const query = new MessageQuery(Resources.selectMessageById, [message.id], MessageReach.ofMessage(message.id));
+    const json = JSON.stringify(message.toJson());
+    return this.reader.readAll(await this.queryAsync(query, transaction)).some(t => JSON.stringify(t.toJson()) === json);
+  }
+
   public async listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>> {
     return new Set((await transaction.queryAsync(new SqlQuery(Resources.selectUnjoinedRepliesByIds, [JSON.stringify(messageIds)]))).map(t => t.readString(Resources.idColumn)));
   }
@@ -153,19 +161,20 @@ export class MessageTable {
     }
   }
 
-  public async updateOpenAsync(message: Message, isStreamed: boolean): Promise<void> {
+  public async updateOpenAsync(message: Message, isStreamed: boolean, held: Message | null = null): Promise<boolean> {
     const reply = new SavedReply(message);
     const maySettleLater = isStreamed && (MessageFacts.isOpenStatus(message.status) || this.saved.get(message.id)?.message.status === message.status);
     this.stepped.set(message.id, new SteppedReply(message.id, message.chatId));
-    const isFound = await this.runInTransactionAsync(t => {
+    const isFound = await this.runInTransactionAsync(async t => {
       if (maySettleLater)
         UnflushedTransaction.mark(t);
-      return this.writeOpenAsync(reply, t);
+      return (Object.isNull(held) || await this.isHeldAsync(held, t)) && this.writeOpenAsync(reply, t);
     });
     if (isFound)
       reply.markStored();
     else
       this.saved.delete(message.id);
+    return isFound;
   }
 
   public async appendStepAsync(message: Message, detail: MessageDetail): Promise<Message | null> {

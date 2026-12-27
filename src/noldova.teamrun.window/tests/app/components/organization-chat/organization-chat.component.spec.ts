@@ -28,6 +28,7 @@ import { ComposerComponent } from "../../../../src/app/components/composer/compo
 import { OrganizationChatComponent } from "../../../../src/app/components/organization-chat/organization-chat.component";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { KeptComposerDraftService } from "../../../../src/app/services/kept-composer-draft.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { OrganizationScope } from "../../../../src/app/services/organization-scope";
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
@@ -439,12 +440,159 @@ describe("OrganizationChatComponent", () => {
     expect([requested.mock.calls, texts("[role=alert]")]).toEqual([[["alice"]], []]);
   });
 
+  describe("a message to a group that is still being sent when the person looks elsewhere", () => {
+    const stored = (): unknown => JSON.parse(Required.of(globalThis.localStorage.getItem(Resources.keptComposerDraftsStorageKey)));
+    const draftKey = Resources.formatOrganizationDraftKey("my-organization", OrganizationTarget.department("d1"));
+    const missedBob = Resources.formatOrganizationMissed(["Bob"], true);
+    let saving: DeferredResponse;
+    const look = async (target: OrganizationTarget): Promise<void> => {
+      fixture.componentRef.setInput("target", target);
+      const isGroup = target.kind !== OrganizationTargetKind.Teammate;
+      await Wait.until(() => expect(!Object.isNull(element().querySelector(".nol-teamrun-composer-fan-out"))).toBe(isGroup));
+      await fixture.whenStable();
+    };
+    const sendAndLeave = async (): Promise<void> => {
+      kept = [chatOf("alice"), chatOf("bob")];
+      await create(OrganizationTarget.department("d1"));
+      saving = new DeferredResponse();
+      context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "org-bob" ? saving.promise
+        : new MessageSendResult(SampleData.userMessage, []).toJson());
+      await type("Status?");
+      await sendNow();
+      await Wait.until(() => expect(sent()).toHaveLength(2));
+      await look(OrganizationTarget.teammate("alice"));
+    };
+
+    const reopen = async (): Promise<void> => {
+      fixture.destroy();
+      fixture = TestBed.createComponent(OrganizationChatComponent);
+      fixture.componentRef.setInput("target", OrganizationTarget.department("d1"));
+      fixture.autoDetectChanges();
+      await Wait.until(() => expect(box()).not.toBeNull());
+      await fixture.whenStable();
+    };
+    const arrive = (): void => {
+      saving = new DeferredResponse();
+      saving.resolve(new MessageSendResult(SampleData.userMessage, []).toJson());
+    };
+
+    it("leaves an empty box once it is sent, whether the person comes back after or before", async () => {
+      await sendAndLeave();
+      saving.resolve(new MessageSendResult(SampleData.userMessage, []).toJson());
+      await Wait.until(() => expect(stored()).toEqual({}));
+      await look(OrganizationTarget.department("d1"));
+      const after = box()?.value;
+
+      saving = new DeferredResponse();
+      await type("And now?");
+      await sendNow();
+      await Wait.until(() => expect(sent()).toHaveLength(4));
+      await look(OrganizationTarget.teammate("alice"));
+      await look(OrganizationTarget.department("d1"));
+      const before = [box()?.value, stored()];
+      await type("Next");
+      saving.resolve(new MessageSendResult(SampleData.userMessage, []).toJson());
+      await Wait.until(() => expect(stored()).toEqual({ [draftKey]: "Next" }));
+      await fixture.whenStable();
+
+      expect([after, before, box()?.value, texts("[role=alert]")]).toEqual(["", ["", { [draftKey]: "And now?" }], "Next", []]);
+    });
+
+    it("keeps the message and names who didn't get it, also in a new panel, which sends it to that one alone", async () => {
+      await sendAndLeave();
+      saving.reject(new Error("Not sent."));
+      await Wait.until(() => expect(KeptComposerDraftService.of(context).missedOf(draftKey)?.teammateIds).toEqual(["bob"]));
+      const elsewhere = texts("[role=alert]");
+      await look(OrganizationTarget.department("d1"));
+      const back = [box()?.value, texts("[role=alert]")];
+      await reopen();
+      await Wait.until(() => expect([box()?.value, texts("[role=alert]")]).toEqual(["Status?", [missedBob]]));
+
+      arrive();
+      await sendNow();
+      await Wait.until(() => expect(box()?.value).toBe(""));
+
+      expect([elsewhere, back, sent().map(t => t.chatId), texts("[role=alert]")])
+        .toEqual([[], ["Status?", [missedBob]], ["org-alice", "org-bob", "org-bob"], []]);
+    });
+
+    it("still names whom it missed once the message that waited behind it reached everyone, and sends it again to that one alone", async () => {
+      await sendAndLeave();
+      await look(OrganizationTarget.department("d1"));
+      await type("Second");
+      await sendNow();
+      await fixture.whenStable();
+      saving.reject(new Error("Not sent."));
+      arrive();
+      await Wait.until(() => expect([box()?.value, texts("[role=alert]")]).toEqual(["Status?", [missedBob]]));
+
+      await sendNow();
+      await Wait.until(() => expect(box()?.value).toBe(""));
+
+      expect([sent().map(t => `${t.chatId} ${t.text}`), texts("[role=alert]")])
+        .toEqual([["org-alice Status?", "org-bob Status?", "org-alice Second", "org-bob Second", "org-bob Status?"], []]);
+    });
+
+    it("says that sending goes to everyone while the box holds more than the message that missed someone", async () => {
+      await sendAndLeave();
+      await look(OrganizationTarget.department("d1"));
+      await type("Next");
+      saving.reject(new Error("Not sent."));
+      await Wait.until(() => expect(box()?.value).toBe("Status?\n\nNext"));
+      await fixture.whenStable();
+      const more = texts("[role=alert]");
+      await type("Status?");
+      const same = texts("[role=alert]");
+      await type("Status?\n\nNext");
+
+      arrive();
+      await sendNow();
+      await Wait.until(() => expect(box()?.value).toBe(""));
+
+      expect([more, same, sent().slice(2).map(t => t.chatId), texts("[role=alert]")])
+        .toEqual([[Resources.formatOrganizationMissed(["Bob"], false)], [missedBob], ["org-alice", "org-bob"], []]);
+    });
+
+    it.each([false, true])("sends the next message to the group only after it, written in a new panel: %s", async isNew => {
+      await sendAndLeave();
+      await (isNew ? reopen() : look(OrganizationTarget.department("d1")));
+      await type("Second");
+      await sendNow();
+      await fixture.whenStable();
+      const during = sent().map(t => t.text);
+
+      saving.resolve(new MessageSendResult(SampleData.userMessage, []).toJson());
+      await Wait.until(() => expect(box()?.value).toBe(""));
+
+      expect([during, sent().map(t => `${t.chatId} ${t.text}`)]).toEqual([["Status?", "Status?"],
+        ["org-alice Status?", "org-bob Status?", "org-alice Second", "org-bob Second"]]);
+    });
+
+    it.each([false, true])("stops it and puts the next message, which waits, back into the box when Stop comes, in a new panel: %s", async isNew => {
+      await sendAndLeave();
+      context.answer(MethodName.ChatCancel, () => {
+        saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
+        return [];
+      });
+      await (isNew ? reopen() : look(OrganizationTarget.department("d1")));
+      await type("Second");
+      await sendNow();
+      await Wait.until(() => expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")?.disabled).toBe(false));
+
+      element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")?.click();
+      await Wait.until(() => expect(stored()).toEqual({ [draftKey]: "Second" }));
+      await Wait.until(() => expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.disabled).toBe(false));
+
+      expect([sent().map(t => t.text), box()?.value]).toEqual([["Status?", "Status?"], "Second"]);
+    });
+  });
+
   it("says why a send to a group failed until a send reaches every recipient", async () => {
     openAnswer = () => Promise.reject(new Error("The runtime is busy."));
     await create(OrganizationTarget.department("d1"));
     await type("Status?");
     await sendNow();
-    await Wait.until(() => expect(texts("[role=alert]")).toEqual(["The runtime is busy."]));
+    await Wait.until(() => expect(texts("[role=alert]")).toEqual(["The runtime is busy.", Resources.formatOrganizationMissed(["Alice", "Bob"], true)]));
 
     openAnswer = id => chatOf(id).toJson();
     await sendNow();

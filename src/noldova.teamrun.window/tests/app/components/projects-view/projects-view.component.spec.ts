@@ -25,7 +25,10 @@ import {
   Chat,
   ChatCreateParams,
   ChatIdParams,
+  ChatListMark,
   ChatListParams,
+  ChatListPart,
+  ChatListPartParams,
   ChatMoveParams,
   ChatRenameParams,
   Department,
@@ -1619,7 +1622,40 @@ describe("ProjectsViewComponent", () => {
     expect(chats()).toEqual([scratch.title, older.title]);
   });
 
-  it("puts a new chat behind the ordered chats, as in a project, and a chat the order names no longer leaves no gap", async () => {
+  it("moves a chat only once the whole list is in, so the older chats that come last stay behind the ordered ones", async () => {
+    const note = scratchOf("c6", "Note", "2026-09-12T08:00:00.000Z");
+    const older = scratchOf("c7", "Older note", "2026-09-01T08:00:00.000Z");
+    const rest = new DeferredResponse();
+    const created = create(t => t.answer(MethodName.ChatListPart, u => {
+      const { projectId, after } = ChatListPartParams.fromJson(u);
+      if (!Object.isNull(projectId))
+        return new ChatListPart([], null).toJson();
+      return Object.isNull(after) ? new ChatListPart([scratch, note], new ChatListMark(note.updatedAt, note.id)).toJson() : rest.promise;
+    }));
+    await Wait.until(() => expect(chats()).toEqual([scratch.title, note.title]));
+    await settle();
+    const moveUp = TeamRunCommands.of(context).find(t => t.name === Resources.moveRowUpCommand);
+    conversationRow(note.title).focus();
+    await settle();
+    const isEnabledFirst = moveUp?.isEnabled(null);
+
+    await dragAsync(dragItemOf(conversationRow(note.title)), dragItemOf(conversationRow(scratch.title)));
+    await dropFinished();
+    await settle();
+    expect([store.loaded(), isEnabledFirst, chats(), context.count(MethodName.ProjectsLayoutSave)]).toEqual([false, false, [scratch.title, note.title], 0]);
+
+    rest.resolve(new ChatListPart([older], null).toJson());
+    await created;
+    conversationRow(note.title).focus();
+    await settle();
+    expect(moveUp?.isEnabled(null)).toBe(true);
+    await dragAsync(dragItemOf(conversationRow(note.title)), dragItemOf(conversationRow(scratch.title)));
+
+    await Wait.until(() => expect(chats()).toEqual([note.title, scratch.title, older.title]));
+    expect(layout.layout().conversationOrderOf(Resources.chatsOrderKey)).toEqual([note.id, scratch.id, older.id]);
+  });
+
+  it("puts a new chat above the ordered chats, as in a project, and a chat the order names no longer leaves no gap", async () => {
     const older = scratchOf("c6", "Older note", "2026-09-01T08:00:00.000Z");
     const created = scratchOf("c7", "New chat", "2026-09-14T08:00:00.000Z");
     conversations = [scratch, older];
@@ -1630,7 +1666,20 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(context.keptDocuments.map(u => u.instance)).toEqual([created.id]));
     await settle();
 
-    expect(chats()).toEqual([older.title, scratch.title, created.title]);
+    expect(chats()).toEqual([created.title, older.title, scratch.title]);
+  });
+
+  it("shows a new chat of a project whose chats the person ordered on top, before Show more, and keeps the order below it", async () => {
+    const many = Array.from({ length: Resources.projectConversationCount + 1 }, (_, i) =>
+      new Chat(`m${String(i)}`, "p1", `Chat ${String(i)}`, SampleData.timestamp, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
+    const order = many.map(t => t.id);
+    const later = [new Chat("n1", "p1", "First new", SampleData.timestamp, "2026-10-01T08:00:00.000Z"),
+      new Chat("n2", "p1", "Second new", SampleData.timestamp, "2026-10-02T08:00:00.000Z")];
+    conversations = [...many, ...later];
+    await create(t => t.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
+      .answer(MethodName.ProjectsLayoutRead, () => ({ [Resources.chatOrderField]: { p1: order } })));
+
+    expect(nested()).toEqual(["Second new", "First new", ...many.map(t => t.title)].slice(0, Resources.projectConversationCount));
   });
 
   it("drags a chat only within its own list, neither from the Chats group into a project nor from a project into the group", async () => {
@@ -1808,7 +1857,7 @@ describe("ProjectsViewComponent", () => {
     await release();
     await dropFinished();
 
-    await Wait.until(() => expect(chats()).toEqual(["Note 0", "Note 2", "Note 1", "Started meanwhile"]));
+    await Wait.until(() => expect(chats()).toEqual(["Started meanwhile", "Note 0", "Note 2", "Note 1"]));
     expect(held).toEqual(["Note 0", "Note 1", "Note 2"]);
     expect([...element().querySelectorAll<HTMLElement>(".nol-teamrun-chat-list .nol-teamrun-drag-item")].map(t => t.style.transform)).toEqual(["", "", "", ""]);
   });

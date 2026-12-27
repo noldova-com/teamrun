@@ -307,7 +307,7 @@ export class AcpTurnTests {
       await update({ sessionUpdate: "tool_call", toolCallId: title, title, kind: "read", rawInput: { path: "a" } });
     await update({ sessionUpdate: "tool_call", toolCallId: "r", title: "use_tool", kind: "execute", rawInput: { tool_name: "teamrun__teamrun_edit_page", command: "echo hi > out.txt" } });
     for (const title of ["teamrun-notes-search", "teamrun-notes__search", "mcp__notes__teamrun_show_page", "teamrun/documents", "teamrun.json",
-      "teamrun_show_page", "teamrun_notes_search", "mcp_teamrun_notes_search"])
+      "teamrun_show_page", "teamrun_notes_search", "mcp_teamrun_notes_search", "teamrun/notes_search", "teamrun · notes_search"])
       await update({ sessionUpdate: "tool_call", toolCallId: title, title, kind: "read", rawInput: { path: "a" } });
     await turn.finishAsync();
 
@@ -320,7 +320,7 @@ export class AcpTurnTests {
       [DetailKind.Note, "mcp__teamrun__teamrun_show_page", { path: "a" }, "teamrun_show_page", { path: "a" }, false],
       [DetailKind.Note, "mcp__teamrun__browser_click", { path: "a" }, "browser_click", { path: "a" }, false],
       [DetailKind.Command, "execute", null, null, null, true],
-      ...Array.from({ length: 8 }, () => [DetailKind.Note, "read", null, null, null, false])
+      ...Array.from({ length: 10 }, () => [DetailKind.Note, "read", null, null, null, false])
     ]), JSON.stringify(listener.details.map(t => AcpTurnTests.servedOf(t.kind, t.payload))));
   }
 

@@ -27,6 +27,7 @@ import {
   TeammateUpdateParams,
   type Teammate,
   TeammateIdParams,
+  TeammateIssueGiveParams,
   TeammateIssueList,
   TeammatePlaceParams,
   SharedMcpProviderSetParams,
@@ -730,6 +731,9 @@ export class RequestDispatcher {
         return null;
       case MethodName.TeammateIssueList:
         return (await RequestDispatcher.require(this.issues, method).listAsync()).toJson();
+      case MethodName.TeammateIssueGive:
+        await RequestDispatcher.require(this.issues, method).giveAsync(TeammateIssueGiveParams.fromJson(payload));
+        return null;
       case MethodName.IssuesSettle:
         await RequestDispatcher.require(this.issues, method).settleAsync(TeammateIssueList.fromJson(payload));
         return null;
