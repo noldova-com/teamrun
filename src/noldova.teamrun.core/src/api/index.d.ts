@@ -8320,6 +8320,10 @@ export declare class Resources {
   public static readonly sessionProviderChangedReason: string;
   /** Why a session ended, in the log: the teammate left the chat. */
   public static readonly sessionMemberLeftReason: string;
+  /** Why a session ended, in the log: a stop came before its first message was sent, so the one before it goes on. */
+  public static readonly sessionUnsentReason: string;
+  /** Why a session ended, in the log: the teammate took over a chat without a teammate, and goes on in that chat's session. */
+  public static readonly sessionInheritedReason: string;
   /** Why a session began, in the log: another provider took over after a usage limit. */
   public static readonly sessionUsageLimitReason: string;
   /** Why a session began, in the log: the teammate had none in the chat. */
@@ -22680,9 +22684,10 @@ export declare class ChatHeirs {
    * @param providers The providers.
    * @param teammates The teammates.
    * @param registry The provider kinds, for their modes.
+   * @param log The log that says why a teammate's own session ended, or `null`.
    */
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, providers: IProvidersService, teammates: ITeammatesService,
-    registry: ProviderKindRegistry);
+    registry: ProviderKindRegistry, log: ILog | null);
 
   /**
    * Finds a chat, and gives it to its heir first when the default teammate left it. Calls for the same chat share one search.
