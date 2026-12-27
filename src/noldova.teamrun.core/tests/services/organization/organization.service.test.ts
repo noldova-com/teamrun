@@ -225,6 +225,34 @@ export class OrganizationServiceTests {
   }
 
   @TestMethod
+  public async makesTheOrganizationChatsOfATeammateBeingDeletedOrdinaryChatsAndKeepsThoseOfOneTakenOut(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ada = await OrganizationServiceTests.teammateAsync(host, "Ada");
+    const bob = await OrganizationServiceTests.teammateAsync(host, "Bob");
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", null));
+    for (const teammate of [ada, bob])
+      await host.organization.placeAsync(new TeammatePlaceParams(OrganizationServiceTests.mine, teammate.id, OrganizationParent.person, 0));
+    const chats: string[] = [];
+    for (const key of [new OrganizationChat(OrganizationServiceTests.mine, ada.id), new OrganizationChat(studio.id, ada.id),
+      new OrganizationChat(studio.id, bob.id)])
+      chats.push((await host.chats.createAsync(new ChatCreateParams(null, "Chat", key.teammateId), undefined, key)).id);
+    const ownersAsync = async (): Promise<string> => {
+      const names = new Map([[ada.id, "Ada"], [bob.id, "Bob"]]);
+      const owners = (await Promise.all(chats.map(t => host.chats.findAsync(t)))).map(t => t?.organizationChat?.teammateId);
+      return owners.map(t => names.get(String(t)) ?? "none").join(",");
+    };
+
+    for (const teammate of [ada, bob])
+      await host.organization.placeAsync(new TeammatePlaceParams(OrganizationServiceTests.mine, teammate.id, null, 0));
+    const takenOut = await ownersAsync();
+    await host.context.database.connection.runInTransactionAsync(t => host.organization.removeTeammateAsync(ada.id, t));
+
+    Assert.areEqual("Ada,Ada,Bob", takenOut);
+    Assert.areEqual("none,none,Bob", await ownersAsync());
+    Assert.areEqual("Insert,Insert,Insert,Update,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Chat));
+  }
+
+  @TestMethod
   public async createsADepartmentWithItsLeaderInOneStepMovingTheLeaderIntoItFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const type = await host.typeAsync();

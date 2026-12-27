@@ -2060,6 +2060,8 @@ export class Resources {
   public static readonly insertChat: string = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly selectChatById: string = "SELECT json FROM chats WHERE id = ?";
   public static readonly selectOrganizationChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ?";
+  public static readonly selectTeammateOrganizationChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.teammateId') = ? "
+    + "ORDER BY createdAt, rowid";
   public static readonly selectPlacedChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.place.organizationId') = ? ORDER BY createdAt, rowid";
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";

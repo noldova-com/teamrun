@@ -6142,6 +6142,8 @@ export declare class Resources {
   public static readonly giveChatFlagsToHeir: string;
   /** Gives the default teammate's reminders in a chat to the teammate who goes on there. */
   public static readonly giveChatRemindersToHeir: string;
+  /** Selects the JSON of a teammate's Organization chats, in every organization, oldest first: `teammateId`. */
+  public static readonly selectTeammateOrganizationChats: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -20566,7 +20568,8 @@ export interface IOrganizationService {
   saveLayoutAsync(params: OrganizationLayoutSaveParams): Promise<JsonObject>;
 
   /**
-   * Takes a teammate being deleted out of every organization and clears its leadership, in the deleting transaction.
+   * Takes a teammate being deleted out of every organization, clears its leadership and makes its Organization chats ordinary chats, in the
+   * deleting transaction.
    * @param teammateId The teammate's id.
    * @param transaction The deleting transaction.
    * @returns The ids of the organizations it was placed in.

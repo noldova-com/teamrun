@@ -93,19 +93,13 @@ export class OrganizationService implements IOrganizationService {
   public async deleteOrganizationAsync(params: OrganizationIdParams): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       const organization = await this.requireAsync(params.organizationId, transaction);
-      const feed = this.context.database.changeFeed;
       await transaction.executeAsync(new SqlQuery(Resources.deleteOrganizationPlacements, [organization.id]));
       for (const placement of organization.placements)
         await this.context.recordDeletionAsync(ChangeEntity.TeammatePlacement, Resources.formatTeammatePlacementKey(organization.id, placement.teammateId), transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteOrganizationDepartments, [organization.id]));
       for (const department of organization.departments)
         await this.context.recordDeletionAsync(ChangeEntity.Department, department.id, transaction);
-      for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectOrganizationChats, [organization.id]))) {
-        const chat = Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson()).withoutOrganizationChat();
-        const json = JSON.stringify(chat.toJson());
-        await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chat.updatedAt, chat.id]));
-        await feed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Update, json, transaction);
-      }
+      await this.freeOrganizationChatsAsync(new SqlQuery(Resources.selectOrganizationChats, [organization.id]), transaction);
       await this.replaceChatPlacesAsync(organization.id, () => true, null, transaction);
       const layout = Resources.formatOrganizationLayoutPreference(organization.id);
       const previous = await this.readLayoutAsync(params, transaction);
@@ -273,7 +267,17 @@ export class OrganizationService implements IOrganizationService {
       for (const placement of organization.placements.filter(t => t.teammateId === teammateId))
         await this.unplaceAsync(organization, placement, transaction);
     }
+    await this.freeOrganizationChatsAsync(new SqlQuery(Resources.selectTeammateOrganizationChats, [teammateId]), transaction);
     return ids;
+  }
+
+  private async freeOrganizationChatsAsync(query: SqlQuery, transaction: SqlTransaction): Promise<void> {
+    for (const record of await transaction.queryAsync(query)) {
+      const chat = Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson()).withoutOrganizationChat();
+      const json = JSON.stringify(chat.toJson());
+      await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chat.updatedAt, chat.id]));
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Update, json, transaction);
+    }
   }
 
   private async placeInAsync(organization: Organization, teammateId: string, parent: OrganizationParent | null, order: number,
