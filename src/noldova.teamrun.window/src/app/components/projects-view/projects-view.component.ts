@@ -581,7 +581,8 @@ export class ProjectsViewComponent {
     const ids = listed.map(t => t.id);
     const placed = ProjectsViewComponent.placed(event.container.getSortedItems().map(t => String(t.data)), event.item.data, event.currentIndex)
       .filter(t => t === event.item.data || ids.includes(t));
-    return [...placed, ...ids.filter(t => !placed.includes(t))];
+    const first = ids.findIndex(t => placed.includes(t));
+    return [...ids.filter((_, i) => i < first), ...placed, ...ids.filter((t, i) => i > first && !placed.includes(t))];
   }
 
   private static placed(ids: readonly string[], id: string, index: number): string[] {
