@@ -23,6 +23,7 @@ import type { IAcpSteering } from "../../interfaces/i-acp-steering.js";
 import type { IAcpToDoReader } from "../../interfaces/i-acp-to-do.reader.js";
 import type { IAcpUsageReader } from "../../interfaces/i-acp-usage.reader.js";
 import { AcpLaunch } from "../../models/acp-launch.js";
+import { AcpMcpTool } from "../../models/acp-mcp-tool.js";
 import type { AcpModelMember } from "../../models/acp-model-member.js";
 import type { AcpPermissionSwitch } from "../../models/acp-permission-switch.js";
 import { AcpSpeedOption } from "../../models/acp-speed-option.js";
@@ -149,6 +150,11 @@ export class FxAgent implements IAcpAgent {
 
   public readEffort(_session: JsonReader): string | null {
     return null;
+  }
+
+  public mcpToolOf(tool: JsonReader): AcpMcpTool | null {
+    return AcpMcpTool.read(tool, [Resources.acpMetaField, Resources.fxMetaField, Resources.fxToolCallField, Resources.fxMcpField],
+      Resources.fxMcpServerField, Resources.fxMcpToolField);
   }
 
   public memberOf(_value: string, _name: string): AcpModelMember | null {

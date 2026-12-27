@@ -11,11 +11,12 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
-import { InstructionKey, AuthStatus, ObservedSettings, Provider, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { AcpTurn, CommandSource, ExecutableNotFoundException, GeneralAcpAgent, ProcessCommand, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
+import { TurnOutcome } from "@noldova/teamrun.core";
+import { InstructionKey, AuthStatus, Provider, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { CommandSource, ExecutableNotFoundException, GeneralAcpAgent, ProcessCommand, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
 
 import { AcpToolNameRecording } from "../../fixtures/acp-tool-names.recording.js";
+import { AcpTypedSteps } from "../../fixtures/acp-typed-steps.fixture.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -453,25 +454,17 @@ export class GeneralAcpAgentTests {
   @TestData("qwen")
   public async namesTheTeamRunToolAndKeepsNoTypedTextOfTheCallsEachAgentWasRecordedToSend(name: string): Promise<void> {
     const agent = new GeneralAcpAgent(name, name, COMMAND, {}, {}, LAUNCH);
-    const listener = new RecordingTurnListener();
-    const turn = new AcpTurn(name, name, `${name} tool`, listener, new AbortController().signal, 1, undefined, null, undefined, undefined,
-      undefined, null, null, undefined, [], t => agent.mcpToolOf(t));
-    await turn.beginAsync("s", false, new ObservedSettings(name, null, null, null));
-    for (const message of (AcpToolNameRecording.messages.get(name) ?? []).map(t => JsonReader.fromValue(t))) {
-      const params = JsonReader.fromValue({ sessionId: "s", ...message.readObject("params").toJson() });
-      if (message.hasField("id"))
-        await turn.onRequest(message.readNonBlankString("id"), message.readNonBlankString("method"), params);
-      else
-        await turn.onNotificationAsync(message.readNonBlankString("method"), params);
-    }
-    const lastOf = (id: string): JsonValue => {
-      const step = JsonReader.fromValue(listener.details.filter(t => t.providerItemId?.endsWith(id) === true).at(-1)?.payload ?? {}).toJson();
-      return [step["title"] ?? null, step[ProtocolResources.servedToolField] ?? null, step[ProtocolResources.servedInputField] ?? null];
-    };
 
-    Assert.areEqual(JSON.stringify([["Used terminal_write", "terminal_write", { terminal_id: "t-1", keys: CoreResources.maskedSecret }],
-      ["Used browser_type", "browser_type", { reference: "e1", text: CoreResources.maskedSecret }]]), JSON.stringify([lastOf("-1"), lastOf("-2")]));
-    Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.payload])).includes("made-up"));
+    await AcpTypedSteps.expectNamedAndMaskedAsync(agent, AcpToolNameRecording.messages.get(name) ?? []);
+  }
+
+  @TestMethod
+  public async keepsNothingOfAScriptThatNamesATypingToolAsOpenCode2WasRecordedToSend(): Promise<void> {
+    const agent = new GeneralAcpAgent("opencode", "OpenCode", COMMAND, {}, {}, LAUNCH);
+
+    const listener = await AcpTypedSteps.expectMaskedAsync(agent, AcpToolNameRecording.messages.get("opencode2") ?? []);
+
+    Assert.areEqual("execute,terminal_write,browser_type", [...new Set(listener.details.map(t => t.text))].join(","));
   }
 
   @TestMethod

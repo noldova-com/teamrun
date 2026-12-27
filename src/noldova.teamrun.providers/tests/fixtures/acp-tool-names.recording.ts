@@ -26,7 +26,11 @@ export class AcpToolNameRecording {
     ["vibe", "Mistral Vibe 3.2.8, two calls of an MCP server named teamrun with made-up text, answered by a stub model, recorded 2026-"
       + "12-26; session ids left out"],
     ["qwen", "Qwen Code 0.32.0, two calls of an MCP server named teamrun with made-up text, answered by a stub model, recorded 2026-12"
-      + "-26; its search for the two tools and its timings' own updates are left out; long texts cut"]
+      + "-26; its search for the two tools and its timings' own updates are left out; long texts cut"],
+    ["opencode2", "OpenCode 2.6.7, two calls of an MCP server named teamrun with made-up text, each from a script for its own execute tool,"
+      + " answered by a stub model, recorded 2026-12-26; session ids left out"],
+    ["fx", "fx 0.0.21, three calls of an MCP server named teamrun with made-up text, answered by a stub model, recorded 2026-12-27; "
+      + "session ids left out"]
   ]);
   public static readonly messages: ReadonlyMap<string, readonly JsonObject[]> = new Map<string, readonly JsonObject[]>([
     ["claude", [
@@ -1493,6 +1497,515 @@ export class AcpToolNameRecording {
               "durationMs": 6
             },
             "rawOutput": "Done."
+          }
+        }
+      }
+    ]],
+    ["opencode2", [
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call-1",
+            "name": "execute",
+            "title": "execute",
+            "kind": "other",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-1",
+            "status": "in_progress",
+            "kind": "other",
+            "title": "execute",
+            "locations": [],
+            "rawInput": {
+              "code": "return await tools.teamrun.terminal_write({\"terminal_id\":\"t-1\",\"keys\":\"made-up keys\"});"
+            }
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-1",
+            "status": "in_progress",
+            "kind": "other",
+            "title": "execute",
+            "locations": [],
+            "rawInput": {
+              "code": "return await tools.teamrun.terminal_write({\"terminal_id\":\"t-1\",\"keys\":\"made-up keys\"});"
+            }
+          }
+        }
+      },
+      {
+        "id": "1",
+        "method": "session/request_permission",
+        "params": {
+          "toolCall": {
+            "toolCallId": "call-1",
+            "name": "execute",
+            "title": "execute",
+            "kind": "other",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {
+              "code": "return await tools.teamrun.terminal_write({\"terminal_id\":\"t-1\",\"keys\":\"made-up keys\"});"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-1",
+            "status": "completed",
+            "locations": [],
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "Done."
+                }
+              }
+            ],
+            "rawOutput": {
+              "metadata": {
+                "toolCalls": [
+                  {
+                    "tool": "teamrun.terminal_write",
+                    "status": "completed",
+                    "input": {
+                      "terminal_id": "t-1",
+                      "keys": "made-up keys"
+                    }
+                  }
+                ],
+                "truncated": false
+              }
+            }
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call-2",
+            "name": "execute",
+            "title": "execute",
+            "kind": "other",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {}
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-2",
+            "status": "in_progress",
+            "kind": "other",
+            "title": "execute",
+            "locations": [],
+            "rawInput": {
+              "code": "return await tools.teamrun.browser_type({\"reference\":\"e1\",\"text\":\"made-up text\"});"
+            }
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-2",
+            "status": "in_progress",
+            "kind": "other",
+            "title": "execute",
+            "locations": [],
+            "rawInput": {
+              "code": "return await tools.teamrun.browser_type({\"reference\":\"e1\",\"text\":\"made-up text\"});"
+            }
+          }
+        }
+      },
+      {
+        "id": "1",
+        "method": "session/request_permission",
+        "params": {
+          "toolCall": {
+            "toolCallId": "call-2",
+            "name": "execute",
+            "title": "execute",
+            "kind": "other",
+            "status": "pending",
+            "locations": [],
+            "rawInput": {
+              "code": "return await tools.teamrun.browser_type({\"reference\":\"e1\",\"text\":\"made-up text\"});"
+            }
+          },
+          "options": [
+            {
+              "optionId": "once",
+              "kind": "allow_once",
+              "name": "Allow once"
+            },
+            {
+              "optionId": "always",
+              "kind": "allow_always",
+              "name": "Always allow"
+            },
+            {
+              "optionId": "reject",
+              "kind": "reject_once",
+              "name": "Reject"
+            }
+          ]
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-2",
+            "status": "completed",
+            "locations": [],
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "Done."
+                }
+              }
+            ],
+            "rawOutput": {
+              "metadata": {
+                "toolCalls": [
+                  {
+                    "tool": "teamrun.browser_type",
+                    "status": "completed",
+                    "input": {
+                      "reference": "e1",
+                      "text": "made-up text"
+                    }
+                  }
+                ],
+                "truncated": false
+              }
+            }
+          }
+        }
+      }
+    ]],
+    ["fx", [
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call-1",
+            "name": "mcp_teamrun_terminal_write",
+            "title": "terminal_write",
+            "kind": "other",
+            "status": "pending",
+            "rawInput": {
+              "terminal_id": "t-1",
+              "keys": "made-up keys"
+            },
+            "_meta": {
+              "fx": {
+                "toolCall": {
+                  "internal": false,
+                  "mcp": {
+                    "server": "teamrun",
+                    "tool": "terminal_write"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "1",
+        "method": "session/request_permission",
+        "params": {
+          "toolCall": {
+            "toolCallId": "call-1",
+            "name": "mcp_teamrun_terminal_write",
+            "title": "Teamrun to terminal write",
+            "kind": "other",
+            "status": "pending",
+            "rawInput": {
+              "terminal_id": "t-1",
+              "keys": "made-up keys"
+            }
+          },
+          "options": [
+            {
+              "optionId": "allow_once",
+              "name": "Allow once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "allow_always",
+              "name": "Allow for this session",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "reject_once",
+              "name": "Reject",
+              "kind": "reject_once"
+            }
+          ]
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-1",
+            "status": "in_progress"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-1",
+            "status": "completed",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "{\"server\":\"teamrun\",\"tool\":\"mcp_teamrun_terminal_write\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Done.\"}],\"isError\":false}}"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call-2",
+            "name": "mcp_teamrun_browser_type",
+            "title": "browser_type",
+            "kind": "other",
+            "status": "pending",
+            "rawInput": {
+              "reference": "e1",
+              "text": "made-up text"
+            },
+            "_meta": {
+              "fx": {
+                "toolCall": {
+                  "internal": false,
+                  "mcp": {
+                    "server": "teamrun",
+                    "tool": "browser_type"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "1",
+        "method": "session/request_permission",
+        "params": {
+          "toolCall": {
+            "toolCallId": "call-2",
+            "name": "mcp_teamrun_browser_type",
+            "title": "Teamrun to browser type",
+            "kind": "other",
+            "status": "pending",
+            "rawInput": {
+              "reference": "e1",
+              "text": "made-up text"
+            }
+          },
+          "options": [
+            {
+              "optionId": "allow_once",
+              "name": "Allow once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "allow_always",
+              "name": "Allow for this session",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "reject_once",
+              "name": "Reject",
+              "kind": "reject_once"
+            }
+          ]
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-2",
+            "status": "in_progress"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-2",
+            "status": "completed",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "{\"server\":\"teamrun\",\"tool\":\"mcp_teamrun_browser_type\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Done.\"}],\"isError\":false}}"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call-3",
+            "name": "mcp_teamrun_browser_type",
+            "title": "browser_type",
+            "kind": "other",
+            "status": "pending",
+            "rawInput": {
+              "reference": "e1",
+              "text": "made-up text"
+            },
+            "_meta": {
+              "fx": {
+                "toolCall": {
+                  "internal": false,
+                  "mcp": {
+                    "server": "teamrun",
+                    "tool": "browser_type"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "1",
+        "method": "session/request_permission",
+        "params": {
+          "toolCall": {
+            "toolCallId": "call-3",
+            "name": "mcp_teamrun_browser_type",
+            "title": "Teamrun to browser type",
+            "kind": "other",
+            "status": "pending",
+            "rawInput": {
+              "reference": "e1",
+              "text": "made-up text"
+            }
+          },
+          "options": [
+            {
+              "optionId": "allow_once",
+              "name": "Allow once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "allow_always",
+              "name": "Allow for this session",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "reject_once",
+              "name": "Reject",
+              "kind": "reject_once"
+            }
+          ]
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-3",
+            "status": "in_progress"
+          }
+        }
+      },
+      {
+        "method": "session/update",
+        "params": {
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call-3",
+            "status": "completed",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "{\"server\":\"teamrun\",\"tool\":\"mcp_teamrun_browser_type\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Done.\"}],\"isError\":false}}"
+                }
+              }
+            ]
           }
         }
       }

@@ -85,7 +85,7 @@ These cards offer **Allow once** and **Deny**.
 In an [unrestricted mode](permissions.md#unrestricted-modes), the medium-risk ones and starting a background task show no card.
 A teammate can't delete its own chat, forget its own project, or take out or delete itself.
 
-On Antigravity, and on an added ACP agent that names them when it asks, as Gemini CLI and Claude's own ACP adapter do, only TeamRun's tools that read run without asking; the others ask.
+On Antigravity, and on an added ACP agent that names them when it asks, as Gemini CLI, Claude's own ACP adapter and Qwen Code do, only TeamRun's tools that read run without asking; the others ask.
 On fx and on other added ACP agents, TeamRun's tools that read ask too.
 
 ## Canvas

@@ -3051,6 +3051,14 @@ export declare class Resources {
   public static readonly fxMetaField: string;
   /** fx's `_meta.fx` flag that loads the person's own servers, from fx's `mcp.json`, in the session it opens. */
   public static readonly fxOwnServersField: string;
+  /** The `_meta.fx` member that describes a tool call. */
+  public static readonly fxToolCallField: string;
+  /** The member of `_meta.fx.toolCall` that names an MCP call's server and tool. */
+  public static readonly fxMcpField: string;
+  /** The server's name in `_meta.fx.toolCall.mcp`. */
+  public static readonly fxMcpServerField: string;
+  /** The tool's own name in `_meta.fx.toolCall.mcp`. */
+  public static readonly fxMcpToolField: string;
   /** fx's `_meta.fx` flag that joins a `session/prompt` to the running turn. */
   public static readonly fxSteerField: string;
   /** fx's `_meta.fx` field of a steering prompt's answer saying whether the turn absorbed or dropped it. */
@@ -6763,9 +6771,9 @@ export declare class Resources {
   public static readonly routedTeamRunToolPrefix: string;
   /**
    * An ACP title or routed tool name that names one of TeamRun's tools, in the recorded forms `teamrun__<tool>` (Grok), `teamrun-<tool>` (Copilot),
-   * `mcp__teamrun__<tool>` (Kimi Code), `mcp_teamrun.<tool>` (Vibe) and `teamrun_<tool>` (Kilo and OpenCode 1), with the tool's
-   * name in its group. The last form counts only for a tool whose own name starts with `browser_`, `computer_`, `git_`, `teamrun_` or `terminal_`,
-   * so that a bare `teamrun_list_chats` isn't read as `list_chats`.
+   * `mcp__teamrun__<tool>` (Kimi Code), `mcp_teamrun.<tool>` (Vibe), `mcp_teamrun_<tool>` (fx) and `teamrun_<tool>` (Kilo and OpenCode 1), with the
+   * tool's name in its group. The last two forms count only for a tool whose own name starts with `browser_`, `computer_`, `git_`, `teamrun_` or
+   * `terminal_`, so that a bare `teamrun_list_chats` isn't read as `list_chats`.
    */
   public static readonly acpTeamRunToolPattern: RegExp;
   /** A TeamRun tool's name: letters and digits joined by single `_`. */
@@ -6888,6 +6896,10 @@ export declare class Resources {
    * `teamrun`, whatever follows, or alone, unless what follows names another MCP server.
    */
   public static readonly typedToolNamePattern: RegExp;
+  /** Finds one of the typing tools' whole names anywhere in a script an agent runs its tools from. */
+  public static readonly typedScriptToolPattern: RegExp;
+  /** The field of an ACP call's input that holds such a script, as OpenCode 2 sends it: `code`. */
+  public static readonly typedScriptField: string;
   /** What a `browser_type` step keeps of its output when no typed text is at hand to hide in it. */
   public static readonly typedCallDone: string;
   /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
@@ -14361,7 +14373,8 @@ export declare class TypedCallReader {
  * An ACP tool call without the text it types, split before its fields are cut, titled or noted. Of a typing call it keeps only its id,
  * ACP's own values of its other fields, the names that tell its tool, its input without the text and, once it ended, what it may keep of its
  * output. A call that names no tool counts as
- * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top.
+ * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top, and as the first typing tool its input's
+ * `code` names, a script the agent runs its tools from, of which nothing is kept.
  */
 export declare class AcpTypedCall {
   /** The call to keep: its tool's name as title, and its output only once it ended. */
@@ -18959,6 +18972,11 @@ export declare class CursorAgent implements IAcpAgent {
   /** Returns `null`: Cursor signs in only in its own terminal. */
   public readSignInMethod(initialized: JsonReader): string | null;
   public readEffort(session: JsonReader): string | null;
+  /**
+   * Reads the server, the tool and its input of an MCP call from `rawInput`, `providerIdentifier`, `toolName` and `args`, as read from Cursor's published
+   * program; `null` for any other call and for a permission request, whose own fields name the tool only in its title.
+   */
+  public mcpToolOf(tool: JsonReader): AcpMcpTool | null;
   /** Returns `null`: Cursor's models carry no level in their names. */
   public memberOf(value: string, name: string): AcpModelMember | null;
   public sessionMeta(): JsonObject | null;
@@ -18994,6 +19012,12 @@ export declare class FxAgent implements IAcpAgent {
    * @throws Error when fx isn't installed.
    */
   public signOutLaunch(account: string, environment: NodeJS.ProcessEnv): AcpLaunch;
+
+  /**
+   * Reads the server and the tool of an MCP call from `_meta.fx.toolCall.mcp`; `null` for any other call and for a permission request, which fx sends
+   * without that field.
+   */
+  public mcpToolOf(tool: JsonReader): AcpMcpTool | null;
 
   public readonly descriptor: ProviderKind;
   public readonly baseEnvironment: NodeJS.ProcessEnv;

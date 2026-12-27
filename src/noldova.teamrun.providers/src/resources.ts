@@ -449,6 +449,10 @@ export class Resources {
   public static readonly acpMetaField: string = "_meta";
   public static readonly fxMetaField: string = "fx";
   public static readonly fxOwnServersField: string = "profileMcpServers";
+  public static readonly fxToolCallField: string = "toolCall";
+  public static readonly fxMcpField: string = "mcp";
+  public static readonly fxMcpServerField: string = "server";
+  public static readonly fxMcpToolField: string = "tool";
   public static readonly fxSteerField: string = "steer";
   public static readonly fxSteeringField: string = "steering";
   public static readonly fxAbsorbedSteering: string = "absorbed";
@@ -1174,6 +1178,10 @@ export class Resources {
   public static readonly gooseToolSeparator: string = "__";
   public static readonly codexAcpMcpCallField: string = "is_mcp_tool_call";
   public static readonly codexAcpDispatcher: string = "codex_mcp_tool_call";
+  public static readonly cursorMcpDispatcher: string = "cursor_mcp_tool_call";
+  public static readonly cursorMcpServerField: string = "providerIdentifier";
+  public static readonly cursorMcpToolField: string = "toolName";
+  public static readonly cursorMcpArgumentsField: string = "args";
   public static readonly codexAcpServerField: string = "server";
   public static readonly codexAcpToolField: string = "tool";
   public static readonly codexAcpArgumentsField: string = "arguments";
@@ -2122,7 +2130,7 @@ export class Resources {
   public static readonly useToolFileFormField: string = "file";
   public static readonly routedTeamRunToolPrefix: string = "teamrun__";
   public static readonly acpTeamRunToolPattern: RegExp =
-    /^(?:(?:mcp__)?teamrun__|mcp_teamrun\.|teamrun-|teamrun_(?=(?:browser|computer|git|teamrun|terminal)_))([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
+    /^(?:(?:mcp__)?teamrun__|mcp_teamrun\.|teamrun-|(?:mcp_)?teamrun_(?=(?:browser|computer|git|teamrun|terminal)_))([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
   public static readonly teamRunToolNamePattern: RegExp = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u;
   public static readonly approvedToolNamePattern: RegExp = /^[A-Za-z0-9_-]+$/;
   public static readonly terminalEscapes: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;
@@ -2734,6 +2742,9 @@ export class Resources {
   public static readonly typedToolNamePattern: RegExp = new RegExp("^(?:(?:[A-Za-z]+: )?(?:\\S*[^A-Za-z0-9\\s])?teamrun[^A-Za-z0-9]{1,3}"
     + "|(?!\\S+ \\((?!teamrun )[^)]* MCP Server\\)))"
     + `(?:${[...Resources.typedWordedTools, Resources.typedPageTool].map(t => t.name).join("|")})(?=$|[\\s:([{])`, "u");
+  public static readonly typedScriptToolPattern: RegExp =
+    new RegExp(`(?<![A-Za-z0-9])(?:${[...Resources.typedWordedTools, Resources.typedPageTool].map(t => t.name).join("|")})(?![A-Za-z0-9_])`, "u");
+  public static readonly typedScriptField: string = "code";
   public static readonly typedCallDone: string = "Done.";
   public static readonly typedCallFailed: string = "The call failed.";
   public static readonly typedServer: string = ProtocolResources.mcpServerName;
@@ -2742,6 +2753,7 @@ export class Resources {
     new TypedDispatcher(Resources.antigravityMcpToolName, Resources.antigravityMcpServerField, Resources.antigravityMcpToolField,
       Resources.antigravityMcpArgumentsField),
     new TypedDispatcher(Resources.codexAcpDispatcher, Resources.codexAcpServerField, Resources.codexAcpToolField, Resources.codexAcpArgumentsField),
+    new TypedDispatcher(Resources.cursorMcpDispatcher, Resources.cursorMcpServerField, Resources.cursorMcpToolField, Resources.cursorMcpArgumentsField),
     new TypedDispatcher("mcp", "server", "tool", "args")
   ];
   public static readonly typedCallFields: readonly string[] = [...new Set(ProtocolResources.hiddenInputFields.values()), Resources.typedBatchTool.list];
@@ -2754,7 +2766,8 @@ export class Resources {
   ]);
   public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
     Resources.geminiCliMcpField, Resources.geminiCliServerNameField, Resources.geminiCliToolNameField, Resources.claudeAcpMetaField,
-    Resources.claudeAcpToolNameField, Resources.gooseMetaField, Resources.gooseToolCallField, Resources.gooseServerField, Resources.codexAcpMcpCallField];
+    Resources.claudeAcpToolNameField, Resources.gooseMetaField, Resources.gooseToolCallField, Resources.gooseServerField, Resources.codexAcpMcpCallField,
+    Resources.fxMetaField, Resources.fxMcpServerField, Resources.fxMcpToolField];
   public static readonly acpAllowOnceLabel: string = "Allow once";
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
@@ -3364,7 +3377,7 @@ export class Resources {
   public static readonly fxApprovedToolsAbility: string = "it names a tool in a way another server's tool could copy, so it asks";
   public static readonly museApprovedToolsAbility: string = "TeamRun's read-only tools may run without asking, but this hasn't been seen yet";
   public static readonly acpAgentApprovedToolsAbility: string =
-    "Read-only tools only, for an agent whose permission request names them in _meta, as Gemini CLI and Claude's ACP adapter do";
+    "Read-only tools only, for an agent whose permission request names them in _meta, as Gemini CLI, Claude's ACP adapter and Qwen Code do";
   public static readonly piApprovedToolsAbility: string = "TeamRun answers its extension's question for them";
   public static readonly copilotQuestionsAbility: string = "it gives its model no question tool; asked to use one, it says it has none";
   public static readonly grokQuestionsAbility: string = "x.ai/ask_user_question";

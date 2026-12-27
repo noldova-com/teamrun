@@ -8,10 +8,11 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { JsonReader } from "@noldova/context.json";
+import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { InstructionKey, AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AcpRequestException, CursorAgent, ExecutableNotFoundException, ProcessCommand, Resources } from "@noldova/teamrun.providers";
+import { AcpTypedSteps } from "../../fixtures/acp-typed-steps.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 @TestClass
@@ -254,6 +255,32 @@ export class CursorAgentTests {
   }
 
   @TestMethod
+  public readsTheServerToolAndInputOfAnMcpCallFromItsInputAndNothingFromAnyOtherCall(): void {
+    using directory = new TemporaryDirectory();
+    const agent = new CursorAgent(new ProcessCommand("cursor-agent", []), {}, directory.resolve("usual"));
+    const of = (call: JsonObject): string => {
+      const read = agent.mcpToolOf(JsonReader.fromValue(call));
+      return Object.isNull(read) ? "null" : [read.server, read.tool, JSON.stringify(read.input), read.dispatcher].join("|");
+    };
+
+    Assert.areEqual("notes|search|{\"text\":\"a\"}|cursor_mcp_tool_call",
+      of({ title: "notes: search", rawInput: { providerIdentifier: "notes", toolName: "search", args: { text: "a" } } }));
+    Assert.areEqual("null|null|null|null", [of({ title: "notes: search" }), of({ rawInput: { args: {} } }), of({ rawInput: { providerIdentifier: "notes" } }),
+      of({ rawInput: "search" })].join("|"));
+  }
+
+  @TestMethod
+  public async namesTheTeamRunToolAndKeepsNoTypedTextOfCallsInTheFormItsPublishedProgramSends(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const agent = new CursorAgent(new ProcessCommand("cursor-agent", []), {}, directory.resolve("usual"));
+
+    await AcpTypedSteps.expectNamedAndMaskedAsync(agent, [
+      ...CursorAgentTests.callOf("call-1", "terminal_write", { terminal_id: "t-1", keys: "made-up keys" }),
+      ...CursorAgentTests.callOf("call-2", "browser_type", { reference: "e1", text: "made-up text" })
+    ]);
+  }
+
+  @TestMethod
   public async listsThePersonsOwnServersFromTheMcpFileInTheirHomeWhateverTheConfigFolderOrProfile(): Promise<void> {
     using directory = new TemporaryDirectory();
     const home = directory.resolve("home");
@@ -269,5 +296,19 @@ export class CursorAgentTests {
     Assert.areEqual(JSON.stringify([{ name: "docs", state: "Configured" }]), JSON.stringify((await agent.listOwnMcpServers(provider)).map(t => t.toJson())));
     Assert.areEqual(JSON.stringify([{ name: "docs", state: "Configured" }]), JSON.stringify((await agent.listOwnMcpServers(null)).map(t => t.toJson())));
     Assert.areEqual(0, (await new CursorAgent(null, { HOME: directory.resolve("nobody") }, profile, () => null, "linux").listOwnMcpServers(null)).length);
+  }
+
+  private static callOf(toolCallId: string, toolName: string, args: JsonObject): readonly JsonObject[] {
+    const title = `teamrun: ${toolName}`;
+    const update = (value: JsonObject): JsonObject => ({ method: "session/update", params: { update: { toolCallId, ...value } } });
+    const content: JsonValue = [{ type: "content", content: { type: "text", text: `\`\`\`json\n${JSON.stringify(args, null, 2)}\n\`\`\`` } }];
+    return [
+      update({ sessionUpdate: "tool_call", title: "MCP: tool", kind: "other", status: "pending", rawInput: {} }),
+      update({ sessionUpdate: "tool_call_update", title, rawInput: { providerIdentifier: "teamrun", toolName, args } }),
+      update({ sessionUpdate: "tool_call_update", status: "in_progress" }),
+      { id: toolCallId, method: "session/request_permission", params: { toolCall: { toolCallId, title, kind: "other", status: "pending", content },
+        options: [{ optionId: "allow-once", name: "Allow once", kind: "allow_once" }, { optionId: "reject-once", name: "Reject", kind: "reject_once" }] } },
+      update({ sessionUpdate: "tool_call_update", status: "completed", rawOutput: { success: true } })
+    ];
   }
 }

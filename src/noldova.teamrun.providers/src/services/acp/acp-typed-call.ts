@@ -33,7 +33,7 @@ export class AcpTypedCall {
 
   public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean = false,
     readsFields: boolean = true): AcpTypedCall {
-    const named = Object.isNull(mcp) ? AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {})
+    const named = Object.isNull(mcp) ? AcpTypedCall.nameOf(tool) ?? AcpTypedCall.nameOf(known ?? {}) ?? AcpTypedCall.nameInScriptOf(tool)
       ?? (readsFields ? AcpTypedCall.nameByFieldsOf(tool) : null)
       : mcp.server === ProtocolResources.mcpServerName ? mcp.tool : null;
     const call = TypedCallReader.read(tool[Resources.acpRawInputField] ?? null, named, AcpTypedCall.dispatcherOf(tool, mcp, named));
@@ -106,6 +106,12 @@ export class AcpTypedCall {
   private static nameOf(tool: JsonObject): string | null {
     const title = tool[Resources.titleField];
     return Object.isString(title) ? TypedCallReader.nameIn(title) : null;
+  }
+
+  private static nameInScriptOf(tool: JsonObject): string | null {
+    const input = TypedCallReader.parsed(tool[Resources.acpRawInputField] ?? null);
+    const script = TypedCallReader.isJsonObject(input) ? input[Resources.typedScriptField] : undefined;
+    return Object.isString(script) ? Resources.typedScriptToolPattern.exec(script)?.[0] ?? null : null;
   }
 
   private static nameByFieldsOf(tool: JsonObject): string | null {
