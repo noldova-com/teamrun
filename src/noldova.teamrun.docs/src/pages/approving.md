@@ -108,7 +108,7 @@ Rest the pointer on a chip for the file's card, with when the file last changed 
 A reply that is only such a link shows the card under it.
 On the card, the file's name opens the file, and the folder's name shows it in the file manager; right-click either for the same menu.
 The menu works wherever such a chip shows: in a reply's text and steps, in the **Activity** panel, and in the row that says what came back when work wakes the chat.
-In that row, a link in a reply from another chat names the file in that chat's folder.
+A link in a reply that came back from another chat names the file in that chat's folder.
 
 ![A file's chip in a reply's thought in the Activity panel, its menu open with Open and the folder item](/screenshots/file-chip-menu.png)
 
@@ -506,6 +506,8 @@ This notice goes to the manager's Organization chat only if it already exists an
 You can also answer the question from that notice; see [When a teammate waits for you](organization-messages.md#when-a-teammate-waits-for-you).
 
 Once answered, the card folds to each question with its answer.
+An answer goes only to the teammate that asked, also when it names another one.
+If an answer to a question that didn't hold up the reply can't be sent, such as while its provider is turned off, it waits [above the message box](messages.md#waiting-messages) with the reason, until you send or remove it.
 A secret answer shows as hidden and is never stored.
 
 Which providers ask this way:

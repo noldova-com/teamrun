@@ -36,6 +36,7 @@ import {
   ChatMemberModeParams,
   ChatMemberSettings,
   ChatMemberSettingsParams,
+  ChatPlace,
   ChatPlanFirstParams,
   ComputerUseGrant,
   Chat,
@@ -87,7 +88,9 @@ import {
   MessageStatus,
   MethodName,
   ModelListSource,
+  Organization,
   OrganizationChat,
+  OrganizationParent,
   OwnMcpServer,
   OwnMcpServerState,
   PlanUsage,
@@ -301,7 +304,7 @@ describe("ChatStoreService", () => {
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved", "teamrun.modelListWaitsChanged", "teamrun.notPutBackChanged",
-      "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
+      "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.outsideConnectionChanged", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageCleared", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammateIssuesChanged", "teamrun.teammatePullRequestsChanged", "teamrun.usedTeammatesChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
@@ -4128,6 +4131,31 @@ describe("ChatStoreService", () => {
     expect([store.folderOf("c5"), store.folderOf("c1"), store.folderOf("missing")]).toEqual(["/data/chats/c5", SampleData.project.rootPath, null]);
     expect(await store.countFolderFilesAsync("c5", ChatAction.DeleteChat)).toBe(4);
     expect(ChatIdParams.fromJson(context.parametersOf(MethodName.ChatFolderCount) ?? null).chatId).toBe("c5");
+  });
+
+  it("gives a chat in an organization the organization's default folder once it is read, follows it when it changes, and keeps an attached folder", async () => {
+    const chatIn = (id: string, attached: string | null, isOwned: boolean): Chat => new Chat(id, null, id, SampleData.timestamp, SampleData.timestamp, false, null, null,
+      false, attached ?? `/data/chats/${id}`, false, [], false, false, attached, isOwned ? new OrganizationChat("o1", "alice") : null,
+      isOwned ? null : new ChatPlace("o1", OrganizationParent.teammate("alice")));
+    const organization = (folder: string | null): JsonValue =>
+      new Organization("o1", "Shop", folder, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson();
+    const list = new DeferredResponse();
+    context.answer(MethodName.OrganizationList, () => list.promise)
+      .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId)
+        ? [chatIn("owned", null, true), chatIn("placed", null, false), chatIn("attached", "/work/app", true)].map(u => u.toJson()) : []);
+    await store.initialize();
+    const folders = (): readonly (string | null)[] => ["owned", "placed", "attached"].map(t => store.folderOf(t));
+
+    const unread = folders();
+    list.resolve([organization("/work/site")]);
+    await Wait.until(() => expect(store.folderOf("owned")).toBe("/work/site"));
+    const read = folders();
+    context.emit(EventName.OrganizationChanged, organization("/work/new"));
+    const changed = folders();
+    context.emit(EventName.OrganizationChanged, organization(null));
+
+    expect([unread, read, changed, folders()]).toEqual([["/data/chats/owned", "/data/chats/placed", "/work/app"], ["/work/site", "/work/site", "/work/app"],
+      ["/work/new", "/work/new", "/work/app"], ["/data/chats/owned", "/data/chats/placed", "/work/app"]]);
   });
 
   it("gives a chat's extra folders, and its scratch folder too once it has read the data folder, for a chat it doesn't know as well", async () => {

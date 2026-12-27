@@ -11,6 +11,7 @@ import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, output, type OutputEmitterRef, type Signal, signal, untracked, viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
+import { GitLinkReferences } from "@noldova/git.window";
 import { AbilityAnswer, DetailKind, type Message, MessageDelivery, type MessageDetail, MessageStatus, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallOutputState, ToolCallStatus,
@@ -124,7 +125,10 @@ export class WorkLineComponent implements ICopiedLine {
   protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
   private readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
-  private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf, this.references()));
+  private readonly textFolders: Signal<readonly (string | null)[]> = computed(() => [...new Set(this.run().entries.map(t => this.textFolderOf(t)))],
+    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  private readonly textReferences: Signal<ReadonlyMap<string | null, ILinkReferenceSource | null>> = computed(() =>
+    new Map(this.textFolders().map(t => [t, GitLinkReferences.of(t)])));
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
@@ -514,7 +518,7 @@ export class WorkLineComponent implements ICopiedLine {
   }
 
   protected needsOpening(entry: WorkEntry): boolean {
-    return entry.isOpenable && (!entry.isWhole || !Object.isNull(entry.text) && this.rowBody().hasLink(entry.text) || this.cut().has(entry.key) || this.lines().isEntryOpen(entry));
+    return entry.isOpenable && (!entry.isWhole || !Object.isNull(entry.text) && new RowBody(this.chatTitleOf, this.textReferencesOf(entry)).hasLink(entry.text) || this.cut().has(entry.key) || this.lines().isEntryOpen(entry));
   }
 
   protected requestOf(entry: WorkEntry): RequestEntry | null {
@@ -651,11 +655,23 @@ export class WorkLineComponent implements ICopiedLine {
     return ChatLinks.linkedWhole(text.replace(Resources.workAddressPattern, String.empty), this.chatTitleOf);
   }
 
-  protected openLink(opened: LinkOpenEvent): void {
-    this.links.openLink(opened.url, opened.gesture, this.folder());
+  protected sourceChatOf(entry: WorkEntry): string {
+    return entry.kind === WorkEntryKind.From ? FormatterService.repliedChatOf(entry.message) : entry.message.chatId;
+  }
+
+  protected textReferencesOf(entry: WorkEntry): ILinkReferenceSource | null {
+    return this.textReferences().get(this.textFolderOf(entry)) ?? null;
+  }
+
+  protected openLink(opened: LinkOpenEvent, entry: WorkEntry): void {
+    this.links.openLink(opened.url, opened.gesture, this.textFolderOf(entry));
   }
 
   protected openFile(target: string, entry: WorkEntry): void {
-    this.links.openFile(target, entry.message, this.folder());
+    this.links.openFile(target, entry.message, this.textFolderOf(entry));
+  }
+
+  private textFolderOf(entry: WorkEntry): string | null {
+    return this.store.folderOf(this.sourceChatOf(entry));
   }
 }

@@ -7,6 +7,7 @@
  */
 
 import type { Server } from "node:http";
+import type { SQLOutputValue } from "node:sqlite";
 
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
@@ -65,6 +66,7 @@ import type {
   IEventListener,
   IEventSink,
   ILastingWorkSource,
+  IBackgroundReader,
   IClock,
   ILog,
   IOpenedFile,
@@ -948,6 +950,8 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly deleteChatTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly giveIssueTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly addTeammateToChatTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly removeTeammateFromChatTool: string;
@@ -1121,6 +1125,18 @@ export declare class Resources {
   public static readonly alwaysLoadedMeta: JsonObject;
   /** The name of the tool that raises a flag for the person. */
   public static readonly flagTool: string;
+  /** The title of `teamrun_give_issue`. */
+  public static readonly giveIssueTitle: string;
+  /** The description of `teamrun_give_issue`. */
+  public static readonly giveIssueDescription: string;
+  /** `teamrun_give_issue`'s argument for the issue. */
+  public static readonly issueArgument: string;
+  /** The description of `teamrun_give_issue`'s `issue`. */
+  public static readonly issueDescription: string;
+  /** The description of `teamrun_give_issue`'s `teammate_id`. */
+  public static readonly issueTeammateIdDescription: string;
+  /** The field of `TeammateIssueGive` for the issue. */
+  public static readonly issueField: string;
   /** The title of `teamrun_flag_for_person`. */
   public static readonly flagTitle: string;
   /** The description of `teamrun_flag_for_person`. */
@@ -3578,10 +3594,11 @@ export declare class OutsideSessions implements IMcpEndpointHost {
    * @param endpointOf Makes the endpoint each time the sessions start listening.
    * @param log Takes a line when the port can't be opened.
    * @param appWindows The app's windows, whose change, a window opening or closing or the main process connecting or going, applies a token read that waited again.
+   * @param sink Gets `OutsideConnectionChanged` each time changed settings start to be applied, were applied, or the token was reset, until `closeAsync`.
    */
   public constructor(settings: IModuleSettings, secrets: IModuleSecrets, outside: IOutsideMessages,
     events: IEventSubscriptions, timer: ITimer, endpointOf: () => McpHttpEndpoint, log: ILog,
-    appWindows: IAppWindowChanges);
+    appWindows: IAppWindowChanges, sink: IEventSink);
 
   /**
    * Follows both settings and the app's windows from now on and, without waiting, starts applying them: when the sessions are on,
@@ -4719,6 +4736,27 @@ export declare class ModuleDatabaseTransaction extends SqlTransaction {
 }
 
 /**
+ * Reads the module's database in Noldova Desktop's own thread, so a long query holds no other request.
+ */
+export declare class ModuleDatabaseReader implements IBackgroundReader {
+  /**
+   * Initializes the reader.
+   * @param database The module's database.
+   * @param without Reads instead when Noldova Desktop can't read in a thread.
+   */
+  public constructor(database: IModuleDatabase, without: IBackgroundReader);
+
+  /**
+   * Reads the rows of a query, as they were committed when the thread started it.
+   * @param query The query, which only reads.
+   * @param signal Stops the read when it aborts; a read that hasn't started is then never run.
+   * @returns A promise of the rows, in the query's order.
+   * @throws DataException when a value is not text, a number or null.
+   */
+  public readAsync(query: SqlQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+}
+
+/**
  * The SQL session over the module's database that a `ModuleDatabaseConnection` runs its statements in.
  */
 export declare class ModuleDatabaseSession extends SqlSession {
@@ -4766,6 +4804,14 @@ export declare class ModuleDatabaseSession extends SqlSession {
    * Closes the session, not the database.
    */
   public override closeAsync(): Promise<void>;
+
+  /**
+   * Makes a record of a row.
+   * @param row The row as SQLite gives it.
+   * @returns The record.
+   * @throws DataException when a value is not text, a number or null.
+   */
+  public static toRecord(row: Record<string, SQLOutputValue>): DataRecord;
 }
 
 /**

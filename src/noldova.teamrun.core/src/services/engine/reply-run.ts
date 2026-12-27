@@ -73,6 +73,7 @@ import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
 import { Guid } from "../../models/guid.js";
+import { MessageFacts } from "../../models/message-facts.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { ModeGateItem } from "../../models/mode-gate-item.js";
 import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
@@ -171,6 +172,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly log: ILog | null;
   private readonly tasks: IBackgroundTasksService | null;
   private readonly planUsage: IPlanUsageService | null;
+  private readonly planAccount: number;
   private readonly wakes: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>) => Promise<WakeTurn | null>) | null;
   private readonly checkpoints: ReplyCheckpoints | null;
   private readonly folder: WorkFolder | null;
@@ -285,6 +287,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.log = log;
     this.tasks = tasks;
     this.planUsage = planUsage;
+    this.planAccount = this.planAccountOf(provenance.providerId);
     this.wakes = wakes;
     this.checkpoints = checkpoints;
     this.folder = folder;
@@ -313,6 +316,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private createSecretNotice(timer: ITimer): SecretWaitNotice {
     return new SecretWaitNotice(t => this.recordDetailAsync(new TurnDetail(DetailKind.Note, t, null, null)), this.log, timer);
+  }
+
+  public get leftItsAccount(): boolean {
+    return this.planAccountOf(this.provenance.providerId) !== this.planAccount;
   }
 
   public get limit(): UsageLimit | null {
@@ -918,13 +925,18 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.updateProvenanceAsync(true);
   }
 
-  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void {
-    if (!Object.isNull(this.planUsage))
-      this.planUsage.record(kind, providerId, windows, readAt);
+  public planAccountOf(providerId: string | null): number {
+    return Object.isNull(this.planUsage) ? 0 : this.planUsage.accountOf(providerId);
+  }
+
+  public notePlanUsage(kind: string, providerId: string, account: number, windows: readonly PlanWindow[], readAt: string): void {
+    if (this.planAccountOf(providerId) === account)
+      this.planUsage?.record(kind, providerId, windows, readAt);
   }
 
   public async onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {
-    this.planUsage?.record(this.provenance.requested.kind, this.provenance.providerId, windows, readAt);
+    if (!this.leftItsAccount)
+      this.planUsage?.record(this.provenance.requested.kind, this.provenance.providerId, windows, readAt);
     await this.notePlanAfterFailureAsync();
   }
 
@@ -1576,7 +1588,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
-      if (!Object.isNull(result.limit) && !Object.isNull(this.pool))
+      if (!Object.isNull(result.limit) && !Object.isNull(this.pool) && !this.leftItsAccount)
         this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
       const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
       const failure = this.failureText(result);
@@ -2338,13 +2350,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async appendDetailAsync(kind: DetailKind, text: string, payload: JsonValue, parentSequence: number | null = null,
     itemId: string | null = null, isStreamed: boolean = false): Promise<MessageDetail> {
     await this.untilNotedAsync();
-    const detail = new MessageDetail(this.message.details.length, kind, text, payload, ReplyRun.now(), parentSequence, [], [],
-      ReplyRun.endOf(kind, payload));
-    this.message = this.message.withDetail(detail);
+    const held = this.message;
+    const detail = new MessageDetail(held.details.length, kind, text, payload, ReplyRun.now(), parentSequence, [], [], ReplyRun.endOf(kind, payload));
+    this.message = held.withDetail(detail);
     if (!Object.isNull(itemId))
       this.detailsByItem.set(itemId, detail);
     const change = this.shown.note(t => t.withDetail(detail));
-    await this.saveAsync(this.message, isStreamed);
+    if (!await this.saveStepAsync(held, isStreamed))
+      return this.appendDetailAsync(kind, text, payload, parentSequence, itemId, isStreamed);
     this.publishStep(EventName.DetailAppended, detail, change, isStreamed);
 
     return detail;
@@ -2368,11 +2381,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.untilNotedAsync();
     const replaced = new MessageDetail(previous.sequence, detail.kind, detail.text, detail.payload, previous.createdAt, previous.parentSequence, [], [],
       previous.endedAt ?? ReplyRun.endOf(detail.kind, detail.payload));
-    this.message = ShownReply.withReplaced(this.message, replaced);
+    const held = this.message;
+    this.message = ShownReply.withReplaced(held, replaced);
     const change = this.shown.note(t => ShownReply.withReplaced(t, replaced));
     if (!Object.isNull(detail.providerItemId))
       this.detailsByItem.set(detail.providerItemId, replaced);
-    await this.saveAsync(this.message, isStreamed);
+    if (!await this.saveStepAsync(held, isStreamed))
+      return this.replaceDetailAsync(previous, detail, isStreamed);
     this.publishStep(EventName.DetailUpdated, replaced, change, isStreamed);
   }
 
@@ -2400,6 +2415,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.message = apply(this.message);
     await this.saveAsync(this.message, isStreamed);
     this.events.publish(new Event(EventName.MessageUpdated, this.shown.show(change, !isStreamed).toJson()));
+  }
+
+  private async saveStepAsync(held: Message, isStreamed: boolean): Promise<boolean> {
+    if (!MessageFacts.isOpenStatus(held.status))
+      return await this.messages.updateHeldAsync(this.message, held, isStreamed) || !await this.isStoredAsync();
+    await this.saveAsync(this.message, isStreamed);
+    return true;
   }
 
   private async saveAsync(message: Message, isStreamed: boolean): Promise<void> {

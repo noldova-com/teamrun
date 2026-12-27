@@ -12,7 +12,7 @@ import { CheckState, MergeMethod, type MergeRule, MergeRuleKind, PullRequestActi
   ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, type FilesNotPutBack,
-  MessageDelivery, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
+  MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -218,6 +218,9 @@ export class Resources {
   public static readonly maximumShownImages: number = 4;
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
+  public static readonly recipientsDraftKeyPattern: RegExp = /^organization:([^:]*):[^:]*$/u;
+  public static readonly keptDraftTextField: string = "text";
+  public static readonly keptDraftFilesField: string = "files";
   public static readonly kindField: string = "kind";
   public static readonly modelField: string = "model";
   public static readonly effortField: string = "effort";
@@ -1212,6 +1215,7 @@ export class Resources {
       "move a command to the background")],
     ["teamrun_answer_person", new ToolStepWords("Answering you", "Answered you", "answer you")],
     ["teamrun_take_waiting_messages", new ToolStepWords("Taking in waiting messages", "Took in waiting messages", "take in waiting messages")],
+    ["teamrun_give_issue", new ToolStepWords("Giving a teammate an issue", "Gave a teammate an issue", "give a teammate an issue")],
     ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
     ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
     ["teamrun_cancel_reminder", new ToolStepWords("Cancelling a reminder", "Cancelled a reminder", "cancel a reminder")],
@@ -2631,6 +2635,7 @@ export class Resources {
   public static readonly readingOutside: string = "Reading how outside agents connect…";
   public static readonly apiKeySaving: string = "Saving the API key…";
   public static readonly apiKeyRemoving: string = "Removing the API key…";
+  public static readonly removeApiKeyTitle: string = "Remove API key";
   public static readonly keyringWaitDelay: number = 2_000;
   public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
   public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";
@@ -4029,12 +4034,21 @@ export class Resources {
     return `${name} (leads ${department})`;
   }
 
+  public static formatOrganizationMissed(names: readonly string[], isInBox: boolean): string {
+    return isInBox ? `This message didn't reach ${Resources.formatNames(names)}. Send it again to reach ${names.length === 1 ? "that teammate" : "them"}.`
+      : `An earlier message didn't reach ${Resources.formatNames(names)}. The box has changed since, so sending goes to everyone.`;
+  }
+
   public static formatOrganizationReach(count: number): string {
     return count === 1 ? "Goes to 1 teammate" : `Goes to ${count} teammates`;
   }
 
-  public static formatOrganizationFanOutKey(organizationId: string, teammateIds: readonly string[]): string {
-    return `organization:${organizationId}:${teammateIds.join(",")}`;
+  public static formatOrganizationRecipientsKey(organizationId: string, teammateIds: readonly string[]): string {
+    return `organization:${organizationId}:${[...teammateIds].sort().join(",")}`;
+  }
+
+  public static formatOrganizationDraftKey(organizationId: string, target: OrganizationTarget): string {
+    return `organization:${organizationId}:${target.kind}:${String(target.id)}`;
   }
 
   public static formatOrganizationChatKey(organizationId: string, teammateId: string): string {
@@ -4065,8 +4079,8 @@ export class Resources {
     return `Delete ${name}? Its units go, and its teammates leave it. The teammates themselves and their chats stay.`;
   }
 
-  public static formatOrganizationFanOutRetry(key: string, text: string, sources: readonly string[]): string {
-    return JSON.stringify([key, text, sources]);
+  public static formatOrganizationFanOutRetry(text: string, sources: readonly string[]): string {
+    return JSON.stringify([text, sources]);
   }
 
 
@@ -5313,6 +5327,15 @@ export class Resources {
 
   public static formatApiKeyUsedBy(names: readonly string[]): string {
     return `Used by ${names.join(", ")}.`;
+  }
+
+  public static formatRemoveApiKey(label: string, providers: readonly string[]): string {
+    const question = `Remove the API key ${label}? TeamRun deletes its value for good, so if the vendor showed it only once, you'd need a new key.`;
+    if (providers.length === 0)
+      return question;
+    const names = Resources.formatNames(providers);
+    return providers.length === 1 ? `${question} The provider ${names} uses it and goes back to its own sign-in.`
+      : `${question} The providers ${names} use it and go back to their own sign-ins.`;
   }
 
   public static formatProviderApiKeyOption(label: string): string {

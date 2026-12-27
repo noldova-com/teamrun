@@ -13,7 +13,7 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, ChatResponderParams, DataFolder, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, ChatResponderParams, DataFolder, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName,
   ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
@@ -206,6 +206,26 @@ describe("ConversationMembersComponent", () => {
     PointerEventsFixture.enter(member("Alice"));
 
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Work · gpt-5 · High"));
+    PointerEventsFixture.leave(member("Alice"));
+  });
+
+  it("names in a member's tooltip the model and effort chosen in this chat, and says when that model's plan is used up", async () => {
+    await parkPointerAsync();
+    await create(u => {
+      const limitPools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+      u.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools }]);
+      u.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+        new ProviderModel("gpt-5", "gpt-5", "Fixture", ["low", "high"], true, null, true, "high"),
+        new ProviderModel("gpt-other", "Other", "Fixture", ["low", "high"], false, null, true, "high")]));
+      u.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1",
+        [new PlanWindow(PlanWindowName.FiveHour, 100, null, null, null, false, null, "other")], "2026-10-22T09:00:00.000Z", null, true).toJson()]);
+      data.members = [new ChatMember(SampleData.conversation.id, "alice", "t", null, false, null, new ChatMemberSettings("gpt-other", "low"))];
+    });
+
+    PointerEventsFixture.enter(member("Alice"));
+
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
+      .toBe(`Alice · Codex · Work · Other · Low · ${Resources.usedUpLabel}`));
     PointerEventsFixture.leave(member("Alice"));
   });
 

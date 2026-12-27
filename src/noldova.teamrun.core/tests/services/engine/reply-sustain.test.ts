@@ -12,7 +12,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { AccountLimits, ChatEngine, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow,
-  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyAction, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
+  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -73,6 +73,60 @@ export class ReplySustainTests {
     Assert.areEqual([Resources.formatSustainKept("Fake provider", "Spare", "fake-small", "Work"),
       Resources.formatSustainReturned("Fake provider", "Work", "model-b")].join("|"), (await ReplySustainTests.notesAsync(host, chat)).join("|"));
     Assert.areEqual(work.id, (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.sessionProviderId);
+  }
+
+  @TestMethod
+  @TestData("other@example.com", "plus", "Work")
+  @TestData("dev@example.com", "pro", "Work")
+  @TestData("dev@example.com", "plus", "Spare")
+  public async returnsToItsOwnProviderBeforeTheResetOnlyOnceThatRunsOnAnotherAccountOrPlan(email: string, plan: string, last: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await host.providers.checkAsync(new ProviderIdParams(work.id));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    host.adapter.limits.delete(work.id);
+    await ReplySustainTests.ask(host, chat, bob, "two");
+
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity(email, plan), "1.0.0", null);
+    await host.providers.checkAsync(new ProviderIdParams(work.id));
+    await ReplySustainTests.ask(host, chat, bob, "three");
+
+    Assert.areEqual(`Work,Spare,Spare,${last}`, host.adapter.requests.map(t => t.provider?.label).join(","));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsNoLimitAReplyReportsOfAnAccountItsProviderLeftMeanwhile(isPooled: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const pooled = isPooled ? await ReplySustainTests.arrangePoolsAsync(host) : null;
+    const plain = isPooled ? null : await ReplySustainTests.arrangeAsync(host, true);
+    const chat = pooled?.chat ?? plain?.chat;
+    const work = pooled?.work ?? plain?.work;
+    const teammate = pooled?.gemini ?? plain?.bob;
+    Assert.isDefined(chat);
+    Assert.isDefined(work);
+    Assert.isDefined(teammate);
+    await host.providers.checkAsync(new ProviderIdParams(work.id));
+    const key = isPooled ? `${work.id}/gemini-neon` : work.id;
+    const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
+    host.adapter.limits.set(key, new UsageLimit(reset));
+    host.adapter.holdTurn = async () => {
+      host.adapter.holdTurn = null;
+      host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("other@example.com", "plus"), "1.0.0", null);
+      await host.providers.checkAsync(new ProviderIdParams(work.id));
+      await host.adapter.lastListener?.onPlanUsageAsync([new PlanWindow(PlanWindowName.Weekly, 100, reset, null, null, false, null,
+        isPooled ? "gemini" : null)], new Date().toISOString());
+    };
+
+    await ReplySustainTests.ask(host, chat, teammate, "one");
+    host.adapter.limits.delete(key);
+    const kept = host.planUsage.list().length;
+    await ReplySustainTests.ask(host, chat, teammate, "two");
+
+    Assert.areEqual(0, kept);
+    Assert.areEqual("Work", host.adapter.requests.at(-1)?.provider?.label);
   }
 
   @TestMethod

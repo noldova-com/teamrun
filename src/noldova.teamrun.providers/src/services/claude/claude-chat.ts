@@ -452,7 +452,7 @@ export class ClaudeChat {
       if (Object.isUndefined(turn)) {
         if (!Object.isUndefined(subAgent))
           await this.subAgents.noteUnaskedAsync(subAgent, toolName, toolUseId);
-        return { behavior: Resources.denyBehavior, message: Object.isUndefined(subAgent) ? Resources.claudeDenied : Resources.claudeSubAgentUnasked };
+        return { behavior: Resources.denyBehavior, message: Object.isUndefined(agentId) ? Resources.claudeDenied : Resources.claudeSubAgentUnasked };
       }
       asked.add(turn);
       try {
@@ -625,9 +625,8 @@ export class ClaudeChat {
     else if (message.type !== Resources.userMessageType)
       this.usage.noteWork();
     this.clearGrace();
-    const parent = message.type === Resources.resultMessageType ? null : message.parent_tool_use_id;
-    if (!Object.isNull(parent)) {
-      await this.subAgents.of(parent)?.owner.handle(message, query);
+    if (message.type !== Resources.resultMessageType && !Object.isNull(message.parent_tool_use_id)) {
+      await this.subAgents.ofMessage(message)?.owner.handle(message, query);
       return;
     }
     const unstamped = message.type === Resources.userMessageType || ClaudeChat.stampsOf(message).length === 0;
@@ -762,7 +761,7 @@ export class ClaudeChat {
       this.noteMode(message.permissionMode);
     if (message.subtype === Resources.taskStartedSubtype) {
       this.steering.noteReported(message.tool_use_id);
-      if (await this.subAgents.handleStartedAsync(message, query))
+      if (await this.subAgents.handleStartedAsync(message, query, this.askingTurn(undefined, new Set())))
         return;
       const listener = this.waking && Object.isNull(this.waker) ? null : this.listener;
       if (!Object.isNull(listener))

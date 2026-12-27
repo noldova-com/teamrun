@@ -1325,6 +1325,11 @@ export declare enum MethodName {
    */
   IssuesSettle = "IssuesSettle",
   /**
+   * Gives an issue to a teammate, whoever has it now, or takes it from the teammate that has it. It counts from then on, before any work on the issue.
+   * Payload: `TeammateIssueGiveParams`. Result: none.
+   */
+  TeammateIssueGive = "TeammateIssueGive",
+  /**
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message
    * text index, the newest first, each with a snippet around the match, and how many there are in all. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
    */
@@ -1862,6 +1867,10 @@ export declare enum EventName {
    */
   PlanUsageUpdated = "PlanUsageUpdated",
   /**
+   * A provider's plan uses belong to an account or a plan it no longer runs on. Drop every one kept for it and read again. Payload: `PlanUsageParams`.
+   */
+  PlanUsageCleared = "PlanUsageCleared",
+  /**
    * A background task started or ended. Payload: `BackgroundTask`, with its output so far.
    */
   BackgroundTaskUpdated = "BackgroundTaskUpdated",
@@ -1957,7 +1966,9 @@ export declare enum EventName {
    * A provider's model list has waited for a saved secret for two seconds, or the secret's read ended. Payload: every list that waits now, as
    * `ModelListWaitList` answers.
    */
-  ModelListWaitsChanged = "ModelListWaitsChanged"
+  ModelListWaitsChanged = "ModelListWaitsChanged",
+  /** The outside sessions' settings were applied or their token was reset, so `OutsideConnectionRead` can answer something else. Payload: none. */
+  OutsideConnectionChanged = "OutsideConnectionChanged"
 }
 
 /**
@@ -2025,6 +2036,21 @@ export declare class Resources {
   public static readonly mentionBacktick: string;
   public static readonly mentionTilde: string;
   public static readonly mentionFenceLength: number;
+  /** How many columns further in than the block's own marker the marker that closes a code block may stand. */
+  public static readonly mentionFenceIndent: number;
+  /** What may stand on a line before the marker that opens a code block: spaces, tabs and list markers. */
+  public static readonly mentionFenceLeadPattern: RegExp;
+  /** The start of a line that can open a code block: what may stand before the marker, then the marker. */
+  public static readonly mentionFenceOpenPattern: RegExp;
+  /** The first character of a code block's marker. */
+  public static readonly mentionFenceMarkerPattern: RegExp;
+  public static readonly mentionTab: string;
+  /** A tab reaches to the next multiple of this many columns. */
+  public static readonly mentionTabWidth: number;
+  /** A line that can close a code block: its indentation, then its marker, and nothing else. */
+  public static readonly mentionFenceClosePattern: RegExp;
+  /** The emphasis mark that a teammate's name can hold too. */
+  public static readonly mentionEmphasis: string;
   public static readonly mentionCandidatePattern: RegExp;
   public static readonly mentionNextWordPattern: RegExp;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]>;
@@ -2185,6 +2211,14 @@ export declare class Resources {
   public static readonly wakeFromTokenOnly: string;
   /** Name of the field that says a teammate's message is urgent: `urgent`. */
   public static readonly urgentField: string;
+  /**
+   * The answersQuestionField protocol value.
+   */
+  public static readonly answersQuestionField: string;
+  /**
+   * The answerGoesToAsker protocol value.
+   */
+  public static readonly answerGoesToAsker: string;
   /** The refusal of an urgent send that comes from no teammate's turn or has no text. */
   public static readonly urgentFromTokenOnly: string;
   public static readonly deliveryField: string;
@@ -15388,6 +15422,12 @@ export declare class MessageSendParams {
    */
   public readonly urgent: boolean;
   /**
+   * Whether the text answers a question a teammate posted. The answer goes to `responderTeammateId`, who asked, and a teammate its
+   * text names is only mentioned: Core neither starts that one nor refuses the send because `mentionedTeammateIds` leaves it out.
+   * Omitted from JSON when `false`.
+   */
+  public readonly answersQuestion: boolean;
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -15406,10 +15446,12 @@ export declare class MessageSendParams {
    * @param wakeWhenDone Whether the sending turn is woken when the replies end, as `wakeWhenDone` says; defaults to `false`.
    * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
    * @param urgent Whether the message goes into the receiver's running reply, as `urgent` says; defaults to `false`.
+   * @param answersQuestion Whether the text answers a posted question, as `answersQuestion` says; defaults to `false`.
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
    * settings, or when `wakeWhenDone` or `urgent` is `true` without `senderToken`, or `urgent` without text, or when an answered flag's id is blank or
-   * comes with `senderToken`; a send with `senderToken` may address none, and its chat's chosen responder answers it.
+   * comes with `senderToken`, or when `answersQuestion` is `true` with `senderToken` or with a mentioned teammate;
+   * a send with `senderToken` may address none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
     attachments?: readonly AttachmentInput[],
@@ -15418,7 +15460,8 @@ export declare class MessageSendParams {
     senderToken?: string | null,
     wakeWhenDone?: boolean,
     answeredFlagIds?: readonly string[],
-    urgent?: boolean);
+    urgent?: boolean,
+    answersQuestion?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
@@ -20579,6 +20622,9 @@ export declare class SenderEnvironment {
  * longest available name that the following words spell, one space or more apart; a name ends where its last word does, so "@Code Reviewers"
  * mentions "Code", not "Code Reviewer". When no name matches, a first word that begins exactly one available name mentions that teammate,
  * so "@Chat" mentions "Chat GPT" unless another teammate's name also begins with "Chat".
+ * A code block runs to a line that holds only its own marker, at least as long, or to the text's end. A `_` that closes an emphasis opened on
+ * the line isn't part of a name, unless a teammate's name ends with it, so "__@Bob__" mentions "Bob" and "@Bob_" no one.
+ * Code inside a sentence, closed or not, ends before a line that opens a code block.
  */
 export declare class MentionResolver {
   /**
@@ -22037,6 +22083,38 @@ export declare class UnreadCommits {
   public static fromReader(reader: JsonReader): UnreadCommits;
 
   /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `TeammateIssueGive`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class TeammateIssueGiveParams {
+  /** The issue as a person writes it: its address, or `owner/repository#12` for one on GitHub. */
+  public readonly issue: string;
+  /** The teammate that gets it, or `null` to take it from the one that has it. */
+  public readonly teammateId: string | null;
+
+  /**
+   * Initializes them.
+   * @param issue The issue as a person writes it: its address, or `owner/repository#12` for one on GitHub.
+   * @param teammateId The teammate that gets it, or `null` to take it from the one that has it.
+   * @throws ArgumentException When a text is blank.
+   */
+  public constructor(issue: string, teammateId: string | null);
+
+  /**
+   * Validates and creates them from a parsed JSON value.
+   * @param value A parsed JSON value.
+   * @param path The JSON path the errors report; `$` when omitted.
+   * @throws JsonException When a field is missing or isn't of its kind.
+   */
+  public static fromJson(value: unknown, path?: string): TeammateIssueGiveParams;
+
+  /** Renders the JSON object `fromJson` accepts. */
   public toJson(): JsonObject;
 }
 

@@ -108,6 +108,7 @@ import {
   NameOrder,
   OutsideConnection,
   type OwnMcpServer,
+  type Organization,
   PlanUsage,
   PlanUsageParams,
   PlanWait,
@@ -231,6 +232,7 @@ import { ClockService } from "./clock.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
+import { OrganizationCatalog } from "./organization-catalog";
 import { PlanReads } from "./plan-reads";
 import { StepTextBudget } from "./step-text-budget";
 
@@ -548,6 +550,10 @@ export class ChatStoreService {
     return store;
   }
 
+  public static organizationIdOf(conversation: Chat): string | null {
+    return conversation.organizationChat?.organizationId ?? conversation.place?.organizationId ?? null;
+  }
+
   public static watch(context: IWindowPartContext): ChatStoreService {
     const found = ChatStoreService.stores.get(context);
     if (!Object.isUndefined(found))
@@ -834,7 +840,10 @@ export class ChatStoreService {
 
   public folderOf(conversationId: string): string | null {
     const conversation = this.findConversation(conversationId);
-    return conversation?.folder ?? this.projects().find(t => t.id === conversation?.projectId)?.rootPath ?? null;
+    if (Object.isNull(conversation))
+      return null;
+    const root = this.projects().find(t => t.id === conversation.projectId)?.rootPath ?? null;
+    return conversation.mainFolderIn(root, Object.isNull(ChatStoreService.organizationIdOf(conversation)) ? [] : this.organizations());
   }
 
   public isFolderMissing(projectId: string): boolean {
@@ -1986,7 +1995,7 @@ export class ChatStoreService {
     answeredFlagIds: readonly string[]): Promise<boolean> {
     const message = waiting.message;
     const params = new MessageSendParams(message.chatId, text, message.requested, message.providerId, attachments,
-      mentioned, message.responderTeammateId, null, false, answeredFlagIds);
+      mentioned, message.responderTeammateId, null, false, answeredFlagIds, false, message.answersQuestion);
     return this.perform(async () => {
       await this.request(MethodName.WaitingMessageEdit, new WaitingMessageEditParams(waiting.id, params).toJson());
     }, this.actionFailed(ChatAction.EditWaiting, waiting.id, waiting.chatId), waiting.chatId);
@@ -2987,6 +2996,12 @@ export class ChatStoreService {
       case EventName.PlanUsageUpdated:
         this.upsertPlanUsage(PlanUsage.fromJson(event.payload));
         break;
+      case EventName.PlanUsageCleared: {
+        const { kind, providerId } = PlanUsageParams.fromJson(event.payload);
+        this.planReads.delete(ChatStoreService.planReadKey(kind, providerId));
+        this.planUsagesSignal.update(t => t.filter(u => u.kind !== kind || u.providerId !== providerId));
+        break;
+      }
       case EventName.DetailAppended:
       case EventName.DetailUpdated: {
         const payload = DetailEventPayload.fromJson(event.payload);
@@ -3804,6 +3819,10 @@ export class ChatStoreService {
     }
     if (this.selectedConversationId() === conversation.id)
       this.selectedProjectIdSignal.set(conversation.projectId);
+  }
+
+  private organizations(): readonly Organization[] {
+    return untracked(() => OrganizationCatalog.of(this.context)).organizations();
   }
 
   private findConversation(conversationId: string | null): Chat | null {

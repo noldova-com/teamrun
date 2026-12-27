@@ -33,8 +33,8 @@ LICENSE file in the root directory of this source tree.
       <p class="reply-outcome">{{ text }}</p>
     }
     @for (part of texts(); track $index) {
-      <nol-markdown-view class="sent-markdown" [text]="linked(part.text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
-        [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
+      <nol-markdown-view class="sent-markdown" [attr.data-nol-teamrun-source-chat]="sourceChatId()" [text]="linked(part.text)" [mentions]="mentions()" [fileLinks]="true"
+        [linkSchemes]="chatLinkSchemes" [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
       @if (clippedNoteOf(part); as clip) {
         <p class="clipped-note nol-teamrun-note-line" role="status">
           <span class="nol-teamrun-note-line-text">{{ clippedStateOf(clip.sequence) === loading ? resources.loadingRestLabel : clip.text }}</span>

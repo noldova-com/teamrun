@@ -3061,6 +3061,7 @@ export class Resources {
   public static readonly initSubtype: "init" = "init";
   public static readonly thinkingTokensSubtype: "thinking_tokens" = "thinking_tokens";
   public static readonly compactBoundarySubtype: "compact_boundary" = "compact_boundary";
+  public static readonly modelRefusalFallbackSubtype: "model_refusal_fallback" = "model_refusal_fallback";
   public static readonly statusSubtype: "status" = "status";
   public static readonly compactingStatus: "compacting" = "compacting";
   public static readonly taskStartedSubtype: "task_started" = "task_started";
@@ -3079,6 +3080,8 @@ export class Resources {
   public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
   public static readonly claudeMcpTaskType: string = "mcp_task";
+  public static readonly claudeSubAgentTaskType: string = "local_agent";
+  public static readonly claudeMessageAgentIdField: string = "agent_id";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
   public static readonly claudeTaskStatuses: Readonly<Record<"completed" | "failed" | "stopped", BackgroundTaskStatus>> = {
     completed: BackgroundTaskStatus.Completed, failed: BackgroundTaskStatus.Failed, stopped: BackgroundTaskStatus.Stopped
@@ -3235,6 +3238,7 @@ export class Resources {
   public static readonly claudeWakeWentIdle: string = "Nothing more answered this: Claude Code stopped without finishing it.";
   public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";
   public static readonly turnNotSettled: string = "The turn has not ended yet, so it has no result.";
+  public static readonly claudeAnswerTakenBack: string = "Claude Code took back what it wrote here and answered again.";
   public static readonly claudeDenied: string = "Denied by the TeamRun user.";
   public static readonly claudeUnownedToolDenied: string = "TeamRun stopped this: no turn it let run asked for the tool.";
 

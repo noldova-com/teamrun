@@ -107,6 +107,74 @@ export class MentionResolverTests {
   }
 
   @TestMethod
+  public endsACodeBlockOnlyAtALineOfItsOwnMarker(): void {
+    const available = [new TeammateMention("a", "Alice"), new TeammateMention("b", "Bob")];
+    const cases = [
+      new QuotedNameCase("```text\nUse ``` to start a code block.\n@Bob, this is an example.\n```\n@Alice, please check it.", "a"),
+      new QuotedNameCase("~~~text\nUse ~~~ to start a code block.\n@Bob, this is an example.\n~~~\n@Alice, please check it.", "a"),
+      new QuotedNameCase("````\n```\n@Bob\n```\n@Bob\n````\n@Alice", "a"),
+      new QuotedNameCase("```\n@Bob\n``` not yet\n@Bob\n`````  \r\n@Alice", "a"),
+      new QuotedNameCase("```\n@Bob\n~~~\n@Bob\n```\n@Alice", "a"),
+      new QuotedNameCase("~~~ a `b`\n@Bob\n```\n@Bob\n~~~\n@Alice", "a"),
+      new QuotedNameCase("```\n@Bob\n   ```\n@Alice", "a"),
+      new QuotedNameCase("```\n@Bob\n    ```\n@Bob\n```\n@Alice", "a"),
+      new QuotedNameCase("- ```\n  @Bob\n  Use ``` here\n  @Bob\n  ```\n- @Alice", "a"),
+      new QuotedNameCase("1. - ```\n     @Bob\n     ```\n@Alice", "a"),
+      new QuotedNameCase("```\n@Bob\n\t```\n@Bob\n```\n@Alice", "a"),
+      new QuotedNameCase("\t```\n@Bob\n \t```\n@Alice", "a"),
+      new QuotedNameCase("  ```\n@Bob\n \t```\n@Alice", "a"),
+      new QuotedNameCase("Start it with ``` and a language:\n```text\n@Bob, this is an example.\n```\n@Alice, please check it.", "a"),
+      new QuotedNameCase("Start it with ` and a language:\n```text\n@Bob, this is an example.\n```\n@Alice, please check it.", "a"),
+      new QuotedNameCase("Start it with ~~~ here:\n\n- ~~~\n  @Bob\n  ~~~\n@Alice", "a"),
+      new QuotedNameCase("Use ``one\n```two``` @Bob`` here\n@Alice", "a"),
+      new QuotedNameCase("Is ``` right?\n> a quote\n@Alice", "a"),
+      new QuotedNameCase("```\n@Bob\n```", String.empty),
+      new QuotedNameCase("```\n@Bob\n``` text\n@Alice", String.empty),
+      new QuotedNameCase("```", String.empty),
+      new QuotedNameCase("```code``` it is\n@Alice", "a"),
+      new QuotedNameCase("~~~code~~~ it is\n@Alice", "a"),
+      new QuotedNameCase("Use ```code``` here\n@Alice", "a")
+    ];
+    for (const { text, teammateIds } of cases) {
+      Assert.areEqual(teammateIds, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+      Assert.areEqual(teammateIds, MentionResolver.resolveAddressed(text, available).map(t => t.teammateId).join(","), text);
+    }
+  }
+
+  @TestMethod
+  public readsANameInsideUnderlinedEmphasisAsItReadsOneInsideStars(): void {
+    const available = [new TeammateMention("a", "Alice"), new TeammateMention("b", "Bob"), new TeammateMention("r", "Code Reviewer"),
+      new TeammateMention("g", "Chat GPT")];
+    const cases = [
+      ...["_@Bob_ please check", "__@Bob__, please check", "___@Bob___", "- _@Bob_ please check", "- __@Bob__", "_@Bob please check_",
+        "**_@Bob_**, please", "_**@Bob**_"].map(t => new QuotedNameCase(t, "b")),
+      ...["@Alice and __@Bob__, please check", "_@Alice_ and @Bob", "_@Alice and @Bob_", "__@Alice__, __@Bob__", "**@Alice**, __@Bob__",
+        "_@Alice_ @Bob"].map(t => new QuotedNameCase(t, "a,b")),
+      ...["__@Code Reviewer__ please", "_@code   reviewer_"].map(t => new QuotedNameCase(t, "r")),
+      new QuotedNameCase("_@Chat_, look", "g")
+    ];
+    for (const { text, teammateIds } of cases) {
+      Assert.areEqual(teammateIds, MentionResolver.resolveAddressed(text, available).map(t => t.teammateId).join(","), text);
+      Assert.areEqual(teammateIds, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+    }
+    Assert.areEqual("@Bob,@Code Reviewer", MentionResolver.find("see __@Bob__ (_@Code Reviewer_)", available)
+      .map(t => "see __@Bob__ (_@Code Reviewer_)".slice(t.start, t.end)).join(","));
+  }
+
+  @TestMethod
+  public keepsAnUnderscoreThatBelongsToANameOrClosesNoEmphasis(): void {
+    const available = [new TeammateMention("a", "Alice"), new TeammateMention("u", "Bob_"), new TeammateMention("s", "snake_case")];
+    for (const text of ["@Alice_", "_@Alice__", "_@Alice_suffix_", "a_@Alice_", "a__@Alice__", "_done_ @Alice_", "_ @Alice_", "snake_case @Alice_",
+      "_one\n@Alice_", "_@nobody_ @Alice_", "a_ @Alice_"])
+      Assert.areEqual(0, MentionResolver.resolve(text, available).length, text);
+    const cases = [new QuotedNameCase("@Bob_", "u"), new QuotedNameCase("_@Bob_", "u"), new QuotedNameCase("_@Bob__", "u"),
+      new QuotedNameCase("_@snake_case_", "s"), new QuotedNameCase("@snake_case", "s"), new QuotedNameCase("_a_ _@Alice_", "a"),
+      new QuotedNameCase("_a _ @Alice_", "a")];
+    for (const { text, teammateIds } of cases)
+      Assert.areEqual(teammateIds, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+  }
+
+  @TestMethod
   public findsEachAddressingMentionWithItsOffsetsAndKeepsARepeatedOne(): void {
     const available = [new TeammateMention("a", "Alice"), new TeammateMention("b", "Bob")];
 

@@ -356,6 +356,32 @@ describe("TeammateDialogComponent", () => {
       expect([sent.providerId, sent.sustain]).toEqual(["a4", false]);
     });
 
+    it("turns Sustain and its hand-offs off when a sustained teammate moves to a provider with a server address, and back on when it returns", async () => {
+      const server = new Provider("a6", "claude", "Server", "D:\\profiles\\server", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp)
+        .withServerAddress("http://127.0.0.1:11434");
+      const handing = new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, ["bob"], true);
+      await create(handing, t => {
+        withSustain(t);
+        t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), server.toJson()]);
+      });
+      const switched = (): (boolean | string | null)[] => {
+        const found = field<HTMLInputElement>("nol-switch.nol-teamrun-sustain-switch [role=switch]");
+        return [found.checked, found.getAttribute("aria-disabled")];
+      };
+      const before = switched();
+      await choose("provider", server.id);
+      const moved = switched();
+      await choose("provider", "a1");
+      const back = switched();
+      await choose("provider", server.id);
+
+      expect([before[0], moved, back[0]]).toEqual([true, [false, "true"], true]);
+      expect(field(".nol-teamrun-sustain-reason").textContent?.trim()).toBe(Resources.formatSustainUnavailable("Server"));
+      await submit();
+      const sent = TeammateUpdateParams.fromJson(context.parametersOf(MethodName.TeammateUpdate));
+      expect([sent.providerId, sent.sustain, sent.usageHandOffs]).toEqual([server.id, false, []]);
+    });
+
     it("lists the providers whose limits TeamRun can't read at the foot of a new entry's provider list, greyed, and won't take one", async () => {
       await create(sustained, withSustain);
       field<HTMLButtonElement>(".nol-teamrun-add-fallback").click();

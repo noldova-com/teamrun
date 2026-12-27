@@ -29,6 +29,7 @@ See [Write to your teammates](messages.md).
 
 Not your providers'.
 Each provider's own tool keeps its sign-in, and TeamRun stores no provider sign-in.
+Pi's sign-in file is the only one TeamRun opens, for [an entry of its own](providers.md#pi) that holds no key.
 The secrets you give TeamRun yourself, such as a shared MCP server's token or a local ACP command's values, and an MCP server's sign-in tokens, are saved encrypted on your computer, and your system's secret store protects the key to them.
 See [Providers and sign-in](providers.md).
 
