@@ -12,11 +12,11 @@ import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
-import { ChatWrittenFolders, ChatWrittenFoldersParams, ChatRewoundPayload, DetailEventPayload, EventName, FileChangeReader, MethodName }
+import { ChatWrittenFolders, ChatWrittenFoldersParams, ChatRewoundPayload, DetailEventPayload, EventName, FileChangeReader, MethodName, Organization }
   from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
-import type { ChatStoreService } from "./chat-store.service";
+import { ChatStoreService } from "./chat-store.service";
 
 export class ChatGitRoots {
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
@@ -48,6 +48,7 @@ export class ChatGitRoots {
     this.subscriptions = [
       store.onShownConversationChanged(t => this.load(t, null)),
       this.on(EventName.StateResyncRequested, () => this.load(store.shownConversationId(), null)),
+      this.on(EventName.OrganizationChanged, t => this.reloadIfIn(Organization.fromJson(t).id)),
       this.on(EventName.ChatRewound, t => this.reloadIfShown(ChatRewoundPayload.fromJson(t).chatId)),
       ...[EventName.DetailAppended, EventName.DetailUpdated].map(t => this.on(t, u => this.note(DetailEventPayload.fromJson(u))))
     ];
@@ -115,6 +116,13 @@ export class ChatGitRoots {
 
   private reloadIfShown(chatId: string): void {
     if (chatId === this.store.shownConversationId())
+      this.load(chatId, null);
+  }
+
+  private reloadIfIn(organizationId: string): void {
+    const chatId = this.store.shownConversationId();
+    const chat = Object.isNull(chatId) ? null : this.store.conversation(chatId);
+    if (!Object.isNull(chat) && ChatStoreService.organizationIdOf(chat) === organizationId)
       this.load(chatId, null);
   }
 
