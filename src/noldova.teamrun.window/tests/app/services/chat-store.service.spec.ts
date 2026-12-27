@@ -3953,6 +3953,19 @@ describe("ChatStoreService", () => {
     expect(store.conversation("c1")).toBeNull();
   });
 
+  it("shows the chats of its first load at once, before the running replies are read", async () => {
+    const open = new DeferredResponse();
+    context.answer(MethodName.MessageListOpen, () => open.promise);
+    const loading = store.initialize();
+
+    await Wait.until(() => expect(store.conversationsOf("p1").map(t => t.id)).toEqual(["c1"]));
+    const before = store.loaded();
+    open.resolve([]);
+    await loading;
+
+    expect([before, store.loaded()]).toEqual([false, true]);
+  });
+
   describe("with more chats than one part of the list holds", () => {
     const early = new Chat("c-early", "p1", "Early", "2026-01-01T08:00:00.000Z", "2026-01-01T08:00:00.000Z");
     const late = new Chat("c-late", "p1", "Late", "2026-02-01T08:00:00.000Z", "2026-02-01T08:00:00.000Z");
@@ -7536,8 +7549,7 @@ describe("ChatStoreService", () => {
         failure.unchanged(store);
       });
 
-    for (const method of [MethodName.ProviderKindList, MethodName.ProviderList, MethodName.TeammateList, MethodName.UsedTeammateList, MethodName.ProjectList,
-      MethodName.MessageListOpen, MethodName.ApprovalListPending, MethodName.ProviderKindInstallationList])
+    for (const method of [MethodName.ProviderKindList, MethodName.ProviderList, MethodName.TeammateList, MethodName.UsedTeammateList, MethodName.ProjectList])
       it(`records the runtime part's message when ${method} fails while the catalog loads`, async () => {
         context.fail(method, `${method} failed`);
 
@@ -7546,6 +7558,18 @@ describe("ChatStoreService", () => {
         expect(context.noticeText()).toBe(`${method} failed`);
         expect(store.loaded()).toBe(false);
         expect(store.projects()).toEqual([]);
+      });
+
+    for (const method of [MethodName.MessageListOpen, MethodName.ApprovalListPending, MethodName.ProviderKindInstallationList])
+      it(`records the runtime part's message and keeps the chats already shown when ${method} fails while the catalog loads`, async () => {
+        context.fail(method, `${method} failed`);
+
+        await store.initialize();
+
+        expect(context.noticeText()).toBe(`${method} failed`);
+        expect(store.loaded()).toBe(false);
+        expect(store.projects().map(t => t.id)).toEqual(["p1"]);
+        expect(store.conversationsOf("p1").map(t => t.id)).toContain("c1");
       });
 
     it("lists the computer-use grants and revokes one through the runtime part, reporting a refused revoke to its caller", async () => {

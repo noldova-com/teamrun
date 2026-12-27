@@ -26,11 +26,11 @@ describe("ChatListReading", () => {
     const reading = new ChatListReading("p1", async t => Listed.at(parts, asked.push(ChatListPartParams.fromJson(t)) - 1).toJson());
 
     await reading.readFirstAsync();
-    const first = [reading.isWhole, ...reading.chats.map(t => t.id)];
+    const first = reading.chats.map(t => t.id);
     await reading.readRestAsync();
 
-    expect(first).toEqual([false, "c03"]);
-    expect([reading.isWhole, ...reading.chats.map(t => t.id)]).toEqual([true, "c01", "c02", "c03"]);
+    expect(first).toEqual(["c03"]);
+    expect(reading.chats.map(t => t.id)).toEqual(["c01", "c02", "c03"]);
     expect(asked.map(t => [t.projectId, t.after?.id ?? null])).toEqual([["p1", null], ["p1", "c03"], ["p1", "c02"], ["p1", null]]);
   });
 

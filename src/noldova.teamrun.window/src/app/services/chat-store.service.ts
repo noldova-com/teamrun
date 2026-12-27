@@ -3430,7 +3430,7 @@ export class ChatStoreService {
       const projects = listings.map(t => t.project);
       const readings = [...projects.map(t => t.id), null].map(t => this.chatListReading(t));
       await Promise.all(readings.map(t => t.readFirstAsync()));
-      if (!this.loadedSignal() && !this.disposed && readings.some(t => !t.isWhole))
+      if (!this.loadedSignal() && !this.disposed)
         this.showFirstChats(projects, teammates, readings);
       await Promise.all(readings.map(t => t.readRestAsync()));
       const conversations = new Map(readings.map(t => [t.projectId, t.chats.filter(u => u.projectId === t.projectId)]));
