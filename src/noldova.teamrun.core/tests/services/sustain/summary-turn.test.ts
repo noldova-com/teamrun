@@ -31,6 +31,20 @@ export class SummaryTurnTests {
   }
 
   @TestMethod
+  public async leavesOutATextWhoseItemComesBackAsAnotherKind(): Promise<void> {
+    const adapter = new FakeProviderAdapter();
+    adapter.extraDetails = [new TurnDetail(DetailKind.Text, "Broken off", null, "item-1"), new TurnDetail(DetailKind.Text, "Kept", null, null),
+      new TurnDetail(DetailKind.Note, "Taken back", null, "item-1"), new TurnDetail(DetailKind.Note, "Without an id", null, null),
+      new TurnDetail(DetailKind.Text, "Kept too", null, null), new TurnDetail(DetailKind.Text, "Answered again", null, "item-2")];
+    adapter.detailTexts = [];
+    adapter.runsIsolated();
+
+    const answer = await SummaryTurn.ask(adapter, SummaryTurnTests.request, new AbortController().signal);
+
+    Assert.areEqual(["Kept", "Kept too", "Answered again"].join(Resources.transcriptSeparator), answer);
+  }
+
+  @TestMethod
   public async rejectsARequestThatDoesNotCompleteOrWritesNoText(): Promise<void> {
     const failed = new FakeProviderAdapter();
     failed.outcome = TurnOutcome.Failed;

@@ -16,7 +16,7 @@ LICENSE file in the root directory of this source tree.
         </nol-field-message>
       }
       <nol-checkbox class="nol-teamrun-restore-files" [checked]="restores()" [disabled]="rewinding() || noRestoreReason() !== null" (checkedChange)="restoreFiles.set($event)">
-        {{ resources.restoreFilesLabel }}
+        {{ restoreLabel() }}
       </nol-checkbox>
       @if (noRestoreReason(); as reason) {
         <nol-field-message class="nol-teamrun-rewind-no-files" [kind]="note">{{ reason }}</nol-field-message>

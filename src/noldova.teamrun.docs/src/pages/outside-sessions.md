@@ -29,7 +29,7 @@ Nothing is sent to it unasked: it reads replies when it asks for them.
 - Each teammate gets a chat named **From outside TeamRun** with the teammate's name.
 - An outside message shows with an **Outside** chip and "from outside TeamRun".
 - The teammate treats it as coming from someone it doesn't know.
-- An outside message starts the teammate without asking you; what the teammate then does still asks as the chat's mode says.
+- An outside message starts the teammate without asking you; what the teammate then does still asks as its mode in that chat says.
 - The outside chat starts in the provider's default mode, never an unrestricted one.
   If an outside message goes to another chat in an unrestricted mode, that reply runs in the provider's default mode; in the outside chat itself, a mode you chose for it is used as it is.
 - While a chat is busy, it turns the next outside message away.

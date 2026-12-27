@@ -318,6 +318,7 @@ export class Resources {
   public static readonly repositoryField: string = "repository";
   public static readonly numberField: string = "number";
   public static readonly pushRemoteTimeout: number = 30_000;
+  public static readonly gitMessagesGone: string = "The Git module doesn't run now, so it reads no pushed commits.";
   public static readonly createdPullRequestTextMissing: string = "The tool's answer has no text.";
   public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
   public static readonly gitFolderBinding: string = "git.folder";
@@ -635,6 +636,15 @@ export class Resources {
   public static readonly takeWaitingOrder: string = "They come one at a time while you use tools. They were queued to be read after your current work: "
     + "answer or note each one, but do its work in the order the person asked for. One that no longer fits into this reply starts its own reply afterwards.";
   public static readonly alwaysLoadedMeta: JsonObject = { "anthropic/alwaysLoad": true };
+  public static readonly giveIssueTool: string = "teamrun_give_issue";
+  public static readonly giveIssueTitle: string = "Give a teammate an issue";
+  public static readonly giveIssueDescription: string = "Says which teammate works on an issue, so that the person sees it beside that teammate, also before any "
+    + "work on it. It sends no message. An issue belongs to one teammate: giving it again moves it. Without teammate_id, it takes the issue from the teammate that has it.";
+  public static readonly issueArgument: string = "issue";
+  public static readonly issueDescription: string = "The issue's address, or owner/repository#12 when it is on GitHub.";
+  public static readonly issueTeammateIdDescription: string = "The id of the teammate that gets the issue, as teamrun_list_teammates gives it. "
+    + "Leave it out to take the issue away.";
+  public static readonly issueField: string = "issue";
   public static readonly flagTool: string = "teamrun_flag_for_person";
   public static readonly flagTitle: string = "Flag something for the person";
   public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "

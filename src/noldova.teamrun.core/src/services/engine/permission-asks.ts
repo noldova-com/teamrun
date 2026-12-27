@@ -51,6 +51,9 @@ export class PermissionAsks {
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
   private readonly sendWaitingAsync: IEngineCallbacks["sendWaitingAsync"];
+  private readonly keepUnsentAnswerAsync: IEngineCallbacks["keepUnsentAnswerAsync"];
+  private readonly publishWaitingAsync: IEngineCallbacks["publishWaitingAsync"];
+  private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
   private readonly findGroup: IEngineCallbacks["findGroup"];
   private readonly isHeldAsync: IEngineCallbacks["isHeldAsync"];
   private readonly findOpenReplyAsync: IEngineCallbacks["findOpenReplyAsync"];
@@ -71,6 +74,9 @@ export class PermissionAsks {
     this.requireMessageAsync = callbacks.requireMessageAsync;
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.sendWaitingAsync = callbacks.sendWaitingAsync;
+    this.keepUnsentAnswerAsync = callbacks.keepUnsentAnswerAsync;
+    this.publishWaitingAsync = callbacks.publishWaitingAsync;
+    this.settleSafelyAsync = callbacks.settleSafelyAsync;
     this.findGroup = callbacks.findGroup;
     this.isHeldAsync = callbacks.isHeldAsync;
     this.findOpenReplyAsync = callbacks.findOpenReplyAsync;
@@ -231,7 +237,7 @@ export class PermissionAsks {
     const format = adapter?.formatQuestionReply?.bind(adapter);
     const prompt = Object.isUndefined(format) ? null : replies.map(t => format(replyTo, t.question, t.answer)).join(Resources.lineSeparator);
     const text = replies.map(t => Resources.formatQuestionReply(t.question, t.answer, edits)).join(Resources.transcriptSeparator);
-    const params = new MessageSendParams(reply.chatId, text, null, null, [], [], reply.teammateId);
+    const params = new MessageSendParams(reply.chatId, text, null, null, [], [], reply.teammateId, null, false, [], false, true);
     return new QueuedAnswer(approval, replyTo, params, prompt);
   }
 
@@ -293,6 +299,8 @@ export class PermissionAsks {
     }, async (error: unknown) => {
       if (!(error instanceof ReplyInProgressException))
         this.log?.write(Resources.formatQuestionReplyNotSent(chatId, Resources.formatFailureKind(error)));
+      if (error instanceof ServiceException && !(error instanceof ReplyInProgressException))
+        await this.settleSafelyAsync(chatId, () => this.keepRefusedAsync(next, error.message));
       await this.sendAnswersAsync(chatId);
       await this.sendWaitingAsync(chatId);
     }));
@@ -310,6 +318,16 @@ export class PermissionAsks {
       }
       throw error;
     }
+  }
+
+  private async keepRefusedAsync(refused: QueuedAnswer, failure: string): Promise<void> {
+    const kept = PermissionAsks.withAnswerUnsent(refused.approval, refused.replyTo, false);
+    await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.approvals.updateAsync(kept, transaction);
+      await this.keepUnsentAnswerAsync(refused.params, failure, transaction);
+    });
+    this.events.publish(new Event(EventName.ApprovalUpdated, kept.toJson()));
+    await this.publishWaitingAsync(refused.params.chatId);
   }
 
   private nextAnswerOf(waiting: readonly QueuedAnswer[]): QueuedAnswer | undefined {

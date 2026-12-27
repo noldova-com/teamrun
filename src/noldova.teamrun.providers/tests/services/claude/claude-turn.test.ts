@@ -1278,6 +1278,77 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async putsANoteInPlaceOfAnAnswerClaudeCodeTakesBackAlsoAHelpers(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const broken = SdkMessages.uuid("2");
+    const helped = SdkMessages.uuid("4");
+    const shown = (): string => {
+      const last = new Map(listener.details.filter(t => t.kind !== DetailKind.SubAgent).map(t => [t.providerItemId, `${t.kind}: ${t.text}`]));
+      return [...last.values()].join("\n");
+    };
+
+    await TurnFeed.consume(turn, new FakeClaudeQuery([
+      SdkMessages.init("s-7", "none", null, []),
+      SdkMessages.assistant(SdkMessages.uuid("1"), [SdkMessages.text("I look."), SdkMessages.toolUse("toolu_a", "Agent", { description: "Read the tests" })],
+        "claude-opus-5"),
+      SdkMessages.assistant(helped, [SdkMessages.text("The tests are bro")], "claude-opus-5", "toolu_a"),
+      { ...SdkMessages.assistant(SdkMessages.uuid("5"), [SdkMessages.text("The tests are short.")], "claude-opus-5", "toolu_a"), supersedes: [helped] },
+      SdkMessages.messageStart("s-7", SdkMessages.uuid("6")),
+      SdkMessages.textDelta("s-7", SdkMessages.uuid("7"), 0, "The answer is bro"),
+      SdkMessages.assistant(broken, [SdkMessages.text("The answer is bro")], "claude-opus-5"),
+      { ...SdkMessages.assistant(SdkMessages.uuid("3"), [SdkMessages.text("The answer is 4.")], "claude-sonnet-5"),
+        supersedes: [broken, SdkMessages.uuid("8")] },
+      SdkMessages.success("s-7", "The answer is 4.")
+    ]));
+
+    Assert.areEqual(["Text: I look.", `Note: ${Resources.claudeAnswerTakenBack}`, "Note: The tests are short.", `Note: ${Resources.claudeAnswerTakenBack}`,
+      "Text: The answer is 4."].join("\n"), shown());
+    Assert.areEqual("claude-sonnet-5", turn.toResult().observed.model);
+  }
+
+  @TestMethod
+  public async putsOneNoteInPlaceOfAnAnswerItsRefusalNoticeAlsoTakesBack(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const broken = SdkMessages.uuid("1");
+
+    await TurnFeed.consume(turn, new FakeClaudeQuery([
+      SdkMessages.init("s-7", "none", null, []),
+      SdkMessages.assistant(broken, [SdkMessages.text("The answer is bro")], "claude-opus-5"),
+      SdkMessages.refusalFallback("s-7"),
+      SdkMessages.refusalFallback("s-7", [broken]),
+      { ...SdkMessages.assistant(SdkMessages.uuid("2"), [SdkMessages.text("The answer is 4.")], "claude-sonnet-5"), supersedes: [broken] },
+      SdkMessages.success("s-7", "The answer is 4.")
+    ]));
+
+    Assert.areEqual(["The answer is bro", Resources.claudeAnswerTakenBack, "The answer is 4."].join("\n"), listener.details.map(t => t.text).join("\n"));
+  }
+
+  @TestMethod
+  public async keepsTheModelThatAnsweredWhenClaudeCodeAddsANoticeOfItsOwn(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const notice = SdkMessages.limited("77777777-7777-7777-7777-777777777777", "You've hit your limit");
+
+    await TurnFeed.consume(turn, new FakeClaudeQuery([
+      SdkMessages.init("s-7", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("toolu_a", "Agent", { description: "Read the tests" })],
+        "claude-opus-5"),
+      SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Reading.")], "claude-haiku-5", "toolu_a"),
+      { ...notice, uuid: "33333333-3333-3333-3333-333333333333", parent_tool_use_id: "toolu_a" },
+      SdkMessages.rateLimit("s-7", "rejected", 1_800_000_000, "rejected"),
+      notice,
+      SdkMessages.success("s-7", "You've hit your limit")
+    ]));
+
+    const helpers = listener.details.filter(t => t.kind === DetailKind.SubAgent).map(t => SubAgent.fromJson(t.payload).model);
+    Assert.areEqual("claude-opus-5", turn.toResult().observed.model);
+    Assert.areEqual("claude-haiku-5", helpers.at(-1));
+    Assert.isFalse([...helpers, ...listener.observations.map(t => t.model)].includes("<synthetic>"));
+  }
+
+  @TestMethod
   public async readsNoUsageLimitUnlessARejectedAccountWithoutOverageAlsoEndsTheTurnOnIt(): Promise<void> {
     const cases = [
       [SdkMessages.rateLimit("s-8", "rejected", 1_800_000_000, "allowed")],

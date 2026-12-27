@@ -283,14 +283,15 @@ export class ConversationMembersComponent {
   }
 
   protected description(teammate: Teammate): string {
-    const usedUp = this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId, teammate.model));
+    const settings = this.currentSettingsOf(teammate);
+    const usedUp = this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId, settings.model));
     const state = this.store.isTeammateProviderDisabled(teammate) ? [Resources.providerDisabledLabel]
       : !Object.isNull(this.store.providerStopReason(teammate.providerId)) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
     const provider = this.store.providers().find(t => t.id === teammate.providerId);
     const catalog = Object.isUndefined(provider) ? undefined : this.catalogs().get(ConversationMembersComponent.catalogKey(provider.kind, provider.id));
     const thread = Object.isUndefined(provider) ? null
-      : this.store.followedThreadOf(this.conversationId(), teammate.id, provider.kind, provider.id, teammate.model, teammate.effort);
-    const summary = this.formatter.teammateSummary(teammate, this.store.providers(), this.store.kinds(), catalog, thread);
+      : this.store.followedThreadOf(this.conversationId(), teammate.id, provider.kind, provider.id, settings.model, settings.effort);
+    const summary = this.formatter.teammateSummary(teammate, this.store.providers(), this.store.kinds(), catalog, thread, settings);
     const own = this.store.teammate(teammate.id);
     const shown = Object.isNull(own) || own.providerId === teammate.providerId ? summary
       : Resources.formatOnlyInThisChat(summary, this.formatter.teammateProvider(own, this.store.providers(), this.store.kinds()));

@@ -476,7 +476,7 @@ export class GeneralAcpAdapterTests {
     const terminals = host.programs.started.filter(t => t.arguments.some(u => u.includes("setInterval")));
 
     Assert.isTrue(terminals.length > 0);
-    Assert.areEqual(String.empty, terminals.filter(t => GeneralAcpAdapterTests.isRunning(t.processId)).map(t => t.processId).join(","));
+    Assert.areEqual(String.empty, terminals.filter(t => !t.hasExited).map(t => t.processId).join(","));
   }
 
   private static modeOption(...ids: readonly string[]): JsonObject {
@@ -505,18 +505,6 @@ export class GeneralAcpAdapterTests {
     }
     finally {
       await adapter.shutdown();
-    }
-  }
-
-  private static isRunning(processId: number): boolean {
-    try {
-      process.kill(processId, 0);
-      return true;
-    }
-    catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ESRCH")
-        return false;
-      throw error;
     }
   }
 }

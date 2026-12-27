@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, realpathSync, renameSync, symlinkSync } from "node:fs";
+import { mkdirSync, realpathSync, renameSync, rmdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
@@ -79,6 +79,7 @@ import {
   type Project,
   ProjectOpenParams,
   ProviderEnabledParams,
+  ProviderIdentity,
   ProviderIdParams,
   QuestionAnswer,
   QuestionOption,
@@ -1254,14 +1255,22 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const failure = new Error("The disk is full.");
     const update = host.messages.updateAsync.bind(host.messages);
+    const updateHeld = host.messages.updateHeldAsync.bind(host.messages);
     const failed = new Set<string>();
+    const failOnce = (message: Message): void => {
+      if (failed.has(message.id)
+        || !message.details.some(t => t.kind === DetailKind.SubAgent && t.text === "Queued" && SubAgent.fromJson(t.payload).status !== SubAgentStatus.Running))
+        return;
+      failed.add(message.id);
+      throw failure;
+    };
     host.messages.updateAsync = async (message, transaction) => {
-      if (!failed.has(message.id)
-        && message.details.some(t => t.kind === DetailKind.SubAgent && t.text === "Queued" && SubAgent.fromJson(t.payload).status !== SubAgentStatus.Running)) {
-        failed.add(message.id);
-        throw failure;
-      }
+      failOnce(message);
       await update(message, transaction);
+    };
+    host.messages.updateHeldAsync = async (message, held, isStreamed) => {
+      failOnce(message);
+      return await updateHeld(message, held, isStreamed);
     };
     const queued: string[] = [];
     const firstQueued = Promise.withResolvers<void>();
@@ -1773,7 +1782,9 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const folder = join(host.directory.path, "alpha");
     mkdirSync(folder);
-    symlinkSync(folder, join(host.directory.path, "alias"), "junction");
+    const alias = await host.openProjectAsync("alias");
+    rmdirSync(alias.rootPath);
+    symlinkSync(folder, alias.rootPath, "junction");
     const tokens: string[] = [];
     const held = Promise.withResolvers<void>();
     const helpers = (): string[] => host.adapter.requests.map(t => t.prompt).filter(t => t.endsWith("."));
@@ -3552,6 +3563,37 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async givesAHelperThatWaitedBehindAnotherTheSharedServersAfterTheReplyEndedAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.sharedServerUnavailable = () => null;
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, (await host.providerOfAsync()).id, true));
+    const held = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return request.prompt === "First." ? held.promise : undefined;
+      for (const description of ["First", "Second"])
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", description, `${description}.`));
+      return undefined;
+    };
+    const servers = (): string => JSON.stringify(host.adapter.requests.filter(t => t.prompt.endsWith("."))
+      .map(t => `${t.prompt} ${t.sharedServers.map(u => u.name).join()}`));
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.until("the reply's end", async () => await ChildRunsTests.statusAsync(host, reply.id) === MessageStatus.Completed, host.runs());
+    await host.until("the first helper", () => host.adapter.requests.some(t => t.prompt === "First."));
+    const before = servers();
+    held.resolve();
+    await host.until("the second helper", () => host.adapter.requests.some(t => t.prompt === "Second."));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["First. search"]), before);
+    Assert.areEqual(JSON.stringify(["First. search", "Second. search"]), servers());
+  }
+
+  @TestMethod
   public async refusesATeammateWhoseProviderIsntInstalledOrWhoseSignInExpired(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ChildRunsTests.ladder(host, "ask");
@@ -3675,6 +3717,33 @@ export class ChildRunsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([["other", dana.providerId]]), JSON.stringify(host.planUsage.list().map(t => [t.kind, t.providerId])));
+  }
+
+  @TestMethod
+  public async keepsNoPlanUseATeammateSubAgentReportsOfAnAccountItsProviderLeftMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    const chat = await host.createChatAsync();
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const provider = new ProviderIdParams(String(dana.providerId));
+    await host.providers.checkAsync(provider);
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const kept: number[] = [];
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      await listener.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 40, null)], new Date(0).toISOString());
+      kept.push(host.planUsage.list().length);
+      other.signInCheck = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("other@example.com", "plus"), "1.0.0", null);
+      await host.providers.checkAsync(provider);
+      await listener.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 100, null)], new Date(1).toISOString());
+      kept.push(host.planUsage.list().length);
+    };
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,0", kept.join());
   }
 
   private static readonly refusedStarts: readonly SubAgentStartParams[] = [

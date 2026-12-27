@@ -29,6 +29,7 @@ import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../fixtures/teammate.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { ChatDetails } from "../../src/app/services/chat-details";
@@ -42,7 +43,8 @@ describe("the troubleshooting page's docs shot of a reply on a damaged database"
   const asked = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
     [SampleData.detail(0, DetailKind.Text, "Please check the working tree and run the parser tests before the release.")], null, at, null, at);
   const failed = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Failed,
-    [new MessageDetail(0, DetailKind.Error, "TeamRun's database is damaged.", { action: ReplyAction.RestoreBackup }, at)], codex, at, at, at);
+    [new MessageDetail(0, DetailKind.Error, "TeamRun's database is damaged.", { action: ReplyAction.RestoreBackup }, at)], codex, at, at, at,
+    [], "builder", "Builder");
   const clock = new FakeClock(Date.parse(at) + 12_000);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
@@ -60,6 +62,7 @@ describe("the troubleshooting page's docs shot of a reply on a damaged database"
     DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ApprovalList, () => [])
+      .answer(MethodName.TeammateList, () => [TeammateFixture.plain("builder", "Builder").toJson()])
       .answer(MethodName.RestorableBackupRead, () => at)
       .answer(MethodName.MessagePage, () => SampleData.page([asked, shownReply], false, false).toJson());
     ChatDetails.register(context);

@@ -54,7 +54,8 @@ Stop halts all of it:
 
 You can send the next message at once.
 
-If a group message reached some teammates and failed for others, sending the same text again goes only to the ones it missed.
+If a group message reached some teammates and failed for others, it goes back into the box, and a line above the box names the ones it missed.
+Sending the same text with the same files again goes only to them; once you change the text or the files, it goes to everyone.
 
 ## Talk to one teammate
 

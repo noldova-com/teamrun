@@ -14,7 +14,15 @@ export class Resources {
   public static readonly mentionBacktick: string = "`";
   public static readonly mentionTilde: string = "~";
   public static readonly mentionFenceLength: number = 3;
-  public static readonly mentionCandidatePattern: RegExp = /(?<![\p{L}\p{M}\p{Nd}_@.\/:\-])@([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
+  public static readonly mentionFenceIndent: number = 3;
+  public static readonly mentionFenceLeadPattern: RegExp = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*$/u;
+  public static readonly mentionFenceOpenPattern: RegExp = /[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(?:`{3,}|~{3,})/uy;
+  public static readonly mentionFenceMarkerPattern: RegExp = /[`~]/u;
+  public static readonly mentionTab: string = "\t";
+  public static readonly mentionTabWidth: number = 4;
+  public static readonly mentionFenceClosePattern: RegExp = /^[ \t]*(?:`{3,}|~{3,})[ \t]*\r?$/u;
+  public static readonly mentionEmphasis: string = "_";
+  public static readonly mentionCandidatePattern: RegExp = /(?<![\p{L}\p{M}\p{Nd}@.\/:\-]_*)@([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionNextWordPattern: RegExp = / +([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionQuotedLinePattern: RegExp = / {0,3}>[^\n]*/uy;
   public static readonly mentionTokenStart: string = "[";
@@ -94,6 +102,8 @@ export class Resources {
   public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
   public static readonly urgentField: string = "urgent";
+  public static readonly answersQuestionField: string = "answersQuestion";
+  public static readonly answerGoesToAsker: string = "An answer to a question goes to the teammate that asked, so it names no other one, and only the person gives it.";
   public static readonly urgentFromTokenOnly: string = "Only a teammate's turn, by its sender token, sends an urgent message, and only with text; the person's goes in by itself.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
@@ -220,12 +230,15 @@ export class Resources {
   public static readonly paragraphSeparator: string = "\n\n";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly sessionChangedSource: string = "sessionChanged";
   public static readonly wentAheadSource: string = "wentAhead";
   public static readonly sessionCompactedSource: string = "sessionCompacted";
   public static readonly throughSequenceField: string = "throughSequence";
   public static readonly throughAtField: string = "throughAt";
   public static readonly newSessionField: string = "newSession";
   public static readonly memberSettingsSource: string = "memberSettings";
+  public static readonly planPassingSources: readonly string[] = [Resources.memberSettingsSource, Resources.sessionChangedSource,
+    Resources.sessionCompactedSource, Resources.wentAheadSource];
   public static readonly byTeammateIdField: string = "byTeammateId";
   public static readonly byNameField: string = "byName";
   public static readonly wakeChatField: string = "wakeChatId";
@@ -530,11 +543,13 @@ export class Resources {
   public static readonly repositoriesField: string = "repositories";
   public static readonly unmatchedBranchesField: string = "unmatchedBranches";
   public static readonly unreadFoldersField: string = "unreadFolders";
+  public static readonly unreadCommitsField: string = "unreadCommits";
   public static readonly undecidedField: string = "undecided";
   public static readonly commitIdsField: string = "commitIds";
   public static readonly commitIdField: string = "commitId";
   public static readonly unreadTextsField: string = "unreadTexts";
   public static readonly issuesField: string = "issues";
+  public static readonly issueField: string = "issue";
   public static readonly namedAtField: string = "namedAt";
   public static readonly newestAtField: string = "newestAt";
   public static readonly isWholeField: string = "isWhole";
@@ -662,6 +677,7 @@ export class Resources {
   public static readonly offsetField: string = "offset";
   public static readonly isEndField: string = "isEnd";
   public static readonly nextField: string = "next";
+  public static readonly afterField: string = "after";
   public static readonly contentPathRoot: string = "$";
   public static readonly contentPathEscape: string = "\\";
   public static readonly contentPathSpecialPattern: RegExp = /["\\]/gu;
@@ -717,6 +733,8 @@ export class Resources {
   public static readonly keepsSessionField: string = "keepsSession";
   public static readonly lostSessionTitleField: string = "lostSessionTitle";
   public static readonly lostSessionReasonField: string = "lostSessionReason";
+  public static readonly startReasonField: string = "startReason";
+  public static readonly rewoundDraftField: string = "draft";
   public static readonly chatField: string = "chat";
   public static readonly sentField: string = "sent";
   public static readonly waitingField: string = "waiting";

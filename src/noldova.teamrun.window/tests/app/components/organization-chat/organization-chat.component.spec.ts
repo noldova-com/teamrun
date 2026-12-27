@@ -17,8 +17,8 @@ import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.wind
 import {
   AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, Department, DetailKind, EventName, Harness,
   Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
-  MessageStatus,
-  MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
+  MessageStatus, MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, OrganizationTargetKind,
+  Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
@@ -28,6 +28,7 @@ import { ComposerComponent } from "../../../../src/app/components/composer/compo
 import { OrganizationChatComponent } from "../../../../src/app/components/organization-chat/organization-chat.component";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { KeptComposerDraftService } from "../../../../src/app/services/kept-composer-draft.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { OrganizationScope } from "../../../../src/app/services/organization-scope";
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
@@ -341,7 +342,7 @@ describe("OrganizationChatComponent", () => {
 
       await Wait.until(() => expect(sent().map(t => [t.chatId, t.responderTeammateId, t.text])).toEqual([["org-alice", "alice", "Hello"]]));
       await Wait.until(() => expect(box()?.value).toBe(""));
-      expect([whileOpening, context.count(MethodName.ChatList) > 1]).toEqual([null, true]);
+      expect([whileOpening, context.count(MethodName.ChatListPart) > 1]).toEqual([null, true]);
       release();
     });
 
@@ -439,12 +440,159 @@ describe("OrganizationChatComponent", () => {
     expect([requested.mock.calls, texts("[role=alert]")]).toEqual([[["alice"]], []]);
   });
 
+  describe("a message to a group that is still being sent when the person looks elsewhere", () => {
+    const stored = (): unknown => JSON.parse(Required.of(globalThis.localStorage.getItem(Resources.keptComposerDraftsStorageKey)));
+    const draftKey = Resources.formatOrganizationDraftKey("my-organization", OrganizationTarget.department("d1"));
+    const missedBob = Resources.formatOrganizationMissed(["Bob"], true);
+    let saving: DeferredResponse;
+    const look = async (target: OrganizationTarget): Promise<void> => {
+      fixture.componentRef.setInput("target", target);
+      const isGroup = target.kind !== OrganizationTargetKind.Teammate;
+      await Wait.until(() => expect(!Object.isNull(element().querySelector(".nol-teamrun-composer-fan-out"))).toBe(isGroup));
+      await fixture.whenStable();
+    };
+    const sendAndLeave = async (): Promise<void> => {
+      kept = [chatOf("alice"), chatOf("bob")];
+      await create(OrganizationTarget.department("d1"));
+      saving = new DeferredResponse();
+      context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "org-bob" ? saving.promise
+        : new MessageSendResult(SampleData.userMessage, []).toJson());
+      await type("Status?");
+      await sendNow();
+      await Wait.until(() => expect(sent()).toHaveLength(2));
+      await look(OrganizationTarget.teammate("alice"));
+    };
+
+    const reopen = async (): Promise<void> => {
+      fixture.destroy();
+      fixture = TestBed.createComponent(OrganizationChatComponent);
+      fixture.componentRef.setInput("target", OrganizationTarget.department("d1"));
+      fixture.autoDetectChanges();
+      await Wait.until(() => expect(box()).not.toBeNull());
+      await fixture.whenStable();
+    };
+    const arrive = (): void => {
+      saving = new DeferredResponse();
+      saving.resolve(new MessageSendResult(SampleData.userMessage, []).toJson());
+    };
+
+    it("leaves an empty box once it is sent, whether the person comes back after or before", async () => {
+      await sendAndLeave();
+      saving.resolve(new MessageSendResult(SampleData.userMessage, []).toJson());
+      await Wait.until(() => expect(stored()).toEqual({}));
+      await look(OrganizationTarget.department("d1"));
+      const after = box()?.value;
+
+      saving = new DeferredResponse();
+      await type("And now?");
+      await sendNow();
+      await Wait.until(() => expect(sent()).toHaveLength(4));
+      await look(OrganizationTarget.teammate("alice"));
+      await look(OrganizationTarget.department("d1"));
+      const before = [box()?.value, stored()];
+      await type("Next");
+      saving.resolve(new MessageSendResult(SampleData.userMessage, []).toJson());
+      await Wait.until(() => expect(stored()).toEqual({ [draftKey]: "Next" }));
+      await fixture.whenStable();
+
+      expect([after, before, box()?.value, texts("[role=alert]")]).toEqual(["", ["", { [draftKey]: "And now?" }], "Next", []]);
+    });
+
+    it("keeps the message and names who didn't get it, also in a new panel, which sends it to that one alone", async () => {
+      await sendAndLeave();
+      saving.reject(new Error("Not sent."));
+      await Wait.until(() => expect(KeptComposerDraftService.of(context).missedOf(draftKey)?.teammateIds).toEqual(["bob"]));
+      const elsewhere = texts("[role=alert]");
+      await look(OrganizationTarget.department("d1"));
+      const back = [box()?.value, texts("[role=alert]")];
+      await reopen();
+      await Wait.until(() => expect([box()?.value, texts("[role=alert]")]).toEqual(["Status?", [missedBob]]));
+
+      arrive();
+      await sendNow();
+      await Wait.until(() => expect(box()?.value).toBe(""));
+
+      expect([elsewhere, back, sent().map(t => t.chatId), texts("[role=alert]")])
+        .toEqual([[], ["Status?", [missedBob]], ["org-alice", "org-bob", "org-bob"], []]);
+    });
+
+    it("still names whom it missed once the message that waited behind it reached everyone, and sends it again to that one alone", async () => {
+      await sendAndLeave();
+      await look(OrganizationTarget.department("d1"));
+      await type("Second");
+      await sendNow();
+      await fixture.whenStable();
+      saving.reject(new Error("Not sent."));
+      arrive();
+      await Wait.until(() => expect([box()?.value, texts("[role=alert]")]).toEqual(["Status?", [missedBob]]));
+
+      await sendNow();
+      await Wait.until(() => expect(box()?.value).toBe(""));
+
+      expect([sent().map(t => `${t.chatId} ${t.text}`), texts("[role=alert]")])
+        .toEqual([["org-alice Status?", "org-bob Status?", "org-alice Second", "org-bob Second", "org-bob Status?"], []]);
+    });
+
+    it("says that sending goes to everyone while the box holds more than the message that missed someone", async () => {
+      await sendAndLeave();
+      await look(OrganizationTarget.department("d1"));
+      await type("Next");
+      saving.reject(new Error("Not sent."));
+      await Wait.until(() => expect(box()?.value).toBe("Status?\n\nNext"));
+      await fixture.whenStable();
+      const more = texts("[role=alert]");
+      await type("Status?");
+      const same = texts("[role=alert]");
+      await type("Status?\n\nNext");
+
+      arrive();
+      await sendNow();
+      await Wait.until(() => expect(box()?.value).toBe(""));
+
+      expect([more, same, sent().slice(2).map(t => t.chatId), texts("[role=alert]")])
+        .toEqual([[Resources.formatOrganizationMissed(["Bob"], false)], [missedBob], ["org-alice", "org-bob"], []]);
+    });
+
+    it.each([false, true])("sends the next message to the group only after it, written in a new panel: %s", async isNew => {
+      await sendAndLeave();
+      await (isNew ? reopen() : look(OrganizationTarget.department("d1")));
+      await type("Second");
+      await sendNow();
+      await fixture.whenStable();
+      const during = sent().map(t => t.text);
+
+      saving.resolve(new MessageSendResult(SampleData.userMessage, []).toJson());
+      await Wait.until(() => expect(box()?.value).toBe(""));
+
+      expect([during, sent().map(t => `${t.chatId} ${t.text}`)]).toEqual([["Status?", "Status?"],
+        ["org-alice Status?", "org-bob Status?", "org-alice Second", "org-bob Second"]]);
+    });
+
+    it.each([false, true])("stops it and puts the next message, which waits, back into the box when Stop comes, in a new panel: %s", async isNew => {
+      await sendAndLeave();
+      context.answer(MethodName.ChatCancel, () => {
+        saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
+        return [];
+      });
+      await (isNew ? reopen() : look(OrganizationTarget.department("d1")));
+      await type("Second");
+      await sendNow();
+      await Wait.until(() => expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")?.disabled).toBe(false));
+
+      element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")?.click();
+      await Wait.until(() => expect(stored()).toEqual({ [draftKey]: "Second" }));
+      await Wait.until(() => expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.disabled).toBe(false));
+
+      expect([sent().map(t => t.text), box()?.value]).toEqual([["Status?", "Status?"], "Second"]);
+    });
+  });
+
   it("says why a send to a group failed until a send reaches every recipient", async () => {
     openAnswer = () => Promise.reject(new Error("The runtime is busy."));
     await create(OrganizationTarget.department("d1"));
     await type("Status?");
     await sendNow();
-    await Wait.until(() => expect(texts("[role=alert]")).toEqual(["The runtime is busy."]));
+    await Wait.until(() => expect(texts("[role=alert]")).toEqual(["The runtime is busy.", Resources.formatOrganizationMissed(["Alice", "Bob"], true)]));
 
     openAnswer = id => chatOf(id).toJson();
     await sendNow();
@@ -513,16 +661,94 @@ describe("OrganizationChatComponent", () => {
     expect([failed, sent().slice(3).map(t => t.chatId)]).toEqual([[["org-alice", "org-bob", "org-reviewer"], "Status?", ["Status?"]], ["org-bob"]]);
   });
 
+  it("sends again only to the recipient it didn't reach and to one who joined meanwhile", async () => {
+    kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
+    refused = ["org-bob"];
+    await create(OrganizationTarget.department("d1"));
+    await type("Status?");
+    await sendNow();
+    await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["org-alice", "org-bob"]));
+    await fixture.whenStable();
+
+    refused = [];
+    context.emit(EventName.OrganizationChanged, SampleData.organizationOf([design], placed("alice", "bob", "reviewer")).toJson());
+    await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual(["Goes to 3 teammates"]));
+    await sendNow();
+    await Wait.until(() => expect(box()?.value).toBe(""));
+
+    expect(sent().slice(2).map(t => t.chatId)).toEqual(["org-bob", "org-reviewer"]);
+  });
+
+  const pick = (name: string): void => {
+    const picker = element().querySelector<HTMLInputElement>('nol-teamrun-composer input[type="file"]');
+    if (Object.isNull(picker))
+      throw new Error("The panel's composer has no file picker.");
+    Object.defineProperty(picker, "files", { value: [new File(["plan"], name, { type: "text/plain" })], configurable: true });
+    picker.dispatchEvent(new Event("change"));
+  };
+
+  it("keeps a fan-out's unsent text and files while the person looks at one teammate's chat, and sends both", async () => {
+    kept = [chatOf("alice"), chatOf("bob")];
+    await create(OrganizationTarget.everyone);
+    pick("plan.txt");
+    await type("Status?");
+    await Wait.until(() => expect(texts(".nol-teamrun-composer-attachment-name")).toEqual(["plan.txt"]));
+
+    fixture.componentRef.setInput("target", OrganizationTarget.teammate("alice"));
+    await Wait.until(() => expect([element().querySelector(".nol-teamrun-composer-fan-out"), box()?.value]).toEqual([null, ""]));
+    fixture.componentRef.setInput("target", OrganizationTarget.everyone);
+
+    await Wait.until(() => expect([box()?.value, texts(".nol-teamrun-composer-attachment-name")]).toEqual(["Status?", ["plan.txt"]]));
+    await sendNow();
+    await Wait.until(() => expect(box()?.value).toBe(""));
+    expect(new Set(sent().map(t => `${t.text} ${t.attachments.map(u => u.name).join()}`))).toEqual(new Set(["Status? plan.txt"]));
+  });
+
+  it("keeps what the person writes to a department when a teammate joins it meanwhile, and sends it to that one too", async () => {
+    kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
+    await create(OrganizationTarget.department("d1"));
+    pick("plan.txt");
+    await type("Status?");
+
+    context.emit(EventName.OrganizationChanged, SampleData.organizationOf([design], placed("alice", "bob", "reviewer")).toJson());
+
+    await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual(["Goes to 3 teammates"]));
+    expect([box()?.value, texts(".nol-teamrun-composer-attachment-name")]).toEqual(["Status?", ["plan.txt"]]);
+    await sendNow();
+    await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["org-alice", "org-bob", "org-reviewer"]));
+  });
+
+  it.each([
+    { title: "the shown department", target: OrganizationTarget.department("d1"), texts: ["Before the update"] },
+    { title: "everyone, seen after a teammate's chat", target: OrganizationTarget.teammate("alice"), texts: ["Before the update"] }
+  ])("shows what an earlier version kept for the same recipients to $title, and keeps it under the group alone", async ({ target, texts: expected }) => {
+    kept = [chatOf("alice"), chatOf("bob")];
+    globalThis.localStorage.setItem(Resources.keptComposerDraftsStorageKey, JSON.stringify({ "organization:my-organization:alice,bob": "Before the update" }));
+    await create(target);
+    if (target.kind === OrganizationTargetKind.Teammate)
+      fixture.componentRef.setInput("target", OrganizationTarget.everyone);
+
+    await Wait.until(() => expect(box()?.value).toBe(expected[0]));
+    const shown = target.kind === OrganizationTargetKind.Teammate ? OrganizationTarget.everyone : target;
+    expect(JSON.parse(Required.of(globalThis.localStorage.getItem(Resources.keptComposerDraftsStorageKey))))
+      .toEqual({ [Resources.formatOrganizationDraftKey("my-organization", shown)]: "Before the update" });
+  });
+
+  it("says which files of a fan-out's unsent message are gone after a reload", async () => {
+    globalThis.localStorage.setItem(Resources.keptComposerDraftsStorageKey,
+      JSON.stringify({ [Resources.formatOrganizationDraftKey("my-organization", OrganizationTarget.everyone)]: { text: "Status?", files: ["plan.txt"] } }));
+    await create(OrganizationTarget.everyone);
+
+    await Wait.until(() => expect(texts("nol-teamrun-composer nol-field-message")).toEqual([Resources.formatDraftFilesMissing(["plan.txt"])]));
+    expect(box()?.value).toBe("Status?");
+  });
+
   it("retries a file picked in the panel only to the recipient it didn't reach, though the file is prepared again under a new path", async () => {
     organization = SampleData.organizationOf([design], placed("alice", "bob", "reviewer"));
     kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
     refused = ["org-bob"];
     await create(OrganizationTarget.department("d1"));
-    const picker = element().querySelector<HTMLInputElement>('nol-teamrun-composer input[type="file"]');
-    if (Object.isNull(picker))
-      throw new Error("The panel's composer has no file picker.");
-    Object.defineProperty(picker, "files", { value: [new File(["plan"], "plan.txt", { type: "text/plain" })], configurable: true });
-    picker.dispatchEvent(new Event("change"));
+    pick("plan.txt");
     await type("Status?");
 
     await sendNow();
@@ -816,7 +1042,7 @@ describe("OrganizationChatComponent", () => {
       .toEqual([[], [], "/reset"]);
   });
 
-  it("keeps a fan-out's unsent text for the same recipients across a new panel, and clears it once sent", async () => {
+  it("keeps a fan-out's unsent text for the same target across a new panel, and clears it once sent", async () => {
     await create(OrganizationTarget.department("d1"));
     await type("Draft for both");
     fixture.destroy();

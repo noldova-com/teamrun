@@ -87,6 +87,7 @@ export class ProviderKindsService implements IProviderKindsService {
     this.keepSetting = keepSetting;
     this.listWaits = listWaits;
     updateChecks.onAllowed(() => this.checkListed());
+    providers.onAccountChanged(t => planUsage.forgetAccount(t.kind, t.id));
     registry.onDescriptorChanged(() => this.events.publish(new Event(EventName.ProviderKindsChanged, null)));
   }
 
@@ -217,11 +218,13 @@ export class ProviderKindsService implements IProviderKindsService {
   public async readPlanUsageAsync(params: PlanUsageParams): Promise<PlanUsage | null> {
     const adapter = this.registry.get(params.kind);
     const readAt = new Date().toISOString();
+    const account = this.planUsage.accountOf(params.providerId);
     const provider = await this.resolveProviderAsync(params.kind, params.providerId);
     if (provider?.enabled === false)
       return null;
     const read = await this.registry.usingAsync(adapter, async () => await adapter.readPlanUsage?.(provider) ?? null);
-    return Object.isNull(read) ? null : this.planUsage.record(params.kind, params.providerId, read.windows, readAt, read.plan, read.resets);
+    return Object.isNull(read) || this.planUsage.accountOf(params.providerId) !== account ? null
+      : this.planUsage.record(params.kind, params.providerId, read.windows, readAt, read.plan, read.resets);
   }
 
   public async useUsageResetAsync(params: UsageResetParams): Promise<UsageResetAnswer> {
