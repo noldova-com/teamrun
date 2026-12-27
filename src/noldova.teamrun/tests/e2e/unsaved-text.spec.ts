@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import "@noldova/context.core";
 import { expect } from "playwright/test";
 
 import { BlockedWindow } from "./fixtures/blocked-window.ts";
@@ -15,6 +19,7 @@ import { test } from "./fixtures/teamrun-app.fixture.ts";
 const QUESTION: string = "This window hasn’t finished saving. Closing now may lose unsaved text. Keep open,Close anyway";
 const TEXT: string = "Not saved anywhere else yet";
 const LONGEST_WAIT: number = 30_000;
+const FREEZE: string = path.join(import.meta.dirname, "fixtures", "runtime-freeze.ts");
 
 test.describe("a window that stopped answering", () => {
   for (const isQuitting of [false, true]) {
@@ -52,4 +57,31 @@ test.describe("a window that stopped answering", () => {
       expect(app.unexpectedFailures).toEqual([]);
     });
   }
+});
+
+test("an unsent message is back in its chat, once, after Quit now while the runtime doesn't answer", async ({ app }) => {
+  const frozen = path.join(app.work, "frozen");
+  const variables = { TEAMRUN_RUNTIME_FREEZE_FILE: frozen };
+  const page = await app.openChatAsync(variables, [FREEZE]);
+  const drafts = new SavedDrafts(app);
+  await app.composer.fill("Not saved");
+  await expect.poll(() => drafts.countOf("Not saved"), { timeout: LONGEST_WAIT }).toBe(1);
+  writeFileSync(frozen, "");
+  await expect.poll(() => existsSync(`${frozen}.frozen`), { timeout: LONGEST_WAIT }).toBe(true);
+  await app.composer.fill(TEXT);
+
+  await app.electronApp.evaluate(({ app: electron }) => {
+    setImmediate(() => electron.quit());
+  });
+  const notice = page.getByRole("dialog", { name: "TeamRun can't quit yet" });
+  await expect(notice.locator(".nol-quit-text")).toHaveText(["It's very busy and hasn't saved everything.",
+    "You can wait, or quit now. Work that is still running stops.", /^Your unsent message in “.+” is kept for next time\.$/], { timeout: LONGEST_WAIT });
+  await notice.getByRole("button", { name: "Quit now" }).click();
+  expect(await app.waitForExitAsync()).toBe(0);
+  rmSync(frozen);
+
+  await app.startAsync(variables, [FREEZE]);
+  await app.page.getByRole("tree", { name: "Chats" }).getByRole("treeitem").click({ timeout: 60_000 });
+  await expect(app.composer).toHaveValue(TEXT, { timeout: LONGEST_WAIT });
+  await expect.poll(() => drafts.countOf(TEXT), { timeout: LONGEST_WAIT }).toBe(1);
 });

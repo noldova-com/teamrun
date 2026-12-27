@@ -26,7 +26,8 @@ export class ChatDraft {
   private readonly store: ChatStoreService;
   private readonly clock: ClockService;
   private readonly saveInterval: number;
-  private readonly registerUnsaved: () => () => void;
+  private readonly registerUnsaved: (read: (() => ComposerDraft) | null) => () => void;
+  private readonly forgetKept: () => void;
   private readonly settled: () => void;
   private readonly tabs: Set<DraftTab> = new Set();
   private readonly edits: Set<Promise<void>> = new Set();
@@ -37,6 +38,7 @@ export class ChatDraft {
   private failure: string | null = null;
   private revision: number = 0;
   private isRead: boolean = false;
+  private isRestored: boolean = false;
   private reads: number = 0;
   private steps: number = 0;
   private writes: number = 0;
@@ -44,17 +46,19 @@ export class ChatDraft {
   private work: Promise<void> = Promise.resolve();
   private queuedWrite: Promise<void> | null = null;
   private cancelSave: (() => void) | null = null;
-  private releaseUnsaved: (() => void) | null = null;
+  private releaseText: (() => void) | null = null;
+  private releaseUnkept: (() => void) | null = null;
 
   public readonly conversationId: string;
 
-  public constructor(conversationId: string, store: ChatStoreService, clock: ClockService, saveInterval: number, registerUnsaved: () => () => void,
-    settled: () => void) {
+  public constructor(conversationId: string, store: ChatStoreService, clock: ClockService, saveInterval: number, registerUnsaved: (read: (() => ComposerDraft) | null) => () => void,
+    forgetKept: () => void, settled: () => void) {
     this.conversationId = conversationId;
     this.store = store;
     this.clock = clock;
     this.saveInterval = saveInterval;
     this.registerUnsaved = registerUnsaved;
+    this.forgetKept = forgetKept;
     this.settled = settled;
     this.content = this.empty();
     this.stored = this.content;
@@ -160,6 +164,18 @@ export class ChatDraft {
     this.add(draft, null);
     this.changed();
     void this.flush();
+  }
+
+  public async restoreAsync(texts: readonly string[]): Promise<void> {
+    await this.enqueue(async () => {
+      if (!this.isRead)
+        await this.findAsync();
+      const found = this.store.isDeleted(this.conversationId) ? this.stored : texts.reduce((draft, text) => draft.holding(text), this.stored);
+      this.content = found.merged(this.stored, this.content);
+      this.isRestored = true;
+      this.show(null);
+    });
+    await this.flush();
   }
 
   public forget(): void {
@@ -460,11 +476,23 @@ export class ChatDraft {
   }
 
   private reportUnsaved(): void {
-    if (this.holdsUnsavedText)
-      this.releaseUnsaved ??= this.registerUnsaved();
-    else {
-      this.releaseUnsaved?.();
-      this.releaseUnsaved = null;
+    const holdsText = this.isUnsaved && !String.isNullOrWhitespace(this.full.text);
+    const holdsUnkept = this.holdsUnsavedText && (!holdsText || this.edits.size > 0);
+    if (holdsText)
+      this.releaseText ??= this.registerUnsaved(() => this.full);
+    if (holdsUnkept)
+      this.releaseUnkept ??= this.registerUnsaved(null);
+    if (!holdsText) {
+      this.releaseText?.();
+      this.releaseText = null;
+    }
+    if (!holdsUnkept) {
+      this.releaseUnkept?.();
+      this.releaseUnkept = null;
+    }
+    if (this.isRestored && !this.isUnsaved) {
+      this.isRestored = false;
+      this.forgetKept();
     }
   }
 

@@ -16,11 +16,13 @@ You can type as soon as a chat opens: if its draft is still loading, the draft g
 You can send once it's there.
 
 When you close the window, unsent text is saved first, also the changed words of a waiting message you're editing.
-If a save fails, for example because TeamRun is offline or the disk is full, the window stays open and one error names the chat and the reason.
-Copy the text if you need it, then close again: the second close tries once more and then quits without it.
-If you type again after the error, the next close starts over.
+If that takes more than about 2 seconds, or a save fails because the disk is full, for example, TeamRun says so and lets you choose.
+**Quit now**, or **Close now** for a window, goes on without waiting, and **Cancel** keeps everything open and running.
+An unsent message that couldn't be saved is kept on your computer meanwhile, and is back in its chat's box at the next start.
+Its attached files aren't kept, so add them again.
+If the message can't be kept either, TeamRun says that it will be lost: copy it first if you need it.
 
-If the window has stopped responding and holds text that isn't saved yet, TeamRun waits 5 seconds and then asks whether to close it.
+If the window itself has stopped responding, its text can't be kept: TeamRun waits 5 seconds and then asks whether to close it.
 **Keep open** keeps the window and your text, and **Close anyway** closes without that text.
 
 ## Quote a part of a chat

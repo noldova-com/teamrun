@@ -9,6 +9,7 @@
 import { type FactoryProvider, InjectionToken, inject } from "@angular/core";
 
 import "@noldova/context.core";
+import { KeptText } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources";
@@ -53,6 +54,7 @@ export class ComposerDraftService implements IComposerDrafts {
     ComposerDraftService.services.set(store, service);
     context.registerSave(() => service.save());
     store.onConversationDeleted(t => service.drafts.get(t)?.forget());
+    void service.restoreAsync();
     return service;
   }
 
@@ -95,6 +97,37 @@ export class ComposerDraftService implements IComposerDrafts {
       this.context.log(Resources.formatClosedUnsaved(String(failure)));
   }
 
+  private async restoreAsync(): Promise<void> {
+    await this.tryKeptAsync(async () => {
+      const kept = await this.context.readKeptTextsAsync();
+      await Promise.all([...new Set(kept.map(t => t.key))].map(id => this.tryKeptAsync(() => this.restoreDraftAsync(id, kept.filter(t => t.key === id).map(t => t.text)))));
+    });
+  }
+
+  private async restoreDraftAsync(conversationId: string, texts: readonly string[]): Promise<void> {
+    if (await this.store.confirmConversation(conversationId))
+      await this.draftOf(conversationId).restoreAsync(texts);
+    else
+      await this.context.forgetKeptTextAsync(conversationId);
+  }
+
+  private async tryKeptAsync(step: () => Promise<void>): Promise<void> {
+    try {
+      await step();
+    }
+    catch (error) {
+      this.context.log(Resources.formatKeptTextNotUsed(String(error)));
+    }
+  }
+
+  private registerUnsaved(read: (() => ComposerDraft) | null): () => void {
+    return Object.isNull(read) ? this.context.registerUnsavedText() : this.context.registerUnsavedText(() => this.keptOf(read()));
+  }
+
+  private keptOf(draft: ComposerDraft): KeptText {
+    return new KeptText(draft.conversationId, Resources.formatUnsentMessage(this.titleOf(draft.conversationId)), draft.text, draft.attachments.length > 0);
+  }
+
   private tell(told: ReadonlySet<ChatDraft>): readonly ChatDraft[] {
     const unsaved = [...this.drafts.values()].filter(t => t.holdsUnsaved);
     if (unsaved.every(t => told.has(t) && t.isTold))
@@ -122,8 +155,8 @@ export class ComposerDraftService implements IComposerDrafts {
     const found = this.drafts.get(conversationId);
     if (!Object.isUndefined(found))
       return found;
-    const draft = new ChatDraft(conversationId, this.store, this.clock, this.saveInterval, () => this.context.registerUnsavedText(),
-      () => void this.drafts.delete(conversationId));
+    const draft = new ChatDraft(conversationId, this.store, this.clock, this.saveInterval, t => this.registerUnsaved(t),
+      () => void this.tryKeptAsync(() => this.context.forgetKeptTextAsync(conversationId)), () => void this.drafts.delete(conversationId));
     this.drafts.set(conversationId, draft);
     return draft;
   }

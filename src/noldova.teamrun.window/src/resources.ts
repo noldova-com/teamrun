@@ -173,6 +173,7 @@ export class Resources {
   public static readonly leadingLineSeparators: RegExp = /^\n+/u;
   public static readonly flagQuoteStart: string = "> ";
   public static readonly ellipsis: string = "…";
+  public static readonly keptTitleLimit: number = 200;
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
   public static readonly historyReadsAtOnce: number = 1;
@@ -3861,8 +3862,17 @@ export class Resources {
   public static formatDraftsNotSaved(titles: readonly string[], reasons: readonly string[]): string {
     const named = new Intl.ListFormat("en-US").format(titles.map(t => `“${t}”`));
     const why = reasons.map(t => Resources.formatReason(t)).join(Resources.hintSeparator);
-    return titles.length === 1 ? `Your unsent message in ${named} couldn't be saved. ${why} Copy its text if you need it, then close again to quit without it.`
-      : `Your unsent messages in ${named} couldn't be saved. ${why} Copy their text if you need it, then close again to quit without them.`;
+    return `Your unsent ${titles.length === 1 ? "message" : "messages"} in ${named} couldn't be saved. ${why}`;
+  }
+
+  public static formatUnsentMessage(title: string): string {
+    const points = [...title];
+    const named = points.length > Resources.keptTitleLimit ? `${points.slice(0, Resources.keptTitleLimit).join(String.empty)}${Resources.ellipsis}` : title;
+    return `Your unsent message in “${named}”`;
+  }
+
+  public static formatKeptTextNotUsed(failure: string): string {
+    return `TeamRun couldn't use an unsent message kept on this device: ${failure}`;
   }
 
   public static formatClosedUnsaved(failure: string): string {

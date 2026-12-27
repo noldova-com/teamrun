@@ -122,6 +122,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly saves: Set<() => Promise<void>> = new Set();
   public readonly unsavedTexts: Set<symbol> = new Set();
   public unsavedTextCount: number = 0;
+  public readonly textReaders: Map<symbol, () => KeptText> = new Map();
+  public keptTexts: readonly KeptText[] = [];
+  public readonly forgottenTexts: string[] = [];
+  public keptTextsFailure: Error | null = null;
   public readonly palettes: Type<unknown>[] = [];
   public readonly shownViews: string[] = [];
   public readonly hiddenViewDocks: ViewDockMark[] = [];
@@ -199,21 +203,25 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     };
   }
 
-  public registerUnsavedText(): () => void {
+  public registerUnsavedText(read?: () => KeptText): () => void {
     const registration = Symbol("unsaved text");
     this.unsavedTexts.add(registration);
     this.unsavedTextCount++;
+    if (!Object.isUndefined(read))
+      this.textReaders.set(registration, read);
     return () => {
       this.unsavedTexts.delete(registration);
+      this.textReaders.delete(registration);
     };
   }
 
   public readKeptTextsAsync(): Promise<readonly KeptText[]> {
-    return Promise.reject(new Error("The fixture keeps no texts."));
+    return Object.isNull(this.keptTextsFailure) ? Promise.resolve(this.keptTexts) : Promise.reject(this.keptTextsFailure);
   }
 
-  public forgetKeptTextAsync(_key: string): Promise<void> {
-    return Promise.reject(new Error("The fixture keeps no texts."));
+  public forgetKeptTextAsync(key: string): Promise<void> {
+    this.forgottenTexts.push(key);
+    return Object.isNull(this.keptTextsFailure) ? Promise.resolve() : Promise.reject(this.keptTextsFailure);
   }
 
   public registerSelectionSource(_element: HTMLElement, _source: ISelectionSource): () => void {
