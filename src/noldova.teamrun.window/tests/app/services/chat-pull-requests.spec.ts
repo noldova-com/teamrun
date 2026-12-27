@@ -146,6 +146,16 @@ describe("ChatPullRequests", () => {
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
   });
 
+  it("names the chat's GitHub repositories only, with or without a checked-out branch", async () => {
+    created = [];
+    context.answerModule(statusMethod, t => new GitStatus(null, "a".repeat(40), null, [], false, "f", null,
+      GitFolderParams.fromJson(t).folder === site ? null : new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https)).toJson());
+    const list = lists.follow("c1");
+
+    await Wait.until(() => expect(list().isPending).toBe(false));
+    expect([list().repositories, list().homes.map(t => t.path), list().branches, list().unreadHomes]).toEqual([[app, site], ["noldova-com/app"], [], []]);
+  });
+
   it("says once when it can't read where two clones of a repository come from, reads it again on retry, and lets other faults through", async () => {
     const failures = UnhandledRejections.catch();
     try {
