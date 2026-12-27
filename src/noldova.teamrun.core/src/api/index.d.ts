@@ -5276,6 +5276,10 @@ export declare class Resources {
   public static readonly giveOrganizationChatsTheirTeammate: string;
   /** Does the same in the change feed's payloads of those chats. */
   public static readonly giveOrganizationChatsTheirTeammateInChanges: string;
+  /** Makes the Organization chats of teammates that no longer exist ordinary chats, with the organization's folder attached to those that worked in it. */
+  public static readonly freeChatsOfGoneTeammates: string;
+  /** Does the same in the change feed's payloads of those chats. */
+  public static readonly freeChatsOfGoneTeammatesInChanges: string;
   /** The created pull requests migration's fixed id: `20261212090000_CreatedPullRequests`. */
   public static readonly createdPullRequestsMigrationId: string;
   /** The table of the pull requests teammates opened through the GitHub module's tool: one row per chat and page, with its `CreatedPullRequest` JSON. */
@@ -5578,6 +5582,8 @@ export declare class Resources {
   public static readonly chatInheritancesMigrationId: string;
   /** The space moves migration's fixed id: `20261226230000_SpaceMoves`. */
   public static readonly spaceMovesMigrationId: string;
+  /** The id of {@link FreedOrganizationChatsMigration}. */
+  public static readonly freedOrganizationChatsMigrationId: string;
   /** Creates `spaceMoves`: what `SpaceMover` and its moves write down about themselves, each a number under a name. */
   public static readonly createSpaceMoves: string;
   /** The column of a number `spaceMoves` holds. */
@@ -6150,6 +6156,8 @@ export declare class Resources {
   public static readonly giveChatFlagsToHeir: string;
   /** Gives the default teammate's reminders in a chat to the teammate who goes on there. */
   public static readonly giveChatRemindersToHeir: string;
+  /** Selects the JSON of a teammate's Organization chats, in every organization, oldest first: `teammateId`. */
+  public static readonly selectTeammateOrganizationChats: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -12614,6 +12622,22 @@ export declare class DiskRoom {
    * @returns The bytes free for this account.
    */
   public static measureFreeBytes(folder: string): number;
+}
+
+/**
+ * Makes the Organization chats of teammates deleted before a deletion did so itself ordinary chats, in the chats and in the change feed.
+ * A chat that worked in its organization's folder gets that folder attached.
+ */
+export declare class FreedOrganizationChatsMigration extends SqlMigration {
+  /**
+   * Uses the fixed freed Organization chats migration id.
+   */
+  public constructor();
+
+  /**
+   * Updates the chats, then the change feed's payloads.
+   */
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /**
@@ -20602,7 +20626,8 @@ export interface IOrganizationService {
   saveLayoutAsync(params: OrganizationLayoutSaveParams): Promise<JsonObject>;
 
   /**
-   * Takes a teammate being deleted out of every organization and clears its leadership, in the deleting transaction.
+   * Takes a teammate being deleted out of every organization, clears its leadership and makes its Organization chats ordinary chats, in the
+   * deleting transaction.
    * @param teammateId The teammate's id.
    * @param transaction The deleting transaction.
    * @returns The ids of the organizations it was placed in.
