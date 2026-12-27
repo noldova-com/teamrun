@@ -41,7 +41,10 @@ import {
   Chat,
   ChatCreateParams,
   ChatInheritance,
+  ChatListMark,
   ChatListParams,
+  ChatListPart,
+  ChatListPartParams,
   ChatMember,
   ChatPosition,
   ChatRenameParams,
@@ -315,7 +318,7 @@ describe("ChatStoreService", () => {
   it("calls the runtime part's methods by their qualified names", async () => {
     await store.initialize();
     await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
-      "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatList", "teamrun.chatList", "teamrun.messageListOpen", "teamrun.approvalListPending",
+      "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
       "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
   });
 
@@ -3806,7 +3809,7 @@ describe("ChatStoreService", () => {
   it("keeps a chat this window creates while a resync's list is under way, listed the whole time Core is asked about it", async () => {
     await store.initialize();
     const listing = new DeferredResponse();
-    const lists = context.count(MethodName.ChatList);
+    const lists = context.count(MethodName.ChatListPart);
     const listed: boolean[] = [];
     context.answer(MethodName.ChatList, () => listing.promise).answer(MethodName.ChatCreate, () => second.toJson())
       .answer(MethodName.ChatListMembers, () => {
@@ -3814,7 +3817,7 @@ describe("ChatStoreService", () => {
         return [];
       });
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(lists + 2));
+    await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(lists + 2));
 
     const creating = store.createConversation("Second");
     await Wait.until(() => expect(store.conversation("c2")).not.toBeNull());
@@ -3844,10 +3847,10 @@ describe("ChatStoreService", () => {
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
     await store.initialize();
     const listing = new DeferredResponse();
-    const lists = context.count(MethodName.ChatList);
+    const lists = context.count(MethodName.ChatListPart);
     context.answer(MethodName.ChatList, () => listing.promise).fail(MethodName.ChatListMembers, "The runtime stopped.");
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(lists + 2));
+    await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(lists + 2));
 
     context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
     listing.resolve([second.toJson()]);
@@ -3941,13 +3944,79 @@ describe("ChatStoreService", () => {
     const listed = new DeferredResponse();
     context.answer(MethodName.ChatList, () => listed.promise);
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(4));
+    await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(4));
 
     context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     listed.resolve([SampleData.conversation.toJson()]);
 
     await Wait.until(() => expect(store.isBusy()).toBe(false));
     expect(store.conversation("c1")).toBeNull();
+  });
+
+  describe("with more chats than one part of the list holds", () => {
+    const early = new Chat("c-early", "p1", "Early", "2026-01-01T08:00:00.000Z", "2026-01-01T08:00:00.000Z");
+    const late = new Chat("c-late", "p1", "Late", "2026-02-01T08:00:00.000Z", "2026-02-01T08:00:00.000Z");
+    let rest: DeferredResponse;
+
+    beforeEach(() => {
+      rest = new DeferredResponse();
+      context.answer(MethodName.ChatListPart, t => {
+        const { projectId, after } = ChatListPartParams.fromJson(t);
+        if (Object.isNull(projectId))
+          return new ChatListPart([], null).toJson();
+        return Object.isNull(after) ? new ChatListPart([late], new ChatListMark(late.updatedAt, late.id)).toJson() : rest.promise;
+      });
+    });
+
+    function shown(): readonly string[] {
+      return store.conversationsOf("p1").map(t => `${t.id} ${t.title}`);
+    }
+
+    it("shows the project and the chats changed last at once, and each chat in its order once the last part is in", async () => {
+      const loading = store.initialize();
+      await Wait.until(() => expect(shown()).toEqual(["c-late Late"]));
+      const before = [store.loaded(), ...store.projects().map(t => t.id), ...store.teammates().map(t => t.id)];
+
+      rest.resolve(new ChatListPart([early], null).toJson());
+      await loading;
+
+      expect(before).toEqual([false, ...store.projects().map(t => t.id), ...store.teammates().map(t => t.id)]);
+      expect([store.loaded(), ...shown()]).toEqual([true, "c-early Early", "c-late Late"]);
+      expect(context.allParametersOf(MethodName.ChatListPart).map(t => ChatListPartParams.fromJson(t).after?.id ?? null)).toEqual([null, null, "c-late", null]);
+    });
+
+    it("keeps a deletion that arrives between two parts", async () => {
+      const loading = store.initialize();
+      await Wait.until(() => expect(shown()).toEqual(["c-late Late"]));
+
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c-early").toJson());
+      rest.resolve(new ChatListPart([early], null).toJson());
+      await loading;
+
+      expect(shown()).toEqual(["c-late Late"]);
+    });
+
+    it("keeps a chat this window creates while the first part is under way, and asks Core about it only after the last part", async () => {
+      const created = new Chat("c-new", "p1", "New", "2026-04-01T08:00:00.000Z", "2026-04-01T08:00:00.000Z");
+      const first = new DeferredResponse();
+      context.answer(MethodName.ChatListPart, t => {
+        const { projectId, after } = ChatListPartParams.fromJson(t);
+        return Object.isNull(projectId) ? new ChatListPart([], null).toJson() : Object.isNull(after) ? first.promise : rest.promise;
+      }).answer(MethodName.ChatListMembers, () => []).answer(MethodName.ChatCreate, () => created.toJson());
+      const loading = store.initialize();
+      await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(2));
+      await store.createConversation("New", "p1");
+      const before = context.count(MethodName.ChatListMembers);
+
+      first.resolve(new ChatListPart([late], new ChatListMark(late.updatedAt, late.id)).toJson());
+      await Wait.until(() => expect(shown()).toEqual(["c-late Late", "c-new New"]));
+      const asked = context.count(MethodName.ChatListMembers) - before;
+      rest.resolve(new ChatListPart([early], null).toJson());
+      await loading;
+
+      expect([asked, context.count(MethodName.ChatListMembers) > before]).toEqual([0, true]);
+      expect(shown()).toEqual(["c-early Early", "c-late Late", "c-new New"]);
+    });
   });
 
   it("ignores a send without a conversation", async () => {
@@ -4016,13 +4085,13 @@ describe("ChatStoreService", () => {
       .answer(MethodName.ChatListEmpty, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [scratch.toJson()] : []);
     await store.initialize();
     const listed = context.requests
-      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatList))
+      .filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatListPart))
       .map(t => ChatListParams.fromJson(t.parameters).projectId);
 
     const created = await store.createConversation(null, null, "t1");
     const empty = await store.listEmptyConversations(null);
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(context.count(MethodName.ChatList)).toBe(4));
+    await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(4));
     await Wait.until(() => expect(store.isBusy()).toBe(false));
 
     expect(listed).toEqual(["p1", null]);

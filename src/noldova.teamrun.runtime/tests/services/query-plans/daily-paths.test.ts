@@ -25,7 +25,7 @@ import {
   ChatFindParams,
   ChatIdParams,
   DraftReadParams,
-  ChatListParams,
+  ChatListPartParams,
   ChatSearchParams,
   ChatWrittenFoldersParams,
   Harness,
@@ -169,7 +169,7 @@ export class DailyPathsTests {
     for (const method of [MethodName.ProjectList, MethodName.ProviderList, MethodName.TeammateList, MethodName.MessageListOpen, MethodName.TeammateUsageList,
       MethodName.TeammateLastReplyList, MethodName.ReadingPositionList, MethodName.CreatedPullRequestList])
       await DailyPathsTests.callAsync(context, method, null);
-    await DailyPathsTests.callAsync(context, MethodName.ChatList, new ChatListParams(project).toJson());
+    await DailyPathsTests.callAsync(context, MethodName.ChatListPart, new ChatListPartParams(project).toJson());
     await DailyPathsTests.callAsync(context, MethodName.ApprovalListPending, new ApprovalPendingParams(null).toJson());
     await DailyPathsTests.callAsync(context, MethodName.ProviderKindInstallationList, null);
   }
