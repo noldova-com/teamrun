@@ -2226,6 +2226,38 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async sendsAnEditedRefusedAnswerThatCarriesAnotherTeammatesFlagOnlyToTheOneThatAskedAndKeepsTheFlag(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const question = await WaitingSendsTests.askedAsync(host, chat);
+    const bob = Listed.at((await host.teammates.listAsync()).filter(t => t.name === "Bob"), 0);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob look", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    const reply = Listed.at((await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === bob.id), 0);
+    const flag = await host.personFlags.addAsync(reply, "Which branch?");
+    WaitingSendsTests.notifyOnEvents(host);
+    const provider = await host.providerOfAsync();
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", [], "The web")]));
+    await host.until("the answer that waits", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length === 1);
+    await host.engine.waitForIdle();
+    const kept = Listed.at((await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages, 0);
+
+    await host.engine.editWaitingAsync(new WaitingMessageEditParams(kept.id, new MessageSendParams(chat.id, "> Which branch?\n\nThe web", kept.message.requested,
+      kept.message.providerId, [], [], kept.message.responderTeammateId, null, false, [flag.id], false, true)));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
+    await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(kept.id));
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual(3, replies.length);
+    Assert.areEqual(kept.message.responderTeammateId, replies.at(-1)?.teammateId);
+    Assert.areNotEqual(bob.id, replies.at(-1)?.teammateId);
+    Assert.areEqual(flag.id, (await host.personFlags.listAsync()).map(t => t.id).join(","));
+  }
+
+  @TestMethod
   public async sendsAQueuedMessageOnceEveryAnswerBeforeItFailedToSend(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

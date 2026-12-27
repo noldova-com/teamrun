@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import { GroupSends } from "../../../src/app/models/group-sends";
+import { PendingValue } from "../../../src/app/models/pending-value";
 
 describe("GroupSends", () => {
   const marked = (sends: GroupSends): GroupSends => {
@@ -77,5 +78,26 @@ describe("GroupSends", () => {
 
     await expect(first).rejects.toThrow("Not sent.");
     expect([during, await stopped, await second, started]).toEqual([["first"], false, true, ["first", "second"]]);
+  });
+
+  it("holds a send's place until its message is ready, and starts it not at all when a stop came by then", async () => {
+    const sends = new GroupSends();
+    const started: string[] = [];
+    const send = (name: string): (() => Promise<boolean>) => () => {
+      started.push(name);
+      return Promise.resolve(true);
+    };
+    const ready = [new PendingValue<null>(), new PendingValue<null>()];
+    const first = sends.next(send("first"), ready[0]?.promise);
+    const second = sends.next(send("second"));
+    await Promise.resolve();
+    const before = [...started];
+    ready[0]?.resolve(null);
+    const both = [await first, await second];
+    const stopped = sends.next(send("stopped"), ready[1]?.promise);
+    sends.askStop();
+    ready[1]?.resolve(null);
+
+    expect([before, both, await stopped, started]).toEqual([[], [true, true], false, ["first", "second"]]);
   });
 });

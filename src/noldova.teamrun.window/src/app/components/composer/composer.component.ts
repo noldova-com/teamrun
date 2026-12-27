@@ -101,6 +101,7 @@ import type { ComposerAttachment } from "../../models/composer-attachment";
 import { ComposerBar } from "../../models/composer-bar";
 import { ComposerDraft } from "../../models/composer-draft";
 import type { ComposerFanOut } from "../../models/composer-fan-out";
+import { FanOutMessage } from "../../models/fan-out-message";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { FoldWidths } from "../../models/fold-widths";
 import { ImageViewerData } from "../../models/image-viewer-data";
@@ -129,6 +130,7 @@ import { PersonFlagStoreService } from "../../services/person-flag-store.service
 import { KeptComposerDraftService } from "../../services/kept-composer-draft.service";
 import { PlanUsageStatus } from "../../services/plan-usage-status";
 import { ProviderSignOut } from "../../services/provider-sign-out";
+import { SendOrderService } from "../../services/send-order.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { UnrestrictedModeConfirmation } from "../../services/unrestricted-mode-confirmation";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
@@ -218,6 +220,7 @@ export class ComposerComponent {
   private readonly focusOnShow: WritableSignal<boolean> = signal(false);
   private readonly chatDrafts: ComposerDraftService = inject(ComposerDraftService);
   private readonly keptDrafts: KeptComposerDraftService = inject(KeptComposerDraftService);
+  private readonly sendOrder: SendOrderService = SendOrderService.of(inject(ChatStoreService));
   private readonly draftView: IDraftView = {
     leaveEdit: () => this.leaveEdit(),
     show: () => this.showArrived()
@@ -930,6 +933,10 @@ export class ComposerComponent {
     this.box().nativeElement.focus();
     if (this.preparing())
       return;
+    if (this.editing()?.message.answersQuestion === true) {
+      this.answerApart(flag);
+      return;
+    }
     const text = this.text();
     const tracked = this.flags.answeredIn(flag.chatId, text).map(t => Resources.formatFlagQuote(t));
     const isNew = this.flags.answer(flag, text);
@@ -939,6 +946,17 @@ export class ComposerComponent {
       this.edit(this.flagAnswerOf(flag, tracked, this.namedText()));
     else
       this.suggest(this.suggestionOf(flag, flag.suggestedAnswer, text, this.namedText()));
+  }
+
+  private answerApart(flag: PersonFlag): void {
+    const { conversationId, text, attachments } = this.draft.take();
+    const answered = this.flags.answeredIn(flag.chatId, text);
+    if (answered.some(t => t.id === flag.id))
+      return;
+    this.flags.answer(flag, this.text());
+    const answer = Object.isNull(flag.suggestedAnswer) ? this.flagAnswerOf(flag, answered.map(t => Resources.formatFlagQuote(t)), text)
+      : this.suggestionOf(flag, flag.suggestedAnswer, text, text).text;
+    this.draft.edit(new ComposerDraft(conversationId, answer, attachments));
   }
 
   protected onInput(event: Event): void {
@@ -1012,7 +1030,7 @@ export class ComposerComponent {
   private reaches(flag: PersonFlag, text: string): boolean {
     const named = MentionResolver.resolve(text, this.teammateMentions());
     const editing = this.editing();
-    const responderId = Object.isNull(editing) ? this.activeResponderId() : editing.message.responderTeammateId;
+    const responderId = Object.isNull(editing) || editing.message.answersQuestion ? this.activeResponderId() : editing.message.responderTeammateId;
     return named.length === 0 ? flag.teammateId === responderId : named.some(t => t.teammateId === flag.teammateId);
   }
 
@@ -1618,8 +1636,13 @@ export class ComposerComponent {
     const prepared: MessageAttachment[] = [];
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
-    const answered = this.flags.takeAnswered(conversationId, text).map(t => t.id);
+    const answersQuestion = editing?.message.answersQuestion === true;
+    const answered = answersQuestion ? [] : this.flags.takeAnswered(conversationId, text).map(t => t.id);
     const shown = this.draft;
+    const mentions = answersQuestion ? [] : MentionResolver.resolve(text, this.teammateMentions());
+    const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut()?.start() ?? null, editing, shown,
+      new ComposerDraft(conversationId, this.value(), []));
+    const place = Object.isNull(target.fanOut) && Object.isNull(editing) ? this.sendOrder.reserve(conversationId) : null;
     let isSent = false;
     this.startSending(draft);
     if (Object.isNull(editing))
@@ -1631,9 +1654,6 @@ export class ComposerComponent {
           this.store.reportHeldBack(conversationId, heldBack);
         return;
       }
-      const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut(), editing, shown,
-        new ComposerDraft(conversationId, this.value(), []));
-      const mentions = editing?.message.answersQuestion === true ? [] : MentionResolver.resolve(text, this.teammateMentions());
       if (drafted.some(t => !t.isSaved))
         await draft.flush();
       const attachments: AttachmentInput[] = [];
@@ -1642,6 +1662,9 @@ export class ComposerComponent {
         prepared.push(saved);
         attachments.push(new AttachmentInput(saved.name, saved.mediaType, null, saved.path));
       }
+      const earlier = place?.earlier ?? null;
+      if (!Object.isNull(earlier))
+        await earlier;
       if (await this.deliver(target, text, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), answered)) {
         if (Object.isNull(target.fanOut))
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
@@ -1659,6 +1682,8 @@ export class ComposerComponent {
       if (!isSent)
         this.flags.answerAgain(conversationId, answered);
       this.endSending(draft, isSent, shown);
+      place?.leave();
+      target.fanOut?.leave();
       for (const attachment of prepared)
         await this.store.discardAttachment(attachment);
     }
@@ -1797,7 +1822,7 @@ export class ComposerComponent {
     mentioned: readonly string[], answered: readonly string[]): Promise<boolean> {
     const { conversationId, responderId, delivery, fanOut, editing } = target;
     if (!Object.isNull(fanOut))
-      return fanOut.send(text, attachments, sources);
+      return fanOut.deliver(new FanOutMessage(text, attachments, sources));
     if (!Object.isNull(editing))
       return this.saveEdit(editing, target, text, mentioned, answered);
     return this.watchSend(conversationId, Object.isNull(this.store.runningReplyOf(conversationId))

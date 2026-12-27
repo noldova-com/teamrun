@@ -26,6 +26,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
 import { OrganizationChatComponent } from "../../../../src/app/components/organization-chat/organization-chat.component";
+import { FanOutMessage } from "../../../../src/app/models/fan-out-message";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { KeptComposerDraftService } from "../../../../src/app/services/kept-composer-draft.service";
@@ -437,7 +438,7 @@ describe("OrganizationChatComponent", () => {
     await request.value.then(() => undefined, () => undefined);
     await fixture.whenStable();
 
-    expect([requested.mock.calls, texts("[role=alert]")]).toEqual([[["alice"]], []]);
+    expect([requested.mock.calls, texts("[role=alert]")]).toEqual([[["alice", "my-organization"]], []]);
   });
 
   describe("a message to a group that is still being sent when the person looks elsewhere", () => {
@@ -734,6 +735,132 @@ describe("OrganizationChatComponent", () => {
       .toEqual({ [Resources.formatOrganizationDraftKey("my-organization", shown)]: "Before the update" });
   });
 
+  describe("a message whose file is still being prepared when the person looks elsewhere", () => {
+    const department = OrganizationTarget.department("d1");
+    let preparing: DeferredResponse;
+    const prepared = (): JsonValue => new MessageAttachment("plan.txt", "text/plain", 4, "D:/data/attachments/drafts/plan.txt").toJson();
+    const look = async (target: OrganizationTarget, reach: readonly string[]): Promise<void> => {
+      fixture.componentRef.setInput("target", target);
+      await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual(reach));
+      await fixture.whenStable();
+    };
+    const sendFile = async (target: OrganizationTarget): Promise<void> => {
+      kept = [chatOf("alice"), chatOf("bob"), chatOf("reviewer")];
+      organization = SampleData.organizationOf([design, new Department("d2", "Review", "department", OrganizationParent.person, "reviewer", 1, "c", "u")],
+        [...placed("alice", "bob"), new TeammatePlacement("reviewer", OrganizationParent.department("d2"), 0)]);
+      await create(target);
+      preparing = new DeferredResponse();
+      context.answer(MethodName.AttachmentPrepare, () => preparing.promise);
+      pick("plan.txt");
+      await type("Read this");
+      await Wait.until(() => expect(texts(".nol-teamrun-composer-attachment-name")).toEqual(["plan.txt"]));
+      await sendNow();
+      await Wait.until(() => expect(context.count(MethodName.AttachmentPrepare)).toBeGreaterThan(0));
+    };
+    const arrived = (): string[] => sent().map(t => `${t.chatId} ${t.text} ${t.attachments.map(u => u.name).join()}`.trim());
+
+    it("goes to the department chosen at Send, and leaves what is written to everyone meanwhile", async () => {
+      await sendFile(department);
+      await look(OrganizationTarget.everyone, ["Goes to 3 teammates"]);
+      await type("Not yet");
+
+      preparing.resolve(prepared());
+      await Wait.until(() => expect(arrived()).toHaveLength(2));
+      await fixture.whenStable();
+      const elsewhere = box()?.value;
+      await look(department, ["Goes to 2 teammates"]);
+
+      expect([arrived(), elsewhere, box()?.value, texts(".nol-teamrun-composer-attachment-name")])
+        .toEqual([["org-alice Read this plan.txt", "org-bob Read this plan.txt"], "Not yet", "", []]);
+    });
+
+    it("goes to those in the department at Send when a teammate joins it meanwhile", async () => {
+      await sendFile(department);
+      context.emit(EventName.OrganizationChanged, SampleData.organizationOf([design], placed("alice", "bob", "reviewer")).toJson());
+      await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual(["Goes to 3 teammates"]));
+
+      preparing.resolve(prepared());
+      await Wait.until(() => expect(box()?.value).toBe(""));
+      await fixture.whenStable();
+
+      expect(arrived()).toEqual(["org-alice Read this plan.txt", "org-bob Read this plan.txt"]);
+    });
+
+    it("comes back to its own department's box when its file can't be prepared, and lets the message behind it go", async () => {
+      await sendFile(department);
+      await look(OrganizationTarget.everyone, ["Goes to 3 teammates"]);
+      await type("Hello all");
+      await sendNow();
+      await fixture.whenStable();
+      const before = arrived();
+
+      preparing.reject(new Error("Not prepared."));
+      await Wait.until(() => expect(arrived()).toHaveLength(3));
+      await Wait.until(() => expect(box()?.value).toBe(""));
+      await look(department, ["Goes to 2 teammates"]);
+
+      expect([before, arrived(), box()?.value, texts(".nol-teamrun-composer-attachment-name")])
+        .toEqual([[], ["org-alice Hello all", "org-bob Hello all", "org-reviewer Hello all"], "Read this", ["plan.txt"]]);
+    });
+
+    it("arrives before a message of text alone sent to the same department after it", async () => {
+      await sendFile(department);
+      await look(OrganizationTarget.everyone, ["Goes to 3 teammates"]);
+      await look(department, ["Goes to 2 teammates"]);
+      await type("Then this");
+      await sendNow();
+      await fixture.whenStable();
+      const before = arrived();
+
+      preparing.resolve(prepared());
+      await Wait.until(() => expect(arrived()).toHaveLength(4));
+
+      expect([before, arrived()]).toEqual([[], ["org-alice Read this plan.txt", "org-bob Read this plan.txt", "org-alice Then this", "org-bob Then this"]]);
+    });
+
+    it("arrives before a message of text alone sent to one of its teammates after it", async () => {
+      await sendFile(department);
+      await look(OrganizationTarget.teammate("bob"), []);
+      await type("Then this");
+      await sendNow();
+      await fixture.whenStable();
+      const before = arrived();
+
+      preparing.resolve(prepared());
+      await Wait.until(() => expect(arrived()).toHaveLength(3));
+
+      expect([before, arrived()]).toEqual([[], ["org-alice Read this plan.txt", "org-bob Read this plan.txt", "org-bob Then this"]]);
+    });
+
+    it("waits in a department for the message with a file sent to one of its teammates before it", async () => {
+      await sendFile(OrganizationTarget.teammate("bob"));
+      await look(department, ["Goes to 2 teammates"]);
+      await type("Then this");
+      await sendNow();
+      await Wait.until(() => expect(arrived()).toEqual(["org-alice Then this"]));
+
+      preparing.resolve(prepared());
+      await Wait.until(() => expect(arrived()).toHaveLength(3));
+
+      expect(arrived()).toEqual(["org-alice Then this", "org-bob Read this plan.txt", "org-bob Then this"]);
+    });
+
+    it("arrives before a message of text alone sent to the same teammate after it", async () => {
+      await sendFile(OrganizationTarget.teammate("alice"));
+      await look(OrganizationTarget.everyone, ["Goes to 3 teammates"]);
+      await look(OrganizationTarget.teammate("alice"), []);
+      await type("Then this");
+      await sendNow();
+      await fixture.whenStable();
+      const before = arrived();
+
+      preparing.resolve(prepared());
+      await Wait.until(() => expect(arrived()).toHaveLength(2));
+
+      expect([before, arrived()]).toEqual([[], ["org-alice Read this plan.txt", "org-alice Then this"]]);
+    });
+  });
+
   it("says which files of a fan-out's unsent message are gone after a reload", async () => {
     globalThis.localStorage.setItem(Resources.keptComposerDraftsStorageKey,
       JSON.stringify({ [Resources.formatOrganizationDraftKey("my-organization", OrganizationTarget.everyone)]: { text: "Status?", files: ["plan.txt"] } }));
@@ -774,9 +901,9 @@ describe("OrganizationChatComponent", () => {
     const plan = new AttachmentInput("plan.txt", "text/plain", "cGxhbg==", null);
     const notes = new AttachmentInput("notes.txt", "text/plain", "bm90ZXM=", null);
 
-    const first = await fanOut.send("Status?", [plan], ["draft-plan"]);
+    const first = await fanOut.start().deliver(new FanOutMessage("Status?", [plan], ["draft-plan"]));
     refused = [];
-    const other = await fanOut.send("Status?", [notes], ["draft-notes"]);
+    const other = await fanOut.start().deliver(new FanOutMessage("Status?", [notes], ["draft-notes"]));
 
     expect([first, other, sent().map(t => [t.chatId, t.attachments.map(u => u.name)])]).toEqual([false, true, [
       ["org-alice", ["plan.txt"]], ["org-bob", ["plan.txt"]], ["org-reviewer", ["plan.txt"]],

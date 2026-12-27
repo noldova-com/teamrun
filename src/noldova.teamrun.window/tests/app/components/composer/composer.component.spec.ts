@@ -58,6 +58,7 @@ import {
   PanelName,
   PanelOutcome,
   PanelRequestedPayload,
+  type PersonFlag,
   PersonFlagIdParams,
   PlanUsage,
   PlanUsageParams,
@@ -6355,6 +6356,80 @@ describe("ComposerComponent", () => {
       const message = WaitingMessageEditParams.fromJson(context.parametersOf(MethodName.WaitingMessageEdit)).message;
       expect([message.mentionedTeammateIds, message.responderTeammateId, message.answersQuestion]).toEqual([[], "alice", true]);
       expect(context.count(MethodName.ChatResponderSet)).toBe(0);
+    });
+
+    describe("Answer on a flag while the answer to a question is edited", () => {
+      const branch = SampleFlags.of("f1", "Which branch?", "bob");
+      const release = SampleFlags.suggesting("f2", "Release today?", "Yes, release it.", "bob");
+      const question = new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "The web", SampleData.provenance.requested, "a1", [], [],
+        "alice", null, false, [], false, true), SampleData.timestamp);
+      const answer = async (flag: PersonFlag): Promise<void> => {
+        const row = [...root().querySelectorAll("nol-teamrun-person-flags .row")].find(t => t.querySelector(".line")?.textContent?.trim() === flag.line);
+        await click(Required.of(row?.querySelector<HTMLButtonElement>(".answer")));
+        await fixture.whenStable();
+      };
+      const edit = async (...flags: readonly PersonFlag[]): Promise<void> => {
+        new TeammateFixture(context);
+        listAnsweredBy("alice", "alice");
+        await running();
+        SampleFlags.emitIn(context, "c1", ...flags);
+        await listed(question);
+        await key("ArrowUp");
+      };
+      const saved = (): MessageSendParams => WaitingMessageEditParams.fromJson(context.parametersOf(MethodName.WaitingMessageEdit)).message;
+
+      it("leaves the edited answer for the teammate that asked, and puts the flag's answer in the box as the next message", async () => {
+        await edit(branch);
+
+        await answer(branch);
+        await answer(branch);
+        const editing = box().value;
+        await write("The web, please");
+        await Wait.until(() => expect(editingNote()).toBeUndefined());
+        await fixture.whenStable();
+        const next = box().value;
+        await key("Enter");
+
+        await Wait.until(() => expect(added()).toHaveLength(1));
+        const message = WaitingMessageAddParams.fromJson(context.parametersOf(MethodName.WaitingMessageAdd)).message;
+        expect([editing, saved().text, saved().responderTeammateId, saved().answeredFlagIds]).toEqual(["The web", "The web, please", "alice", []]);
+        expect([next, message.mentionedTeammateIds, message.answeredFlagIds]).toEqual(["> Which branch?\n\n@Bob\n\n", ["bob"], ["f1"]]);
+      });
+
+      it("puts the quotes of two flags answered during the edit above one answer to both", async () => {
+        const notes = SampleFlags.of("f3", "Which notes?", "bob");
+        await edit(branch, notes);
+
+        await click(Required.of(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .more")));
+        await answer(branch);
+        await answer(notes);
+        await escape();
+        await fixture.whenStable();
+        const kept = box().value;
+        await key("Enter");
+
+        await Wait.until(() => expect(added()).toHaveLength(1));
+        const message = WaitingMessageAddParams.fromJson(context.parametersOf(MethodName.WaitingMessageAdd)).message;
+        expect([kept, message.mentionedTeammateIds, message.answeredFlagIds]).toEqual(["> Which branch?\n\n> Which notes?\n\n@Bob\n\n", ["bob"], ["f1", "f3"]]);
+      });
+
+      it("keeps the answers of several flags, a suggested one too, below each other once the edit is cancelled", async () => {
+        await edit(branch, release);
+
+        await click(Required.of(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .more")));
+        await answer(branch);
+        await answer(release);
+        await escape();
+        await fixture.whenStable();
+        const kept = box().value;
+        await key("Enter");
+
+        await Wait.until(() => expect(added()).toHaveLength(1));
+        const message = WaitingMessageAddParams.fromJson(context.parametersOf(MethodName.WaitingMessageAdd)).message;
+        expect([kept, message.mentionedTeammateIds, message.answeredFlagIds])
+          .toEqual(["> Which branch?\n\n@Bob\n\n> Release today?\n\nYes, release it.", ["bob"], ["f1", "f2"]]);
+        expect(context.count(MethodName.WaitingMessageEdit)).toBe(0);
+      });
     });
 
     it("saves an edit with the teammates its new text mentions, not the ones the message first named", async () => {

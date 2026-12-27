@@ -63,7 +63,7 @@ export class MessageSendParams {
     this.responderTeammateId = responderTeammateId;
     this.senderToken = senderToken;
     this.wakeWhenDone = wakeWhenDone;
-    this.answeredFlagIds = [...answeredFlagIds];
+    this.answeredFlagIds = answersQuestion ? [] : [...answeredFlagIds];
     this.urgent = urgent;
     this.answersQuestion = answersQuestion;
   }

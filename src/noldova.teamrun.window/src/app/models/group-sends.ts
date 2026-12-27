@@ -33,10 +33,11 @@ export class GroupSends {
     this.panels--;
   }
 
-  public next(send: () => Promise<boolean>): Promise<boolean> {
+  public next(send: () => Promise<boolean>, ready: Promise<unknown> | null = null): Promise<boolean> {
     const stops = this.stops;
     this.pending++;
-    const sending = this.earlier.then(() => this.stops === stops && send());
+    const start = Object.isNull(ready) ? this.earlier : this.earlier.then(() => ready);
+    const sending = start.then(() => this.stops === stops && send());
     this.earlier = Promise.allSettled([sending]).then(() => this.pending--);
     return sending;
   }
