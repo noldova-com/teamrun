@@ -3380,7 +3380,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It checks this before each request, also that the teammate is still shown and the account is the same, and drops an answer that comes for an account signed out meanwhile.
   An issue that is closed, or a number that is a pull request, goes back to the engine with `IssuesSettle` and the time of the newest message, push or pull request it was asked for, `newestAt`: `settledIssues` keeps it off every list until something newer names it.
   Deleting a teammate deletes its names, leaves the issues somebody gave it to nobody, so none goes back to a teammate that had it before, and deletes the rows of `pullRequestTexts` and `settledIssues` that no other teammate's pull request or issue needs; an answer that comes from GitHub after the deletion writes none.
-  **This chat** shows only the issues in the repositories of the chat's branches.
+  **This chat** shows only the issues in the chat's repositories, with or without a checked-out branch.
   `IssueRowComponent` draws a row with the issue's title, repository and number, and beside a teammate's name also the menu that takes the issue away.
   `IssueAddComponent` is the field of the card and of the Work view that gives an issue; both show it only while `accessState` is `Shown`, since it reads the issue first.
   It takes an address, `owner/repository#12` or a number, and a number means an issue of the chat's only repository, the one `ChatPullRequests` lists, with or without a checked-out branch; with several, none, or one that couldn't be read, it asks for the repository.
