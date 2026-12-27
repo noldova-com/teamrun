@@ -541,6 +541,7 @@ export class PiAdapterTests {
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual(Resources.formatPiUnsupported("1.0.9"), result.error);
+    Assert.isFalse(result.isSent);
     Assert.areEqual(0, host.records.length);
   }
 
@@ -1487,6 +1488,7 @@ export class PiAdapterTests {
     Assert.areEqual(outcome, result.outcome);
     Assert.areEqual(scenario === "exit" ? "exited" : errors[scenario] ?? null, exited ? "exited" : result.error);
     Assert.areEqual(scenario === "unknown-model" ? ReplyAction.ChooseModel : null, result.action);
+    Assert.areEqual(!["unknown-model", "refuse-prompt"].includes(scenario), result.isSent);
     Assert.areEqual(["no-entries", "handled"].includes(scenario) || outcome === "Failed" && scenario !== "error" ? null : "entry-1", result.nativeTurnId);
     Assert.areEqual(["no-stats", "no-context"].includes(scenario) ? 1 : 0, listener.usages.filter(t => Object.isNull(t.context)).length);
   }
@@ -1827,9 +1829,10 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async sendsTheWholeChatAgainAfterATurnStoppedAsItsPromptWasMade(withLostImage: boolean): Promise<void> {
+  @TestData(false, true)
+  @TestData(true, true)
+  @TestData(true, false)
+  public async sendsTheWholeChatAgainAfterATurnStoppedOrFailedAsItsPromptWasMade(withLostImage: boolean, stops: boolean): Promise<void> {
     await using host = new PiTestHost();
     const adapter = host.createAdapter();
     const edits = new StoppingInstructionEdits();
@@ -1838,11 +1841,12 @@ export class PiAdapterTests {
 
     const first = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, null, "/fix-tests", [], new Map()), new RecordingTurnListener(),
       new AbortController().signal);
-    const stopped = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, lost, edits), new RecordingTurnListener(),
-      edits.controller.signal);
+    const stopped = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, lost, stops ? edits : new Map()),
+      new RecordingTurnListener(), edits.controller.signal);
     await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map()), new RecordingTurnListener(), new AbortController().signal);
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, first.nativeSessionId, false]), JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.isSent]));
+    Assert.areEqual(JSON.stringify([stops ? TurnOutcome.Interrupted : TurnOutcome.Failed, first.nativeSessionId, false]),
+      JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.isSent]));
     Assert.areEqual(JSON.stringify(["/fix-tests", Resources.formatRolePrompt("Be brief", "The whole chat")]),
       JSON.stringify(host.commands("prompt").map(t => t["message"])));
   }

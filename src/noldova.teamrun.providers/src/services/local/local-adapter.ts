@@ -129,6 +129,7 @@ export class LocalAdapter implements IProviderAdapter {
     const wanted = request.requested.effort ?? (request.isolated ? LocalResources.thinkingOff : null);
     let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, wanted, null);
     let leased = false;
+    let begun: LocalTurn | null = null;
     try {
       const model = await this.sources.findAsync(Object.isNull(request.provider) ? null : request.provider.serverAddress, request.requested.model, signal);
       const window = LocalAdapter.windowOf(model, request.requested.contextWindow);
@@ -152,13 +153,15 @@ export class LocalAdapter implements IProviderAdapter {
         async stop => {
           return await this.shared.openAsync(sessionId, request.withServers(await request.selectServersAsync(stop)), listener, stop);
         }, commands);
+      begun = turn;
       this.turns.set(sessionId, turn);
       await turn.runAsync(resumed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);
     }
     catch (error) {
-      return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, sessionId, observed, null)
-        : new TurnResult(TurnOutcome.Failed, sessionId, observed, FailureDescriber.describe(error));
+      const isSent = begun?.isSaved === true;
+      return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, sessionId, observed, null, null, null, null, null, isSent)
+        : new TurnResult(TurnOutcome.Failed, sessionId, observed, FailureDescriber.describe(error), null, null, null, null, isSent);
     }
     finally {
       this.shared.rest(sessionId);

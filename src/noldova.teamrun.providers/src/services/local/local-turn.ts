@@ -88,6 +88,7 @@ export class LocalTurn {
   private toolsAsText: boolean = false;
   private withoutFiles: LocalChatMessage | null = null;
   private context: string | null = null;
+  private saved: boolean = false;
 
   public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
     window: number | null, thinking: JsonObject, sources: LocalSources, file: string, shared: readonly LocalMcpTool[],
@@ -112,6 +113,10 @@ export class LocalTurn {
     this.questions = new LocalQuestions(listener, signal);
     this.mode = request.requested.planFirst || request.requested.mode === LocalResources.planMode ? LocalResources.planMode : this.workingMode;
     this.serves = this.mode !== LocalResources.planMode;
+  }
+
+  public get isSaved(): boolean {
+    return this.saved;
   }
 
   public async runAsync(resumed: boolean): Promise<void> {
@@ -491,6 +496,7 @@ export class LocalTurn {
     if (this.request.isolated)
       return;
     LocalSession.save(this.file, [...this.history, ...coming]);
+    this.saved = true;
     this.commands.noteSaved();
   }
 

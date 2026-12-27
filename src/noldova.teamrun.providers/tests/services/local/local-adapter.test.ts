@@ -1738,7 +1738,37 @@ export class LocalAdapterTests {
     const after = await turn.runAsync({ listener, signal: listener.controller.signal });
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Interrupted]), JSON.stringify([before.outcome, after.outcome]));
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([before.isSent, after.isSent]));
     Assert.areEqual(1, turn.server.bodies.length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async countsAMessageAsNotSentWhenItsTurnFailedBeforeTheModelsFirstAnswerAsync(isDown: boolean): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First answer." }, ...isDown ? [] : [{ error: "Out of memory" }], { text: "Last answer." });
+
+    const first = await turn.runAsync({ prompt: "First question." });
+    const resume = first.nativeSessionId;
+    const failed = await turn.runAsync(isDown ? { prompt: "Second question.", resume, address: ClosedPort.address } : { prompt: "Second question.", resume });
+    const last = await turn.runAsync({ prompt: "Second and last question.", resume });
+
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Completed, true], [TurnOutcome.Failed, false], [TurnOutcome.Completed, true]]),
+      JSON.stringify([first, failed, last].map(t => [t.outcome, t.isSent])));
+    Assert.areEqual(JSON.stringify([resume, resume]), JSON.stringify([failed.nativeSessionId, last.nativeSessionId]));
+    Assert.areEqual(JSON.stringify(["user First question.", "assistant First answer.", "user Second and last question."]),
+      JSON.stringify(turn.server.messages(isDown ? 1 : 2).map(t => `${String(t["role"])} ${String(t["content"])}`)));
+  }
+
+  @TestMethod
+  public async countsAMessageAsSentWhenItsTurnFailedAfterTheModelsFirstAnswerAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "list_files", arguments: {} }] }, { error: "Out of memory" }, { text: "Last answer." });
+
+    const failed = await turn.runAsync({ prompt: "First question." });
+    await turn.runAsync({ prompt: "Go on.", resume: failed.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, true]), JSON.stringify([failed.outcome, failed.isSent]));
+    Assert.areEqual(JSON.stringify(["user", "assistant", "tool", "user"]), JSON.stringify(turn.server.messages(2).map(t => t["role"])));
   }
 
   @TestMethod

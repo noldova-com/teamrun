@@ -213,7 +213,7 @@ export class PiAdapter implements IProviderAdapter {
       if (signal.aborted)
         return PiAdapter.unsent(resume, observed);
       if (!Object.isNull(unsupported))
-        return new TurnResult(TurnOutcome.Failed, resume, observed, unsupported);
+        return new TurnResult(TurnOutcome.Failed, resume, observed, unsupported, null, null, null, null, false);
       const taken = await this.take(key, resume, request);
       sender = Object.isNull(taken) ? SenderEnvironment.read(request.environment) : taken.sender;
       const served = Object.isNull(taken) && !request.isolated ? PiAdapter.serve(request.tools) : null;
@@ -274,6 +274,9 @@ export class PiAdapter implements IProviderAdapter {
           turn.settle(TurnOutcome.Completed);
         else
           listener.onSteerable?.(t => running ? this.steer(current, turn, t) : Promise.resolve(false));
+      }).catch((error: unknown) => {
+        prompted = !(error instanceof PiRefusedException);
+        throw error;
       })]);
       current.listenForExit(exit => turn.settle(TurnOutcome.Failed, current.stopReason ?? Resources.formatPiExited(exit.code, exit.signal, current.stderr)));
       await turn.waitForSettled();
@@ -295,8 +298,10 @@ export class PiAdapter implements IProviderAdapter {
     catch (error) {
       if (!prompted && signal.aborted)
         return this.unsentOwing(sessionFile, observed, owed);
+      if (!prompted)
+        this.oweAgain(owed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Failed, sessionFile, observed, signal.aborted ? null : FailureDescriber.describe(error),
-        null, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null);
+        null, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null, null, null, prompted);
     }
     finally {
       running = false;
@@ -328,9 +333,13 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   private unsentOwing(sessionFile: string | null, observed: ObservedSettings, owed: string | null): TurnResult {
+    this.oweAgain(owed);
+    return PiAdapter.unsent(sessionFile, observed);
+  }
+
+  private oweAgain(owed: string | null): void {
     if (!Object.isNull(owed))
       this.sessionsWithoutChat.add(owed);
-    return PiAdapter.unsent(sessionFile, observed);
   }
 
   private async take(key: string, resume: string | null, request: TurnRequest): Promise<{ readonly client: PiRpcClient; readonly sender: string | null } | null> {
