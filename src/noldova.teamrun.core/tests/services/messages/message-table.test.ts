@@ -10,9 +10,11 @@ import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DatabaseContext, MessageQuery, MessageReach, MessagesService, Resources, UnflushedTransaction } from "@noldova/teamrun.core";
-import { ChatIdParams, ErrorCode, type Message, MessageStatus } from "@noldova/teamrun.protocol";
+import {
+  ChatIdParams, DetailKind, ErrorCode, type Message, MessageDetail, MessageListParams, MessageStatus, SubAgent, SubAgentStatus
+} from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -53,7 +55,7 @@ export class MessageTableTests {
   }
 
   @TestMethod
-  public async onlyAStreamedSaveOfARunningReplySettlesBeforeItIsOnTheDisk(): Promise<void> {
+  public async onlyAStreamedSaveOfARunningReplyOrSubAgentSettlesBeforeItIsOnTheDisk(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);
     const first = OpenReply.withStep(reply, "one");
@@ -67,10 +69,12 @@ export class MessageTableTests {
       });
       await host.messages.updateStreamedAsync(first);
       await host.messages.updateAsync(second);
-      await host.messages.updateStreamedAsync(second.withStatus(MessageStatus.Completed, "t"));
+      const ended = second.withStatus(MessageStatus.Completed, "t");
+      await host.messages.updateStreamedAsync(ended);
+      await host.messages.updateStreamedAsync(OpenReply.withStep(ended, "three"));
     }
 
-    Assert.areEqual("true,false,false", marks.join());
+    Assert.areEqual("true,false,false,true", marks.join());
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(reply.id))?.status);
   }
 
@@ -448,6 +452,154 @@ export class MessageTableTests {
     Assert.areEqual(failure, thrown);
     Assert.areEqual(JSON.stringify(step.toJson()), rolledBack);
     Assert.areEqual(JSON.stringify(next.toJson()), await MessageTableTests.findAsync(host.messages));
+  }
+
+  @TestMethod
+  public async writesOnlyAPlainStepOfAnEndedReplyWhileItsSubAgentRunsAndTheReplyWholeOnceItEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ended = (await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateAsync(ended);
+    const whole = await OpenReply.readStoredAsync(host.context);
+
+    const one = OpenReply.withStep(ended, "one");
+    await host.messages.updateStreamedAsync(one);
+    const two = OpenReply.withStep(one, "two");
+    await host.messages.updateAsync(two);
+
+    Assert.areEqual("5,6", await OpenReply.readRowsAsync(host.context));
+    Assert.areEqual(whole, await OpenReply.readStoredAsync(host.context));
+    const stopped = MessageTableTests.copyStopped(host, "stopped");
+    Assert.areEqual(JSON.stringify(two.toJson()), await MessageTableTests.findAsync(host.messages));
+    Assert.areEqual("", await OpenReply.readRowsAsync(host.context));
+    {
+      await using context = await TestDatabase.openAsync(stopped);
+      const messages = new MessagesService(context);
+      const listed = await messages.listAsync(new MessageListParams(ended.chatId, null));
+      Assert.areEqual(JSON.stringify([two.toJson()]), JSON.stringify(listed.map(t => t.toJson())));
+      Assert.areEqual("", await OpenReply.readRowsAsync(context));
+    }
+    const three = OpenReply.withStep(two, "three");
+    await host.messages.updateAsync(three);
+    Assert.areEqual("7", await OpenReply.readRowsAsync(host.context));
+    const text = OpenReply.withText(three, "Another needle");
+    await host.messages.updateAsync(text);
+    Assert.areEqual("", await OpenReply.readRowsAsync(host.context));
+    const done = OpenReply.withSubAgentDone(OpenReply.withStep(text, "four"));
+    await host.messages.updateAsync(done);
+    Assert.areEqual(JSON.stringify(done.toJson()), await OpenReply.readStoredAsync(host.context));
+    const five = OpenReply.withStep(done, "five");
+    await host.messages.updateAsync(five);
+
+    Assert.areEqual("", await OpenReply.readRowsAsync(host.context));
+    Assert.areEqual(JSON.stringify(five.toJson()), await OpenReply.readStoredAsync(host.context));
+    Assert.isFalse(await host.messages.isSavedAsync(five));
+  }
+
+  @TestMethod
+  @TestData("nothing", true)
+  @TestData("sizes", false)
+  @TestData("whole", false)
+  @TestData("sessions", false)
+  @TestData("value", false)
+  @TestData("another chat", true)
+  @TestData("deleted", false)
+  @TestData("row", false)
+  public async knowsAMessageItSavedUntilSomethingElseChangesOrDeletesIt(change: string, isSaved: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = (await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    Assert.isFalse(await host.messages.isSavedAsync(reply));
+    await host.messages.updateAsync(reply);
+    Assert.isTrue(await host.messages.isSavedAsync(reply));
+
+    await MessageTableTests.changeAsync(host, reply, change);
+
+    Assert.areEqual(isSaved, await host.messages.isSavedAsync(reply));
+    Assert.isFalse(await host.messages.isSavedAsync(OpenReply.withStep(reply, "other")));
+  }
+
+  @TestMethod
+  public async addsANoteToAnEndedReplyWithoutReadingOrWritingItWhole(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ended = OpenReply.withSubAgentDone(await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateAsync(ended);
+    const whole = await OpenReply.readStoredAsync(host.context);
+    const counts: string[] = [];
+    let one: Message | null;
+    let two: Message | null = null;
+    {
+      using trap = new StatementTrap(host.context.database.connection);
+      one = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(ended.details.length, "one"));
+      if (!Object.isNull(one))
+        two = await host.messages.appendEndedAsync(one, MessageTableTests.noteAt(one.details.length, "two"));
+      for (const text of [Resources.selectMessageById, Resources.updateMessage, Resources.joinOpenReplySteps, Resources.upsertOpenReplyStep])
+        counts.push(String(trap.count(text)));
+    }
+    const rows = await OpenReply.readRowsAsync(host.context);
+
+    Assert.areEqual("0,0,0,2", counts.join());
+    Assert.areEqual([ended.details.length, ended.details.length + 1].join(), rows);
+    Assert.areEqual(whole, await OpenReply.readStoredAsync(host.context));
+    Assert.areEqual("one,two", two?.details.slice(-2).map(t => t.text).join());
+    Assert.areEqual(JSON.stringify(two?.toJson()), await MessageTableTests.findAsync(host.messages));
+    Assert.areEqual("", await OpenReply.readRowsAsync(host.context));
+  }
+
+  @TestMethod
+  public async addsToTheStoredReplyWhenItHasOtherStepsOrTheStepBelongsInItsSearch(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ended = OpenReply.withSubAgentDone(await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateAsync(ended);
+    const count = ended.details.length;
+
+    const one = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(count, "one"));
+    const late = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(count, "late"));
+    const text = Object.isNull(late) ? null
+      : await host.messages.appendEndedAsync(late, new MessageDetail(late.details.length, DetailKind.Text, "Another needle", null, "t3"));
+    const helper = new SubAgent("t9", null, "Explore", null, SubAgentStatus.Completed, true);
+    const added = Object.isNull(text) ? null
+      : await host.messages.appendEndedAsync(text, new MessageDetail(text.details.length, DetailKind.SubAgent, "Explore", helper.toJson(), "t3"));
+    const rows = await OpenReply.readRowsAsync(host.context);
+    const stored = await OpenReply.readStoredAsync(host.context);
+    await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id = ?", [ended.id]));
+    const gone = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(count, "gone"));
+
+    Assert.areEqual(count + 1, one?.details.length);
+    Assert.areEqual(`${count}:one,${count + 1}:late,${count + 2}:Another needle,${count + 3}:Explore`,
+      added?.details.slice(count).map(t => `${t.sequence}:${t.text}`).join());
+    Assert.areEqual("", rows);
+    Assert.areEqual(JSON.stringify(added?.toJson()), stored);
+    Assert.isNull(gone);
+  }
+
+  @TestMethod
+  public async stillKnowsAnEndedReplyAsSavedAfterANoteWhileItsSubAgentRuns(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ended = (await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
+    await host.messages.updateAsync(ended);
+
+    const noted = await host.messages.appendEndedAsync(ended, MessageTableTests.noteAt(ended.details.length, "one"));
+
+    Assert.isTrue(!Object.isNull(noted) && await host.messages.isSavedAsync(noted));
+    Assert.isFalse(await host.messages.isSavedAsync(ended));
+  }
+
+  private static noteAt(sequence: number, text: string): MessageDetail {
+    return new MessageDetail(sequence, DetailKind.Note, text, { source: Resources.taskEndedSource }, "t3");
+  }
+
+  private static async changeAsync(host: CoreHost, reply: Message, change: string): Promise<void> {
+    const table = host.context.messageTable;
+    const connection = host.context.database.connection;
+    switch (change) {
+      case "sizes": await host.messages.addPictureSizesAsync(reply.id, []); break;
+      case "whole": await host.messages.updateFoundAsync(reply); break;
+      case "sessions": await table.executeAsync(new MessageQuery(Resources.updateMessageCheckpoint, ["c1", reply.id], MessageReach.all)); break;
+      case "value": await table.bringBackAsync(reply.id, "none", null); break;
+      case "another chat": await connection.runInTransactionAsync(t => table.deleteByChatAsync("another", t)); break;
+      case "deleted": await connection.runInTransactionAsync(t => table.deleteByChatAsync(reply.chatId, t)); break;
+      case "row": await connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id = ?", [reply.id])); break;
+      default: break;
+    }
   }
 
   private static async listStatementsAsync(host: CoreHost): Promise<readonly string[]> {

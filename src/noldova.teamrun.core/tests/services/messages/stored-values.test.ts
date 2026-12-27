@@ -71,7 +71,7 @@ export class StoredValuesTests {
   @TestMethod
   public async everyReadGivesTheSameResultWithTheLongValuesKeptApartAsWithTheMessageWhole(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const running = await OpenReply.createAsync(host);
+    const running = OpenReply.withSubAgentDone(await OpenReply.createAsync(host));
     const steps = Array.from({ length: 60 }, (_, i) => ({ text: `Step ${i} of a plan long enough to be kept apart`, status: i < 59 ? "Completed" : "InProgress",
       activeText: null }));
     const changes = Array.from({ length: 40 }, (_, i) => ({ path: `/work/part-${i}.txt`, kind: "update", diff: `-old ${i}\n+new ${i}\n`.repeat(20) }));

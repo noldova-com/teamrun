@@ -47,14 +47,24 @@
 button.header {
   width: 100%;
   border: 0;
+  border-radius: var(--nol-radius-medium);
   background: none;
   font: inherit;
   text-align: start;
   cursor: pointer;
 }
 
-button.header:is(:hover, [data-nol-state="Hover"]) {
-  background-color: var(--nol-hover);
+button.header:is(:hover, [data-nol-state="Hover"]),
+.file:hover,
+.more:hover {
+  background-color: var(--nol-code-header-raised);
+}
+
+.header:focus-visible,
+.file:has(> .name:focus-visible),
+.more:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
 }
 
 .chevron {
@@ -67,10 +77,18 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+  row-gap: var(--nol-row-gap);
   margin: 0;
-  padding: 0;
+  padding: var(--nol-row-gap) var(--nol-space-1);
   list-style: none;
-  border-top: var(--nol-border-width) solid var(--nol-card-border);
+}
+
+.files:first-child {
+  padding-block-start: var(--nol-space-1);
+}
+
+.files:last-child {
+  padding-block-end: var(--nol-space-1);
 }
 
 .files > li,
@@ -81,13 +99,19 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   min-width: 0;
 }
 
-.files > li + li {
-  border-top: var(--nol-border-width) solid var(--nol-card-border);
+.files > li,
+.file {
+  border-radius: var(--nol-row-radius);
+}
+
+.files > li:has(> .open) {
+  background-color: var(--nol-panel);
 }
 
 .file {
+  position: relative;
   align-items: center;
-  padding-inline-end: calc(var(--nol-space-3) - (var(--nol-icon-button-target) - var(--nol-icon)) / 2);
+  padding-inline-end: calc(var(--nol-space-2) - (var(--nol-icon-button-target) - var(--nol-icon)) / 2);
 }
 
 .name {
@@ -98,14 +122,23 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   align-items: center;
   align-self: stretch;
   min-width: 0;
-  min-height: var(--nol-code-header-height);
+  min-height: var(--nol-row-height);
   padding: 0;
   border: 0;
+  outline: none;
   background: none;
   color: var(--nol-text);
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.file:not(.open) > .name::after {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  height: var(--nol-row-gap);
+  content: "";
 }
 
 .name:disabled {
@@ -123,7 +156,7 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   gap: var(--nol-space-2);
   align-items: center;
   min-width: 0;
-  padding-inline-start: var(--nol-space-3);
+  padding-inline-start: var(--nol-space-2);
 }
 
 .open .label {
@@ -169,7 +202,7 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   color: var(--nol-text-muted);
 }
 
-@container (width >= 30rem) {
+@container (width >= 29.5rem) {
   .name > .removed,
   .kind {
     margin-inline-start: var(--nol-space-4);
@@ -203,7 +236,8 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   max-height: calc(24rem * var(--nol-type-scale));
   overflow: auto;
   padding: var(--nol-space-2) 0;
-  border-top: var(--nol-border-width) solid var(--nol-card-border);
+  border-end-start-radius: var(--nol-row-radius);
+  border-end-end-radius: var(--nol-row-radius);
   font-family: var(--nol-font-mono);
   font-size: var(--nol-text-code);
   line-height: var(--nol-line-code);
@@ -217,13 +251,11 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 }
 
 .diff > div {
-  padding-inline: var(--nol-space-3);
+  padding-inline: var(--nol-space-2);
 }
 
 .diff > .reply-start {
-  margin-top: var(--nol-space-2);
-  padding-top: var(--nol-space-2);
-  border-top: var(--nol-border-width) solid var(--nol-card-border);
+  margin-top: var(--nol-space-3);
 }
 
 .added-line {
@@ -242,12 +274,13 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  width: 100%;
-  min-height: var(--nol-code-header-height);
-  padding: 0 var(--nol-space-3);
-  padding-inline-start: calc(var(--nol-space-3) + var(--nol-icon) + var(--nol-space-2));
+  width: calc(100% - 2 * var(--nol-space-1));
+  min-height: var(--nol-row-height);
+  margin: 0 var(--nol-space-1) var(--nol-space-1);
+  padding: 0 var(--nol-space-2);
+  padding-inline-start: calc(var(--nol-space-2) + var(--nol-icon) + var(--nol-space-2));
   border: 0;
-  border-top: var(--nol-border-width) solid var(--nol-card-border);
+  border-radius: var(--nol-row-radius);
   background: none;
   color: var(--nol-text-muted);
   font: inherit;
@@ -255,12 +288,31 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   cursor: pointer;
 }
 
-.more:hover {
-  background-color: var(--nol-hover);
-}
-
 @media (forced-colors: active) {
   :host {
     border: var(--nol-border-width) solid CanvasText;
+  }
+
+  .files > li:has(> .open) {
+    outline: var(--nol-border-width) solid CanvasText;
+    outline-offset: calc(var(--nol-border-width) * -1);
+  }
+
+  .diff > .reply-start {
+    border-top: var(--nol-border-width) solid CanvasText;
+  }
+
+  button.header:hover,
+  .file:hover,
+  .more:hover {
+    outline: var(--nol-border-width) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -1);
+  }
+
+  button.header:focus-visible,
+  .file:has(> .name:focus-visible),
+  .more:focus-visible {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -2);
   }
 }

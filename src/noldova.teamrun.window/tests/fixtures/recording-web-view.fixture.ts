@@ -45,6 +45,8 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly openDeveloperToolsAsync: () => never = RecordingWebView.unused;
   public readonly closeDeveloperToolsAsync: () => never = RecordingWebView.unused;
   public readonly setZoomsAsync: () => never = RecordingWebView.unused;
+  public readonly sleepAsync: () => never = RecordingWebView.unused;
+  public readonly findAwakeReasonAsync: () => never = RecordingWebView.unused;
   public readonly answerPermissionAsync: IWebViewHandle["answerPermissionAsync"] = RecordingWebView.unused;
 
   public constructor(id: string, pane: WebViewPane, profileKey: string) {

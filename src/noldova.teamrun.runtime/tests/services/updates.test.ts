@@ -14,6 +14,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { SettingType } from "@noldova/desktop.protocol";
 import { ProductInfo } from "@noldova/desktop.runtime";
 
+import { BoundedWait } from "../fixtures/bounded-wait.fixture.js";
 import { ProductFile } from "../fixtures/product-file.fixture.js";
 import { ResumedContents } from "../fixtures/resumed-contents.fixture.js";
 import { SampleCheckpoints } from "../fixtures/sample-checkpoints.fixture.js";
@@ -135,6 +136,13 @@ export class UpdatesTests {
     const settings = SavedSettings.loadOf(saved);
     await using run = await SampleRun.startAsync(data.root, settings, testStarted, SampleCheckpoints.services());
     await UpdatesTests.settleAsync(version, run.methods);
+    const over = new AbortController();
+    try {
+      await BoundedWait.endAsync(data.whenIssuesReadAsync(over.signal));
+    }
+    finally {
+      over.abort();
+    }
     Assert.areEqual(String.empty, SavedSettings.changedOf(saved, settings).join(), `settings of ${version} after the start`);
     return await new SampleContents(run.methods).readAsync();
   }

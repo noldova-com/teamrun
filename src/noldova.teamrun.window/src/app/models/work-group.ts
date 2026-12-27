@@ -10,6 +10,7 @@ import type { Teammate } from "@noldova/teamrun.protocol";
 
 import type { ChatPullRequest } from "./chat-pull-request";
 import type { NumberedPullRequest } from "./numbered-pull-request";
+import { OpenIssueList } from "./open-issue-list";
 import type { SourceFailure } from "./source-failure";
 
 export class WorkGroup {
@@ -21,9 +22,11 @@ export class WorkGroup {
   public readonly numbered: readonly NumberedPullRequest[];
   public readonly unread: readonly SourceFailure[];
   public readonly isPending: boolean;
+  public readonly issues: OpenIssueList;
 
   public constructor(key: string, name: string, teammate: Teammate | null, isChat: boolean, items: readonly ChatPullRequest[],
-    numbered: readonly NumberedPullRequest[], unread: readonly SourceFailure[], isPending: boolean) {
+    numbered: readonly NumberedPullRequest[], unread: readonly SourceFailure[], isPending: boolean,
+    issues: OpenIssueList = OpenIssueList.none) {
     this.key = key;
     this.name = name;
     this.teammate = teammate;
@@ -32,10 +35,15 @@ export class WorkGroup {
     this.numbered = [...numbered];
     this.unread = [...unread];
     this.isPending = isPending;
+    this.issues = issues;
   }
 
   public get total(): number {
     return this.items.length + this.numbered.length;
+  }
+
+  public get issueCount(): number {
+    return this.issues.isPending ? 0 : this.issues.items.length;
   }
 
   public get failing(): number {

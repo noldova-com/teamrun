@@ -94,8 +94,8 @@ describe("AngularTimesCommand", () => {
   it("expects a report of each part main runs of this repository's Angular tests", async () => {
     const names = await AngularReportNames.readAsync(path.resolve(import.meta.dirname, "..", "..", ".."));
 
-    assert.deepEqual(names, ["Windows x64-1", "Windows x64-2", "Windows arm64-1", "Windows arm64-2", "Windows arm64-3", "macOS x64-1", "macOS x64-2", "macOS x64-3",
-      "macOS arm64-1", "macOS arm64-2", "macOS arm64-3"].map(t => `angular-blob-${t}`));
+    assert.deepEqual(names, ["Linux arm64-1", "Linux arm64-2", "Windows x64-1", "Windows x64-2", "Windows arm64-1", "Windows arm64-2", "Windows arm64-3", "macOS x64-1",
+      "macOS x64-2", "macOS x64-3", "macOS x64-4", "macOS arm64-1", "macOS arm64-2", "macOS arm64-3"].map(t => `angular-blob-${t}`));
   });
 
   it("fails and leaves the times as they are when a report or all of a run's reports are gone or main has no successful run", async () => {

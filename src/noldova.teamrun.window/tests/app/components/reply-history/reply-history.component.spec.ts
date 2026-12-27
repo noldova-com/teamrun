@@ -1160,7 +1160,7 @@ describe("ReplyHistoryComponent", () => {
         expect(style.color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
     });
 
-    it("sets the outside-folder note a quarter rem under its reply's header at the header's start in muted text, and the edited files a quarter rem under it, their header and rows across the card's full width", async () => {
+    it("sets the outside-folder note a quarter rem under its reply's header at the header's start in muted text, and the edited files a quarter rem under it, their header across the card's full width and their rows just inside its edge", async () => {
       replies = [reply("r1", 1, [command(0), outsideNote(1), edit(2, "D:\\repo\\a.ts")])];
       await create(ChangesViewComponent);
       await Wait.until(() => expect(texts(".nol-teamrun-reply-note")).toEqual([outsideText]));
@@ -1173,10 +1173,10 @@ describe("ReplyHistoryComponent", () => {
       AppearanceFixture.expectPixels(text.left, header.left);
       AppearanceFixture.expectPixels(files.top - text.bottom, AppearanceFixture.measureLook("space-1"));
       AppearanceFixture.expectPixels(files.left, header.left);
-      const inset = forcedColors === "active" ? AppearanceFixture.measureLook("border-width") : 0;
-      for (const row of [box("nol-teamrun-edited-files .header"), box("nol-teamrun-edited-files .file")]) {
-        AppearanceFixture.expectPixels(row.left, files.left + inset);
-        AppearanceFixture.expectPixels(row.right, files.right - inset);
+      const stroke = forcedColors === "active" ? AppearanceFixture.measureLook("border-width") : 0;
+      for (const [row, inset] of [[box("nol-teamrun-edited-files .header"), 0], [box("nol-teamrun-edited-files .file"), AppearanceFixture.measureLook("space-1")]] as const) {
+        AppearanceFixture.expectPixels(row.left, files.left + stroke + inset);
+        AppearanceFixture.expectPixels(row.right, files.right - stroke - inset);
       }
       if (forcedColors !== "active")
         expect(getComputedStyle(note).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));

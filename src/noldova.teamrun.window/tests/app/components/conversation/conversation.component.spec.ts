@@ -15,7 +15,10 @@ import {
   AttachmentInput,
   ChatFolderAttachParams,
   Chat,
+  ChatIdParams,
   ChatListParams,
+  ChatMember,
+  ChatMemberSettings,
   ChatMoveParams,
   DetailKind,
   ErrorCode,
@@ -833,6 +836,63 @@ describe("ConversationComponent", () => {
     await settleBoth();
     expect(element().querySelector(".history strong")?.textContent).toBe("all");
     other.destroy();
+  });
+
+  it("keeps the teammates and the chat's own settings of a chat beside the selected one, until its tab is hidden", async () => {
+    context.answer(MethodName.ChatListMembers, t => {
+      const { chatId } = ChatIdParams.fromJson(t);
+      const settings = new ChatMemberSettings(`${chatId}-model`, "high");
+      return [new ChatMember(chatId, SampleData.teammate.id, SampleData.timestamp, null, false, `${chatId}-mode`, settings).toJson()];
+    });
+    const known = (): readonly string[] => ["c1", "c2"].flatMap(t => store().membersOf(t).map(u => `${u.chatId} ${u.mode} ${u.settings?.model}`));
+    const names = (of: HTMLElement): number => of.querySelectorAll(".nol-teamrun-member").length;
+    shown.set(true);
+    await Wait.until(() => expect(known()).toEqual(["c1 c1-mode c1-model"]));
+    await settle();
+    const before = names(element());
+    const other = TestBed.createComponent(ConversationComponent);
+    other.componentRef.setInput("instance", "c2");
+    other.componentRef.setInput("title", "Second");
+    other.detectChanges();
+
+    await Wait.until(() => expect(known()).toEqual(["c1 c1-mode c1-model", "c2 c2-mode c2-model"]));
+    await settle();
+
+    expect(store().selectedConversationId()).toBe("c2");
+    expect(before).toBeGreaterThan(0);
+    expect(names(element())).toBe(before);
+
+    fixture.destroy();
+    await store().selectConversation("c1");
+    await store().selectConversation("c2");
+    expect(known()).toEqual(["c2 c2-mode c2-model"]);
+    other.destroy();
+  });
+
+  it("shows the waiting messages and the teammates of both chats side by side after a start, whichever is selected", async () => {
+    fixture.destroy();
+    ChatStoreService.release(context);
+    const listed = new DeferredResponse();
+    context.answer(MethodName.ChatList, () => listed.promise)
+      .answer(MethodName.WaitingMessageList, t => {
+        const { chatId } = ChatIdParams.fromJson(t);
+        return new WaitingMessagesPayload(chatId, [new WaitingMessage(`w-${chatId}`, MessageDelivery.Queue,
+          new MessageSendParams(chatId, "Check the links too.", SampleData.provenance.requested, "a1"), SampleData.timestamp)]).toJson();
+      });
+    shown.set(true);
+    const tabs = ["c1", "c2"].map(t => {
+      const tab = TestBed.createComponent(ConversationComponent);
+      tab.componentRef.setInput("instance", t);
+      tab.detectChanges();
+      return tab;
+    });
+
+    listed.resolve([SampleData.conversation.toJson(), second.toJson()]);
+
+    await Wait.until(() => expect(["c1", "c2"].map(t => store().waitingOf(t).map(u => u.id).join())).toEqual(["w-c1", "w-c2"]));
+    await Wait.until(() => expect(["c1", "c2"].map(t => store().membersOf(t).length)).toEqual([1, 1]));
+    expect(store().selectedConversationId()).toBe("c2");
+    tabs.forEach(t => t.destroy());
   });
 
   it("keeps a project opened while its chat shows as the selection when focus or a click lands back in the chat, until the chat is shown anew", async () => {

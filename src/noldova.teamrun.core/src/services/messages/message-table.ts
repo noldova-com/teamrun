@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonValue } from "@noldova/context.json";
-import { type Message, type PictureSize, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type Message, type MessageDetail, type PictureSize, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { ValueReturn } from "../../enums/value-return.js";
@@ -104,7 +104,12 @@ export class MessageTable {
     if (Object.isUndefined(transaction))
       return this.runInTransactionAsync(t => this.executeAsync(query, t));
     await this.joinAsync(query.reach, transaction);
+    this.forgetSaved(query.reach);
     return transaction.executeAsync(query.query);
+  }
+
+  public isSaved(message: Message): boolean {
+    return this.saved.get(message.id)?.holds(message) === true;
   }
 
   public async listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>> {
@@ -125,6 +130,7 @@ export class MessageTable {
   }
 
   public async addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction: SqlTransaction): Promise<boolean> {
+    this.saved.delete(messageId);
     await this.joinAsync(MessageReach.ofMessage(messageId), transaction);
     const json = JSON.stringify(sizes.map(t => t.toJson()));
     const added = Buffer.byteLength(`,"${ProtocolResources.pictureSizesField}":${json}`, Resources.utf8Encoding);
@@ -149,9 +155,10 @@ export class MessageTable {
 
   public async updateOpenAsync(message: Message, isStreamed: boolean): Promise<void> {
     const reply = new SavedReply(message);
+    const maySettleLater = isStreamed && (MessageFacts.isOpenStatus(message.status) || this.saved.get(message.id)?.message.status === message.status);
     this.stepped.set(message.id, new SteppedReply(message.id, message.chatId));
     const isFound = await this.runInTransactionAsync(t => {
-      if (isStreamed)
+      if (maySettleLater)
         UnflushedTransaction.mark(t);
       return this.writeOpenAsync(reply, t);
     });
@@ -159,6 +166,30 @@ export class MessageTable {
       reply.markStored();
     else
       this.saved.delete(message.id);
+  }
+
+  public async appendStepAsync(message: Message, detail: MessageDetail): Promise<Message | null> {
+    if (!MessageFacts.isPlain(detail) || !MessageFacts.tellsSame(undefined, detail))
+      return null;
+    const reply = new SavedReply(message.withDetail(detail));
+    this.stepped.set(message.id, new SteppedReply(message.id, message.chatId));
+    const isAdded = await this.runInTransactionAsync(async t => {
+      const isSaved = this.isSaved(message);
+      this.saved.delete(message.id);
+      const [record] = await t.queryAsync(new SqlQuery(Resources.countMessageSteps, [message.id]));
+      if (record?.readInteger(Resources.stepsColumn) !== message.details.length)
+        return false;
+      await t.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep,
+        [message.details.length, JSON.stringify(detail.toJson()), new Date().toISOString(), message.id]));
+      await this.recordAsync(message.id, ChangeOperation.Update, t);
+      if (isSaved)
+        this.saved.set(message.id, reply);
+      return true;
+    });
+    if (!isAdded)
+      return null;
+    reply.markStored();
+    return reply.message;
   }
 
   public async saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void> {
@@ -175,6 +206,7 @@ export class MessageTable {
 
   public bringBackAsync(messageId: string, hash: string, content: PreparedContent | null): Promise<ValueReturn> {
     return this.context.database.connection.runInTransactionAsync(async t => {
+      this.saved.delete(messageId);
       const [record] = await t.queryAsync(new SqlQuery(Resources.selectMessageById, [messageId]));
       if (Object.isUndefined(record))
         return ValueReturn.Whole;
@@ -213,12 +245,19 @@ export class MessageTable {
   public async deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplyStepsByChat, [chatId]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesByChat, [chatId]));
+    this.forgetSaved(MessageReach.ofChat(chatId));
     this.written.get(transaction)?.push(MessageReach.ofChat(chatId));
   }
 
   public async deleteFromSequenceAsync(chatId: string, sequence: number, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplyStepsFromSequence, [chatId, sequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesFromSequence, [chatId, sequence]));
+  }
+
+  private forgetSaved(reach: MessageReach): void {
+    for (const { message } of [...this.saved.values()])
+      if (reach.includes(new SteppedReply(message.id, message.chatId)))
+        this.saved.delete(message.id);
   }
 
   private async recoverAsync(): Promise<void> {
@@ -233,7 +272,7 @@ export class MessageTable {
     const previous = this.saved.get(message.id);
     this.saved.set(message.id, reply);
     const step = previous?.stepTo(reply, new Date().toISOString()) ?? null;
-    if (Object.isNull(step))
+    if (Object.isNull(step) || previous?.savesStepAlone(reply, step) !== true)
       return this.writeWholeAsync(message, JSON.stringify(message.toJson()), transaction);
     const isFound = await transaction.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [step.position, step.json, step.updatedAt, step.messageId])) > 0;
     if (isFound) {

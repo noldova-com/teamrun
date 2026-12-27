@@ -37,6 +37,7 @@ import { BranchPushStore } from "./pushes/branch-push-store.js";
 import { ProjectActivity } from "./projects/project-activity.js";
 import { ProviderUpdateStore } from "./provider-kinds/provider-update-store.js";
 import { OwedRemovalStore } from "./removals/owed-removal-store.js";
+import { IssueStore } from "./issues/issue-store.js";
 import { MessageChangeCut } from "./message-change-cut.js";
 import { MessageCompaction } from "./message-compaction.js";
 import { MessageShortening } from "./messages/message-shortening.js";
@@ -58,6 +59,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly personFlags: PersonFlagStore;
   public readonly notPutBack: NotPutBackStore;
   public readonly branchPushes: BranchPushStore;
+  public readonly issues: IssueStore;
   public readonly providerUpdates: ProviderUpdateStore;
   public readonly owedRemovals: OwedRemovalStore;
   public readonly messageTable: MessageTable;
@@ -83,6 +85,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.personFlags = new PersonFlagStore(this);
     this.notPutBack = new NotPutBackStore(this);
     this.branchPushes = new BranchPushStore(this);
+    this.issues = new IssueStore(this);
     this.providerUpdates = new ProviderUpdateStore(this);
     this.owedRemovals = new OwedRemovalStore(this);
     this.messageTable = new MessageTable(this, log, stored);

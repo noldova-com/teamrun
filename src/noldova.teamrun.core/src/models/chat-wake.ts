@@ -119,7 +119,10 @@ export class ChatWake {
 
   public continuedBy(replyId: string, continuationId: string): ChatWake {
     const current = this.currentOf(replyId);
-    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds.map(t => t === current ? continuationId : t),
+    if (current === continuationId)
+      return this;
+    const watchedIds = [...new Set(this.watchedIds.map(t => t === current ? continuationId : t))];
+    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, watchedIds,
       this.state, this.text, this.hop, this.createdAt, this.view, this.turns, [...this.continued, new WakeLink(current, continuationId)],
       this.place, this.rank, this.isQuiet, this.recipientId, this.askedId);
   }

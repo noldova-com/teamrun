@@ -12,7 +12,7 @@ import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, H
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { DiffTotals, GitChanged, GitDiffParams, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch,
-  PushedRepository, Teammate, TeammateIdParams, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+  PushedRepository, Teammate, TeammateIdParams, TeammateIssueList, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -180,6 +180,53 @@ describe("WorkViewComponent", () => {
       headOf(shown, "Scout").click();
       await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7"));
     });
+
+  it("lists each teammate's open issues under the pull requests, in this chat only those of its branches' repositories, with their count in a folded group",
+    async () => {
+      const issues = [PullRequestSamples.namedIssue("t1", "app", 21), PullRequestSamples.namedIssue("t1", "other", 22),
+        PullRequestSamples.namedIssue("t2", "other", 23)];
+      context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues).toJson())
+        .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether);
+      const shown = await showAsync();
+      await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, Issue 21", "First: Change 5, Change 6"]));
+      expect(placesOf(shown)).toEqual(["app #7 +12 −4", "app #21", "web #5", "web #6"]);
+
+      choose(shown, "All chats");
+      await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, Issue 21, Issue 22", "Builder: 1", "First: 2"]));
+      expect(headOf(shown, "Builder").getAttribute("aria-label")).toBe("Builder: 1 issue");
+      headOf(shown, "Scout").click();
+      await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: 1 failed, 2, 1"));
+
+      context.fail(MethodName.TeammateIssueList, "closed");
+      context.emit(EventName.TeammateIssuesChanged, null);
+      await Wait.until(() => expect(headOf(shown, "Builder").getAttribute("aria-label")).toBe("Builder: 1 issue, some issues couldn't be read"));
+      choose(shown, "This chat");
+      await Wait.until(() => expect(shown.texts(".note")).toEqual(["Couldn't read the teammates' issues: closed Try again"]));
+    });
+
+  it("counts a folded group's issues only once all of them are read", async () => {
+    const held = new DeferredResponse();
+    const issues = [PullRequestSamples.namedIssue("t1", "app", 21)];
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList(issues).toJson())
+      .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether);
+    const shown = await showAsync();
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7, Issue 21"));
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: 1 failed, 1, 1"));
+
+    let asked: JsonValue = null;
+    context.answerModule("git-github.readReferences", t => {
+      asked = t;
+      return held.promise;
+    });
+    issues.push(PullRequestSamples.namedIssue("t1", "other", 22));
+    context.emit(EventName.TeammateIssuesChanged, null);
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: 1 failed, 1"));
+
+    held.resolve(PullRequestSamples.issuesTogether(asked));
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: 1 failed, 2, 1"));
+  });
 
   it("shows no line counts for a pull request and a repository whose changed files have no lines", async () => {
     created = [];
@@ -353,10 +400,10 @@ describe("WorkViewComponent", () => {
     created = [];
     records.clear();
     const shown = await showAsync();
-    await Wait.until(() => expect(shown.texts(".note")).toEqual(["No open pull requests."]));
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["No open issues or pull requests."]));
     choose(shown, "All chats");
     await Wait.until(() => expect(context.count(MethodName.TeammatePullRequestList)).toBe(2));
-    await Wait.until(() => expect(shown.texts(".note")).toEqual(["No open pull requests."]));
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["No open issues or pull requests."]));
 
     signIn = HostSignIn.signedOut().toJson();
     context.emitModule("git-github.signInChanged", signIn);
@@ -490,7 +537,7 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect(shown.rows(".repositories > li")).toHaveLength(1));
     expect(shown.texts(".note")).toEqual([]);
     merged.resolve(new BranchPullRequest(PullRequestSamples.item("web", 5, ReferenceState.Merged), []).toJson());
-    await Wait.until(() => expect(shown.texts(".note")).toEqual(["No open pull requests."]));
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["No open issues or pull requests."]));
 
     put("web", 8, ReferenceState.Open, "other");
     created = [PullRequestSamples.created("c9", "web", 8, "other")];

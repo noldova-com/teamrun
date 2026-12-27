@@ -8,7 +8,7 @@
 
 import type { Change } from "@noldova/context.data";
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, MessageShapeListParams, MessageShapes, PictureSize, PlansClearedPayload,
+import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetail, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, MessageShapeListParams, MessageShapes, PictureSize, PlansClearedPayload,
   Provenance, ReplyPage, ReplyPanel, ReplySummary,TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 
 import type { MovedMessages } from "../models/moved-messages.js";
@@ -52,13 +52,16 @@ export interface IMessagesService {
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+  hasStartedAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean>;
   findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
   makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateStreamedAsync(message: Message): Promise<void>;
+  isSavedAsync(message: Message): Promise<boolean>;
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;

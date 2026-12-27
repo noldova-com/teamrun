@@ -144,6 +144,9 @@ export class OpenPullRequestRecords {
           () => this.pushed.readAgain(reads.repository)));
       else if (Object.isNull(reads.open))
         isPending = true;
+      if (!Object.isNull(reads.textFailure))
+        failures.push(new SourceFailure(Resources.formatFailureKey(Resources.pullRequestTextFailureSource, reads.repository.path), reads.textFailure,
+          () => this.pushed.readAgain(reads.repository)));
     }
     for (const { head, branch, read, isListed } of followed) {
       const answer = read();
