@@ -827,9 +827,9 @@ describe("ComposerDraftService", () => {
 
     context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     read.resolve(null);
-    await Wait.until(() => expect(context.forgottenTexts).toEqual(["c1"]));
+    await Wait.until(() => expect([context.forgottenTexts, drafts.count]).toEqual([["c1"], 0]));
 
-    expect([context.count(MethodName.DraftSave), drafts.count]).toEqual([0, 0]);
+    expect(context.count(MethodName.DraftSave)).toBe(0);
   });
 
   it("goes on without the kept messages when the device can't give them, and says so in the log", async () => {
