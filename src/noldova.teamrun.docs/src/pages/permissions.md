@@ -10,34 +10,36 @@ There are two places:
 
 - **For this chat:** the permission button beside the picker opens **Permissions in this chat**.
   It lists the provider's modes with what each allows, marks the default, and offers **Plan first**.
-  When a teammate answers in the chat, its last row, such as **Change Codex's default…**, opens the teammate to change its default.
+  Its last row, such as **Change Reviewer's default…**, opens the teammate to change its default.
 - **As the teammate's default, everywhere:** **Permission mode** in the teammate's dialog; see [Teammates](teammates.md#add-a-teammate).
   A chat with its own mode for the teammate keeps it, and the dialog [names that chat](teammates.md#change-or-delete-a-teammate).
 
 ![Permissions in this chat open, with Codex's modes, the default marked, and Plan first](/screenshots/permissions-menu.png)
 
 The button shows a shield; a checklist while Plan first is on; and a warning sign while the teammate runs in an unrestricted mode.
-TeamRun's own tools follow the chat's mode too.
+TeamRun's own tools follow this mode too.
 
 ## Each provider's modes
 
 | Provider | Modes (the default in bold) |
 |---|---|
 | Claude Code | Auto, Manual, **Accept edits**, Plan (read-only), Bypass permissions (unrestricted) |
-| Codex | Read Only, **Default**, Plan (read-only), Full Access (unrestricted) |
+| Codex | Read Only (read-only), **Default**, Plan (read-only), Full Access (unrestricted) |
 | GitHub Copilot | **Agent**, Plan (read-only), Autopilot (unrestricted), Allow All (unrestricted) |
 | Grok | **Default**, Plan (read-only), Ask (read-only), Always-approve (unrestricted) |
 | OpenCode | **Build**, Plan (read-only), Allow All (unrestricted) |
 | Cursor | **Agent**, Ask (read-only), Plan (read-only), Allow all (unrestricted) |
 | fx | **Auto**, Ask, Full access (unrestricted) |
-| Pi | **Ask first**, Read only, Allow all (unrestricted) |
+| Pi | **Ask first**, Read only (read-only), Allow all (unrestricted) |
 | Antigravity | **Default**, Accept edits, Auto, Plan, YOLO (unrestricted) |
+| Local models | **Ask**, Read only (read-only), Plan (read-only), Allow all (unrestricted) |
 | Muse Code and ACP agents | The modes the agent itself lists. |
 
-Two of these are TeamRun's own:
+Some of these are TeamRun's own:
 
 - Cursor has no mode that asks nothing, so its **Allow all** is TeamRun's: Cursor runs in Agent, and TeamRun allows each of its requests.
 - Pi has no permission system of its own, so all three of its modes are TeamRun's.
+- A local model has none either: TeamRun runs its tools itself, so all four modes are TeamRun's.
 
 Antigravity's **YOLO** starts the Antigravity CLI with its own `--dangerously-skip-permissions`, and its session stays in Default.
 
@@ -59,12 +61,15 @@ Even then, some requests still wait for you, each with a **Why you're asked** li
 
 Once you type, paste or change the folder in a terminal the teammate opened, its commands and keys there wait for you too, with the same **Why you're asked** line, for as long as that terminal stays open.
 
-Only you can choose an unrestricted mode: a teammate's message can't start a turn in one.
+Only you can choose an unrestricted mode.
+When a teammate's message would start another teammate in one, and the sender's own mode allows less, TeamRun [asks you first](approving.md#a-start-in-a-mode-that-allows-more).
 
 ## Read-only modes
 
-In a read-only mode, such as Plan, Ask or Read Only, the teammate can look but not change anything.
+In a read-only mode, the teammate can look but not change anything.
+The table above marks these modes: **Ask** on fx and Local models, and **Plan** on Antigravity, aren't among them, since they ask you first instead.
 TeamRun's own tools that would change something are refused there, not asked about.
+A provider can still ask for something in such a mode; TeamRun refuses it, also when you choose **Allow once**.
 
 ## Plan first
 

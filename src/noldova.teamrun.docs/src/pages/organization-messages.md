@@ -35,9 +35,10 @@ Each organization remembers its choice, also after you restart TeamRun; a new on
 3. Choose **Send**.
 
 Each teammate gets its own copy in its own Organization chat, and answers with its own model and settings.
-`/` commands work as they do in a chat.
+`/` commands work as they do in a chat, except `/reset` and `/logout`: open one teammate's chat for those.
 
 While the message is out, **Recipients** lists each teammate with how its reply is going: **Queued**, **Replying**, **Waiting for permission**, **Replied**, **Failed**, **Stopped** or **Interrupted**.
+One that hasn't answered anything yet shows **No reply yet**.
 Choose a row to open that teammate's chat in the panel.
 
 A teammate still answering an earlier message gets yours as soon as it finishes: your copy waits behind that reply in its chat, and its row shows **Replying** until then.

@@ -40,7 +40,7 @@ A kind of agent that can't install on this computer says why: one that installs 
 4. For each variable it needs, choose **Add variable**, and fill in its **Variable name** and **Value**.
 5. Choose **Add command**.
 
-The values of its variables, such as a key the command needs, are kept in your system's secret store, never in TeamRun's database, and given only to that command.
+The values of its variables, such as a key the command needs, are saved encrypted on your computer, protected by your system's secret store, and given only to that command.
 If a saved value is gone or can't be read, the agent doesn't start, and says why.
 On Windows, a command named without its folder is found only on your PATH.
 

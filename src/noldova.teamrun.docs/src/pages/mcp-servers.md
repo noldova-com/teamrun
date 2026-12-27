@@ -44,8 +44,8 @@ When TeamRun can't read the folder's `origin`, it uses the first account without
 
 ### Sign in to a server
 
-For a server with **Sign in with OAuth**, choose **Sign in** in its details: your browser opens, and the row says **Waiting for the browser.** until you finish.
-TeamRun keeps the tokens in your system's secret store and renews them.
+For a server with **Sign in with OAuth**, choose **Sign in** in its details: your browser opens, and the details say **Waiting for the browser.** until you finish.
+TeamRun saves the tokens encrypted, protected by your system's secret store, and renews them.
 **Sign out** forgets them on this computer.
 A sign-in not finished within five minutes stops, and you can try again.
 
@@ -58,7 +58,7 @@ A new server is off for every provider.
 - **For one teammate:** under **Teammates**, choose **Add exception**, pick the teammate, and set it **On** or **Off**.
   Without an exception, a teammate gets it when its provider does; **Remove exception** takes an exception away.
 
-A change applies from the next session a provider starts.
+A change applies from a chat's next message.
 A dot on the server's row turns amber while something's missing, such as a variable that isn't set, or a sign-in.
 If a reply leaves a server out, for example because a variable isn't set, the reply opens with a note saying why.
 
@@ -72,6 +72,7 @@ If a reply leaves a server out, for example because a variable isn't set, the re
 
 The server's details list the providers that can't take it, under **can't take it yet**, with each reason.
 Saved secrets and sign-ins reach only providers that keep them out of their own files: Claude Code takes a saved secret for a stdio server only, and Codex and Pi read values only from their own environment.
+So GitHub's own server, and a server with **Sign in with OAuth**, don't reach Claude Code, Codex or Pi yet.
 
 ## Your providers' own servers
 
@@ -93,4 +94,4 @@ Every teammate also gets TeamRun's own tools, on every provider, with no switch:
 ## Delete a server
 
 Choose **Delete** in its details, then **Delete server** to confirm.
-Providers and teammates stop getting it from their next session.
+Providers and teammates stop getting it from a chat's next message.
