@@ -738,7 +738,8 @@ export class Resources {
   public static readonly actingChanged: string = "The pull request changed meanwhile, so nothing was sent. Look at it again.";
   public static readonly actingRulesChanged: string = "What the rules ask for changed meanwhile, so nothing was sent. Look at it again.";
   public static readonly actingUnsure: string = "GitHub's answer didn't come, so it isn't known yet whether this was done.";
-  public static readonly actingNotDone: string = "GitHub's answer didn't come, and nothing was done.";
+  public static readonly actingUntold: string = "GitHub's answer didn't come, and TeamRun can't tell whether this was done. Check on GitHub first.";
+  public static readonly actingNothingDone: string = "Nothing was done.";
   public static readonly actingEnded: string = "The pull request isn't open any more.";
   public static readonly actingNotAllowed: string = "GitHub doesn't let you do this here any more.";
   public static readonly actingMethodGone: string = "The repository doesn't allow this way to merge any more.";
@@ -3138,8 +3139,9 @@ export class Resources {
     }
   }
 
-  public static formatActingNewer(newer: string): string {
-    return `There's a newer commit now, ${newer.slice(0, Resources.actingCommitLength)}. Nothing was done.`;
+  public static formatActingNewer(newer: string, isUntold: boolean): string {
+    const done = isUntold ? Resources.actingUntold : Resources.actingNothingDone;
+    return `There's a newer commit now, ${newer.slice(0, Resources.actingCommitLength)}. ${done}`;
   }
 
   public static formatActingCommit(question: PullRequestQuestion): string {

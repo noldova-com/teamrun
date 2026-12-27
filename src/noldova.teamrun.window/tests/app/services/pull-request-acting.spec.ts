@@ -10,8 +10,8 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { HostReference, MergeMethod, MergeRule, MergeRuleKind, PullRequestAction, PullRequestActionAnswer, PullRequestActionOutcome, PullRequestActions,
-  PullRequestBlock } from "@noldova/git.hosting.protocol";
+import { HostChanges, HostItem, HostReference, MergeMethod, MergeRule, MergeRuleKind, PullRequestAction, PullRequestActionAnswer, PullRequestActionOutcome,
+  PullRequestActions, PullRequestBlock, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 
 import { PullRequestActing } from "../../../src/app/services/pull-request-acting";
 import { Resources } from "../../../src/resources";
@@ -23,6 +23,8 @@ import { Wait } from "../../fixtures/wait.fixture";
 describe("PullRequestActing", () => {
   const readMethod = "git-github.readPullRequestActions";
   const changeMethod = "git-github.changePullRequest";
+  const stateMethod = "git-github.readReference";
+  const reference = new HostReference("git-github", "octocat", "hello-world", 7);
   const seen = "a".repeat(40);
   const newer = "b".repeat(40);
   const failed = new MergeRule(MergeRuleKind.FailedCheck, "Windows x64");
@@ -43,6 +45,11 @@ describe("PullRequestActing", () => {
   const answers = (outcome: PullRequestActionOutcome, reason: string | null = null): void => {
     context.answerModule(changeMethod, () => new PullRequestActionAnswer(outcome, reason).toJson());
   };
+  const shows = (state: ReferenceState, commit: string = seen): void => {
+    const changes = new HostChanges(1, 0, 1, "fix-greeting", "main", commit);
+    context.answerModule(stateMethod, () => new HostItem(reference, ReferenceKind.PullRequest, state, "Fix the greeting",
+      "https://github.com/octocat/hello-world/pull/7", null, 1, 2, 0, changes).toJson());
+  };
   const sent = (): readonly JsonValue[] => context.requests.filter(t => t.method === changeMethod).map(t => t.parameters);
 
   async function startAsync(...answered: readonly PullRequestActions[]): Promise<void> {
@@ -55,7 +62,7 @@ describe("PullRequestActing", () => {
     context = new FakeWindowPartContext();
     acted = 0;
     timer = new ManualPullRequestTimer();
-    acting = new PullRequestActing(context, new HostReference("git-github", "octocat", "hello-world", 7), timer, () => acted++);
+    acting = new PullRequestActing(context, reference, timer, () => acted++);
   });
 
   it("asks nothing before it knows what the account may do, and nothing the host doesn't allow", async () => {
@@ -191,13 +198,16 @@ describe("PullRequestActing", () => {
     expect([acting.actions()?.commitId, acting.notice(), acting.isOutdated(), acting.question()?.commitId]).toEqual([seen, null, false, seen]);
   });
 
-  it("tells of a newer commit when an answer was lost and nothing was done", async () => {
+  it("tells of a newer commit when an answer was lost, and not that nothing was done, until the person looks again", async () => {
     await startAsync(actionsOf(), actionsOf(newer));
     answers(PullRequestActionOutcome.Unanswered);
     acting.ask(PullRequestAction.Approve);
     await acting.confirmAsync();
 
     expect([acting.isUnsure(), acting.isOutdated(), acting.question()?.commitId, sent().length]).toEqual([false, true, seen, 1]);
+    expect(acting.notice()).toBe(`There's a newer commit now, bbbbbbb. ${Resources.actingUntold}`);
+    await acting.checkAsync();
+    expect([acting.question()?.commitId, acting.needsLook(), acting.notice()]).toEqual([newer, false, null]);
   });
 
   it("asks both times again when the rules changed, and keeps the question while the new state can't be read", async () => {
@@ -314,22 +324,62 @@ describe("PullRequestActing", () => {
     expect([acting.question(), acting.notice()]).toEqual([null, null]);
   });
 
-  it("finds out what happened after a lost answer, and never sends twice by itself", async () => {
-    for (const [action, method, after] of [[PullRequestAction.Merge, MergeMethod.Squash, ended()], [PullRequestAction.Close, null, ended()],
-      [PullRequestAction.Approve, null, actionsOf(seen, [], true, "PRR_2")]] as const) {
-      await startAsync(actionsOf(seen, [], true, "PRR_1"), after);
-      answers(PullRequestActionOutcome.Unanswered);
+  it("takes a lost merge or close as done only when the pull request shows just that, and never sends twice by itself", async () => {
+    answers(PullRequestActionOutcome.Unanswered);
+    const found: (readonly [string | undefined, string | null, boolean, boolean])[] = [];
+    for (const [action, method, state, commit] of [[PullRequestAction.Merge, MergeMethod.Squash, ReferenceState.Merged, seen],
+      [PullRequestAction.Close, null, ReferenceState.Closed, seen], [PullRequestAction.Merge, MergeMethod.Squash, ReferenceState.Closed, seen],
+      [PullRequestAction.Merge, MergeMethod.Squash, ReferenceState.Merged, newer], [PullRequestAction.Close, null, ReferenceState.Merged, seen]] as const) {
+      await startAsync(actionsOf(), ended());
+      shows(state, commit);
       acting.ask(action, method);
       await acting.confirmAsync();
-      expect([acting.question(), acting.notice(), acting.isUnsure()]).toEqual([null, null, false]);
+      found.push([acting.question()?.action, acting.notice(), acting.isUnsure(), acting.needsLook()]);
+      acting.cancel();
     }
-    await startAsync(actionsOf());
-    context.answerModule(changeMethod, lost);
-    acting.ask(PullRequestAction.Approve);
-    await acting.confirmAsync();
 
-    expect([acted, sent().length]).toEqual([3, 4]);
-    expect([acting.question()?.action, acting.notice(), acting.isUnsure()]).toEqual(["Approve", Resources.actingNotDone, false]);
+    const untold = `${Resources.actingUntold} ${Resources.actingEnded}`;
+    expect(found).toEqual([[undefined, null, false, false], [undefined, null, false, false], ["Merge", untold, false, true], ["Merge", untold, false, true],
+      ["Close", untold, false, true]]);
+    expect([acted, sent().length]).toEqual([2, 5]);
+  });
+
+  it("keeps a review and its text after a lost answer, whatever review the account has by then", async () => {
+    answers(PullRequestActionOutcome.Unanswered);
+    for (const [action, latest] of [[PullRequestAction.RequestChanges, "PRR_2"], [PullRequestAction.RequestChanges, "PRR_1"],
+      [PullRequestAction.Approve, "PRR_2"]] as const) {
+      await startAsync(actionsOf(seen, [], true, "PRR_1"), actionsOf(seen, [], true, latest));
+      acting.ask(action);
+      acting.comment.set("Name the port.");
+      await acting.confirmAsync();
+
+      expect([acting.question()?.action, acting.comment(), acting.notice(), acting.isUnsure()])
+        .toEqual([action, "Name the port.", Resources.actingUntold, false]);
+      acting.cancel();
+    }
+
+    expect([acted, sent().length]).toEqual([0, 3]);
+  });
+
+  it("allows nothing after a lost merge while what became of the pull request can't be read", async () => {
+    await startAsync(actionsOf(), ended());
+    answers(PullRequestActionOutcome.Unanswered);
+    context.answerModule(stateMethod, lost);
+    acting.ask(PullRequestAction.Merge, MergeMethod.Squash);
+    await acting.confirmAsync();
+    const failed = [acting.question()?.action, acting.isUnsure(), acting.notice()];
+    context.answerModule(stateMethod, () => null);
+    await acting.checkAsync();
+    const hidden = [acting.question()?.action, acting.isUnsure(), acting.notice()];
+    context.answerModule(stateMethod, () => {
+      throw new TypeError("A fault of its own.");
+    });
+    await expect(acting.checkAsync()).rejects.toThrow("A fault of its own.");
+    shows(ReferenceState.Merged);
+    await acting.checkAsync();
+
+    expect([failed, hidden]).toEqual([["Merge", true, Resources.actingUnsure], ["Merge", true, Resources.actingUnsure]]);
+    expect([acting.question(), acting.isUnsure(), acted, sent().length]).toEqual([null, false, 1, 1]);
   });
 
   it("allows nothing after a lost answer until the pull request could be read", async () => {
@@ -342,6 +392,7 @@ describe("PullRequestActing", () => {
     acting.cancel();
     const held = [sent().length, acting.question()?.action];
     context.answerModule(readMethod, () => ended().toJson());
+    shows(ReferenceState.Closed);
     await acting.readAsync();
 
     expect(unsure).toEqual([true, Resources.actingUnsure]);

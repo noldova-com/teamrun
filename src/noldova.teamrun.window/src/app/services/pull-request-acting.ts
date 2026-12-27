@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { HostingNames, HostingProtocolException, type HostReference, type MergeMethod, PullRequestAction, PullRequestActionAnswer, PullRequestActionOutcome,
-  PullRequestActionRequest, PullRequestActions } from "@noldova/git.hosting.protocol";
+import { HostingNames, HostingProtocolException, HostItem, type HostReference, type MergeMethod, PullRequestAction, PullRequestActionAnswer,
+  PullRequestActionOutcome, PullRequestActionRequest, PullRequestActions, PullRequestBlock } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
@@ -29,19 +29,19 @@ export class PullRequestActing {
   private readonly noticeSignal: WritableSignal<string | null> = signal(null);
   private readonly sending: WritableSignal<boolean> = signal(false);
   private readonly unsure: WritableSignal<boolean> = signal(false);
+  private readonly untold: WritableSignal<boolean> = signal(false);
   private readonly looking: WritableSignal<boolean> = signal(false);
   private readonly lookFailure: WritableSignal<string | null> = signal(null);
   private readonly newerCommit: Signal<string | null> = computed(() => {
     const question = this.questionSignal();
     const actions = this.actionsSignal();
     return Object.isNull(question) || Object.isNull(actions) || question.commitId === actions.commitId ? null
-      : Resources.formatActingNewer(actions.commitId);
+      : Resources.formatActingNewer(actions.commitId, this.untold());
   });
   private reading: number = 0;
   private unread: string | null = null;
   private readAt: number | null = null;
   private cancelEntry: (() => void) | null = null;
-  private reviewBefore: string | null = null;
   private shownCommit: string | undefined;
 
   public readonly actions: Signal<PullRequestActions | null> = this.actionsSignal.asReadonly();
@@ -106,6 +106,7 @@ export class PullRequestActing {
       return;
     this.noticeSignal.set(null);
     this.lookFailure.set(null);
+    this.untold.set(false);
     this.questionSignal.set(PullRequestQuestion.of(action, mergeMethod, actions));
   }
 
@@ -127,7 +128,7 @@ export class PullRequestActing {
     }
     this.sending.set(true);
     this.noticeSignal.set(null);
-    this.reviewBefore = this.actionsSignal()?.ownReviewId ?? null;
+    this.untold.set(false);
     try {
       const answer = await this.sendAsync(new PullRequestActionRequest(this.reference, question.commitId, question.baseBranch,
         question.action, needsComment ? comment : null, question.mergeMethod, question.skippedRules));
@@ -150,12 +151,13 @@ export class PullRequestActing {
     this.lookFailure.set(null);
     try {
       const actions = await this.loadAsync(!wasUnsure);
+      const isDone = wasUnsure && !Object.isNull(actions) ? await this.isDoneAsync(question, actions) : false;
       if (this.questionSignal() !== question)
         return;
       if (Object.isNull(actions))
         this.lookFailure.set(wasUnsure ? null : this.unread);
-      else
-        this.lookedAt(question, actions, wasUnsure);
+      else if (!Object.isNull(isDone))
+        this.lookedAt(question, actions, wasUnsure, isDone);
     }
     finally {
       this.looking.set(false);
@@ -235,12 +237,27 @@ export class PullRequestActing {
     }
   }
 
-  private lookedAt(question: PullRequestQuestion, actions: PullRequestActions, wasUnsure: boolean): void {
+  private async isDoneAsync(question: PullRequestQuestion, actions: PullRequestActions): Promise<boolean | null> {
+    if (actions.mergeBlock !== PullRequestBlock.NotOpen)
+      return false;
+    try {
+      const item = await this.context.requestAsync(GitHubNames.readReferenceMethod, this.reference.toJson());
+      return Object.isNull(item) ? null : question.isDoneIn(HostItem.fromJson(item));
+    }
+    catch (error) {
+      if (!PullRequestActing.isRequestFailure(error))
+        throw error;
+      return null;
+    }
+  }
+
+  private lookedAt(question: PullRequestQuestion, actions: PullRequestActions, wasUnsure: boolean, isDone: boolean): void {
     this.unsure.set(false);
-    if (wasUnsure && question.isDoneIn(actions, this.reviewBefore))
+    this.untold.set(wasUnsure);
+    if (isDone)
       this.finish();
     else if (!wasUnsure || !this.isOutdated())
-      this.askAgain(question, actions, wasUnsure ? Resources.actingNotDone : null);
+      this.askAgain(question, actions, wasUnsure ? Resources.actingUntold : null);
   }
 
   private reasonText(): string | null {
@@ -259,6 +276,7 @@ export class PullRequestActing {
   }
 
   private end(): void {
+    this.untold.set(false);
     this.questionSignal.set(null);
     this.noticeSignal.set(null);
     this.lookFailure.set(null);

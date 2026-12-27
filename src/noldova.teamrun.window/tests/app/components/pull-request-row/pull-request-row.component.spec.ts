@@ -252,6 +252,9 @@ describe("PullRequestRowComponent", () => {
     const held = [PartReads.buttonOf(PartReads.one(element(), ".nol-teamrun-cancel")).disabled, element().querySelector(".nol-teamrun-confirm")];
     context.answerModule("git-github.readPullRequestActions",
       () => new PullRequestActions(seen, "main", PullRequestBlock.NotOpen, PullRequestBlock.NotOpen, [], [], false, false, null).toJson());
+    const { item } = fixture.componentInstance.item();
+    context.answerModule("git-github.readReference", () => new HostItem(item.reference, item.kind, ReferenceState.Closed, title, item.url, null, 1, 2, 0,
+      item.changes).toJson());
     press("look-again");
     await Wait.until(() => expect(element().querySelector(".box")).toBeNull());
 
