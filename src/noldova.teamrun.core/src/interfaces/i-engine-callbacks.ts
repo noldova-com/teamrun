@@ -43,6 +43,7 @@ export interface IEngineCallbacks {
   currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
   requireMessageAsync(messageId: string, transaction?: SqlTransaction): Promise<Message>;
   sendWaitingAsync(chatId: string): Promise<void>;
+  undoSendsAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   keepUnsentAnswerAsync(params: MessageSendParams, failure: string, transaction: SqlTransaction): Promise<void>;
   publishWaitingAsync(chatId: string): Promise<void>;
   findGroup(chatId: string): ReplyWork[] | null;

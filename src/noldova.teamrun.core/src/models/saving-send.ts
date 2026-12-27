@@ -84,7 +84,6 @@ export class SavingSend {
 
   public async undoAsync(transaction: SqlTransaction): Promise<void> {
     await this.undo?.takeBackAsync(transaction);
-    await this.mark?.takeBackAsync(transaction);
     await this.queued?.returnAsync(transaction);
   }
 

@@ -52,6 +52,7 @@ export class PermissionAsks {
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
   private readonly sendWaitingAsync: IEngineCallbacks["sendWaitingAsync"];
+  private readonly undoSendsAsync: IEngineCallbacks["undoSendsAsync"];
   private readonly keepUnsentAnswerAsync: IEngineCallbacks["keepUnsentAnswerAsync"];
   private readonly publishWaitingAsync: IEngineCallbacks["publishWaitingAsync"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
@@ -75,6 +76,7 @@ export class PermissionAsks {
     this.requireMessageAsync = callbacks.requireMessageAsync;
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.sendWaitingAsync = callbacks.sendWaitingAsync;
+    this.undoSendsAsync = callbacks.undoSendsAsync;
     this.keepUnsentAnswerAsync = callbacks.keepUnsentAnswerAsync;
     this.publishWaitingAsync = callbacks.publishWaitingAsync;
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
@@ -322,10 +324,10 @@ export class PermissionAsks {
 
   private async keepRefusedAsync(refused: QueuedAnswer, mark: AnswerMark, failure: string): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.undoSendsAsync(refused.params.chatId, transaction);
       await mark.storeAsync(transaction);
       await this.keepUnsentAnswerAsync(refused.params, failure, transaction);
     });
-    mark.keep();
     this.events.publish(new Event(EventName.ApprovalUpdated, mark.sent.toJson()));
     await this.publishWaitingAsync(refused.params.chatId);
   }

@@ -315,7 +315,7 @@ export class SendPlanner {
       };
       const { message, pending, wake, opening, joined, joining, flags, moved } = await this.savingSends.saveAsync(send, new SentMessageSave(chat.id,
         storeAsync,
-        (stored, transaction) => this.takeBackAsync(stored, answered, transaction),
+        (stored, transaction) => this.takeBackAsync(stored, answered, send.mark, transaction),
         () => this.attachments.discard(attachments),
         () => this.removals.finishAsync(AttachmentNames.sent(attachments.map(t => t.path)),
           t => Resources.formatSentFilesNotRemoved(chat.id, Resources.formatFailureReason(t)))));
@@ -409,7 +409,7 @@ export class SendPlanner {
     }
   }
 
-  private async takeBackAsync(stored: StoredSend, answered: readonly PersonFlag[], transaction: SqlTransaction): Promise<void> {
+  private async takeBackAsync(stored: StoredSend, answered: readonly PersonFlag[], mark: ISendMark | null, transaction: SqlTransaction): Promise<void> {
     const { message, pending, opening, joined, flags } = stored;
     if (Object.isNull(await this.messages.findAsync(message.id, transaction)) || await this.isTakenBackAsync(pending, transaction))
       return;
@@ -426,6 +426,7 @@ export class SendPlanner {
     const left = new Set((flags?.flags ?? answered).map(t => t.id));
     for (const flag of answered.filter(t => !left.has(t.id)))
       await this.context.personFlags.addAsync(flag, transaction);
+    await mark?.takeBackAsync(transaction);
   }
 
   private async isTakenBackAsync(pending: readonly ReplyWork[], transaction: SqlTransaction): Promise<boolean> {

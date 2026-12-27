@@ -104,7 +104,39 @@ export class AnswerMarkTests {
   }
 
   @TestMethod
-  public async sendsAnAnswerTakenBackOnceWhenTeamRunEndsBeforeItIsInWaiting(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async keepsAnAnswerTakenBackOnceInWaitingWhileThatSaveWaitsForTheDisk(sendsNext: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const question = await AnswerMarkTests.askedAsync(host, chat);
+    using held = new HeldSave(host.context.database.connection, "INSERT INTO messages");
+    using keeping = new HeldSave(host.context.database.connection, "INSERT INTO waitingMessages");
+    await AnswerMarkTests.answerAsync(host, question);
+    await BoundedWait.endAsync(held.reached.promise);
+    held.refusals = 1;
+    await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
+    await BoundedWait.endAsync(keeping.reached.promise);
+
+    if (sendsNext)
+      await BoundedWait.endAsync(host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Next", null, null),
+        new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)));
+    await AnswerMarkTests.undoAsync(host);
+    const during = await AnswerMarkTests.unsentAsync(host);
+    keeping.release();
+    held.release();
+    await host.engine.waitForIdle();
+    await AnswerMarkTests.reopenAsync(host);
+
+    Assert.areEqual("0 0", `${during} ${await AnswerMarkTests.unsentAsync(host)}`);
+    Assert.areEqual(sendsNext ? "Ask me|Next" : "Ask me", await AnswerMarkTests.sentAsync(host, chat));
+    Assert.areEqual(1, await AnswerMarkTests.waitingAsync(host, chat));
+  }
+
+  @TestMethod
+  @TestData(0)
+  @TestData(1)
+  public async sendsAnAnswerTakenBackOnceWhenTeamRunEndsBeforeItIsInWaiting(refusals: number): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const question = await AnswerMarkTests.askedAsync(host, chat);
@@ -121,6 +153,7 @@ export class AnswerMarkTests {
         throw new RangeError("TeamRun ended.");
       return result;
     });
+    held.refusals = refusals;
 
     await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
     await AnswerMarkTests.undoAsync(host);

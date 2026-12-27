@@ -14,7 +14,6 @@ import type { ISendMark } from "../../interfaces/i-send-mark.js";
 export class AnswerMark implements ISendMark {
   private readonly approvals: IApprovalsService;
   private readonly unsent: Approval;
-  private isKept: boolean = false;
 
   public readonly sent: Approval;
 
@@ -28,12 +27,7 @@ export class AnswerMark implements ISendMark {
     return this.approvals.updateAsync(this.sent, transaction);
   }
 
-  public async takeBackAsync(transaction: SqlTransaction): Promise<void> {
-    if (!this.isKept)
-      await this.approvals.updateAsync(this.unsent, transaction);
-  }
-
-  public keep(): void {
-    this.isKept = true;
+  public takeBackAsync(transaction: SqlTransaction): Promise<void> {
+    return this.approvals.updateAsync(this.unsent, transaction);
   }
 }
