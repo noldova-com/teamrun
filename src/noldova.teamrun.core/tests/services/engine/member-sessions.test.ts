@@ -15,11 +15,13 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { FolderState, Resources, TurnDetail, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatCreateParams, ChatFolderAttachParams, ChatMember, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams,
-  ChatRewindParams, ChatSessionResetParams, DetailKind, Harness, KeptSession, type Message, MessageListParams, MessageSendParams, type Provider,
-  ProviderIdParams, ProviderUpdateParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
+  ChatRewindParams, ChatSessionResetParams, DetailKind, ErrorCode, EventName, Harness, KeptSession, Message, MessageAuthor, MessageListParams, MessageSendParams, type Provider,
+  ProviderCreateParams, ProviderIdParams, ProviderUpdateParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 class MovedChat {
   public readonly chat: Chat;
@@ -277,6 +279,119 @@ export class MemberSessionsTests {
   }
 
   @TestMethod
+  public async saysInEachChatThatTheTeammatesOwnProviderChanged(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const moved = await MemberSessionsTests.arrangeAsync(host);
+    const [elsewhere, unused] = [new MovedChat(await host.createChatAsync(), moved.alice, moved.work, moved.spare),
+      new MovedChat(await host.createChatAsync(), moved.alice, moved.work, moved.spare)];
+    for (const other of [elsewhere, unused])
+      await host.chats.addMemberAsync(other.member);
+    await MemberSessionsTests.chooseAsync(host, elsewhere, moved.spare);
+    for (const asked of [moved, elsewhere])
+      await MemberSessionsTests.askAsync(host, asked, "ask one");
+    const told = MemberSessionsTests.toldIn(host);
+
+    let alice = moved.alice;
+    for (const provider of [moved.spare, moved.work, moved.spare])
+      alice = await host.engine.updateTeammateAsync(TeammateUpdateParams.of(alice.id, { name: "Ana", providerId: provider.id, model: "fake-small" }), alice);
+    await host.engine.updateTeammateAsync(TeammateUpdateParams.of(alice.id, { providerId: moved.spare.id, effort: "high" }), alice);
+
+    const lines = await MemberSessionsTests.changesAsync(host, moved);
+    Assert.areEqual([Resources.formatSessionProviderChanged("Ana", "Spare", false), Resources.formatSessionProviderChanged("Ana", "Work", true),
+      Resources.formatSessionProviderChanged("Ana", "Spare", false)].join("|"),
+      lines.map(t => t.details[0]?.text).join("|"));
+    Assert.areEqual(JSON.stringify({ source: "sessionChanged", teammateId: alice.id, teammateName: "Ana" }), JSON.stringify(lines[0]?.details[0]?.payload));
+    const others = [await MemberSessionsTests.changesAsync(host, elsewhere), await MemberSessionsTests.changesAsync(host, unused)];
+    Assert.areEqual("0,0", others.map(t => t.length).join(","));
+    Assert.areEqual(lines.map(t => t.id).join(","), told.join(","));
+  }
+
+  @TestMethod
+  public async leavesNoLineWhenTheTeammatesProviderCannotChange(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const moved = await MemberSessionsTests.arrangeAsync(host);
+    await MemberSessionsTests.askAsync(host, moved, "ask one");
+    const told = MemberSessionsTests.toldIn(host);
+    const refused: ServiceException[] = [];
+    host.adapter.holdTurn = async (): Promise<void> => {
+      refused.push(await Assert.throwsAsync(() => host.engine.updateTeammateAsync(TeammateUpdateParams.of(moved.alice.id, { providerId: moved.spare.id }),
+        moved.alice), ServiceException));
+    };
+
+    await MemberSessionsTests.askAsync(host, moved, "ask two");
+    host.adapter.holdTurn = null;
+
+    Assert.areEqual(ErrorCode.Conflict, refused[0]?.info.name);
+    Assert.areEqual("0 0", `${(await MemberSessionsTests.changesAsync(host, moved)).length} ${told.length}`);
+  }
+
+  @TestMethod
+  public async saysThatTheProvidersFolderOrServerAddressChanged(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const served = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true);
+    host.registry.register(served);
+    const provider = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
+      "http://127.0.0.1:11434"));
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
+    const [asked, unused] = [new MovedChat(await host.createChatAsync(), alice, provider, provider),
+      new MovedChat(await host.createChatAsync(), alice, provider, provider)];
+    for (const chat of [asked, unused])
+      await host.chats.addMemberAsync(chat.member);
+    const told = MemberSessionsTests.toldIn(host);
+    const elsewhere = join(host.directory.path, "elsewhere");
+
+    await MemberSessionsTests.askAsync(host, asked, "ask one");
+    const moved = await host.engine.updateProviderAsync(new ProviderUpdateParams(provider.id, "Ollama", provider.profileDir, null, null,
+      "https://models.example.com"));
+    await MemberSessionsTests.askAsync(host, asked, "ask two");
+    for (const folder of [elsewhere, provider.profileDir])
+      await host.engine.updateProviderAsync(new ProviderUpdateParams(provider.id, "Local", folder));
+    await MemberSessionsTests.askAsync(host, asked, "ask three");
+    await host.engine.updateProviderAsync(new ProviderUpdateParams(provider.id, "Renamed", provider.profileDir));
+
+    const lines = await MemberSessionsTests.changesAsync(host, asked);
+    Assert.areEqual("https://models.example.com", moved.serverAddress);
+    Assert.areEqual([Resources.formatSessionProviderMoved("Alice", "Ollama", false), Resources.formatSessionProviderMoved("Alice", "Local", true)].join("|"),
+      lines.map(t => t.details[0]?.text).join("|"));
+    Assert.areEqual(0, (await MemberSessionsTests.changesAsync(host, unused)).length);
+    Assert.areEqual(lines.map(t => t.id).join(","), told.join(","));
+    Assert.areEqual("null,null,null", served.requests.map(t => String(t.resumeNativeSessionId)).join(","));
+  }
+
+  @TestMethod
+  public async saysThatTheNextReplyGoesOnWhenTheAccountThatTookOverAtALimitBecomesTheTeammatesOwn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const moved = await MemberSessionsTests.arrangeAsync(host);
+    const alice = await MemberSessionsTests.limitedAsync(host, moved);
+
+    await host.engine.updateTeammateAsync(TeammateUpdateParams.of(alice.id, { providerId: moved.spare.id, model: "fake-small" }), alice);
+    await MemberSessionsTests.askAsync(host, moved, "ask two");
+
+    Assert.areEqual(Resources.formatSessionProviderChanged(alice.name, "Spare", true),
+      (await MemberSessionsTests.changesAsync(host, moved)).map(t => t.details[0]?.text).join("|"));
+    Assert.areEqual("work null,spare null,spare session-2", MemberSessionsTests.ranOn(host, moved));
+  }
+
+  @TestMethod
+  @TestData(false, 1, "work null,spare null,work null")
+  @TestData(true, 0, "work null,spare null,spare session-2")
+  public async saysThatTheFolderChangedWhereTheNextReplyWouldHaveUsedTheSessionPutAside(isChosenHere: boolean, count: number, ran: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const moved = await MemberSessionsTests.arrangeAsync(host);
+    await MemberSessionsTests.limitedAsync(host, moved);
+    if (isChosenHere)
+      await MemberSessionsTests.chooseAsync(host, moved, moved.spare);
+
+    await host.engine.updateProviderAsync(new ProviderUpdateParams(moved.work.id, "Work", join(host.directory.path, "elsewhere")));
+    await MemberSessionsTests.askAsync(host, moved, "ask two");
+
+    const lines = (await MemberSessionsTests.changesAsync(host, moved)).map(t => t.details[0]?.text);
+    Assert.areEqual(count, lines.length);
+    Assert.isTrue(lines.every(t => t === Resources.formatSessionProviderMoved(moved.alice.name, "Work", true)));
+    Assert.areEqual(ran, MemberSessionsTests.ranOn(host, moved));
+  }
+
+  @TestMethod
   public async goesOnInTheEarlierSessionAfterAUsageLimitAndOnTheWayBack(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const moved = await MemberSessionsTests.arrangeAsync(host);
@@ -372,6 +487,17 @@ export class MemberSessionsTests {
     await host.engine.waitForIdle();
   }
 
+  private static async limitedAsync(host: CoreHost, moved: MovedChat): Promise<Teammate> {
+    const hour = 3_600_000;
+    const alice = await host.teammates.updateAsync(TeammateUpdateParams.of(moved.alice.id,
+      { sustain: true, fallbacks: [new TeammateFallback(moved.spare.id, "fake-small")] }));
+    host.adapter.limits.set(moved.work.id, new UsageLimit(new Date(host.timer.now() + hour).toISOString()));
+    await MemberSessionsTests.askAsync(host, moved, "ask one");
+    host.adapter.limits.clear();
+    host.timer.jump(hour + 1);
+    return alice;
+  }
+
   private static async rewindAsync(host: CoreHost, moved: MovedChat, text: string): Promise<void> {
     await host.engine.rewindAsync(await MemberSessionsTests.rewindOfAsync(host, moved, text));
   }
@@ -395,6 +521,26 @@ export class MemberSessionsTests {
     const labelOf = (id: string | null | undefined): string => id === moved.work.id ? "work" : "spare";
     const current = Object.isNullOrUndefined(member?.nativeSessionId) ? "null" : `${labelOf(member.sessionProviderId)} ${member.nativeSessionId}`;
     return `${current}; ${member?.keptSessions.map(t => `${labelOf(t.providerId)} ${t.nativeSessionId}`).join(",")}`;
+  }
+
+  private static async changesAsync(host: CoreHost, moved: MovedChat): Promise<readonly Message[]> {
+    return (await MemberSessionsTests.messagesAsync(host, moved)).filter(t => MemberSessionsTests.isChange(t));
+  }
+
+  private static toldIn(host: CoreHost): readonly string[] {
+    const told: string[] = [];
+    host.events.subscribe({
+      onEvent: event => {
+        const message = event.name === EventName.MessageCreated ? Message.fromJson(event.payload) : null;
+        if (!Object.isNull(message) && MemberSessionsTests.isChange(message))
+          told.push(message.id);
+      }
+    });
+    return told;
+  }
+
+  private static isChange(message: Message): boolean {
+    return message.author === MessageAuthor.TeamRun && message.details.some(t => JSON.stringify(t.payload).includes('"source":"sessionChanged"'));
   }
 
   private static messagesAsync(host: CoreHost, moved: MovedChat): Promise<readonly Message[]> {
