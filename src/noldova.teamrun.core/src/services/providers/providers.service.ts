@@ -279,12 +279,13 @@ export class ProvidersService implements IProvidersService {
     return new CheckedProvider(checked, check.ownStatus);
   }
 
-  public async noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider> {
+  public async noteSignInRefusedAsync(params: ProviderIdParams, isOnItsAccount: () => boolean): Promise<Provider> {
     const checked = await this.checkAsync(params);
     if (checked.authStatus !== AuthStatus.LoggedIn)
       return checked;
-    const noted = await this.changeAsync(checked.id, t => t.authStatus !== AuthStatus.LoggedIn || t.lastCheckedAt !== checked.lastCheckedAt ? t
-      : t.withCheck(AuthStatus.Expired, t.identity, t.harnessVersion, t.lastCheckedAt, null));
+    const noted = await this.changeAsync(checked.id, t =>
+      t.authStatus !== AuthStatus.LoggedIn || t.lastCheckedAt !== checked.lastCheckedAt || !isOnItsAccount() ? t
+        : t.withCheck(AuthStatus.Expired, t.identity, t.harnessVersion, t.lastCheckedAt, null));
     this.events.publish(new Event(EventName.ProviderUpdated, noted.toJson()));
     return noted;
   }

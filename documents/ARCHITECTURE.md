@@ -1326,7 +1326,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A turn whose service refuses the sign-in, or finds none, ends with `ReplyAction.SignIn` and one sentence, without the provider's raw text: at Codex's first 401 of its own sign-in (a model server, or a model provider of Codex's own configuration that needs no OpenAI sign-in, is named instead, with no sign-in offered), and at Claude Code's second, since it refreshes its token after the first.
   Codex's own answer to `account/read` (`requiresOpenaiAuth`) decides in each place whether its model provider needs the OpenAI sign-in: the check, the model list, a refused turn and a sign-out, which has succeeded once Codex has no account left, even when Codex goes on without one.
   A turn asks for that answer only after a model provider other than OpenAI refused it, and for 10 seconds at most (`ProviderTimings.accountTimeout`), so no turn waits for it before it starts; without an answer the model provider is named, and a stop meanwhile ends the reply at once.
-  The reply then offers Providers until the provider is signed in, and core checks the provider and records `Expired` when the check still finds the refused sign-in there.
+  The reply then offers Providers until the provider is signed in, and core checks the provider and records `Expired` when the check still finds the refused sign-in there, unless the provider has left the account the turn began on.
   The install command's terminal, from Add provider's dialog or panel, is followed the same way: when its command ends, TeamRun looks for the tool again and closes the terminal once it finds it, and otherwise leaves it open, so the person can read why, with the row showing the result; closing it looks again.
   Pi's own installer, run there on Linux and macOS, ends by asking whether to start Pi now, and a yes keeps Pi running in that terminal, so TeamRun finds Pi and adds the provider once the person quits it; where Node.js is missing, the installer offers to install it, which can run `sudo apt-get` for Node.js or for xz-utils, so TeamRun's own commands use no `sudo` but Pi's installer may.
   Install on a kind whose failed install's terminal is still open closes that terminal first, without a look, so each kind has one install terminal at a time.
@@ -4853,7 +4853,8 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   `ProviderAccounts` compares a provider before and after each change: another profile folder, API key or server address, a check that finds it signed out, or one that finds another account, organization or plan than the last one known, which a failed check in between doesn't erase.
   `ProvidersService` then deletes the provider's `accountLimits` rows in the transaction that stores the change, and `PlanUsageService.forgetAccount` drops its plan uses and stops and publishes `PlanUsageCleared`, so no window shows the old numbers or the status Usage limit.
   A plan read that names another plan than the one kept does the same.
-  A plan read, a reply or a sub-agent on a provider of its own that began on the old account reports nothing any more (`IPlanUsageService.accountOf`).
+  A plan read, a reply or a sub-agent on a provider of its own that began on the old account or plan reports no use and no limit any more (`IPlanUsageService.accountOf`), and a reply's refused sign-in isn't noted on the new one.
+  A turn the provider starts by itself counts for the account the reply that started its work began on (`WakeTurn.planAccount`).
   A change the provider doesn't report, such as a bigger plan of the same name, isn't seen, and the limit then ends at its reset, or once the person signs out and in again.
 
 ### Which entry a turn uses

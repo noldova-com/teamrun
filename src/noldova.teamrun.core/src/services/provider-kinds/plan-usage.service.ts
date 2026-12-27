@@ -50,7 +50,6 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   public forgetAccount(kind: string, providerId: string): void {
-    this.accounts.set(providerId, this.accountOf(providerId) + 1);
     this.forgetUses(kind, providerId);
   }
 
@@ -123,6 +122,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   private forgetUses(kind: string, providerId: string | null): void {
+    if (!Object.isNull(providerId))
+      this.accounts.set(providerId, this.accountOf(providerId) + 1);
     for (const [key, usage] of [...this.usages])
       if (usage.kind === kind && usage.providerId === providerId) {
         if (!Object.isNull(usage.pool))

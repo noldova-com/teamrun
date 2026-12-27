@@ -948,7 +948,7 @@ export class ProvidersServiceTests {
       }
     });
 
-    const noted = await host.providers.noteSignInRefusedAsync(new ProviderIdParams(provider.id));
+    const noted = await host.providers.noteSignInRefusedAsync(new ProviderIdParams(provider.id), () => true);
     await Promise.all(saves);
 
     Assert.areEqual(1, saves.length);

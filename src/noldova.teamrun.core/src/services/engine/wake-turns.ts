@@ -147,9 +147,9 @@ export class WakeTurns {
     this.isSessionLeft = callbacks.isSessionLeft;
   }
 
-  public async startWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<WakeTurn | null> {
+  public async startWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>, planAccount: number): Promise<WakeTurn | null> {
     const leaveScratch = await this.context.scratchActivity.enterAsync(source.chatId);
-    const item = await this.openWakeAsync(source, wake, stoppedTaskIds).catch((error: unknown) => {
+    const item = await this.openWakeAsync(source, wake, stoppedTaskIds, planAccount).catch((error: unknown) => {
       leaveScratch();
       throw error;
     });
@@ -161,7 +161,7 @@ export class WakeTurns {
     return item.wake;
   }
 
-  private async openWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<ReplyWork | null> {
+  private async openWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>, planAccount: number): Promise<ReplyWork | null> {
     const agentStops = this.state.agentStops;
     if (this.isSessionLeft(source)) {
       if (!WakeTurns.isUnexplained(wake))
@@ -216,7 +216,7 @@ export class WakeTurns {
     if (!Object.isNull(await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake)))
       return null;
     const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode,
-      () => this.wakeReachAsync(source, provenance), plansFirst, () => this.context.instructionEdits.readTextsAsync());
+      () => this.wakeReachAsync(source, provenance), plansFirst, () => this.context.instructionEdits.readTextsAsync(), planAccount);
     const steps = this.replyHops.get(source.chatId);
     const step = steps?.get(source.id);
     if (Object.isUndefined(steps) || Object.isUndefined(step) || this.state.closing)
@@ -231,7 +231,7 @@ export class WakeTurns {
       finally {
         release();
       }
-      return this.openWakeAsync(source, wake, stoppedTaskIds);
+      return this.openWakeAsync(source, wake, stoppedTaskIds, planAccount);
     }
     const placed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.chats.findAsync(source.chatId, transaction);
@@ -324,6 +324,7 @@ export class WakeTurns {
     const requested = await this.startedRequestedAsync(item.message);
     const run = this.createRun(item, folder, requested, item.message, new RequestedSettings(requested.kind, requested.model, requested.effort,
       requested.speed, wake.mode, wake.planFirst || requested.planFirst, requested.contextWindow));
+    run.beginOn(wake.planAccount);
     run.guardLaunch(new PlanFirstGate(item.message.chatId, item.message.teammateId, new RequestedSettings(requested.kind, requested.model, requested.effort,
       requested.speed, wake.mode, wake.planFirst, requested.contextWindow), null, this.registry, this.restrictionEpochOf, this.plansFirstAsync, this.log));
     wake.selectServersWith((provider, signal) => ReadOnlyLaunch.wokenServersAsync(run, wake, signal, () => this.sharedOfAsync(provider,

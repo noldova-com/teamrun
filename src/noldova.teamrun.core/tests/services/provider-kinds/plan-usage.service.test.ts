@@ -88,11 +88,13 @@ export class PlanUsageServiceTests {
     const limits = await PlanUsageServiceTests.keptAsync(host);
     host.planUsage.record("codex", "acc-1", [PlanUsageServiceTests.poolWindow(100, "gemini")], "2026-11-02T10:00:00.000Z", "pro");
     await limits.recordAsync(new LimitedAccount("acc-1"), "2026-11-02T10:00:00.000Z", PlanUsageServiceTests.at(1));
+    const before = host.planUsage.accountOf("acc-1");
 
     host.planUsage.record("codex", "acc-1", [PlanUsageServiceTests.poolWindow(10, "3p")], readAt, plan);
     await host.planUsage.whenKeptAsync();
 
     Assert.areEqual(cleared, host.listener.count(EventName.PlanUsageCleared));
+    Assert.areEqual(cleared, host.planUsage.accountOf("acc-1") - before);
     Assert.areEqual(isOut, await limits.isOutAsync(new LimitedAccount("acc-1"), host.timer.now(), null));
     Assert.areEqual(pools, host.planUsage.list().map(t => t.pool).join());
   }
