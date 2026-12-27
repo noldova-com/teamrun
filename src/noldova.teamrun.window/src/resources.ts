@@ -2318,6 +2318,7 @@ export class Resources {
     [ChatAction.EndFlag]: "Couldn't end the flag",
     [ChatAction.EndNotPutBack]: "Couldn't end the note about files not put back",
     [ChatAction.GiveIssue]: "Couldn't give the issue",
+    [ChatAction.TakeIssue]: "Couldn't remove the issue",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
     [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };

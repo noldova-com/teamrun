@@ -24041,14 +24041,18 @@ export declare class IssueStore {
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
   /**
    * Gives an issue to a teammate, whoever has it.
+   * @param seenTeammateId The teammate that had it when the change was chosen, `null` for nobody; nothing is checked without it.
    * @returns Whether there is such a teammate.
+   * @throws ServiceException `Conflict`, checked in the same transaction, when neither `seenTeammateId` nor `teammateId` but another teammate has it.
    */
-  public giveAsync(address: IssueAddress, teammateId: string, decidedAt: string): Promise<boolean>;
+  public giveAsync(address: IssueAddress, teammateId: string, decidedAt: string, seenTeammateId?: string | null): Promise<boolean>;
   /**
    * Takes an issue from the teammate that has it.
+   * @param seenTeammateId The teammate that had it when the change was chosen; nothing is checked without it.
    * @returns Whether a teammate had it.
+   * @throws ServiceException `Conflict`, checked in the same transaction, when another teammate than `seenTeammateId` has it.
    */
-  public takeAsync(address: IssueAddress, decidedAt: string): Promise<boolean>;
+  public takeAsync(address: IssueAddress, decidedAt: string, seenTeammateId?: string | null): Promise<boolean>;
   /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
   /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate and a repository, while the push is still to be read. */
@@ -24130,7 +24134,8 @@ export interface ITeammateIssuesService {
   saveTextAsync(params: PullRequestTextParams): Promise<void>;
   /**
    * Gives an issue to a teammate, or takes it from the one that has it.
-   * @throws ServiceException `InvalidParams` when the text names no issue, and `NotFound` when there is no such teammate or none has the issue.
+   * @throws ServiceException `InvalidParams` when the text names no issue, `NotFound` when there is no such teammate or none has the issue,
+   * and `Conflict` when by then it is with a teammate that is neither `seenTeammateId` nor the one that is to get it.
    */
   giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   /** Leaves closed issues and pull requests out until they are named again. */

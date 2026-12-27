@@ -25,4 +25,14 @@ export class TeammateIssueGiveParamsTests {
     Assert.throws(() => TeammateIssueGiveParams.fromJson({ issue: "noldova-com/app#12" }), JsonException);
     Assert.throws(() => TeammateIssueGiveParams.fromJson({ issue: "noldova-com/app#12", teammateId: " " }), JsonException);
   }
+
+  @TestMethod
+  public keepsWhoHadTheIssueWhenTheChangeWasChosenThatNobodyHadItOrThatItIsNotKnown(): void {
+    const seen = ["t2", null, undefined].map(t => TeammateIssueGiveParams.fromJson(new TeammateIssueGiveParams("noldova-com/app#12", "t1", t).toJson()));
+
+    Assert.areEqual("t2 null undefined", seen.map(t => String(t.seenTeammateId)).join(" "));
+    Assert.areEqual("true true false", seen.map(t => "seenTeammateId" in t.toJson()).join(" "));
+    Assert.throws(() => new TeammateIssueGiveParams("noldova-com/app#12", null, " "), ArgumentException);
+    Assert.throws(() => TeammateIssueGiveParams.fromJson({ issue: "noldova-com/app#12", teammateId: null, seenTeammateId: " " }), JsonException);
+  }
 }

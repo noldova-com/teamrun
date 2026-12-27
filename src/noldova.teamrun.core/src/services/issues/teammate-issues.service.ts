@@ -40,10 +40,10 @@ export class TeammateIssuesService implements ITeammateIssuesService {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.unknownIssueMessage);
     const now = new Date().toISOString();
     if (Object.isNull(params.teammateId)) {
-      if (!await this.context.issues.takeAsync(address, now))
+      if (!await this.context.issues.takeAsync(address, now, params.seenTeammateId))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatIssueNotGiven(address.path, address.number));
     }
-    else if (!await this.context.issues.giveAsync(address, params.teammateId, now))
+    else if (!await this.context.issues.giveAsync(address, params.teammateId, now, params.seenTeammateId))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(params.teammateId), [params.teammateId]);
     this.events.publish(new Event(EventName.TeammateIssuesChanged, null));
   }

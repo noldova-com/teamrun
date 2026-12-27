@@ -129,6 +129,45 @@ export class TeammateIssuesServiceTests {
   }
 
   @TestMethod
+  public async changesAnIssueOnlyWhileTheTeammateSeenWithItStillHasIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [bob, ann, cid] = [await PushRecording.teammateAsync(host, "Bob"), await PushRecording.teammateAsync(host, "Ann"),
+      await PushRecording.teammateAsync(host, "Cid")];
+    const changeAsync = async (teammate: Teammate | null, seen: Teammate | null): Promise<string> => {
+      const response = await host.dispatcher.dispatch(new Request("r", MethodName.TeammateIssueGive,
+        new TeammateIssueGiveParams("noldova-com/app#12", teammate?.id ?? null, seen?.id ?? null).toJson()));
+      const owners = (await host.context.issues.listAsync()).map(t => [bob, ann, cid].filter(u => u.id === t.teammateId).map(u => u.name).join());
+      return `${response.info?.name ?? "done"} ${owners.join()}`;
+    };
+
+    const first = await changeAsync(ann, null);
+    const moved = await changeAsync(bob, ann);
+    const heard = TeammateIssuesServiceTests.changesOf(host);
+    const refused = [await changeAsync(null, ann), await changeAsync(null, null), await changeAsync(cid, ann), await changeAsync(cid, null)];
+    const unheard = TeammateIssuesServiceTests.changesOf(host);
+    const same = await changeAsync(bob, ann);
+    const taken = await changeAsync(null, bob);
+    const free = await changeAsync(cid, bob);
+
+    Assert.areEqual("done Ann, done Bob", `${first}, ${moved}`);
+    Assert.areEqual("Conflict Bob, Conflict Bob, Conflict Bob, Conflict Bob", refused.join(", "));
+    Assert.areEqual(heard, unheard);
+    Assert.areEqual("done Bob, done , done Cid", [same, taken, free].join(", "));
+  }
+
+  @TestMethod
+  public async saysWhoGotTheIssueMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [bob, ann] = [await PushRecording.teammateAsync(host, "Bob"), await PushRecording.teammateAsync(host, "Ann")];
+    await TeammateIssuesServiceTests.giveAsync(host, "noldova-com/app#12", bob);
+
+    const response = await host.dispatcher.dispatch(new Request("r", MethodName.TeammateIssueGive,
+      new TeammateIssueGiveParams("noldova-com/app#12", null, ann.id).toJson()));
+
+    Assert.areEqual("Bob got noldova-com/app#12 in the meantime, so TeamRun changed nothing. Do it again if you still want to.", response.info?.message);
+  }
+
+  @TestMethod
   public async keepsAnIssueWhereSomebodyPutItWhateverIsNamedOrPushedLater(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const issues = new IssueRecorder(host.context, host.messages, host.events, host.log);

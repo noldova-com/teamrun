@@ -56,6 +56,7 @@ export class Resources {
   public static readonly commandAloneField: string = "commandAlone";
   public static readonly actionField: string = "action";
   public static readonly teammateIdField: string = "teammateId";
+  public static readonly seenTeammateIdField: string = "seenTeammateId";
   public static readonly outsideField: string = "outside";
   public static readonly commandLineField: string = "commandLine";
   public static readonly commandLineSenderLabel: string = "teamrun send";
