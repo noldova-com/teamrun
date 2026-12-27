@@ -29,7 +29,9 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **The browser's history:** the addresses and titles of the pages you visit in tabs of your own, when you visited them and their sites' icons are kept on your computer only, in a file of their own that is in no backup of TeamRun's.
   Shortly after it starts and then once a day, TeamRun deletes visits older than 90 days and, beyond 50,000 visits, the oldest ones.
   Pages of a chat's Browser page and pages a teammate opened aren't in it.
-  The zoom you gave a site is kept there too, for at most 2,000 sites of each workspace; the same clean-up deletes one you gave more than 90 days ago when the history has no page of that site.
+  The zoom you gave a site is kept there too, until you go back to the usual size, for at most 2,000 sites in your own tabs and as many in the chats of each workspace.
+  In your own tabs it also goes with the site's last page in the history, or 90 days after you gave it when the history has no page of that site.
+  In a workspace's chats it also goes when you choose **Cookies and sign-ins** in **Clear browsing data…** in a chat's Browser page there.
   A page you remove is overwritten in the file about a second later; if another program is using the file just then, TeamRun tries again until it's done.
   Meanwhile a copy of the pages that stay is beside the file; after a crash, that copy goes when the history is next opened.
   The names of sites you removed can stay in the file, so that the address field stops completing them.
@@ -41,7 +43,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   They are encrypted with your system's secret storage; without one, they aren't kept on the disk, and those of a sleeping tab stay in memory until TeamRun ends.
   A page on which you filled in a password, a card's number or a one-time code keeps no text, as far as TeamRun can tell such a field.
   Removing a site or a page from the history removes it here too.
-  **Clear history…** removes all of them, and so does **Clear browsing data…** when you choose **History** or **Cookies and sign-ins** there.
+  **Clear history…** removes all of them, and so does **Clear browsing data…** when you choose **History**, whatever the time, or **Cookies and sign-ins** there.
   **Save history** doesn't change them.
 - **What you answered to sites:** for each site, the browser keeps whether you allowed or blocked the camera, the microphone or reading what you copied, on your computer only and also after a restart.
   **Clear browsing data…** in a tab's **More** menu deletes these answers when you choose **Your answers to sites** there; [Site details](browser.md#when-a-site-asks-for-your-camera-microphone-or-what-you-copied) changes a single one.

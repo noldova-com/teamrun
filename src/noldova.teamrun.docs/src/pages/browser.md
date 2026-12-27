@@ -210,7 +210,8 @@ Each open tab of your own still keeps its last 50 pages and what you typed there
 
 **Clear browsing data…**, in a tab's **More** menu, asks what to clear:
 
-- **History:** the pages you visited and the tabs you closed, from the last hour, day or week, or all of them;
+- **History:** the pages you visited and the tabs you closed, from the last hour, day or week, or all of them.
+  Whichever time you choose, the pages kept behind your open tabs go too, with the text you typed there, so they don't come back after a restart;
 - **Cookies and sign-ins:** the sites in your own tabs forget you, and you sign in again; their saved pictures and files go too;
 - **Saved pictures and files:** the sites open a little slower the next time;
 - **Your answers to sites:** the sites ask again for the camera, the microphone and what you copied.
