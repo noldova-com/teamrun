@@ -1857,6 +1857,10 @@ export declare enum EventName {
    */
   PlanUsageUpdated = "PlanUsageUpdated",
   /**
+   * A provider's plan uses belong to an account or a plan it no longer runs on. Drop every one kept for it and read again. Payload: `PlanUsageParams`.
+   */
+  PlanUsageCleared = "PlanUsageCleared",
+  /**
    * A background task started or ended. Payload: `BackgroundTask`, with its output so far.
    */
   BackgroundTaskUpdated = "BackgroundTaskUpdated",

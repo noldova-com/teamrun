@@ -303,6 +303,21 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
+  public async leavesOutAPlanReadThatBeganOnAnAccountTheProviderLeftMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.readPlanUsage = async () => {
+      await host.providers.setApiKeyAsync(provider.id, "k1");
+      return new PlanReading([new PlanWindow(PlanWindowName.Weekly, 100, "2099-11-01T00:00:00.000Z")]);
+    };
+
+    const usage = await host.kinds.readPlanUsageAsync(new PlanUsageParams("fake", provider.id));
+
+    Assert.isNull(usage);
+    Assert.areEqual(0, host.planUsage.list().length);
+  }
+
+  @TestMethod
   public async readsAProvidersPlanUseAndThePlanItNamesThroughItsAdapterAndKeepsThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();

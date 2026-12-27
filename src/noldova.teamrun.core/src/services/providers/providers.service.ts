@@ -55,6 +55,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { FileSystemErrors } from "../engine/file-system-errors.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import { ProviderAccounts } from "./provider-accounts.js";
 
 export class ProvidersService implements IProvidersService {
   private readonly context: DatabaseContext;
@@ -65,6 +66,7 @@ export class ProvidersService implements IProvidersService {
   private readonly log: ILog | null;
   private readonly signIns: Map<string, AbortController> = new Map();
   private readonly signOuts: Map<string, string> = new Map();
+  private readonly accounts: ProviderAccounts = new ProviderAccounts();
   private checksStopped: boolean = false;
   private readonly signOutRuns: Map<string, number> = new Map();
   private readonly discoveries: Map<string, Promise<ProviderProfileDiscovery>> = new Map();
@@ -170,8 +172,11 @@ export class ProvidersService implements IProvidersService {
       const json = JSON.stringify(provider.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
+      await this.forgetLimitsAsync(current, provider, transaction);
       return provider;
     });
+    for (const previous of before)
+      this.accounts.settle(previous, updated);
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
     for (const previous of before)
       if (!Object.isNull(previous.apiKeyId) && (previous.profileDir !== updated.profileDir || previous.serverAddress !== updated.serverAddress))
@@ -222,6 +227,10 @@ export class ProvidersService implements IProvidersService {
     return await this.checkProviderAsync(await this.requireEnabledAsync(params.providerId), () => true);
   }
 
+  public onAccountChanged(listener: (provider: Provider) => void): void {
+    this.accounts.onChanged(listener);
+  }
+
   public stopChecks(): void {
     this.checksStopped = true;
   }
@@ -240,6 +249,7 @@ export class ProvidersService implements IProvidersService {
     if (check.authStatus === AuthStatus.Error)
       this.log?.write(Resources.formatSignInCheckFailed(provider.kind, provider.id, Resources.signInCheckErrorKind));
     const now = new Date().toISOString();
+    const before: Provider[] = [];
     const checked = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(provider.id, transaction);
       if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || current.apiKeyId !== provider.apiKeyId
@@ -250,6 +260,8 @@ export class ProvidersService implements IProvidersService {
       const json = JSON.stringify(result.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, result.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, result.id, ChangeOperation.Update, json, transaction);
+      await this.forgetLimitsAsync(current, result, transaction);
+      before.push(current);
       return result;
     });
     if (Object.isNull(checked)) {
@@ -257,6 +269,8 @@ export class ProvidersService implements IProvidersService {
       return new CheckedProvider(current, current.authStatus);
     }
 
+    for (const previous of before)
+      this.accounts.settle(previous, checked);
     this.events.publish(new Event(EventName.ProviderUpdated, checked.toJson()));
     return new CheckedProvider(checked, check.ownStatus);
   }
@@ -645,6 +659,7 @@ export class ProvidersService implements IProvidersService {
     });
     if (Object.isNull(unknown))
       return current;
+    this.accounts.settle(current, unknown);
     this.events.publish(new Event(EventName.ProviderUpdated, unknown.toJson()));
     return unknown;
   }
@@ -657,15 +672,24 @@ export class ProvidersService implements IProvidersService {
     return provider;
   }
 
-  private changeAsync(providerId: string, change: (provider: Provider) => Provider): Promise<Provider> {
-    return this.context.database.connection.runInTransactionAsync(async transaction => {
-      const provider = change(await this.requireAsync(providerId, transaction));
+  private async forgetLimitsAsync(before: Provider, after: Provider, transaction: SqlTransaction): Promise<void> {
+    if (this.accounts.isChange(before, after))
+      await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [after.id]));
+  }
+
+  private async changeAsync(providerId: string, change: (provider: Provider) => Provider): Promise<Provider> {
+    const [before, changed] = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const current = await this.requireAsync(providerId, transaction);
+      const provider = change(current);
       const now = new Date().toISOString();
       const json = JSON.stringify(provider.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
-      return provider;
+      await this.forgetLimitsAsync(current, provider, transaction);
+      return [current, provider] as const;
     });
+    this.accounts.settle(before, changed);
+    return changed;
   }
 
   private async requireAsync(providerId: string, transaction?: SqlTransaction): Promise<Provider> {

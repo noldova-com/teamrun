@@ -2,6 +2,7 @@
 
 Sustain keeps a teammate's work going when its account reaches a usage limit.
 The work moves on to the next account, model and effort you listed for that teammate, and comes back to the teammate's own choice once its usage resets.
+It also comes back when you sign that provider in with another account, or when its check shows another plan.
 When Codex has given your account a [free reset](providers.md#using-a-free-reset), you can use that to get its limits back.
 
 ## Turning it on

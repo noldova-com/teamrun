@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources } from "@noldova/teamrun.core";
-import { EventName, PlanUsage, PlanWindow, PlanWindowName, UsageReset, UsageResets } from "@noldova/teamrun.protocol";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { AccountLimits, LimitedAccount, Resources } from "@noldova/teamrun.core";
+import { EventName, PlanUsage, PlanUsageParams, PlanWindow, PlanWindowName, UsageReset, UsageResets } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -50,6 +50,53 @@ export class PlanUsageServiceTests {
     host.timer.advance(PlanUsageServiceTests.hour);
     await PlanUsageServiceTests.settled();
     Assert.areEqual("false,false", host.planUsage.list().map(t => t.usedUp).join(","));
+  }
+
+  @TestMethod
+  public async forgetsEveryUseAndStopOfAProvidersOldAccountAndSaysSo(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const limits = await PlanUsageServiceTests.keptAsync(host);
+    const waiting = host.timer.pending;
+    const window = (percent: number, pool: string | null): PlanWindow =>
+      new PlanWindow(PlanWindowName.FiveHour, percent, PlanUsageServiceTests.at(1), null, null, false, null, pool);
+    host.planUsage.record("codex", "acc-1", [window(100, null)], "2026-11-02T10:00:00.000Z", "pro");
+    host.planUsage.record("codex", "acc-1", [window(100, "gemini"), window(20, "3p")], "2026-11-02T10:00:00.000Z");
+    host.planUsage.record("codex", "acc-2", [window(100, "gemini")], "2026-11-02T10:00:00.000Z");
+    host.planUsage.record("grok", "acc-1", [window(30, null)], "2026-11-02T10:00:00.000Z");
+    const before = host.planUsage.accountOf("acc-1");
+
+    host.planUsage.forgetAccount("codex", "acc-1");
+    await host.planUsage.whenKeptAsync();
+
+    Assert.areEqual("codex acc-2 gemini,grok acc-1 null", host.planUsage.list().map(t => `${t.kind} ${t.providerId} ${t.pool}`).join());
+    Assert.areEqual("acc-2/gemini", [...(await limits.listStopsAsync()).keys()].map(t => t.key).join());
+    Assert.areEqual(waiting + 1, host.timer.pending);
+    const last = host.listener.events.at(-1);
+    Assert.areEqual(EventName.PlanUsageCleared, last?.name);
+    Assert.areEqual(JSON.stringify(new PlanUsageParams("codex", "acc-1").toJson()), JSON.stringify(last?.payload));
+    Assert.areNotEqual(before, host.planUsage.accountOf("acc-1"));
+    Assert.areEqual("0,0", [host.planUsage.accountOf("acc-2"), host.planUsage.accountOf(null)].join());
+  }
+
+  @TestMethod
+  @TestData("plus", "2026-11-02T10:00:02.000Z", 1, false, "3p")
+  @TestData("pro", "2026-11-02T10:00:02.000Z", 0, true, "gemini,3p")
+  @TestData(null, "2026-11-02T10:00:02.000Z", 0, true, "gemini,3p")
+  @TestData("plus", "2026-11-02T09:59:59.000Z", 0, true, "gemini,3p")
+  public async forgetsTheLimitsOfAPlanOnceALaterReadNamesAnotherOne(plan: string | null, readAt: string, cleared: number, isOut: boolean,
+    pools: string): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const limits = await PlanUsageServiceTests.keptAsync(host);
+    const window = (percent: number, pool: string): PlanWindow => new PlanWindow(PlanWindowName.FiveHour, percent, PlanUsageServiceTests.at(1), null, null, false, null, pool);
+    host.planUsage.record("codex", "acc-1", [window(100, "gemini")], "2026-11-02T10:00:00.000Z", "pro");
+    await limits.recordAsync(new LimitedAccount("acc-1"), "2026-11-02T10:00:00.000Z", PlanUsageServiceTests.at(1));
+
+    host.planUsage.record("codex", "acc-1", [window(10, "3p")], readAt, plan);
+    await host.planUsage.whenKeptAsync();
+
+    Assert.areEqual(cleared, host.listener.count(EventName.PlanUsageCleared));
+    Assert.areEqual(isOut, await limits.isOutAsync(new LimitedAccount("acc-1"), host.timer.now(), null));
+    Assert.areEqual(pools, host.planUsage.list().map(t => t.pool).join());
   }
 
   @TestMethod
@@ -227,6 +274,12 @@ export class PlanUsageServiceTests {
     Assert.areEqual("83", host.planUsage.list().map(t => t.windows.map(w => w.usedPercent).join()).join(";"));
     Assert.areEqual(JSON.stringify(same.toJson()), JSON.stringify(host.planUsage.list()[0]?.toJson()));
     Assert.areEqual(2, host.listener.count(EventName.PlanUsageUpdated));
+  }
+
+  private static async keptAsync(host: CoreHost): Promise<AccountLimits> {
+    const limits = new AccountLimits(host.context);
+    await host.planUsage.restoreAsync(limits, []);
+    return limits;
   }
 
   private static usageOf(host: CoreHost): PlanUsage {

@@ -1770,6 +1770,21 @@ export interface IPlanUsageService {
   forgetLimitAsync(providerId: string): Promise<void>;
 
   /**
+   * Drops everything kept of a provider's plan use, its limit pools' stops included, once the provider runs on another account, and publishes
+   * `PlanUsageCleared`. A plan read that names another plan than the one kept does the same by itself, before it is kept.
+   * @param kind The kind's id.
+   * @param providerId The `Provider` id.
+   */
+  forgetAccount(kind: string, providerId: string): void;
+
+  /**
+   * Tells a provider's accounts apart, so what a read or a reply that began on an earlier one reports can be left out.
+   * @param providerId The `Provider` id, or `null` for the provider's default sign-in, whose number never changes.
+   * @returns A number that stays the same until `forgetAccount`.
+   */
+  accountOf(providerId: string | null): number;
+
+  /**
    * Stops a limit pool once its provider refused a reply at its limit, and publishes its plan use. The stop holds until its reset, or until a read
    * that began after it shows room in every window of the pool; a later read can move the reset only later.
    * @param kind The kind's id.
@@ -3375,6 +3390,13 @@ export interface IProvidersService {
    */
   checkAsync(params: ProviderIdParams): Promise<Provider>;
 
+  /**
+   * Calls a listener each time a provider runs on another account than before, right before that change's `ProviderUpdated`: on another profile
+   * directory, API key or server address, after a check found it signed out or signed in with another account, organization or plan than the last
+   * one known, whose limits no longer count. The limits kept for the provider are gone by then.
+   * @param listener Takes the provider as it is now.
+   */
+  onAccountChanged(listener: (provider: Provider) => void): void;
   /**
    * Checks a provider whose service refused its sign-in during a reply, as `checkAsync` does, and records `AuthStatus.Expired` when the check still
    * finds it signed in, since the check reads the stored sign-in and the service just refused it; the next check decides again.
@@ -17074,6 +17096,16 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
+  public forgetAccount(kind: string, providerId: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public accountOf(providerId: string | null): number;
+
+  /**
+   * @inheritdoc
+   */
   public list(): readonly PlanUsage[];
 
   /**
@@ -17155,6 +17187,11 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public checkAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
+  public onAccountChanged(listener: (provider: Provider) => void): void;
 
   /**
    * @inheritdoc
@@ -18945,6 +18982,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public secretWaitOn(signal: AbortSignal): ISecretWait;
   /** Counts the reply's wait for a saved secret with the given timer instead of Node's. */
   public timeWith(timer: ITimer): void;
+
+  /**
+   * Whether the reply's provider changed its account since the reply began, so the limits and the plan use the reply reports belong to the old one.
+   */
+  public get leftItsAccount(): boolean;
 
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.

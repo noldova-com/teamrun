@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Event, EventName, PlanUsage, PlanWindow, type Provider, type UsageResets } from "@noldova/teamrun.protocol";
+import { Event, EventName, PlanUsage, PlanUsageParams, PlanWindow, type Provider, type UsageResets } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
@@ -25,6 +25,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   private readonly planReads: Map<string, string> = new Map();
   private readonly resets: Map<string, AbortController> = new Map();
   private readonly stops: Map<string, LimitStop> = new Map();
+  private readonly accounts: Map<string, number> = new Map();
   private limits: AccountLimits | null = null;
   private writes: Promise<void> = Promise.resolve();
 
@@ -35,6 +36,10 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
 
   public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null,
     resets: UsageResets | null = null): PlanUsage {
+    if (!Object.isUndefined(plan) && !Object.isNull(plan) && this.isOtherPlan(kind, providerId, plan, readAt)) {
+      this.forgetUses(kind, providerId);
+      this.write(providerId, null, null);
+    }
     const recorded = [...new Set(windows.map(t => t.pool))]
       .map(t => this.recordPool(kind, providerId, t, windows.filter(u => u.pool === t), readAt, plan, resets));
     return recorded[0] ?? this.recordPool(kind, providerId, null, windows, readAt, plan, resets);
@@ -42,6 +47,15 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
 
   public async forgetLimitAsync(providerId: string): Promise<void> {
     await this.limits?.forgetAsync(new LimitedAccount(providerId, null));
+  }
+
+  public forgetAccount(kind: string, providerId: string): void {
+    this.accounts.set(providerId, this.accountOf(providerId) + 1);
+    this.forgetUses(kind, providerId);
+  }
+
+  public accountOf(providerId: string | null): number {
+    return Object.isNull(providerId) ? 0 : this.accounts.get(providerId) ?? 0;
   }
 
   public stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void {
@@ -99,6 +113,24 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
       (planned ? resets : kept?.resets) ?? null), stop);
   }
 
+  private isOtherPlan(kind: string, providerId: string | null, plan: string, readAt: string): boolean {
+    return [...this.usages].some(([key, t]) => t.kind === kind && t.providerId === providerId && !Object.isNull(t.plan) && t.plan !== plan
+      && (this.planReads.get(key) ?? "") <= readAt);
+  }
+
+  private forgetUses(kind: string, providerId: string | null): void {
+    for (const [key, usage] of [...this.usages])
+      if (usage.kind === kind && usage.providerId === providerId) {
+        if (!Object.isNull(usage.pool))
+          this.remember(key, providerId, usage.pool, null);
+        this.resets.get(key)?.abort();
+        this.resets.delete(key);
+        this.planReads.delete(key);
+        this.usages.delete(key);
+      }
+    this.events.publish(new Event(EventName.PlanUsageCleared, new PlanUsageParams(kind, providerId).toJson()));
+  }
+
   private hold(kind: string, providerId: string | null, pool: string | null, stop: LimitStop): void {
     const key = PlanUsageService.keyOf(kind, providerId, pool);
     const kept = this.usages.get(key) ?? new PlanUsage(kind, providerId, [], stop.seenAt, null, false, null, pool);
@@ -124,6 +156,10 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
       this.stops.delete(key);
     else
       this.stops.set(key, stop);
+    this.write(providerId, pool, stop);
+  }
+
+  private write(providerId: string | null, pool: string | null, stop: LimitStop | null): void {
     const limits = this.limits;
     if (Object.isNull(limits) || Object.isNull(providerId))
       return;

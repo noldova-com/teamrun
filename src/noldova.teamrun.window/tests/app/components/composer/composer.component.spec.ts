@@ -11060,6 +11060,8 @@ describe("ComposerComponent", () => {
       expect(statusItem().state().tooltip)
         .toMatch(/^Codex[^.]*\. Near the plan limit\. 5-hour: 83% used, no reset time reported\. Weekly: 20% used, no reset time reported\.$/);
       expect(context.count(MethodName.PlanUsageRead)).toBe(1);
+      context.emit(EventName.PlanUsageCleared, read.toJson());
+      await Wait.until(() => expect([statusItem().state().text, context.count(MethodName.PlanUsageRead)]).toEqual(["5h 64% · Week 20%", 2]));
 
       fixture.destroy();
       expect(statusItem().state()).toBe(UsageFormatterService.hidden);

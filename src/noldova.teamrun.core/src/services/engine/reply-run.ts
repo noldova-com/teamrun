@@ -170,6 +170,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly log: ILog | null;
   private readonly tasks: IBackgroundTasksService | null;
   private readonly planUsage: IPlanUsageService | null;
+  private readonly planAccount: number;
   private readonly wakes: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>) => Promise<WakeTurn | null>) | null;
   private readonly checkpoints: ReplyCheckpoints | null;
   private readonly folder: WorkFolder | null;
@@ -284,6 +285,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.log = log;
     this.tasks = tasks;
     this.planUsage = planUsage;
+    this.planAccount = Object.isNull(planUsage) ? 0 : planUsage.accountOf(provenance.providerId);
     this.wakes = wakes;
     this.checkpoints = checkpoints;
     this.folder = folder;
@@ -312,6 +314,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private createSecretNotice(timer: ITimer): SecretWaitNotice {
     return new SecretWaitNotice(t => this.recordDetailAsync(new TurnDetail(DetailKind.Note, t, null, null)), this.log, timer);
+  }
+
+  public get leftItsAccount(): boolean {
+    return !Object.isNull(this.planUsage) && this.planUsage.accountOf(this.provenance.providerId) !== this.planAccount;
   }
 
   public get limit(): UsageLimit | null {
@@ -918,7 +924,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {
-    this.planUsage?.record(this.provenance.requested.kind, this.provenance.providerId, windows, readAt);
+    if (!this.leftItsAccount)
+      this.planUsage?.record(this.provenance.requested.kind, this.provenance.providerId, windows, readAt);
     await this.notePlanAfterFailureAsync();
   }
 
@@ -1570,7 +1577,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
-      if (!Object.isNull(result.limit) && !Object.isNull(this.pool))
+      if (!Object.isNull(result.limit) && !Object.isNull(this.pool) && !this.leftItsAccount)
         this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
       const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
       const failure = this.failureText(result);

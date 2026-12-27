@@ -390,7 +390,7 @@ export class ReplySustain {
 
   public async noteLimitAsync(provider: Provider | null, run: ReplyRun): Promise<void> {
     const limit = run.limit;
-    if (Object.isNull(provider) || Object.isNull(limit))
+    if (Object.isNull(provider) || Object.isNull(limit) || run.leftItsAccount)
       return;
     const account = await this.sustain.accountOfAsync(new TeammateFallback(provider.id, run.requested.model));
     if (!Object.isNull(account.pool))
