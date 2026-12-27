@@ -6469,6 +6469,8 @@ describe("ChatStoreService", () => {
     expect(store.providers().map(t => t.id)).toEqual(["a2", "a1"]);
     await store.checkProvider("a2");
     expect(store.providers()[0]?.authStatus).toBe(AuthStatus.LoggedIn);
+    const checks: ((value: JsonValue) => void)[] = [];
+    context.answer(MethodName.ProviderCheck, () => new Promise(resolve => checks.push(resolve)));
     expect(await store.updateProvider("a2", "Office", "D:\\o")).toBe(true);
     expect(context.parametersOf(MethodName.ProviderUpdate)).toEqual({ providerId: "a2", label: "Office", profileDir: "D:\\o" });
     expect(await store.updateProvider("a2", "Office", "D:\\o", "D:\\agy\\agy_acp_server.exe")).toBe(true);

@@ -752,7 +752,8 @@ describe("ProviderDialogComponent", () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
       false, false, true, false, [], true);
     const provider = new Provider("a3", "local", "Folder", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
-    await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()]).answer(MethodName.ProviderUpdate, () => provider.toJson()), provider);
+    await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()]).answer(MethodName.ProviderList, () => [provider.toJson()])
+      .answer(MethodName.ProviderUpdate, () => provider.toJson()), provider);
 
     expect(field<HTMLInputElement>(".nol-teamrun-server-address").value).toBe("");
     fixture.debugElement.query(By.css(".nol-teamrun-server-address")).triggerEventHandler("input", { target: document.createElement("div") });
