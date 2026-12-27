@@ -130,6 +130,34 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async keepsNoLateReportOfAPlanAReadShowedLeftAndCountsThoseOfTheNewOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, gemini } = await ReplySustainTests.arrangePoolsAsync(host);
+    const key = `${work.id}/gemini-neon`;
+    const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
+    const window = (percent: number, pool: string): PlanWindow => new PlanWindow(PlanWindowName.Weekly, percent, reset, null, null, false, null, pool);
+    host.planUsage.record("fake", work.id, [window(90, "gemini")], new Date(0).toISOString(), "pro");
+    host.adapter.limits.set(key, new UsageLimit(reset));
+    host.adapter.holdTurn = async () => {
+      host.adapter.holdTurn = null;
+      host.planUsage.record("fake", work.id, [window(5, "gemini")], new Date().toISOString(), "plus");
+      await host.adapter.lastListener?.onPlanUsageAsync([window(100, "3p")], new Date().toISOString());
+    };
+
+    await ReplySustainTests.ask(host, chat, gemini, "one");
+    await host.planUsage.whenKeptAsync();
+    const late = [...(await new AccountLimits(host.context).listStopsAsync()).keys()].map(t => t.key).join();
+    const shown = host.planUsage.list().filter(t => t.providerId === work.id).map(t => `${t.pool} ${t.usedUp}`).join();
+    const asked = host.adapter.requests.length;
+    await ReplySustainTests.ask(host, chat, gemini, "two");
+    await host.planUsage.whenKeptAsync();
+    const fresh = [...(await new AccountLimits(host.context).listStopsAsync()).keys()].map(t => t.key).join();
+
+    Assert.areEqual(JSON.stringify(["", "gemini false", work.id]), JSON.stringify([late, shown, host.adapter.requests[asked]?.provider?.id]));
+    Assert.areEqual(`${work.id}/gemini`, fresh);
+  }
+
+  @TestMethod
   public async movesOnlyTheTeammatesWhoseModelSharesAUsedUpLimitAndBackOnceItResets(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, gemini, claude } = await ReplySustainTests.arrangePoolsAsync(host);
@@ -726,6 +754,41 @@ export class ReplySustainTests {
 
     await host.until("the noted sign-in", async () => (await host.providers.findAsync(work.id))?.authStatus === AuthStatus.LoggedOut);
     Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData(false, false, false, AuthStatus.Expired)
+  @TestData(false, true, false, AuthStatus.LoggedIn)
+  @TestData(false, true, true, AuthStatus.LoggedIn)
+  @TestData(true, false, false, AuthStatus.Expired)
+  @TestData(true, true, false, AuthStatus.LoggedIn)
+  @TestData(true, true, true, AuthStatus.LoggedIn)
+  public async notesARefusedSignInOnlyOnTheAccountItsTurnBeganOn(isWake: boolean, isReplaced: boolean, isDuringCheck: boolean,
+    noted: AuthStatus): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, false);
+    const checkOf = (account: string): SignInCheck => new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity(account, "plus"), "1.0.0", null);
+    const replaceAsync = async (): Promise<void> => {
+      host.adapter.signInCheck = checkOf(isReplaced ? "other@example.com" : "dev@example.com");
+      if (!isDuringCheck)
+        await host.providers.checkAsync(new ProviderIdParams(work.id));
+    };
+    host.adapter.signInCheck = checkOf("dev@example.com");
+    await host.providers.checkAsync(new ProviderIdParams(work.id));
+
+    if (isWake) {
+      await ReplySustainTests.ask(host, chat, bob, "one");
+      await ReplySustainTests.wokenAsync(host, new TurnWake("item-1", "npm run build"), "", null, ReplyAction.SignIn, null, replaceAsync);
+    }
+    else {
+      host.adapter.outcome = TurnOutcome.Failed;
+      host.adapter.action = ReplyAction.SignIn;
+      host.adapter.holdTurn = replaceAsync;
+      await ReplySustainTests.ask(host, chat, bob, "one");
+    }
+
+    Assert.areEqual(isDuringCheck ? 2 : 3, host.adapter.checkedProviders.length);
+    Assert.areEqual(noted, (await host.providers.findAsync(work.id))?.authStatus);
   }
 
   @TestMethod
@@ -2096,7 +2159,7 @@ export class ReplySustainTests {
   }
 
   private static async wokenAsync(host: CoreHost, asked: TurnWake, written: string, limit: UsageLimit | null, action: ReplyAction | null = null,
-    source: WakeTurn | null = null): Promise<WakeTurn> {
+    source: WakeTurn | null = null, beforeEnd: (() => Promise<void>) | null = null): Promise<WakeTurn> {
     const listener = source ?? host.adapter.lastListener;
     Assert.isNotNull(listener);
     const wake = await listener.onWakeAsync(asked);
@@ -2104,6 +2167,7 @@ export class ReplySustainTests {
     await wake.onStartedAsync(new TurnStart("session-1", true, null));
     if (written.length > 0)
       await wake.onDetailAsync(new TurnDetail(DetailKind.Text, written, null, "w-1"));
+    await beforeEnd?.();
     const failed = !Object.isNull(limit) || !Object.isNull(action);
     wake.end(new TurnResult(failed ? TurnOutcome.Failed : TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null),
       failed ? "The provider refused the turn." : null, null, action, limit));

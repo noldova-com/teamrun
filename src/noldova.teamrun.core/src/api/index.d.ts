@@ -1789,7 +1789,7 @@ export interface IPlanUsageService {
   /**
    * Tells a provider's accounts apart, so what a read or a reply that began on an earlier one reports can be left out.
    * @param providerId The `Provider` id, or `null` for the provider's default sign-in, whose number never changes.
-   * @returns A number that stays the same until `forgetAccount`.
+   * @returns A number that stays the same until `forgetAccount`, or until a plan read names another plan than the one kept.
    */
   accountOf(providerId: string | null): number;
 
@@ -3440,11 +3440,13 @@ export interface IProvidersService {
   /**
    * Checks a provider whose service refused its sign-in during a reply, as `checkAsync` does, and records `AuthStatus.Expired` when the check still
    * finds it signed in, since the check reads the stored sign-in and the service just refused it; the next check decides again.
+   * A refusal of an account the provider has left, also during the check, isn't recorded.
    * @param params The provider id.
+   * @param isOnItsAccount Whether the provider still runs on the account the reply began on; asked once the check has ended.
    * @returns The provider as recorded.
    * @throws ServiceException as `checkAsync` does.
    */
-  noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
+  noteSignInRefusedAsync(params: ProviderIdParams, isOnItsAccount: () => boolean): Promise<Provider>;
 
   /**
    * Lists a provider's own MCP servers by name and state, through its adapter, for the MCP servers panel.
@@ -17392,7 +17394,7 @@ export declare class ProvidersService implements IProvidersService {
   /**
    * @inheritdoc
    */
-  public noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
+  public noteSignInRefusedAsync(params: ProviderIdParams, isOnItsAccount: () => boolean): Promise<Provider>;
 
   /**
    * @inheritdoc
@@ -19216,7 +19218,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public timeWith(timer: ITimer): void;
 
   /**
-   * Whether the reply's provider changed its account since the reply began, so the limits and the plan use the reply reports belong to the old one.
+   * Whether the reply's provider changed its account or plan since the reply began, so what the reply reports of its limits, plan use and
+   * sign-in belongs to the old one.
    */
   public get leftItsAccount(): boolean;
 
