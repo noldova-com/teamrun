@@ -503,7 +503,7 @@ export class RuntimePart implements IRuntimePart {
     context.onClientClosed(t => clients.close(t));
     context.onWindowKeys(t => drafts.sweepWritesAsync(t));
     const outside = new OutsideSessions(context.settings, context.secrets, engine, events, new NodeTimer(),
-      () => this.endpoints(context.log), context.log, context.appWindows);
+      () => this.endpoints(context.log), context.log, context.appWindows, events);
     this.outside = outside;
     await outside.startAsync();
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideConnectionRead), new OutsideConnectionMethod(() => outside.readAsync()));

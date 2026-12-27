@@ -12,13 +12,14 @@ import { userEvent } from "vitest/browser";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { MethodName, OutsideConnection } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, OutsideConnection } from "@noldova/teamrun.protocol";
 import { ClipboardWriter, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { OutsideConnectionViewComponent } from "../../../../src/app/components/outside-connection-view/outside-connection-view.component";
 import { KeyringWait } from "../../../../src/app/models/keyring-wait";
 import { ClockService } from "../../../../src/app/services/clock.service";
+import { Resources } from "../../../../src/resources";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -222,6 +223,59 @@ describe("OutsideConnectionViewComponent", () => {
     ]);
     expect(element().querySelector(".nol-teamrun-outside-failed")).toBeNull();
     expect(element().querySelector(".nol-teamrun-reset-token")).toBeNull();
+  });
+
+  it("reads again when the runtime part applied the settings, showing On, a new port and the token, and stops when it closes", async () => {
+    connection = new OutsideConnection(false, url, null, null, null);
+    await create();
+    const reads = (): number => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.OutsideConnectionRead)).length;
+    const before = cells();
+    connection = new OutsideConnection(true, "http://127.0.0.1:47392/mcp", token, null, null);
+    context.emit(EventName.OutsideConnectionChanged, null);
+    await Wait.until(() => expect(cells().map(t => t[1])).toEqual(["On", "http://127.0.0.1:47392/mcp", hidden]));
+    await click(".nol-teamrun-show-token");
+    context.emit(EventName.OutsideConnectionChanged, null);
+    await Wait.until(() => expect(reads()).toBe(3));
+    await fixture.whenStable();
+    const kept = texts(".nol-teamrun-outside-token code");
+    fixture.destroy();
+    context.emit(EventName.OutsideConnectionChanged, null);
+
+    expect(before[0]?.[1]).toBe(Resources.outsideOff);
+    expect([kept, reads()]).toEqual([[token], 3]);
+  });
+
+  it("keeps the answer of the latest read when an earlier one ends after it", async () => {
+    await create();
+    const answers: ((value: JsonValue) => void)[] = [];
+    context.answer(MethodName.OutsideConnectionRead, () => new Promise(resolve => answers.push(resolve)));
+    context.emit(EventName.OutsideConnectionChanged, null);
+    context.emit(EventName.OutsideConnectionChanged, null);
+    await Wait.until(() => expect(answers).toHaveLength(2));
+    const [first, second] = answers;
+    second?.(new OutsideConnection(false, url, null, null, null).toJson());
+    await Wait.until(() => expect(cells()[0]?.[1]).toBe(Resources.outsideOff));
+    first?.(connection.toJson());
+    await fixture.whenStable();
+
+    expect(cells()[0]?.[1]).toBe(Resources.outsideOff);
+  });
+
+  it("offers Retry for a failed read, which reads once at a time and then shows the connection", async () => {
+    let refuse: (reason: Error) => void = () => undefined;
+    await create(t => t.answer(MethodName.OutsideConnectionRead, () => new Promise((_, reject) => refuse = reject)), clipboard, false);
+    refuse(new Error("The runtime stopped."));
+    await Wait.until(() => expect(texts(".nol-teamrun-retry-read")).toEqual([Resources.retryLabel]));
+    const answers: ((value: JsonValue) => void)[] = [];
+    context.answer(MethodName.OutsideConnectionRead, () => new Promise(resolve => answers.push(resolve)));
+    await click(".nol-teamrun-retry-read");
+    await click(".nol-teamrun-retry-read");
+    const waiting = [answers.length, part(".nol-teamrun-retry-read").getAttribute("aria-disabled")];
+    answers.forEach(t => t(connection.toJson()));
+    await Wait.until(() => expect(cells()[0]?.[1]).toBe("On"));
+
+    expect(waiting).toEqual([1, "true"]);
+    expect(element().querySelector(".nol-teamrun-read-failed")).toBeNull();
   });
 
   it("shows the port's failure as the state, in the error colour", async () => {

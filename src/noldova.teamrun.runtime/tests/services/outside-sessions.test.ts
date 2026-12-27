@@ -21,6 +21,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
 import { HeldPortServer } from "../fixtures/held-port-server.fixture.js";
+import { RecordingEventSink } from "../fixtures/recording-event-sink.fixture.js";
 import { RefusingServer } from "../fixtures/refusing-server.fixture.js";
 
 @TestClass
@@ -69,6 +70,33 @@ export class OutsideSessionsTests {
     Assert.isTrue(again.sessions.acceptsSessionToken(token));
     Assert.isFalse(again.sessions.acceptsSessionToken("wrong"));
     Assert.areEqual(1, again.secrets.saves);
+  }
+
+  @TestMethod
+  public async saysEachTimeItsSettingsWereAppliedOrItsTokenResetUntilItCloses(): Promise<void> {
+    await using rig = new Rig();
+    rig.settings.write(Resources.outsidePortSetting, await rig.holdPortAsync());
+    const counts: number[] = [];
+    const settledAsync = async (): Promise<void> => {
+      await rig.sessions.readAsync();
+      await Rig.turnsUntilAsync(() => rig.sink.events.length > counts.length);
+      counts.push(rig.sink.events.length);
+    };
+
+    await rig.sessions.startAsync();
+    await settledAsync();
+    rig.settings.write(Resources.outsideSessionsSetting, true);
+    await settledAsync();
+    await rig.sessions.resetAsync();
+    await settledAsync();
+    rig.secrets.saveFailure = new Error("The keyring is locked.");
+    await Assert.throwsAsync(() => rig.sessions.resetAsync(), Error);
+    await settledAsync();
+    await rig.sessions.closeAsync();
+
+    Assert.areEqual("1,2,3,4", counts.join());
+    Assert.areEqual(4, rig.sink.events.length);
+    Assert.areEqual(EventName.OutsideConnectionChanged, [...new Set(rig.sink.events.map(t => t.name))].join());
   }
 
   @TestMethod
@@ -644,6 +672,7 @@ class Rig implements AsyncDisposable {
   public readonly secrets: MemorySecrets;
   public readonly outside: FakeOutside = new FakeOutside();
   public readonly events: EventHub = new EventHub();
+  public readonly sink: RecordingEventSink = new RecordingEventSink();
   public readonly timer: HeldTimer = new HeldTimer();
   public readonly log: RecordingLog = new RecordingLog();
   public readonly windows: FakeAppWindows = new FakeAppWindows();
@@ -657,7 +686,8 @@ class Rig implements AsyncDisposable {
   public constructor(settings: DeclaredSettings = new DeclaredSettings(), secrets: MemorySecrets = new MemorySecrets()) {
     this.settings = settings;
     this.secrets = secrets;
-    this.sessions = new OutsideSessions(settings, secrets, this.outside, this.events, this.timer, () => this.endpoint(), this.log, this.windows);
+    this.sessions = new OutsideSessions(settings, secrets, this.outside, this.events, this.timer, () => this.endpoint(), this.log, this.windows,
+      this.sink);
   }
 
   public static async onAsync(): Promise<Rig> {

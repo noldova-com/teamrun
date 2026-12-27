@@ -1952,7 +1952,9 @@ export declare enum EventName {
    * A provider's model list has waited for a saved secret for two seconds, or the secret's read ended. Payload: every list that waits now, as
    * `ModelListWaitList` answers.
    */
-  ModelListWaitsChanged = "ModelListWaitsChanged"
+  ModelListWaitsChanged = "ModelListWaitsChanged",
+  /** The outside sessions' settings were applied or their token was reset, so `OutsideConnectionRead` can answer something else. Payload: none. */
+  OutsideConnectionChanged = "OutsideConnectionChanged"
 }
 
 /**

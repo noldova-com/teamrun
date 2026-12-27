@@ -9,7 +9,8 @@
 import { Component, DestroyRef, computed, inject, signal, type Signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import type { OutsideConnection } from "@noldova/teamrun.protocol";
+import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { EventName, type OutsideConnection } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -46,6 +47,8 @@ export class OutsideConnectionViewComponent {
   protected readonly copied: CopiedMoment<string> = new CopiedMoment<string>(this.clock);
   protected readonly resetting: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
+  protected readonly readError: WritableSignal<string | null> = signal(null);
+  protected readonly isReading: WritableSignal<boolean> = signal(false);
   protected readonly clipboard: ClipboardWriter | null = inject(ClipboardWriter, { optional: true });
   protected readonly setups: Signal<readonly { readonly title: string; readonly text: string }[]> = computed(() => {
     const url = this.connection()?.url ?? null;
@@ -53,11 +56,15 @@ export class OutsideConnectionViewComponent {
       { title: Resources.outsideClaudeSetup, text: Resources.formatClaudeSetup(url) }];
   });
   private readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private reads: number = 0;
   private readonly stopWaiting: () => void = this.clock.after(Resources.keyringWaitDelay,
     () => this.reading.set(KeyringWait.textOf(navigator.platform, Resources.readingOutside)));
 
   public constructor() {
+    const release = this.context.onEvent(Resources.formatQualifiedName(EventName.OutsideConnectionChanged), () => void this.read());
     inject(DestroyRef).onDestroy(() => {
+      release();
       this.stopWaiting();
       this.copied.dispose();
     });
@@ -79,9 +86,10 @@ export class OutsideConnectionViewComponent {
   protected async reset(): Promise<void> {
     this.resetting.set(true);
     try {
-      this.connection.set(await this.store.resetOutsideToken());
-      this.shown.set(false);
-      this.copied.clear();
+      const connection = await this.store.resetOutsideToken();
+      this.reads++;
+      this.isReading.set(false);
+      this.show(connection);
     }
     catch (error) {
       this.fail(error);
@@ -91,19 +99,38 @@ export class OutsideConnectionViewComponent {
     }
   }
 
+  protected async retry(): Promise<void> {
+    if (!this.isReading())
+      await this.read();
+  }
+
   private fail(error: unknown): void {
-    this.error.set(error instanceof Error ? error.message : String(error));
+    this.error.set(OutsideConnectionViewComponent.textOf(error));
+  }
+
+  private show(connection: OutsideConnection): void {
+    if (connection.token !== this.connection()?.token) {
+      this.shown.set(false);
+      this.copied.clear();
+    }
+    this.connection.set(connection);
+    this.readError.set(null);
   }
 
   private async read(): Promise<void> {
-    try {
-      this.connection.set(await this.store.readOutsideConnection());
-    }
-    catch (error) {
-      this.fail(error);
-    }
-    finally {
-      this.stopWaiting();
-    }
+    this.reads++;
+    const read = this.reads;
+    this.isReading.set(true);
+    const answer = await this.store.readOutsideConnection().then(t => (): void => this.show(t),
+      (error: unknown) => (): void => this.readError.set(OutsideConnectionViewComponent.textOf(error)));
+    if (read !== this.reads)
+      return;
+    this.stopWaiting();
+    this.isReading.set(false);
+    answer();
+  }
+
+  private static textOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 }
