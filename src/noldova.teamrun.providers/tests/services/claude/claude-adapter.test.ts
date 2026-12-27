@@ -7101,8 +7101,8 @@ export class ClaudeAdapterTests {
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("fresh", "none", null, []), SdkMessages.success("fresh", "ok")]));
     const listener = new RecordingTurnListener();
 
-    const result = await host.createAdapter().runTurn(new TurnRequest(null, host.directory.path, "Continue", new RequestedSettings("claude", null, null), "kept", [],
-      null, "full transcript", {}, compacts), listener, new AbortController().signal);
+    const result = await host.createAdapter(undefined, undefined, ClaudeTestHost.waitingForRefusal(60_000)).runTurn(new TurnRequest(null, host.directory.path,
+      "Continue", new RequestedSettings("claude", null, null), "kept", [], null, "full transcript", {}, compacts), listener, new AbortController().signal);
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, compacts ? null : "fresh", null]), JSON.stringify([result.outcome, result.nativeSessionId, result.error]));
     Assert.areEqual(compacts ? "/compact" : "Continue,full transcript", host.factory.promptTexts.join(","));
@@ -7110,6 +7110,27 @@ export class ClaudeAdapterTests {
       : "The native session could not be resumed, so a fresh one was started: Claude Code continues a session only on the account or API key that started it.",
       listener.texts[0]);
     Assert.isFalse(JSON.stringify([listener.texts, listener.details, result]).includes("@example.com"));
+  }
+
+  @TestMethod
+  @TestData(1)
+  @TestData(2)
+  public async endsAsStoppedWhenThePersonStopsItWhileItWaitsForARefusal(tries: number): Promise<void> {
+    using host = new ClaudeTestHost();
+    const timings = ClaudeTestHost.waitingForRefusal(tries === 1 ? 60_000 : 500);
+    const stop = new AbortController();
+    const ended = new Error("Claude Code process exited with code 1");
+    const [first, second] = [new FakeClaudeQuery([new FailureStep(ended)]), new FakeClaudeQuery([new FailureStep(ended)])];
+    (tries === 1 ? first : second).onEnded = () => stop.abort();
+    host.factory.next = first;
+    host.factory.queued.push(second);
+    const listener = new RecordingTurnListener();
+
+    const result = await host.createAdapter(undefined, undefined, timings).runTurn(ClaudeAdapterTests.resumeRequest(host, "kept"), listener, stop.signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, null]), JSON.stringify([result.outcome, result.error]));
+    Assert.areEqual(tries, host.factory.queries.length);
+    Assert.areEqual(0, listener.details.length);
   }
 
   @TestMethod

@@ -2234,6 +2234,7 @@ export declare class ProviderTimings {
    * How long Grok may take to answer a command's move, and then to say that it moved the command, in milliseconds.
    */
   public readonly commandMoveWait: number;
+  public readonly refusalWait: number;
 
   /**
    * Initializes the timings.
@@ -2257,9 +2258,10 @@ export declare class ProviderTimings {
    * @param idleLimit How long a kept session with no turn, or a kept process with no session left, stays open, in milliseconds.
    * @param stopReportWait How long a stopped ACP turn may take to settle before the session log names the step it still waits on, in milliseconds.
    * @param commandMoveWait How long Grok may take to answer a command's move, and then to say that it moved the command, in milliseconds.
+   * @param refusalWait How long a Claude turn whose session didn't open waits for a refusal on stderr, in milliseconds.
    * @throws ArgumentOutOfRangeException when a value is not a positive integer.
    */
-  public constructor(versionTimeout: number, signInCheckTimeout: number, initializeTimeout: number, requestTimeout: number, interruptTimeout: number, interruptGrace: number, stopGrace: number, killWait: number, abortGrace: number, streamInterval: number, resumeRetryDelay: number, wakeGrace?: number, taskOutputInterval?: number, accountTimeout?: number, modelListTimeout?: number, silenceLimit?: number, idleLimit?: number, stopReportWait?: number, commandMoveWait?: number);
+  public constructor(versionTimeout: number, signInCheckTimeout: number, initializeTimeout: number, requestTimeout: number, interruptTimeout: number, interruptGrace: number, stopGrace: number, killWait: number, abortGrace: number, streamInterval: number, resumeRetryDelay: number, wakeGrace?: number, taskOutputInterval?: number, accountTimeout?: number, modelListTimeout?: number, silenceLimit?: number, idleLimit?: number, stopReportWait?: number, commandMoveWait?: number, refusalWait?: number);
 
   /**
    * Returns the production timings.
@@ -4450,6 +4452,7 @@ export declare class Resources {
   public static readonly idleLimitParameterName: string;
   public static readonly stopReportWaitParameterName: string;
   public static readonly commandMoveWaitParameterName: string;
+  public static readonly refusalWaitParameterName: string;
   /**
    * Codex local-image input discriminator.
    */
@@ -12097,7 +12100,8 @@ export declare class ClaudeTurn {
 
   /**
    * Reads from the turn's error and from what Claude Code writes to stderr whether it refused another account's session, for a turn that failed before it
-   * started. stderr can arrive after the answer, so it waits for that line, up to the limit.
+   * started. stderr can arrive after the answer, so it waits for that line, up to the limit. A turn stopped
+   * during the wait ends as interrupted.
    * @param stderr What Claude Code writes to stderr.
    * @param limit How long to wait for the line, in milliseconds.
    * @param signal Ends the wait.

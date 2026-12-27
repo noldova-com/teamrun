@@ -198,6 +198,8 @@ export class ClaudeTurn {
     this.accountRefused = !this.started && this.currentOutcome === TurnOutcome.Failed
       && (Resources.claudeAccountRefusalPattern.test(String(this.currentError))
         || await stderr.holdsAsync(Resources.claudeAccountRefusalPattern, limit, signal));
+    if (signal.aborted && this.currentOutcome === TurnOutcome.Failed)
+      this.currentOutcome = TurnOutcome.Interrupted;
   }
 
   public async finishAsync(): Promise<void> {

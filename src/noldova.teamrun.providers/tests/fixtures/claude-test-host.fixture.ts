@@ -28,11 +28,16 @@ export class ClaudeTestHost implements Disposable {
   public readonly terminator: ProcessTerminator = new ProcessTerminator(process.platform);
   public readonly starter: WatchingProcessStarter = new WatchingProcessStarter(() => undefined);
   public readonly runner: CommandRunner = new CommandRunner(this.starter);
-  public readonly timings: ProviderTimings = new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20, 50, 40);
+  public readonly timings: ProviderTimings = ClaudeTestHost.waitingForRefusal(1);
   public readonly versionReader: ExecutableVersionReader = new UntimedVersionReader(this.starter);
   public readonly factory: FakeClaudeQueryFactory = new FakeClaudeQueryFactory();
   public readonly timer: ManualTimer = new ManualTimer();
   public readonly idleTimer: ManualTimer = new ManualTimer();
+
+  public static waitingForRefusal(limit: number): ProviderTimings {
+    return new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20, 50, 40, undefined, undefined, undefined, undefined, undefined, undefined,
+      limit);
+  }
 
   public createAdapter(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand | null = this.command, timings: ProviderTimings = this.timings,
     homeDirectory?: string, log: ILog | null = null, readStepLimit?: () => number | null, platform?: string): ClaudeAdapter {

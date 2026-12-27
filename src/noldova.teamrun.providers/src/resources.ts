@@ -3191,6 +3191,7 @@ export class Resources {
   public static readonly idleLimitParameterName: string = "idleLimit";
   public static readonly stopReportWaitParameterName: string = "stopReportWait";
   public static readonly commandMoveWaitParameterName: string = "commandMoveWait";
+  public static readonly refusalWaitParameterName: string = "refusalWait";
 
   public static readonly codexNotFound: string = "The Codex CLI was not found. Install it with `npm install -g @openai/codex` and sign in once with `codex login`.";
   public static readonly claudeNotFound: string = "The Claude Code executable was not found. Install Claude Code and sign in once with `claude auth login`.";

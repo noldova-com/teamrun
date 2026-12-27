@@ -793,7 +793,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       }
 
       if (!Object.isNull(resume) && !SessionLoss.isSaidIn(ClaudeAdapter.withoutStderr(String(turn.error)), resume))
-        await turn.readAccountRefusalAsync(chat.stderr, Resources.claudeRefusalWait, signal);
+        await turn.readAccountRefusalAsync(chat.stderr, this.timings.refusalWait, signal);
       return turn;
     }
     catch (error) {
