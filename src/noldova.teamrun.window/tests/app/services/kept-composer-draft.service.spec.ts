@@ -143,6 +143,34 @@ describe("KeptComposerDraftService", () => {
         .toEqual([{ "a+b": "First\n\nSecond" }, ["Second", { "a+b": "Second\n\nFirst" }], "First", { "a+b": "First" }]);
     });
 
+    it.each([{ name: "first", isFirstEarlier: true }, { name: "second", isFirstEarlier: false }])(
+      "puts two messages that couldn't be sent back in the order they were sent when the $name one ends first", ({ isFirstEarlier }) => {
+        const drafts = new KeptComposerDraftService();
+        const files = ["plan.txt", "notes.txt"].map(t => new PickedAttachment(new File(["a"], t)));
+        const both = [sending(drafts, "First", files.slice(0, 1)), sending(drafts, "Second", files.slice(1))];
+        both.forEach(t => t.release());
+        const next = drafts.open("a+b", view);
+        next.edit(new ComposerDraft("a+b", "Next", []));
+
+        for (const draft of isFirstEarlier ? both : both.toReversed())
+          draft.endSending(false);
+
+        expect([next.take().text, next.take().attachments, stored()])
+          .toEqual(["First\n\nSecond\n\nNext", files, { "a+b": { text: "First\n\nSecond\n\nNext", files: ["plan.txt", "notes.txt"] } }]);
+      });
+
+    it("puts a message that couldn't be sent above the box when the person changed what came back before it", () => {
+      const drafts = new KeptComposerDraftService();
+      const [first, second] = [sending(drafts, "First"), sending(drafts, "Second")];
+      const next = drafts.open("a+b", view);
+
+      first.endSending(false);
+      next.edit(new ComposerDraft("a+b", "First, changed", []));
+      second.endSending(false);
+
+      expect(next.take().text).toBe("Second\n\nFirst, changed");
+    });
+
     it("ends a draft that sends nothing without a change", () => {
       const drafts = new KeptComposerDraftService();
       const draft = drafts.open("a+b", view);

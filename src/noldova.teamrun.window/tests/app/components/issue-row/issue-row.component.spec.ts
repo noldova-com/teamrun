@@ -15,7 +15,10 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page } from "vitest/browser";
 
 import { IssueRowComponent } from "../../../../src/app/components/issue-row/issue-row.component";
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { TeammateOpenIssues } from "../../../../src/app/services/teammate-open-issues";
+import { Resources } from "../../../../src/resources";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
@@ -43,6 +46,7 @@ describe("IssueRowComponent", () => {
   afterEach(() => {
     fixture.destroy();
     TeammateOpenIssues.release(context);
+    ChatStoreService.release(context);
     AppearanceFixture.reset();
   });
 
@@ -70,8 +74,8 @@ describe("IssueRowComponent", () => {
     expect(getComputedStyle(more).opacity).toBe("1");
     const taken: (string | null)[] = [];
     context.answer(MethodName.TeammateIssueGive, t => {
-      const { issue, teammateId } = TeammateIssueGiveParams.fromJson(t);
-      taken.push(issue, teammateId);
+      const { issue, teammateId, seenTeammateId } = TeammateIssueGiveParams.fromJson(t);
+      taken.push(issue, teammateId, seenTeammateId ?? null);
       return Promise.reject(PullRequestSamples.failure("The connection is closed."));
     });
 
@@ -81,7 +85,7 @@ describe("IssueRowComponent", () => {
     item.click();
 
     await Wait.until(() => expect(PartReads.text(element(), "[role=alert]")).toBe("The connection is closed."));
-    expect(taken).toEqual(["https://github.com/noldova-com/trail-notes/issues/214", null]);
+    expect(taken).toEqual(["https://github.com/noldova-com/trail-notes/issues/214", null, "t1"]);
     const failures = UnhandledRejections.catch();
     onTestFinished(() => failures.stop());
     const fault = new RangeError("Not a read failure.");
@@ -90,5 +94,21 @@ describe("IssueRowComponent", () => {
     (await Wait.until(() => PartReads.one(document, "[role=menuitem]"))).click();
     await Wait.until(() => expect(failures.reasons).toEqual([fault]));
     expect(element().querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("says in a notification that it couldn't take the issue when the row is gone by then", async () => {
+    fixture.componentRef.setInput("teammateId", "t1");
+    await fixture.whenStable();
+    const answer = new DeferredResponse();
+    context.answer(MethodName.TeammateIssueGive, () => answer.promise);
+    PartReads.one(element(), ".actions").click();
+    (await Wait.until(() => PartReads.one(document, "[role=menuitem]"))).click();
+    await Wait.until(() => expect(context.requestCount(Resources.formatQualifiedName(MethodName.TeammateIssueGive))).toBe(1));
+
+    fixture.destroy();
+    answer.reject(PullRequestSamples.failure("The connection is closed."));
+
+    await Wait.until(() => expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.title, t.text]))
+      .toEqual([["Couldn't remove the issue", "The connection is closed."]]));
   });
 });

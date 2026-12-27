@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { MergeRule, MergeRuleKind } from "@noldova/git.hosting.protocol";
 import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../src/app/enums/chat-action";
@@ -482,5 +483,20 @@ describe("Resources", () => {
   it("finds the files a text names as code spans and as links' targets, in order, never a bare word or a parenthesis", () => {
     expect(Resources.fileTargetsIn("See `out/chart.png` and [the graph](old/graph.png), not chart.png or (notes.md), then `a b.txt`."))
       .toEqual(["out/chart.png", "old/graph.png", "a b.txt"]);
+  });
+
+  it("says how many rules a merge skips, and names each, those it can't check in one line", () => {
+    const rules = [new MergeRule(MergeRuleKind.FailedCheck, "Linux"), new MergeRule(MergeRuleKind.RunningCheck, "macOS"),
+      new MergeRule(MergeRuleKind.MissingCheck, "Windows"), new MergeRule(MergeRuleKind.MissingReview), new MergeRule(MergeRuleKind.ChangesRequested),
+      new MergeRule(MergeRuleKind.OpenThreads), new MergeRule(MergeRuleKind.Behind), new MergeRule(MergeRuleKind.Other, "commit message pattern"),
+      new MergeRule(MergeRuleKind.Other, "required reviewers"), new MergeRule(MergeRuleKind.Other)];
+
+    expect(Resources.listActingRules(rules)).toEqual(["The check “Linux” failed", "The check “macOS” is still running", "The check “Windows” hasn't started",
+      "An approving review is missing", "A reviewer asked for changes", "A conversation isn't resolved", "The branch is behind its base branch",
+      "Rules TeamRun can't check: commit message pattern, required reviewers", "Another rule that GitHub doesn't name"]);
+    expect(Resources.formatActingCannotMerge(Resources.listActingRules(rules, 1))).toBe("It can't merge yet: the check “Linux” failed and 8 more.");
+    expect([[1, 0], [3, 0], [1, 1], [2, 2], [3, 2]].map(t => Resources.formatActingSkipped(t[0] ?? 0, t[1] ?? 0))).toEqual(["1 rule stands in the way.",
+      "3 rules stand in the way.", "1 rule stands in the way. TeamRun can't check it.", "2 rules stand in the way. TeamRun can't check them.",
+      "3 rules stand in the way. TeamRun can't check 2 of them."]);
   });
 });

@@ -595,7 +595,7 @@ export class WaitingSends {
       throw new ArgumentException(ProtocolResources.waitingFromPersonOnly, ProtocolResources.messageField);
     if (!Object.isNull(chat.organizationChat))
       return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [],
-        chat.organizationChat.teammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
+        chat.organizationChat.teammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds, false, edited.answersQuestion);
     if (edited.answersQuestion)
       return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [], edited.responderTeammateId,
         null, false, message.answeredFlagIds, false, true);

@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import type { HostItem, HostReference } from "@noldova/git.hosting.protocol";
+import type { TeammateIssue } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { PullRequestBranch } from "./pull-request-branch";
@@ -45,6 +46,10 @@ export class IssueAddress {
 
   public get name(): string {
     return Resources.formatIssueName(this.path, this.number);
+  }
+
+  public isOf(issue: TeammateIssue): boolean {
+    return issue.number === this.number && issue.host.toLowerCase() === this.host.toLowerCase() && issue.path.toLowerCase() === this.path.toLowerCase();
   }
 
   public toReference(): HostReference {

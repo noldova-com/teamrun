@@ -12,7 +12,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { HostAccount, HostingNames, type HostItem, HostItemList, HostReference, HostReferenceList, HostSignIn,
   ReferenceState } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, TeammateIssue, TeammateIssueGiveParams, TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
+import { ErrorCode, EventName, MethodName, TeammateIssue, TeammateIssueGiveParams, TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
 
 import { IssueAddress } from "../../../src/app/models/issue-address";
 import type { OpenIssueList } from "../../../src/app/models/open-issue-list";
@@ -93,13 +93,43 @@ describe("TeammateOpenIssues", () => {
     const address = new IssueAddress("github.com", "noldova-com/app", 3);
 
     changed();
-    await lists.giveAsync(address, "t1", PullRequestSamples.issue("app", 3));
+    await lists.giveAsync(address, "t1", PullRequestSamples.issue("app", 3), lists.listed);
     expect([shown(list), askedTogether(), askedAlone()]).toEqual([[1, 2, 3], [[1, 2]], []]);
-    await lists.takeAsync(new IssueAddress("github.com", "noldova-com/app", 1));
+    await lists.takeAsync(new IssueAddress("github.com", "noldova-com/app", 1), "t1");
 
     expect(shown(list)).toEqual([2, 3]);
-    expect(context.allParametersOf(MethodName.TeammateIssueGive)).toEqual([{ issue: "https://github.com/noldova-com/app/issues/3", teammateId: "t1" },
-      { issue: "https://github.com/noldova-com/app/issues/1", teammateId: null }]);
+    expect(context.allParametersOf(MethodName.TeammateIssueGive)).toEqual([
+      { issue: "https://github.com/noldova-com/app/issues/3", teammateId: "t1", seenTeammateId: null },
+      { issue: "https://github.com/noldova-com/app/issues/1", teammateId: null, seenTeammateId: "t1" }]);
+  });
+
+  it("says who had an issue in the list a change was chosen in, and reads the list again when another teammate has it by then", async () => {
+    issues = [named(1, "t2", "Noldova-com/App"), named(2)];
+    const lost = new RuntimeRequestException(ErrorCode.Conflict, "Bob got it in the meantime.");
+    context.answer(MethodName.TeammateIssueGive, () => {
+      issues = [named(1, "t3"), named(2, "t3")];
+      return Promise.reject(lost);
+    });
+    const list = lists.follow("t1");
+    await readAsync(list);
+    const seen = lists.listed;
+
+    await expect(lists.takeAsync(new IssueAddress("github.com", "noldova-com/app", 2), "t1")).rejects.toBe(lost);
+    const after = shown(list);
+    await expect(lists.giveAsync(new IssueAddress("github.com", "noldova-com/app", 1), "t1", PullRequestSamples.issue("app", 1), seen)).rejects.toBe(lost);
+
+    expect(after).toEqual([]);
+    expect(context.allParametersOf(MethodName.TeammateIssueGive).map(t => TeammateIssueGiveParams.fromJson(t).seenTeammateId)).toEqual(["t1", "t2"]);
+  });
+
+  it("doesn't read the list again after another failure", async () => {
+    await readAsync(lists.follow("t1"));
+    const before = context.count(MethodName.TeammateIssueList);
+    context.fail(MethodName.TeammateIssueGive, "closed");
+
+    await expect(lists.takeAsync(new IssueAddress("github.com", "noldova-com/app", 1), "t1")).rejects.toThrow("closed");
+
+    expect(context.count(MethodName.TeammateIssueList)).toBe(before);
   });
 
   it("shows an issue given while the engine's list is read, without asking the host again", async () => {
@@ -113,7 +143,7 @@ describe("TeammateOpenIssues", () => {
       return null;
     });
 
-    const giving = lists.giveAsync(new IssueAddress("github.com", "noldova-com/app", 3), "t1", PullRequestSamples.issue("app", 3));
+    const giving = lists.giveAsync(new IssueAddress("github.com", "noldova-com/app", 3), "t1", PullRequestSamples.issue("app", 3), lists.listed);
     await Wait.until(() => expect(context.count(MethodName.TeammateIssueGive)).toBe(1));
     answer.resolve(new TeammateIssueList(issues).toJson());
     await giving;

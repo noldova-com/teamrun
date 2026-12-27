@@ -73,17 +73,15 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
     expect(held).not.toHaveBeenCalled();
   });
 
-  it("draws the messages once the empty tab is painted too when the chat was read before its tab was drawn", async () => {
+  it("draws the messages with the tab when the chat was read before its tab was drawn", async () => {
     const store = TestBed.inject(ChatStoreService);
     const waits = await showOtherAsync();
     store.conversationOpening("c1");
     await Wait.until(() => expect(isRead()).toBe(true));
     await feed.view.showAsync("c1");
-    const before = [paints.held.length - waits, rows()];
-    Required.of(paints.held.at(-1))();
     await feed.view.settleAsync();
 
-    expect(before).toEqual([1, 0]);
+    expect(paints.held).toHaveLength(waits);
     expect(rows()).toBe(3);
   });
 
@@ -121,6 +119,16 @@ describe("HistoryComponent whose chat is read while its tab is drawn", () => {
 
     expect(paints.held).toHaveLength(waits);
     expect(rows()).toBe(3);
+  });
+
+  it("keeps the messages of the chat in view when their read is let go of under it", async () => {
+    await feed.view.showAsync("c1");
+    Required.of(paints.held.at(-1))();
+    await feed.view.settleAsync();
+    TestBed.inject(ChatStoreService).dispose();
+    await feed.view.settleAsync();
+
+    expect([isRead(), rows()]).toEqual([false, 3]);
   });
 
   it("draws the messages at once in a window that isn't shown, which paints nothing", async () => {

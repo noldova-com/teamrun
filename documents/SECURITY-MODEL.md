@@ -68,6 +68,17 @@ It trusts a release source only as far as the checks below go.
 
 - TeamRun names itself in every ACP agent's `initialize` as `clientInfo` with the name `teamrun`, the title `TeamRun` and its version, so an agent such as the Antigravity CLI can tell which client it serves.
 
+## Acting on a pull request for the person
+
+- **Only the person's click:** approving, requesting changes, merging and closing start only from the buttons of the question under a pull request's row, which only the row's own menu opens.
+  No message, page, event or saved state opens or confirms one, and no tool of a teammate does either.
+  The second click of a double-click never confirms, so it can't answer a question the first one has just brought up.
+- **What the person saw:** the request names the commit, the base branch and each rule the person agreed to skip, and the Git module sends nothing when one of them is another by then.
+  An open question keeps its commit, and a newer one takes its place only after the person's **Look again**.
+- **Once:** nothing is sent again by itself, also not after a lost answer.
+- **The account:** when another account signs in, open questions are forgotten, so an answer isn't sent with the account that came after.
+  A question doesn't name its account, though: a person who chooses another of their accounts for the repository while a question is open confirms it with that one.
+
 ## Risky changes
 
 A change counts as risky in review when it:
@@ -78,4 +89,5 @@ A change counts as risky in review when it:
 - opens, copies or removes a provider's credentials, a token file or a keychain entry, or names a credential store in TeamRun's Antigravity code;
 - reads whether a provider is signed in from a file instead of from the provider's program;
 - passes the person's credential-like variables to a provider's program;
+- approves, merges or closes a pull request in another way than from the person's click in its question;
 - changes the name TeamRun gives itself to an agent.

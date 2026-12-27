@@ -18,12 +18,12 @@ LICENSE file in the root directory of this source tree.
     <p class="failure" role="alert">{{ failure }}</p>
   }
 </div>
-@if (teammateId() !== null) {
+@if (teammateId(); as owner) {
   <button type="button" nol-icon-button class="actions" [icon]="resources.issueMenuIcon" [label]="menuLabel()" [nolTooltip]="resources.rowMenuLabel"
     [nolMenuTriggerFor]="menu"></button>
   <ng-template #menu>
     <nol-menu>
-      <button type="button" nol-menu-item [label]="resources.formatRemoveIssueFrom(teammateName())" (triggered)="remove()"></button>
+      <button type="button" nol-menu-item [label]="resources.formatRemoveIssueFrom(teammateName())" (triggered)="remove(owner)"></button>
     </nol-menu>
   </ng-template>
 }

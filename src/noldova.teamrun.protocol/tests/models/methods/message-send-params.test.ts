@@ -137,6 +137,15 @@ export class MessageSendParamsTests {
   }
 
   @TestMethod
+  public answersNoFlagWithTheAnswerToAQuestion(): void {
+    const answer = new MessageSendParams("c", "The web", null, null, [], [], "a", null, false, ["f1"], false, true);
+    const stored = MessageSendParams.fromJson({ ...answer.toJson(), answeredFlagIds: ["f1"] });
+
+    Assert.areEqual(0, answer.answeredFlagIds.length);
+    Assert.areEqual(0, stored.answeredFlagIds.length);
+  }
+
+  @TestMethod
   public letsASendNameNoOneWithoutSettings(): void {
     const unnamed = MessageSendParams.fromJson(new MessageSendParams("c", "Hi", null, null, [], [], null, "token").toJson());
 

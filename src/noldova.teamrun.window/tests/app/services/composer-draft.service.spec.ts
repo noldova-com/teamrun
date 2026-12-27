@@ -9,12 +9,14 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { FailureCode } from "@noldova/desktop.protocol";
+import { FailureCode, KeptText } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { AttachmentInput, DraftSaveParams, ErrorCode, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AttachmentInput, ChatIdParams, DraftSaveParams, ErrorCode, EventName, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
+import { ComposerDraft } from "../../../src/app/models/composer-draft";
+import { KeptMessage } from "../../../src/app/models/kept-message";
 import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ComposerDraftService } from "../../../src/app/services/composer-draft.service";
@@ -37,6 +39,9 @@ describe("ComposerDraftService", () => {
   let store: ChatStoreService;
   let stored: StoredDrafts;
   let clock: FakeClock;
+  const kept = (chatId: string, text: string, revision: number = 0): KeptText => new KeptMessage(`${chatId} ${text}`, chatId, text, revision, null, []).toKept(chatId, false);
+  const startAgain = (): ComposerDraftService =>
+    ComposerDraftService.of(context, new ChatStoreService(context), new FakeClock(Date.parse(SampleData.timestamp)), Resources.draftSaveInterval);
   let services: DraftServices;
 
   beforeEach(() => {
@@ -461,6 +466,31 @@ describe("ComposerDraftService", () => {
     expect([stored.textOf("c1"), context.count(MethodName.DraftSave)]).toEqual(["typed", 1]);
   });
 
+  it("waits on for a slow save once Noldova Desktop has read the text of every unsaved draft, and refuses the close while one isn't read", async () => {
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    const other = await DraftBox.openAsync(drafts, "c2");
+    box.type("typed");
+    other.type("also typed");
+    const saves = [stored.holdSave(), stored.holdSave()];
+    const [first] = context.textReaders.values();
+    const refused = expect(drafts.save()).rejects.toThrow(Resources.draftStillSaving);
+    first?.();
+    clock.advance(Resources.draftCloseTimeout);
+    await refused;
+    box.type("typed again");
+
+    const closing = drafts.save();
+    for (const read of context.textReaders.values())
+      read();
+    clock.advance(Resources.draftCloseTimeout);
+    for (const save of saves)
+      save.resolve(null);
+    await closing;
+
+    expect([stored.textOf("c1"), stored.textOf("c2")]).toEqual(["typed again", "also typed"]);
+  });
+
   it("refuses the close while a closed tab's text isn't saved, also when the close begins during the save that then fails, until a save stores it", async () => {
     const drafts = services.provide();
     const box = await DraftBox.openAsync(drafts);
@@ -702,6 +732,181 @@ describe("ComposerDraftService", () => {
     await Wait.until(() => expect(stored.textOf("c1")).toBe("changed"));
     await Wait.until(() => expect(context.unsavedTexts.size).toBe(0));
 
-    expect([saving, context.unsavedTextCount]).toEqual([2, 2]);
+    expect([saving, context.unsavedTextCount]).toEqual([2, 3]);
+  });
+
+  it("hands Noldova Desktop each unsent message as it is now, with its chat's title and whether files belong to it, and nothing of an edit or of files alone", async () => {
+    await store.initialize();
+    const drafts = services.provide();
+    const [first, second, files] = await Promise.all(["c1", "c2", "c3"].map(t => DraftBox.openAsync(drafts, t)));
+    first?.type("he");
+    first?.type("hello");
+    second?.type("with a file", [DraftTexts.picked()]);
+    files?.type("", [DraftTexts.picked()]);
+    drafts.watchEdit(new ComposerDraft("c4", "an edit", []), new Promise<boolean>(() => undefined), () => false);
+
+    const handed = [...context.textReaders.values()].map(t => t());
+    expect([handed.map(t => [KeptMessage.from(t).conversationId, t.name, KeptMessage.from(t).text, t.hasFiles]), new Set(handed.map(t => t.key)).size, context.unsavedTexts.size]).toEqual([[
+      ["c1", `Your unsent message in “${SampleData.conversation.title}”`, "hello", false],
+      ["c2", "Your unsent message in “Untitled”", "with a file", true]
+    ], 2, 4]);
+  });
+
+  it("puts the messages kept on the device back into their chats once, beside what the chat holds, and removes them from the device once they are saved", async () => {
+    stored.store("c1", "Hello wor");
+    stored.store("c2", "newer text\nthe kept words");
+    stored.store("c3", "stored");
+    stored.store("c5", "a small red car");
+    context.keptTexts = [kept("c1", "Hello world", 1), kept("c2", "the kept words"), kept("c3", "kept"), kept("c4", "first"), kept("c4", "second"), kept("c4", "first"),
+      kept("c5", "a red car", 1)];
+    const held = stored.holdSave();
+    const box = await DraftBox.openAsync(services.provide());
+    const emptied = (): readonly string[] => [...new Set(context.forgottenTexts.map(t => t.slice(0, 2)))].sort();
+    await Wait.until(() => expect(emptied()).toHaveLength(4));
+
+    held.resolve(null);
+    await Wait.until(() => expect(emptied()).toHaveLength(5));
+
+    expect(["c1", "c2", "c3", "c4", "c5"].map(t => stored.textOf(t)))
+      .toEqual(["Hello world", "newer text\nthe kept words", "stored\n\nkept", "first\n\nsecond", "a red car"]);
+    expect([box.text, new Set(context.forgottenTexts)]).toEqual(["Hello world", new Set(context.keptTexts.map(t => t.key))]);
+  });
+
+  it("keeps a message on the device while its chat's draft can't be read, also when something typed meanwhile is cleared, and puts it back at the next read", async () => {
+    stored.refusesReads = true;
+    context.keptTexts = [kept("c1", "kept")];
+    const drafts = services.provide();
+    await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
+    const box = new DraftBox(drafts);
+    await expect(box.opened).rejects.toThrow(DraftUnreadableException);
+    box.type("more");
+    box.type("");
+    const early = [context.textReaders.size, context.forgottenTexts.length];
+
+    stored.refusesReads = false;
+    await DraftBox.openAsync(drafts);
+    await drafts.save();
+
+    expect([early, box.text, stored.textOf("c1"), context.forgottenTexts]).toEqual([[0, 0], "kept", "kept", ["c1 kept"]]);
+  });
+
+  it("hands over what is typed under a key of its own while the chat's draft can't be read, so the message kept before stays, and both come back", async () => {
+    stored.refusesReads = true;
+    context.keptTexts = [kept("c1", "kept")];
+    const drafts = services.provide();
+    await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
+    const box = new DraftBox(drafts);
+    await expect(box.opened).rejects.toThrow(DraftUnreadableException);
+    box.type("typed");
+    const handed = [...context.textReaders.values()].map(t => t());
+    context.keptTexts = [...context.keptTexts, ...handed];
+    stored.refusesReads = false;
+
+    startAgain();
+    await Wait.until(() => expect(context.forgottenTexts).toHaveLength(2));
+
+    expect([handed.map(t => KeptMessage.from(t).text), stored.textOf("c1"), new Set(context.forgottenTexts)])
+      .toEqual([["typed"], "kept\n\ntyped", new Set(context.keptTexts.map(t => t.key))]);
+    expect(context.keptTexts).toHaveLength(2);
+  });
+
+  it("neither replaces nor forgets a kept message that it hasn't read yet when something typed meanwhile is handed over and saved", async () => {
+    context.keptTexts = [kept("c1", "kept")];
+    let finish: (value: null) => void = () => undefined;
+    context.keptTextsReading = new Promise<null>(resolve => finish = resolve);
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    box.type("typed");
+    const handed = [...context.textReaders.values()].map(t => t().key);
+    await drafts.save();
+    const early = [stored.textOf("c1"), handed.length, handed.includes("c1 kept"), context.forgottenTexts.length];
+
+    finish(null);
+    await Wait.until(() => expect(context.forgottenTexts).toEqual(["c1 kept"]));
+
+    expect([early, stored.textOf("c1")]).toEqual([["typed", 1, false, 0], "typed\n\nkept"]);
+  });
+
+  it("puts a message that two windows got back into its chat once, with what one of them typed after it", async () => {
+    context.keptTexts = [kept("c1", "kept")];
+    const saves = [stored.holdSave(), stored.holdSave()];
+    const windows = [startAgain(), startAgain()];
+    const [first, box] = await Promise.all(windows.map(t => DraftBox.openAsync(t)));
+    await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(2));
+    box?.type("kept, and more");
+
+    for (const save of saves) {
+      save.resolve(null);
+      await Wait.until(() => expect(stored.textOf("c1")).toBe("kept"));
+    }
+    await windows[1]?.save();
+
+    expect([first?.text, box?.text, stored.textOf("c1"), new Set(context.forgottenTexts)]).toEqual(["kept", "kept, and more", "kept, and more", new Set(["c1 kept"])]);
+  });
+
+  it("leaves a kept text that it can't read on the device, says so in the log, and puts the others back", async () => {
+    context.keptTexts = [new KeptText("other", "other", "{}"), kept("c1", "kept")];
+
+    const box = await DraftBox.openAsync(services.provide());
+    await Wait.until(() => expect(context.forgottenTexts).toEqual(["c1 kept"]));
+
+    expect([box.text, context.lines.filter(t => t.startsWith(Resources.formatKeptTextNotUsed(""))).length]).toEqual(["kept", 1]);
+  });
+
+  it("keeps a message whole and puts it back once when the app quits again before it is saved, and when its save reached the disk without an answer", async () => {
+    const box = await DraftBox.openAsync(services.provide());
+    stored.losesSaves = true;
+    box.type("Hello wor");
+    await box.draft.flush();
+    box.type("Hello world");
+    context.keptTexts = [...context.textReaders.values()].map(t => t());
+    stored.losesSaves = false;
+    stored.holdSave();
+    const second = await DraftBox.openAsync(startAgain());
+    await Wait.until(() => expect(second.text).toBe("Hello world"));
+    second.type("Hello world!");
+    context.keptTexts = [...context.keptTexts, ...[...context.textReaders.values()].slice(-1).map(t => t())];
+
+    startAgain();
+    await Wait.until(() => expect(new Set(context.forgottenTexts)).toEqual(new Set(context.keptTexts.map(t => t.key))));
+
+    expect(stored.textOf("c1")).toBe("Hello world!");
+  });
+
+  it("removes a message kept for a chat that is gone, and shows it nowhere", async () => {
+    context.refuse(MethodName.ChatListMembers, ErrorCode.NotFound, "The chat was not found.", "c9");
+    context.keptTexts = [kept("c9", "kept")];
+
+    const drafts = services.provide();
+    await Wait.until(() => expect(context.forgottenTexts).toEqual(["c9 kept"]));
+
+    expect([context.count(MethodName.DraftRead), drafts.count]).toEqual([0, 0]);
+  });
+
+  it("removes a kept message whose chat is deleted while its draft is read, and saves nothing of it", async () => {
+    await store.initialize();
+    const read = stored.holdRead();
+    context.keptTexts = [kept("c1", "kept")];
+    const drafts = services.provide();
+    await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
+
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+    read.resolve(null);
+    await Wait.until(() => expect([context.forgottenTexts, drafts.count]).toEqual([["c1 kept"], 0]));
+
+    expect(context.count(MethodName.DraftSave)).toBe(0);
+  });
+
+  it("goes on without the kept messages when the device can't give them, and says so in the log", async () => {
+    context.keptTextsFailure = new Error("no answer");
+
+    const box = await DraftBox.openAsync(services.provide());
+    await Wait.until(() => expect(context.lines).toContain(Resources.formatKeptTextNotUsed("Error: no answer")));
+
+    expect(box.text).toBe("");
+  });
+
+  it("names a chat with a very long title by its start", () => {
+    expect(Resources.formatKeptMessageName("a".repeat(201))).toBe(`Your unsent message in “${"a".repeat(200)}…”`);
   });
 });

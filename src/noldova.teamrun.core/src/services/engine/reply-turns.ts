@@ -264,7 +264,7 @@ export class ReplyTurns {
   private async noteRefusalAsync(item: ReplyWork, run: ReplyRun): Promise<void> {
     await this.replySustain.noteLimitAsync(item.provider, run);
     if (run.isSignInRefused && !Object.isNull(item.provider))
-      this.track(item.message.chatId, this.noteSignInRefusedAsync(item.provider.id));
+      this.track(item.message.chatId, this.noteSignInRefusedAsync(item.provider.id, run));
   }
 
   private async goOnAsync(item: ReplyWork, run: ReplyRun, work: ReplyWork[]): Promise<void> {
@@ -286,8 +286,8 @@ export class ReplyTurns {
     return Object.isNullOrUndefined(member?.nativeSessionId) ? Resources.sessionFirstReason : Resources.sessionProviderChangedReason;
   }
 
-  private async noteSignInRefusedAsync(providerId: string): Promise<void> {
-    await this.providers.noteSignInRefusedAsync(new ProviderIdParams(providerId));
+  private async noteSignInRefusedAsync(providerId: string, run: ReplyRun): Promise<void> {
+    await this.providers.noteSignInRefusedAsync(new ProviderIdParams(providerId), () => !run.leftItsAccount);
   }
 
   public async openSessionAsync(item: ReplyWork, folder: WorkFolder, requested: RequestedSettings,

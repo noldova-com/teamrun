@@ -149,7 +149,6 @@ describe("BackgroundTasksViewComponent", () => {
   beforeEach(() => {
     shown = signal(true);
     clock = new FakeClock(now);
-    vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     tasks = [
       task("t1", "npm run dev", BackgroundTaskStatus.Running, null, -65, null, "listening on 3000\n"),
@@ -257,16 +256,15 @@ describe("BackgroundTasksViewComponent", () => {
     tasks = [task("t1", "sleep 5", BackgroundTaskStatus.Completed, 0, -10, -5.1), task("t2", "npm ci", BackgroundTaskStatus.Completed, 0, -40, -21),
       task("t3", "make", BackgroundTaskStatus.Completed, 0, -200, -75), task("t4", "npm run e2e", BackgroundTaskStatus.Completed, 0, -4000, -275),
       task("t5", "npm run dev", BackgroundTaskStatus.Running, null, -18, null)];
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now });
     await create();
     await Wait.until(() => expect(titles(running())).toEqual(["npm run dev"]));
 
     expect(texts(".nol-tool-call-quiet-time", finished())).toEqual(["4.9s", "19s", "2m 05s", "1h 02m"]);
     expect([...element().querySelectorAll(".nol-tool-call-quiet-time")].map(t => getComputedStyle(t).fontVariantNumeric)).toEqual(Array(5).fill("tabular-nums"));
     expect(texts(".nol-tool-call-quiet-time", running())).toEqual(["18s"]);
-    vi.advanceTimersByTime(1000);
+    vi.setSystemTime(now + 1000);
 
-    await Wait.until(() => expect(texts(".nol-tool-call-quiet-time", running())).toEqual(["19s"]));
+    await Wait.until(() => expect(texts(".nol-tool-call-quiet-time", running())).toEqual(["19s"]), { timeout: 5_000 });
   });
 
   it("shows a task's output in the colors its command printed, never its escapes, and copies it without them", async () => {

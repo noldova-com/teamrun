@@ -72,5 +72,6 @@ export enum ChatAction {
   ShowRequests = "ShowRequests",
   EndFlag = "EndFlag",
   EndNotPutBack = "EndNotPutBack",
-  GiveIssue = "GiveIssue"
+  GiveIssue = "GiveIssue",
+  TakeIssue = "TakeIssue"
 }

@@ -12,6 +12,7 @@ import { afterNextRender, Component, computed, DestroyRef, effect, type EffectRe
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type HostItem, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import type { TeammateIssue } from "@noldova/teamrun.protocol";
 import { ButtonComponent, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -42,6 +43,7 @@ export class IssueAddComponent {
   private readonly askedChatId: WritableSignal<string | null> = signal(null);
   private readonly follows: readonly EffectRef[];
   private isGone: boolean = false;
+  private seen: readonly TeammateIssue[] = [];
 
   public readonly teammateId: InputSignal<string> = input.required<string>();
   public readonly chatId: InputSignal<string | null> = input.required<string | null>();
@@ -114,6 +116,7 @@ export class IssueAddComponent {
     }
     this.failure.set(null);
     this.isBusy.set(true);
+    this.seen = this.issues.listed;
     this.askedChatId.set(this.chatId());
     if (Object.isNull(address))
       this.number.set(number);
@@ -151,7 +154,7 @@ export class IssueAddComponent {
         return;
       }
       const own = IssueAddress.ofItem(item);
-      await this.issues.giveAsync(own, this.teammateId(), item);
+      await this.issues.giveAsync(own, this.teammateId(), item, this.seen);
       if (this.isGone)
         return;
       this.given.emit(own);

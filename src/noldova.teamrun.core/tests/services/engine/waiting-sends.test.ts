@@ -2226,6 +2226,72 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async sendsAnEditedRefusedAnswerThatCarriesAnotherTeammatesFlagOnlyToTheOneThatAskedAndKeepsTheFlag(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const question = await WaitingSendsTests.askedAsync(host, chat);
+    const bob = Listed.at((await host.teammates.listAsync()).filter(t => t.name === "Bob"), 0);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob look", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    const reply = Listed.at((await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === bob.id), 0);
+    const flag = await host.personFlags.addAsync(reply, "Which branch?");
+    WaitingSendsTests.notifyOnEvents(host);
+    const provider = await host.providerOfAsync();
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", [], "The web")]));
+    await host.until("the answer that waits", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length === 1);
+    await host.engine.waitForIdle();
+    const kept = Listed.at((await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages, 0);
+
+    await host.engine.editWaitingAsync(new WaitingMessageEditParams(kept.id, new MessageSendParams(chat.id, "> Which branch?\n\nThe web", kept.message.requested,
+      kept.message.providerId, [], [], kept.message.responderTeammateId, null, false, [flag.id], false, true)));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
+    await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(kept.id));
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual(3, replies.length);
+    Assert.areEqual(kept.message.responderTeammateId, replies.at(-1)?.teammateId);
+    Assert.areNotEqual(bob.id, replies.at(-1)?.teammateId);
+    Assert.areEqual(flag.id, (await host.personFlags.listAsync()).map(t => t.id).join(","));
+  }
+
+  @TestMethod
+  public async keepsAnEditedAnswerInAnOrganizationChatAnAnswerThroughASecondEditThatCarriesAFlag(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await WaitingSendsTests.placedTeammateAsync(host, "Builder");
+    const chat = await WaitingSendsTests.organizationChatAsync(host, builder);
+    host.adapter.questionPosts = [WaitingSendsTests.question()];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Ask me", null, null, [], [], builder.id));
+    await host.engine.waitForIdle();
+    host.adapter.questionPosts = [];
+    const question = Listed.at(await host.approvals.listAsync(new ChatIdParams(chat.id)), 0);
+    const reply = Listed.at((await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider), 0);
+    const flag = await host.personFlags.addAsync(reply, "Which branch?");
+    WaitingSendsTests.notifyOnEvents(host);
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(builder.providerId, false));
+    await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", [], "The web")]));
+    const waitingAsync = async (): Promise<readonly WaitingMessage[]> => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
+    await host.until("the answer that waits", async () => (await waitingAsync()).length === 1);
+    await host.engine.waitForIdle();
+
+    const edits: MessageSendParams[] = [];
+    for (const text of ["The web, please", "The web and the phone"]) {
+      const { id, message } = Listed.at(await waitingAsync(), 0);
+      await host.engine.editWaitingAsync(new WaitingMessageEditParams(id, new MessageSendParams(chat.id, text, message.requested, message.providerId, [], [],
+        message.responderTeammateId, null, false, [flag.id], false, message.answersQuestion)));
+      edits.push(Listed.at(await waitingAsync(), 0).message);
+    }
+
+    Assert.areEqual("The web, please,The web and the phone", edits.map(t => t.text).join(","));
+    Assert.areEqual("true,true", edits.map(t => t.answersQuestion).join(","));
+    Assert.areEqual(`${builder.id},${builder.id}`, edits.map(t => t.responderTeammateId).join(","));
+    Assert.areEqual(0, edits.flatMap(t => t.answeredFlagIds).length);
+    Assert.areEqual(flag.id, (await host.personFlags.listAsync()).map(t => t.id).join(","));
+  }
+
+  @TestMethod
   public async sendsAQueuedMessageOnceEveryAnswerBeforeItFailedToSend(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

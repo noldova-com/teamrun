@@ -1,0 +1,45 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (offer(); as offer) {
+  <button type="button" nol-icon-button class="nol-teamrun-row-menu" [icon]="resources.providerMenuIcon" [label]="resources.formatActingMenu(number())"
+    [nolMenuTriggerFor]="menu" [nolMenuAlignment]="end"
+    (cdkMenuOpened)="isOpen.set(true)" (cdkMenuClosed)="isOpen.set(false)"></button>
+  <ng-template #menu>
+    <nol-menu [attr.aria-label]="resources.formatActingMenu(number())">
+      @if (offer.canReview) {
+        <button type="button" nol-menu-item class="nol-teamrun-approve" [label]="resources.actingApproveMenuLabel" (triggered)="ask(actions.Approve)"></button>
+        <button type="button" nol-menu-item class="nol-teamrun-request-changes" [label]="resources.actingRequestMenuLabel"
+          (triggered)="ask(actions.RequestChanges)"></button>
+      }
+      @if (offer.methods.length > 1) {
+        <button type="button" nol-menu-item class="nol-teamrun-merge" [label]="offer.skipsRules ? resources.actingSkipLabel : resources.actingMergeLabel"
+          [nolMenuTriggerFor]="methods"></button>
+      }
+      @if (offer.methods.length === 1) {
+        <button type="button" nol-menu-item class="nol-teamrun-merge"
+          [label]="offer.skipsRules ? resources.actingSkipMenuLabel : resources.actingMergeMenuLabel"
+          (triggered)="ask(actions.Merge, offer.methods[0])"></button>
+      }
+      @if (offer.canClose) {
+        <button type="button" nol-menu-item class="nol-teamrun-close" [label]="resources.actingCloseMenuLabel" (triggered)="ask(actions.Close)"></button>
+      }
+      @for (note of offer.notes; track note) {
+        <p class="note" role="menuitem" aria-disabled="true">{{ note }}</p>
+      }
+    </nol-menu>
+  </ng-template>
+  <ng-template #methods>
+    <nol-menu>
+      @for (method of offer.methods; track method) {
+        <button type="button" nol-menu-item class="nol-teamrun-merge-method" [label]="resources.actingMethodMenuLabels[method]"
+          (triggered)="ask(actions.Merge, method)"></button>
+      }
+    </nol-menu>
+  </ng-template>
+}

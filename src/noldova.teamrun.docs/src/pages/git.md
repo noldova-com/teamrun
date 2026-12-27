@@ -44,6 +44,7 @@ Windows doesn't ask for a password, so there you may only see **Reading your sig
 ## Azure DevOps in the Git view
 
 For a repository on Azure DevOps, the Git view's Azure DevOps row shows your branch's pull request: its state, number and title, with **Open in Azure DevOps**, and its builds and policies.
+While the row shows and TeamRun's window is in front, it is read again about every 3 minutes, and about every 20 seconds while a build runs.
 Choose the pull request to open its page on Azure DevOps.
 A link to it in a chat, or its number in **My work items**, opens it in TeamRun, with its files, comments and votes.
 Under it, **My work items** opens your work items.
@@ -102,6 +103,7 @@ See [Keyboard shortcuts](shortcuts.md#in-the-git-view) for the keys they start w
 ## Why did a check fail?
 
 The Git view's GitHub row shows your branch's pull request with its checks.
+While the row shows and TeamRun's window is in front, it is read again about every 3 minutes, and about every 20 seconds while a check runs.
 Choose a check to see what it did: a page opens in TeamRun with the run's jobs on the left, and the steps of the chosen job beside them.
 The failed step is already open, and its log stands at the error, which is marked in red.
 Choose another job, or another step, to read its log.
@@ -173,6 +175,19 @@ With many open ones on a GitHub Enterprise server it reads each less often, with
 Opening a card reads that teammate's pull requests again when they are over a minute old.
 While TeamRun's window isn't in front, it reads them less often, and while the window is hidden, not until it shows again.
 The card shows five at first, and a button such as **Show 3 more pull requests** shows the rest; **Work** opens the Work view.
+
+Point at a pull request in the card or in the Work view, or reach it with `Tab`, for its **…** button.
+Its menu has what your GitHub account may do there: **Approve**, **Request changes**, **Merge** in one of the ways the repository allows, and **Close**.
+Each of them asks first, under the pull request, with its number and the commit it is for, and nothing is sent before you confirm; **Request changes** wants a text.
+When a rule of the branch isn't met, such as a failed check or a missing review, the menu says so.
+An account that may skip the rules gets **Merge and skip the rules** instead, which first says how many rules stand in the way and then names each before it merges.
+When the pull request gets a new commit while the question is open, nothing is done for it: the question says that there is a newer commit, and **Look again** asks for that one, with your text kept.
+When it isn't possible for that commit, such as while its checks run, the question says why, and you can look again later.
+When its base branch changed meanwhile, nothing is sent, and TeamRun asks again.
+When GitHub's answer gets lost, TeamRun reads what became of it before it lets you try again.
+Only your own click does any of this; a teammate has no tool for it.
+
+![A pull request in the Work view with its question open: Merge #231 and skip the rules? names the failed check and the missing review the merge skips and the commit it is for, with the buttons Cancel and Merge anyway](/screenshots/git-pull-request-question.png)
 
 An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, the title or text of its pull request, or the message of a commit it pushed.
 You can also give a teammate an issue yourself; then it shows at once, in the Work view under **All chats** when this chat doesn't work in its repository.

@@ -1789,7 +1789,7 @@ export interface IPlanUsageService {
   /**
    * Tells a provider's accounts apart, so what a read or a reply that began on an earlier one reports can be left out.
    * @param providerId The `Provider` id, or `null` for the provider's default sign-in, whose number never changes.
-   * @returns A number that stays the same until `forgetAccount`.
+   * @returns A number that stays the same until `forgetAccount`, or until a plan read names another plan than the one kept.
    */
   accountOf(providerId: string | null): number;
 
@@ -3440,11 +3440,13 @@ export interface IProvidersService {
   /**
    * Checks a provider whose service refused its sign-in during a reply, as `checkAsync` does, and records `AuthStatus.Expired` when the check still
    * finds it signed in, since the check reads the stored sign-in and the service just refused it; the next check decides again.
+   * A refusal of an account the provider has left, also during the check, isn't recorded.
    * @param params The provider id.
+   * @param isOnItsAccount Whether the provider still runs on the account the reply began on; asked once the check has ended.
    * @returns The provider as recorded.
    * @throws ServiceException as `checkAsync` does.
    */
-  noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
+  noteSignInRefusedAsync(params: ProviderIdParams, isOnItsAccount: () => boolean): Promise<Provider>;
 
   /**
    * Lists a provider's own MCP servers by name and state, through its adapter, for the MCP servers panel.
@@ -13946,6 +13948,11 @@ export declare class WakeTurn implements ITurnListener {
   public readonly mode: string | null;
 
   /**
+   * The number, as `IPlanUsageService.accountOf` gives it, of the account the reply that started the turn's work began on.
+   */
+  public readonly planAccount: number;
+
+  /**
    * @param environment The variables with the turn's sender token.
    * @param planFirst Whether the reply's member plans first when the turn begins.
    * @param adoptSender Routes another sender token to the turn's reply until it ends; refuses every token by default.
@@ -13953,10 +13960,11 @@ export declare class WakeTurn implements ITurnListener {
    * @param reach Reads what a fresh launch for the turn would reach now; by default it reads `null`, which no provider checks.
    * @param readPlanFirst Reads whether the reply's member plans first now; answers `planFirst` by default.
    * @param readInstructionEdits Reads the person's edits of the texts TeamRun adds, as they are now; none by default.
+   * @param planAccount The number of the account the reply that started the turn's work began on; 0, the first, by default.
    */
   public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
     reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>,
-    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>);
+    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>, planAccount?: number);
 
   /**
    * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
@@ -17392,7 +17400,7 @@ export declare class ProvidersService implements IProvidersService {
   /**
    * @inheritdoc
    */
-  public noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
+  public noteSignInRefusedAsync(params: ProviderIdParams, isOnItsAccount: () => boolean): Promise<Provider>;
 
   /**
    * @inheritdoc
@@ -19191,7 +19199,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     log?: ILog | null,
     tasks?: IBackgroundTasksService | null,
     planUsage?: IPlanUsageService | null,
-    wakes?: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>) => Promise<WakeTurn | null>) | null,
+    wakes?: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>, planAccount: number) => Promise<WakeTurn | null>) | null,
     checkpoints?: ReplyCheckpoints | null,
     folder?: WorkFolder | null,
     sharedFailures?: ReportedSharedMcpFailures,
@@ -19216,7 +19224,14 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public timeWith(timer: ITimer): void;
 
   /**
-   * Whether the reply's provider changed its account since the reply began, so the limits and the plan use the reply reports belong to the old one.
+   * Counts the reply's reports for an earlier account than the provider's own now, as for a turn the provider started by itself.
+   * @param planAccount The account's number, as `IPlanUsageService.accountOf` gives it.
+   */
+  public beginOn(planAccount: number): void;
+
+  /**
+   * Whether the reply's provider changed its account or plan since the reply began, so what the reply reports of its limits, plan use and
+   * sign-in belongs to the old one.
    */
   public get leftItsAccount(): boolean;
 
@@ -24041,14 +24056,18 @@ export declare class IssueStore {
   public saveTextAsync(params: PullRequestTextParams, readAt: string): Promise<boolean>;
   /**
    * Gives an issue to a teammate, whoever has it.
+   * @param seenTeammateId The teammate that had it when the change was chosen, `null` for nobody; nothing is checked without it.
    * @returns Whether there is such a teammate.
+   * @throws ServiceException `Conflict`, checked in the same transaction, when neither `seenTeammateId` nor `teammateId` but another teammate has it.
    */
-  public giveAsync(address: IssueAddress, teammateId: string, decidedAt: string): Promise<boolean>;
+  public giveAsync(address: IssueAddress, teammateId: string, decidedAt: string, seenTeammateId?: string | null): Promise<boolean>;
   /**
    * Takes an issue from the teammate that has it.
+   * @param seenTeammateId The teammate that had it when the change was chosen; nothing is checked without it.
    * @returns Whether a teammate had it.
+   * @throws ServiceException `Conflict`, checked in the same transaction, when another teammate than `seenTeammateId` has it.
    */
-  public takeAsync(address: IssueAddress, decidedAt: string): Promise<boolean>;
+  public takeAsync(address: IssueAddress, decidedAt: string, seenTeammateId?: string | null): Promise<boolean>;
   /** Keeps that numbers a teammate still has are closed issues or pull requests, up to what named them last when the host was asked. */
   public settleAsync(params: TeammateIssueList): Promise<void>;
   /** The clones whose pushed commits couldn't be read at the last try, each once for a teammate and a repository, while the push is still to be read. */
@@ -24130,7 +24149,8 @@ export interface ITeammateIssuesService {
   saveTextAsync(params: PullRequestTextParams): Promise<void>;
   /**
    * Gives an issue to a teammate, or takes it from the one that has it.
-   * @throws ServiceException `InvalidParams` when the text names no issue, and `NotFound` when there is no such teammate or none has the issue.
+   * @throws ServiceException `InvalidParams` when the text names no issue, `NotFound` when there is no such teammate or none has the issue,
+   * and `Conflict` when by then it is with a teammate that is neither `seenTeammateId` nor the one that is to get it.
    */
   giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   /** Leaves closed issues and pull requests out until they are named again. */

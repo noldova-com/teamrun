@@ -39,6 +39,7 @@ export class ClaudeMemoryFolderTests {
     const worktree = directory.resolve("wt");
     ClaudeMemoryFolderTests.write(join(main, ".git", "worktrees", "wt", "commondir"), "../..\n");
     ClaudeMemoryFolderTests.write(join(worktree, ".git"), `gitdir: ${join(main, ".git", "worktrees", "wt")}\n`);
+    ClaudeMemoryFolderTests.write(join(main, ".git", "worktrees", "wt", "gitdir"), `${join(worktree, ".git")}\n`);
     const name = ClaudeMemoryFolder.nameOf(realpathSync(main));
     const [profile, usual, own] = [directory.resolve("profiles", "work"), directory.resolve("usual"), directory.resolve("data", "memory", "t1")];
     ClaudeMemoryFolderTests.write(join(profile, "projects", name, "memory", "MEMORY.md"), "- [Tabs](tabs.md)\n");
@@ -50,6 +51,26 @@ export class ClaudeMemoryFolderTests {
     Assert.areEqual(JSON.stringify(["- [Tabs](tabs.md)\n", "notes", folder]), JSON.stringify([readFileSync(join(folder, "MEMORY.md"), "utf8"),
       readFileSync(join(folder, "notes.md"), "utf8"), readFileSync(join(own, "records", name), "utf8")]));
     Assert.isTrue(existsSync(join(profile, "projects", name, "memory", "MEMORY.md")));
+  }
+
+  @TestMethod
+  public async keepsAFoldersMemoryUnderItsOwnNameUnlessTheRepositoryItPointsAtListsItAsAWorktree(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const [main, listed, unlisted] = [directory.resolve("repo"), directory.resolve("listed"), directory.resolve("unlisted")];
+    const [usual, own, home] = [directory.resolve("usual"), directory.resolve("own"), directory.resolve("home")];
+    const gitFolder = join(main, ".git", "worktrees", "wt");
+    ClaudeMemoryFolderTests.write(join(gitFolder, "commondir"), "../..\n");
+    for (const folder of [listed, unlisted])
+      ClaudeMemoryFolderTests.write(join(folder, ".git"), `gitdir: ${gitFolder}\n`);
+    ClaudeMemoryFolderTests.write(join(gitFolder, "gitdir"), `${join(listed, ".git")}\n`);
+    ClaudeMemoryFolderTests.write(join(usual, "projects", ClaudeMemoryFolder.nameOf(realpathSync(main)), "memory", "MEMORY.md"), "- [Tabs](tabs.md)\n");
+
+    const shared = await ClaudeMemoryFolder.placeAsync(new TurnMemory(own, true, []), listed, usual, home);
+    const apart = await ClaudeMemoryFolder.placeAsync(new TurnMemory(own, true, []), unlisted, usual, home);
+
+    const placeOf = (root: string): string => join(own, "projects", ClaudeMemoryFolder.nameOf(realpathSync(root)), "memory");
+    Assert.areEqual(JSON.stringify([placeOf(main), placeOf(unlisted)]), JSON.stringify([shared, apart]));
+    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify([shared, apart].map(t => existsSync(join(t, "MEMORY.md")))));
   }
 
   @TestMethod

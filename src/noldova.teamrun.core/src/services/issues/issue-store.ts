@@ -9,7 +9,10 @@
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { type PullRequestsMatchParams, type PullRequestTextParams, type TeammateIssue, type TeammateIssueList, UnreadCommits } from "@noldova/teamrun.protocol";
+import {
+  ErrorCode, type PullRequestsMatchParams, type PullRequestTextParams, Resources as ProtocolResources, type TeammateIssue, type TeammateIssueList, UnreadCommits
+} from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { IssueAddress } from "../../models/issue-address.js";
 import { IssueDecision } from "../../models/issue-decision.js";
@@ -89,19 +92,24 @@ export class IssueStore {
     return numbers.length > 0;
   }
 
-  public async giveAsync(address: IssueAddress, teammateId: string, decidedAt: string): Promise<boolean> {
+  public async giveAsync(address: IssueAddress, teammateId: string, decidedAt: string, seenTeammateId?: string | null): Promise<boolean> {
     const { host, path, number } = address;
-    return await this.context.database.connection.executeAsync(new SqlQuery(Resources.giveIssue,
-      [IssueWork.keyOf(host, path, number), host, path, number, decidedAt, teammateId])) > 0;
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const owner = await this.findOwnerAsync(address, transaction);
+      if (owner !== teammateId)
+        await IssueStore.refuseUnseenAsync(address, owner, seenTeammateId, transaction);
+      return await transaction.executeAsync(new SqlQuery(Resources.giveIssue,
+        [IssueWork.keyOf(host, path, number), host, path, number, decidedAt, teammateId])) > 0;
+    });
   }
 
-  public async takeAsync(address: IssueAddress, decidedAt: string): Promise<boolean> {
+  public async takeAsync(address: IssueAddress, decidedAt: string, seenTeammateId?: string | null): Promise<boolean> {
     const { host, path, number } = address;
-    const key = IssueWork.keyOf(host, path, number);
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const issues = await this.listUnsettledAsync(await this.listSettledAsync(transaction), transaction);
-      return issues.some(t => IssueWork.keyOf(t.host, t.path, t.number) === key)
-        && await transaction.executeAsync(new SqlQuery(Resources.takeIssue, [key, host, path, number, decidedAt])) > 0;
+      const owner = await this.findOwnerAsync(address, transaction);
+      await IssueStore.refuseUnseenAsync(address, owner, seenTeammateId, transaction);
+      return !Object.isNull(owner)
+        && await transaction.executeAsync(new SqlQuery(Resources.takeIssue, [IssueWork.keyOf(host, path, number), host, path, number, decidedAt])) > 0;
     });
   }
 
@@ -119,6 +127,12 @@ export class IssueStore {
     await transaction.executeAsync(new SqlQuery(Resources.takeTeammateIssues, [teammateId]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteUnusedPullRequestTexts));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOtherSettledIssues, [JSON.stringify(await this.listKeysAsync(transaction))]));
+  }
+
+  private async findOwnerAsync({ host, path, number }: IssueAddress, transaction: SqlTransaction): Promise<string | null> {
+    const key = IssueWork.keyOf(host, path, number);
+    const issues = await this.listUnsettledAsync(await this.listSettledAsync(transaction), transaction);
+    return issues.find(t => IssueWork.keyOf(t.host, t.path, t.number) === key)?.teammateId ?? null;
   }
 
   private async listKeysAsync(transaction: SqlTransaction): Promise<readonly string[]> {
@@ -159,6 +173,15 @@ export class IssueStore {
     return (await transaction.queryAsync(new SqlQuery(Resources.selectIssueDecisions))).map(t => new IssueDecision(
       new IssueAddress(t.readString(Resources.hostColumn), t.readString(Resources.pathColumn), t.readInteger(Resources.numberColumn)),
       t.readNullableString(Resources.teammateIdColumn), t.readString(Resources.decidedAtColumn)));
+  }
+
+  private static async refuseUnseenAsync({ path, number }: IssueAddress, owner: string | null, seen: string | null | undefined,
+    transaction: SqlTransaction): Promise<void> {
+    if (Object.isUndefined(seen) || Object.isNull(owner) || owner === seen)
+      return;
+    const name = (await transaction.queryAsync(new SqlQuery(Resources.selectTeammateById, [owner])))
+      .map(t => JsonReader.parse(t.readString(Resources.jsonColumn)).readString(ProtocolResources.nameField)).join();
+    throw new ServiceException(ErrorCode.Conflict, Resources.formatIssueChangedHands(name, path, number), [owner]);
   }
 
   private static commitOf(id: string): string | null {

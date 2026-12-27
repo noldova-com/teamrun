@@ -8,7 +8,8 @@
 
 import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { CheckState, MergeMethod, type MergeRule, MergeRuleKind, PullRequestAction, PullRequestBlock, ReferenceState,
+  ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, type FilesNotPutBack,
   MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
@@ -31,6 +32,7 @@ import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
 import { LowRiskReadWords } from "./app/models/low-risk-read-words";
 import { PanStep } from "./app/models/pan-step";
+import type { PullRequestQuestion } from "./app/models/pull-request-question";
 import { RelativeTimeUnit } from "./app/models/relative-time-unit";
 import { TeammateColumnShares } from "./app/models/teammate-column-shares";
 import { ToolStepWords } from "./app/models/tool-step-words";
@@ -173,10 +175,12 @@ export class Resources {
   public static readonly leadingLineSeparators: RegExp = /^\n+/u;
   public static readonly flagQuoteStart: string = "> ";
   public static readonly ellipsis: string = "…";
+  public static readonly keptTitleLimit: number = 200;
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
   public static readonly historyReadsAtOnce: number = 1;
   public static readonly historyReadPatienceMilliseconds: number = 200;
+  public static readonly openingReadPatienceMilliseconds: number = 800;
   public static readonly slowSendMilliseconds: number = 1_000;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
   public static readonly stepTextLimit: number = 16 * 1024 * 1024;
@@ -206,7 +210,7 @@ export class Resources {
   public static readonly errorArgumentsField: string = "arguments";
   public static readonly modelCatalogLifetime: number = 300_000;
   public static readonly draftSaveInterval: number = 500;
-  public static readonly draftCloseTimeout: number = 1000;
+  public static readonly draftCloseTimeout: number = 1500;
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
@@ -219,6 +223,10 @@ export class Resources {
   public static readonly recipientsDraftKeyPattern: RegExp = /^organization:([^:]*):[^:]*$/u;
   public static readonly keptDraftTextField: string = "text";
   public static readonly keptDraftFilesField: string = "files";
+  public static readonly keptMessageChatField: string = "chat";
+  public static readonly keptMessageHeldField: string = "held";
+  public static readonly keptMessageRevisionField: string = "revision";
+  public static readonly keptMessageWriteField: string = "write";
   public static readonly kindField: string = "kind";
   public static readonly modelField: string = "model";
   public static readonly effortField: string = "effort";
@@ -692,6 +700,49 @@ export class Resources {
   public static readonly issuePathSeparator: string = ", ";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
+  public static readonly actingEntryDelay: number = 150;
+  public static readonly actingFreshAge: number = 10_000;
+  public static readonly actingNamedRules: number = 3;
+  public static readonly actingCommentRows: number = 4;
+  public static readonly actingCommentLimit: number = 65_536;
+  public static readonly actingCommitLength: number = 7;
+  public static readonly actingApproveMenuLabel: string = "Approve…";
+  public static readonly actingRequestMenuLabel: string = "Request changes…";
+  public static readonly actingMergeLabel: string = "Merge";
+  public static readonly actingMergeMenuLabel: string = "Merge…";
+  public static readonly actingSkipLabel: string = "Merge and skip the rules";
+  public static readonly actingSkipMenuLabel: string = "Merge and skip the rules…";
+  public static readonly actingCloseMenuLabel: string = "Close…";
+  public static readonly actingLookLabel: string = "Look again";
+  public static readonly actingCommentLabel: string = "What should change";
+  public static readonly actingCloseText: string = "Its branch stays, and the pull request can be opened again.";
+  public static readonly actingNamedText: string = "This merge skips:";
+  public static readonly actingOwnNote: string = "Approve isn't here because this pull request was opened in your name.";
+  public static readonly actingMergeNotes: Readonly<Partial<Record<PullRequestBlock, string>>> = {
+    [PullRequestBlock.Draft]: "It can't merge yet: it's a draft.",
+    [PullRequestBlock.Conflict]: "It can't merge yet: it conflicts with its base branch.",
+    [PullRequestBlock.Queue]: "Its base branch merges through a queue, so merge it on GitHub.",
+    [PullRequestBlock.NotKnown]: "GitHub doesn't know yet whether it can merge."
+  };
+  public static readonly actingMethodLabels: Readonly<Record<MergeMethod, string>> = {
+    [MergeMethod.Merge]: "Create a merge commit",
+    [MergeMethod.Squash]: "Squash and merge",
+    [MergeMethod.Rebase]: "Rebase and merge"
+  };
+  public static readonly actingMethodMenuLabels: Readonly<Record<MergeMethod, string>> = {
+    [MergeMethod.Merge]: "Create a merge commit…",
+    [MergeMethod.Squash]: "Squash and merge…",
+    [MergeMethod.Rebase]: "Rebase and merge…"
+  };
+  public static readonly actingSignedOut: string = "Sign in to GitHub to do this. Nothing was sent.";
+  public static readonly actingChanged: string = "The pull request changed meanwhile, so nothing was sent. Look at it again.";
+  public static readonly actingRulesChanged: string = "What the rules ask for changed meanwhile, so nothing was sent. Look at it again.";
+  public static readonly actingUnsure: string = "GitHub's answer didn't come, so it isn't known yet whether this was done.";
+  public static readonly actingNotDone: string = "GitHub's answer didn't come, and nothing was done.";
+  public static readonly actingEnded: string = "The pull request isn't open any more.";
+  public static readonly actingNotAllowed: string = "GitHub doesn't let you do this here any more.";
+  public static readonly actingMethodGone: string = "The repository doesn't allow this way to merge any more.";
+  public static readonly actingRefused: string = "GitHub refused it and gave no reason.";
   public static readonly teammateDraftPullRequest: string = "Draft";
   public static readonly teammateReviewLabels: Readonly<Record<ReviewDecision, string>> = {
     [ReviewDecision.Waiting]: "Waiting for review",
@@ -2313,6 +2364,7 @@ export class Resources {
     [ChatAction.EndFlag]: "Couldn't end the flag",
     [ChatAction.EndNotPutBack]: "Couldn't end the note about files not put back",
     [ChatAction.GiveIssue]: "Couldn't give the issue",
+    [ChatAction.TakeIssue]: "Couldn't remove the issue",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
     [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };
@@ -3046,6 +3098,97 @@ export class Resources {
     return `#${number}`;
   }
 
+  public static formatActingKey(host: string, place: string | null, owner: string, repository: string, number: number): string {
+    return `${host}:${place ?? String.empty}:${owner}/${repository}#${number}`.toLowerCase();
+  }
+
+  public static formatActingMenu(number: number): string {
+    return `More for #${number}`;
+  }
+
+  public static formatActingHeading(question: PullRequestQuestion, number: number): string {
+    switch (question.action) {
+      case PullRequestAction.Approve:
+        return `Approve #${number}?`;
+      case PullRequestAction.RequestChanges:
+        return `Request changes on #${number}`;
+      case PullRequestAction.Close:
+        return `Close #${number} without merging?`;
+      default:
+        return question.skippedRules.length === 0 ? `Merge #${number}?` : `Merge #${number} and skip the rules?`;
+    }
+  }
+
+  public static formatActingQuestion(heading: string, title: string): string {
+    return `${heading} ${title}`;
+  }
+
+  public static formatActingConfirm(question: PullRequestQuestion): string {
+    if (!question.isLast)
+      return "Continue";
+    switch (question.action) {
+      case PullRequestAction.Approve:
+        return "Approve";
+      case PullRequestAction.RequestChanges:
+        return "Request changes";
+      case PullRequestAction.Close:
+        return "Close it";
+      default:
+        return question.isNamed ? "Merge anyway" : "Merge";
+    }
+  }
+
+  public static formatActingNewer(newer: string): string {
+    return `There's a newer commit now, ${newer.slice(0, Resources.actingCommitLength)}. Nothing was done.`;
+  }
+
+  public static formatActingCommit(question: PullRequestQuestion): string {
+    const commit = question.commitId.slice(0, Resources.actingCommitLength);
+    return Object.isNull(question.mergeMethod) ? `On commit\u00A0${commit}`
+      : `${Resources.actingMethodLabels[question.mergeMethod]} into ${question.baseBranch}, commit\u00A0${commit}`;
+  }
+
+  public static formatActingSkipped(rules: number, unchecked: number): string {
+    const skipped = rules === 1 ? "1 rule stands in the way." : `${rules} rules stand in the way.`;
+    if (unchecked === 0)
+      return skipped;
+    return `${skipped} ${unchecked < rules ? `TeamRun can't check ${unchecked} of them.` : rules === 1 ? "TeamRun can't check it." : "TeamRun can't check them."}`;
+  }
+
+  public static formatActingCannotMerge(rules: readonly string[]): string {
+    return `It can't merge yet: ${new Intl.ListFormat("en-US").format(rules.map(t => `${t.charAt(0).toLowerCase()}${t.slice(1)}`))}.`;
+  }
+
+  public static listActingRules(rules: readonly MergeRule[], limit: number = Number.POSITIVE_INFINITY): readonly string[] {
+    const unchecked = rules.filter(t => t.kind === MergeRuleKind.Other);
+    const named = unchecked.flatMap(t => Object.isNull(t.name) ? [] : [t.name]);
+    const lines = [
+      ...rules.filter(t => t.kind !== MergeRuleKind.Other).map(t => Resources.formatActingRule(t)),
+      ...named.length === 0 ? [] : [`Rules TeamRun can't check: ${named.join(", ")}`],
+      ...named.length === unchecked.length ? [] : ["Another rule that GitHub doesn't name"]
+    ];
+    return lines.length <= limit ? lines : [...lines.slice(0, limit), `${lines.length - limit} more`];
+  }
+
+  private static formatActingRule(rule: MergeRule): string {
+    switch (rule.kind) {
+      case MergeRuleKind.FailedCheck:
+        return `The check “${rule.name}” failed`;
+      case MergeRuleKind.RunningCheck:
+        return `The check “${rule.name}” is still running`;
+      case MergeRuleKind.MissingCheck:
+        return `The check “${rule.name}” hasn't started`;
+      case MergeRuleKind.MissingReview:
+        return "An approving review is missing";
+      case MergeRuleKind.ChangesRequested:
+        return "A reviewer asked for changes";
+      case MergeRuleKind.OpenThreads:
+        return "A conversation isn't resolved";
+      default:
+        return "The branch is behind its base branch";
+    }
+  }
+
   public static formatChatPullRequestFoldersUnread(reason: string): string {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
   }
@@ -3148,6 +3291,14 @@ export class Resources {
 
   public static formatPullRequests(count: number): string {
     return Resources.formatCount(count, "pull request", "pull requests");
+  }
+
+  public static formatActingUnread(reason: string): string {
+    return `GitHub couldn't be read: ${reason}`;
+  }
+
+  public static formatActingRefused(reason: string): string {
+    return `GitHub refused it: ${reason}`;
   }
 
   public static formatOpenWork(issues: number, pullRequests: number): string {
@@ -3939,8 +4090,17 @@ export class Resources {
   public static formatDraftsNotSaved(titles: readonly string[], reasons: readonly string[]): string {
     const named = new Intl.ListFormat("en-US").format(titles.map(t => `“${t}”`));
     const why = reasons.map(t => Resources.formatReason(t)).join(Resources.hintSeparator);
-    return titles.length === 1 ? `Your unsent message in ${named} couldn't be saved. ${why} Copy its text if you need it, then close again to quit without it.`
-      : `Your unsent messages in ${named} couldn't be saved. ${why} Copy their text if you need it, then close again to quit without them.`;
+    return `Your unsent ${titles.length === 1 ? "message" : "messages"} in ${named} couldn't be saved. ${why}`;
+  }
+
+  public static formatKeptMessageName(title: string): string {
+    const points = [...title];
+    const named = points.length > Resources.keptTitleLimit ? `${points.slice(0, Resources.keptTitleLimit).join(String.empty)}${Resources.ellipsis}` : title;
+    return `Your unsent message in “${named}”`;
+  }
+
+  public static formatKeptTextNotUsed(failure: string): string {
+    return `TeamRun couldn't use an unsent message kept on this device: ${failure}`;
   }
 
   public static formatClosedUnsaved(failure: string): string {

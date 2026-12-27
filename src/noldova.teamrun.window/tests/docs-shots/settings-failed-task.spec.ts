@@ -40,7 +40,6 @@ describe("the settings page's folded failed background task docs shot", () => {
     [...element().querySelectorAll<HTMLElement>(".task")].find(t => t.querySelector(".nol-tool-call-title")?.textContent?.trim() === command);
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     details = SampleData.createContext();
     details.changeSetting(Resources.openFailedStepsSetting, false);

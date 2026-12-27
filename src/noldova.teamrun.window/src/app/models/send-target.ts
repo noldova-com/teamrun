@@ -10,18 +10,18 @@ import type { MessageDelivery, WaitingMessage } from "@noldova/teamrun.protocol"
 
 import type { IComposerDraft } from "../interfaces/i-composer-draft";
 import type { ComposerDraft } from "./composer-draft";
-import type { ComposerFanOut } from "./composer-fan-out";
+import type { FanOutSend } from "./fan-out-send";
 
 export class SendTarget {
   public readonly conversationId: string;
   public readonly responderId: string | null;
   public readonly delivery: MessageDelivery;
-  public readonly fanOut: ComposerFanOut | null;
+  public readonly fanOut: FanOutSend | null;
   public readonly editing: WaitingMessage | null;
   public readonly draft: IComposerDraft;
   public readonly typed: ComposerDraft;
 
-  public constructor(conversationId: string, responderId: string | null, delivery: MessageDelivery, fanOut: ComposerFanOut | null, editing: WaitingMessage | null,
+  public constructor(conversationId: string, responderId: string | null, delivery: MessageDelivery, fanOut: FanOutSend | null, editing: WaitingMessage | null,
     draft: IComposerDraft, typed: ComposerDraft) {
     this.conversationId = conversationId;
     this.responderId = responderId;

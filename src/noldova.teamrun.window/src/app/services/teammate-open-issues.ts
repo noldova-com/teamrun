@@ -13,7 +13,7 @@ import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostingProtocolException, HostItem, HostItemList, HostReferenceList } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, ProtocolException, type TeammateIssue, TeammateIssueGiveParams, TeammateIssueList,
+import { ErrorCode, EventName, MethodName, ProtocolException, type TeammateIssue, TeammateIssueGiveParams, TeammateIssueList,
   type UnreadCommits } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -138,17 +138,25 @@ export class TeammateOpenIssues {
     return Object.isNull(own) || own.url === address.url ? item : this.readIssueAsync(own);
   }
 
-  public async giveAsync(address: IssueAddress, teammateId: string, item: HostItem): Promise<void> {
-    await this.decideAsync(address, teammateId);
+  public get listed(): readonly TeammateIssue[] {
+    return this.issues() ?? [];
+  }
+
+  public async giveAsync(address: IssueAddress, teammateId: string, item: HostItem, seen: readonly TeammateIssue[]): Promise<void> {
+    await this.decideAsync(address, teammateId, seen.find(t => address.isOf(t))?.teammateId ?? null);
     const key = IssueRead.nameOf(address.host, address.path, address.number);
     this.given.set(key, item);
     await this.listAgainAsync();
     this.given.delete(key);
   }
 
-  public async takeAsync(address: IssueAddress): Promise<void> {
-    await this.decideAsync(address, null);
+  public async takeAsync(address: IssueAddress, teammateId: string): Promise<void> {
+    await this.decideAsync(address, null, teammateId);
     await this.listAgainAsync();
+  }
+
+  public static isConflict(error: unknown): boolean {
+    return error instanceof RuntimeRequestException && error.code === ErrorCode.Conflict;
   }
 
   public static isExpected(error: unknown): error is Error {
@@ -176,8 +184,16 @@ export class TeammateOpenIssues {
     return Object.isNull(answer) ? null : HostItem.fromJson(answer);
   }
 
-  private async decideAsync(address: IssueAddress, teammateId: string | null): Promise<void> {
-    await this.context.requestAsync(Resources.formatQualifiedName(MethodName.TeammateIssueGive), new TeammateIssueGiveParams(address.url, teammateId).toJson());
+  private async decideAsync(address: IssueAddress, teammateId: string | null, seenTeammateId: string | null): Promise<void> {
+    try {
+      await this.context.requestAsync(Resources.formatQualifiedName(MethodName.TeammateIssueGive),
+        new TeammateIssueGiveParams(address.url, teammateId, seenTeammateId).toJson());
+    }
+    catch (error) {
+      if (TeammateOpenIssues.isConflict(error))
+        await this.listAgainAsync();
+      throw error;
+    }
   }
 
   private async listAgainAsync(): Promise<void> {
