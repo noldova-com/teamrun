@@ -49,7 +49,7 @@ export class HandoverSummaries {
     if (this.failed.has(point))
       return null;
     try {
-      const text = await this.askAsync(provider, requested, prompt, signal, notice);
+      const text = await this.askAsync(provider, requested, prompt, signal, notice, Resources.ownSummaryTimeout);
       if (Object.isNull(text))
         return null;
       await this.keepAsync(chatId, teammateId, through, text, requested.kind);
@@ -64,9 +64,11 @@ export class HandoverSummaries {
     }
   }
 
-  public async askAsync(provider: Provider, requested: RequestedSettings, prompt: string, signal: AbortSignal, notice: SecretWaitNotice | null): Promise<string | null> {
+  public async askAsync(provider: Provider, requested: RequestedSettings, prompt: string, signal: AbortSignal, notice: SecretWaitNotice | null,
+    timeLimit: number | null): Promise<string | null> {
     const timed = new AbortController();
-    void this.timer.delayAsync(Resources.ownSummaryTimeout, timed.signal).then(() => timed.abort(), () => undefined);
+    if (!Object.isNull(timeLimit))
+      void this.timer.delayAsync(timeLimit, timed.signal).then(() => timed.abort(), () => undefined);
     try {
       mkdirSync(this.folder, { recursive: true });
       const settings = new RequestedSettings(requested.kind, requested.model, requested.effort, null, null, false, requested.contextWindow);

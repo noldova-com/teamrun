@@ -30,6 +30,7 @@ import type { PictureRead } from "../../models/picture-read.js";
 import type { ReachedFolder } from "../../models/reached-folder.js";
 import type { ReadProgress } from "../../models/read-progress.js";
 import { Resources } from "../../resources.js";
+import { RealPlaces } from "../chats/real-places.js";
 import type { DatabaseContext } from "../database-context.js";
 import { FolderMarks } from "./folder-marks.js";
 import type { FolderProbe } from "./folder-probe.js";
@@ -41,18 +42,20 @@ export class ProjectsService implements IProjectsService {
   private readonly events: IEventSink | null;
   private readonly folders: FolderProbe;
   private readonly log: ILog | null;
+  private readonly places: RealPlaces;
   private readonly missingFolders: FolderMarks = new FolderMarks();
   private readonly missingAttachedFolders: FolderMarks = new FolderMarks();
   private checks: number = 0;
 
   public constructor(context: DatabaseContext, chats: IChatsService, drafts: IDraftsService | null, events: IEventSink | null,
-    folders: FolderProbe, log: ILog | null) {
+    folders: FolderProbe, log: ILog | null, places: RealPlaces = new RealPlaces()) {
     this.context = context;
     this.chats = chats;
     this.drafts = drafts;
     this.events = events;
     this.folders = folders;
     this.log = log;
+    this.places = places;
   }
 
   public async listProjectsAsync(transaction?: SqlTransaction): Promise<readonly Project[]> {
@@ -76,8 +79,8 @@ export class ProjectsService implements IProjectsService {
   }
 
   public async listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]> {
-    const chats = await this.chats.listAsync(new ChatListParams(null));
-    const folders = [...new Set(chats.flatMap(t => Object.isNull(t.projectId) && !Object.isNull(t.attachedFolder) ? [t.attachedFolder] : []))];
+    const records = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectAttachedFolders));
+    const folders = records.map(t => t.readString(Resources.folderColumn));
     await this.folders.withinListWaitAsync(Promise.all(folders.map(t => this.checkAttachedFolderAsync(t))));
 
     return folders.map(t => new AttachedFolderState(t, this.missingAttachedFolders.has(t)));
@@ -126,12 +129,26 @@ export class ProjectsService implements IProjectsService {
     if (!isAbsolute(params.rootPath))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatRootPathNotAbsolute(params.rootPath), [params.rootPath]);
 
-    const rootPath = resolve(params.rootPath);
+    const given = resolve(params.rootPath);
+    const rootPath = Object.isUndefined(transaction) ? await this.knownPathOfAsync(given) : given;
     const opened = Object.isUndefined(transaction)
       ? await this.context.database.connection.runInTransactionAsync(t => this.openRecordAsync(rootPath, t))
       : await this.openRecordAsync(rootPath, transaction);
     void this.checkFolderAsync(opened.rootPath, opened.id).catch(error => this.log?.write(Resources.formatFolderCheckFailed(opened.rootPath, String(error))));
     return opened;
+  }
+
+  private async knownPathOfAsync(path: string): Promise<string> {
+    const projects = await this.listProjectsAsync();
+    if (projects.some(t => t.rootPath === path))
+      return path;
+    const place = await this.places.readAsync(path);
+    if (Object.isNull(place))
+      return path;
+    for (const project of projects.filter(t => !this.missingFolders.has(t.id)))
+      if (await this.places.readAsync(project.rootPath) === place)
+        return project.rootPath;
+    return path;
   }
 
   private async openRecordAsync(rootPath: string, transaction: SqlTransaction): Promise<Project> {

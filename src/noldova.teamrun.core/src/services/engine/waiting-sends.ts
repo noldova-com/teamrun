@@ -163,7 +163,7 @@ export class WaitingSends {
       if (params.message.chatId !== found.chatId)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatWaitingMessageOtherChat(found.id),
           [found.id, params.message.chatId]);
-      const fit = await this.fitWaitingAsync(params.message, await this.requireChatAsync(found.chatId, transaction), transaction);
+      const fit = await this.fitWaitingAsync(params.message, await this.requireChatAsync(found.chatId, transaction), transaction, found.message);
       const kept = this.keepWaitingFiles(found.id, fit);
       const free = found.withMessage(kept.message, found.fromOutside || fromOutside);
       const changed = isStopped ? free.withFailure(Resources.messageTakenBack) : free;
@@ -585,15 +585,20 @@ export class WaitingSends {
   private keepWaitingFiles(id: string, message: MessageSendParams): KeptWaitingFiles {
     const kept = this.attachments.saveWaiting(message.chatId, id, message.attachments);
     return new KeptWaitingFiles(new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, kept.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path)),
-      message.mentionedTeammateIds, message.responderTeammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds), kept);
+      message.mentionedTeammateIds, message.responderTeammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds,
+      message.urgent, message.answersQuestion), kept);
   }
 
-  private async fitWaitingAsync(message: MessageSendParams, chat: Chat, transaction?: SqlTransaction): Promise<MessageSendParams> {
+  private async fitWaitingAsync(message: MessageSendParams, chat: Chat, transaction?: SqlTransaction,
+    edited: MessageSendParams = message): Promise<MessageSendParams> {
     if (!Object.isNull(message.senderToken))
       throw new ArgumentException(ProtocolResources.waitingFromPersonOnly, ProtocolResources.messageField);
     if (!Object.isNull(chat.organizationChat))
       return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [],
         chat.organizationChat.teammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
+    if (edited.answersQuestion)
+      return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [], edited.responderTeammateId,
+        null, false, message.answeredFlagIds, false, true);
     const available = (await this.teammates.listAsync(transaction)).map(t => new TeammateMention(t.id, t.name));
     if (!MentionCheck.matches(message.text, message.mentionedTeammateIds, available, false))
       throw new ServiceException(ErrorCode.Conflict, Resources.waitingMentionsMismatch, []);

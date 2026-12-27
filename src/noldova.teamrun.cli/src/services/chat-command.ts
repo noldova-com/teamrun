@@ -9,7 +9,7 @@
 import type { JsonValue } from "@noldova/context.json";
 import { CliCommandResult, type ICliCommandConsole } from "@noldova/desktop.cli";
 import {
-  ChatIdParams, DetailKind, EventName, Message, MessageDetailsPageParams, MessageSendOutcome, MessageSendResult, MethodName
+  ChatIdParams, DetailKind, EventName, Message, MessageSendOutcome, MessageSendResult, MethodName
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
@@ -76,20 +76,6 @@ export class ChatCommand extends TeamRunCommand {
       results.push(new MessageSendResult(sent.sent, replies, sent.wakeId, sent.addressedTeammateIds).toJson());
     }
     return new CliCommandResult(results, Resources.formatChatEnded(results.length));
-  }
-
-  private async readRestAsync(message: Message, signal: AbortSignal): Promise<Message> {
-    let details = message.details;
-    for (let read = message; read.hasEarlierDetails;) {
-      const first = details.at(0);
-      const params = new MessageDetailsPageParams(message.id, Object.isUndefined(first) ? null : first.sequence);
-      const page = await this.client.requestAsync(MethodName.MessageDetailsPage, params.toJson(), signal);
-      if (Object.isNull(page))
-        break;
-      read = Message.fromJson(page);
-      details = [...read.details, ...details];
-    }
-    return message.withDetails(details);
   }
 
   private async stopAsync(chatId: string): Promise<void> {

@@ -14,7 +14,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
   MessageAuthor, type MessageContentReadParams, MessageDetail, type MessageDetailsPageParams,
-  type MessageListParams, MessagePage, type MessagePageParams, type MessageShapeListParams, type MessageShapes, MessageStatus, type PictureSize, PlansClearedPayload, Provenance, Resources as ProtocolResources, ReplyPanel,
+  type MessageListParams, MessagePage, type MessagePageParams, type MessageShapeListParams, type MessageShapes, MessageStatus, type PictureSize, PlansClearedPayload, PlanWait, Provenance, Resources as ProtocolResources, ReplyPanel,
   ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
   TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -279,13 +279,27 @@ export class MessagesService implements IMessagesService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.clearFinishedPlansAsync(chat, t));
     const clearedAt = new Date().toISOString();
-    const last = await this.nextSequenceAsync(chat.id, transaction) - 1;
-    const finished = this.table.reader.readAll(await this.table.queryAsync(new MessageQuery(Resources.selectPlanReplies, [chat.id], MessageReach.ofChat(chat.id)), transaction))
-      .filter(t => ReplyPlan.ofDetails(t.details)?.approved === true
-        || (!MessagesService.openStatuses.includes(t.status) && !(t.sequence === last && t.awaitsPlanApproval(chat))));
+    const query = new MessageQuery(Resources.selectPlanReplies, [chat.id], MessageReach.ofChat(chat.id));
+    const replies = this.table.reader.readAll(await this.table.queryAsync(query, transaction));
+    const waiting = new Set<string>();
+    for (const reply of replies.filter(t => t.awaitsPlanApproval(chat)))
+      if (await this.isPlanWaitingAsync(reply, transaction))
+        waiting.add(reply.id);
+    const finished = replies.filter(t => ReplyPlan.ofDetails(t.details)?.approved === true
+      || (!MessagesService.openStatuses.includes(t.status) && !waiting.has(t.id)));
     for (const cleared of finished.map(t => new ClearedPlan(t.id, chat.id, MessagesService.planSequenceOf(t), clearedAt)))
       await transaction.executeAsync(new SqlQuery(Resources.upsertClearedPlan, [cleared.messageId, cleared.chatId, cleared.planSequence, cleared.clearedAt]));
     return new PlansClearedPayload(chat.id, clearedAt, finished.map(t => t.id));
+  }
+
+  public async isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean> {
+    const next = await this.nextSequenceAsync(reply.chatId, transaction);
+    for (let sequence = reply.sequence + 1; sequence < next; sequence++) {
+      const query = new MessageQuery(Resources.selectMessageBySequence, [reply.chatId, sequence], MessageReach.ofChat(reply.chatId));
+      if (!this.table.reader.readAll(await this.table.queryAsync(query, transaction)).every(t => PlanWait.goesOnAfter(t, reply)))
+        return false;
+    }
+    return true;
   }
 
   public async replyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage> {
@@ -603,6 +617,14 @@ export class MessagesService implements IMessagesService {
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     return this.table.updateAsync(message, json, transaction);
+  }
+
+  public async updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean> {
+    if (!MessagesService.isGrowing(message))
+      return this.table.runInTransactionAsync(async t => await this.table.isHeldAsync(held, t) && this.updateFoundAsync(message, t));
+    const isUpdated = await this.table.updateOpenAsync(message, isStreamed, held);
+    this.forgetHeld();
+    return isUpdated;
   }
 
   public async updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean> {

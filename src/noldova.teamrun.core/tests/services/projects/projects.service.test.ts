@@ -6,15 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, join, sep } from "node:path";
 
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, ChatsService, DatabaseContext, EventHub, FolderCheckTimings, FolderProbe, FolderState, Guid, type IChatsService, type IEventSink,
-  ProjectsService, Resources } from "@noldova/teamrun.core";
+  ProjectsService, RealPlaces, Resources } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ChatCreateParams, ErrorCode, EventName, Project, ProjectFolderChange, ProjectIdParams, ProjectOpenParams, ProjectsLayoutSaveParams }
   from "@noldova/teamrun.protocol";
@@ -60,6 +60,59 @@ export class ProjectsServiceTests {
     Assert.areEqual(project.id, changes[0]?.entityId);
     Assert.areEqual(ChangeOperation.Insert, changes[0]?.operation);
     Assert.areEqual(JSON.stringify(project.toJson()), changes[0]?.payload);
+  }
+
+  @TestMethod
+  public async givesTheProjectAFolderAlreadyIsWhenItIsOpenedThroughALinkOrInOtherLetterCase(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    await using context = await TestDatabase.openAsync(directory.path);
+    const service = ProjectsServiceTests.create(context);
+    const rootPath = join(directory.path, "Alpha");
+    const upper = join(directory.path, "ALPHA");
+    const link = join(directory.path, "link");
+    mkdirSync(rootPath);
+    mkdirSync(join(directory.path, "beta"));
+    symlinkSync(rootPath, link, "junction");
+    const isOneFolder = existsSync(upper);
+
+    await service.openAsync(new ProjectOpenParams(join(directory.path, "beta")));
+    const project = await service.openAsync(new ProjectOpenParams(rootPath));
+    const linked = await service.openAsync(new ProjectOpenParams(link));
+    const spelled = await service.openAsync(new ProjectOpenParams(upper));
+
+    Assert.areEqual(JSON.stringify(project.toJson()), JSON.stringify(linked.toJson()));
+    Assert.areEqual(isOneFolder, spelled.id === project.id);
+    Assert.areEqual(isOneFolder ? 2 : 3, (await service.listProjectsAsync()).length);
+  }
+
+  @TestMethod
+  public async opensAFolderAsItIsGivenWhenFoldersDoNotAnswerAndReadsNoneThatWasMissing(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    await using context = await TestDatabase.openAsync(directory.path);
+    const timer = new ManualTimer();
+    const held = Promise.withResolvers<string>();
+    const asked: string[] = [];
+    const places = new RealPlaces(t => {
+      asked.push(basename(t));
+      return basename(t).startsWith("away") ? held.promise : Promise.resolve(t);
+    }, timer);
+    const folders = ProjectsServiceTests.probe(new HeldFolderStat(), new ManualTimer());
+    const service = new ProjectsService(context, new ChatsService(context), null, null, folders, null, places);
+    const openAsync = async (name: string): Promise<string> => (await service.openAsync(new ProjectOpenParams(join(directory.path, name)))).name;
+
+    const opened = [await openAsync("gone")];
+    await service.listAsync();
+    for (const name of ["away1", "away2"]) {
+      const begun = timer.delayed;
+      const opening = openAsync(name);
+      await begun;
+      timer.advance(Resources.folderCheckDeadline);
+      opened.push(await opening);
+    }
+    opened.push(await openAsync("one"), await openAsync("two"));
+
+    Assert.areEqual("gone,away1,away2,one,two", opened.join());
+    Assert.areEqual("gone,away1,away2", asked.join());
   }
 
   @TestMethod

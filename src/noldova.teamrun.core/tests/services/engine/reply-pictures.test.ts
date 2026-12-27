@@ -6,16 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { mock } from "node:test";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, TaskStart, TurnDetail } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatFolderAttachParams, ChatPlanFirstParams, DetailKind, type Message, MessageIdParams, MessageSendParams, MessageStatus, PictureSize,
-  type Project, ReplyPlan, RequestedSettings, Resources as ProtocolResources, ShownSize, WrittenImageReader
+  type Chat, ChatFolderAttachParams, ChatPlanFirstParams, DetailKind, type Message, type MessageDetail, MessageIdParams, MessageSendParams, MessageStatus,
+  PictureSize, type Project, ReplyPlan, RequestedSettings, Resources as ProtocolResources, ShownSize, WrittenImageReader
 } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -50,6 +51,35 @@ export class ReplyPicturesTests {
     Assert.areEqual([found[0], found[1], wrote, saved].map(t => `${t} 2x3`).join("\n"),
       reply.pictureSizes.map(t => `${t.path} ${t.size.width}x${t.size.height}`).join("\n"));
     Assert.isFalse(host.log.lines.some(t => t.includes("pictures")));
+  }
+
+  @TestMethod
+  public async keepsEachPictureOfTwoStepsThatRunAtTheSameTimeInAFileOfItsOwn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.steps = [
+      ReplyPicturesTests.pictureStep("one", null), ReplyPicturesTests.pictureStep("two", null),
+      ReplyPicturesTests.pictureStep("one", "first picture"), ReplyPicturesTests.pictureStep("two", "second picture"),
+      ReplyPicturesTests.pictureStep("three", "third picture")
+    ];
+
+    const reply = await ReplyPicturesTests.sendAsync(host, chat);
+
+    const files = reply.details.map(t => ReplyPicturesTests.storedPathOf(t)).filter(t => !Object.isUndefined(t));
+    Assert.areEqual("first picture, second picture, third picture", files.map(t => readFileSync(t, "utf8")).join(", "));
+  }
+
+  @TestMethod
+  public async keepsAPictureThatArrivesWithItsStepUnderTheStepItBelongsTo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.steps = [ReplyPicturesTests.pictureStep("outer", null), ReplyPicturesTests.pictureStep("inner", "a picture", "outer")];
+
+    const reply = await ReplyPicturesTests.sendAsync(host, chat);
+
+    const [outer, inner] = reply.details;
+    Assert.isDefined(outer);
+    Assert.areEqual(outer.sequence, inner?.parentSequence);
   }
 
   @TestMethod
@@ -221,6 +251,15 @@ export class ReplyPicturesTests {
     host.adapter.modeIds = ["ask", "plan"];
     host.adapter.readOnlyModes = ["plan"];
     host.adapter.planMode = "plan";
+  }
+
+  private static pictureStep(id: string, picture: string | null, parent: string | null = null): TurnDetail {
+    const image = Object.isNull(picture) ? {} : { imageData: Buffer.from(picture).toString("base64"), mediaType: "image/png" };
+    return new TurnDetail(DetailKind.Note, "Make a picture", { tool: "other", ...image }, id, parent);
+  }
+
+  private static storedPathOf(detail: MessageDetail): string | undefined {
+    return detail.kind === DetailKind.Note ? JsonReader.fromValue(detail.payload).readOptionalString("storedPath") : undefined;
   }
 
   private static write(path: string, data: Buffer): void {

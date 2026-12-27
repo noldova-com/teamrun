@@ -6,24 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SiteDocsPage } from "@noldova/ui.components.angular/site/docs";
+
 import type { DocsGroup } from "../enums/docs-group";
 
-export class DocsPage {
-  public readonly title: string;
-  public readonly path: string;
+export class DocsPage extends SiteDocsPage {
   public readonly group: DocsGroup;
   public readonly file: string;
-  public readonly text: string;
 
   public constructor(title: string, path: string, group: DocsGroup, file: string, text: string) {
-    this.title = title;
-    this.path = path;
+    super(title, path, text);
     this.group = group;
     this.file = file;
-    this.text = text;
-  }
-
-  public get link(): string {
-    return `/${this.path}`;
   }
 }

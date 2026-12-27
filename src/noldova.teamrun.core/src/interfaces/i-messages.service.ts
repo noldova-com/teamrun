@@ -51,6 +51,7 @@ export interface IMessagesService {
   endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
+  isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
   hasStartedAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean>;
   findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
@@ -60,6 +61,7 @@ export interface IMessagesService {
   updateStreamedAsync(message: Message): Promise<void>;
   isSavedAsync(message: Message): Promise<boolean>;
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean>;
   updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   appendEndedAsync(message: Message, detail: MessageDetail): Promise<Message | null>;
   addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
