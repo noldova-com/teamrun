@@ -1633,7 +1633,7 @@ export class ComposerComponent {
       }
       const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut(), editing, shown,
         new ComposerDraft(conversationId, this.value(), []));
-      const mentions = MentionResolver.resolve(text, this.teammateMentions());
+      const mentions = editing?.message.answersQuestion === true ? [] : MentionResolver.resolve(text, this.teammateMentions());
       if (drafted.some(t => !t.isSaved))
         await draft.flush();
       const attachments: AttachmentInput[] = [];

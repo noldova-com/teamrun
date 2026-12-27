@@ -4185,6 +4185,10 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   Its options are Answer and Skip, and `teamrun.approvalDecide` takes the answers with Answer: each question's choices and its own text.
 - The turn gets every answer, and the stored approval keeps the answers to the questions that aren't secret, so a secret answer never reaches the database, an event or `list-approvals`.
   A question a turn posts, whose answer goes back as the chat's next message, keeps and sends only the answers that aren't secret, and an answer of secrets alone sends nothing.
+  Its `MessageSendParams.answersQuestion` says that it goes to the teammate that asked, so a teammate its text names is neither started nor checked against its mentions.
+  An edit of such an answer while it waits keeps that and the teammate that asked, and doesn't choose the named teammate for the chat.
+  When its send is refused, Core takes the unsent mark off the approval and keeps the answer as a waiting message with the refusal's reason, in one transaction, as after a restore (`PermissionAsks.keepRefusedAsync`).
+  An answer that failed in another way, such as on a full disk, keeps the mark and goes at the next start.
 - A sub-agent's questions name it: the provider passes the sub-agent's description in the `QuestionAsk`, as Claude Code's and Codex's sub-agents do, and the approval's payload keeps it as `subAgent`, as an approval's does.
   The question card then says "<sub-agent> asks" under its heading, and the sub-agent's row shows it waits, as for an approval.
 - A Codex MCP tool call that needs approval reaches the person as a `Tool` approval.

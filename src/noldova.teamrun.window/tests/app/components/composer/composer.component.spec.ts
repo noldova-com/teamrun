@@ -6310,6 +6310,22 @@ describe("ComposerComponent", () => {
       expect([edited(), editingNote()]).toEqual([["w1:first, changed:0"], undefined]);
     });
 
+    it("saves an edited answer to a question for the teammate that asked, without choosing the teammate its text names", async () => {
+      new TeammateFixture(context);
+      await running();
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "Ask @Bob first", SampleData.provenance.requested, "a1", [], [],
+        "alice", null, false, [], false, true), SampleData.timestamp));
+      await key("ArrowUp");
+
+      await write("Ask @Bob later");
+
+      await Wait.until(() => expect(edited()).toEqual(["w1:Ask @Bob later:0"]));
+      await Wait.until(() => expect(editingNote()).toBeUndefined());
+      const message = WaitingMessageEditParams.fromJson(context.parametersOf(MethodName.WaitingMessageEdit)).message;
+      expect([message.mentionedTeammateIds, message.responderTeammateId, message.answersQuestion]).toEqual([[], "alice", true]);
+      expect(context.count(MethodName.ChatResponderSet)).toBe(0);
+    });
+
     it("saves an edit with the teammates its new text mentions, not the ones the message first named", async () => {
       new TeammateFixture(context);
       await running();
