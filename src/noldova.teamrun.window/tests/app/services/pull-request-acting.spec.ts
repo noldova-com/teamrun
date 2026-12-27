@@ -17,6 +17,8 @@ import { PullRequestActing } from "../../../src/app/services/pull-request-acting
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { Wait } from "../../fixtures/wait.fixture";
 
 describe("PullRequestActing", () => {
   const readMethod = "git-github.readPullRequestActions";
@@ -28,6 +30,7 @@ describe("PullRequestActing", () => {
   let context: FakeWindowPartContext;
   let reads: JsonValue[];
   let acted: number;
+  let timer: ManualPullRequestTimer;
   let acting: PullRequestActing;
 
   const actionsOf = (commit: string = seen, rules: readonly MergeRule[] = [], canSkip: boolean = true, ownReviewId: string | null = null): PullRequestActions =>
@@ -50,7 +53,8 @@ describe("PullRequestActing", () => {
   beforeEach(() => {
     context = new FakeWindowPartContext();
     acted = 0;
-    acting = new PullRequestActing(context, new HostReference("git-github", "octocat", "hello-world", 7), () => acted++);
+    timer = new ManualPullRequestTimer();
+    acting = new PullRequestActing(context, new HostReference("git-github", "octocat", "hello-world", 7), timer, () => acted++);
   });
 
   it("asks nothing before it knows what the account may do, and nothing the host doesn't allow", async () => {
@@ -227,5 +231,45 @@ describe("PullRequestActing", () => {
     acting.ask(PullRequestAction.Close);
     await expect(acting.confirmAsync()).rejects.toThrow("Broken too.");
     expect(acting.isSending()).toBe(false);
+  });
+
+  it("reads once the pointer or the focus has stayed a moment, and not again while the answer is fresh or a question is open", async () => {
+    await startAsync(actionsOf());
+    const count = (): number => context.requests.filter(t => t.method === readMethod).length;
+    const counts = [count()];
+    acting.enter();
+    counts.push(timer.pending);
+    timer.time += Resources.actingFreshAge;
+    acting.enter();
+    acting.enter();
+    counts.push(timer.pending);
+    acting.leave();
+    counts.push(timer.pending);
+    acting.enter();
+    timer.fire();
+    counts.push(count());
+    await Wait.until(() => expect(acting.actions()).not.toBeNull());
+    timer.time += Resources.actingFreshAge;
+    acting.ask(PullRequestAction.Approve);
+    acting.enter();
+
+    expect(counts).toEqual([1, 0, 1, 0, 2]);
+    expect([timer.pending, timer.waits]).toEqual([0, [Resources.actingEntryDelay, Resources.actingEntryDelay]]);
+  });
+
+  it("forgets the question, the comment and what the account may do, and leaves an answer that comes later alone", async () => {
+    await startAsync(actionsOf());
+    const answer = new DeferredResponse();
+    context.answerModule(changeMethod, () => answer.promise);
+    acting.ask(PullRequestAction.RequestChanges);
+    acting.comment.set("Keep the old format.");
+    const sending = acting.confirmAsync();
+    acting.forget();
+    const forgotten = [acting.question(), acting.actions(), acting.comment()];
+    answer.resolve(new PullRequestActionAnswer(PullRequestActionOutcome.Unanswered).toJson());
+    await sending;
+
+    expect(forgotten).toEqual([null, null, ""]);
+    expect([acting.isUnsure(), acting.isSending(), acting.notice(), acted]).toEqual([false, false, null, 1]);
   });
 });

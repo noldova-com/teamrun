@@ -1,0 +1,27 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+}
+
+.note {
+  grid-column: 2;
+  max-width: 18rem;
+  margin: 0;
+  padding-block: calc(var(--nol-space-1) + var(--nol-tab-inset));
+  padding-inline-end: calc(var(--nol-menu-item-inset) + var(--nol-menu-item-padding));
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .note {
+    color: GrayText;
+  }
+}

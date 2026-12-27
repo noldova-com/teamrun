@@ -16,11 +16,13 @@ import { HostingNames, HostingProtocolException, type HostReference, type MergeM
   PullRequestActionRequest, PullRequestActions } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
+import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
 import { PullRequestQuestion } from "../models/pull-request-question";
 
 export class PullRequestActing {
   private readonly context: IWindowPartContext;
   private readonly reference: HostReference;
+  private readonly timer: IPullRequestTimer;
   private readonly acted: () => void;
   private readonly actionsSignal: WritableSignal<PullRequestActions | null> = signal(null);
   private readonly failureSignal: WritableSignal<string | null> = signal(null);
@@ -29,6 +31,8 @@ export class PullRequestActing {
   private readonly sending: WritableSignal<boolean> = signal(false);
   private readonly unsure: WritableSignal<boolean> = signal(false);
   private reading: number = 0;
+  private readAt: number | null = null;
+  private cancelEntry: (() => void) | null = null;
   private reviewBefore: string | null = null;
 
   public readonly actions: Signal<PullRequestActions | null> = this.actionsSignal.asReadonly();
@@ -39,10 +43,35 @@ export class PullRequestActing {
   public readonly isUnsure: Signal<boolean> = this.unsure.asReadonly();
   public readonly comment: WritableSignal<string> = signal(String.empty);
 
-  public constructor(context: IWindowPartContext, reference: HostReference, acted: () => void) {
+  public constructor(context: IWindowPartContext, reference: HostReference, timer: IPullRequestTimer, acted: () => void) {
     this.context = context;
     this.reference = reference;
+    this.timer = timer;
     this.acted = acted;
+  }
+
+  public enter(): void {
+    if (!Object.isNull(this.cancelEntry) || this.isFresh || !Object.isNull(this.questionSignal()))
+      return;
+    this.cancelEntry = this.timer.after(Resources.actingEntryDelay, () => {
+      this.cancelEntry = null;
+      void this.readAsync();
+    });
+  }
+
+  public leave(): void {
+    this.cancelEntry?.();
+    this.cancelEntry = null;
+  }
+
+  public forget(): void {
+    this.leave();
+    this.reading++;
+    this.readAt = null;
+    this.actionsSignal.set(null);
+    this.failureSignal.set(null);
+    this.unsure.set(false);
+    this.end();
   }
 
   public async readAsync(): Promise<void> {
@@ -80,8 +109,12 @@ export class PullRequestActing {
     this.noticeSignal.set(null);
     this.reviewBefore = this.actionsSignal()?.ownReviewId ?? null;
     try {
-      await this.settleAsync(question, await this.sendAsync(new PullRequestActionRequest(this.reference, question.commitId, question.baseBranch,
-        question.action, needsComment ? comment : null, question.mergeMethod, question.skippedRules)));
+      const answer = await this.sendAsync(new PullRequestActionRequest(this.reference, question.commitId, question.baseBranch,
+        question.action, needsComment ? comment : null, question.mergeMethod, question.skippedRules));
+      if (this.questionSignal() === question)
+        await this.settleAsync(question, answer);
+      else
+        this.acted();
     }
     finally {
       this.sending.set(false);
@@ -102,12 +135,17 @@ export class PullRequestActing {
       this.askAgain(question, actions, Resources.actingNotDone);
   }
 
+  private get isFresh(): boolean {
+    return !Object.isNull(this.readAt) && this.timer.now() - this.readAt < Resources.actingFreshAge;
+  }
+
   private get isHeld(): boolean {
     return this.sending() || this.unsure();
   }
 
   private async loadAsync(): Promise<PullRequestActions | null> {
     const reading = ++this.reading;
+    this.readAt = this.timer.now();
     let actions: PullRequestActions | null = null;
     let failure: string | null = null;
     try {
