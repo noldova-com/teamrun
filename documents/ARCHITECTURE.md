@@ -3344,8 +3344,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An issue's address names its host too, so it counts only on that host.
   A number counts only in the repository of the push or the pull request that names it too, never in one the message named otherwise, and an issue that fits two teammates belongs to the one named last.
   Somebody can also give a teammate an issue with `TeammateIssueGive`, and then the teammate has it at once, before any work; without a teammate, the method takes the issue from the one that has it.
-  `issueDecisions` keeps the last of these for each issue, and it holds: whatever a later message names or a later push brings, the issue stays with that teammate, or with nobody once it was taken away, until somebody gives it again or it is closed.
-  What TeamRun finds by itself counts only for the other issues, and for one that was closed and is open again, there only with what came after the decision.
+  `issueDecisions` keeps the last of these for each issue, and it holds: whatever a later message names or a later push brings, the issue stays with that teammate until somebody gives it again, takes it away or it is closed.
+  One that was taken away, or whose teammate was deleted, stays with nobody until somebody gives it again, also when it was closed meanwhile: it isn't in the list, so no window asks for its state.
+  What TeamRun finds by itself counts only for the other issues, and for a given one that was closed and is open again, there only with what came after the decision.
   `PullRequestsMatch` answers with the pull requests whose text the engine hasn't read since their last commit or for 30 minutes, since a title or text can change without a commit; `PushedPullRequests` reads those with `git-github.readPullRequest` and sends them with `PullRequestTextSave`, and `pullRequestTexts` keeps only the issue numbers.
   It reads at most 20 for each read of a repository, those not tried yet first, and goes on a minute later until none is left; a failed one waits longer each time, by itself, and the list's warning says so until it is read.
   The half hour of a text counts on while the repository is read for another reason, and while the window is hidden or GitHub's rate limit is used up, neither a text nor a repository's origin is asked for.

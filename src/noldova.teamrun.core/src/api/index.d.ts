@@ -23892,7 +23892,7 @@ export declare class IssueDecision {
   public constructor(address: IssueAddress, teammateId: string | null, decidedAt: string);
   /** The issue as `IssueWork.keyOf` names it. */
   public get key(): string;
-  /** Tells whether the decision still holds: it does until the issue is known to be closed. */
+  /** Tells whether the decision still holds: it does until the issue is known to be closed, which nobody asks for one that belongs to nobody. */
   public isHeld(settled: ReadonlyMap<string, string>): boolean;
 }
 
@@ -23901,8 +23901,8 @@ export declare class TeammateIssues {
   /**
    * A teammate has an issue when a message to it named the issue and its own work names it too. When that holds for two teammates, the one a message
    * named it to last has it. A settled issue stays out until a message, a push or a pull request names it later.
-   * An issue somebody gave is its teammate's at once, and one somebody took away is nobody's, whatever is named or done later, until somebody gives it
-   * again or it is closed. After that, only what was named and done since the decision counts.
+   * An issue somebody gave is its teammate's at once, whatever is named or done later, until somebody gives it again, takes it away or it is closed.
+   * After a close, only what was named and done since the decision counts. One somebody took away is nobody's until somebody gives it again.
    * @param settled What named each issue last when it was known to be closed or a pull request, as a time, by `IssueWork.keyOf`.
    * @param decisions The issues somebody gave or took away, each once with the last time; none when omitted.
    * @returns The issues, the one named last first.
