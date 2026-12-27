@@ -258,6 +258,23 @@ describe("IssueAddComponent", () => {
     expect([closes(), notices()]).toEqual([0, []]);
   });
 
+  it("looks a waiting number up in the chat it was written for, whichever chat is open by then", async () => {
+    const status = new DeferredResponse();
+    context.answerModule("git.status", () => status.promise)
+      .answer(MethodName.CreatedPullRequestList, () => new CreatedPullRequestList([PullRequestSamples.created("c2", "web", 5, "page")]).toJson());
+    await reopenAsync();
+    await addAsync("12");
+    const other = ChatPullRequests.of(context).follow("c2");
+    page.fixture.componentInstance.chatId.set("c2");
+    await Wait.until(() => expect([other().isPending, other().homes.map(t => t.path)]).toEqual([false, ["noldova-com/web"]]));
+    expect(given).toEqual([]);
+
+    status.resolve(statusOn("feature").toJson());
+
+    await Wait.until(() => expect(closes()).toBe(1));
+    expect(given).toEqual(["https://github.com/noldova-com/app/issues/12 t1"]);
+  });
+
   it("still gives the issue when the field closes meanwhile, and says a refusal then in a notification", async () => {
     const answers = [new DeferredResponse(), new DeferredResponse()];
     let asked = 0;

@@ -98,7 +98,7 @@ export class WorkViewComponent {
     return new Map(this.teammateIds().map(t => [t, this.teammateLists.listOn(t, branches)]));
   });
   private readonly issueRepositories: Signal<ReadonlySet<string> | null> = computed(() => this.isAllChats() ? null
-    : new Set(this.chatList().branches.map(t => t.repository.toLowerCase())));
+    : new Set(this.chatList().homes.map(t => t.repository.toLowerCase())));
   private readonly otherChats: Signal<ReadonlyMap<string, OpenPullRequestList>> = computed(() => this.areTeammatesKnown()
     ? this.openLists.listsWithout(url => this.teammateIds().some(t => this.teammateLists.hasRecorded(t, url) !== false))
     : new Map<string, OpenPullRequestList>());
@@ -205,14 +205,16 @@ export class WorkViewComponent {
   }
 
   protected noteGiven(group: WorkGroup, address: IssueAddress): void {
-    const key = Resources.formatPullRequestRepositoryKey(address.host, address.path).toLowerCase();
-    if (this.issueRepositories()?.has(key) === false)
-      this.givenNote.set(new GivenIssueNote(group.key, Resources.formatIssueGivenElsewhere(address.name)));
+    this.givenNote.set(new GivenIssueNote(group.key, address));
   }
 
   protected givenNoteOf(group: WorkGroup): string | null {
     const note = this.givenNote();
-    return note?.groupKey === group.key ? note.text : null;
+    if (note?.groupKey !== group.key)
+      return null;
+    const { isPending, unreadHomes } = this.chatList();
+    const isElsewhere = !isPending && unreadHomes.length === 0 && this.issueRepositories()?.has(note.repository) === false;
+    return isElsewhere ? Resources.formatIssueGivenElsewhere(note.address.name) : null;
   }
 
   protected stopAdding(): void {

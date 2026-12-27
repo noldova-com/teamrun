@@ -6,12 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { Resources } from "../../resources";
+import type { IssueAddress } from "./issue-address";
+
 export class GivenIssueNote {
   public readonly groupKey: string;
-  public readonly text: string;
+  public readonly address: IssueAddress;
 
-  public constructor(groupKey: string, text: string) {
+  public constructor(groupKey: string, address: IssueAddress) {
     this.groupKey = groupKey;
-    this.text = text;
+    this.address = address;
+  }
+
+  public get repository(): string {
+    return Resources.formatPullRequestRepositoryKey(this.address.host, this.address.path).toLowerCase();
   }
 }

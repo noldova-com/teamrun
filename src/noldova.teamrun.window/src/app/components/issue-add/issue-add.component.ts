@@ -39,6 +39,7 @@ export class IssueAddComponent {
   private readonly field: Signal<ElementRef<HTMLInputElement>> = viewChild.required("field", { read: ElementRef });
   private readonly chatRead: WritableSignal<Signal<ChatPullRequestList> | null> = signal(null);
   private readonly number: WritableSignal<number | null> = signal(null);
+  private readonly askedChatId: WritableSignal<string | null> = signal(null);
   private readonly follows: readonly EffectRef[];
   private isGone: boolean = false;
 
@@ -52,6 +53,7 @@ export class IssueAddComponent {
   protected readonly text: WritableSignal<string> = signal(String.empty);
   protected readonly failure: WritableSignal<string | null> = signal(null);
   protected readonly isBusy: WritableSignal<boolean> = signal(false);
+  private readonly followedChatId: Signal<string | null> = computed(() => Object.isNull(this.number()) ? this.chatId() : this.askedChatId());
   private readonly list: Signal<ChatPullRequestList | null> = computed(() => this.chatRead()?.() ?? null);
 
   public constructor() {
@@ -62,7 +64,7 @@ export class IssueAddComponent {
     });
     this.follows = [
       effect(onCleanup => {
-        const chatId = this.chatId();
+        const chatId = this.followedChatId();
         untracked(() => this.chatRead.set(Object.isNull(chatId) ? null : this.chats.follow(chatId)));
         onCleanup(() => {
           if (!Object.isNull(chatId))
@@ -70,7 +72,7 @@ export class IssueAddComponent {
         });
       }, { injector: this.environment }),
       effect(() => {
-        const chatId = this.chatId();
+        const chatId = this.followedChatId();
         if (!Object.isNull(chatId))
           this.chats.checkFolders(chatId);
       }, { injector: this.environment }),
@@ -112,6 +114,7 @@ export class IssueAddComponent {
     }
     this.failure.set(null);
     this.isBusy.set(true);
+    this.askedChatId.set(this.chatId());
     if (Object.isNull(address))
       this.number.set(number);
     else
@@ -163,7 +166,7 @@ export class IssueAddComponent {
 
   private fail(failure: string): void {
     if (this.isGone) {
-      this.store.reportFailure(ChatAction.GiveIssue, this.text().trim(), failure, this.chatId());
+      this.store.reportFailure(ChatAction.GiveIssue, this.text().trim(), failure, this.askedChatId());
       return;
     }
     this.isBusy.set(false);
