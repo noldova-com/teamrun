@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { IssueRecorder, Resources } from "@noldova/teamrun.core";
+import { IssueAddress, IssueRecorder, Resources } from "@noldova/teamrun.core";
 import {
   ChatIdParams, type Message, OrganizationParent, PullRequestTextParams, type Teammate, TeammateIdParams, TeammateIssueList, TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
@@ -34,6 +34,7 @@ export class DeletedRowsTests {
     "__changes 0,'Preference','usedTeammates','Update','[\"id\",\"id\"]','time'",
     "__changes 0,'Teammate','id','Delete','{\"id\":\"id\"}','time'",
     "__changes 0,'TeammatePlacement','my-organization/id','Delete','{\"id\":\"my-organization/id\"}','time'",
+    "issueDecisions '[\"github.com\",\"noldova-com/app\",7341]',NULL,'github.com','noldova-com/app',7341,'time'",
     "messageText_config 'usermerge',0",
     "messageText_data 1,X'size'",
     "messageText_data 10,X'size'",
@@ -70,6 +71,7 @@ export class DeletedRowsTests {
     await host.context.issues.saveTextAsync(text, new Date().toISOString());
     const settled = new TeammateIssueList(await host.context.issues.listAsync());
     await host.context.issues.settleAsync(settled);
+    await host.context.issues.giveAsync(new IssueAddress("github.com", "noldova-com/app", 7341), bob.id, new Date(Date.now() + 1000).toISOString());
     await DeletedRowsTests.fillAsync(host, before, bob, reply);
     const during = await DeletedRowsTests.rowsAsync(host);
 

@@ -60,6 +60,10 @@ Each unit names its leader or says it has none.
 
 A lead uses `teamrun_message_report` to send work to a direct report's Organization chat.
 The tool automatically requests a new turn for the lead with the last text of each reply, so it takes no `wake_when_done` option.
+With `teamrun_give_issue`, a teammate says which teammate works on an issue, so that you see it beside that teammate before the work starts.
+It sends no message, and an issue belongs to one teammate: giving it again moves it.
+The issue stays with that teammate until somebody gives it to another one, takes it away, or it's closed.
+An issue that was taken away belongs to nobody until somebody gives it again.
 A message to an Organization chat goes to the teammate the chat belongs to, whomever it names, never to another.
 No other teammate can be added to such a chat.
 Both `teamrun_send_message` and `teamrun_message_report` take `urgent`, for a message that must stop or correct work that runs now; see [Urgent messages](messages.md#urgent-messages).

@@ -541,6 +541,7 @@ export class Resources {
   public static readonly commitIdField: string = "commitId";
   public static readonly unreadTextsField: string = "unreadTexts";
   public static readonly issuesField: string = "issues";
+  public static readonly issueField: string = "issue";
   public static readonly namedAtField: string = "namedAt";
   public static readonly newestAtField: string = "newestAt";
   public static readonly isWholeField: string = "isWhole";
