@@ -619,7 +619,7 @@ export class ReplySustainTests {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     const other = await host.createProviderAsync("fake", "Other");
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [new TeammateFallback(spare.id, null, null), new TeammateFallback(other.id, null, null)] }));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [spare, other].map(u => new TeammateFallback(u.id, null, null)) }));
     await ReplySustainTests.ask(host, chat, bob, "/review");
     host.adapter.limits.set(spare.id, new UsageLimit(null));
 
