@@ -1517,6 +1517,8 @@ export class Resources {
   public static readonly windowsFolderSeparator: string = "\\";
   public static readonly gitDirectoryLine: RegExp = /^gitdir:\s*(.+?)\s*$/m;
   public static readonly gitCommonDirectoryFile: string = "commondir";
+  public static readonly gitWorktreeLinkFile: string = "gitdir";
+  public static readonly gitWorktreesFolderName: string = "worktrees";
   public static readonly codexProfileEntries: readonly string[] = ["config.toml", "sessions", "history.jsonl", "version.json", "log"];
   public static readonly claudeProfileEntries: readonly string[] = [".claude.json", "settings.json", "projects", "history.jsonl", "statsig", "todos"];
   public static readonly claudeSignInCommand: string = "claude auth login";
@@ -2664,6 +2666,7 @@ export class Resources {
   public static readonly claudeExtraFoldersCause: string = "the chat's extra folders changed";
   public static readonly claudeMemoryCause: string = "the teammate's memory setting changed";
   public static readonly claudeStepLimitCause: string = "Steps per reply changed in Settings";
+  public static readonly claudeTrustCause: string = "the trust in the chat's folder changed in Claude Code";
   public static readonly claudeSignOutCause: string = "its provider signed out while it ran";
   public static readonly claudeUpdateCause: string = "an update of Claude Code had to replace its files";
   public static readonly claudeClosedCause: string = "TeamRun had closed its session";

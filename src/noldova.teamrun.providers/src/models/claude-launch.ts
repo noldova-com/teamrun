@@ -22,7 +22,7 @@ export class ClaudeLaunch {
   }
 
   public static of(executable: string, request: TurnRequest, effort: EffortLevel | null, profileDir: string | null, tools: readonly string[] | null,
-    stepLimit: number | null): ClaudeLaunch {
+    stepLimit: number | null, isTrusted: boolean): ClaudeLaunch {
     const provider = request.provider;
     const requested = request.requested;
     const parts: ReadonlyMap<string, unknown> = new Map<string, unknown>([
@@ -47,9 +47,14 @@ export class ClaudeLaunch {
       [Resources.claudeScratchCause, request.scratchDirectory],
       [Resources.claudeExtraFoldersCause, request.extraDirectories],
       [Resources.claudeMemoryCause, request.memory?.followsTeammate ?? null],
-      [Resources.claudeStepLimitCause, stepLimit]
+      [Resources.claudeStepLimitCause, stepLimit],
+      [Resources.claudeTrustCause, isTrusted]
     ]);
     return new ClaudeLaunch(new Map([...parts].map(([cause, value]) => [cause, JSON.stringify(value)])));
+  }
+
+  public withTrustOf(other: ClaudeLaunch): ClaudeLaunch {
+    return new ClaudeLaunch(new Map([...this.parts, ...[...other.parts].filter(([cause]) => cause === Resources.claudeTrustCause)]));
   }
 
   public causesOf(next: ClaudeLaunch): readonly string[] {

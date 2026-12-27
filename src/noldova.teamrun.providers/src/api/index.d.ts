@@ -5204,6 +5204,11 @@ export declare class Resources {
   public static readonly gitDirectoryLine: RegExp;
   public static readonly gitCommonDirectoryFile: string;
   /**
+   * The file in a worktree's git folder that names the worktree's own `.git` file, and the folder of the main checkout's `.git` that holds those folders.
+   */
+  public static readonly gitWorktreeLinkFile: string;
+  public static readonly gitWorktreesFolderName: string;
+  /**
    * The largest provider configuration file TeamRun reads whole for its MCP servers, checked before it reads: 32 MB.
    */
   public static readonly maximumConfigurationMegabytes: number;
@@ -7005,6 +7010,8 @@ export declare class Resources {
   public static readonly claudeMemoryCause: string;
   /** Why TeamRun started Claude Code again: "Steps per reply changed in Settings". */
   public static readonly claudeStepLimitCause: string;
+  /** Why TeamRun started Claude Code again: "the trust in the chat's folder changed in Claude Code". */
+  public static readonly claudeTrustCause: string;
   /** Why TeamRun started Claude Code again: "its provider signed out while it ran". */
   public static readonly claudeSignOutCause: string;
   /** Why TeamRun started Claude Code again: "an update of Claude Code had to replace its files". */
@@ -9929,8 +9936,9 @@ export declare class ClaudeInstructions {
  * has its own `CLAUDE_CONFIG_DIR`; Claude Code owns sign-in and credential storage, and TeamRun
  * does not inspect its credential files. A chat turn loads the person's user settings, and the project and local ones too when Claude Code's
  * `.claude.json` marks the folder or a folder above it trusted, as Claude Code itself does after its trust dialog, so Claude Code reads their
- * instruction files, hooks and plugins itself; a title session loads none of them. MCP servers follow the provider's switch. A chat that serves
- * TeamRun's tools keeps `TEAMRUN_SENDER_TOKEN` out of Claude's environment, so no server or hook Claude Code starts itself gets it.
+ * instruction files, hooks and plugins itself; a git repository inside a trusted folder needs its own trust. A title session loads none of them.
+ * MCP servers follow the provider's switch. A chat that serves TeamRun's tools keeps `TEAMRUN_SENDER_TOKEN` out of Claude's environment, so no
+ * server or hook Claude Code starts itself gets it.
  */
 export declare class ClaudeAdapter implements IProviderAdapter {
   /**
@@ -17874,10 +17882,18 @@ export declare class ClaudeLaunch {
    * @param profileDir The profile folder, or `null`.
    * @param tools The names of the tools TeamRun serves, or `null` for none.
    * @param stepLimit The most steps a reply may take, or `null`.
+   * @param isTrusted Whether the folder's own settings load, since the person trusted it in Claude Code.
    * @returns The launch.
    */
   public static of(executable: string, request: TurnRequest, effort: EffortLevel | null, profileDir: string | null, tools: readonly string[] | null,
-    stepLimit: number | null): ClaudeLaunch;
+    stepLimit: number | null, isTrusted: boolean): ClaudeLaunch;
+
+  /**
+   * Gives this launch with another one's trust, for a kept chat's reply that couldn't read whether the folder is trusted.
+   * @param other The launch the trust is taken from.
+   * @returns The launch with that trust.
+   */
+  public withTrustOf(other: ClaudeLaunch): ClaudeLaunch;
 
   /**
    * Gives why another launch needs its own process.
