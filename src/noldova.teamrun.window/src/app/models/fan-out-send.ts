@@ -14,8 +14,11 @@ export class FanOutSend {
   private readonly message: PendingValue<FanOutMessage | null> = new PendingValue();
   private readonly delivered: Promise<boolean>;
 
+  public readonly ended: Promise<null>;
+
   public constructor(fanOut: ComposerFanOut) {
     this.delivered = fanOut.send(this.message.promise);
+    this.ended = this.delivered.then(() => null, () => null);
   }
 
   public deliver(message: FanOutMessage): Promise<boolean> {

@@ -1780,7 +1780,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Once it's sent, only what was written meanwhile stays; when it couldn't be sent, it goes back above that.
   A send belongs to the organization, the target and the recipients of the moment Send is pressed: `ComposerFanOut.start` takes them, with the send's place in the order, before the composer prepares the files, and `FanOutSend` hands the message over once it's ready.
   A second message to a group waits until the first one is over, and goes back into the box when Stop comes meanwhile.
+  Stop shows from the press of Send and ends each of a send's waits at once (`GroupSends.stopped`), for its files, for an earlier send, for a recipient's earlier message and for a chat still opening: a message nobody has yet goes back into its box, and otherwise its replies stop and its queued copies are withdrawn, without waiting for a delivery that is still being taken back.
   `SendOrderService` keeps the order within each chat for the group's sends and the composer's own alike, so a message without a file never arrives before one sent earlier whose files are still being prepared; a send that fails leaves its place.
+  When a file can't be prepared, `SendFailureService` keeps the reason for the box the message was sent from, which alone shows it, until its files change or it's sent again.
   The service holds the order, the stops and the running send for the organization (`GroupSends`), so a panel opened during a send waits for it, shows Stop and stops it too; a panel opened while nothing is sent starts without the last send's marks.
   What earlier versions kept by the recipients' ids moves to the target with the same recipients, the shown one first, once the organization is loaded, and is removed when no target has them (`takeOver`).
   Above the composer each recipient has a row with its name and its reply's status from its own chat, Queued, Replying, Waiting for permission, Replied, Failed, Stopped or Interrupted, or No reply yet: its running reply's status, else that of the last reply that ended in it while the panel was open, else that of its latest message, read as a one-message page when the panel opens, when that message is a reply; choosing a row opens that teammate's chat in the panel.
@@ -4224,6 +4226,7 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   A question a turn posts, whose answer goes back as the chat's next message, keeps and sends only the answers that aren't secret, and an answer of secrets alone sends nothing.
   Its `MessageSendParams.answersQuestion` says that it goes to the teammate that asked, so a teammate its text names is neither started nor checked against its mentions.
   An edit of such an answer while it waits keeps that and the teammate that asked, and doesn't choose the named teammate for the chat.
+  An Organization chat's answer keeps its marker through an edit as well.
   It never answers a flag: `MessageSendParams` drops `answeredFlagIds` from it, and Answer on a flag during the edit puts the flag's answer into the chat's draft, which the box shows once the edit ends.
   When its send is refused, Core takes the unsent mark off the approval and keeps the answer as a waiting message with the refusal's reason, in one transaction, as after a restore (`PermissionAsks.keepRefusedAsync`).
   An answer that failed in another way, such as on a full disk, keeps the mark and goes at the next start.

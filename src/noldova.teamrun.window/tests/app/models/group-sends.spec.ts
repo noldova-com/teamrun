@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import { GroupSends } from "../../../src/app/models/group-sends";
 import { PendingValue } from "../../../src/app/models/pending-value";
+import { Wait } from "../../fixtures/wait.fixture";
 
 describe("GroupSends", () => {
   const marked = (sends: GroupSends): GroupSends => {
@@ -78,6 +79,30 @@ describe("GroupSends", () => {
 
     await expect(first).rejects.toThrow("Not sent.");
     expect([during, await stopped, await second, started]).toEqual([["first"], false, true, ["first", "second"]]);
+  });
+
+  it("ends a send's wait at a stop at once, counts it until then, and lets a later one start only once the running one is over", async () => {
+    const sends = new GroupSends();
+    const running = new PendingValue<boolean>();
+    const started: string[] = [];
+    const first = sends.next(() => running.promise);
+    const held = sends.next(() => Promise.resolve(true), new PendingValue<null>().promise);
+    await Promise.resolve();
+    const before = sends.pending();
+    const stopped = sends.stopped;
+
+    sends.askStop();
+    const ended = [await stopped, await held];
+    const later = sends.next(() => {
+      started.push("later");
+      return Promise.resolve(true);
+    });
+    await Promise.resolve();
+    const during = [...started];
+    running.resolve(true);
+
+    expect([before, ended, during, await first, await later, started]).toEqual([2, [null, false], [], true, true, ["later"]]);
+    await Wait.until(() => expect(sends.pending()).toBe(0));
   });
 
   it("holds a send's place until its message is ready, and starts it not at all when a stop came by then", async () => {

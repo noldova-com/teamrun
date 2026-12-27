@@ -47,7 +47,7 @@ export class OrganizationChatComponent {
   private readonly reading: Set<string> = new Set();
   private readonly sends: Signal<GroupSends> = computed(() => this.keptDrafts.groupSendsOf(this.organizations.id()));
   private readonly replying: Signal<readonly string[]> = computed(() => this.repliesOf(this.sends()));
-  private readonly running: Signal<boolean> = computed(() => this.sends().sending() || this.replying().length > 0);
+  private readonly running: Signal<boolean> = computed(() => this.sends().pending() > 0 || this.replying().length > 0);
   private readonly errorSignal: WritableSignal<string | null> = linkedSignal({ source: () => this.target(), computation: (): string | null => null });
 
   public readonly target: ModelSignal<OrganizationTarget> = model.required<OrganizationTarget>();
@@ -224,14 +224,11 @@ export class OrganizationChatComponent {
       const places = [...send.places].filter(([t]) => !reached.has(t));
       const unreached = places.map(([t]) => t);
       for (const [teammateId, place] of places) {
-        if (!Object.isNull(place.earlier))
-          await place.earlier;
-        const chatId = sends.stopAsked() ? null : this.chatOf(teammateId, organizationId) ?? await this.open(teammateId, organizationId, target);
-        if (sends.stopAsked()) {
-          sends.skipped.set(new Set(unreached.slice(unreached.indexOf(teammateId))));
-          break;
-        }
-        if (!Object.isNull(chatId) && await this.deliver(sends, message, chatId, teammateId)) {
+        if (!Object.isNull(place.earlier) && !sends.stopAsked())
+          await Promise.race([place.earlier, sends.stopped]);
+        const chatId = sends.stopAsked() ? null
+          : this.chatOf(teammateId, organizationId) ?? await Promise.race([this.open(teammateId, organizationId, target), sends.stopped]);
+        if (!Object.isNull(chatId) && !sends.stopAsked() && await this.deliver(sends, message, chatId, teammateId)) {
           reached.add(teammateId);
           sends.sentTo.update(t => new Set(t).add(chatId));
         }
@@ -271,10 +268,14 @@ export class OrganizationChatComponent {
   }
 
   private async stopReplies(sends: GroupSends): Promise<void> {
+    await this.endReplies(sends);
+    sends.stopAsked.set(false);
+  }
+
+  private async endReplies(sends: GroupSends): Promise<void> {
     const queued = [...sends.queued.values()].filter(t => this.store.waitingOf(t.chatId).some(u => u.id === t.id));
     sends.queued.clear();
     await Promise.all([...queued.map(t => this.store.removeWaiting(t)), ...this.repliesOf(sends).map(t => this.store.stop(t))]);
-    sends.stopAsked.set(false);
   }
 
   private repliesOf(sends: GroupSends): readonly string[] {
@@ -284,7 +285,11 @@ export class OrganizationChatComponent {
   private async deliver(sends: GroupSends, message: FanOutMessage, chatId: string, teammateId: string): Promise<boolean> {
     sends.delivering.set(chatId);
     try {
-      return await this.sendTo(sends, message, chatId, teammateId);
+      const sending = this.sendTo(sends, message, chatId, teammateId);
+      await Promise.race([sending, sends.stopped]);
+      if (sends.stopAsked())
+        await this.endReplies(sends);
+      return await sending;
     }
     finally {
       sends.delivering.set(null);

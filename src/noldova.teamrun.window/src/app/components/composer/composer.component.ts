@@ -130,6 +130,7 @@ import { PersonFlagStoreService } from "../../services/person-flag-store.service
 import { KeptComposerDraftService } from "../../services/kept-composer-draft.service";
 import { PlanUsageStatus } from "../../services/plan-usage-status";
 import { ProviderSignOut } from "../../services/provider-sign-out";
+import { SendFailureService } from "../../services/send-failure.service";
 import { SendOrderService } from "../../services/send-order.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { UnrestrictedModeConfirmation } from "../../services/unrestricted-mode-confirmation";
@@ -221,6 +222,7 @@ export class ComposerComponent {
   private readonly chatDrafts: ComposerDraftService = inject(ComposerDraftService);
   private readonly keptDrafts: KeptComposerDraftService = inject(KeptComposerDraftService);
   private readonly sendOrder: SendOrderService = SendOrderService.of(inject(ChatStoreService));
+  private readonly sendFailures: SendFailureService = SendFailureService.of(inject(ChatStoreService));
   private readonly draftView: IDraftView = {
     leaveEdit: () => this.leaveEdit(),
     show: () => this.showArrived()
@@ -267,6 +269,7 @@ export class ComposerComponent {
   protected readonly text: Signal<string> = computed(() => MentionValue.parse(this.value()).text);
   protected readonly attachments: WritableSignal<readonly ComposerAttachment[]> = signal([]);
   protected readonly attachmentError: WritableSignal<string | null> = signal(null);
+  protected readonly sendFailure: Signal<string | null> = computed(() => this.sendFailures.failureOf(this.conversationId()));
   protected readonly filesRefused: WritableSignal<boolean> = signal(false);
   protected readonly signOutNote: WritableSignal<string | null> = signal(null);
   protected readonly signOutFailure: WritableSignal<string | null> = signal(null);
@@ -1121,8 +1124,11 @@ export class ComposerComponent {
     }
     if (Object.isNull(fanOut))
       await this.store.stopRunning(this.conversationId());
-    else
+    else {
+      this.isTakenBack = true;
+      this.leaveWait()?.();
       await fanOut.stop();
+    }
   }
 
   protected pickFiles(input: HTMLInputElement): void {
@@ -1186,7 +1192,7 @@ export class ComposerComponent {
   protected removeAttachment(attachment: ComposerAttachment): void {
     attachment.dispose();
     this.attachments.update(t => t.filter(u => u !== attachment));
-    this.attachmentError.set(null);
+    this.clearAttachmentError();
     this.changed();
   }
 
@@ -1354,7 +1360,7 @@ export class ComposerComponent {
     const added = files.map(t => new PickedAttachment(t));
     this.attachments.set([...existing, ...added]);
     this.showPreviews(added);
-    this.attachmentError.set(null);
+    this.clearAttachmentError();
     this.changed();
   }
 
@@ -1575,7 +1581,7 @@ export class ComposerComponent {
   private take(offer: RewoundDraft): void {
     const attachments = offer.attachments.map(t => new SavedAttachment(t));
     this.attachments.update(t => [...t, ...attachments]);
-    this.attachmentError.set(null);
+    this.clearAttachmentError();
     this.chatDrafts.append(new ComposerDraft(offer.conversationId, offer.text, attachments));
     void this.draft.flush().then(() => this.showPreviews(attachments, offer.conversationId));
     this.box().nativeElement.focus();
@@ -1584,6 +1590,11 @@ export class ComposerComponent {
   private showPreviews(attachments: readonly ComposerAttachment[], conversationId: string = this.shownConversationId): void {
     for (const attachment of attachments)
       void attachment.loadPreview(path => this.store.shareAttachment(conversationId, path));
+  }
+
+  private clearAttachmentError(): void {
+    this.attachmentError.set(null);
+    this.sendFailures.clear(this.shownConversationId);
   }
 
   private startSending(draft: IComposerDraft): void {
@@ -1643,7 +1654,9 @@ export class ComposerComponent {
     const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut()?.start() ?? null, editing, shown,
       new ComposerDraft(conversationId, this.value(), []));
     const place = Object.isNull(target.fanOut) && Object.isNull(editing) ? this.sendOrder.reserve(conversationId) : null;
+    let preparing: Promise<readonly AttachmentInput[]> | null = null;
     let isSent = false;
+    this.clearAttachmentError();
     this.startSending(draft);
     if (Object.isNull(editing))
       CommandTargetsService.of(this.context).messageSent();
@@ -1654,14 +1667,10 @@ export class ComposerComponent {
           this.store.reportHeldBack(conversationId, heldBack);
         return;
       }
-      if (drafted.some(t => !t.isSaved))
-        await draft.flush();
-      const attachments: AttachmentInput[] = [];
-      for (const attachment of drafted) {
-        const saved = await this.store.prepareAttachment(await attachment.toInput(t => this.store.grantFile(t)));
-        prepared.push(saved);
-        attachments.push(new AttachmentInput(saved.name, saved.mediaType, null, saved.path));
-      }
+      preparing = this.prepare(draft, drafted, prepared);
+      const attachments = await (Object.isNull(target.fanOut) ? preparing : Promise.race([preparing, target.fanOut.ended]));
+      if (Object.isNull(attachments))
+        return;
       const earlier = place?.earlier ?? null;
       if (!Object.isNull(earlier))
         await earlier;
@@ -1676,7 +1685,7 @@ export class ComposerComponent {
       }
     }
     catch (error) {
-      this.attachmentError.set(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : Resources.attachmentReadFailed);
+      this.sendFailures.note(conversationId, ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : Resources.attachmentReadFailed);
     }
     finally {
       if (!isSent)
@@ -1684,9 +1693,18 @@ export class ComposerComponent {
       this.endSending(draft, isSent, shown);
       place?.leave();
       target.fanOut?.leave();
+      await Promise.allSettled([preparing]);
       for (const attachment of prepared)
         await this.store.discardAttachment(attachment);
     }
+  }
+
+  private async prepare(draft: IComposerDraft, drafted: readonly ComposerAttachment[], prepared: MessageAttachment[]): Promise<readonly AttachmentInput[]> {
+    if (drafted.some(t => !t.isSaved))
+      await draft.flush();
+    for (const attachment of drafted)
+      prepared.push(await this.store.prepareAttachment(await attachment.toInput(t => this.store.grantFile(t))));
+    return prepared.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path));
   }
 
   private static isRead(hold: SendHold): boolean {

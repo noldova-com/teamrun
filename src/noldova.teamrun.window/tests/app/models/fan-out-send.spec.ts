@@ -32,6 +32,15 @@ describe("FanOutSend", () => {
     expect([delivered, taken]).toEqual([true, [message]]);
   });
 
+  it("is ended once its send is over, also when that failed", async () => {
+    const send = new ComposerFanOut(() => Promise.reject(new Error("Not sent.")), signal(""), signal(false), signal(false), () => Promise.resolve()).start();
+
+    const ended = await send.ended;
+
+    expect(ended).toBeNull();
+    await expect(send.deliver(new FanOutMessage("Hello", [], []))).rejects.toThrow("Not sent.");
+  });
+
   it("gives no message when it is left before one is ready", async () => {
     const taken: (FanOutMessage | null)[] = [];
 
