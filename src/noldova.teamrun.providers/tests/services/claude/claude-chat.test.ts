@@ -4350,6 +4350,51 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async asksWhatAContinuedSubAgentAsksInTheReplyThatContinuedItAfterThatReplyEnded(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const ask = new ToolAskStep("Bash", { command: "npm test" }, "toolu_b", "task-a");
+    const unknown = new ToolAskStep("Bash", { command: "npm test" }, "toolu_c", "task-unknown");
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-2799", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("toolu_a", "Agent",
+        { description: "Explore the parser", prompt: "Find it" })], "claude-opus-5")),
+      SdkMessages.taskStarted("s-2799", "task-a", "toolu_a", false, "Explore the parser", "local_agent"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("toolu_a", "Found it")], null,
+        { status: "completed", agentId: "task-a" }),
+      new StampedStep(SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("toolu_send", "SendMessage",
+        { to: "task-a", message: "Now run the tests" })], "claude-opus-5")),
+      SdkMessages.taskStarted("s-2799", "task-a", "toolu_send", true, "Explore the parser", "local_agent"),
+      new StampedStep(SdkMessages.success("s-2799", "Asked it for more")),
+      SdkMessages.assistant("44444444-4444-4444-4444-444444444444", [SdkMessages.toolUse("toolu_b", "Bash", { command: "npm test" })],
+        "claude-haiku-5", "toolu_a"),
+      ask,
+      unknown,
+      SdkMessages.taskNotification("s-2799", "task-a", "completed", host.directory.resolve("missing.output")),
+      new WaitForCloseStep()
+    ]);
+    const first = new RecordingTurnListener();
+    first.defaultDecision = "allow";
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("Explore"), first, new AbortController().signal);
+      await Wait.until(() => first.taskEnds.length === 2, "The continued sub-agent did not end.");
+      const statuses = first.details.filter(t => t.kind === DetailKind.SubAgent).map(t => SubAgent.fromJson(t.payload).status);
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual("allow", ask.result?.behavior);
+      Assert.areEqual(`deny|${Resources.claudeSubAgentUnasked}`,
+        `${unknown.result?.behavior}|${unknown.result?.behavior === "deny" ? unknown.result.message : null}`);
+      Assert.areEqual("Explore the parser", first.asks.map(t => (t.payload as Record<string, unknown>)["subAgent"]).join(","));
+      Assert.areEqual("Running,Completed,Running,Running,Completed", statuses.join(","));
+      Assert.areEqual("11111111-1111-1111-1111-111111111111:0",
+        first.details.find(t => t.providerItemId === "44444444-4444-4444-4444-444444444444:0")?.parentItemId);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async dropsTheWakeOfATaskWhoseEndIsStillBeingSavedWhenItsChatCloses(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
