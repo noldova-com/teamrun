@@ -150,6 +150,7 @@ Only that teammate answers in it, whoever a message comes from and whomever it n
 Organization chats don't show under Chats, Pinned or a project in the Explorer; they live under their organization.
 When a teammate leaves the organization, its chat moves to Chats, or to its project, and returns to the teammate's row if you add the teammate again.
 When you delete the teammate, its chat stays there as an ordinary chat, which another teammate can join.
+If that chat worked in the organization's default folder, it works in a folder of its own from then on; attach the organization's folder to it to go on there.
 
 A teammate can also start a chat placed under a teammate or a unit of an organization, such as one for a task it hands out.
 Such a chat shows under that teammate or unit in the **Organizations** tree, the newest first, and not under Chats, its project or Pinned.

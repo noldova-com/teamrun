@@ -565,6 +565,7 @@ export class Resources {
   public static readonly issueRepositoryLength: number = 210;
   public static readonly branchIssuePattern: RegExp = /(?<![A-Za-z0-9.])#?(?:(?:issue|gh)-?)?(\d{1,9})(?![A-Za-z0-9.])/gi;
   public static readonly spaceMovesMigrationId: string = "20261226230000_SpaceMoves";
+  public static readonly freedOrganizationChatsMigrationId: string = "20261227050000_FreedOrganizationChats";
   public static readonly notPutBackTable: string = "notPutBack";
   public static readonly saveNotPutBack: string =
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
@@ -1172,6 +1173,10 @@ export class Resources {
     + "json_object('teammateId', json_extract(payload, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IS NOT NULL "
     + "AND json_extract(payload, '$.responder.teammateId') IS NOT json_extract(payload, '$.organizationChat.teammateId')";
+  public static readonly freeChatsOfGoneTeammates: string = "UPDATE chats SET json = json_remove(json, '$.organizationChat') "
+    + "WHERE json_extract(json, '$.organizationChat.teammateId') NOT IN (SELECT id FROM teammates)";
+  public static readonly freeChatsOfGoneTeammatesInChanges: string = "UPDATE __changes SET payload = json_remove(payload, '$.organizationChat') "
+    + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') NOT IN (SELECT id FROM teammates)";
   public static readonly leaveChatsTheirInheritance: readonly string[] = [Resources.formatInheritance("chats", "json", String.empty),
     Resources.formatInheritance("__changes", "payload", "entity = 'Chat' AND json_valid(payload) AND ")];
   public static readonly dropDefaultsOfTeammateChats: readonly string[] = [Resources.formatDefaultsDrop("chats", "json", String.empty),
