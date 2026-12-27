@@ -919,17 +919,18 @@ describe("OrganizationViewComponent", () => {
     };
     const chosenLabel = (): string => one(".nol-select-value", select()).textContent?.trim() ?? "";
 
-    it("says why a send failed once, in the panel, and not in the view's header", async () => {
+    it("says why a send failed and whom it didn't reach once, in the panel, and not in the view's header", async () => {
+      const reasons = ["The runtime is busy.", Resources.formatOrganizationMissed(["Alice", "Bob"])];
       AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
       await create(context => context.answer(MethodName.OrganizationChatOpen, () => Promise.reject(new Error("The runtime is busy."))));
 
       await userEvent.fill(one("aside.messages nol-teamrun-composer textarea"), "Status?");
       await Wait.until(() => expect(element().querySelector<HTMLButtonElement>("aside.messages .nol-teamrun-composer-send")?.disabled).toBe(false));
       await userEvent.click(one("aside.messages .nol-teamrun-composer-send"));
-      await Wait.until(() => expect(texts("aside.messages nol-teamrun-organization-chat [role=alert]")).toEqual(["The runtime is busy."]));
+      await Wait.until(() => expect(texts("aside.messages nol-teamrun-organization-chat [role=alert]")).toEqual(reasons));
       await fixture.whenStable();
 
-      expect([texts("[role=alert]"), texts(".action-error")]).toEqual([["The runtime is busy."], []]);
+      expect([texts("[role=alert]"), texts(".action-error")]).toEqual([reasons, []]);
     });
 
     it("talks to the first department until a teammate's or a unit's name is chosen, but not by the rest of a card, Enter on it or its own buttons, and keeps that through editing", async () => {
