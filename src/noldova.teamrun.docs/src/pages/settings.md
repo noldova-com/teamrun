@@ -299,12 +299,15 @@ See [What each provider can do](provider-features.md).
 - **Save history**, on by default, keeps the pages you visit in the browser's tabs of your own, for 90 days and on this computer only; turning it off keeps what is already saved.
   See [Find a page you visited](browser.md#find-a-page-you-visited).
 - **Delete what sites saved…** signs you out of the sites in your own tabs and deletes the data they keep on this computer; your history, bookmarks and open tabs stay.
+  See [Clear browsing data](browser.md#clear-browsing-data).
 - **Show favorites on a new tab**, on by default, shows your favorites and the tabs you closed last on a new tab of your own.
   See [Start from a new tab](browser.md#start-from-a-new-tab).
 - **When the app starts**, **My tabs from last time** by default, sets which tabs of your own the browser opens; **Page to start with** is the address for **A page I choose**.
   **When the last tab closes**, **Show no tab** by default, can open a new tab instead.
   See [Choose what opens at the start](browser.md#choose-what-opens-at-the-start).
-- **Zoom**, 100% by default, is the size the browser's pages open at.
+- **Let unused tabs sleep**, on by default, gives back the memory of your tabs you haven't looked at for a while; **Sleep after**, 1 hour by default, sets how long, and **Sites that stay awake** lists the sites whose tabs never sleep.
+  See [Let unused tabs sleep](browser.md#let-unused-tabs-sleep).
+- **Zoom**, 100% by default, is the size the browser's pages open at, except those of a site you zoomed yourself.
   See [Zoom](browser.md#zoom).
 - **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
   **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.

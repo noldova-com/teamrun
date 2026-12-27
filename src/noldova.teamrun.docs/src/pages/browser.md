@@ -17,6 +17,7 @@ It opens any public site, as any browser does.
 Type words instead of an address and press Enter: TeamRun searches for them with DuckDuckGo, or with the engine you choose under **Search engine** in Settings, on the **Browser** page.
 As you type, a list under the field shows what Enter does, then the open pages, your [bookmarks](#keep-a-page-as-a-bookmark) and the [pages you visited](#find-a-page-you-visited) that match.
 Choose an open page to go to its tab, or a bookmark or a visited page to open it.
+When you type the beginning of a site you went to before, the field completes its name, and Enter opens the site.
 Chosen in the chat's Browser page, it opens there, so the chat's teammates can read the page and its whole address, and its site joins those they may open.
 
 ![The word trail typed in the address field, and the list under it: a search for it with DuckDuckGo, two open tabs, Trail closures and Trail news, and the visited page Trail maps](/screenshots/browser-address-list.png)
@@ -84,14 +85,15 @@ Go back and send the form yourself, if sending it twice does no harm.
 
 A right click on a page opens a menu for what is under the pointer:
 
-- **a link:** copy its address;
-- **a picture:** copy it, or its address;
-- **text you selected:** copy it;
+- **a link:** open it in a new tab or in your own browser, or copy its address;
+- **a picture:** open it in a new tab, or copy it or its address;
+- **text you selected:** copy it, or search the web for it in a new tab of your own;
 - **a text field:** cut, copy, paste, paste as plain text or select all, and for a misspelled word the suggestions and **Add to dictionary**;
 - **a video or a sound:** play or pause it, turn its sound off or on, loop it, show or hide its controls, or copy its address;
-- **the page itself:** copy its address.
+- **the page itself:** go back or forward, reload it, find words on it, or copy its address.
 
 The menu leaves out what can't be done at that place.
+While a teammate uses the tab, it has no search.
 Where a page has a menu of its own, that one opens instead.
 
 ### Keep a page as a bookmark
@@ -121,7 +123,7 @@ Choose one of them, or type an address or a search as before.
 - **Recently closed** shows the last 8 tabs you closed.
   Choose one to open its address again, or press Ctrl+Shift+T, on macOS Cmd+Shift+T, to open the last one in a tab of its own.
   After TeamRun restarts the list is empty, unless it [starts with one tab only](#choose-what-opens-at-the-start).
-  Clearing the history, or the browsing data in a tab of your own, empties it too.
+  Clearing the history clears this list too.
 
 TeamRun loads nothing from the web for this page and gives teammates no tool that reads it.
 To start with an empty tab instead, turn off **Show favorites on a new tab** in Settings, on the **Browser** page.
@@ -131,7 +133,8 @@ To start with an empty tab instead, turn off **Show favorites on a new tab** in 
 In Settings, on the **Browser** page, you choose which of your own tabs the browser has.
 The tabs of your chats and teammates stay as they are.
 
-- **When the app starts** opens your tabs from last time.
+- **When the app starts** opens your tabs from last time, with their Back and Forward, the place you had scrolled to and the text you had typed.
+  On a Linux computer without a keyring they come back at their addresses only.
   You can also choose those and a new tab, only a new tab, only an empty tab, or a page of your own.
   Give that page's address in **Page to start with**; while it's empty, a new tab opens.
 - With only one tab at the start, your tabs from last time are under **Recently closed** on a new tab, until you quit TeamRun.
@@ -139,13 +142,47 @@ The tabs of your chats and teammates stay as they are.
 - **When the last tab closes** shows no tab, or opens a new one.
   With **Open a new tab**, the browser also starts with a new tab when no other tab opens.
 
+### Let unused tabs sleep
+
+A tab of your own that you haven't looked at for an hour goes to sleep and gives back its memory.
+Its icon and title are dimmed.
+Select the tab, and its page loads again about where you left it, with Back and Forward.
+
+A tab stays awake while it:
+
+- plays sound, or downloads or uploads a file;
+- holds text you typed;
+- uses your camera or microphone, or waits for your answer to a question;
+- is shared with a teammate, or a teammate has used it;
+- shows a page on your computer or network.
+
+The chat's Browser page never goes to sleep.
+
+To put a tab to sleep at once, right-click it and choose **Put to sleep**.
+In Settings, on the **Browser** page:
+
+- **Let unused tabs sleep** turns this off or on;
+- **Sleep after** sets the time: 30 minutes, 1 hour, 3 hours or 1 day;
+- **Sites that stay awake** lists sites whose tabs never sleep, separated by commas, such as `example.com`; each includes its subdomains.
+
+### Duplicate a tab
+
+Right-click a page's tab and choose **Duplicate tab**.
+A copy opens right beside it, with the same Back and Forward, the place you had scrolled to and the text you had typed.
+Text isn't copied from a page on which you filled in a password, a card's number or a one-time code, as far as TeamRun can tell such a field.
+
 ### Zoom
 
 Ctrl+= and Ctrl+-, on macOS Cmd+= and Cmd+-, make the page larger or smaller, and so does **Zoom** in the tab's **More** menu.
 Ctrl+0, on macOS Cmd+0, goes back to the usual size.
 
 **Zoom**, in Settings on the **Browser** page, sets that usual size, from 50% to 200%: pages open at it.
-A page you zoomed yourself keeps its own size.
+
+TeamRun remembers the zoom you give a site.
+The site's other open tabs follow at once, and its pages open at that size from then on, also after a restart.
+Going back to the usual size forgets it.
+Your own tabs and the chats of each workspace remember their sites separately.
+While **Save history** is off, or in a tab a teammate has used, only the page you zoom changes, and TeamRun doesn't remember it.
 
 ### Find a page you visited
 
@@ -163,15 +200,29 @@ To remove pages from it:
 - the cross at the end of a row, **Remove from history**, or the Delete key removes one page;
 - the row's menu removes everything from its site;
 - **Clear history…** removes all of it, and you stay signed in to your sites;
-- **Clear browsing data…**, in the **More** menu of a tab of your own, also signs you out of the sites you opened in your own tabs.
-  Your bookmarks stay.
-
-To sign out of those sites and keep your history, use **Delete what sites saved…** in Settings, on the **Browser** page.
-It deletes their cookies, sign-ins and other data, and your answers about the camera, the microphone and what you copied.
-Your bookmarks and open tabs stay too, and an open page shows you signed out once it loads again.
+- **Clear browsing data…**, in the **More** menu of a tab of your own, removes what you choose there.
 
 To keep no new pages, turn off **Save history** in Settings, on the **Browser** page.
 What is already kept stays until you remove it or TeamRun deletes it as too old.
+
+### Clear browsing data
+
+**Clear browsing data…**, in a tab's **More** menu, asks what to clear:
+
+- **History:** the pages you visited and the tabs you closed, from the last hour, day or week, or all of them;
+- **Cookies and sign-ins:** the sites in your own tabs forget you, and you sign in again; their saved pictures and files go too;
+- **Saved pictures and files:** the sites open a little slower the next time;
+- **Your answers to sites:** the sites ask again for the camera, the microphone and what you copied.
+
+The first two are chosen when the window opens, and nothing goes until you press **Clear**.
+Your bookmarks and downloaded files stay.
+If something couldn't be cleared, the window says what.
+
+In a chat's Browser page, it clears what the sites opened in that workspace saved, and has no **History**, since those pages aren't kept.
+
+To sign out of the sites in your own tabs and keep your history, use **Delete what sites saved…** in Settings, on the **Browser** page.
+It opens the same window with only **Cookies and sign-ins** chosen.
+Your open tabs stay, and an open page shows you signed out once it loads again.
 
 ### Follow a link yourself
 
@@ -211,6 +262,15 @@ In a chat's Browser page a teammate has used, an earlier **Allow** doesn't count
 When you press a site's button to sign in with another account, such as Google's or GitHub's, that provider's page can open as a small window over TeamRun's.
 Finish there, and the site you came from knows you're signed in.
 Such a window opens only on your own press, and no teammate can see it, read it or act in it.
+
+The window closes when it goes on to a site its tab may not open, and a line above the page names that site:
+
+- **a public site:** choose **Allow** in the line, then open the pop-up again.
+  The site joins the workspace's allowed sites, and only you can press **Allow**, never a teammate.
+- **an address on your computer or network:** the line only says that TeamRun's browser doesn't open it.
+
+In a tab of your own, the window may go on to any public site until a teammate acts in that tab.
+
 If a sign-in inside the page itself doesn't work, turn off **Stop cross-site tracking** for that site, as [Cross-site tracking](#cross-site-tracking) says.
 
 ### What teammates may do
