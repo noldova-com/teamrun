@@ -792,17 +792,17 @@ export class ChatsService implements IChatsService {
       await this.setMemberSessionAsync(new ChatMemberParams(member.chatId, member.teammateId), null, false, null, transaction);
       this.noteEnded(member, Resources.sessionProviderResetReason);
     }
-    await this.forgetKeptSessionsAsync(providerId, transaction);
-    return members.filter(t => !Object.isNull(t.nativeSessionId));
+    return [...members, ...await this.forgetKeptSessionsAsync(providerId, transaction)];
   }
 
-  public async forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void> {
+  public async forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]> {
     const members = (await transaction.queryAsync(new SqlQuery(Resources.selectMembersWithKeptSessionsByProvider, [providerId])))
       .map(t => ChatMember.fromJson(ChatsService.parse(t)));
     for (const member of members) {
       await this.updateMemberAsync(new ChatMemberParams(member.chatId, member.teammateId), t => t.withoutKeptSession(providerId), transaction);
       this.log?.write(Resources.formatSessionEnded(member.chatId, member.teammateId, member.keptSessionOn(providerId), Resources.sessionProviderResetReason));
     }
+    return members;
   }
 
   public async removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {

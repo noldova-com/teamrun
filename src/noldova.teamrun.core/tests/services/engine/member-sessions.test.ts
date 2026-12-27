@@ -359,6 +359,39 @@ export class MemberSessionsTests {
   }
 
   @TestMethod
+  public async saysThatTheNextReplyGoesOnWhenTheAccountThatTookOverAtALimitBecomesTheTeammatesOwn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const moved = await MemberSessionsTests.arrangeAsync(host);
+    const alice = await MemberSessionsTests.limitedAsync(host, moved);
+
+    await host.engine.updateTeammateAsync(TeammateUpdateParams.of(alice.id, { providerId: moved.spare.id, model: "fake-small" }), alice);
+    await MemberSessionsTests.askAsync(host, moved, "ask two");
+
+    Assert.areEqual(Resources.formatSessionProviderChanged(alice.name, "Spare", true),
+      (await MemberSessionsTests.changesAsync(host, moved)).map(t => t.details[0]?.text).join("|"));
+    Assert.areEqual("work null,spare null,spare session-2", MemberSessionsTests.ranOn(host, moved));
+  }
+
+  @TestMethod
+  @TestData(false, 1, "work null,spare null,work null")
+  @TestData(true, 0, "work null,spare null,spare session-2")
+  public async saysThatTheFolderChangedWhereTheNextReplyWouldHaveUsedTheSessionPutAside(isChosenHere: boolean, count: number, ran: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const moved = await MemberSessionsTests.arrangeAsync(host);
+    await MemberSessionsTests.limitedAsync(host, moved);
+    if (isChosenHere)
+      await MemberSessionsTests.chooseAsync(host, moved, moved.spare);
+
+    await host.engine.updateProviderAsync(new ProviderUpdateParams(moved.work.id, "Work", join(host.directory.path, "elsewhere")));
+    await MemberSessionsTests.askAsync(host, moved, "ask two");
+
+    const lines = (await MemberSessionsTests.changesAsync(host, moved)).map(t => t.details[0]?.text);
+    Assert.areEqual(count, lines.length);
+    Assert.isTrue(lines.every(t => t === Resources.formatSessionProviderMoved(moved.alice.name, "Work", true)));
+    Assert.areEqual(ran, MemberSessionsTests.ranOn(host, moved));
+  }
+
+  @TestMethod
   public async goesOnInTheEarlierSessionAfterAUsageLimitAndOnTheWayBack(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const moved = await MemberSessionsTests.arrangeAsync(host);
@@ -452,6 +485,17 @@ export class MemberSessionsTests {
   private static async askAsync(host: CoreHost, moved: MovedChat, text: string): Promise<void> {
     await host.engine.sendAsync(new MessageSendParams(moved.chat.id, `@${moved.alice.name} ${text}`, null, null, [], [moved.alice.id]));
     await host.engine.waitForIdle();
+  }
+
+  private static async limitedAsync(host: CoreHost, moved: MovedChat): Promise<Teammate> {
+    const hour = 3_600_000;
+    const alice = await host.teammates.updateAsync(TeammateUpdateParams.of(moved.alice.id,
+      { sustain: true, fallbacks: [new TeammateFallback(moved.spare.id, "fake-small")] }));
+    host.adapter.limits.set(moved.work.id, new UsageLimit(new Date(host.timer.now() + hour).toISOString()));
+    await MemberSessionsTests.askAsync(host, moved, "ask one");
+    host.adapter.limits.clear();
+    host.timer.jump(hour + 1);
+    return alice;
   }
 
   private static async rewindAsync(host: CoreHost, moved: MovedChat, text: string): Promise<void> {

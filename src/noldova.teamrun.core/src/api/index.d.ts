@@ -2246,7 +2246,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * on it is dropped, and every membership forgets its session on it, a kept one too; sessions on other
    * providers, and the provider's sessions after the move, are kept.
    * Rejects while a reply on the provider is open.
-   * @returns The members that left a session, as they were before.
+   * @returns The members that left a session, a current or a kept one, as they were before.
    */
   resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
@@ -2254,8 +2254,9 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Forgets the sessions kept for a provider in every chat, as when it is deleted; the current sessions stay.
    * @param providerId The provider.
    * @param transaction The transaction to write in.
+   * @returns The members that lost a kept session, as they were before.
    */
-  forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void>;
+  forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Removes memberships before deleting a teammate; rejects while an affected conversation has an open reply.
@@ -15537,7 +15538,7 @@ export declare class ChatsService implements IChatsService {
    * on it is dropped, and every membership forgets its session on it, a kept one too; sessions on other
    * providers, and the provider's sessions after the move, are kept.
    * Rejects while a reply on the provider is open.
-   * @returns The members that left a session, as they were before.
+   * @returns The members that left a session, a current or a kept one, as they were before.
    */
   public resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
@@ -15545,8 +15546,9 @@ export declare class ChatsService implements IChatsService {
    * Forgets the sessions kept for a provider in every chat, as when it is deleted; the current sessions stay.
    * @param providerId The provider.
    * @param transaction The transaction to write in.
+   * @returns The members that lost a kept session, as they were before.
    */
-  public forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<void>;
+  public forgetKeptSessionsAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Removes memberships before deleting a teammate; rejects while an affected conversation has an open reply.

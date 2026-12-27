@@ -877,7 +877,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const updated = await this.providers.updateAsync(params, async (before, after, members, transaction) => {
       for (const member of members) {
         const teammate = await this.requireTeammateAsync(member.teammateId, transaction);
-        lines.push(await this.insertLineAsync(member.chatId, SessionChangedLine.ofMovedProvider(teammate, before, after), transaction));
+        if (Object.isNull(member.keptSessionOn(after.id)) || teammate.inChat(member.settings).providerId === after.id)
+          lines.push(await this.insertLineAsync(member.chatId, SessionChangedLine.ofMovedProvider(teammate, before, after), transaction));
       }
     });
     for (const line of lines)
@@ -892,7 +893,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const provider = await this.requireProviderAsync(next.providerId, transaction);
       for (const member of await this.chats.listMembersOfTeammateAsync(current.id, transaction)) {
         const hasAnswered = !Object.isNull(member.nativeSessionId) || member.keptSessions.length > 0;
-        const line = SessionChangedLine.ofOwnProvider(next, provider, !Object.isNull(member.keptSessionOn(provider.id)));
+        const line = SessionChangedLine.ofOwnProvider(next, provider, !Object.isNull(member.withSessionPutAside().keptSessionOn(provider.id)));
         if (hasAnswered && Object.isNullOrUndefined(member.settings?.providerId))
           lines.push(await this.insertLineAsync(member.chatId, line, transaction));
       }
