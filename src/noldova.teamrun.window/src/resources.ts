@@ -216,7 +216,7 @@ export class Resources {
   public static readonly maximumShownImages: number = 4;
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
-  public static readonly recipientsDraftKeyPattern: RegExp = /^organization:[^:]*:[^:]*$/u;
+  public static readonly recipientsDraftKeyPattern: RegExp = /^organization:([^:]*):[^:]*$/u;
   public static readonly keptDraftTextField: string = "text";
   public static readonly keptDraftFilesField: string = "files";
   public static readonly kindField: string = "kind";
@@ -3889,6 +3889,10 @@ export class Resources {
 
   public static formatOrganizationReach(count: number): string {
     return count === 1 ? "Goes to 1 teammate" : `Goes to ${count} teammates`;
+  }
+
+  public static formatOrganizationRecipientsKey(organizationId: string, teammateIds: readonly string[]): string {
+    return `organization:${organizationId}:${[...teammateIds].sort().join(",")}`;
   }
 
   public static formatOrganizationDraftKey(organizationId: string, target: OrganizationTarget): string {

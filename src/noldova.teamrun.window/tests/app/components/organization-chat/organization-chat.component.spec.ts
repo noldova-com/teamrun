@@ -18,7 +18,7 @@ import {
   AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, Department, DetailKind, EventName, Harness,
   Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
   MessageStatus,
-  MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
+  MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, OrganizationTargetKind, Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
@@ -568,6 +568,22 @@ describe("OrganizationChatComponent", () => {
     expect([box()?.value, texts(".nol-teamrun-composer-attachment-name")]).toEqual(["Status?", ["plan.txt"]]);
     await sendNow();
     await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["org-alice", "org-bob", "org-reviewer"]));
+  });
+
+  it.each([
+    { title: "the shown department", target: OrganizationTarget.department("d1"), texts: ["Before the update"] },
+    { title: "everyone, seen after a teammate's chat", target: OrganizationTarget.teammate("alice"), texts: ["Before the update"] }
+  ])("shows what an earlier version kept for the same recipients to $title, and keeps it under the group alone", async ({ target, texts: expected }) => {
+    kept = [chatOf("alice"), chatOf("bob")];
+    globalThis.localStorage.setItem(Resources.keptComposerDraftsStorageKey, JSON.stringify({ "organization:my-organization:alice,bob": "Before the update" }));
+    await create(target);
+    if (target.kind === OrganizationTargetKind.Teammate)
+      fixture.componentRef.setInput("target", OrganizationTarget.everyone);
+
+    await Wait.until(() => expect(box()?.value).toBe(expected[0]));
+    const shown = target.kind === OrganizationTargetKind.Teammate ? OrganizationTarget.everyone : target;
+    expect(JSON.parse(Required.of(globalThis.localStorage.getItem(Resources.keptComposerDraftsStorageKey))))
+      .toEqual({ [Resources.formatOrganizationDraftKey("my-organization", shown)]: "Before the update" });
   });
 
   it("says which files of a fan-out's unsent message are gone after a reload", async () => {
