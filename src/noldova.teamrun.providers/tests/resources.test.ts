@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { InstructionKey, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.providers";
 
@@ -94,30 +94,5 @@ export class ResourcesTests {
       Resources.formatRolePrompt(null, "Hi"));
     const edits = new Map([[InstructionKey.RolePrompt, "Role: {role}\n---\n{message}"], [InstructionKey.RoleNone, "None."]]);
     Assert.areEqual("Role: None.\n---\nHi {role}", Resources.formatRolePrompt(null, "Hi {role}", edits));
-  }
-
-  @TestMethod
-  @TestData("No conversation found with session ID: 0199a2b4-1111-7222-8333-444455556666", true)
-  @TestData("No message found with message.uuid of: 0199a2b4-1111-7222-8333-444455556666", true)
-  @TestData("--resume requires a valid session ID or session title when used with --print.", true)
-  @TestData("thread/resume: no rollout found for thread id 0199a2b4-1111-7222-8333-444455556666 (code -32600)", true)
-  @TestData("invalid session id: invalid character: found `m` at 1", true)
-  @TestData("Session not found: 0199a2b4-1111-7222-8333-444455556666", true)
-  @TestData("Invalid params: session not found: ses_made_up_1", true)
-  @TestData("Invalid params: Invalid session ID", true)
-  @TestData('Invalid params: Session "0199a2b4-1111-7222-8333-444455556666" not found', true)
-  @TestData(String.raw`{"message":"Session \"0199a2b4-1111-7222-8333-444455556666\" not found"}`, true)
-  @TestData("Invalid params: Unknown sessionId: ses_made_up_1", true)
-  @TestData('Invalid session identifier "0199a2b4-1111-7222-8333-444455556666".', true)
-  @TestData('{"detail":"No such file or directory (os error 2)","code":"FS_NOT_FOUND"}', true)
-  @TestData("The session 0199a2b4 no longer exists", true)
-  @TestData("Internal error: OpenCode service failure", false)
-  @TestData('"Method not found": session/resume', false)
-  @TestData("Authentication required: Call authenticate before starting a session", false)
-  @TestData("thread 0199a2b4-1111-7222-8333-444455556666 already has an active writer", false)
-  @TestData("The ACP agent did not answer session/load within the timeout.", false)
-  @TestData("Your session has expired. Sign in again.", false)
-  public takesOnlyAnAnswerThatSaysASessionIsGoneAsItsLoss(answer: string, isLoss: boolean): void {
-    Assert.areEqual(isLoss, Resources.sessionLossPatterns.some(t => t.test(answer)));
   }
 }

@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   HeldDatabases, type ITimer, Resources as CoreResources, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
@@ -808,20 +808,53 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
-  @TestData(false, "session/load unsupported,session/new -", TurnOutcome.Completed, "grok-session", false)
-  @TestData(true, "session/resume unsupported,session/resume unsupported", TurnOutcome.Failed, "unsupported", true)
-  public async givesASessionUpWhenTheAgentLoadsNoSessionsAtAllButNotWhenItOffersToResumeThem(resumes: boolean, calls: string, outcome: TurnOutcome,
-    sessionId: string, unopened: boolean): Promise<void> {
+  @TestData({ loadSession: false }, "session/new -", TurnOutcome.Completed, "grok-session", "the agent can't open a session again once its program has ended.")
+  @TestData({}, "session/load unsupported,session/new -", TurnOutcome.Completed, "grok-session", "Method not found")
+  @TestData({ loadSession: false, sessionCapabilities: { resume: {} } }, "session/resume unsupported,session/resume unsupported",
+    TurnOutcome.Failed, "unsupported", null)
+  public async givesASessionUpWhenTheAgentOpensNoEarlierSessionsAtAllButNotWhenItOffersToResumeThem(agentCapabilities: JsonObject, calls: string,
+    outcome: TurnOutcome, sessionId: string, reason: string | null): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
-    const adapter = AcpAdapterTests.adapter(host, [model], resumes ? resumable : { agentCapabilities: { loadSession: false } });
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], { agentCapabilities }), host.directory.path, false);
 
-    const result = await adapter.runTurn(host.request("complete", "unsupported"), listener, new AbortController().signal);
+    const result = await host.createAcpAdapter(agent).runTurn(host.request("complete", "unsupported"), listener, new AbortController().signal);
     const made = readFileSync(join(host.directory.path, "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" ").slice(0, 2).join(" "));
 
     Assert.areEqual(calls, made.join(","));
-    Assert.areEqual(JSON.stringify([outcome, sessionId, unopened]), JSON.stringify([result.outcome, result.nativeSessionId, result.isSessionUnopened]));
-    Assert.areEqual(resumes ? 0 : 1, listener.texts.filter(t => t === Resources.formatResumeFailed("Method not found")).length);
+    Assert.areEqual(JSON.stringify([outcome, sessionId, Object.isNull(reason)]),
+      JSON.stringify([result.outcome, result.nativeSessionId, result.isSessionUnopened]));
+    Assert.areEqual(JSON.stringify(Object.isNull(reason) ? [] : [Resources.formatResumeFailed(reason)]),
+      JSON.stringify(listener.texts.filter(t => t.includes("could not be resumed"))));
+  }
+
+  @TestMethod
+  public async compactsNothingAndStartsNoSessionWhenTheAgentOpensNoEarlierSessions(): Promise<void> {
+    await using host = new GrokTestHost();
+    const asked = host.request("complete", "unsupported");
+    const request = new TurnRequest(asked.provider, asked.workingDirectory, "compact", asked.requested, "unsupported", [], null, null, {}, true);
+    const listener = new RecordingTurnListener();
+
+    const adapter = AcpAdapterTests.adapter(host, [model], { agentCapabilities: { loadSession: false } });
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} null`, `${result.outcome} ${result.nativeSessionId}`);
+    Assert.areEqual("There's no session to compact.", listener.texts.join());
+    Assert.isFalse(existsSync(join(host.directory.path, "session-processes.txt")));
+  }
+
+  @TestMethod
+  public async keepsASessionWhenTheAgentsAnswerQuotesAnotherErrorThatSpeaksOfAMissingOne(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+
+    const failed = await AcpAdapterTests.adapter(host, [model], resumable).runTurn(host.request("complete", "quoting"), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "quoting", false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.areEqual(0, listener.starts.length + listener.texts.length);
+    Assert.isFalse(existsSync(join(host.directory.path, "new-sessions.txt")));
   }
 
   @TestMethod

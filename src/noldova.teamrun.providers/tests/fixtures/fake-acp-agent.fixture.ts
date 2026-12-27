@@ -397,6 +397,10 @@ export class FakeAcpAgent {
         if (this.sessionId === "signed-out") { this.fail(id, "Authentication required", -32000); return; }
         if (this.sessionId === "exhausted") { this.fail(id, "Usage balance exhausted", -32603); return; }
         if (this.sessionId === "moved") { this.fail(id, "Resource not found", -32002); return; }
+        if (this.sessionId === "quoting") {
+          this.fail(id, "Internal error", -32603, { error: { message: "Session not found" }, details: "docs: Session not found" });
+          return;
+        }
         if (this.sessionId === "unsupported") { this.fail(id, "Method not found", -32601); return; }
         if (this.sessionId === "nameless") { this.fail(id, "Internal error", -32603, { details: `Invalid session identifier "${this.sessionId}".` }); return; }
         if (this.sessionId === "crash") process.exit(9);

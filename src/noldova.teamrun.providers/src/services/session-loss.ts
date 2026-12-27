@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { type ITurnListener, TurnDetail } from "@noldova/teamrun.core";
 
@@ -23,12 +23,28 @@ export class SessionLoss {
     this.reason = reason;
   }
 
-  public static isSaidIn(answer: string): boolean {
-    return Resources.sessionLossPatterns.some(t => t.test(answer));
+  public static isSaidIn(answer: string, sessionId: string): boolean {
+    return SessionLoss.isNamedIn(answer, sessionId) || Resources.exactSessionLossPatterns.some(t => t.test(answer));
   }
 
-  public static isSaidBy(refusal: AcpRequestException): boolean {
-    return refusal.code === Resources.acpResourceNotFoundCode || SessionLoss.isSaidIn(refusal.message) || SessionLoss.isSaidIn(JSON.stringify(refusal.data));
+  public static isSaidBy(refusal: AcpRequestException, sessionId: string): boolean {
+    const { message, code, data } = refusal;
+    if (SessionLoss.isSaidIn(message, sessionId))
+      return true;
+    const isMissing = code === Resources.acpResourceNotFoundCode && Resources.acpResourceNotFoundPattern.test(message);
+    if (!SessionLoss.isJsonObject(data))
+      return isMissing && Object.isNull(data);
+    return isMissing && data[Resources.sessionIdField] === sessionId
+      || message === Resources.acpPathNotFound && data[Resources.codeField] === Resources.acpPathNotFoundCode
+      || Object.values(data).some(t => Object.isString(t) && SessionLoss.isNamedIn(t, sessionId));
+  }
+
+  private static isJsonObject(value: JsonValue | null): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
+  }
+
+  private static isNamedIn(answer: string, sessionId: string): boolean {
+    return Resources.namedSessionLossPatterns.some(t => [...answer.matchAll(t)].some(u => u.groups?.["id"] === sessionId));
   }
 
   public tellAsync(listener: ITurnListener): Promise<void> {

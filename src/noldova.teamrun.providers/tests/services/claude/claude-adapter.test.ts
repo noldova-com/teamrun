@@ -6870,8 +6870,7 @@ export class ClaudeAdapterTests {
     const adapter = host.createAdapter();
     const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "Continue", new RequestedSettings("claude", null, null), resume, [],
       null, "full transcript", {}, true);
-    const missing = new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
-    missing.stderrLines.push("No conversation found with session ID: gone");
+    const missing = new FakeClaudeQuery([SdkMessages.failure("gone", "error_during_execution", ["No conversation found with session ID: gone"])]);
     host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.compactBoundary("s-1", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), SdkMessages.success("s-1", "ok")]);
     host.factory.queued.push(missing);
     const listener = new RecordingTurnListener();
@@ -6976,8 +6975,7 @@ export class ClaudeAdapterTests {
   public async startsAFreshSessionOnTheFreshPromptWhenTheResumeFailsAndResumesItNext(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
-    const missing = new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]);
-    missing.stderrLines.push("No conversation found with session ID: gone");
+    const missing = new FakeClaudeQuery([SdkMessages.failure("gone", "error_during_execution", ["No conversation found with session ID: gone"])]);
     host.factory.next = missing;
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("fresh", "none", null, []), SdkMessages.success("fresh", "ok")]),
       new FakeClaudeQuery([SdkMessages.failure("lost", "error_during_execution", ["No conversation found with session ID: lost"])]),
@@ -6991,7 +6989,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual("fresh", result.nativeSessionId);
     Assert.isFalse(listener.starts[0]?.resumedNativeSession ?? true);
     Assert.areEqual(1, listener.starts.length);
-    Assert.isTrue(listener.texts[0]?.startsWith("The native session could not be resumed, so a fresh one was started: Claude Code process exited with code 1") ?? false);
+    Assert.isTrue(listener.texts[0]?.startsWith("The native session could not be resumed, so a fresh one was started: error_during_execution: ") ?? false);
     Assert.isTrue(listener.texts[0]?.includes("No conversation found with session ID: gone") ?? false);
     Assert.areEqual("gone", host.factory.optionsList[0]?.resume);
     Assert.isUndefined(host.factory.optionsList[1]?.resume);
@@ -7037,6 +7035,25 @@ export class ClaudeAdapterTests {
     Assert.areEqual("kept,kept,kept,kept", host.factory.optionsList.map(t => t.resume).join(","));
     const prompt = compacts ? "/compact" : "Continue";
     Assert.areEqual([prompt, prompt, prompt, prompt].join(","), host.factory.promptTexts.join(","));
+  }
+
+  @TestMethod
+  public async keepsASessionWhenOnlyWhatClaudeCodeWroteToStderrSpeaksOfAMissingOne(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const queries = [1, 2].map(() => new FakeClaudeQuery([new FailureStep(new Error("Claude Code process exited with code 1"))]));
+    for (const query of queries)
+      query.stderrLines.push("docs: Session not found\ndocs: Session kept not found\n");
+    host.factory.queued.push(...queries);
+    const listener = new RecordingTurnListener();
+
+    const failed = await adapter.runTurn(ClaudeAdapterTests.resumeRequest(host, "kept"), listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "kept", false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.isTrue(failed.error?.includes("docs: Session kept not found") ?? false, String(failed.error));
+    Assert.areEqual(0, listener.details.length + listener.starts.length);
+    Assert.areEqual("kept,kept", host.factory.optionsList.map(t => t.resume).join(","));
   }
 
   @TestMethod

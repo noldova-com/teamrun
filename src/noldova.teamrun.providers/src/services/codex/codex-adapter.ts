@@ -480,7 +480,7 @@ export class CodexAdapter implements IProviderAdapter {
       return null;
     }
     catch (error) {
-      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error)))
+      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error), threadId))
         throw new SessionUnopenedException(error);
       return new SessionLoss(threadId, CodexAdapter.describeFor(request.provider, error));
     }
@@ -544,15 +544,17 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private failBefore(error: unknown, client: AppServerClient, request: TurnRequest, signal: AbortSignal, isTried: boolean): TurnResult | null {
-    if (this.goesOnAfter(client, request, signal, isTried))
+    if (signal.aborted)
+      return CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId);
+    if (this.goesOnAfter(client, request, isTried))
       return null;
     const reason = CodexAdapter.describeFor(request.provider, SessionUnopenedException.reasonOf(error));
     return error instanceof SessionUnopenedException || isTried && !client.isAlive ? CodexAdapter.failUnopened(request, reason, client.version)
       : CodexAdapter.failUnsent(request, reason, client.version);
   }
 
-  private goesOnAfter(client: AppServerClient, request: TurnRequest, signal: AbortSignal, isTried: boolean): boolean {
-    return !isTried && !Object.isNull(request.resumeNativeSessionId) && !request.compacts && !client.isAlive && !signal.aborted && !this.stopped;
+  private goesOnAfter(client: AppServerClient, request: TurnRequest, isTried: boolean): boolean {
+    return !isTried && !Object.isNull(request.resumeNativeSessionId) && !request.compacts && !client.isAlive && !this.stopped;
   }
 
   private serversOffFor(client: AppServerClient, request: TurnRequest): Promise<readonly string[] | null> {
@@ -719,7 +721,7 @@ export class CodexAdapter implements IProviderAdapter {
         if (!Object.isNull(endpoint) && !Object.isNull(kept))
           grant.issue(endpoint);
         return grant.connection;
-      }, loss);
+      }, loss, signal);
     }
     catch (error) {
       grant.revoke();
@@ -2048,7 +2050,7 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async openThread(client: AppServerClient, request: TurnRequest, requested: RequestedSettings, servers: readonly string[] | null, listener: ITurnListener,
-    served: ServedEndpoint | null, reissue: () => ServedEndpoint | null, loss: SessionLoss | null): Promise<ThreadStartResult | null> {
+    served: ServedEndpoint | null, reissue: () => ServedEndpoint | null, loss: SessionLoss | null, signal: AbortSignal): Promise<ThreadStartResult | null> {
     const paramsOf = (connection: ServedEndpoint | null): JsonObject => CodexAdapter.createThreadParams(request.workingDirectory, requested, servers,
       request.instructions, request.environment, CodexAdapter.teamRunServerOf(request.tools ?? null, connection), request.sharedServers, request.isolated,
       CodexAdapter.rootsOf(request), request.delegates);
@@ -2062,12 +2064,12 @@ export class CodexAdapter implements IProviderAdapter {
 
     try {
       const keepsTier = !CodexAdapter.keepsThread(request) || !Object.isNull(requested.speed);
-      return await this.resumeTwiceAsync(client, keepsTier ? params : CodexAdapter.withoutTier(params), resumeId);
+      return await this.resumeTwiceAsync(client, keepsTier ? params : CodexAdapter.withoutTier(params), resumeId, signal);
     }
     catch (error) {
-      if (!client.isAlive)
+      if (signal.aborted || !client.isAlive)
         throw error;
-      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error)))
+      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error), resumeId))
         throw new SessionUnopenedException(error);
       if (request.compacts)
         return null;
@@ -2085,13 +2087,13 @@ export class CodexAdapter implements IProviderAdapter {
     return Object.fromEntries(Object.entries(params).filter(([t]) => t !== Resources.codexServiceTierField));
   }
 
-  private async resumeTwiceAsync(client: AppServerClient, params: JsonObject, threadId: string): Promise<ThreadStartResult> {
+  private async resumeTwiceAsync(client: AppServerClient, params: JsonObject, threadId: string, signal: AbortSignal): Promise<ThreadStartResult> {
     try {
       return await this.resumeThread(client, params, threadId);
     }
     catch (error) {
       const reason = FailureDescriber.describe(error);
-      if (!client.isAlive || SessionLoss.isSaidIn(reason) || reason.includes(Resources.activeWriterMarker))
+      if (signal.aborted || !client.isAlive || SessionLoss.isSaidIn(reason, threadId) || reason.includes(Resources.activeWriterMarker))
         throw error;
       return this.resumeThread(client, params, threadId);
     }

@@ -4910,6 +4910,48 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async keepsASessionWhenTheAppServerQuotesAnMcpServerThatMissesOneOfItsOwn(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_FAIL_METHOD: "thread/resume",
+      TEAMRUN_FAKE_CODEX_FAIL_TEXT: "required MCP servers failed to initialize: docs: Session not found" });
+    const listener = new RecordingTurnListener();
+
+    const failed = await adapter.runTurn(host.createRequest("complete", null, "resumable"), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "resumable", false, true]),
+      JSON.stringify([failed.outcome, failed.nativeSessionId, failed.isSent, failed.isSessionUnopened]));
+    Assert.isTrue(failed.error?.includes("docs: Session not found") ?? false, String(failed.error));
+    Assert.areEqual(0, listener.starts.length + listener.texts.length);
+  }
+
+  @TestMethod
+  @TestData("the server is busy")
+  @TestData("thread not found: resumable")
+  public async endsAsStoppedWithoutASecondTryOrANewSessionWhenItIsStoppedWhileCodexFailsToOpenItsSession(reason: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_HOLD_METHOD: "thread/resume", TEAMRUN_FAKE_CODEX_FAIL_METHOD: "thread/resume",
+      TEAMRUN_FAKE_CODEX_FAIL_ONCE: "1", TEAMRUN_FAKE_CODEX_FAIL_TWICE: "1", TEAMRUN_FAKE_CODEX_FAIL_TEXT: reason });
+    const listener = new RecordingTurnListener();
+    const stop = new AbortController();
+    mkdirSync(provider.profileDir, { recursive: true });
+    writeFileSync(join(provider.profileDir, "fail-next"), String.empty);
+
+    const running = adapter.runTurn(host.createRequest("complete", provider, "resumable"), listener, stop.signal);
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "method-held")), running);
+    stop.abort();
+    writeFileSync(join(provider.profileDir, "method-release"), String.empty);
+    const stopped = await running;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "resumable", null, false, false]),
+      JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.error, stopped.isSent, stopped.isSessionUnopened]));
+    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify(["failed-once", "failed-twice"].map(t => existsSync(join(provider.profileDir, t)))));
+    Assert.areEqual(0, listener.starts.length + listener.texts.length);
+  }
+
+  @TestMethod
   public async asksOnceMoreForASessionTheAppServerFailedToOpen(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });

@@ -442,7 +442,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
         return this.remember(request, turn);
       reason = String(turn.error);
-      if (SessionLoss.isSaidIn(reason))
+      if (SessionLoss.isSaidIn(ClaudeAdapter.withoutStderr(reason), resume))
         break;
       if (isTried) {
         const failed = turn.toResult();
@@ -455,6 +455,11 @@ export class ClaudeAdapter implements IProviderAdapter {
     await new SessionLoss(resume, reason).tellAsync(listener);
     const fresh = await this.runQuery(command, request, served, null, request.freshPrompt ?? request.prompt, effort, profileDir, listener, signal, shutdowns);
     return this.remember(request, fresh);
+  }
+
+  private static withoutStderr(reason: string): string {
+    const heading = reason.indexOf(`${Resources.lineSeparator}${Resources.stderrHeading}${Resources.lineSeparator}`);
+    return heading < 0 ? reason : reason.slice(0, heading);
   }
 
   private async withListedSpeed(request: TurnRequest, signal: AbortSignal): Promise<TurnRequest | null> {

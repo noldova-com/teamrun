@@ -482,9 +482,8 @@ export class AcpAdapter implements IProviderAdapter {
         this.channels.set(client, channel);
         return client;
       };
-      const resume = this.agent.prefersResume && AcpAdapter.canResume(initialized);
       const session = Object.isNull(taken) ? await AcpSessionOpener.open(client, params, request.resumeNativeSessionId, listener, signal, this.timings.initializeTimeout,
-        reopen, resume, !request.compacts) : new AcpSession(taken.sessionId, true, taken.started);
+        reopen, AcpAdapter.openMethodOf(initialized, this.agent.prefersResume), !request.compacts) : new AcpSession(taken.sessionId, true, taken.started);
       const listedCompaction = request.compacts && !this.agent.compacts && this.agent.compactsIfListed === true;
       if (Object.isNull(session) || request.compacts && !this.agent.compacts && !listedCompaction) {
         const answer = Object.isNull(session) ? CoreResources.nothingToCompact : Resources.formatCannotCompact(this.descriptor.displayName);
@@ -1632,6 +1631,13 @@ export class AcpAdapter implements IProviderAdapter {
     const mcp = capabilities?.hasField(Resources.acpMcpCapabilitiesField) === true
       ? capabilities.readNullableObject(Resources.acpMcpCapabilitiesField) : null;
     return mcp?.toJson()[Resources.acpHttpCapabilityField] === true;
+  }
+
+  private static openMethodOf(initialized: JsonReader, prefersResume: boolean): string | null {
+    const loadsNone = AcpAdapter.capabilities(initialized)?.toJson()[Resources.acpLoadSessionCapabilityField] === false;
+    if ((prefersResume || loadsNone) && AcpAdapter.canResume(initialized))
+      return Resources.acpSessionResume;
+    return loadsNone ? null : Resources.acpSessionLoad;
   }
 
   private static canResume(initialized: JsonReader): boolean {

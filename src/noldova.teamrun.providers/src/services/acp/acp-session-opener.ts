@@ -20,10 +20,12 @@ import type { AcpClient } from "./acp-client.js";
 
 export class AcpSessionOpener {
   public static async open(client: AcpClient, params: Record<string, JsonValue>, resumeId: string | null, listener: ITurnListener,
-    signal: AbortSignal, timeout: number, reopen: (failure: unknown) => Promise<AcpClient>, resume: boolean = false, startsNew: boolean = true): Promise<AcpSession | null> {
+    signal: AbortSignal, timeout: number, reopen: (failure: unknown) => Promise<AcpClient>, method: string | null = Resources.acpSessionLoad,
+    startsNew: boolean = true): Promise<AcpSession | null> {
     if (Object.isNull(resumeId))
       return startsNew ? AcpSessionOpener.startAsync(client, params, timeout) : null;
-    const method = resume ? Resources.acpSessionResume : Resources.acpSessionLoad;
+    if (Object.isNull(method))
+      return startsNew ? AcpSessionOpener.startInsteadAsync(client, params, resumeId, Resources.acpKeepsNoSessions, listener, timeout) : null;
     let current = client;
     for (let isTried = false; ; isTried = true) {
       try {
@@ -33,17 +35,20 @@ export class AcpSessionOpener {
       catch (error) {
         if (signal.aborted)
           throw error;
-        if (error instanceof AcpRequestException && (SessionLoss.isSaidBy(error) || !resume && error.code === Resources.acpUnsupportedCode)) {
-          if (!startsNew)
-            return null;
-          await new SessionLoss(resumeId, FailureDescriber.describe(error)).tellAsync(listener);
-          return AcpSessionOpener.startAsync(current, params, timeout);
-        }
+        const loadsNone = method === Resources.acpSessionLoad && error instanceof AcpRequestException && error.code === Resources.acpUnsupportedCode;
+        if (loadsNone || error instanceof AcpRequestException && SessionLoss.isSaidBy(error, resumeId))
+          return startsNew ? await AcpSessionOpener.startInsteadAsync(current, params, resumeId, FailureDescriber.describe(error), listener, timeout) : null;
         if (isTried)
           throw new SessionUnopenedException(error);
         current = await reopen(error);
       }
     }
+  }
+
+  private static async startInsteadAsync(client: AcpClient, params: Record<string, JsonValue>, lostId: string, reason: string, listener: ITurnListener,
+    timeout: number): Promise<AcpSession> {
+    await new SessionLoss(lostId, reason).tellAsync(listener);
+    return AcpSessionOpener.startAsync(client, params, timeout);
   }
 
   private static async startAsync(client: AcpClient, params: Record<string, JsonValue>, timeout: number): Promise<AcpSession> {

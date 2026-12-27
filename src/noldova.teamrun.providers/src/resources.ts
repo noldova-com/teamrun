@@ -435,6 +435,8 @@ export class Resources {
   public static readonly acpResourceLinkType: string = "resource_link";
   public static readonly acpSessionCapabilitiesField: string = "sessionCapabilities";
   public static readonly acpResumeCapabilityField: string = "resume";
+  public static readonly acpLoadSessionCapabilityField: string = "loadSession";
+  public static readonly acpKeepsNoSessions: string = "the agent can't open a session again once its program has ended.";
   public static readonly acpCloseCapabilityField: string = "close";
   public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";
   public static readonly profileMarker: string = ".teamrun-managed-profile";
@@ -3956,15 +3958,20 @@ export class Resources {
       + "and Codex keeps it while the tasks hold the thread.";
   }
 
-  public static readonly sessionLossPatterns: readonly RegExp[] = [
-    /\bno (?:conversation|message|rollout|session|thread) (?:was )?found\b/iu,
-    /\b(?:session|thread)(?: \\?["'`]?[\w.:-]+\\?["'`]?)? not found\b/iu,
-    /\b(?:session|thread)(?: \\?["'`]?[\w.:-]+\\?["'`]?)? (?:does not|doesn't|no longer) exists?\b/iu,
-    /\bunknown (?:session|thread)(?: ?id)?\b/iu,
-    /\binvalid session id(?:entifier)?\b/iu,
-    /\brequires a valid session id\b/iu,
-    /"code":"FS_NOT_FOUND"/u
+  public static readonly namedSessionLossPatterns: readonly RegExp[] = [
+    /\bno (?:conversation|rollout|session|thread) (?:was )?found\b[^:\n]*?(?:: ?| id )["'`]?(?<id>[\w-]+(?:[.:][\w-]+)*)/giu,
+    /\b(?:session|thread)(?: id)? ["'`]?(?<id>[\w-]+(?:[.:][\w-]+)*)["'`]? (?:was not found|not found|does not exist|doesn't exist|no longer exists)\b/giu,
+    /\b(?:session|thread) not found: ?["'`]?(?<id>[\w-]+(?:[.:][\w-]+)*)/giu,
+    /\b(?:invalid|unknown) (?:session|thread)(?: ?id(?:entifier)?)?:? ["'`]?(?<id>[\w-]+(?:[.:][\w-]+)*)/giu,
+    /\bprovided value "(?<id>[^"\n]+)" is not a uuid\b/giu
   ];
+  public static readonly exactSessionLossPatterns: readonly RegExp[] = [
+    /^(?:invalid params: |thread\/resume: )?(?:(?:session|thread) not found|invalid session id(?:: invalid [^\n]+)?)\.?(?: \(code -?\d+\))?$/iu,
+    /^(?:error_during_execution: )?no message found with message\.uuid of: [\w-]+$/iu
+  ];
+  public static readonly acpResourceNotFoundPattern: RegExp = /^resource not found\.?$/iu;
+  public static readonly acpPathNotFound: string = "Path not found.";
+  public static readonly acpPathNotFoundCode: string = "FS_NOT_FOUND";
   public static readonly resumeNotePayload: JsonObject = { [ProtocolResources.sourceField]: ProtocolResources.resumeSource };
 
   public static formatCursorRefused(refusal: string): string {
