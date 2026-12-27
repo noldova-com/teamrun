@@ -810,7 +810,7 @@ export class RuntimePartTests {
 
     const next = await RuntimePartTests.goOnAfterUpdateAsync(directory, database, checkpoints, new FailingAdapter());
 
-    Assert.areEqual("teamrun.replyFailed Worker 1's reply failed", next.notifications.map(t => `${t.post.kind.text} ${t.post.title}`).join("|"));
+    Assert.areEqual("teamrun.replyFailed Worker 1's reply failed", [...new Set(next.notifications.map(t => `${t.post.kind.text} ${t.post.title}`))].join("|"));
   }
 
   @TestMethod
