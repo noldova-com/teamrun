@@ -134,7 +134,7 @@ TeamRun adds only the teammate's role, except for Antigravity, below.
 
 | Provider | Reads |
 |---|---|
-| Claude Code | `CLAUDE.md` files, `.claude/rules`, `CLAUDE.local.md`, `AGENTS.md` where there is no `CLAUDE.md`, and the project's memory, which Claude also saves to without asking, unless you turn auto memory off. A project's settings load only in a folder Claude Code trusts. |
+| Claude Code | `CLAUDE.md` files, `.claude/rules`, `CLAUDE.local.md`, `AGENTS.md` where there is no `CLAUDE.md`, and the project's memory, which Claude also saves to without asking, unless you turn auto memory off. A project's `CLAUDE.md`, rules and settings load only in a project [you trusted in Claude Code](permissions.md#projects-you-trusted-in-claude-code). |
 | Codex | `AGENTS.override.md` or `AGENTS.md` in your Codex folder, then each `AGENTS.md` from the repository's root down. Your hooks and command rules still apply. It reads its memories, and TeamRun's chats don't add to them. |
 | GitHub Copilot | `copilot-instructions.md`, `.instructions.md` files, `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`. Copilot Memory doesn't reach a TeamRun chat. |
 | Cursor | `.cursor/rules`, `AGENTS.md` and `CLAUDE.md`. Its User Rules are a setting of the Cursor app, so they aren't passed, and it keeps no memories. |

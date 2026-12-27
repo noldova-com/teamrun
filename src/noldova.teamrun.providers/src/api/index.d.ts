@@ -5101,6 +5101,10 @@ export declare class Resources {
    * servers: `.claude.json` and `mcpServers`.
    */
   public static readonly claudeConfigFile: string;
+  /**
+   * The file an older Claude Code kept instead, in its config folder; Claude Code still uses it, and not `.claude.json`, while it is there and not empty.
+   */
+  public static readonly claudeOlderConfigFile: string;
   public static readonly claudeMcpServersField: string;
   /**
    * The field of a provider's own MCP file that names the person's servers, and the file's name in Cursor's, Pi's and fx's
@@ -10088,8 +10092,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public listModels(provider: Provider | null, _refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
-   * Lists the user's MCP servers that Claude Code's `.claude.json` names, in the profile folder, or for the default profile in
-   * `CLAUDE_CONFIG_DIR` or the home folder, without `teamrun`, each `Configured`. Claude Code's own lists, `mcpServerStatus()`
+   * Lists the user's MCP servers that Claude Code's `.claude.json` names, in the profile folder, or for the default profile and a
+   * provider in the usual folder in `CLAUDE_CONFIG_DIR` or the home folder, without `teamrun`, each `Configured`. Claude Code's own lists, `mcpServerStatus()`
    * and `claude mcp list`, connect each server, so TeamRun reads the file instead; its plugins' servers, claude.ai's
    * connectors and a project's servers aren't listed.
    * @param provider The provider, or `null` for the default profile.
