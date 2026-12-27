@@ -1473,6 +1473,11 @@ export class ChatStoreService {
     return this.pendingApprovals().filter(t => chats.get(t.messageId) === conversationId).toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   }
 
+  public chatOfReply(messageId: string): Chat | null {
+    const chatId = this.replyChatsSignal().get(messageId);
+    return Object.isUndefined(chatId) ? null : this.conversation(chatId);
+  }
+
   public waitingChatOf(teammateId: string): string | null {
     const [chats, teammates] = [this.replyChatsSignal(), this.replyTeammatesSignal()];
     const waiting = this.waitingReplies();

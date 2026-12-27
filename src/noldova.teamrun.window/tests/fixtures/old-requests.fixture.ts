@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonValue } from "@noldova/context.json";
 import {
-  Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, EventName, Message, MessageDetail,
-  MessageStatus, MethodName
+  Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, ApprovalStatus, DetailKind, EventName, Message,
+  MessageAuthor, MessageDetail, MessageStatus, MethodName
 } from "@noldova/teamrun.protocol";
+import { userEvent } from "vitest/browser";
 
 import { MessageFocus } from "../../src/app/models/message-focus";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -25,15 +27,19 @@ import { Wait } from "./wait.fixture";
 export class OldRequests {
   private static readonly options: readonly ApprovalOption[] = [new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
     new ApprovalOption("no", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)];
+  private static readonly replies: readonly ApprovalOption[] = [
+    new ApprovalOption(Resources.answerOptionId, "Answer", ApprovalOutcome.Approved, ApprovalScope.Once),
+    new ApprovalOption(Resources.skipOptionId, "Skip", ApprovalOutcome.Denied, ApprovalScope.Once)];
   private static readonly long: string = Array.from({ length: 30 }, (_, index) => `Part ${index + 1} of the guide reads well, and each of its links works.`).join("\n\n");
   private readonly approvals: Map<string, Approval> = new Map<string, Approval>();
+  private readonly others: Map<string, Message> = new Map<string, Message>();
 
   public readonly feed: OtherChatsFeed;
 
   public constructor(width: string = "900px") {
     this.feed = new OtherChatsFeed(width);
     this.feed.context.answer(MethodName.ApprovalListPending, () => this.pending().map(t => t.toJson()))
-      .answer(MethodName.MessageListOpen, () => this.pending().map(t => this.feed.messageAt(this.indexOf(t)).toJson()))
+      .answer(MethodName.MessageListOpen, () => this.pending().map(t => this.replyOf(t).toJson()))
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.ApprovalDecide, t => {
         const { approvalId, optionId } = ApprovalDecideParams.fromJson(t);
@@ -56,6 +62,23 @@ export class OldRequests {
       this.feed.change(index, { teammateId: null, teammateName: null });
     this.request(`ap${index}`, index, command, minute, kind);
     return `ap${index}`;
+  }
+
+  public askFrom(chatId: string, name: string, words: string, minute: number, kind: ApprovalKind = ApprovalKind.Command, payload: JsonValue = null,
+    questions: readonly ApprovalQuestion[] = []): string {
+    const [id, at] = [`ask-${this.others.size}`, OtherChatsFeed.at(minute)];
+    const reply = new Message(`r-${id}`, chatId, 1, MessageAuthor.Provider, null, MessageStatus.AwaitingApproval, [], SampleData.provenance, at, at, null, [], name.toLowerCase(), name);
+    this.others.set(reply.id, reply);
+    this.approvals.set(id, new Approval(id, reply.id, kind, Resources.approvalCodexCommandKind, words, payload,
+      kind === ApprovalKind.Question ? OldRequests.replies : OldRequests.options, ApprovalStatus.Pending, null, at, null, questions, null, true));
+    return id;
+  }
+
+  public async comeAsync(id: string): Promise<void> {
+    const approval = Required.of(this.approvals.get(id));
+    this.feed.context.emit(EventName.MessageUpdated, this.replyOf(approval).toJson());
+    this.feed.context.emit(EventName.ApprovalCreated, approval.toJson());
+    await this.feed.view.settleAsync();
   }
 
   public talkLong(minute: number): this {
@@ -107,11 +130,26 @@ export class OldRequests {
   }
 
   public words(): string | null {
-    return this.row()?.textContent?.replaceAll(/\s+/gu, " ").trim() ?? null;
+    const row = this.row();
+    return Object.isNull(row) ? null : this.wordsIn(row);
+  }
+
+  public wordsIn(part: HTMLElement): string {
+    const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+    const words: string[] = [];
+    while (!Object.isNull(texts.nextNode()))
+      words.push(texts.currentNode.textContent ?? "");
+    return words.join(" ").replaceAll(/\s+/gu, " ").trim();
   }
 
   public button(label: string): HTMLButtonElement {
     return Required.of([...Required.of(this.row()).querySelectorAll("button")].find(t => t.textContent.trim() === label && getComputedStyle(t).visibility === "visible"));
+  }
+
+  public async timeAsync(): Promise<string> {
+    await userEvent.hover(Required.of(Required.of(this.row()).querySelector(".name")));
+    const tip = await Wait.until(() => Required.of(document.querySelector(".cdk-overlay-container nol-tooltip")));
+    return tip.textContent.trim();
   }
 
   public toggle(): HTMLElement {
@@ -192,6 +230,10 @@ export class OldRequests {
   private request(id: string, index: number, command: string, minute: number, kind: ApprovalKind): void {
     this.approvals.set(id, new Approval(id, this.feed.messageAt(index).id, kind, "exec", command, null, OldRequests.options, ApprovalStatus.Pending, null,
       OtherChatsFeed.at(minute), null, [], null, true));
+  }
+
+  private replyOf(approval: Approval): Message {
+    return this.others.get(approval.messageId) ?? this.feed.messageAt(this.indexOf(approval));
   }
 
   private pending(): readonly Approval[] {

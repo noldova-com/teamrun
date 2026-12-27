@@ -1,0 +1,139 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: contents;
+}
+
+.glyph {
+  grid-column: 1;
+  width: var(--nol-icon);
+  margin-inline-end: var(--nol-space-2);
+  overflow: hidden;
+  color: var(--nol-icon-color);
+  font-size: var(--nol-icon);
+  line-height: 1;
+}
+
+.name,
+.what,
+.nol-teamrun-waiting-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: pre;
+}
+
+button.name,
+.what,
+.nol-teamrun-waiting-more {
+  cursor: pointer;
+}
+
+.name {
+  grid-column: 2;
+  margin-inline-end: var(--nol-space-3);
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+button.name:is(:hover, :focus-visible) {
+  color: var(--nol-link);
+}
+
+.what {
+  grid-column: 3;
+  min-width: 0;
+  margin-inline-end: var(--nol-space-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.what.whole {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.code {
+  font-family: var(--nol-font-mono);
+  font-size: var(--nol-text-code);
+}
+
+.label,
+.folder {
+  color: var(--nol-text-muted);
+}
+
+.label + .words {
+  margin-inline-start: var(--nol-space-1);
+}
+
+.folder {
+  margin-inline-start: var(--nol-space-2);
+}
+
+.folder-glyph {
+  margin-inline-end: var(--nol-space-1);
+  font-size: var(--nol-icon);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.first {
+  grid-column: 4;
+  margin-inline-end: var(--nol-space-2);
+}
+
+.second {
+  grid-column: 5;
+}
+
+.nol-teamrun-waiting-more {
+  display: inline-flex;
+  grid-column: 6;
+  align-items: center;
+  justify-self: end;
+  gap: var(--nol-space-1);
+  margin-inline-start: var(--nol-space-3);
+  color: var(--nol-text-muted);
+}
+
+.nol-teamrun-waiting-more:hover {
+  color: var(--nol-text);
+}
+
+.more-glyph {
+  font-size: var(--nol-icon);
+  line-height: 1;
+}
+
+.request {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding-inline-start: calc(var(--nol-icon) + var(--nol-space-2));
+}
+
+.request ::ng-deep .nol-permission-card-options {
+  justify-content: flex-start;
+  margin-inline-start: 0;
+}
+
+@container (width < 28rem) {
+  .wait {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  button.name {
+    color: LinkText;
+  }
+}

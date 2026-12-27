@@ -1,0 +1,50 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<span class="glyph material-symbols-rounded" aria-hidden="true">{{ resources.waitingGlyph }}</span>
+@if (chat(); as shown) {
+  <button type="button" class="name" [id]="nameId" [nolTooltip]="time()" [nolTooltipSide]="below" (click)="open(shown)" (nolTeamrunKeepsTab)="keep(shown)">{{ source().name }}</button>
+} @else {
+  <span class="name" [id]="nameId" [nolTooltip]="time()" [nolTooltipSide]="below">{{ source().name }}</span>
+}
+<button #what type="button" class="nol-teamrun-answer-toggle what" [class.whole]="isOpen() && row().isQuestion" [id]="id" data-nol-teamrun-answerable
+  [attr.aria-expanded]="isOpen()" [attr.aria-controls]="isOpen() ? cardId : null" [nolTooltip]="row().heading ?? row().words" [nolTooltipDisabled]="!isNamed()"
+  [nolTooltipSide]="below" (click)="toggled.emit()">@if (label(); as label) {<span class="label">{{ label }}</span>}@if (hasWords()) {<span
+    class="words" [class.code]="row().isCode">{{ row().words }}</span>@if (row().folder; as folder) {<span class="folder"><span class="folder-glyph material-symbols-rounded"
+    aria-hidden="true">{{ resources.answerLineFolderGlyph }}</span>{{ resources.formatAnsweredFolder(folder) }}</span>}}</button>
+@if (!isOpen()) {
+  @if (row().isQuestion) {
+    <button type="button" nol-button class="first" [variant]="secondary" [attr.aria-describedby]="contextIds" (click)="review()">{{ resources.answerLineAnswer }}</button>
+  } @else {
+    @if (allows() && row().allow; as allowed) {
+      <button type="button" nol-button class="first" [variant]="secondary" [attr.aria-describedby]="contextIds" [busy]="isSendingOf(allowed.id)"
+        [attr.aria-disabled]="isSending() ? 'true' : null" (click)="allow()">{{ labelOf(allowed.label) }}</button>
+    } @else {
+      <button type="button" nol-button class="first" [variant]="secondary" [attr.aria-describedby]="contextIds" (click)="review()">{{ resources.answerLineReview }}</button>
+    }
+    @if (row().deny; as denied) {
+      <button type="button" nol-button class="second" [variant]="secondary" [attr.aria-describedby]="contextIds" [busy]="isSendingOf(denied.id)"
+        [attr.aria-disabled]="isSending() ? 'true' : null" (click)="deny()">{{ labelOf(denied.label) }}</button>
+    }
+  }
+}
+@if (others() > 0) {
+  <button type="button" class="nol-teamrun-waiting-more" [attr.aria-expanded]="isListOpen() && !isOpen()" (click)="listToggled.emit()">
+    @if (isListOpen() && !isOpen()) {
+      <span>{{ resources.showLessLabel }}</span>
+    } @else {
+      <span>{{ resources.formatOtherRequests(others()) }}<span class="wait">{{ resources.formatOthersWait(others()) }}</span></span>
+    }
+    <span class="more-glyph material-symbols-rounded" aria-hidden="true">{{ isListOpen() && !isOpen() ? resources.answerLineOpenGlyph : resources.answerLineClosedGlyph }}</span>
+  </button>
+}
+@if (isOpen()) {
+  <div class="request" [id]="cardId">
+    <nol-teamrun-request-card [row]="row()" [source]="source()" [chatId]="request().note.chatId" (decided)="decide($event)" (answered)="answer($event)" (skipped)="skip()" />
+  </div>
+}

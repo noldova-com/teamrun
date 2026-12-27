@@ -24,6 +24,10 @@ export class RequestReads {
             void store.readReplyApprovals(chatId, messageId);
       });
     });
+    RequestReads.followNames(store, notes);
+  }
+
+  public static followNames(store: ChatStoreService, notes: () => readonly WaitingNote[]): void {
     effect(() => {
       for (const { chatId, messageId } of notes()) {
         if (Object.isNull(messageId))
