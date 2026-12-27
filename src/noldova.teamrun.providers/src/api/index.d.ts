@@ -11431,9 +11431,10 @@ export declare class ClaudeSubAgents {
    * A task Claude Code marks `owned_by_subagent`, such as a sub-agent's own shell command, is kept as the sub-agent's and starts nowhere.
    * @param message The message.
    * @param query The query that runs the task.
+   * @param running The turn that runs now and so takes over a sub-agent that had ended and is given more work, or `undefined` when none runs.
    * @returns Whether the task is a sub-agent's or one a sub-agent owns, once the owner's listener took the task's start.
    */
-  public handleStartedAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskStartedMessage, query: IClaudeQuery): Promise<boolean>;
+  public handleStartedAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskStartedMessage, query: IClaudeQuery, running?: ClaudeTurn): Promise<boolean>;
 
   /**
    * Handles a `task_updated` message: a sub-agent's task moved to the background moves it there.
