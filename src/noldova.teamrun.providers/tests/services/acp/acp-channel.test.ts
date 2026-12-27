@@ -102,7 +102,7 @@ export class AcpChannelTests {
     Assert.areEqual(JSON.stringify([["Agent tool", "pending"]]), shown("n"));
     Assert.areEqual(JSON.stringify([["Agent tool", ended]]), shown("d"));
     Assert.areEqual(JSON.stringify({ outcome: { outcome: "selected", optionId: "yes" } }), JSON.stringify(answer));
-    Assert.areEqual("after", listener.texts.join("|"));
+    Assert.areEqual("after", listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join("|"));
     Assert.areEqual(JSON.stringify([{ taskId: "t", text: "ready" }]), JSON.stringify(listener.taskOutputs));
   }
 
