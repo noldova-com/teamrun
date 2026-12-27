@@ -18,7 +18,7 @@ LICENSE file in the root directory of this source tree.
           (triggered)="ask(actions.RequestChanges)"></button>
       }
       @if (offer.methods.length > 1) {
-        <button type="button" nol-menu-item class="nol-teamrun-merge" [label]="offer.skipsRules ? resources.actingSkipMenuLabel : resources.actingMergeLabel"
+        <button type="button" nol-menu-item class="nol-teamrun-merge" [label]="offer.skipsRules ? resources.actingSkipLabel : resources.actingMergeLabel"
           [nolMenuTriggerFor]="methods"></button>
       }
       @if (offer.methods.length === 1) {

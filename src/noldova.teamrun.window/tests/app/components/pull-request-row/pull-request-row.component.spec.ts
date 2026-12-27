@@ -152,7 +152,7 @@ describe("PullRequestRowComponent", () => {
 
   it("names the ways to merge in a submenu, and asks twice before a merge that skips a rule", async () => {
     await openMenuAsync(actionsOf(PullRequestBlock.Own, [MergeMethod.Squash, MergeMethod.Merge], [failed]));
-    expect(menu()).toEqual(["Merge and skip the rules…", "Close…", Resources.actingOwnNote]);
+    expect(menu()).toEqual(["Merge and skip the rules", "Close…", Resources.actingOwnNote]);
 
     row("merge").click();
     await Wait.until(() => expect(menu().slice(3)).toEqual(["Squash and merge…", "Create a merge commit…"]));

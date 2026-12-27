@@ -685,6 +685,7 @@ export class Resources {
   public static readonly actingRequestMenuLabel: string = "Request changes…";
   public static readonly actingMergeLabel: string = "Merge";
   public static readonly actingMergeMenuLabel: string = "Merge…";
+  public static readonly actingSkipLabel: string = "Merge and skip the rules";
   public static readonly actingSkipMenuLabel: string = "Merge and skip the rules…";
   public static readonly actingCloseMenuLabel: string = "Close…";
   public static readonly actingLookLabel: string = "Look again";
