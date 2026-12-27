@@ -17,13 +17,26 @@ import { ReplyDivision } from "./reply-division.js";
 
 export class PlanWait {
   public static goesOnAfter(message: Message, plan: Message): boolean {
-    return ReplyDivision.steeredIntoOf(message) === plan.id || message.author === MessageAuthor.TeamRun && message.details.length > 0
-      && message.details.every(t => t.kind === DetailKind.Note && PlanWait.isPassing(t.payload));
+    return ReplyDivision.steeredIntoOf(message) === plan.id || PlanWait.isReadBy(message, plan)
+      || message.author === MessageAuthor.TeamRun && message.details.length > 0
+      && message.details.every(t => t.kind === DetailKind.Note && PlanWait.isPassing(t.payload, plan));
   }
 
-  private static isPassing(payload: JsonValue): boolean {
-    const source = PlanWait.isJsonObject(payload) ? payload[Resources.sourceField] : null;
-    return Object.isString(source) && Resources.planPassingSources.includes(source);
+  private static isReadBy(message: Message, plan: Message): boolean {
+    return message.author === MessageAuthor.Provider
+      && message.details.some(t => PlanWait.isJsonObject(t.payload) && t.payload[Resources.readByField] === plan.id);
+  }
+
+  private static isPassing(payload: JsonValue, plan: Message): boolean {
+    if (!PlanWait.isJsonObject(payload))
+      return false;
+    const source = payload[Resources.sourceField];
+    return Object.isString(source) && (Resources.planPassingSources.includes(source)
+      || source === Resources.sessionResetSource && PlanWait.isOfAnother(payload[Resources.teammateIdField], plan));
+  }
+
+  private static isOfAnother(teammateId: JsonValue | undefined, plan: Message): boolean {
+    return Object.isString(teammateId) && !Object.isNull(plan.teammateId) && teammateId !== plan.teammateId;
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {

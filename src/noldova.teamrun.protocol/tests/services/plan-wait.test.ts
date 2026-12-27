@@ -31,6 +31,28 @@ export class PlanWaitTests {
   }
 
   @TestMethod
+  public goesOnAfterTheWaitingReplyWhoseMessageThePlansOwnReplyReadOnly(): void {
+    Assert.isTrue(PlanWaitTests.goesOn(MessageAuthor.Provider, PlanWaitTests.note({ [Resources.readByField]: "plan" })));
+    Assert.isFalse(PlanWaitTests.goesOn(MessageAuthor.Provider, PlanWaitTests.note({ [Resources.readByField]: "other" })));
+    Assert.isFalse(PlanWaitTests.goesOn(MessageAuthor.Provider, PlanWaitTests.note(null)));
+    Assert.isFalse(PlanWaitTests.goesOn(MessageAuthor.TeamRun, PlanWaitTests.note({ [Resources.readByField]: "plan" })));
+  }
+
+  @TestMethod
+  public goesOnAfterTheResetOfAnotherTeammatesSessionOnly(): void {
+    const reset = (teammateId: string | null): MessageDetail => PlanWaitTests.note({ [Resources.sourceField]: Resources.sessionResetSource,
+      [Resources.teammateIdField]: teammateId });
+    const after = (detail: MessageDetail, plan: Message): boolean =>
+      PlanWait.goesOnAfter(PlanWaitTests.message("later", MessageAuthor.TeamRun, [detail]), plan);
+    const plan = PlanWaitTests.message("plan", MessageAuthor.Provider, [], "ada");
+
+    Assert.isTrue(after(reset("bob"), plan));
+    Assert.isFalse(after(reset("ada"), plan));
+    Assert.isFalse(after(reset(null), plan));
+    Assert.isFalse(after(reset("bob"), PlanWaitTests.plan));
+  }
+
+  @TestMethod
   public endsAfterASessionsResetAndAfterALineThatDoesntSayWhatItIs(): void {
     const payloads: readonly JsonValue[] = [{ [Resources.sourceField]: Resources.sessionResetSource }, { [Resources.sourceField]: 1 }, {}, null,
       [Resources.memberSettingsSource], Resources.memberSettingsSource];
@@ -45,10 +67,11 @@ export class PlanWaitTests {
     return PlanWait.goesOnAfter(PlanWaitTests.message("later", author, details), PlanWaitTests.plan);
   }
 
-  private static message(id: string, author: MessageAuthor, details: readonly MessageDetail[]): Message {
+  private static message(id: string, author: MessageAuthor, details: readonly MessageDetail[], teammateId: string | null = null): Message {
     const isReply = author === MessageAuthor.Provider;
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    return new Message(id, "chat", 1, author, null, MessageStatus.Completed, details, isReply ? provenance : null, "t", isReply ? "t" : null, "t");
+    return new Message(id, "chat", 1, author, null, MessageStatus.Completed, details, isReply ? provenance : null, "t", isReply ? "t" : null, "t", [],
+      teammateId, teammateId);
   }
 
   private static text(payload: JsonValue): MessageDetail {

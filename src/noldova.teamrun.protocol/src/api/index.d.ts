@@ -16860,9 +16860,9 @@ export declare class ReplyPart {
  */
 export declare class PlanWait {
   /**
-   * Reads whether a plan still waits after a message: one that was sent into the reply that wrote the plan, or TeamRun's own line about
-   * settings changed in the chat, a compacted session or a teammate that went ahead. A session's reset, another reply and any other
-   * message end the wait.
+   * Reads whether a plan still waits after a message: one that was sent into the reply that wrote the plan, the waiting reply whose message
+   * that reply read, or TeamRun's own line about settings changed in the chat, a compacted session, a teammate that went ahead or the reset
+   * of another teammate's session. The reset of its own teammate's session, another reply and any other message end the wait.
    * @param message A message that stands after the plan's reply.
    * @param plan The reply whose plan waits.
    */
