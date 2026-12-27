@@ -7592,9 +7592,13 @@ export declare class Resources {
    */
   public static readonly selectPlacedChats: string;
   /**
-   * Selects the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first.
+   * Selects the ids of the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first, up to a limit.
    */
   public static readonly selectChatsByTitle: string;
+  /**
+   * Selects the conversations of a JSON array of ids whose title still matches the GLOB pattern, the latest first, since the ids come from an earlier read.
+   */
+  public static readonly selectChatsStillTitled: string;
   /**
    * Selects each chat that may hold a quoted phrase as `chatIdColumn`, the chats updated last first, with the rowids of its messages that
    * match the phrase in the `messageText` index and of its open replies, which that index leaves out, as the JSON array `foundRowsColumn`.

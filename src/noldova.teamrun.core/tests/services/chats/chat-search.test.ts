@@ -10,8 +10,8 @@ import { mock } from "node:test";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatsService, Resources } from "@noldova/teamrun.core";
-import { ChatFindParams, ChatSearchParams, DetailKind, ErrorCode, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, ObservedSettings, Provenance, Request,
-  RequestedSettings } from "@noldova/teamrun.protocol";
+import { ChatFindParams, ChatIdParams, ChatRenameParams, ChatSearchParams, DetailKind, ErrorCode, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName,
+  ObservedSettings, Provenance, Request, RequestedSettings } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -302,8 +302,10 @@ export class ChatSearchTests {
 
     Assert.areEqual(["tunnels: 1 m1 m1", " small : 1 m1 m1", "tw: 1 m1 m1", "nowhere: 0  "].join("|"), found.join("|"));
     Assert.areEqual([
-      Resources.selectPhraseStep, Resources.selectChatsMatching, Resources.selectEdgeStep, Resources.selectChatsMatching,
-      Resources.selectSearchStep, Resources.selectChatsContaining, Resources.selectPhraseStep, Resources.selectChatsMatching
+      Resources.selectPhraseStep, Resources.selectChatsMatching, Resources.selectChatsByTitle,
+      Resources.selectEdgeStep, Resources.selectChatsMatching, Resources.selectChatsByTitle,
+      Resources.selectSearchStep, Resources.selectChatsContaining, Resources.selectChatsByTitle,
+      Resources.selectPhraseStep, Resources.selectChatsMatching, Resources.selectChatsByTitle
     ].join("|"), reader.statements.join("|"));
   }
 
@@ -324,7 +326,7 @@ export class ChatSearchTests {
       await host.context.whenReclaimedAsync();
       Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.searchNotReady}`, `${refused.info.name} ${refused.message}`);
     }
-    Assert.areEqual(2, reader.statements.length);
+    Assert.areEqual(3, reader.statements.length);
   }
 
   @TestMethod
@@ -339,6 +341,29 @@ export class ChatSearchTests {
     const result = await new ChatsService(host.context, host.drafts, host.log, reader).searchMessagesAsync(new ChatSearchParams("tunnels", 50));
 
     Assert.areEqual("m3,m1", result.hits.map(t => t.messageId).join());
+  }
+
+  @TestMethod
+  public async leavesOutAChatRenamedDeletedOrRewrittenAfterTheChatsWereRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const renamed = await host.createChatAsync(undefined, "Tunnels one");
+    const deleted = await host.createChatAsync(undefined, "Tunnels two");
+    const kept = await host.createChatAsync(undefined, "Tunnels three");
+    const rewritten = await host.createChatAsync(undefined, "Waiting");
+    await host.messages.insertAsync(ChatSearchTests.ended("m1", rewritten.id, 0, ["Two small tunnels"], "2026-01-01"));
+    let reads = 0;
+    await using reader = new SecondConnectionReader(host.directory.path, async () => {
+      reads++;
+      if (reads !== 2)
+        return;
+      await host.chats.renameAsync(new ChatRenameParams(renamed.id, "Bridges"));
+      await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+      await host.messages.updateAsync(ChatSearchTests.ended("m1", rewritten.id, 0, ["Two small bridges"], "2026-01-01"));
+    });
+
+    const result = await new ChatsService(host.context, host.drafts, host.log, reader).searchAsync(new ChatSearchParams("tunnels", 50));
+
+    Assert.areEqual(kept.id, result.hits.map(t => t.chatId).join());
   }
 
   @TestMethod

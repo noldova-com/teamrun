@@ -2092,7 +2092,9 @@ export class Resources {
   public static readonly updateChat: string = "UPDATE chats SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly updateChatProject: string = "UPDATE chats SET projectId = ?, json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectChatsByTitle: string =
-    "SELECT json FROM chats WHERE (' ' || json_extract(json, '$.title') || ' ') GLOB ? ORDER BY updatedAt DESC";
+    "SELECT id FROM chats WHERE (' ' || json_extract(json, '$.title') || ' ') GLOB ? ORDER BY updatedAt DESC LIMIT ?";
+  public static readonly selectChatsStillTitled: string =
+    "SELECT json FROM chats WHERE id IN (SELECT value FROM json_each(?)) AND (' ' || json_extract(json, '$.title') || ' ') GLOB ? ORDER BY updatedAt DESC";
   public static readonly selectChatsMatching: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE messageText MATCH ?");
   public static readonly selectChatsContaining: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE +text GLOB ?");
   public static readonly foundRowsColumn: string = "foundRows";

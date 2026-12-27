@@ -1853,6 +1853,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The batch is as of the last commit before it, so each step also leaves out a message whose text no longer matches.
   A later insert above the cursor stays out of this search and a change to an older message can be visible in a later batch.
   `ChatSearch`, which the `teamrun search` command asks, reads the same index for a chat whose title doesn't match, with the open replies, which the index leaves out, and says search isn't ready while the index is owed.
+  It compares the chats' titles in that thread too, then reads the chats it found one at a time on the connection, each in a transaction of its own, and leaves out one that was renamed, deleted or changed meanwhile.
   It takes the message of each chat updated last that has the text within one `Text` detail, since the index joins a message's details with spaces: `IX_messages_chatId_updatedAt` gives a chat's found messages in that order, so it reads the JSON of few of them.
   For a text of 1 or 2 characters it reads the index's whole text, with the GLOB below and no limit of rows, so it misses no older message; a person runs it once, where typing in the window searches at each character.
   A message's rowid follows the order it was saved in, which is its `createdAt` order, since each insert sets `createdAt` to its own time and no migration has rebuilt `messages`; they part only for messages saved within the same moment or after the clock went back, and then the order saved wins.

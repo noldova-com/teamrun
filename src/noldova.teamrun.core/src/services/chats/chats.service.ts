@@ -857,35 +857,43 @@ export class ChatsService implements IChatsService {
     const selected = [...word].length < Resources.trigramLength ? new MessageQuery(Resources.selectChatsContaining, [Resources.formatGlobPattern(word)], MessageReach.none)
       : new MessageQuery(Resources.selectChatsMatching, [Resources.formatMatchPhrase(word)], MessageReach.none);
     const matching = await this.background.readAsync(selected.query);
+    const titled = await this.background.readAsync(new SqlQuery(Resources.selectChatsByTitle, [holding, params.limit]));
+    const hits = new Map((await this.readTitledAsync(titled.map(t => t.readString(Resources.idColumn)), holding)).map(t => [t.chatId, t]));
+    const most = hits.size + params.limit;
+    for (const found of matching) {
+      if (hits.size >= most)
+        break;
+      const chatId = found.readString(Resources.chatIdColumn);
+      if (hits.has(chatId))
+        continue;
+      await StepPace.yieldAsync();
+      const hit = await this.readLatestHoldingAsync(chatId, found.readString(Resources.foundRowsColumn), holding, params.query);
+      if (!Object.isNull(hit))
+        hits.set(chatId, hit);
+    }
+    return new ChatSearchResult([...hits.values()].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, params.limit));
+  }
+
+  private readTitledAsync(chatIds: readonly string[], holding: string): Promise<readonly ChatSearchHit[]> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.requireSearchReadyAsync(transaction);
+      return (await transaction.queryAsync(new SqlQuery(Resources.selectChatsStillTitled, [JSON.stringify(chatIds), holding]))).map(t => {
+        const chat = Chat.fromJson(ChatsService.parse(t));
+        return new ChatSearchHit(chat.id, chat.projectId, chat.title, null, chat.title, chat.updatedAt);
+      });
+    });
+  }
+
+  private readLatestHoldingAsync(chatId: string, foundRows: string, holding: string, query: string): Promise<ChatSearchHit | null> {
     return this.table.readInTransactionAsync(async transaction => {
       await this.requireSearchReadyAsync(transaction);
-      const hits = new Map<string, ChatSearchHit>();
-      for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsByTitle, [holding]))) {
-        const chat = Chat.fromJson(ChatsService.parse(record));
-        const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, null, chat.title, chat.updatedAt);
-        hits.set(chat.id, hit);
-      }
-      const most = hits.size + params.limit;
-      for (const found of matching) {
-        const chatId = found.readString(Resources.chatIdColumn);
-        if (hits.size >= most)
-          break;
-        if (hits.has(chatId))
-          continue;
-        const latest = await this.table.queryAsync(new MessageQuery(Resources.selectLatestHolding,
-          [chatId, found.readString(Resources.foundRowsColumn), holding], MessageReach.ofChat(chatId)), transaction);
-        for (const message of this.table.reader.readAll(latest)) {
-          const chat = await this.requireAsync(chatId, transaction);
-          const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.space);
-          const snippet = Resources.formatSnippet(text, params.query);
-          const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, message.id, snippet, chat.updatedAt,
-            message.sequence);
-          hits.set(chat.id, hit);
-        }
-      }
-      const ordered = [...hits.values()].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, params.limit);
-
-      return new ChatSearchResult(ordered);
+      const [message] = this.table.reader.readAll(await this.table.queryAsync(
+        new MessageQuery(Resources.selectLatestHolding, [chatId, foundRows, holding], MessageReach.ofChat(chatId)), transaction));
+      if (Object.isUndefined(message))
+        return null;
+      const chat = await this.requireAsync(chatId, transaction);
+      const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.space);
+      return new ChatSearchHit(chat.id, chat.projectId, chat.title, message.id, Resources.formatSnippet(text, query), chat.updatedAt, message.sequence);
     });
   }
 
