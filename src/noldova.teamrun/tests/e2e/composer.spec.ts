@@ -27,6 +27,8 @@ const ANSWER: string = "Yes, release it today.";
 const DRAFT: string = "Fix the link in the notes first.";
 const MISSPELLED: string = "wrold";
 const SPELLED: string = "world";
+const CELLS: string = "Ana\t8";
+const PIXEL: string = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 test.describe("the composer", () => {
   test("offers the right word for a misspelled one from TeamRun's own dictionary on Linux", async ({ app }) => {
@@ -45,6 +47,28 @@ test.describe("the composer", () => {
     await suggestion.click();
 
     await expect(field).toHaveValue(`${SPELLED} `);
+    expect(app.unexpectedFailures).toEqual([]);
+  });
+
+  test("types the text of copied cells, which come with a picture of them, and attaches a picture copied alone", async ({ app }) => {
+    const page = await app.openChatAsync();
+    const field = page.getByRole("combobox", { name: "Message", exact: true });
+    const pictures = page.locator(".nol-teamrun-composer-preview");
+
+    await app.electronApp.evaluate(({ clipboard, nativeImage }, [text, picture]) =>
+      clipboard.write({ text, html: `<table><tr><td>${text}</td></tr></table>`, image: nativeImage.createFromDataURL(picture) }), [CELLS, PIXEL] as const);
+    await field.press("ControlOrMeta+v");
+    await expect(field).toHaveValue(CELLS);
+    await expect(pictures).toHaveCount(0);
+
+    await app.electronApp.evaluate(({ clipboard, nativeImage }, picture) => {
+      clipboard.clear();
+      clipboard.writeImage(nativeImage.createFromDataURL(picture));
+    }, PIXEL);
+    await field.press("ControlOrMeta+v");
+    await expect(pictures).toHaveCount(1, { timeout: 30_000 });
+
+    await expect(field).toHaveValue(CELLS);
     expect(app.unexpectedFailures).toEqual([]);
   });
 
