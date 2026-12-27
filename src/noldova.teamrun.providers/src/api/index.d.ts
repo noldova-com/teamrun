@@ -5299,6 +5299,14 @@ export declare class Resources {
    */
   public static readonly claudeRulesFolder: string;
   /**
+   * The files in a project's folder that Claude Code loads only once the project is trusted.
+   */
+  public static readonly claudeProjectFiles: readonly string[];
+  /**
+   * The files and folders in a project's .claude that Claude Code loads only once the project is trusted.
+   */
+  public static readonly claudeProjectFolderEntries: readonly string[];
+  /**
    * The instruction file shared by agents, read when a project has no provider-specific file.
    */
   public static readonly agentsInstructionsFile: string;
@@ -8636,6 +8644,29 @@ export declare class Resources {
   public static formatClaudeTrustUnread(error: string): string;
 
   /**
+   * Formats the note of a reply in a project whose Claude Code setup isn't loaded, with the command that opens Claude Code there on its last line.
+   * @param command The command.
+   * @returns The text.
+   */
+  public static formatClaudeProjectUntrusted(command: string): string;
+
+  /**
+   * Formats the command that opens Claude Code in a project, for a POSIX shell.
+   * @param folder The project's folder.
+   * @param ownFolder The provider's own config folder, or `null` for the usual one.
+   * @returns The command.
+   */
+  public static formatPosixClaudeTrustCommand(folder: string, ownFolder: string | null): string;
+
+  /**
+   * Formats the command that opens Claude Code in a project, for PowerShell.
+   * @param folder The project's folder.
+   * @param ownFolder The provider's own config folder, or `null` for the usual one.
+   * @returns The command.
+   */
+  public static formatWindowsClaudeTrustCommand(folder: string, ownFolder: string | null): string;
+
+  /**
    * Formats the log line for an MCP server Claude couldn't set.
    * @param name The server.
    * @param error Claude's reason.
@@ -9912,6 +9943,30 @@ export declare class ClaudeInstructions {
    * @returns Its path; Linux's for a platform Claude Code names no file for.
    */
   public static managedFile(platform: NodeJS.Platform): string;
+}
+
+/**
+ * What a project brings for Claude Code that it loads only once the person trusted the project: its instruction files, settings, rules, skills,
+ * commands and sub-agents.
+ */
+export declare class ClaudeProjectSetup {
+  /**
+   * Tells whether a project has any of them, in its folder or in a folder above it up to the repository's root.
+   * @param workingDirectory The project's working directory.
+   * @param configFolder The config folder Claude Code runs with, whose own files are the person's and not a project's.
+   * @param homeDirectory The person's home folder, whose trust Claude Code doesn't keep, so it never counts as a project.
+   * @returns `true` when there is one.
+   */
+  public static isIn(workingDirectory: string, configFolder: string, homeDirectory: string): boolean;
+
+  /**
+   * Writes the command that opens Claude Code in a project, where it asks whether to trust it.
+   * @param workingDirectory The project's working directory.
+   * @param ownFolder The provider's own config folder, or `null` for the usual one.
+   * @param platform The platform; Windows gets a PowerShell command.
+   * @returns The command.
+   */
+  public static trustCommandOf(workingDirectory: string, ownFolder: string | null, platform: string): string;
 }
 
 /**

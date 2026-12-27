@@ -27,7 +27,7 @@ import { ApiKeyVendor, AuthStatus, BackgroundTaskStatus, ChatMemberSettings, Cla
   SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, Deadline, InvalidOperationException, ProcessCommand,
+import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, ClaudeProjectSetup, Deadline, InvalidOperationException, ProcessCommand,
   ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
@@ -1070,6 +1070,42 @@ export class ClaudeAdapterTests {
     Assert.areEqual("1,0,0", kept);
     Assert.areEqual("user,project,local|user", host.factory.optionsList.map(t => t.settingSources?.join(",")).join("|"));
     Assert.areEqual(Resources.formatClaudeChatEndedForChange([Resources.claudeEffortCause]), details.join("|"));
+  }
+
+  @TestMethod
+  public async saysOncePerChatThatAProjectsOwnSetupIsNotLoadedUntilThePersonTrustsItInClaudeCodeAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const provider = host.createProvider();
+    const config = join(provider.profileDir, ".claude.json");
+    const project = host.directory.resolve("project");
+    const plain = host.directory.resolve("plain");
+    for (const folder of [provider.profileDir, project, plain])
+      mkdirSync(folder, { recursive: true });
+    writeFileSync(join(project, "CLAUDE.md"), "Rules");
+    const adapter = host.createAdapter();
+    const notesAsync = async (session: string, resume: string | null, folder: string, text: string, isolated: boolean = false): Promise<string> => {
+      writeFileSync(config, text);
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init(session, "none", null, []), SdkMessages.success(session, "done")]);
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(new TurnRequest(provider, folder, "Hi", new RequestedSettings("claude", null, null), resume, [], null, null, {}, isolated),
+        listener, new AbortController().signal);
+      return listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|");
+    };
+    const trusting = JSON.stringify({ projects: { [realpathSync(project).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } } });
+
+    const first = await notesAsync("s-one", null, project, "{}");
+    const again = await notesAsync("s-one", "s-one", project, "{}");
+    const branched = await notesAsync("s-two", "s-one", project, "{}");
+    const onward = await notesAsync("s-two", "s-two", project, "{}");
+    const other = await notesAsync("s-three", null, project, "{}");
+    const quiet = [await notesAsync("s-four", null, plain, "{}"), await notesAsync("s-five", null, project, "{"),
+      await notesAsync("s-six", null, project, "{}", true), await notesAsync("s-seven", null, project, trusting)];
+    const later = await notesAsync("s-seven", "s-seven", project, "{}");
+    await adapter.shutdown();
+
+    const note = Resources.formatClaudeProjectUntrusted(ClaudeProjectSetup.trustCommandOf(project, provider.profileDir, process.platform));
+    Assert.areEqual(JSON.stringify([note, "", "", "", note, note]), JSON.stringify([first, again, branched, onward, other, later]));
+    Assert.areEqual(JSON.stringify(["", "", "", ""]), JSON.stringify(quiet));
   }
 
   @TestMethod

@@ -74,6 +74,7 @@ So its hooks run on your computer, and a command that its allow rules cover runs
 - **To trust a project,** start `claude` in its folder and accept the question there.
   For a provider in a folder of its own, start it with `CLAUDE_CONFIG_DIR` set to that folder.
   TeamRun never trusts one for you; until you do, the teammate uses only your own Claude Code settings.
+  When the project has instructions, skills or settings of its own, a line in the chat says that they aren't loaded; open it to copy the command that starts `claude` there.
 - **What it covers:** a trusted folder counts for everything below it, except a Git repository inside it, which needs its own trust.
   A Git worktree has the trust of its main checkout.
   An allow rule in a project's `.claude/settings.json` counts only when you trusted that project itself, not just a folder above it.
