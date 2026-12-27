@@ -47,7 +47,7 @@ jobs:
     steps:
       - name: Move the checkout, npm's temporary files and its cache off the system disk on Windows arm64
         if: inputs.target == 'Windows arm64'
-        uses: noldova-com/.github/.github/actions/dev-drive@9e81310696b70f1624deae6c94c227384f5f83dc # v2.71.0
+        uses: noldova-com/.github/.github/actions/dev-drive@3a67b75f3f3a9e6bceb03709b24855123f2ad959 # v2.73.0
         with:
           path: ${{ env.CHECKOUT }}
 
@@ -139,7 +139,7 @@ jobs:
     steps:
       - name: Move the checkout, npm's temporary files and its cache off the system disk on Windows arm64
         if: inputs.target == 'Windows arm64'
-        uses: noldova-com/.github/.github/actions/dev-drive@9e81310696b70f1624deae6c94c227384f5f83dc # v2.71.0
+        uses: noldova-com/.github/.github/actions/dev-drive@3a67b75f3f3a9e6bceb03709b24855123f2ad959 # v2.73.0
         with:
           path: ${{ env.CHECKOUT }}
 
