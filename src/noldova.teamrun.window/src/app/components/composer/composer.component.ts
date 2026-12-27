@@ -107,6 +107,7 @@ import { ImageViewerData } from "../../models/image-viewer-data";
 import { KeyringWait } from "../../models/keyring-wait";
 import type { MembersReads } from "../../models/members-reads";
 import { MessageQuote } from "../../models/message-quote";
+import { PickedMentions } from "../../models/picked-mentions";
 import { ModelCatalog } from "../../models/model-catalog";
 import { PickedAttachment } from "../../models/picked-attachment";
 import { ProviderChoice } from "../../models/provider-choice";
@@ -209,6 +210,7 @@ export class ComposerComponent {
   private accessNeeds: AccessWidths = new AccessWidths(0, 0, 0);
   private readonly frameTooltips: Signal<readonly TooltipDirective[]> = viewChildren("frame", { read: TooltipDirective });
   private readonly teammateMentions: Signal<readonly TeammateMention[]>;
+  private readonly namedText: Signal<string>;
   protected readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly shown: Signal<boolean> = inject(WindowPartTokens.shown, { optional: true }) ?? signal(true);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
@@ -384,6 +386,7 @@ export class ComposerComponent {
       ?? store.teammate(store.conversation(this.conversationId())?.organizationChat?.teammateId ?? null)?.id ?? null);
     this.teammateMentions = computed(() => Object.isNull(this.fixedTeammateId()) && !this.isFanOut()
       ? store.teammates().map(t => new TeammateMention(t.id, t.name)) : []);
+    this.namedText = computed(() => PickedMentions.named(this.value(), this.teammateMentions()));
     this.hasNoProvider = computed(() => store.loaded() && store.providers().length === 0);
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
@@ -404,7 +407,7 @@ export class ComposerComponent {
       return Object.isNull(store.teammate(id)) ? null : id;
     });
     const canAsk = (teammateId: string): boolean => [null, TeammateStopReason.SignedOut].includes(store.teammateStopReason(teammateId, this.conversationId()));
-    this.addressed = computed(() => [...new Set(MentionResolver.resolve(this.text(), this.teammateMentions()).map(t => t.teammateId))]
+    this.addressed = computed(() => [...new Set(MentionResolver.resolve(this.namedText(), this.teammateMentions()).map(t => t.teammateId))]
       .filter(t => canAsk(t)).map(t => store.teammateIn(this.conversationId(), t)).filter((t): t is Teammate => !Object.isNull(t)),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
     this.several = computed(() => this.addressed().length > 1);
@@ -495,7 +498,7 @@ export class ComposerComponent {
     this.contextTeammate = computed(() => String(this.responder()?.name));
     const hasImages = computed(() => this.attachments().some(t => t.isImage));
     const recipients = computed(() => {
-      const mentioned = MentionResolver.resolve(this.text(), this.teammateMentions()).map(t => store.teammateIn(this.conversationId(), t.teammateId))
+      const mentioned = MentionResolver.resolve(this.namedText(), this.teammateMentions()).map(t => store.teammateIn(this.conversationId(), t.teammateId))
         .filter((t): t is Teammate => !Object.isNull(t));
       const responder = this.responder();
       return mentioned.length > 0 || Object.isNull(responder) ? mentioned : [responder];
@@ -933,9 +936,9 @@ export class ComposerComponent {
     if (!isNew)
       return;
     if (Object.isNull(flag.suggestedAnswer))
-      this.edit(this.flagAnswerOf(flag, tracked, text));
+      this.edit(this.flagAnswerOf(flag, tracked, this.namedText()));
     else
-      this.suggest(this.suggestionOf(flag, flag.suggestedAnswer, text));
+      this.suggest(this.suggestionOf(flag, flag.suggestedAnswer, text, this.namedText()));
   }
 
   protected onInput(event: Event): void {
@@ -943,14 +946,16 @@ export class ComposerComponent {
       this.flags.takeUp(this.shownConversationId, this.box().nativeElement.value);
   }
 
-  private suggestionOf(flag: PersonFlag, answer: string, draft: string): AnswerSuggestion {
+  private suggestionOf(flag: PersonFlag, answer: string, draft: string, sent: string): AnswerSuggestion {
     const name = this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
-    const unnamed = AnswerSuggestion.endsInCode(draft) ? AnswerSuggestion.above(draft, flag, undefined, answer)
-      : AnswerSuggestion.under(draft, flag, undefined, answer);
-    if (Object.isUndefined(name) || this.reachesWithAndWithoutAnswer(flag, unnamed))
-      return unnamed;
-    const named = AnswerSuggestion.under(draft, flag, name, answer);
-    return this.reachesWithAndWithoutAnswer(flag, named) ? named : AnswerSuggestion.above(draft, flag, name, answer);
+    if (Object.isUndefined(name) || this.reachesWithAndWithoutAnswer(flag, ComposerComponent.unnamedSuggestionOf(flag, answer, sent)))
+      return ComposerComponent.unnamedSuggestionOf(flag, answer, draft);
+    return this.reachesWithAndWithoutAnswer(flag, AnswerSuggestion.under(sent, flag, name, answer)) ? AnswerSuggestion.under(draft, flag, name, answer)
+      : AnswerSuggestion.above(draft, flag, name, answer);
+  }
+
+  private static unnamedSuggestionOf(flag: PersonFlag, answer: string, draft: string): AnswerSuggestion {
+    return AnswerSuggestion.endsInCode(draft) ? AnswerSuggestion.above(draft, flag, undefined, answer) : AnswerSuggestion.under(draft, flag, undefined, answer);
   }
 
   private suggest(suggestion: AnswerSuggestion): void {
@@ -1608,7 +1613,7 @@ export class ComposerComponent {
       return;
     }
     this.box().nativeElement.focus();
-    const text = this.text().trim();
+    const text = this.namedText().trim();
     const drafted = this.attachments();
     const prepared: MessageAttachment[] = [];
     const editing = this.editing();
@@ -1822,7 +1827,7 @@ export class ComposerComponent {
   }
 
   private commandMentionsOf(command: string): readonly MentionSpan[] | null {
-    const text = this.text();
+    const text = this.namedText();
     const spans = MentionResolver.find(text, this.teammateMentions());
     let rest = String.empty;
     let last = 0;
