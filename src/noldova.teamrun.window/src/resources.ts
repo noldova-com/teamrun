@@ -668,6 +668,7 @@ export class Resources {
   public static readonly headFailureSource: string = "head";
   public static readonly originFailureSource: string = "origin";
   public static readonly issueFailureSource: string = "issues";
+  public static readonly commitFailureSource: string = "commits";
   public static readonly pullRequestTextFailureSource: string = "pullRequestTexts";
   public static readonly issuePathSeparator: string = ", ";
   public static readonly teammateNoDocuments: string = "None";
@@ -1854,7 +1855,7 @@ export class Resources {
   public static readonly apiKeyNameHint: string = "How the key is listed and chosen for a provider.";
   public static readonly apiKeyValueLabel: string = "Key";
   public static readonly apiKeyValueHint: string =
-    "Kept in the system's secret store and passed only to the providers set to use it. TeamRun never shows it again.";
+    "Saved encrypted, protected by your system's secret store, and passed only to the providers set to use it. TeamRun never shows it again.";
   public static readonly addApiKeyLabel: string = "Add key";
   public static readonly maskedApiKey: string = "••••••••";
   public static readonly noApiKeys: string = "No API keys yet.";
@@ -2678,7 +2679,8 @@ export class Resources {
   public static readonly sharedMcpBearerLabel: string = "Bearer token variable";
   public static readonly sharedMcpBearerHint: string = "A variable whose value goes in the Authorization header as a bearer token.";
   public static readonly sharedMcpSignsInLabel: string = "Sign in with OAuth";
-  public static readonly sharedMcpSignsInHint: string = "You sign in once in your browser from the MCP servers page; TeamRun keeps the tokens in the secret store and renews them.";
+  public static readonly sharedMcpSignsInHint: string =
+    "You sign in once in your browser from the MCP servers page; TeamRun saves the tokens encrypted, protected by your system's secret store, and renews them.";
   public static readonly sharedMcpAccountRefusal: string =
     "A server that signs in with GitHub takes no Authorization header, bearer token or OAuth sign-in; TeamRun sends its token.";
   public static readonly sharedMcpAccountUrlHint: string = "TeamRun sends GitHub's sign-in only to GitHub's own address, so it stays as it is.";
@@ -2690,7 +2692,7 @@ export class Resources {
   public static readonly sharedMcpSigningIn: string = "Waiting for the browser.";
   public static readonly sharedMcpHeaderSeparator: string = ":";
   public static readonly sharedMcpValuesLabel: string = "Values";
-  public static readonly sharedMcpValuesHint: string = "Noldova Desktop's secret store keeps a saved secret; TeamRun keeps only where to find it.";
+  public static readonly sharedMcpValuesHint: string = "TeamRun saves a secret encrypted, protected by your system's secret store.";
   public static readonly sharedMcpVariableSourceLabels: Readonly<Record<SharedMcpVariableSource, string>> = {
     [SharedMcpVariableSource.Environment]: "From this machine's environment",
     [SharedMcpVariableSource.Saved]: "Saved secret"
@@ -3059,6 +3061,10 @@ export class Resources {
 
   public static formatPullRequestTextUnread(url: string, reason: string): string {
     return `Couldn't read which issues the pull request ${url} names: ${reason}`;
+  }
+
+  public static formatCommitsUnread(folder: string): string {
+    return `Couldn't read the commits pushed from ${folder}, so some issues may be missing.`;
   }
 
   public static formatPushLogUnread(folder: string): string {
@@ -5280,7 +5286,7 @@ export class Resources {
   }
 
   public static formatSharedMcpSecretsSaved(server: string, variables: readonly string[]): string {
-    return `Saved ${variables.join(", ")} for ${server} in the secret store.`;
+    return `Saved ${variables.join(", ")} for ${server}, encrypted and protected by your system's secret store.`;
   }
 
   public static formatSharedMcpSecret(variable: string): string {

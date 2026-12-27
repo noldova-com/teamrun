@@ -345,8 +345,8 @@ export class Resources {
     "CREATE INDEX IX_pullRequestPushes_pushId ON pullRequestPushes (pushId)",
     "INSERT INTO earlierPushes (position) VALUES ('')"];
   public static readonly insertBranchPush: string =
-    "INSERT OR IGNORE INTO branchPushes (id, chatId, teammateId, host, path, branch, commitId, gitFolder, folder, pushedAt, isHome, isShared) "
-    + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0 WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?) "
+    "INSERT OR IGNORE INTO branchPushes (id, chatId, teammateId, host, path, branch, commitId, gitFolder, folder, pushedAt, isHome, previousCommitId, isShared) "
+    + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0 WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?) "
     + "AND (? IS NULL OR EXISTS (SELECT 1 FROM teammates WHERE id = ?))";
   public static readonly selectSamePushes: string =
     "SELECT id, chatId, teammateId, isHome FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ?";
@@ -428,7 +428,7 @@ export class Resources {
   public static readonly clonedLogPattern: RegExp = /^[^\n]*\tclone: /u;
   public static readonly firstLogPattern: RegExp = /^0+ [^\n]*> (\d+) [+-]\d{4}\t([^\r\n]*)/u;
   public static readonly pushLogReason: string = "update by push";
-  public static readonly pushLogPattern: RegExp = /^[0-9a-f]+ ([0-9a-f]+) .*> (\d+) [+-]\d{4}\tupdate by push\s*$/u;
+  public static readonly pushLogPattern: RegExp = /^([0-9a-f]+) ([0-9a-f]+) .*> (\d+) [+-]\d{4}\tupdate by push\s*$/u;
   public static readonly quoteMarks: readonly string[] = ["\"", "'"];
   public static readonly escapableMarks: readonly string[] = ["\"", "'", " "];
   public static readonly commandEnds: readonly string[] = ["\n", ";", "|", "&", ")"];
@@ -521,6 +521,21 @@ export class Resources {
     "CREATE TABLE settledIssues (issue TEXT NOT NULL PRIMARY KEY, settledAt TEXT NOT NULL)",
     "CREATE TABLE earlierIssues (position TEXT NOT NULL PRIMARY KEY)",
     "INSERT INTO earlierIssues (position) VALUES ('')"];
+  public static readonly pushTextsMigrationId: string = "20261227080000_PushTexts";
+  public static readonly createPushTexts: string =
+    "CREATE TABLE pushTexts (pushId TEXT NOT NULL PRIMARY KEY REFERENCES branchPushes (id) ON DELETE CASCADE, numbers TEXT NOT NULL)";
+  public static readonly addPreviousCommit: string = "ALTER TABLE branchPushes ADD COLUMN previousCommitId TEXT";
+  public static readonly previousCommitIdColumn: string = "previousCommitId";
+  public static readonly noCommitPattern: RegExp = /^0+$/u;
+  public static readonly unreadCommitsLimit: number = 604_800_000;
+  public static readonly selectUnreadPushes: string =
+    "SELECT id, teammateId, host, path, json_extract(id, '$[3]') AS remote, branch, commitId, previousCommitId, folder FROM branchPushes "
+    + "WHERE teammateId IS NOT NULL AND isShared = 0 AND previousCommitId IS NOT NULL AND pushedAt > ? AND NOT EXISTS (SELECT 1 FROM pushTexts WHERE pushId = branchPushes.id) "
+    + "ORDER BY pushedAt DESC, id";
+  public static readonly savePushText: string = "INSERT OR REPLACE INTO pushTexts (pushId, numbers) SELECT id, ? FROM branchPushes WHERE id = ?";
+  public static readonly selectPushTextIssues: string =
+    "SELECT p.teammateId, p.host, p.path, p.pushedAt AS namedAt, json_object('numbers', json(t.numbers)) AS json "
+    + "FROM pushTexts t JOIN branchPushes p ON p.id = t.pushId WHERE p.teammateId IS NOT NULL AND p.isShared = 0 AND t.numbers <> '[]'";
   public static readonly nameIssue: string =
     "INSERT INTO issueNames (teammateId, host, repository, number, namedAt) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teammates WHERE id = ?) "
     + "ON CONFLICT(teammateId, host, repository, number) DO UPDATE SET namedAt = excluded.namedAt WHERE excluded.namedAt > issueNames.namedAt";
@@ -556,6 +571,7 @@ export class Resources {
   public static readonly authorColumn: string = "author";
   public static readonly askedIdColumn: string = "askedId";
   public static readonly urlColumn: string = "url";
+  public static readonly remoteColumn: string = "remote";
   public static readonly checkedAtColumn: string = "checkedAt";
   public static readonly repositoryColumn: string = "repository";
   public static readonly numberColumn: string = "number";
@@ -3348,6 +3364,14 @@ export class Resources {
 
   public static formatRemoteHead(remote: string): string {
     return `ref: ${Resources.remoteRefsPath}/${remote}/`;
+  }
+
+  public static formatCommitTextUnread(folder: string, reason: string): string {
+    return `Couldn't read the messages of the commits pushed from ${folder}: ${reason}`;
+  }
+
+  public static formatCommitTextsNotRead(reason: string): string {
+    return `Couldn't read which issues pushed commits name: ${reason}`;
   }
 
   public static formatPushLogUnread(folder: string): string {

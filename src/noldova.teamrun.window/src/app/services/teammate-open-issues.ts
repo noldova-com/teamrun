@@ -13,7 +13,7 @@ import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostingProtocolException, HostItem, HostItemList, HostReferenceList } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, ProtocolException, type TeammateIssue, TeammateIssueList } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, ProtocolException, type TeammateIssue, TeammateIssueList, type UnreadCommits } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { TeammateSourceState } from "../enums/teammate-source-state";
@@ -37,6 +37,7 @@ export class TeammateOpenIssues {
   private readonly releases: readonly (() => void)[];
   private readonly issues: WritableSignal<readonly TeammateIssue[] | null> = signal(null);
   private readonly unread: WritableSignal<SourceFailure | null> = signal(null);
+  private readonly unreadCommits: WritableSignal<readonly UnreadCommits[]> = signal([]);
   private readonly answers: WritableSignal<number> = signal(0);
   private reads: Map<string, IssueRead> = new Map();
   private limit: RateLimit = new RateLimit();
@@ -98,15 +99,17 @@ export class TeammateOpenIssues {
     if (state !== TeammateSourceState.Shown)
       return state === TeammateSourceState.Reading ? OpenIssueList.reading : OpenIssueList.none;
     const unread = this.unread();
-    const failures = Object.isNull(unread) ? [] : [unread];
+    const isAsked = (host: string, path: string): boolean => Object.isNull(repositories) || repositories.has(Resources.formatPullRequestRepositoryKey(host, path));
+    const folders = new Set(this.unreadCommits().filter(t => t.teammateId === teammateId && isAsked(t.host, t.path)).map(t => t.folder));
+    const failures = [...Object.isNull(unread) ? [] : [unread], ...[...folders]
+      .map(t => new SourceFailure(Resources.formatFailureKey(Resources.commitFailureSource, t), Resources.formatCommitsUnread(t), null))];
     const issues = this.issues();
     this.answers();
     if (Object.isNull(issues))
       return new OpenIssueList([], failures, Object.isNull(unread));
     const items: HostItem[] = [];
     let isPending = false;
-    for (const issue of issues.filter(t => t.teammateId === teammateId
-      && (Object.isNull(repositories) || repositories.has(Resources.formatPullRequestRepositoryKey(t.host, t.path))))) {
+    for (const issue of issues.filter(t => t.teammateId === teammateId && isAsked(t.host, t.path))) {
       const read = this.reads.get(IssueRead.keyOf(issue));
       if (Object.isUndefined(read) || !read.isKnown && Object.isNull(read.failure)) {
         isPending = true;
@@ -140,7 +143,7 @@ export class TeammateOpenIssues {
     this.isListing = true;
     this.isListOwed = false;
     try {
-      const { issues } = TeammateIssueList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.TeammateIssueList), null));
+      const { issues, unreadCommits } = TeammateIssueList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.TeammateIssueList), null));
       const reads = new Map<string, IssueRead>();
       for (const issue of issues) {
         const key = IssueRead.keyOf(issue);
@@ -151,6 +154,7 @@ export class TeammateOpenIssues {
       }
       this.reads = reads;
       this.unread.set(null);
+      this.unreadCommits.set(unreadCommits);
       this.issues.set([...reads.values()].map(t => t.issue));
     }
     catch (error) {

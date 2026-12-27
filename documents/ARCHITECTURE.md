@@ -2004,6 +2004,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A chat without a project makes its own folder anew, so its reply runs; one with an attached folder checks that folder in the same way, and its notes say to attach another folder or detach it.
   `ProjectList` answers each project as a `ProjectListing`, with whether its folder is missing or unreachable; it checks every folder at once, waits up to 500 ms for the checks, and answers with each folder's last known state.
   Every check, by a turn, a listing or Open folder, publishes `ProjectFolderChanged` when it changes what Core keeps, including a check that ends after its listing answered; a check's result is kept only if no check that began after it has been kept, so an older read never overwrites a newer one.
+  Open folder gives the project whose folder the path leads to, through a link or in other letter case: `RealPlaces` reads where the path and each project's folder not marked missing lead, each within its deadline, and a path that can't be compared opens as it is given.
   The Projects list shows such a project's name muted, a `folder_off` glyph after it labelled "Folder missing or unreachable", and "The folder is missing or didn't answer: <path>" as its tooltip, since the event says only whether the folder can be used; the mark follows those events, so opening a folder that is still missing keeps it.
   A chat's attached folder is checked the same way, by a turn, a listing or attaching it, and its state is kept by the folder's path, so every chat attached to it shares the mark.
   `AttachedFolderList` answers each attached folder of the chats without a project as an `AttachedFolderState`, checking them at once and waiting as `ProjectList` does, and every check publishes `AttachedFolderChanged` when it changes what Core keeps.
@@ -2113,6 +2114,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The migration to this rule leaves what it had in each chat as the chat's `inheritance` (`ChatInheritance`): its settings and provider, its session or a rewind's fork of it, and whether its plan was approved.
   `ChatHeirs` gives such a chat to a teammate in one transaction, once it's opened or something waiting there comes due: to the member the person mentioned last, or else the teammate used last that wasn't removed from the chat; with neither, what waits stays until the first teammate is made.
   That teammate gets the chat's model, effort, speed and provider for this chat only, the session, the reminders and the open flags, and the chat's `inheritance` goes.
+  An effort or speed the chat never chose stays its model's default there when the teammate has one of its own, through `usesDefaultEffort` and `usesDefaultSpeed`.
   Its mode there is the highest of the chat's provider that is within both the chat's and its own, where an unset mode counts as its provider's default and one its provider no longer lists as read-only, so an old chat never gets more than it had or than the person gave the teammate.
   When no mode is within both, the teammate answers there, but the inheritance stays with its id in `heirId` until the person chooses a mode once in the composer's permissions menu; until then every send to that teammate is refused, whoever sends it, with a line that says what to choose, and what waits in the chat stays: queued messages, wakes, answers and reminders.
   That holds for the reminders of the chat's other teammates too: none opens its session or moves on to its next time before the choice.
@@ -3331,9 +3333,13 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The numbers of one branch on github.com go in one call.
   A pull request the repository's list has as open never disappears: while no read has its title, its row shows its repository and number and opens it.
   The same counts and card, and the Work view's groups, also show a teammate's open issues (#1453).
-  A teammate has an issue once a message to it named the issue and its own work names it too: a branch it pushed, or the title or text of a pull request its record has; the text of its commits isn't read.
+  A teammate has an issue once a message to it named the issue and its own work names it too: a branch it pushed, the title or text of a pull request its record has, or the message of a commit it pushed.
   `IssueRecorder` in Core notes the issues of the message a reply answers, and of one steered into a running reply, in `issueNames`, with the repository when the text says it; a teammate's own message names it none.
   It reads the messages saved before in the background, five at a time with rests, and `earlierIssues` keeps how far it got until all are read, so this happens once.
+  `CommitTextReader` reads the messages of the commits each recorded push brought, through `readPushedMessagesAsync` of the Git module's `git.repositories`, after each push and every half hour, for the pushes of the last seven days it hasn't read.
+  It gives the commit the branch was at before, which `branchPushes` keeps from the push log, so a push counts only for the commits it brought and not for another teammate's on the same branch; a push recorded before that was kept isn't read.
+  `pushTexts` keeps only the issue numbers of each push, so a push is read once, and a commit that a clone it can read no longer holds counts as read.
+  A clone it can't read, also one whose folder is missing, is told with the list, `unreadCommits`, with the repository the push went to, until it can be read, its teammate is deleted or the seven days are over; a Git module without that read leaves the commits out.
   `TeammateIssueList` joins the names with the work at each read, so the order in which they come doesn't matter.
   An issue's address names its host too, so it counts only on that host.
   A number counts only in the repository of the push or the pull request that names it too, never in one the message named otherwise, and an issue that fits two teammates belongs to the one named last.

@@ -17,6 +17,7 @@ import "@noldova/context.core";
 
 import { routes } from "../../../../src/app/app.routes";
 import { DocsShellComponent } from "../../../../src/app/components/docs-shell/docs-shell.component";
+import { DocsGroup } from "../../../../src/app/enums/docs-group";
 import { DocsCatalog } from "../../../../src/app/models/docs-catalog";
 import { Resources } from "../../../../src/resources";
 import { DocsFixture } from "../../../fixtures/docs.fixture";
@@ -50,7 +51,7 @@ describe("DocsShellComponent", () => {
     DocsFixture.host(fixture).querySelector("main h1")?.textContent.trim();
 
   const topOf = (host: HTMLElement): number =>
-    Math.max(...["nol-site-header", ".nol-docs-pages-bar"].map(t => DocsFixture.one(host, t).getBoundingClientRect()).filter(t => t.height > 0).map(t => t.bottom));
+    Math.max(...["nol-site-header", ".nol-site-docs-pages-bar"].map(t => DocsFixture.one(host, t).getBoundingClientRect()).filter(t => t.height > 0).map(t => t.bottom));
 
   const sampleAsync = async (host: HTMLElement): Promise<void> => {
     await DocsFixture.untilAsync(() => expect(DocsFixture.one(host, "main").textContent).toContain("Next steps"));
@@ -99,7 +100,7 @@ describe("DocsShellComponent", () => {
       await DocsFixture.viewAsync(width, height);
       const host = DocsFixture.host(await renderAsync(url));
       await DocsFixture.untilAsync(() => expect(DocsFixture.all(host, "main .nol-markdown-table").length).toBeGreaterThan(0));
-      const text = DocsFixture.one(host, "main .nol-docs-page-body").getBoundingClientRect();
+      const text = DocsFixture.one(host, "main .nol-site-docs-page-body").getBoundingClientRect();
       const tables = DocsFixture.all(host, "main .nol-markdown-table");
 
       expect(DocsFixture.overflowWidth()).toBe(0);
@@ -205,7 +206,7 @@ describe("DocsShellComponent", () => {
       const footer = DocsFixture.one(host, "nol-site-footer").getBoundingClientRect();
       const lockup = DocsFixture.one(host, "nol-site-footer .nol-site-lockup-link").getBoundingClientRect();
       const groups = DocsFixture.all(host, "nol-site-footer .nol-site-footer-group").map(t => t.getBoundingClientRect().right);
-      const main = DocsFixture.one(host, ".nol-docs-main");
+      const main = DocsFixture.one(host, ".nol-site-docs-main");
       const mainBox = main.getBoundingClientRect();
       const mainStyle = getComputedStyle(main);
 
@@ -217,7 +218,7 @@ describe("DocsShellComponent", () => {
       } else {
         expect([footer.left, footer.right]).toEqual([mainBox.left, mainBox.right]);
         expect(Math.abs(Math.max(...groups) - mainBox.right + Number.parseFloat(mainStyle.paddingInlineEnd)) / rem).toBeLessThanOrEqual(0.01);
-        expect(DocsFixture.one(host, ".nol-docs-menu").getBoundingClientRect().right).toBeLessThanOrEqual(footer.left + 0.5);
+        expect(DocsFixture.one(host, ".nol-site-docs-menu").getBoundingClientRect().right).toBeLessThanOrEqual(footer.left + 0.5);
       }
     });
   });
@@ -230,37 +231,37 @@ describe("DocsShellComponent", () => {
       const header = DocsFixture.one(host, "nol-site-header");
       const main = DocsFixture.one(host, "main");
       const rem = DocsFixture.rem();
-      const band = DocsFixture.one(main, ":scope > .nol-docs-main-search");
-      const search = DocsFixture.one(band, ":scope > nol-docs-search");
+      const band = DocsFixture.one(main, ":scope > .nol-site-docs-main-search");
+      const search = DocsFixture.one(band, ":scope > nol-site-docs-search");
       const field = DocsFixture.one(search, "input[type=search]");
       const box = field.getBoundingClientRect();
-      const glyph = DocsFixture.one(search, ".nol-docs-search-glyph").getBoundingClientRect();
-      const page = DocsFixture.one(main, ".nol-docs-page").getBoundingClientRect();
+      const glyph = DocsFixture.one(search, ".nol-site-docs-search-glyph").getBoundingClientRect();
+      const page = DocsFixture.one(main, ".nol-site-docs-page").getBoundingClientRect();
 
       expect(main.firstElementChild).toBe(band);
-      expect([header.querySelector("nol-docs-search"), DocsFixture.one(host, "#nol-docs-menu").querySelector("nol-docs-search"), header.classList.contains("nol-site-header-with-search")])
+      expect([header.querySelector("nol-site-docs-search"), DocsFixture.one(host, "#nol-site-docs-menu").querySelector("nol-site-docs-search"), header.classList.contains("nol-site-header-with-search")])
         .toEqual([null, null, false]);
       expect(DocsFixture.one(header, ".nol-site-search-button").getBoundingClientRect().width).toBe(0);
       expect([Math.abs(box.left - page.left) / rem, Math.abs(box.right - page.right) / rem].every(t => t <= 0.01)).toBe(true);
       expect([box.height / rem, Number.parseFloat(getComputedStyle(field).borderTopLeftRadius) / rem, Number.parseFloat(getComputedStyle(field).fontSize) / rem])
-        .toEqual([expect.closeTo(tokenRem("--nol-docs-search-height"), 3), expect.closeTo(tokenRem("--nol-radius-large"), 3), expect.closeTo(0.9375, 3)]);
+        .toEqual([expect.closeTo(tokenRem("--nol-site-docs-search-height"), 3), expect.closeTo(tokenRem("--nol-radius-large"), 3), expect.closeTo(0.9375, 3)]);
       expect([glyph.left > box.left, glyph.top > box.top, glyph.bottom < box.bottom, Math.abs(glyph.top + glyph.height / 2 - (box.top + box.height / 2)) <= 0.5])
         .toEqual([true, true, true, true]);
-      expect((DocsFixture.one(main, ".nol-docs-page-title").getBoundingClientRect().top - box.bottom) / rem).toBeCloseTo(tokenRem("--nol-space-6"), 2);
+      expect((DocsFixture.one(main, ".nol-site-docs-page-title").getBoundingClientRect().top - box.bottom) / rem).toBeCloseTo(tokenRem("--nol-space-6"), 2);
       expect(box.top).toBeGreaterThanOrEqual(header.getBoundingClientRect().bottom);
 
       await userEvent.fill(field, "acp");
-      const list = (await DocsFixture.untilAsync(() => DocsFixture.one(search, ".nol-docs-search-results"))).getBoundingClientRect();
+      const list = (await DocsFixture.untilAsync(() => DocsFixture.one(search, ".nol-site-docs-search-results"))).getBoundingClientRect();
 
       expect([Math.abs(list.left - box.left), Math.abs(list.right - box.right), list.top >= box.bottom]).toEqual([0, 0, true]);
-      await userEvent.click(await DocsFixture.untilAsync(() => DocsFixture.byText(search, ".nol-docs-search-title", "ACP agents")));
+      await userEvent.click(await DocsFixture.untilAsync(() => DocsFixture.byText(search, ".nol-site-docs-search-title", "ACP agents")));
 
       await DocsFixture.untilAsync(() => expect(heading(fixture)).toBe("ACP agents"));
     });
 
     it("draws the menu with no border at its end, beside the page", async () => {
       DocsFixture.setMode(mode);
-      const style = getComputedStyle(DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-docs-menu"));
+      const style = getComputedStyle(DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-site-docs-menu"));
 
       expect([style.borderInlineEndStyle, style.borderInlineEndWidth, style.borderBlockEndStyle]).toEqual(["none", "0px", "none"]);
     });
@@ -348,7 +349,7 @@ describe("DocsShellComponent", () => {
       const rem = DocsFixture.rem();
       const header = DocsFixture.one(host, "nol-site-header");
       const siteButton = DocsFixture.one(header, ".nol-site-menu-button");
-      const pagesButton = DocsFixture.one(host, "button.nol-docs-menu-button");
+      const pagesButton = DocsFixture.one(host, "button.nol-site-docs-menu-button");
       const download = DocsFixture.one(header, ".nol-site-download");
 
       expect(download.getBoundingClientRect().width).toBe(0);
@@ -360,7 +361,7 @@ describe("DocsShellComponent", () => {
       const box = download.getBoundingClientRect();
 
       expect(pagesButton.getAttribute("aria-expanded")).toBe("false");
-      expect(getComputedStyle(DocsFixture.one(host, "#nol-docs-menu")).display).toBe("none");
+      expect(getComputedStyle(DocsFixture.one(host, "#nol-site-docs-menu")).display).toBe("none");
       expect(box.left / rem).toBeCloseTo(tokenRem("--nol-site-padding-inline-phone"), 2);
       expect((document.documentElement.clientWidth - box.right) / rem).toBeCloseTo(tokenRem("--nol-site-padding-inline-phone"), 2);
       expect(box.height / rem).toBeCloseTo(tokenRem("--nol-site-menu-row"), 2);
@@ -376,11 +377,11 @@ describe("DocsShellComponent", () => {
       const rem = DocsFixture.rem();
       const header = DocsFixture.one(host, "nol-site-header");
       const main = DocsFixture.one(host, "main");
-      const band = DocsFixture.one(main, ":scope > .nol-docs-main-search");
-      const search = DocsFixture.one(band, ":scope > nol-docs-search");
+      const band = DocsFixture.one(main, ":scope > .nol-site-docs-main-search");
+      const search = DocsFixture.one(band, ":scope > nol-site-docs-search");
       const field = DocsFixture.one(search, "input[type=search]");
       const box = field.getBoundingClientRect();
-      const page = DocsFixture.one(main, ".nol-docs-page").getBoundingClientRect();
+      const page = DocsFixture.one(main, ".nol-site-docs-page").getBoundingClientRect();
 
       expect(DocsFixture.one(header, ".nol-site-search-button").getBoundingClientRect().width).toBe(0);
       expect(main.firstElementChild).toBe(band);
@@ -389,7 +390,7 @@ describe("DocsShellComponent", () => {
       expect(box.top).toBeGreaterThanOrEqual(topOf(host));
       expect(DocsFixture.overflowWidth()).toBe(0);
       await userEvent.fill(field, "acp");
-      await userEvent.click(await DocsFixture.untilAsync(() => DocsFixture.byText(search, ".nol-docs-search-title", "ACP agents")));
+      await userEvent.click(await DocsFixture.untilAsync(() => DocsFixture.byText(search, ".nol-site-docs-search-title", "ACP agents")));
 
       await DocsFixture.untilAsync(() => expect(DocsFixture.one(host, "main h1").textContent.trim()).toBe("ACP agents"));
     });
@@ -397,7 +398,7 @@ describe("DocsShellComponent", () => {
     it("keeps the pages bar under the header's open menu on a scrolled page, in front of the page", async () => {
       const host = await phoneAsync();
       const header = DocsFixture.one(host, "nol-site-header");
-      const bar = DocsFixture.one(host, ".nol-docs-pages-bar");
+      const bar = DocsFixture.one(host, ".nol-site-docs-pages-bar");
       window.scrollTo(0, document.documentElement.scrollHeight / 2);
       await DocsFixture.untilAsync(() => expect(window.scrollY).toBeGreaterThan(0));
 
@@ -412,8 +413,8 @@ describe("DocsShellComponent", () => {
     it("puts the pages bar right under the header, at the kit's phone header height, its button centered on it with its glyph at the site's phone inset", async () => {
       const host = await phoneAsync();
       const rem = DocsFixture.rem();
-      const bar = DocsFixture.one(host, ".nol-docs-pages-bar").getBoundingClientRect();
-      const button = DocsFixture.one(host, "button.nol-docs-menu-button");
+      const bar = DocsFixture.one(host, ".nol-site-docs-pages-bar").getBoundingClientRect();
+      const button = DocsFixture.one(host, "button.nol-site-docs-menu-button");
       const box = button.getBoundingClientRect();
       const icon = DocsFixture.one(button, "[nolButtonIcon]").getBoundingClientRect();
 
@@ -427,12 +428,12 @@ describe("DocsShellComponent", () => {
 
   it("puts the menu beside the page on a desktop, with no menu button, and behind a closed menu button on a phone", async () => {
     const host = DocsFixture.host(await renderAsync("/"));
-    const menu = DocsFixture.one(host, "#nol-docs-menu");
+    const menu = DocsFixture.one(host, "#nol-site-docs-menu");
     const main = DocsFixture.one(host, "main");
-    const button = DocsFixture.one(host, "button.nol-docs-menu-button");
+    const button = DocsFixture.one(host, "button.nol-site-docs-menu-button");
 
     expect(menu.getBoundingClientRect().right).toBeLessThanOrEqual(main.getBoundingClientRect().left);
-    expect(getComputedStyle(DocsFixture.one(host, "nol-docs-pages-bar")).display).toBe("none");
+    expect(getComputedStyle(DocsFixture.one(host, "nol-site-docs-pages-bar")).display).toBe("none");
     expect(button.getBoundingClientRect().width).toBe(0);
 
     await DocsFixture.viewAsync(DocsFixture.PHONE_WIDTH, DocsFixture.PHONE_HEIGHT);
@@ -445,7 +446,7 @@ describe("DocsShellComponent", () => {
   describe("the menu", () => {
     it.each(["Light", "Dark"])("draws its group labels quiet in the %s mode, in the kit's text-faint at 0.8125rem, fainter than the page links under them", async mode => {
       DocsFixture.setMode(mode);
-      const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-docs-menu");
+      const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-site-docs-menu");
       const probe = nav.appendChild(document.createElement("span"));
       probe.style.color = "var(--nol-text-faint)";
       const faint = getComputedStyle(probe).color;
@@ -454,12 +455,12 @@ describe("DocsShellComponent", () => {
 
       expect(labels.map(t => [getComputedStyle(t).color, Number.parseFloat(getComputedStyle(t).fontSize) / DocsFixture.rem()]))
         .toEqual(Array(labels.length).fill([faint, 0.8125]));
-      expect(getComputedStyle(DocsFixture.one(nav, ".nol-docs-menu-link")).color).not.toBe(faint);
+      expect(getComputedStyle(DocsFixture.one(nav, ".nol-site-docs-menu-link")).color).not.toBe(faint);
     });
 
     it("lists every page of the catalog once, in its order, the Start group first with no label of its own, then under the Working in chats, Organization, Tools, Providers and Reference labels", async () => {
-      const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-docs-menu");
-      const lists = DocsFixture.all(nav, ".nol-docs-menu-list");
+      const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/")), "#nol-site-docs-menu");
+      const lists = DocsFixture.all(nav, ".nol-site-docs-menu-list");
 
       expect(DocsFixture.all(nav, "nol-section-header").map(t => t.textContent.trim()))
         .toEqual(["Working in chats", "Organization", "Tools", "Providers", "Reference"]);
@@ -481,9 +482,9 @@ describe("DocsShellComponent", () => {
     it("starts the menu with the Start group's list and puts the kit's 12px space above each group header after it, beside the menu's 4px gap on a desktop", async () => {
       await DocsFixture.viewAsync(DocsFixture.DESKTOP_WIDTH, DocsFixture.DESKTOP_HEIGHT);
       const host = DocsFixture.host(await renderAsync("/"));
-      const others = DocsFixture.all(host, "#nol-docs-menu nol-section-header");
+      const others = DocsFixture.all(host, "#nol-site-docs-menu nol-section-header");
 
-      expect(DocsFixture.one(host, "#nol-docs-menu").firstElementChild?.classList.contains("nol-docs-menu-list")).toBe(true);
+      expect(DocsFixture.one(host, "#nol-site-docs-menu").firstElementChild?.classList.contains("nol-site-docs-menu-list")).toBe(true);
       expect(others.map(t => Number.parseFloat(getComputedStyle(t).marginTop))).toEqual(others.map(() => 12));
       expect(others.map(t => t.previousElementSibling?.tagName)).toEqual(others.map(() => "UL"));
       expect(others.map(t => t.getBoundingClientRect().top - (t.previousElementSibling?.getBoundingClientRect().bottom ?? Number.NaN)))
@@ -492,10 +493,10 @@ describe("DocsShellComponent", () => {
 
     it.each(DocsCatalog.pages.map(t => [t.link, t.title]))("marks only %s's link current on its page, and shows its title as the page's heading and in the tab as Noldova TeamRun's", async (link, title) => {
       const fixture = await renderAsync(link);
-      const nav = DocsFixture.one(DocsFixture.host(fixture), "#nol-docs-menu");
+      const nav = DocsFixture.one(DocsFixture.host(fixture), "#nol-site-docs-menu");
 
       expect(DocsFixture.all(nav, "[aria-current=page]").map(t => t.textContent.trim())).toEqual([title]);
-      expect(DocsFixture.all(nav, ".nol-docs-menu-current").map(t => t.textContent.trim())).toEqual([title]);
+      expect(DocsFixture.all(nav, ".nol-site-docs-menu-current").map(t => t.textContent.trim())).toEqual([title]);
       expect(heading(fixture)).toBe(title);
       expect(document.title).toBe(link === "/" ? "Noldova TeamRun — Docs" : `Noldova TeamRun — ${title}`);
       expect(DocsFixture.one(DocsFixture.host(fixture), "nol-site-footer .nol-site-footer-fine-print").textContent.trim()).toBe(Resources.footerFinePrint);
@@ -503,7 +504,7 @@ describe("DocsShellComponent", () => {
 
     it("reaches the Install page from its menu group and moves the current mark to it", async () => {
       const fixture = await renderAsync("/");
-      const nav = DocsFixture.one(DocsFixture.host(fixture), "#nol-docs-menu");
+      const nav = DocsFixture.one(DocsFixture.host(fixture), "#nol-site-docs-menu");
 
       await userEvent.click(DocsFixture.byText(nav, "a", "Install"));
 
@@ -515,10 +516,10 @@ describe("DocsShellComponent", () => {
     describe.each(DocsFixture.MODES)("in the $mode mode", ({ mode }) => {
       it("starts each link's text at the same edge, a rem-measured inset from the menu's, and fills the current one inside the menu", async () => {
         DocsFixture.setMode(mode);
-        const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/install")), "#nol-docs-menu");
+        const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/install")), "#nol-site-docs-menu");
         const rem = DocsFixture.rem();
         const navBox = nav.getBoundingClientRect();
-        const starts = DocsFixture.all(nav, ".nol-docs-menu-link").map(t => {
+        const starts = DocsFixture.all(nav, ".nol-site-docs-menu-link").map(t => {
           const range = document.createRange();
           range.selectNodeContents(t);
           return range.getBoundingClientRect().left;
@@ -565,10 +566,10 @@ describe("DocsShellComponent", () => {
 
     it("keeps the menu below the header, a step down on a desktop, in front of the page and in the window wherever the page is scrolled, scrolling on its own in a window too short for it", async () => {
       const { host } = await scrolledAsync();
-      const menu = DocsFixture.one(host, "#nol-docs-menu");
+      const menu = DocsFixture.one(host, "#nol-site-docs-menu");
       const step = width === DocsFixture.PHONE_WIDTH ? 0 : menuStep();
       if (width === DocsFixture.PHONE_WIDTH) {
-        await userEvent.click(DocsFixture.one(host, "button.nol-docs-menu-button"));
+        await userEvent.click(DocsFixture.one(host, "button.nol-site-docs-menu-button"));
         await DocsFixture.untilAsync(() => expect(menu.getBoundingClientRect().height).toBeGreaterThan(0));
       }
       const expectInView = (): void => {
@@ -598,7 +599,7 @@ describe("DocsShellComponent", () => {
       const host = DocsFixture.host(await renderAsync(`${SamplePageFixture.LINK}#your-first-chat`));
       const header = DocsFixture.one(host, "nol-site-header");
       await sampleAsync(host);
-      const band = DocsFixture.one(host, ".nol-docs-main-search");
+      const band = DocsFixture.one(host, ".nol-site-docs-main-search");
       const edge = (): number => width === DocsFixture.PHONE_WIDTH ? topOf(host) : band.getBoundingClientRect().bottom;
 
       await DocsFixture.untilAsync(() => {
@@ -626,24 +627,24 @@ describe("DocsShellComponent", () => {
 
   it("sets the root's header height as it first renders, before a frame lets the header's size be observed", () => {
     const root = document.documentElement;
-    root.style.removeProperty("--nol-docs-header-height");
+    root.style.removeProperty("--nol-site-docs-header-height");
     TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding()), provideMarkdown(), TooltipFixture.atOnce] });
     const fixture = TestBed.createComponent(DocsShellComponent);
     fixture.detectChanges();
     const host = DocsFixture.host(fixture);
-    const height = DocsFixture.one(host, "nol-site-header").getBoundingClientRect().height + DocsFixture.one(host, ".nol-docs-pages-bar").getBoundingClientRect().height;
+    const height = DocsFixture.one(host, "nol-site-header").getBoundingClientRect().height + DocsFixture.one(host, ".nol-site-docs-pages-bar").getBoundingClientRect().height;
 
-    expect(root.style.getPropertyValue("--nol-docs-header-height")).toBe(`${height}px`);
+    expect(root.style.getPropertyValue("--nol-site-docs-header-height")).toBe(`${height}px`);
   });
 
   it("takes the header height off the root when it goes", async () => {
     const fixture = await renderAsync("/");
     const root = document.documentElement;
-    await DocsFixture.untilAsync(() => expect(root.style.getPropertyValue("--nol-docs-header-height")).not.toBe(String()));
+    await DocsFixture.untilAsync(() => expect(root.style.getPropertyValue("--nol-site-docs-header-height")).not.toBe(String()));
 
     fixture.destroy();
 
-    expect(root.style.getPropertyValue("--nol-docs-header-height")).toBe(String());
+    expect(root.style.getPropertyValue("--nol-site-docs-header-height")).toBe(String());
   });
 
   it("leaves the header height to whatever replaced it once the shell is out of the page, as a development server's swap leaves it", async () => {
@@ -651,8 +652,8 @@ describe("DocsShellComponent", () => {
     const root = document.documentElement;
     const host = DocsFixture.host(fixture);
     const header = DocsFixture.one(host, "nol-site-header");
-    await DocsFixture.untilAsync(() => expect(root.style.getPropertyValue("--nol-docs-header-height")).not.toBe(String()));
-    root.style.setProperty("--nol-docs-header-height", "1px");
+    await DocsFixture.untilAsync(() => expect(root.style.getPropertyValue("--nol-site-docs-header-height")).not.toBe(String()));
+    root.style.setProperty("--nol-site-docs-header-height", "1px");
     const removed = new Promise<void>(resolve => {
       const sizes = new ResizeObserver(() => {
         sizes.disconnect();
@@ -664,7 +665,7 @@ describe("DocsShellComponent", () => {
     host.remove();
     await removed;
 
-    expect(root.style.getPropertyValue("--nol-docs-header-height")).toBe("1px");
+    expect(root.style.getPropertyValue("--nol-site-docs-header-height")).toBe("1px");
   });
 
   describe("under forced colors", () => {
@@ -716,7 +717,7 @@ describe("DocsShellComponent", () => {
       it("marks the menu's current page with the highlight fill and its text on a desktop, through hover and focus", async () => {
         DocsFixture.setMode(mode);
         await ForcedColorsFixture.activateAsync();
-        const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/install")), "#nol-docs-menu");
+        const nav = DocsFixture.one(DocsFixture.host(await renderAsync("/install")), "#nol-site-docs-menu");
         await DocsFixture.untilAsync(() => expect(getComputedStyle(nav).display).toBe("grid"));
 
         await expectCurrentMarkedAsync(nav);
@@ -727,8 +728,8 @@ describe("DocsShellComponent", () => {
         await DocsFixture.viewAsync(DocsFixture.PHONE_WIDTH, DocsFixture.PHONE_HEIGHT);
         await ForcedColorsFixture.activateAsync();
         const host = DocsFixture.host(await renderAsync("/install"));
-        const nav = DocsFixture.one(host, "#nol-docs-menu");
-        const button = DocsFixture.one(host, "button.nol-docs-menu-button");
+        const nav = DocsFixture.one(host, "#nol-site-docs-menu");
+        const button = DocsFixture.one(host, "button.nol-site-docs-menu-button");
 
         button.focus();
         await userEvent.keyboard("{Enter}");
@@ -745,13 +746,13 @@ describe("DocsShellComponent", () => {
       await DocsFixture.viewAsync(DocsFixture.PHONE_WIDTH, DocsFixture.PHONE_HEIGHT);
       const host = DocsFixture.host(await renderAsync("/install"));
       const header = DocsFixture.one(host, "nol-site-header");
-      const menu = DocsFixture.one(host, "#nol-docs-menu");
+      const menu = DocsFixture.one(host, "#nol-site-docs-menu");
       const main = DocsFixture.one(host, "main");
-      const button = DocsFixture.one(host, "button.nol-docs-menu-button");
+      const button = DocsFixture.one(host, "button.nol-site-docs-menu-button");
 
       expect(getComputedStyle(document.documentElement).colorScheme).toBe(scheme);
       expect(main.getBoundingClientRect().top).toBe(topOf(host));
-      expect(DocsFixture.one(host, ".nol-docs-pages-bar").getBoundingClientRect().top).toBe(header.getBoundingClientRect().bottom);
+      expect(DocsFixture.one(host, ".nol-site-docs-pages-bar").getBoundingClientRect().top).toBe(header.getBoundingClientRect().bottom);
       expect(DocsFixture.one(main, "h1").getBoundingClientRect().bottom).toBeLessThanOrEqual(DocsFixture.PHONE_HEIGHT / 2);
       expect(button.getBoundingClientRect().left).toBeGreaterThanOrEqual(header.getBoundingClientRect().left);
 
@@ -770,8 +771,8 @@ describe("DocsShellComponent", () => {
   it("opens and closes the menu from the keyboard, and Escape closes it with the focus back on its button", async () => {
     await DocsFixture.viewAsync(DocsFixture.PHONE_WIDTH, DocsFixture.PHONE_HEIGHT);
     const host = DocsFixture.host(await renderAsync("/"));
-    const menu = DocsFixture.one(host, "#nol-docs-menu");
-    const button = DocsFixture.one(host, "button.nol-docs-menu-button");
+    const menu = DocsFixture.one(host, "#nol-site-docs-menu");
+    const button = DocsFixture.one(host, "button.nol-site-docs-menu-button");
 
     button.focus();
     await userEvent.keyboard("{Enter}");
@@ -792,8 +793,8 @@ describe("DocsShellComponent", () => {
     "closes the menu and moves the focus to the page's heading when a phone reader chooses %s", async (_case, title) => {
       await DocsFixture.viewAsync(DocsFixture.PHONE_WIDTH, DocsFixture.PHONE_HEIGHT);
       const host = DocsFixture.host(await renderAsync("/"));
-      const menu = DocsFixture.one(host, "#nol-docs-menu");
-      const button = DocsFixture.one(host, "button.nol-docs-menu-button");
+      const menu = DocsFixture.one(host, "#nol-site-docs-menu");
+      const button = DocsFixture.one(host, "button.nol-site-docs-menu-button");
 
       await userEvent.click(button);
       await DocsFixture.untilAsync(() => expect(getComputedStyle(menu).display).toBe("grid"));
@@ -807,7 +808,7 @@ describe("DocsShellComponent", () => {
 
   it("leaves the focus on a desktop menu's link the reader chose", async () => {
     const fixture = await renderAsync("/");
-    const link = DocsFixture.byText(DocsFixture.one(DocsFixture.host(fixture), "#nol-docs-menu"), "a", "Install");
+    const link = DocsFixture.byText(DocsFixture.one(DocsFixture.host(fixture), "#nol-site-docs-menu"), "a", "Install");
 
     await userEvent.click(link);
     await DocsFixture.untilAsync(() => expect(heading(fixture)).toBe("Install"));
@@ -820,11 +821,91 @@ describe("DocsShellComponent", () => {
     const host = DocsFixture.host(fixture);
 
     await userEvent.fill(DocsFixture.one(host, "input[type=search]"), "acp");
-    await DocsFixture.untilAsync(() => expect(DocsFixture.all(host, ".nol-docs-search-title").map(t => t.textContent.trim())[0]).toBe("ACP agents"));
-    await userEvent.click(DocsFixture.byText(host, ".nol-docs-search-title", "ACP agents"));
+    await DocsFixture.untilAsync(() => expect(DocsFixture.all(host, ".nol-site-docs-search-title").map(t => t.textContent.trim())[0]).toBe("ACP agents"));
+    await userEvent.click(DocsFixture.byText(host, ".nol-site-docs-search-title", "ACP agents"));
 
     await DocsFixture.untilAsync(() => expect(heading(fixture)).toBe("ACP agents"));
-    expect(host.querySelector(".nol-docs-search-results")).toBeNull();
+    expect(host.querySelector(".nol-site-docs-search-results")).toBeNull();
+  });
+
+  it("finds a word in a guide page's text, showing its section and the word marked, and opens that section on a click and on Enter", async () => {
+    const fixture = await renderAsync("/");
+    const host = DocsFixture.host(fixture);
+    const field = DocsFixture.one(host, "input[type=search]");
+    const searchAsync = async (): Promise<HTMLElement> => {
+      await userEvent.fill(field, "sha256");
+      await DocsFixture.untilAsync(() => expect(DocsFixture.all(host, ".nol-site-docs-search-title").map(t => t.textContent.trim())).toEqual(["Install"]));
+      return DocsFixture.one(host, ".nol-site-docs-search-option");
+    };
+
+    const option = await searchAsync();
+    expect([DocsFixture.one(option, ".nol-site-docs-search-section").textContent.trim(), DocsFixture.all(option, "mark").map(t => t.textContent)])
+      .toEqual(["Checking a download", ["sha256"]]);
+    expect(DocsFixture.one(option, ".nol-site-docs-search-snippet").textContent).toContain("Every file on a release has a .sha256 file");
+    await userEvent.click(DocsFixture.one(option, "a"));
+    await DocsFixture.routedAsync(TestBed.inject(Router), "/install#checking-a-download");
+    await DocsFixture.untilAsync(() => expect(DocsFixture.one(host, "#checking-a-download").textContent.trim()).toBe("Checking a download"));
+
+    await TestBed.inject(Router).navigateByUrl("/");
+    await searchAsync();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await DocsFixture.routedAsync(TestBed.inject(Router), "/install#checking-a-download");
+  });
+
+  it("finds the guide's pages by title, menu group, heading and text, in any order of the words, and finds no Markdown marks", async () => {
+    const host = DocsFixture.host(await renderAsync("/"));
+    const field = DocsFixture.one(host, "input[type=search]");
+    const list = ".nol-site-docs-search-results";
+    const searchAsync = async (query: string): Promise<readonly (readonly string[])[]> => {
+      await userEvent.fill(field, String.empty);
+      await DocsFixture.untilAsync(() => expect(host.querySelector(list)).toBeNull());
+      await userEvent.fill(field, query);
+      await DocsFixture.untilAsync(() => expect(host.querySelector(list)).not.toBeNull());
+      return DocsFixture.all(host, ".nol-site-docs-search-result").map(t => [
+        DocsFixture.one(t, ".nol-site-docs-search-title").textContent.trim(),
+        t.querySelector(".nol-site-docs-search-section")?.textContent.trim() ?? String.empty,
+        String(t.getAttribute("href"))
+      ]);
+    };
+    const start = DocsCatalog.pages.filter(t => t.group === DocsGroup.Start).map(t => t.title);
+
+    expect((await searchAsync(" Install ")).slice(0, 2)).toEqual([["Install", "", "/install"],
+      ["Providers and sign-in", "When you install it yourself", "/providers#when-you-install-it-yourself"]]);
+    expect((await searchAsync("START")).slice(0, start.length).map(t => t[0])).toEqual(start);
+    expect(await searchAsync("1. Add a provider")).toContainEqual(["Getting started", "1. Add a provider", "/getting-started#1-add-a-provider"]);
+    const sent = await searchAsync("message send");
+    expect(sent[0]?.slice(0, 2)).toEqual(["Write to your teammates", "Send a message"]);
+    expect(await searchAsync("send message")).toEqual(sent);
+    const common = (await searchAsync("the")).map(t => t[0]);
+    expect(new Set(common).size).toBe(common.length);
+    for (const mark of ["](", "![", "**", "``", "| ---"])
+      expect(await searchAsync(mark), mark).toEqual([]);
+    expect((await searchAsync("`")).map(t => t[0]).sort()).toEqual(DocsCatalog.pages.filter(t => t.text.includes("\\`")).map(t => t.title).sort());
+  });
+
+  it("lists exactly the second- and third-level headings of every guide page on its outline, each linking to its heading, none for a page without them, and every link to a section among them", async () => {
+    const host = DocsFixture.host(await renderAsync("/"));
+    const outline = "nav[aria-labelledby=\"nol-site-docs-outline-title\"]";
+    const sections = new Set<string>();
+
+    for (const page of DocsCatalog.pages) {
+      await TestBed.inject(Router).navigateByUrl(page.link);
+      await DocsFixture.untilAsync(() => {
+        const main = DocsFixture.one(host, "main");
+        expect(DocsFixture.one(main, "h1").textContent.trim()).toBe(page.title);
+        expect(DocsFixture.all(main, ".nol-markdown-blocks > *").length).toBeGreaterThan(0);
+        const own = DocsFixture.all(main, ".nol-markdown-heading[role=heading]").filter(t => ["2", "3"].includes(String(t.getAttribute("aria-level"))));
+        const links = DocsFixture.all(host, `${outline} a`);
+        expect(links.map(t => t.textContent.trim())).toEqual(own.map(t => t.textContent.trim()));
+        expect(links.map(t => new URL(String(t.getAttribute("href")), document.baseURI).hash)).toEqual(own.map(t => `#${t.id}`));
+        expect(Object.isNull(host.querySelector(outline))).toBe(own.length === 0);
+      });
+      for (const link of DocsFixture.all(host, `${outline} a`))
+        sections.add(`${page.link}${new URL(String(link.getAttribute("href")), document.baseURI).hash}`);
+    }
+    const links = DocsCatalog.pages.flatMap(t => [...t.text.matchAll(/\]\(https:\/\/teamrun\.noldova\.dev(\/[^)\s]*#[^)\s]*)\)/gu)].map(u => String(u[1])));
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.filter(t => !sections.has(t))).toEqual([]);
   });
 
   it("shows the TeamRun page at the site's root", async () => {
@@ -859,7 +940,7 @@ describe("DocsShellComponent", () => {
       const host = await pageAsync();
       const rem = DocsFixture.rem();
       const text = DocsFixture.one(host, "main .nol-markdown-blocks p.nol-markdown-paragraph");
-      const link = DocsFixture.one(host, ".nol-docs-menu-link");
+      const link = DocsFixture.one(host, ".nol-site-docs-menu-link");
       const size = (element: HTMLElement): number => Number.parseFloat(getComputedStyle(element).fontSize) / rem;
 
       expect([size(text), size(link)]).toEqual(Array(2).fill(expect.closeTo(0.875, 3)));
@@ -884,8 +965,8 @@ describe("DocsShellComponent", () => {
       const host = await pageAsync();
       const step = width >= 48 * DocsFixture.rem() ? menuStep() : 0;
       const header = DocsFixture.one(host, "nol-site-header");
-      const menu = DocsFixture.one(host, "#nol-docs-menu");
-      const button = DocsFixture.one(host, "button.nol-docs-menu-button");
+      const menu = DocsFixture.one(host, "#nol-site-docs-menu");
+      const button = DocsFixture.one(host, "button.nol-site-docs-menu-button");
       if (button.getBoundingClientRect().width > 0) {
         await userEvent.click(button);
         await DocsFixture.untilAsync(() => expect(menu.getBoundingClientRect().height).toBeGreaterThan(0));
@@ -900,7 +981,7 @@ describe("DocsShellComponent", () => {
       };
 
       expectInView();
-      const end = DocsFixture.one(host, ".nol-docs-body").getBoundingClientRect().bottom - window.innerHeight;
+      const end = DocsFixture.one(host, ".nol-site-docs-body").getBoundingClientRect().bottom - window.innerHeight;
       window.scrollTo(0, Math.min(document.documentElement.scrollHeight / 2, end));
       await DocsFixture.untilAsync(() => expect(window.scrollY).toBeGreaterThan(0));
       expectInView();
@@ -909,13 +990,13 @@ describe("DocsShellComponent", () => {
     it("lays the menu, the page and the list across at most the site's content width and its inset on each side, as the header's content, centered in the window, in from its sides from 48rem wide, the page filling the space between them", async () => {
       const host = await pageAsync();
       const rem = DocsFixture.rem();
-      const body = DocsFixture.one(host, ".nol-docs-body");
+      const body = DocsFixture.one(host, ".nol-site-docs-body");
       const box = body.getBoundingClientRect();
       const style = getComputedStyle(body);
       const main = DocsFixture.one(host, "main");
       const mainBox = main.getBoundingClientRect();
       const mainStyle = getComputedStyle(main);
-      const page = DocsFixture.one(host, ".nol-docs-page").getBoundingClientRect();
+      const page = DocsFixture.one(host, ".nol-site-docs-page").getBoundingClientRect();
       const inset = width >= 48 * rem ? tokenRem("--nol-site-padding-inline") - tokenRem("--nol-space-4") : 0;
 
       expect(box.width / rem).toBeLessThanOrEqual(tokenRem("--nol-site-content-width") + 2 * tokenRem("--nol-site-padding-inline") + 0.01);
@@ -938,7 +1019,7 @@ describe("DocsShellComponent", () => {
       DocsFixture.setMode(mode);
       await DocsFixture.viewAsync(width, height);
       const host = DocsFixture.host(await renderAsync(SamplePageFixture.LINK));
-      await DocsFixture.untilAsync(() => expect(host.querySelectorAll(".nol-docs-outline-link").length).toBeGreaterThan(0));
+      await DocsFixture.untilAsync(() => expect(host.querySelectorAll(".nol-site-docs-outline-link").length).toBeGreaterThan(0));
       return host;
     };
 
@@ -946,9 +1027,9 @@ describe("DocsShellComponent", () => {
       const host = await deskAsync();
       const rem = DocsFixture.rem();
       const range = document.createRange();
-      range.selectNodeContents(DocsFixture.one(host, ".nol-docs-menu-link"));
+      range.selectNodeContents(DocsFixture.one(host, ".nol-site-docs-menu-link"));
       const menuText = range.getBoundingClientRect().left;
-      const list = DocsFixture.one(host, ".nol-docs-outline-list");
+      const list = DocsFixture.one(host, ".nol-site-docs-outline-list");
       const download = DocsFixture.one(host, "nol-site-header .nol-site-download").getBoundingClientRect();
 
       expect(Math.abs(DocsFixture.one(host, "nol-site-header .nol-site-lockup-link").getBoundingClientRect().left - menuText) / rem).toBeLessThanOrEqual(0.01);
@@ -958,16 +1039,16 @@ describe("DocsShellComponent", () => {
     it("starts the search box, the menu's first link and the list's title on one line, the list's title at the top of its capitals, and keeps them there as the page scrolls", async () => {
       const host = await deskAsync();
       const rem = DocsFixture.rem();
-      const header = Number.parseFloat(document.documentElement.style.getPropertyValue("--nol-docs-header-height"));
-      const start = DocsFixture.one(host, "#nol-docs-menu .nol-docs-menu-link");
-      const band = DocsFixture.one(host, ".nol-docs-main-search");
+      const header = Number.parseFloat(document.documentElement.style.getPropertyValue("--nol-site-docs-header-height"));
+      const start = DocsFixture.one(host, "#nol-site-docs-menu .nol-site-docs-menu-link");
+      const band = DocsFixture.one(host, ".nol-site-docs-main-search");
       const tops = (): readonly number[] => [
-        DocsFixture.one(host, "nol-docs-search input").getBoundingClientRect().top,
+        DocsFixture.one(host, "nol-site-docs-search input").getBoundingClientRect().top,
         start.getBoundingClientRect().top,
-        DocsFixture.one(host, ".nol-docs-outline-title").getBoundingClientRect().top
+        DocsFixture.one(host, ".nol-site-docs-outline-title").getBoundingClientRect().top
       ];
 
-      expect(getComputedStyle(DocsFixture.one(host, ".nol-docs-outline-title")).getPropertyValue("text-box-trim")).toBe("trim-start");
+      expect(getComputedStyle(DocsFixture.one(host, ".nol-site-docs-outline-title")).getPropertyValue("text-box-trim")).toBe("trim-start");
       expect(tops().map(t => Math.abs(t - header - 1.5 * rem) <= 0.5)).toEqual([true, true, true]);
       window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: "instant" });
       await DocsFixture.untilAsync(() => expect(window.scrollY).toBeGreaterThan(0));
@@ -979,11 +1060,11 @@ describe("DocsShellComponent", () => {
 
     it("keeps the menu and the list under the header at the page's end, with the footer between them under the text", async () => {
       const host = await deskAsync();
-      const header = Number.parseFloat(document.documentElement.style.getPropertyValue("--nol-docs-header-height"));
+      const header = Number.parseFloat(document.documentElement.style.getPropertyValue("--nol-site-docs-header-height"));
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
       await DocsFixture.untilAsync(() => expect(Math.ceil(window.scrollY + window.innerHeight)).toBeGreaterThanOrEqual(document.documentElement.scrollHeight));
-      const menu = DocsFixture.one(host, ".nol-docs-menu").getBoundingClientRect();
-      const outline = DocsFixture.one(host, "nol-docs-on-this-page").getBoundingClientRect();
+      const menu = DocsFixture.one(host, ".nol-site-docs-menu").getBoundingClientRect();
+      const outline = DocsFixture.one(host, "nol-site-docs-outline").getBoundingClientRect();
       const footer = DocsFixture.one(host, "nol-site-footer").getBoundingClientRect();
 
       expect([menu.top, outline.top]).toEqual([header + menuStep(), header]);
@@ -993,13 +1074,13 @@ describe("DocsShellComponent", () => {
 
     it("scrolls the menu and the list on their own, keeping the list's heading in view and both inside the window", async () => {
       const host = await deskAsync();
-      const menu = DocsFixture.one(host, ".nol-docs-menu");
-      const list = DocsFixture.one(host, ".nol-docs-outline-list");
-      const title = DocsFixture.one(host, ".nol-docs-outline-title");
+      const menu = DocsFixture.one(host, ".nol-site-docs-menu");
+      const list = DocsFixture.one(host, ".nol-site-docs-outline-list");
+      const title = DocsFixture.one(host, ".nol-site-docs-outline-title");
 
       expect([getComputedStyle(menu).overflowY, getComputedStyle(list).overflowY]).toEqual(["auto", "auto"]);
       expect(list.contains(title)).toBe(false);
-      expect([menu.getBoundingClientRect().bottom <= window.innerHeight, DocsFixture.one(host, "nol-docs-on-this-page").getBoundingClientRect().bottom <= window.innerHeight])
+      expect([menu.getBoundingClientRect().bottom <= window.innerHeight, DocsFixture.one(host, "nol-site-docs-outline").getBoundingClientRect().bottom <= window.innerHeight])
         .toEqual([true, true]);
     });
   });
