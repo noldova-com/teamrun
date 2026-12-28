@@ -110,7 +110,7 @@ When its mode in a chat fits none of that provider's modes, it doesn't move, and
 When you [remove a provider](providers.md#the-rows-menu), its teammates move to the next provider in their Sustain list, as they do when its usage is spent.
 
 - **It was the teammate's own:** the first entry left that can answer becomes their own provider, with that entry's model and effort, and leaves the list.
-  A teammate that already worked on another entry stays there.
+  A teammate that already worked on another entry goes on there, and returns to a provider of its own kind once one has usage again, unless you moved it there yourself.
 - **The teammate worked on it now:** they go on with the entry Sustain would take next.
 - **It was only in the list:** the entry goes, and nothing else changes.
 
