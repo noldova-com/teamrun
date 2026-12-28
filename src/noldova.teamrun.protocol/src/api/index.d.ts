@@ -18476,10 +18476,6 @@ export declare class Teammate {
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
 
   /**
-   * Whether Sustain has the teammate on another provider than its own in a chat with these settings, where the chat has no provider of its own.
-   */
-  public isWorkingElsewhere(chosen: ChatMemberSettings | null): boolean;
-  /**
    * Returns the model, effort and speed the teammate's replies in a chat run with.
    * @param chosen The chat's own settings for the teammate, or `null` when it has none.
    * @returns The chat's settings with each one left out filled from the teammate's own, or as they are on another provider; `null` is the provider's or the

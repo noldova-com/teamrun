@@ -845,7 +845,7 @@ export class Resources {
   public static readonly renameTitle: string = "Rename chat";
   public static readonly renameFieldLabel: string = "Title";
   public static readonly deleteTitle: string = "Delete chat";
-  public static readonly moveToLabel: string = "Move to";
+  public static readonly moveToLabel: string = "Move to provider";
   public static readonly moveToIcon: IconName = "sync_alt";
   public static readonly moveToProjectLabel: string = "Move to project…";
   public static readonly moveToAnotherProjectLabel: string = "Move to another project…";
@@ -1293,8 +1293,8 @@ export class Resources {
     ["teamrun_cancel_replies", new ToolStepWords("Stopping a chat's replies", "Stopped a chat's replies", "stop a chat's replies")],
     ["teamrun_create_teammate", new ToolStepWords("Adding a teammate", "Added a teammate", "add a teammate")],
     ["teamrun_update_teammate", new ToolStepWords("Changing a teammate", "Changed a teammate", "change a teammate")],
-    ["teamrun_move_teammates", new ToolStepWords("Moving teammates to another account", "Moved teammates to another account",
-      "move teammates to another account")],
+    ["teamrun_move_teammates", new ToolStepWords("Moving teammates to another provider", "Moved teammates to another provider",
+      "move teammates to another provider")],
     ["teamrun_delete_teammate", new ToolStepWords("Deleting a teammate", "Deleted a teammate", "delete a teammate")],
     ["teamrun_create_organization", new ToolStepWords("Creating an organization", "Created an organization", "create an organization")],
     ["teamrun_rename_organization", new ToolStepWords("Renaming an organization", "Renamed an organization", "rename an organization")],
@@ -3573,7 +3573,7 @@ export class Resources {
   }
 
   public static formatStaysThere(names: readonly string[]): string {
-    return `${Resources.formatNames(names)} ${names.length === 1 ? "stays" : "stay"}, without it in the list`;
+    return `${Resources.formatNames(names)} ${names.length === 1 ? "stays: it isn't in its list" : "stay: it isn't in their lists"}`;
   }
 
   public static formatStopReason(reason: TeammateStopReason, provider: string): string {
@@ -4438,7 +4438,7 @@ export class Resources {
     return `Other versions of ${names} are`;
   }
 
-  private static formatSentenceStart(text: string): string {
+  public static formatSentenceStart(text: string): string {
     return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
   }
 

@@ -1207,7 +1207,7 @@ describe("ProjectsViewComponent", () => {
     expect(looks).toEqual([true, true, true, false]);
   });
 
-  describe("Move to", () => {
+  describe("Move to provider", () => {
     const spare = new Provider("a2", "codex", "Spare", "D:/spare", AuthStatus.LoggedIn, null, null, null, null, at);
     const third = new Provider("a3", "codex", "Third", "D:/third", AuthStatus.LoggedOut, null, null, null, null, at);
     const listing = (teammate: Teammate, ...ids: string[]): Teammate => new Teammate(teammate.id, teammate.name, null, teammate.providerId,
@@ -1254,6 +1254,35 @@ describe("ProjectsViewComponent", () => {
       expect(shown).toEqual([["Work", true, false], ["Spare", false, false], ["Third", false, true]]);
       expect(text).toContain("Third is signed out");
       expect(sent()).toEqual([["grok"], null, "a2", null]);
+    });
+
+    it("marks the account a teammate's chat has its session on, whichever way its menu opens, and leaves its own one to choose", async () => {
+      conversations = [SampleData.conversation, grokChat];
+      await createOrganization(t => withAccounts(t).answer(MethodName.ChatListMembers, u =>
+        [new ChatMember(ChatIdParams.fromJson(u).chatId, "grok", at, "s1", false, null, null, "a2").toJson()]));
+      await openMoveTo(teammateRow("Grok"));
+      const fromButton = rows();
+      await userEvent.keyboard("{Escape}{Escape}");
+      await settle();
+      teammateRow("Grok").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      await settle();
+      [...document.querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")]
+        .find(t => t.querySelector(".nol-menu-item-label")?.textContent?.trim() === Resources.moveToLabel)?.click();
+      await settle();
+
+      expect([fromButton, rows()]).toEqual([1, 2].map(() => [["Work", false, false], ["Spare", true, false], ["Third", false, true]]));
+    });
+
+    it("keeps the members of the chat whose menu is open when those of an earlier menu come late", async () => {
+      const late = new DeferredResponse();
+      await create(t => withAccounts(t).answer(MethodName.ChatListMembers, u => ChatIdParams.fromJson(u).chatId === second.id ? late.promise
+        : [new ChatMember(ChatIdParams.fromJson(u).chatId, "grok", at, null, false).toJson()]));
+      await menuOf(conversationRow(second.title));
+      await openMoveTo(conversationRow(SampleData.conversation.title));
+      late.resolve([]);
+      await settle();
+
+      expect(rows()).toEqual([["Work", true, false], ["Spare", false, false], ["Third", false, true]]);
     });
 
     it("moves in a chat each member that lists the account, from the row's button and its context menu, and says who stays", async () => {

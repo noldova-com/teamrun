@@ -86,13 +86,14 @@ export class ProjectsViewComponent {
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, this.dialogs);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   protected readonly accountMoves: AccountMoves = new AccountMoves(this.store, inject(UsageFormatterService));
-  private readonly menuMembers: WritableSignal<readonly ChatMember[]> = signal([]);
+  protected readonly menuMembers: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly unfoldedProjects: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly announcer: Announcer = inject(Announcer);
   private readonly injector: Injector = inject(Injector);
   private readonly host: ElementRef<HTMLElement> = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
   private pressedTop: number = 0;
+  private menuChat: Chat | null = null;
   private readonly treeItems: Signal<readonly TreeItemDirective[]> = viewChildren(TreeItemDirective);
 
   protected readonly pinsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
@@ -541,9 +542,14 @@ export class ProjectsViewComponent {
     return this.accountMoves.rowsIn(this.menuMembers().filter(t => t.chatId === conversation.id));
   }
 
-  protected readMembersOf(conversation: Chat): void {
+  protected readMembersOf(conversation: Chat | null): void {
     this.menuMembers.set([]);
-    void this.store.readChatMembers(conversation.id).then(t => this.menuMembers.set(t));
+    this.menuChat = conversation;
+    if (!Object.isNull(conversation))
+      void this.store.readChatMembers(conversation.id).then(t => {
+        if (this.menuChat === conversation)
+          this.menuMembers.set(t);
+      });
   }
 
   protected otherProjectsOf(conversation: Chat): readonly Project[] {

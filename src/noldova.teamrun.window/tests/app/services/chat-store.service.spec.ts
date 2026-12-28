@@ -155,7 +155,6 @@ import { FileGrantException } from "../../../src/app/exceptions/file-grant.excep
 import { ListNotArrayException } from "../../../src/app/exceptions/list-not-array.exception";
 import { ModelCatalogUnavailableException } from "../../../src/app/exceptions/model-catalog-unavailable.exception";
 import { TeammateProviderMissingException } from "../../../src/app/exceptions/teammate-provider-missing.exception";
-import { AccountMoveRow } from "../../../src/app/models/account-move-row";
 import { AcpLocalVariable } from "../../../src/app/models/acp-local-variable";
 import { MessageControlState } from "../../../src/app/models/message-control-state";
 import { MessageFocus } from "../../../src/app/models/message-focus";
@@ -341,12 +340,13 @@ describe("ChatStoreService", () => {
       return answered.map(u => u.toJson());
     });
     await store.initialize();
-    const row = new AccountMoveRow(new TeammateFallback("a2", "gpt-5"), ["alice", "bob", "cleo"], "Spare", "7% used", false, true);
+    const all = ["alice", "bob", "cleo"];
+    const entry = new TeammateFallback("a2", "gpt-5");
 
-    const moved = await store.moveToAccount(row, null);
+    const moved = await store.moveToAccount(all, entry, null);
     const quiet = context.noticeText();
     answered = results;
-    await store.moveToAccount(row, "c1");
+    await store.moveToAccount(all, entry, "c1");
 
     expect([moved, quiet]).toEqual([true, null]);
     expect(sent.map(t => [t.teammateIds.join(), t.chatId, t.providerId, t.model]))
@@ -653,6 +653,52 @@ describe("ChatStoreService", () => {
 
       expect([before, context.allParametersOf(MethodName.TeammateUpdate), store.teammate("alice")?.worksOn?.providerId, chosen()])
         .toEqual([0, [{ teammateId: "alice", providerId: "a1", expectedProviderId: "a1" }], "a1", []]);
+    });
+
+    it("takes a teammate back to its own account from the one its session is on or the chat was moved to, but not from the chat's own choice", async () => {
+      const alice = new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a3")]);
+      const there = (chosen: ChatMemberSettings | null, session: string | null): ChatMember =>
+        new ChatMember("c1", "alice", "t", "s1", false, null, chosen, session);
+      const home = alice.withWorksOn(new TeammateFallback("a1"));
+      const cases = [[alice, there(null, "a3")], [home, there(null, "a1").withWorksOn(new TeammateFallback("a3"))], [alice, there(null, null)],
+        [home, there(null, "a3")], [alice, there(new ChatMemberSettings("gpt-5", "high", null, "a3"), "a3")]] as const;
+      const elsewhere: boolean[] = [];
+      for (const [teammate, member] of cases) {
+        ChatStoreService.release(context);
+        data.teammates = [teammate];
+        data.members = [member];
+        store = ChatStoreService.of(context);
+        await store.initialize();
+        await store.selectConversation("c1");
+        elsewhere.push(store.isWorkingElsewhere("c1", teammate, member.settings));
+      }
+
+      expect(elsewhere).toEqual([true, true, false, false, false]);
+    });
+
+    it("brings back only the chat that was moved by itself, and the teammate in all its chats otherwise", async () => {
+      const sent: unknown[] = [];
+      context.answer(MethodName.TeammateMoveTo, t => {
+        const params = TeammateMoveToParams.fromJson(t);
+        sent.push([params.teammateIds.join(), params.chatId, params.providerId, params.model]);
+        data.members = data.members.map(u => u.withWorksOn(new TeammateFallback("a1", "gpt-5", "high")));
+        return [new TeammateMoveResult("alice", new TeammateFallback("a1", "gpt-5", "high"), null, null, "Alice goes on with Work").toJson()];
+      });
+      data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a3")]).withWorksOn(new TeammateFallback("a3"))];
+      const updates: number[] = [];
+      for (const place of [new TeammateFallback("a3"), null]) {
+        ChatStoreService.release(context);
+        data.members = [new ChatMember("c1", "alice", "t", "s1", false, null, null, "a3").withWorksOn(place)];
+        store = ChatStoreService.of(context);
+        await store.initialize();
+        await store.selectConversation("c1");
+        await store.moveMember("c1", "alice", work);
+        updates.push(context.count(MethodName.TeammateUpdate));
+      }
+
+      expect([sent, updates]).toEqual([[["alice", "c1", "a1", "gpt-5"]], [0, 1]]);
     });
 
     it("goes back to the teammate's own settings after a move that still saves, and saves nothing once the chat has none", async () => {
@@ -7783,7 +7829,7 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.ChatSetPlanFirst, async t => expect(await t.setPlanFirst("c1", true)).toBe(false),
         t => expect(t.conversation("c1")?.planFirst).toBe(false)),
       new FailureCase(MethodName.TeammateMoveTo,
-        async t => expect(await t.moveToAccount(new AccountMoveRow(new TeammateFallback("a2"), ["alice"], "Spare", "7% used", false, true), "c1")).toBe(false),
+        async t => expect(await t.moveToAccount(["alice"], new TeammateFallback("a2"), "c1")).toBe(false),
         t => expect(t.teammates()[0]?.worksOn).toBeNull()),
       new FailureCase(MethodName.ChatSessionReset, async t => expect(await t.resetSession("c1", "bob")).toBe(false), t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.TeammateCreate, t => t.saveTeammate(new TeammateCreateParams("Carol", null, "a1", Harness.Provider, null, null)),

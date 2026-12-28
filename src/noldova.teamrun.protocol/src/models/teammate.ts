@@ -166,10 +166,6 @@ export class Teammate {
     return this.inChat(chosen) !== this;
   }
 
-  public isWorkingElsewhere(chosen: ChatMemberSettings | null): boolean {
-    return this.sustain && !this.isOnAnotherProvider(chosen) && !Object.isNull(this.worksOn) && this.worksOn.providerId !== this.providerId;
-  }
-
   public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings {
     if (!Object.isNull(chosen) && this.isOnAnotherProvider(chosen))
       return chosen;

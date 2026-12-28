@@ -161,6 +161,7 @@ import {
   Teammate,
   TeammateChatSettings,
   type TeammateCreateParams,
+  TeammateFallback,
   TeammateIdParams,
   TeammateMoveResult,
   TeammateMoveToParams,
@@ -195,7 +196,6 @@ import { ModelCatalogUnavailableException } from "../exceptions/model-catalog-un
 import { TeammateProviderMissingException } from "../exceptions/teammate-provider-missing.exception";
 import type { IIdentified } from "../interfaces/i-identified";
 import type { ITerminalLauncher } from "../interfaces/i-terminal-launcher";
-import type { AccountMoveRow } from "../models/account-move-row";
 import type { AcpLocalVariable } from "../models/acp-local-variable";
 import { ApprovalAnswer } from "../models/approval-answer";
 import { ChatContext } from "../models/chat-context";
@@ -1708,6 +1708,14 @@ export class ChatStoreService {
     });
   }
 
+  public isWorkingElsewhere(conversationId: string, teammate: Teammate, held: ChatMemberSettings | null): boolean {
+    if (!teammate.sustain || teammate.isOnAnotherProvider(held))
+      return false;
+    const here = this.placeIn(conversationId, teammate.id) ?? teammate.worksOn;
+    const providerId = Object.isNull(here) ? this.sessionProviderOf(conversationId, teammate.id) : here.providerId;
+    return !Object.isNull(providerId) && providerId !== teammate.providerId;
+  }
+
   public async moveMember(conversationId: string, teammateId: string, choice: ProviderChoice): Promise<boolean> {
     const key = Resources.formatNoticeKey(conversationId, teammateId);
     this.memberMovesSignal.update(t => new Map(t).set(key, choice));
@@ -1717,8 +1725,7 @@ export class ChatStoreService {
         if (this.memberMovesSignal().get(key) !== choice)
           return false;
         if (own.inChat(held).providerId === choice.providerId)
-          return !own.isWorkingElsewhere(held)
-            || await this.updateTeammate(teammateId, TeammateUpdateParams.of(teammateId, { providerId: own.providerId }, own.providerId));
+          return !this.isWorkingElsewhere(conversationId, own, held) || await this.bringBack(conversationId, own);
         const settings = own.providerId === choice.providerId ? null : ChatStoreService.movedSettings(own.settingsWith(held), choice.providerId, catalog);
         return await this.saveMoved(conversationId, teammateId, settings);
       });
@@ -1727,6 +1734,16 @@ export class ChatStoreService {
       if (this.memberMovesSignal().get(key) === choice)
         this.memberMovesSignal.update(t => ChatStoreService.without(t, key));
     }
+  }
+
+  private bringBack(conversationId: string, own: Teammate): Promise<boolean> {
+    return Object.isNull(this.placeIn(conversationId, own.id))
+      ? this.updateTeammate(own.id, TeammateUpdateParams.of(own.id, { providerId: own.providerId }, own.providerId))
+      : this.moveToAccount([own.id], new TeammateFallback(own.providerId, own.model, own.effort), conversationId);
+  }
+
+  private placeIn(conversationId: string, teammateId: string): TeammateFallback | null {
+    return this.membersOf(conversationId).find(t => t.teammateId === teammateId)?.worksOn ?? null;
   }
 
   public async readChatMembers(conversationId: string): Promise<readonly ChatMember[]> {
@@ -1739,11 +1756,11 @@ export class ChatStoreService {
     }
   }
 
-  public moveToAccount(row: AccountMoveRow, conversationId: string | null): Promise<boolean> {
-    const target = Resources.formatNoticeKey(conversationId ?? String.empty, row.teammateIds.join());
+  public moveToAccount(teammateIds: readonly string[], entry: TeammateFallback, conversationId: string | null): Promise<boolean> {
+    const target = Resources.formatNoticeKey(conversationId ?? String.empty, teammateIds.join());
     const report = this.actionFailed(ChatAction.MoveToAccount, target, conversationId);
     return this.perform(async () => {
-      const params = new TeammateMoveToParams(row.teammateIds, conversationId, row.entry.providerId, row.entry.model);
+      const params = new TeammateMoveToParams(teammateIds, conversationId, entry.providerId, entry.model);
       const results = ChatStoreService.readArray(await this.request(MethodName.TeammateMoveTo, params.toJson()), TeammateMoveResult.fromJson);
       const refused = results.filter(t => !Object.isNull(t.reason)).map(t => t.message);
       if (refused.length > 0)

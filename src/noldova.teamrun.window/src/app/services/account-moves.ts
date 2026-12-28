@@ -24,16 +24,19 @@ export class AccountMoves {
     this.usage = usage;
   }
 
-  public rowsOf(teammate: Teammate): readonly AccountMoveRow[] {
-    return this.rows([teammate], () => undefined);
+  public rowsOf(teammate: Teammate, members: readonly ChatMember[] = []): readonly AccountMoveRow[] {
+    const session = members.filter(t => t.teammateId === teammate.id).map(t => AccountMoves.sessionOf(teammate, t)).at(0) ?? null;
+    return this.rows(new Map([[teammate, teammate.worksOn ?? session ?? AccountMoves.ownOf(teammate)]]));
   }
 
   public rowsIn(members: readonly ChatMember[]): readonly AccountMoveRow[] {
-    const teammates = members.flatMap(t => this.store.teammates().filter(u => u.id === t.teammateId));
-    return this.rows(teammates, t => members.find(u => u.teammateId === t.id));
+    return this.rows(new Map(members.flatMap(t => this.store.teammates().filter(u => u.id === t.teammateId)
+      .map(u => [u, AccountMoves.placeIn(u, t)] as const))));
   }
 
-  private rows(teammates: readonly Teammate[], memberOf: (teammate: Teammate) => ChatMember | undefined): readonly AccountMoveRow[] {
+  private rows(places: ReadonlyMap<Teammate, TeammateFallback>): readonly AccountMoveRow[] {
+    const teammates = [...places.keys()];
+    const inUse = new Map([...places].map(([t, entry]) => [t, this.useOf(entry).at(0)?.account] as const));
     const accounts = new Map(teammates.map(t => [t, this.accountsOf(t)] as const));
     const all = [...accounts.values()].flat();
     const distinct = all.filter((t, index) => all.findIndex(u => u.account === t.account) === index);
@@ -41,12 +44,12 @@ export class AccountMoves {
       return [];
     return distinct.map(t => {
       const movable = teammates.filter(u => accounts.get(u)?.some(v => v.account === t.account) === true);
-      const elsewhere = teammates.filter(u => this.inUseOf(u, memberOf(u))?.account !== t.account);
+      const elsewhere = teammates.filter(u => inUse.get(u) !== t.account);
       const isInUse = !movable.some(u => elsewhere.includes(u));
       const staying = elsewhere.filter(u => !movable.includes(u)).map(u => u.name);
       const stop = this.store.providerStopReason(t.provider.id);
       const label = this.labelOf(t, distinct);
-      const state = Object.isNull(stop) ? this.usage.accountState(t.usage) : Resources.formatStopReason(stop, t.provider.label);
+      const state = Object.isNull(stop) ? Resources.formatSentenceStart(this.usage.accountState(t.usage)) : Resources.formatStopReason(stop, t.provider.label);
       const description = staying.length === 0 ? state : [state, Resources.formatStaysThere(staying)].join(Resources.titleSeparator);
       return new AccountMoveRow(t.entry, movable.map(u => u.id), label, description, isInUse, Object.isNull(stop) && t.hasRoom);
     });
@@ -56,12 +59,6 @@ export class AccountMoves {
     if (!teammate.sustain || teammate.fallbacks.length === 0)
       return [];
     return [AccountMoves.ownOf(teammate), ...teammate.fallbacks].flatMap(t => this.useOf(t));
-  }
-
-  private inUseOf(teammate: Teammate, member: ChatMember | undefined): AccountUse | undefined {
-    const chosen = teammate.inChat(member?.settings ?? null);
-    const entry = member?.worksOn ?? (chosen === teammate ? teammate.worksOn : null) ?? AccountMoves.ownOf(chosen);
-    return this.useOf(entry).at(0);
   }
 
   private useOf(entry: TeammateFallback): readonly AccountUse[] {
@@ -75,6 +72,16 @@ export class AccountMoves {
     const name = isOneKind ? provider.label : ProviderChoice.ofProvider(provider, this.store.kinds()).menuLabel;
     const pool = accounts.filter(t => t.provider.id === provider.id).length > 1 ? this.store.limitPoolNameOf(provider.kind, account.usage?.pool ?? null) : null;
     return Object.isNull(pool) ? name : Resources.formatProviderChoice(name, pool);
+  }
+
+  private static placeIn(teammate: Teammate, member: ChatMember): TeammateFallback {
+    const chosen = teammate.inChat(member.settings);
+    return member.worksOn ?? chosen.worksOn ?? AccountMoves.sessionOf(chosen, member) ?? AccountMoves.ownOf(chosen);
+  }
+
+  private static sessionOf(teammate: Teammate, member: ChatMember): TeammateFallback | null {
+    return Object.isNull(member.nativeSessionId) ? null
+      : [AccountMoves.ownOf(teammate), ...teammate.takeOvers].find(t => t.providerId === member.sessionProviderId) ?? null;
   }
 
   private static ownOf(teammate: Teammate): TeammateFallback {

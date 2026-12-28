@@ -219,6 +219,7 @@ LICENSE file in the root directory of this source tree.
     [class.nol-teamrun-selected]="isChatMarked(organization.id, teammate)" [attr.aria-selected]="isChatMarked(organization.id, teammate)" [nolTeamrunTreeItem]="organizationsTree"
     [treeKey]="parentKey + resources.imageKeySeparator + teammate.id" [treeLabel]="teammate.name" [treeParent]="parentKey" [treeLevel]="deep ? 3 : 2" [treeMovable]="true"
     [attr.aria-keyshortcuts]="teammateShortcuts" [nolTooltip]="placeOf(organization.id, teammate)" [nolTooltipSide]="beside" [nolContextMenuTriggerFor]="teammateMenu"
+    nolTeamrunContextMenuState (menuOpened)="readMembersOf(chatOf(organization.id, teammate))"
     (activated)="openTeammate(organization.id, teammate)" (kept)="keepTeammate(organization.id, teammate)"
     (moved)="moveTeammate(organization, parentKey, group, teammate, $event)">
     <span class="nol-teamrun-twistie" [class.nol-teamrun-flag]="isForYou(teammate.id)"
@@ -227,7 +228,7 @@ LICENSE file in the root directory of this source tree.
     <span class="nol-teamrun-label nol-teamrun-teammate-name" (click)="clickTeammate(organization.id, teammate)">{{ teammate.name }}</span>
     <nol-teamrun-chat-pull-request-icons [chatIds]="chatIdsUnderTeammate(organization.id, teammate.id)" />
     <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon"
-      [label]="resources.rowMenuLabel" [nolMenuTriggerFor]="teammateMenu"></button>
+      [label]="resources.rowMenuLabel" [nolMenuTriggerFor]="teammateMenu" (cdkMenuOpened)="readMembersOf(chatOf(organization.id, teammate))"></button>
     <ng-template #teammateMenu>
       @let projectId = teammateProjectOf(organization.id, teammate);
       @let folder = teammateFolderOf(organization.id, teammate);
@@ -237,7 +238,7 @@ LICENSE file in the root directory of this source tree.
         }
         <button nol-menu-item [icon]="resources.moveToProjectIcon"
           [label]="projectId === null ? resources.moveToProjectLabel : resources.moveToAnotherProjectLabel" [nolMenuTriggerFor]="teammateMoveMenu"></button>
-        @if (accountMoves.rowsOf(teammate).length > 0) {
+        @if (accountMoves.rowsOf(teammate, menuMembers()).length > 0) {
           <button nol-menu-item [icon]="resources.moveToIcon" [label]="resources.moveToLabel" [nolMenuTriggerFor]="teammateAccountMenu"></button>
         }
         @if (projectId === null) {
@@ -251,9 +252,9 @@ LICENSE file in the root directory of this source tree.
     </ng-template>
     <ng-template #teammateAccountMenu>
       <nol-menu>
-        @for (row of accountMoves.rowsOf(teammate); track row.key) {
+        @for (row of accountMoves.rowsOf(teammate, menuMembers()); track row.key) {
           <button nol-menu-item [label]="row.label" [description]="row.description" [checked]="row.isInUse" [disabled]="!row.canMove"
-            (triggered)="store.moveToAccount(row, null)"></button>
+            (triggered)="store.moveToAccount(row.teammateIds, row.entry, null)"></button>
         }
       </nol-menu>
     </ng-template>
@@ -335,7 +336,7 @@ LICENSE file in the root directory of this source tree.
       <nol-menu>
         @for (row of accountRowsIn(conversation); track row.key) {
           <button nol-menu-item [label]="row.label" [description]="row.description" [checked]="row.isInUse" [disabled]="!row.canMove"
-            (triggered)="store.moveToAccount(row, conversation.id)"></button>
+            (triggered)="store.moveToAccount(row.teammateIds, row.entry, conversation.id)"></button>
         }
       </nol-menu>
     </ng-template>

@@ -67,7 +67,7 @@ describe("AccountMoves", () => {
 
     expect(marked(own)).toEqual(["A1 in use closed", "A2", "A3"]);
     expect(marked(moved)).toEqual(["A1 closed", "A2 in use", "A3"]);
-    expect(own.map(t => t.description)).toEqual([Resources.fullProviderLabel, expect.stringContaining("40%"), Resources.noProviderUsageLabel]);
+    expect(own.map(t => t.description)).toEqual(["Full", expect.stringContaining("40%"), "No usage reported"]);
     expect(own.map(t => t.teammateIds)).toEqual([["alice"], ["alice"], ["alice"]]);
   });
 
@@ -100,7 +100,7 @@ describe("AccountMoves", () => {
 
     expect(rows.map(t => [t.label, ...t.teammateIds])).toEqual([["A1", "alice", "bob"], ["A2", "alice"], ["A3", "bob"]]);
     expect(rows.map(t => t.description.split(Resources.titleSeparator).at(-1)))
-      .toEqual([Resources.formatStaysThere(["Cleo"]), Resources.formatStaysThere(["Bob"]), Resources.formatStaysThere(["Alice", "Cleo"])]);
+      .toEqual(["Cleo stays: it isn't in its list", "Bob stays: it isn't in its list", "Alice and Cleo stay: it isn't in their lists"]);
     expect(marked(rows)).toEqual(["A1 in use", "A2", "A3"]);
   });
 
@@ -113,6 +113,18 @@ describe("AccountMoves", () => {
       .map(t => moves.rowsIn([t]).filter(u => u.isInUse).map(u => u.label).join());
 
     expect(inUse).toEqual(["A2", "A3", "A1"]);
+  });
+
+  it("marks the account of the chat's session for a teammate without a stored one, whose own account can be chosen then", async () => {
+    const alice = teammate("Alice", "a1", on("a2", "a3"));
+    await create([alice]);
+    const session = (id: string | null, native: string | null = "s1"): ChatMember => new ChatMember("c1", "alice", "t", native, false, null, null, id);
+
+    const inUse = [session("a2"), session(null), session("gone"), session("a2", null)]
+      .map(t => [moves.rowsIn([t]), moves.rowsOf(alice, [t])].map(rows => marked(rows).join()));
+
+    expect(inUse).toEqual([["A1,A2 in use,A3", "A1,A2 in use,A3"], ...[1, 2, 3].map(() => ["A1 in use,A2,A3", "A1 in use,A2,A3"])]);
+    expect(marked(moves.rowsOf(alice.withWorksOn(new TeammateFallback("a3")), [session("a2")]))).toEqual(["A1", "A2", "A3 in use"]);
   });
 
   it("names the kind when the accounts are of several, and the limit when one account is listed with two", async () => {
