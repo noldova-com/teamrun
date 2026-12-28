@@ -25,15 +25,15 @@ export class AccountMoves {
   }
 
   public rowsOf(teammate: Teammate): readonly AccountMoveRow[] {
-    return this.rows([teammate], () => null);
+    return this.rows([teammate], () => undefined);
   }
 
   public rowsIn(members: readonly ChatMember[]): readonly AccountMoveRow[] {
     const teammates = members.flatMap(t => this.store.teammates().filter(u => u.id === t.teammateId));
-    return this.rows(teammates, t => members.find(u => u.teammateId === t.id) ?? null);
+    return this.rows(teammates, t => members.find(u => u.teammateId === t.id));
   }
 
-  private rows(teammates: readonly Teammate[], memberOf: (teammate: Teammate) => ChatMember | null): readonly AccountMoveRow[] {
+  private rows(teammates: readonly Teammate[], memberOf: (teammate: Teammate) => ChatMember | undefined): readonly AccountMoveRow[] {
     const accounts = new Map(teammates.map(t => [t, this.accountsOf(t)] as const));
     const all = [...accounts.values()].flat();
     const distinct = all.filter((t, index) => all.findIndex(u => u.account === t.account) === index);
@@ -57,7 +57,7 @@ export class AccountMoves {
     return [AccountMoves.ownOf(teammate), ...teammate.fallbacks].flatMap(t => this.useOf(t));
   }
 
-  private inUseOf(teammate: Teammate, member: ChatMember | null): AccountUse | undefined {
+  private inUseOf(teammate: Teammate, member: ChatMember | undefined): AccountUse | undefined {
     const chosen = teammate.inChat(member?.settings ?? null);
     const entry = member?.worksOn ?? (chosen === teammate ? teammate.worksOn : null) ?? AccountMoves.ownOf(chosen);
     return this.useOf(entry).at(0);

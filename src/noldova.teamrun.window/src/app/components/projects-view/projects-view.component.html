@@ -294,7 +294,7 @@ LICENSE file in the root directory of this source tree.
     [class.nol-teamrun-selected]="conversation.id === store.markedConversationId()" [nolTooltip]="tooltipOf(conversation)" [nolTooltipSide]="beside"
     [nolTeamrunTreeItem]="tree" [treeKey]="conversation.id" [treeLabel]="conversation.title" [treeParent]="parentKey" [treeLevel]="depth + 1" [treeMovable]="movable"
     [attr.aria-selected]="conversation.id === store.markedConversationId()" [attr.aria-keyshortcuts]="rowShortcuts"
-    [nolContextMenuTriggerFor]="conversationMenu" (cdkContextMenuOpened)="readMembersOf(conversation)"
+    [nolContextMenuTriggerFor]="conversationMenu" nolTeamrunContextMenuState (menuOpened)="readMembersOf(conversation)"
     (activated)="open(conversation)" (kept)="keepOpen(conversation)" (renamed)="rename(conversation, tree)"
     (moved)="moveConversation(conversation, tree, parentKey, $event)">
     <span class="nol-teamrun-label nol-teamrun-conversation-title" [class.nol-teamrun-muted]="store.isAttachedFolderMissing(conversation)" (click)="click(conversation)">{{ conversation.title }}</span>

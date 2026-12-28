@@ -86,7 +86,7 @@ When no entry has usage left at a turn's start, the turn runs on the first entry
 **Move to** sends a teammate on to another entry of its list before the one in use is used up.
 
 - **In all its chats:** in the Explorer, under **Organizations**, open the teammate's row menu, choose **Move to** and the entry.
-  A chat where you chose another account for it stays as it is.
+  Chats you moved with **Move to** before come along; only a chat where you chose its provider under the message box stays as it is.
 - **In one chat:** open that chat's row menu instead.
   Each teammate in the chat that has the account in its own list moves, in that chat only; the menu says who stays.
 
