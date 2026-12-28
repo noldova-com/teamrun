@@ -31,6 +31,8 @@ export class DialogBackdrop {
       });
       observers.push(observer);
       observer.observe(document.documentElement, { childList: true, subtree: true });
+      for (const fade of backdrop.getAnimations())
+        fade.finish();
     });
   }
 }
