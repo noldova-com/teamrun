@@ -237,7 +237,9 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startAsync({ text: "A summary.", calls: [{ name: "list_files", arguments: {} }] });
     const host = new LocalToolHost();
 
-    const result = await turn.runAsync({ isolated: true, tools: new TurnTools(host, []) });
+    const result = await turn.runAsync({ isolated: true, tools: new TurnTools(host, []), prompt: "Read a file, run a command and send a message." });
+
+    Assert.areEqual(0, host.calls.length);
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(1, turn.server.bodies.length);
@@ -493,6 +495,18 @@ export class LocalAdapterTests {
     await turn.askIsolatedAsync({ isolated: true, effort, prompt });
 
     Assert.areEqual(sent, JSON.stringify(LocalAdapterTests.levelsOf([...turn.server.bodies, ...turn.server.summaryBodies])));
+  }
+
+  @TestMethod
+  public async sendsTheIsolatedAnswerSchemaToTheLocalModelOnce(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "[]" });
+    const schema = { type: "array", items: { type: "string" } };
+
+    await turn.askIsolatedAsync({ isolated: true, prompt: "List steps.", answerSchema: schema });
+
+    Assert.areEqual(1, turn.server.bodies.length);
+    Assert.areEqual(JSON.stringify({ type: "json_schema", json_schema: { name: "answer", schema } }),
+      JSON.stringify(turn.server.bodies[0]?.["response_format"]));
   }
 
   @TestMethod
@@ -2662,7 +2676,7 @@ class LocalTurn implements AsyncDisposable {
       options.instructions ?? null, options.freshPrompt ?? null, options.environment ?? {}, false, options.tools ?? null, [], null, undefined,
       SharedMcpValues.none, options.instructionsWithoutTools ?? null, options.isolated === true, null, false, options.scratchDirectory ?? null,
       options.extraDirectories ?? [], undefined, undefined, Object.isUndefined(options.summaryHeading) ? undefined
-        : new Map([[InstructionKey.LocalSummary, options.summaryHeading]]));
+        : new Map([[InstructionKey.LocalSummary, options.summaryHeading]]), undefined, options.answerSchema);
   }
 
   private providerOf(options: ILocalTurnOptions): Provider | null {

@@ -1368,6 +1368,7 @@ export declare enum MethodName {
    * MessageShapeListParams; returns MessageShapes.
    */
   MessageShapeList = "MessageShapeList",
+  TeammateAsk = "TeammateAsk",
   /**
    * Stores the user's message and queues its replies. While a reply is pending or running, the message waits as one added with
    * `MessageDelivery.Queue` does, but a teammate's fails with `Conflict`. Parameters: `MessageSendParams`. Result: `MessageSendOutcome`.
@@ -4123,6 +4124,7 @@ export declare class Resources {
   /** Name of a teammate's field with the entry it works on: `worksOn`. */
   public static readonly worksOnField: string;
   /** Name of a teammate's field that says it was moved by hand: `worksOnChosen`. */
+  public static readonly askUsageField: string;
   public static readonly worksOnChosenField: string;
   public static readonly defaultModelNameField: string;
   /**
@@ -18421,6 +18423,8 @@ export declare class Teammate {
    * false by default, and without `worksOn`.
    */
   public readonly worksOnChosen: boolean;
+  /** Usage reported for the latest question from another program, or null before any report. */
+  public readonly askUsage: ReplyUsage | null;
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -18446,7 +18450,8 @@ export declare class Teammate {
     ownEntry?: TeammateFallback | null,
     temporary?: boolean,
     worksOn?: TeammateFallback | null,
-    worksOnChosen?: boolean);
+    worksOnChosen?: boolean,
+    askUsage?: ReplyUsage | null);
   /**
    * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
    * while `fallbacks` is empty.

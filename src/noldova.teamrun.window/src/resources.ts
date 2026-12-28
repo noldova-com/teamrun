@@ -1101,6 +1101,7 @@ export class Resources {
   public static readonly timeWorkedLabel: string = "Time worked";
   public static readonly timeInBackgroundLabel: string = "Time in background";
   public static readonly quietReplyLabel: string = "No text";
+  public static readonly latestQuestionLabel: string = "Last question from another program";
   public static readonly noTokensReportedLabel: string = "No token counts";
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
   public static readonly noTokensReportedByAnyText: string = "The provider reported no token counts for these replies.";

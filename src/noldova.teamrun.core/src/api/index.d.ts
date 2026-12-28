@@ -12425,6 +12425,8 @@ export declare class TurnRequest {
    * none by default. An adapter builds the texts it adds itself, such as a wake prompt or the role wrapper, with them.
    */
   public readonly instructionEdits: ReadonlyMap<string, string>;
+  /** The requested JSON form for an isolated answer, or null for plain text. */
+  public readonly answerSchema: JsonObject | null;
 
   /**
    * Initializes the request.
@@ -12452,6 +12454,7 @@ export declare class TurnRequest {
    * @param memory Where the teammate's memory is kept, or `null`, the default.
    * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
+   * @param answerSchema The JSON schema to use for a structured answer from an isolated provider.
    * @param selectServers Selects the shared MCP servers for the turn once its plan is approved, until its signal ends that; none by default.
    * @throws ArgumentException when a text is blank.
    */
@@ -12480,7 +12483,8 @@ export declare class TurnRequest {
     memory?: TurnMemory | null,
     delegates?: boolean,
     instructionEdits?: ReadonlyMap<string, string>,
-    selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>);
+    selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>,
+    answerSchema?: JsonObject | null);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -21426,6 +21430,9 @@ export interface ITeammatesService {
  * Persists participants and applies provider and name constraints.
  */
 export declare class TeammatesService implements ITeammatesService {
+  /** Keeps only the last reported usage for questions outside chats. */
+  public recordAskUsageAsync(id: string, usage: ReplyUsage): Promise<void>;
+
   /**
    * Creates the service with its database, provider and membership owners, and the organization a deleted teammate leaves.
    */
@@ -25116,8 +25123,13 @@ export declare class SummaryTurn implements ITurnListener {
 
   /**
    * @param secretWait Waits for the saved secrets the request needs.
+   * @param recordPlan Receives usage windows from an isolated turn.
    */
-  public constructor(secretWait?: ISecretWait | null);
+  public constructor(secretWait?: ISecretWait | null, recordPlan?: ((windows: readonly PlanWindow[], readAt: string) => void) | null);
+  /** The latest version of every text item in order, separated by blank lines. */
+  public get text(): string;
+  /** The last usage the adapter reported. */
+  public get usage(): ReplyUsage | null;
 
   /**
    * Runs the request and returns its answer.
@@ -25148,8 +25160,8 @@ export declare class SummaryTurn implements ITurnListener {
 
   public onQuestionsPostedAsync(): Promise<void>;
   public onObservedAsync(): Promise<void>;
-  public onUsageAsync(): Promise<void>;
-  public onPlanUsageAsync(): Promise<void>;
+  public onUsageAsync(usage?: ReplyUsage | null): Promise<void>;
+  public onPlanUsageAsync(windows?: readonly PlanWindow[], readAt?: string): Promise<void>;
   public onPlanLeftAsync(): Promise<void>;
   public onTaskStartedAsync(): Promise<void>;
   public onTaskOutput(): void;

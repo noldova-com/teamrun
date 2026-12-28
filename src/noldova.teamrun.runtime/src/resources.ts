@@ -15,6 +15,14 @@ import type { ProcessOrigin } from "@noldova/teamrun.providers";
 import { SaveStep } from "./enums/save-step.js";
 
 export class Resources {
+  public static readonly askFolder: string = "questions";
+  public static readonly askSchemaField: string = "schema";
+  public static readonly askUnsupported: JsonObject = { error: "IsolationUnavailable", text: "This provider cannot answer a question without tools." };
+  public static readonly askSignIn: JsonObject = { error: "NotSignedIn", text: "Sign in to the teammate's provider first." };
+  public static readonly askLimit: JsonObject = { error: "UsageExhausted", text: "The teammate's provider has no usage left." };
+  public static readonly askCancelled: JsonObject = { error: "Cancelled", text: "The question was cancelled." };
+  public static readonly askFailed: JsonObject = { error: "AskFailed", text: "The provider did not answer the question." };
+
   public static readonly acpAgentsFolderName: string = "acp-agents";
   public static readonly acpRegistryFileName: string = "registry.json";
   public static readonly acpIconsFolderName: string = "icons";
@@ -917,6 +925,11 @@ export class Resources {
   public static readonly toolTextPartLength: number = 80_000;
   public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;
   public static readonly toolAnswerCut: string = "The rest of this answer was left out, because one answer holds at most about 2 MB. Ask for less at once where the tool allows it.";
+
+  public static formatQuestion(question: string, schema: JsonObject | null): string {
+    const form = Object.isNull(schema) ? "Answer with text only." : `Answer with one JSON value matching this schema: ${JSON.stringify(schema)}`;
+    return `${form}\n\n${question}`;
+  }
 
   public static formatCreatedPullRequestUnread(reason: string): string {
     return `The pull request a teammate opened wasn't kept: its answer couldn't be read (${reason}).`;

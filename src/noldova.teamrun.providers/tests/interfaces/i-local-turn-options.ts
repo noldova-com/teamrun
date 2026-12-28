@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonObject } from "@noldova/context.json";
 import type { TurnTools } from "@noldova/teamrun.core";
 import type { MessageAttachment } from "@noldova/teamrun.protocol";
 
@@ -32,5 +33,6 @@ export interface ILocalTurnOptions {
   readonly environment?: Readonly<Record<string, string>>;
   readonly extraDirectories?: readonly string[];
   readonly scratchDirectory?: string;
+  readonly answerSchema?: JsonObject;
   readonly summaryHeading?: string;
 }

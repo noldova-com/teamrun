@@ -1449,13 +1449,15 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async asksForATitleWithNoToolsInASessionItKeepsNowhereAndClosesIt(): Promise<void> {
+  @TestData("Name this chat")
+  @TestData("Read a file, run a command and send a message.")
+  public async asksForATitleWithNoToolsInASessionItKeepsNowhereAndClosesIt(prompt: string): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const query = new FakeClaudeQuery([SdkMessages.init("s-title", "none", null, []), SdkMessages.assistant("44444444-4444-4444-4444-444444444444", [SdkMessages.text("The title")], "claude-opus-5"),
       SdkMessages.success("s-title", "The title")]);
     host.factory.next = query;
-    const request = host.createRequest("Name this chat");
+    const request = host.createRequest(prompt);
 
     const answer = await TitleTurn.ask(adapter, new TurnRequest(null, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [], null,
       () => false, SharedMcpValues.none, null, true), new AbortController().signal);
@@ -1463,6 +1465,7 @@ export class ClaudeAdapterTests {
     Assert.isDefined(options);
 
     Assert.areEqual("The title", answer);
+    Assert.areEqual(prompt, host.factory.promptTexts.join(","));
     Assert.areEqual("[]", JSON.stringify(options.tools));
     Assert.isFalse(options.persistSession ?? true);
     Assert.areEqual(1, options.maxTurns);

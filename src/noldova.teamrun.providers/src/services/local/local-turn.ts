@@ -103,7 +103,13 @@ export class LocalTurn {
     this.sees = sees;
     this.sources = sources;
     this.file = file;
-    this.thinking = thinking;
+    this.thinking = !request.isolated || Object.isNull(request.answerSchema) ? thinking : {
+      ...thinking,
+      [LocalResources.responseFormatField]: {
+        [LocalResources.typeField]: LocalResources.jsonSchemaField,
+        [LocalResources.jsonSchemaField]: { [LocalResources.nameField]: LocalResources.answerName, [LocalResources.answerSchemaField]: request.answerSchema }
+      }
+    };
     this.host = Object.isNull(request.tools) ? null : request.tools.host;
     this.shared = shared;
     this.serveAsync = serveAsync;

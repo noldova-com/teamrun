@@ -14,6 +14,7 @@ import { Resources } from "../resources.js";
 import { ProvidersCommand } from "./providers-command.js";
 import { AddProviderCommand } from "./add-provider-command.js";
 import { ApprovalsCommand } from "./approvals-command.js";
+import { AskCommand } from "./ask-command.js";
 import { CancelCommand } from "./cancel-command.js";
 import { ChatCommand } from "./chat-command.js";
 import { ChatsCommand } from "./chats-command.js";
@@ -47,12 +48,14 @@ export class CliPart implements ICliPart {
   private readonly environment: Readonly<Record<string, string | undefined>>;
   private readonly input: Readable;
   private readonly powerShell: boolean;
+  private readonly host: Pick<NodeJS.Process, "ppid" | "kill">;
 
   public constructor(environment: Readonly<Record<string, string | undefined>> = process.env, input: Readable = process.stdin,
-    platform: NodeJS.Platform = process.platform) {
+    platform: NodeJS.Platform = process.platform, host: Pick<NodeJS.Process, "ppid" | "kill"> = process) {
     this.environment = environment;
     this.input = input;
     this.powerShell = platform === Resources.windowsPlatform;
+    this.host = host;
   }
 
   public async activateAsync(context: ICliPartContext): Promise<void> {
@@ -72,6 +75,7 @@ export class CliPart implements ICliPart {
       new MessagesCommand(client, this.powerShell),
       new ReadCutCommand(client, this.powerShell),
       new ReadContentCommand(client),
+      new AskCommand(client, this.input, this.host),
       sender,
       new ChatCommand(client, sender, this.powerShell),
       new CancelCommand(client, this.environment),
