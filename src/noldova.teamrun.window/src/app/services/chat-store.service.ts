@@ -457,7 +457,10 @@ export class ChatStoreService {
   public readonly kindsLoaded: Signal<boolean> = this.kindsLoadedSignal.asReadonly();
   public readonly loadingKinds: Signal<boolean> = computed(() => this.kindLoadsSignal() > 0);
   public readonly providers: Signal<readonly Provider[]> = computed(() => NameOrder.sort(this.providersSignal(), t => t.label));
-  public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providers().filter(t => t.enabled));
+  public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => {
+    const kinds = this.kinds();
+    return NameOrder.sort(this.providers().filter(t => t.enabled), t => kinds.find(u => u.id === t.kind)?.displayName ?? t.kind, t => t.label);
+  });
   public readonly foundKindNames: Signal<readonly string[]> = computed(() => this.kinds()
     .filter(t => this.foundKindsSignal().has(t.id) || this.installations().get(t.id)?.state === ProviderKindInstallState.Installed).map(t => t.displayName));
   public readonly apiKeys: Signal<readonly ApiKey[] | null> = computed(() => {
@@ -2647,13 +2650,13 @@ export class ChatStoreService {
     }, report);
   }
 
-  public async recheckSignIn(providerId: string): Promise<void> {
+  public async recheckSignIn(providerId: string, report: (message: string) => void = () => undefined): Promise<void> {
     if (this.signingIn().has(providerId) || this.terminalSignIns().has(providerId))
       return;
     await this.attempt(async () => {
       const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
       this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
-    }, () => undefined);
+    }, report);
   }
 
   public canSignOut(provider: Provider): boolean {

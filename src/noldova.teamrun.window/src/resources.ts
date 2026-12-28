@@ -2588,8 +2588,9 @@ export class Resources {
   public static readonly yourProvidersTitle: string = "Your providers";
   public static readonly foundProvidersTitle: string = "Found on this computer";
   public static readonly foundProvidersBodyId: string = "nol-teamrun-found-providers-body";
-  public static readonly providerKindOrder: readonly string[] = ["codex", "claude", "copilot", "cursor", "grok", "opencode", "antigravity"];
-  public static readonly checkAllLabel: string = "Check every provider again";
+  public static readonly disabledProvidersTitle: string = "Disabled";
+  public static readonly disabledProvidersBodyId: string = "nol-teamrun-disabled-providers-body";
+  public static readonly checkAllLabel: string = "Check sign-ins, usage and updates";
   public static readonly checkUpdatesLabel: string = "Check for updates";
   public static readonly toolUpdateChecksNote: string = "TeamRun checks each provider's own site for newer versions when updates are allowed.";
   public static readonly updateSitesLabel: string = "Which sites and when";
@@ -2668,6 +2669,15 @@ export class Resources {
   public static readonly firstTeammateNames: ReadonlyMap<string, string> =
     new Map([["claude", "Claude"], ["codex", "Codex"], ["copilot", "Copilot"], ["grok", "Grok"], ["opencode", "OpenCode"], ["cursor", "Cursor"], ["fx", "fx"], ["antigravity", "Antigravity"], ["pi", "Pi"], ["muse", "Muse Code"]]);
   public static readonly editProviderLabel: string = "Edit provider";
+  public static readonly kindUpdatesItself: string = "updates by itself";
+  public static readonly kindAsksToUpdate: string = "asks before it updates";
+  public static readonly kindUpdateChecksOff: string = "update checks are off";
+  public static readonly providerUpdatesSetting: string = "teamrun.providerUpdates";
+  public static readonly providerUpdatesAsk: string = "Ask";
+  public static readonly updateChecksSetting: string = "desktop.updateChecks";
+  public static readonly updateChecksOnRequest: string = "OnRequest";
+  public static readonly signInCheckMilliseconds: number = 300_000;
+  public static readonly noEnabledProviders: string = "None is enabled.";
   public static readonly noProviders: string = "None yet. Add one found below, or choose Add provider.";
   public static readonly noProvidersBesideFound: string = "None yet.";
   public static readonly namesNotice: string = "Product names and trademarks belong to their owners.";
@@ -5388,7 +5398,11 @@ export class Resources {
   }
 
   public static formatUpdatedNote(version: string, date: string): string {
-    return `updated to ${version} on ${date}`;
+    return `Updated to ${version} on ${date}`;
+  }
+
+  public static formatVersionNote(version: string | null, updates: string): string {
+    return Object.isNull(version) ? updates : `Version ${version}${Resources.titleSeparator}${updates}`;
   }
 
   public static formatKindUpdate(version: string): string {
@@ -5571,10 +5585,6 @@ export class Resources {
       return `${minutes} min ago`;
     const hours = Math.floor(minutes / Resources.hourMinutes);
     return hours < Resources.dayHours ? `${hours} h ago` : `${Math.floor(hours / Resources.dayHours)} d ago`;
-  }
-
-  public static formatChecked(ago: string): string {
-    return `Checked ${ago}`;
   }
 
   public static formatSearched(ago: string): string {

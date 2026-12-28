@@ -60,6 +60,13 @@ Once you're signed in, TeamRun keeps only whether you are, and the email or user
 
 ## Your providers
 
+The providers you have enabled come first, by kind and then by name.
+The others stand below, under **Disabled** with their number.
+Press that title to open or fold them; it stays as you left it.
+To move a provider from one part to the other, choose **Disable** or **Enable** in its **⋯** menu.
+
+![Your providers with four kinds and their usage, and the opened Disabled part below with three more](/screenshots/providers-list.png)
+
 Each provider's row shows:
 
 - a status: **Connected**, **Not checked**, **Sign-in required**, **Sign-in expired**, **Connection error**, **Not installed** or **Disabled**;
@@ -71,15 +78,25 @@ Each provider's row shows:
 A **Not installed** provider offers **Install** beside its menu, the same install as Add provider's, with its progress on the kind's heading.
 Once it's installed, TeamRun checks the provider again, and a signed-out one offers **Sign in** in its place.
 
-**Check every provider again** checks them all, and the heading says when they were last checked.
+When you open **Providers**, TeamRun checks the sign-ins of your enabled providers by itself, unless it did so in the last five minutes.
+You can go on meanwhile, and a row changes only when there is something new to say.
+To check at once, press the arrow beside **Your providers**, **Check sign-ins, usage and updates**.
+It turns until all three are done.
 
-![A Codex row in Your providers, with its account, plan and two usage meters](/screenshots/providers-rows.png)
+Beside a kind's name stands the version of its tool and how it gets a newer one:
+
+- **updates by itself:** TeamRun installs new versions; point at the line to see when it last did;
+- **asks before it updates:** you chose **Ask** under [**Update providers**](#automatic-updates);
+- **update checks are off:** Noldova Desktop looks for updates only when you ask;
+- another text, such as "update with brew upgrade", for a tool that TeamRun doesn't update.
+
+![A Codex row in Your providers, with its account, plan and usage](/screenshots/providers-rows.png)
 
 ### Using a free reset
 
 Sometimes Codex gives you a free reset.
 TeamRun shows each reset with the name Codex gives it, or as "Full reset" when Codex gives none.
-TeamRun looks for a new one when you open **Providers**, every few minutes while it's open, and when you press **Check every provider again**.
+TeamRun looks for a new one when you open **Providers**, every few minutes while it's open, and when you press **Check sign-ins, usage and updates**.
 
 ![A Codex row with a used-up limit, a free reset and the Use it button](/screenshots/providers-full-reset.png)
 

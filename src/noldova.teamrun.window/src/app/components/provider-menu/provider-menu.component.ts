@@ -39,6 +39,8 @@ export class ProviderMenuComponent {
   public readonly context: InputSignal<IWindowPartContext> = input.required<IWindowPartContext>();
   public readonly report: InputSignal<(message: string) => void> = input.required<(message: string) => void>();
   public readonly askRemove: InputSignal<(provider: Provider) => void> = input.required<(provider: Provider) => void>();
+  public readonly setEnabled: InputSignal<(provider: Provider, enabled: boolean) => void> =
+    input.required<(provider: Provider, enabled: boolean) => void>();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly end: OverlayAlignment = OverlayAlignment.End;

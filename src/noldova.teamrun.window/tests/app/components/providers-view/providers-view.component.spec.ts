@@ -84,10 +84,10 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { PanelRequests } from "../../../../src/app/services/panel-requests";
 import { ProjectsLayoutService } from "../../../../src/app/services/projects-layout.service";
+import { SignInChecksService } from "../../../../src/app/services/sign-in-checks.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
-import { AccountNoteCase } from "../../../fixtures/account-note-case.fixture";
 import { BarColours } from "../../../fixtures/bar-colours.fixture";
 import { ConcealedTab } from "../../../fixtures/concealed-tab.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
@@ -191,6 +191,8 @@ describe("ProvidersViewComponent", () => {
   };
   const headNote = (kind: string): string[] => texts(".nol-teamrun-group-note", headOf(kind));
   const headActions = (kind: string): string[] => texts(".nol-teamrun-group-actions button", headOf(kind));
+  const nameOf = (label: string): string => row(label).closest("[role='group']")?.getAttribute("aria-label") ?? "";
+  const disabledTitle = (): HTMLButtonElement => button(".nol-teamrun-disabled-header button");
   const kindOf = (label: string): string | null => row(label).closest(".nol-teamrun-provider-list")?.getAttribute("aria-label") ?? null;
   const headings = (section: string): string[] => [...element().querySelectorAll(`${section} .nol-teamrun-group-heading`)]
     .map(t => `${t.querySelector(".nol-teamrun-group-name")?.textContent ?? ""} ${t.querySelector(".nol-teamrun-group-count")?.textContent ?? ""}`);
@@ -208,6 +210,9 @@ describe("ProvidersViewComponent", () => {
       throw new Error(`Nothing matches ${selector}.`);
     return found;
   };
+  const checkedIds = (): string[] => context.requests.filter(t => t.method === "teamrun.providerCheck")
+    .map(t => ProviderIdParams.fromJson(t.parameters).providerId);
+  const isTurning = (): boolean => button(".nol-teamrun-check-all").getAttribute("aria-busy") === "true";
   const type = (selector: string, text: string): void => {
     const input = document.querySelector<HTMLInputElement>(selector);
     if (Object.isNull(input))
@@ -337,6 +342,7 @@ describe("ProvidersViewComponent", () => {
     listedKinds = null;
     opened = null;
     vi.spyOn(Announcer.prototype, "announce");
+    vi.spyOn(SignInChecksService.prototype, "isDue").mockReturnValue(false);
   });
 
   afterEach(async () => {
@@ -359,7 +365,7 @@ describe("ProvidersViewComponent", () => {
     expect(texts(".nol-configuration-table-explanation")).toEqual(["TeamRun runs each provider's own tool, signed in to your subscription."]);
     expect(texts(".nol-teamrun-add")).toEqual(["Add provider"]);
     expect(element().querySelector("[role='table']")).toBeNull();
-    expect(element().querySelector(".nol-teamrun-your-providers .nol-teamrun-provider-groups")?.getAttribute("aria-label")).toBe("Your providers");
+    expect(element().querySelector(".nol-teamrun-your-providers .nol-teamrun-provider-part")?.getAttribute("aria-label")).toBe("Your providers");
     expect(headings(".nol-teamrun-your-providers")).toEqual(["Codex 1", "Grok CLI 1"]);
     expect(texts(".nol-teamrun-your-providers .nol-teamrun-item-name")).toEqual(["Work", "Home"]);
     expect([kindOf("Home"), kindOf("Work")]).toEqual(["Grok CLI", "Codex"]);
@@ -408,17 +414,16 @@ describe("ProvidersViewComponent", () => {
       .toEqual([Resources.formatProviderApiKeyInUse(null, navigator.platform.startsWith(Resources.windowsPlatformPrefix))]);
   });
 
-  it("heads a kind TeamRun doesn't list with its id, after the kinds it lists, in their ids' order", async () => {
+  it("heads a kind TeamRun doesn't list with its id, in its name's place among the others", async () => {
     providers.push(retired, signedIn("c1", "codex", "codex"), signedIn("c2", "zeta", "Last"));
     await create();
 
-    expect(headings(".nol-teamrun-your-providers")).toEqual(["Codex 2", "Grok CLI 1", "gemini 1", "zeta 1"]);
-    expect(texts(".nol-teamrun-item-name")).toEqual(["codex", "Work", "Home", "Old", "Last"]);
+    expect(headings(".nol-teamrun-your-providers")).toEqual(["Codex 2", "gemini 1", "Grok CLI 1", "zeta 1"]);
+    expect(texts(".nol-teamrun-item-name")).toEqual(["codex", "Work", "Old", "Home", "Last"]);
     expect([kindOf("codex"), kindOf("Last"), kindOf("Old")]).toEqual(["Codex", "zeta", "gemini"]);
   });
 
-  it("groups the providers by kind, most used kinds first in a fixed order, then the other kinds TeamRun lists in its order, each kind's providers in the " +
-    "order they were added, and those added at once by name", async () => {
+  it("groups the providers by kind, the kinds and each kind's providers by name, whenever each was added", async () => {
     const provider = (id: string, kind: string, label: string, minute: number): Provider => new Provider(id, kind, label, `D:\\profiles\\${id}`, AuthStatus.Unknown,
       null, null, null, null, new Date(Date.parse(SampleData.timestamp) + minute * 60_000).toISOString());
     providers = [provider("z1", "grok", "zeta", 1), provider("z2", "droid", "Émile", 2), provider("z3", "codex", "edgar", 3), provider("z4", "grok", "Beta", 4),
@@ -427,8 +432,8 @@ describe("ProvidersViewComponent", () => {
     const listed = [new ProviderKind("pi", "Pi", true, false), new ProviderKind("droid", "Droid", true, false), grok, copilot, SampleData.claude, SampleData.codex];
     await create(t => t.answer(MethodName.ProviderKindList, () => listed.map(u => u.toJson())));
 
-    expect(headings(".nol-teamrun-your-providers")).toEqual(["Codex 4", "Claude Code 1", "GitHub Copilot 1", "Grok CLI 2", "Pi 1", "Droid 1"]);
-    expect(texts(".nol-teamrun-item-name")).toEqual(["edgar", "alpha", "eve", "Late", "Work", "Octo", "zeta", "Beta", "Pi", "Émile"]);
+    expect(headings(".nol-teamrun-your-providers")).toEqual(["Claude Code 1", "Codex 4", "Droid 1", "GitHub Copilot 1", "Grok CLI 2", "Pi 1"]);
+    expect(texts(".nol-teamrun-item-name")).toEqual(["Work", "alpha", "edgar", "eve", "Late", "Émile", "Octo", "Beta", "zeta", "Pi"]);
   });
 
   it("shows a provider's email, else its user name, Account not reported for a signed-in one that reports neither, and the status for one signed out or unchecked",
@@ -735,7 +740,7 @@ describe("ProvidersViewComponent", () => {
     expect(context.requests.filter(t => t.method === "teamrun.providerProfileDiscover").map(t => ProviderProfileDiscoverParams.fromJson(t.parameters))
       .map(t => `${String(t.kinds)} ${t.checksSignIns}`)).toEqual(["codex false", "claude false", "grok false", "codex true", "claude true", "grok true"]);
     expect(context.count(MethodName.ProviderToolList)).toBe(1);
-    expect(element().querySelector(".nol-teamrun-found-providers .nol-teamrun-provider-groups")?.getAttribute("aria-label")).toBe("Found on this computer");
+    expect(element().querySelector(".nol-teamrun-found-providers .nol-teamrun-provider-part")?.getAttribute("aria-label")).toBe("Found on this computer");
     expect(headings(".nol-teamrun-found-providers")).toEqual(["Codex 1", "Grok CLI 1"]);
     expect(texts(".nol-teamrun-found-item .nol-teamrun-item-name")).toEqual(["codex-lab", "grok-spare"]);
     expect([foundRow(lab), foundRow(spare)].map(t => t.closest(".nol-teamrun-provider-list")?.getAttribute("aria-label"))).toEqual(["Codex", "Grok CLI"]);
@@ -938,23 +943,20 @@ describe("ProvidersViewComponent", () => {
     expect(document.activeElement).toBe(search);
   });
 
-  it("says when it last checked the providers, the oldest check, and checks every enabled provider in the list's order and every tool's version again from its refresh", async () => {
+  it("checks every enabled provider's sign-in and plan in the list's order and every tool's version from its refresh, whose tooltip says so, with no time of the " +
+    "last check", async () => {
     providers = [SampleData.provider, home, desk.withEnabled(false)];
-    const clock = new FakeClock(Date.parse(SampleData.timestamp) + Resources.minuteMilliseconds * 90);
-    TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
-    await create();
+    await withPlan(42);
 
-    expect(texts(".nol-teamrun-checked")).toEqual(["Checked 1 h ago"]);
-    expect(button(".nol-teamrun-check-all").getAttribute("aria-label")).toBe("Check every provider again");
-    clock.advance(Resources.minuteMilliseconds * 60 * 24);
-    await settle();
-    expect(texts(".nol-teamrun-checked")).toEqual(["Checked 1 d ago"]);
+    expect(button(".nol-teamrun-check-all").getAttribute("aria-label")).toBe("Check sign-ins, usage and updates");
+    expect(texts(".nol-teamrun-your-providers .nol-teamrun-part-time")).toEqual([]);
+    expect(element().textContent).not.toMatch(/Checked/);
     button(".nol-teamrun-check-all").click();
     await settle();
 
-    expect(context.requests.filter(t => t.method === "teamrun.providerCheck").map(t => ProviderIdParams.fromJson(t.parameters).providerId))
-      .toEqual(["a2", "a1"]);
-    expect([context.count(MethodName.ProviderKindInstallationCheck), button(".nol-teamrun-check-all").disabled]).toEqual([1, false]);
+    expect(checkedIds()).toEqual(["a1", "a2"]);
+    expect([context.count(MethodName.ProviderKindInstallationCheck), context.count(MethodName.PlanUsageRead), button(".nol-teamrun-check-all").disabled])
+      .toEqual([1, 2, false]);
   });
 
   it("checks the enabled providers three at a time from its refresh, each row showing its result as its check ends, while a hung check holds only its own row",
@@ -963,7 +965,6 @@ describe("ProvidersViewComponent", () => {
       providers = ids.map(t => new Provider(t, "grok", `Desk ${t}`, `D:\\profiles\\grok-${t}`, AuthStatus.Unknown, null, null, null, null, SampleData.timestamp));
       const checks = new Map(ids.map((t): [string, DeferredResponse] => [t, new DeferredResponse()]));
       await create(t => t.answer(MethodName.ProviderCheck, u => checks.get(ProviderIdParams.fromJson(u).providerId)?.promise ?? null));
-      const asked = (): string[] => context.requests.filter(t => t.method === "teamrun.providerCheck").map(t => ProviderIdParams.fromJson(t.parameters).providerId);
       const answer = async (id: string): Promise<void> => {
         checks.get(id)?.resolve(providers.find(t => t.id === id)?.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson() ?? null);
         await settle();
@@ -973,38 +974,103 @@ describe("ProvidersViewComponent", () => {
 
       button(".nol-teamrun-check-all").click();
       await settle();
-      expect(asked()).toEqual(["c1", "c2", "c3"]);
+      expect(checkedIds()).toEqual(["c1", "c2", "c3"]);
       await answer("c2");
-      expect([asked(), statusOf("Desk c2"), statusOf("Desk c1"), texts(".nol-teamrun-checking")]).toEqual([["c1", "c2", "c3", "c4"], signedOut, unknown,
-        [Resources.checkingLabel]]);
+      expect([checkedIds(), statusOf("Desk c2"), statusOf("Desk c1"), isTurning()]).toEqual([["c1", "c2", "c3", "c4"], signedOut, unknown, true]);
       for (const id of ["c3", "c4", "c5"])
         await answer(id);
 
-      expect([asked(), ids.map(t => statusOf(`Desk ${t}`)), texts(".nol-teamrun-checking"), element().querySelector(".nol-teamrun-checked")])
-        .toEqual([ids, [unknown, signedOut, signedOut, signedOut, signedOut], [Resources.checkingLabel], null]);
+      expect([checkedIds(), ids.map(t => statusOf(`Desk ${t}`)), isTurning()])
+        .toEqual([ids, [unknown, signedOut, signedOut, signedOut, signedOut], true]);
       await answer("c1");
-      expect([statusOf("Desk c1"), element().querySelector(".nol-teamrun-checking"), texts(".nol-teamrun-checked").length]).toEqual([signedOut, null, 1]);
+      expect([statusOf("Desk c1"), isTurning()]).toEqual([signedOut, false]);
     });
 
-  it("offers Check every provider again only while a provider can be checked and nothing else runs, with a spinner in the time's place while it checks", async () => {
+  it("offers its refresh only while a provider can be checked and nothing else runs, and only turns its arrow, with no words, while it checks", async () => {
     const checked = new DeferredResponse();
     providers = [home];
     await create(t => t.answer(MethodName.ProviderCheck, () => checked.promise));
-    const time = texts(".nol-teamrun-checked");
+    const said = element().textContent;
 
     button(".nol-teamrun-check-all").click();
     await settle();
-    expect(button(".nol-teamrun-check-all").disabled).toBe(true);
-    expect([texts(".nol-teamrun-checking"), element().querySelector(".nol-teamrun-checked")]).toEqual([[Resources.checkingLabel], null]);
-    expect(element().querySelector(".nol-teamrun-checking nol-spinner")?.getAttribute("role")).toBe("status");
+    expect([button(".nol-teamrun-check-all").disabled, isTurning(), element().textContent]).toEqual([true, true, said]);
     checked.resolve(home.toJson());
     await settle();
-    expect(button(".nol-teamrun-check-all").disabled).toBe(false);
-    expect([element().querySelector(".nol-teamrun-checking"), texts(".nol-teamrun-checked")]).toEqual([null, time]);
-    expect(time).toHaveLength(1);
+    expect([button(".nol-teamrun-check-all").disabled, isTurning(), element().textContent]).toEqual([false, false, said]);
     await choose(".nol-teamrun-disable", row("Home"));
 
-    expect([button(".nol-teamrun-check-all").disabled, element().querySelector(".nol-teamrun-checked")]).toEqual([true, null]);
+    expect(button(".nol-teamrun-check-all").disabled).toBe(true);
+  });
+
+  describe("checking the sign-ins as it opens", () => {
+    const start = Date.parse("2999-12-01T12:00:00.000Z");
+    const checkedAt = (id: string, label: string, minutesAgo: number | null, enabled: boolean = true): Provider =>
+      new Provider(id, "grok", label, `D:\\profiles\\${id}`, AuthStatus.LoggedIn, new ProviderIdentity(`${id}@example.com`), "1.0",
+        Object.isNull(minutesAgo) ? null : new Date(start - minutesAgo * Resources.minuteMilliseconds).toISOString(), null, SampleData.timestamp, enabled);
+    const reopen = async (): Promise<void> => {
+      fixture.destroy();
+      fixture = TestBed.createComponent(ProvidersViewComponent);
+      fixture.autoDetectChanges();
+      await settle();
+    };
+    let clock: FakeClock;
+
+    beforeEach(() => {
+      vi.mocked(SignInChecksService.prototype.isDue).mockRestore();
+      clock = new FakeClock(start);
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+    });
+
+    it("checks each enabled provider not checked for five minutes, three at a time, and no disabled or lately checked one, with no words and no arrow turning", async () => {
+      providers = [checkedAt("n1", "Never", null), checkedAt("n2", "Old", 5), checkedAt("n3", "Recent", 4), checkedAt("n4", "Off", 90, false), checkedAt("n5", "Stale", 60),
+        checkedAt("n6", "Third", 60)];
+      const checks = new Map(["n1", "n2", "n5", "n6"].map((t): [string, DeferredResponse] => [t, new DeferredResponse()]));
+      await create(t => t.answer(MethodName.ProviderCheck, u => checks.get(ProviderIdParams.fromJson(u).providerId)?.promise ?? null));
+
+      expect([checkedIds(), isTurning(), button(".nol-teamrun-check-all").disabled]).toEqual([["n1", "n2", "n5"], false, false]);
+      expect([statusOf("Never"), accountOf("Never"), element().textContent?.includes(Resources.checkingLabel), announced()])
+        .toEqual([Resources.providerStatusLabels[AuthStatus.LoggedIn], "n1@example.com", false, []]);
+      checks.get("n2")?.resolve(checkedAt("n2", "Old", 0).withCheck(AuthStatus.Expired, null, "1.0", SampleData.timestamp, null).toJson());
+      await settle();
+
+      expect([checkedIds(), statusOf("Old"), statusOf("Never")]).toEqual([["n1", "n2", "n5", "n6"], Resources.providerStatusLabels[AuthStatus.Expired],
+        Resources.providerStatusLabels[AuthStatus.LoggedIn]]);
+    });
+
+    it("starts no second check when it opens again right away, slow checks included, and checks again once five minutes passed", async () => {
+      providers = [checkedAt("n1", "Slow", 60)];
+      await create(t => t.answer(MethodName.ProviderCheck, () => new DeferredResponse().promise));
+      expect(checkedIds()).toEqual(["n1"]);
+
+      await reopen();
+      clock.advance(Resources.signInCheckMilliseconds - 1);
+      await reopen();
+      expect(checkedIds()).toEqual(["n1"]);
+      clock.advance(1);
+      await reopen();
+
+      expect(checkedIds()).toEqual(["n1", "n1"]);
+    });
+
+    it("keeps the rows and their actions usable while a check is slow, and says nothing when one can't run", async () => {
+      providers = [checkedAt("n1", "Desk", 60), checkedAt("n2", "Slow", 60)];
+      await create(t => t.answer(MethodName.ProviderCheck, u => ProviderIdParams.fromJson(u).providerId === "n1" ? Promise.reject(new Error("no connection"))
+        : new DeferredResponse().promise));
+
+      expect(checkedIds()).toEqual(["n1", "n2"]);
+      expect([statusOf("Desk"), accountOf("Desk"), element().querySelector("[role='alert']"), context.noticeText()])
+        .toEqual([Resources.providerStatusLabels[AuthStatus.LoggedIn], "n1@example.com", null, null]);
+      expect(await offOf([".nol-teamrun-edit", ".nol-teamrun-check", ".nol-teamrun-disable", ".nol-teamrun-remove"], row("Slow"))).toEqual([false, false, false, false]);
+    });
+
+    it("says on the row why a check failed", async () => {
+      providers = [checkedAt("n1", "Desk", 60)];
+      await create(t => t.answer(MethodName.ProviderCheck, () => checkedAt("n1", "Desk", 0).withCheck(AuthStatus.Error, null, "1.0", SampleData.timestamp,
+        "The provider can't be reached.").toJson()));
+
+      expect([accountOf("Desk"), texts(".nol-teamrun-account-failed", row("Desk"))]).toEqual(["The provider can't be reached.", ["The provider can't be reached."]]);
+    });
   });
 
   describe("adding a provider in place", () => {
@@ -1839,7 +1905,7 @@ describe("ProvidersViewComponent", () => {
       expect(note.top).toBeGreaterThanOrEqual(edgesOf(".nol-teamrun-name-cell").bottom);
       const said = document.createRange();
       said.selectNodeContents(Required.of(row("Work").querySelector(".nol-teamrun-reset-note")));
-      AppearanceFixture.expectPixels(said.getBoundingClientRect().left, edgesOf(".nol-teamrun-item-text").left);
+      AppearanceFixture.expectPixels(said.getBoundingClientRect().left, edgesOf(".nol-teamrun-account").left);
     });
 
     it("offers the one that ends first of several resets of one kind, and each of them once opened, and then shows the rest", async () => {
@@ -2177,13 +2243,15 @@ describe("ProvidersViewComponent", () => {
     await Wait.until(() => expect(document.activeElement).toBe(button(".nol-teamrun-row-menu", row("Work"))));
   });
 
-  it("disables a provider, showing it disabled with why, no usage, and only Edit, Enable and Remove, and enables it again as it was", async () => {
+  it("disables a provider, showing it under Disabled with why, no usage, and only Edit, Enable and Remove, and enables it again as it was", async () => {
     await withPlan(42);
 
     await choose(".nol-teamrun-disable", row("Work"));
+    disabledTitle().click();
+    await settle();
 
     expect(ProviderEnabledParams.fromJson(context.parametersOf(MethodName.ProviderSetEnabled))).toEqual(new ProviderEnabledParams("a1", false));
-    expect([statusOf("Work"), accountOf("Work")]).toEqual([Resources.disabledProviderLabel, Resources.disabledProviderLabel]);
+    expect([statusOf("Work"), accountOf("Work")]).toEqual([Resources.disabledProviderLabel, "Account not reported"]);
     expect(texts(".nol-teamrun-meter-text, .nol-teamrun-no-limits", row("Work"))).toEqual([]);
     expect(await actions(row("Work"))).toEqual(["Edit…", "Show profile folder", "Enable", "Remove…"]);
     expect(row("Work").querySelector(".nol-teamrun-item-name")?.classList).toContain("nol-teamrun-unavailable");
@@ -2196,6 +2264,7 @@ describe("ProvidersViewComponent", () => {
 
     await choose(".nol-teamrun-enable", row("Work"));
 
+    expect(nameOf("Work")).toBe("Your providers");
     expect(context.requests.filter(t => t.method === "teamrun.providerSetEnabled").map(t => ProviderEnabledParams.fromJson(t.parameters).enabled))
       .toEqual([false, true]);
     expect(statusOf("Work")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedIn]);
@@ -2204,9 +2273,97 @@ describe("ProvidersViewComponent", () => {
     expect(context.count(MethodName.PlanUsageRead)).toBe(1);
   });
 
+  describe("the Disabled part", () => {
+    const off = (id: string, kind: string, label: string): Provider => signedIn(id, kind, label).withEnabled(false);
+    const body = (): HTMLElement | null => element().querySelector<HTMLElement>(`#${Resources.disabledProvidersBodyId}`);
+    const shownOf = (): unknown[] => [disabledTitle().getAttribute("aria-expanded"), body()?.hidden, texts(".nol-teamrun-disabled-count")];
+
+    it("lists the enabled providers first and the disabled ones below, folded, under Disabled with their number, by kind and name, a kind with some of each in both", async () => {
+      providers.push(off("d1", "grok", "Zoo"), off("d2", "grok", "attic"), off("d3", "codex", "Client"));
+      await create();
+
+      expect([headings(".nol-teamrun-your-providers [aria-label='Your providers']"), headings(".nol-teamrun-lower-part")])
+        .toEqual([["Codex 1", "Grok CLI 1"], ["Codex 1", "Grok CLI 2"]]);
+      expect(texts(".nol-teamrun-lower-part .nol-teamrun-item-name")).toEqual(["Client", "attic", "Zoo"]);
+      expect([texts(".nol-teamrun-disabled-header .nol-section-header-label"), disabledTitle().getAttribute("aria-controls"), body()?.getAttribute("aria-label"), ...shownOf()])
+        .toEqual([["Disabled"], Resources.disabledProvidersBodyId, "Disabled", "false", true, ["3"]]);
+      expect(row("Client").getClientRects()).toHaveLength(0);
+    });
+
+    it("shows no Disabled part while none is disabled, and says that none is enabled while all are", async () => {
+      await create();
+      expect(element().querySelector(".nol-teamrun-disabled-header, .nol-teamrun-lower-part")).toBeNull();
+
+      for (const label of ["Work", "Home"])
+        await choose(".nol-teamrun-disable", row(label));
+
+      expect([texts(".nol-teamrun-your-providers .nol-teamrun-list-empty"), headings(".nol-teamrun-your-providers [aria-label='Your providers']"), shownOf()])
+        .toEqual([[Resources.noEnabledProviders], [], ["false", true, ["2"]]]);
+    });
+
+    it("stays as the person left it, in TeamRun's layout beside the other folds", async () => {
+      providers.push(off("d1", "grok", "Zoo"));
+      const saved: unknown[] = [];
+      await create(t => t.answer(MethodName.ProjectsLayoutRead, () => ({ [Resources.collapsedGroupsField]: ["Chats"] }))
+        .answer(MethodName.ProjectsLayoutSave, u => {
+          const kept = ProjectsLayoutSaveParams.fromJson(u).layout;
+          saved.push(kept[Resources.collapsedGroupsField]);
+          return kept;
+        }));
+
+      disabledTitle().click();
+      await settle();
+      expect(shownOf()).toEqual(["true", false, ["1"]]);
+      fixture.destroy();
+      fixture = TestBed.createComponent(ProvidersViewComponent);
+      fixture.autoDetectChanges();
+      await settle();
+      expect(shownOf()).toEqual(["true", false, ["1"]]);
+      disabledTitle().click();
+      await settle();
+
+      expect([shownOf(), saved]).toEqual([["false", true, ["1"]], [["Chats", "OpenDisabledProviders"], ["Chats"]]]);
+    });
+
+    it("shows a disabled provider's account and plan, which its last check named, or else what that check found, and never Disabled again", async () => {
+      providers.push(subscribed("d1", "codex", "Client", new ProviderIdentity("client@example.com", "pro")).withEnabled(false), off("d2", "codex", "Unnamed"),
+        desk.withEnabled(false));
+      await create();
+
+      expect([accountOf("Client"), texts(".nol-teamrun-plan-tag", row("Client")), statusOf("Client"), accountOf("Unnamed"), accountOf("Desk")])
+        .toEqual(["client@example.com", ["Pro"], Resources.disabledProviderLabel, "Account not reported", Resources.providerStatusLabels[AuthStatus.LoggedOut]]);
+    });
+
+    it("moves a provider disabled and enabled from the keyboard to the other part at once, with the focus on it, or on the folded part's title", async () => {
+      await create();
+      const pick = async (selector: string, label: string): Promise<void> => {
+        const opener = button(".nol-teamrun-row-menu", row(label));
+        opener.focus();
+        await userEvent.keyboard("{Enter}");
+        await Wait.until(() => expect(menu()).not.toBeNull());
+        const wanted = button(selector, Required.of(menu()));
+        while (document.activeElement !== wanted)
+          await userEvent.keyboard("{ArrowDown}");
+        await userEvent.keyboard("{Enter}");
+        await Wait.until(() => expect(menu()).toBeNull());
+      };
+
+      await pick(".nol-teamrun-disable", "Home");
+      await Wait.until(() => expect([nameOf("Home"), document.activeElement === disabledTitle()]).toEqual(["Disabled", true]));
+      await userEvent.keyboard("{Enter}");
+      await Wait.until(() => expect(shownOf()).toEqual(["true", false, ["1"]]));
+      await pick(".nol-teamrun-enable", "Home");
+      await Wait.until(() => expect([nameOf("Home"), document.activeElement === button(".nol-teamrun-row-menu", row("Home"))]).toEqual(["Your providers", true]));
+      await pick(".nol-teamrun-disable", "Work");
+      await Wait.until(() => expect([nameOf("Work"), document.activeElement === button(".nol-teamrun-row-menu", row("Work"))]).toEqual(["Disabled", true]));
+    });
+  });
+
   it("reads no usage for a disabled provider and offers it no Install or Sign in", async () => {
     providers = [SampleData.provider.withEnabled(false), home.withEnabled(false)];
     await create(t => t.answer(MethodName.PlanUsageRead, () => plan(42).toJson()));
+    disabledTitle().click();
+    await settle();
 
     expect(context.count(MethodName.PlanUsageRead)).toBe(0);
     expect(await actions(row("Home"))).toEqual(["Edit…", "Show profile folder", "Enable", "Remove…"]);
@@ -2644,7 +2801,7 @@ describe("ProvidersViewComponent", () => {
     expect([store.terminalSessions().size, element().querySelector(".nol-teamrun-sign-in-terminal")]).toEqual([0, null]);
   });
 
-  it("names on a used-up provider's row which limit it used up, in the warning line above its account, and keeps its plan and limits", async () => {
+  it("names on a used-up provider's row which limit it used up, in the warning line under its account, and keeps its plan and limits", async () => {
     await create(t => t.answer(MethodName.PlanUsageRead, () => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 30, null),
       new PlanWindow(PlanWindowName.Weekly, 100, null)], "2026-10-22T09:00:00.000Z", "plus", true, null).toJson()));
 
@@ -2707,7 +2864,7 @@ describe("ProvidersViewComponent", () => {
 
     await Wait.until(() => expect(statusOf("Space")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedOut]));
     expect([headNote("antigravity"), headActions("antigravity"), texts("nol-teamrun-provider-step button", row("Space")), signInOff(row("Space"))])
-      .toEqual([[], [], [Resources.signInLabel], false]);
+      .toEqual([["updates by itself"], [], [Resources.signInLabel], false]);
   });
 
   it("installs a Not installed provider's kind from its row as Add provider does, with its progress on the heading, then checks the kind's providers and " +
@@ -2734,7 +2891,7 @@ describe("ProvidersViewComponent", () => {
 
     expect([context.count(MethodName.ProviderCheck) - checked, ProviderIdParams.fromJson(context.parametersOf(MethodName.ProviderCheck)).providerId, statusOf("Space"),
       headNote("antigravity"), element().querySelector("nol-teamrun-provider-add"), context.count(MethodName.ProviderCreate)])
-      .toEqual([1, "a4", Resources.providerStatusLabels[AuthStatus.LoggedOut], [], null, 0]);
+      .toEqual([1, "a4", Resources.providerStatusLabels[AuthStatus.LoggedOut], ["updates by itself"], null, 0]);
   });
 
   it("checks a kind's providers once an install started elsewhere ends, says Checking… in place of their last check's error until it answers, then offers " +
@@ -2861,14 +3018,14 @@ describe("ProvidersViewComponent", () => {
       expect([headNote("antigravity"), headActions("antigravity"), update.getAttribute("aria-label")])
         .toEqual([["version 1.21.0 is available"], ["Update to 1.21.0"], "Update to 1.21.0 Antigravity"]);
       expect([headNote("codex"), headActions("codex"), headNote("grok"), headActions("grok")])
-        .toEqual([["update with brew upgrade"], [], ["update with grok update"], []]);
+        .toEqual([["Version 0.166.0 · update with brew upgrade"], [], ["Version 1.0.4 · update with grok update"], []]);
       context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("grok", ProviderKindInstallState.Installed, null, 0, 0, "1.0.4", null, true,
         null, "D:\\tools\\grok\\grok.exe").toJson());
       context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("codex", ProviderKindInstallState.Installed, null, 0, 0, "0.163.0", "0.174.0",
         true, null, "C:\\Users\\ana\\AppData\\Roaming\\npm\\codex.cmd").toJson());
       await settle();
       expect([headNote("grok"), headActions("grok"), headNote("codex"), headActions("codex")])
-        .toEqual([["update with grok update"], [], ["version 0.174.0 is available"], ["Update to 0.174.0"]]);
+        .toEqual([["Version 1.0.4 · update with grok update"], [], ["version 0.174.0 is available"], ["Update to 0.174.0"]]);
       update.click();
       await settle();
 
@@ -2947,7 +3104,7 @@ describe("ProvidersViewComponent", () => {
       const check = button(".nol-teamrun-found-providers .nol-teamrun-update-checks .nol-teamrun-check-updates");
 
       expect([texts(".nol-teamrun-found-providers .nol-teamrun-update-checks-note"), check.textContent?.trim(), check.disabled, headNote("antigravity")])
-        .toEqual([[Resources.toolUpdateChecksNote], Resources.checkUpdatesLabel, false, []]);
+        .toEqual([[Resources.toolUpdateChecksNote], Resources.checkUpdatesLabel, false, ["Version 1.20.0 · updates by itself"]]);
       expect(element().querySelector(".nol-teamrun-update-checks")?.getAttribute("role")).toBe("note");
       check.click();
       await settle();
@@ -3336,7 +3493,7 @@ describe("ProvidersViewComponent", () => {
     expect([await offOf([".nol-teamrun-sign-out"], row("Lounge")), await offOf([".nol-teamrun-sign-out"], row("Wing"))]).toEqual([[false], [false]]);
   });
 
-  it("says on a kind's heading that an update waits until nothing uses it, then what TeamRun last updated it to and when", async () => {
+  it("says on a kind's heading that an update waits until nothing uses it, then the version it runs, with what TeamRun last updated it to and when in the tooltip", async () => {
     const at = new Date(2026, 11, 22, 10, 30).toISOString();
     await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 0, 0, "1.3.0", null, true, null, null, null, true));
 
@@ -3345,7 +3502,34 @@ describe("ProvidersViewComponent", () => {
       new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.4.0", null, true, null, null, null, false, "1.4.0", at).toJson());
     await settle();
 
-    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([[`updated to 1.4.0 on ${new TimeFormatService().shortDate(at)}`], []]);
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([["Version 1.4.0 · updates by itself"], []]);
+    const note = button(".nol-teamrun-group-note", headOf("antigravity"));
+    await userEvent.hover(note);
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
+      .toBe(`Updated to 1.4.0 on ${new TimeFormatService().shortDate(at)}`));
+    await userEvent.unhover(note);
+  });
+
+  it("says who updates a kind's tool: TeamRun by itself, TeamRun once the person agrees, nobody while Noldova Desktop looks for no updates, or the tool's own way", async () => {
+    const at = (kind: string, version: string | null): JsonValue => new ProviderKindInstallation(kind, ProviderKindInstallState.Installed, null, 0, 0, version).toJson();
+    providers.push(signedIn("c3", "claude", "Desk"));
+    await create(t => t.answer(MethodName.ProviderKindInstallationList, () => [at("codex", "0.166.0"), at("grok", "1.0.4"), at("claude", null)])
+      .answer(MethodName.ProviderToolList, () => [new ProviderTool("grok", true, "1.0.4", null, null, "update with grok update").toJson()]));
+    const notes = (): string[][] => ["codex", "grok", "claude"].map(headNote);
+    const own = ["Version 1.0.4 · update with grok update"];
+
+    expect(notes()).toEqual([["Version 0.166.0 · updates by itself"], own, ["updates by itself"]]);
+    context.changeSetting("teamrun.providerUpdates", "Ask");
+    await settle();
+    expect(notes()).toEqual([["Version 0.166.0 · asks before it updates"], own, ["asks before it updates"]]);
+    context.changeSetting("desktop.updateChecks", "OnRequest");
+    await settle();
+    expect(notes()).toEqual([["Version 0.166.0 · update checks are off"], own, ["update checks are off"]]);
+    context.changeSetting("desktop.updateChecks", "AtStart");
+    context.changeSetting("teamrun.providerUpdates", "Automatic");
+    await settle();
+
+    expect(notes()).toEqual([["Version 0.166.0 · updates by itself"], own, ["updates by itself"]]);
   });
 
   it("shows a kind's update on its heading, then why it failed in its providers' account place until a later state clears it", async () => {
@@ -3385,7 +3569,7 @@ describe("ProvidersViewComponent", () => {
     context.emit(EventName.StateInvalidated, null);
     await settle();
 
-    expect(texts(".nol-teamrun-item-name")).toEqual(["Work", "Home", "Old"]);
+    expect(texts(".nol-teamrun-item-name")).toEqual(["Work", "Old", "Home"]);
     expect([kindOf("Home"), kindOf("Old"), kindOf("Work")]).toEqual(["grok", "gemini", "codex"]);
     expect(statusOf("Old")).not.toBe(Resources.unsupportedProviderLabel);
     expect(texts(".nol-teamrun-kinds-failed .nol-teamrun-error-text")).toEqual([Resources.kindsUnavailableForProviders]);
@@ -3520,6 +3704,8 @@ describe("ProvidersViewComponent", () => {
       range.selectNodeContents(titleText(shown));
       return range.getBoundingClientRect();
     };
+    const edge = (list: Element): { left: number; right: number } => ({ left: box(list).left + space(2), right: box(list).right - space(2) });
+    const rowHeight = (): number => Number.parseFloat(lookOf("height: var(--nol-row-height)", "height"));
     const parts: readonly string[] = [".nol-teamrun-your-providers", ".nol-teamrun-found-providers"];
     const lookOf = (css: string, property: keyof CSSStyleDeclaration): string => {
       const probe = element().appendChild(document.createElement("span"));
@@ -3647,39 +3833,92 @@ describe("ProvidersViewComponent", () => {
       AppearanceFixture.expectPixels(box(retry).height, AppearanceFixture.measureLook("button-height"));
     });
 
-    it("frames each list in a card with the menu border and the card's corners and a line in that border between its rows but none after the last, and spaces the " +
-      "parts apart with Add provider between them", async () => {
-      providers.push(signedIn("c1", "codex", "Second"));
-      await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
+    it("shows its rows without a frame, each a row high with the row gap between them and tinted under the pointer, in the Disabled part and Found too, and " +
+      "spaces the parts apart with Add provider between them", async () => {
+      providers.push(signedIn("c1", "codex", "Second"), subscribed("c2", "codex", "Third", new ProviderIdentity("third@example.com", "pro")).withEnabled(false),
+        signedIn("c4", "codex", "Fourth").withEnabled(false), subscribed("c5", "claude", "Lapsed", new ProviderIdentity("agent-1@example.com", "max"))
+          .withCheck(AuthStatus.Expired, new ProviderIdentity("agent-1@example.com", "max"), "1.0", SampleData.timestamp, null));
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await create(t => t.answer(MethodName.PlanUsageRead, () => plan(42).toJson())
+        .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab, spare]).toJson()));
+      disabledTitle().click();
+      element().style.width = "60rem";
+      await settle();
       const yours = part(element(), ".nol-teamrun-your-providers");
       const found = part(element(), ".nol-teamrun-found-providers");
-      const list = part(yours, ".nol-teamrun-provider-list");
-      const items = [...list.querySelectorAll<HTMLElement>(".nol-teamrun-item")];
-      const border = lookOf("border-top: var(--nol-border-width) solid var(--nol-menu-border)", "borderTopWidth");
-      const borderColor = lookOf("border-top: var(--nol-border-width) solid var(--nol-menu-border)", "borderTopColor");
-      const radius = lookOf("border-radius: var(--nol-radius-medium)", "borderTopLeftRadius");
-      const width = Number.parseFloat(border);
+      const lists = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-provider-list")];
 
-      expect(width).toBeGreaterThan(0);
-      for (const target of [list, part(found, ".nol-teamrun-provider-list")]) {
-        expect([style(target).borderTopWidth, style(target).borderBottomWidth, style(target).borderLeftWidth, style(target).borderRightWidth])
-          .toEqual([border, border, border, border]);
-        expect([style(target).borderTopColor, style(target).borderBottomColor]).toEqual([borderColor, borderColor]);
-        expect([style(target).borderTopLeftRadius, style(target).borderBottomRightRadius]).toEqual([radius, radius]);
+      expect(lists.length).toBe(6);
+      for (const list of lists) {
+        expect([style(list).borderTopWidth, style(list).borderLeftWidth, style(list).backgroundColor]).toEqual(["0px", "0px", lookOf("background-color: transparent", "backgroundColor")]);
+        const items = [...list.querySelectorAll<HTMLElement>(".nol-teamrun-item")];
+        for (const [index, item] of items.entries()) {
+          if (!Object.is(item, row("Home"))) {
+            AppearanceFixture.expectPixels(box(item).height, AppearanceFixture.toPixels(1.5));
+            AppearanceFixture.expectPixels(box(item).height, rowHeight());
+          }
+          expect([style(item).borderTopWidth, style(item).borderBottomWidth, style(item).backgroundImage]).toEqual(["0px", "0px", "none"]);
+          if (index > 0)
+            AppearanceFixture.expectPixels(box(item).top - box(items[index - 1] ?? list).bottom, AppearanceFixture.toPixels(0.125));
+          item.setAttribute("data-nol-state", "Hover");
+          expect([style(item).backgroundImage === "none", style(item).outlineStyle]).toEqual(forcedColors === "active" ? [true, "dashed"] : [false, "none"]);
+          item.removeAttribute("data-nol-state");
+        }
       }
-      expect(items.map(t => style(t).borderTopWidth)).toEqual(["0px", border]);
-      expect(style(items[1] ?? list).borderTopColor).toBe(borderColor);
-      expect(items.map(t => style(t).borderBottomWidth)).toEqual(["0px", "0px"]);
-      AppearanceFixture.expectPixels(box(items[0] ?? list).top, box(list).top + width);
-      AppearanceFixture.expectPixels(box(items[1] ?? list).bottom, box(list).bottom - width);
       AppearanceFixture.expectPixels(box(button(".nol-teamrun-add")).top - box(yours).bottom, space(6));
       AppearanceFixture.expectPixels(box(found).top - box(button(".nol-teamrun-add")).bottom, space(6));
-      AppearanceFixture.expectPixels(box(button(".nol-teamrun-add")).left, box(list).left);
+      AppearanceFixture.expectPixels(box(button(".nol-teamrun-add")).left, edge(part(yours, ".nol-teamrun-provider-list")).left);
       expect([...button(".nol-teamrun-add").classList].filter(t => t.startsWith("nol-button-"))).toEqual([]);
     });
 
-    it("heads each kind's group with its name in small text and its count muted, flush with the section title's and the card's left edge, half a rem above its " +
-      "card and a rem under the card before it, with no rule between the groups", async () => {
+    it("moves and hides nothing in a row while the pointer or the focus is on it, enabled, disabled, expired, failed or found", async () => {
+      providers.push(subscribed("c2", "codex", "Third", new ProviderIdentity("third@example.com", "pro")).withEnabled(false),
+        subscribed("c5", "claude", "Lapsed", new ProviderIdentity("agent-1@example.com", "max"))
+          .withCheck(AuthStatus.Expired, new ProviderIdentity("agent-1@example.com", "max"), "1.0", SampleData.timestamp, null));
+      await create(t => t.answer(MethodName.PlanUsageRead, () => plan(42).toJson())
+        .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
+      disabledTitle().click();
+      element().style.width = "60rem";
+      await settle();
+      const items = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-item")];
+      const boxesOf = (item: HTMLElement): readonly (readonly [string, string, number, number, number, number])[] => [item, ...item.querySelectorAll<HTMLElement>("*")]
+        .map(t => [t.className, `${style(t).display} ${style(t).visibility} ${style(t).opacity}`, box(t).left, box(t).top, box(t).width, box(t).height]);
+
+      expect(items).toHaveLength(5);
+      for (const item of items) {
+        const still = boxesOf(item);
+        await userEvent.hover(part(item, ".nol-teamrun-item-name"));
+        expect(boxesOf(item)).toEqual(still);
+        const control = part(item, "button");
+        await userEvent.unhover(item);
+        control.focus();
+        await settle();
+        expect([document.activeElement === control, boxesOf(item)]).toEqual([true, still]);
+        control.blur();
+      }
+    });
+
+    it("puts the Disabled title on the titles' start edge with its number right beside it, and its rows' account and plan in the enabled rows' columns", async () => {
+      providers = [subscribed("e1", "codex", "Work", new ProviderIdentity("work@example.com", "pro")),
+        subscribed("e2", "codex", "A much longer name", new ProviderIdentity("client@example.com", "plus")).withEnabled(false)];
+      await create(t => t.answer(MethodName.PlanUsageRead, () => plan(42).toJson()));
+      disabledTitle().click();
+      element().style.width = "60rem";
+      await settle();
+      const header = part(element(), ".nol-teamrun-disabled-header");
+      const count = part(element(), ".nol-teamrun-disabled-count");
+      const [enabled, disabled] = [row("Work"), row("A much longer name")];
+
+      AppearanceFixture.expectPixels(box(part(header, ".nol-section-header-label")).left, titleBox(part(element(), ".nol-teamrun-your-providers")).left);
+      expect(box(count).left - box(part(header, ".nol-section-header-caret")).right).toBeLessThanOrEqual(space(4));
+      expect(box(count).left).toBeGreaterThanOrEqual(box(part(header, ".nol-section-header-caret")).right);
+      expect(Math.abs(box(count).top + box(count).height / 2 - (box(header).top + box(header).height / 2))).toBeLessThanOrEqual(1);
+      for (const selector of [".nol-teamrun-account", ".nol-teamrun-plan-tag", ".nol-teamrun-row-menu"])
+        AppearanceFixture.expectPixels(box(part(disabled, selector)).left, box(part(enabled, selector)).left);
+    });
+
+    it("heads each kind's group with its name in small text and its count muted, flush with the section title's and the rows' start edge, half a rem above its " +
+      "rows and a rem under the rows before it, with no rule between the groups", async () => {
       providers.push(signedIn("c3", "codex", "Overnight builds"));
       await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab, spare]).toJson()));
 
@@ -3688,15 +3927,15 @@ describe("ProvidersViewComponent", () => {
         const groups = part(shown, ".nol-teamrun-provider-groups");
         const heads = [...groups.querySelectorAll<HTMLElement>(".nol-teamrun-group-head")];
         const lists = [...groups.querySelectorAll<HTMLElement>(".nol-teamrun-provider-list")];
-        expect([heads.length, lists.length, [...groups.children].map(t => t.tagName), heads.map(t => t.firstElementChild?.tagName)])
+        expect([heads.length, lists.length, [...part(groups, ".nol-teamrun-provider-part").children].map(t => t.tagName), heads.map(t => t.firstElementChild?.tagName)])
           .toEqual([2, 2, ["DIV", "UL", "DIV", "UL"], ["H5", "H5"]]);
         for (const [index, head] of heads.entries()) {
           const list = lists[index] ?? head;
           const name = part(head, ".nol-teamrun-group-name");
           const count = part(head, ".nol-teamrun-group-count");
           AppearanceFixture.expectPixels(box(head).left, titleBox(shown).left);
-          AppearanceFixture.expectPixels(box(name).left, box(list).left);
-          AppearanceFixture.expectPixels(box(head).left, box(list).left);
+          AppearanceFixture.expectPixels(box(name).left, edge(list).left);
+          AppearanceFixture.expectPixels(box(head).left, edge(list).left);
           AppearanceFixture.expectPixels(box(count).left - box(name).right, space(2));
           AppearanceFixture.expectPixels(box(list).top - box(head).bottom, space(2));
           AppearanceFixture.expectPixels(Number.parseFloat(style(name).fontSize), AppearanceFixture.measureLook("text-small"));
@@ -3708,7 +3947,7 @@ describe("ProvidersViewComponent", () => {
       }
     });
 
-    it("puts a kind's update notice half a rem after its count in muted text and Update to <n> at its card's right edge, centred on the heading, with the card " +
+    it("puts a kind's update notice half a rem after its count in muted text and Update to <n> at its rows' end edge, centred on the heading, with the rows " +
       "still half a rem under it", async () => {
       await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.20.0", "1.21.0"));
       const head = headOf("antigravity");
@@ -3719,9 +3958,9 @@ describe("ProvidersViewComponent", () => {
       const update = part(head, ".nol-teamrun-update");
       const center = (target: Element): number => box(target).top + box(target).height / 2;
 
-      AppearanceFixture.expectPixels(box(name).left, box(list).left);
+      AppearanceFixture.expectPixels(box(name).left, edge(list).left);
       AppearanceFixture.expectPixels(box(note).left - box(count).right, space(2));
-      AppearanceFixture.expectPixels(box(update).right, box(list).right);
+      AppearanceFixture.expectPixels(box(update).right, edge(list).right);
       AppearanceFixture.expectPixels(box(list).top - box(head).bottom, space(2));
       expect(Math.abs(center(update) - center(part(head, ".nol-teamrun-group-heading")))).toBeLessThanOrEqual(1);
       expect([Math.abs(box(note).bottom - box(count).bottom) <= 1, style(note).color, Number.parseFloat(style(note).fontSize)])
@@ -3729,7 +3968,7 @@ describe("ProvidersViewComponent", () => {
       expect(update.classList).toContain("nol-button-outlined");
     });
 
-    it("puts what TeamRun says about how it runs a kind on a muted line of its own between the kind's heading and its card, from the card's left edge, half a " +
+    it("puts what TeamRun says about how it runs a kind on a muted line of its own between the kind's heading and its rows, from the rows' start edge, half a " +
       "rem from each", async () => {
       const said = "TeamRun's chats show in the app's recent chats until TeamRun downloads its app server.";
       await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.20.0", null, true, null, null, said));
@@ -3738,16 +3977,16 @@ describe("ProvidersViewComponent", () => {
       const name = part(head, ".nol-teamrun-group-name");
       const notice = part(element(), ".nol-teamrun-your-providers .nol-teamrun-group-notice[data-kind=\"antigravity\"]");
 
-      expect([notice.textContent?.trim(), element().querySelectorAll(".nol-teamrun-group-notice").length, head.querySelector(".nol-teamrun-group-note")])
-        .toEqual([said, 1, null]);
-      AppearanceFixture.expectPixels(textBox(notice).left, box(list).left);
-      AppearanceFixture.expectPixels(box(notice).right, box(list).right);
+      expect([notice.textContent?.trim(), element().querySelectorAll(".nol-teamrun-group-notice").length, headNote("antigravity").join()])
+        .toEqual([said, 1, "Version 1.20.0 · updates by itself"]);
+      AppearanceFixture.expectPixels(textBox(notice).left, edge(list).left);
+      AppearanceFixture.expectPixels(box(notice).right, edge(list).right);
       AppearanceFixture.expectPixels(box(notice).top - box(head).bottom, space(2));
       AppearanceFixture.expectPixels(box(list).top - box(notice).bottom, space(2));
       expect([style(notice).color, style(notice).fontSize]).toEqual([lookOf("color: var(--nol-text-muted)", "color"), style(name).fontSize]);
     });
 
-    it("keeps a heading with Update to <n> or Installing and Cancel at a plain heading's height, so its card sits as far under its text", async () => {
+    it("keeps a heading with Update to <n> or Installing and Cancel at a plain heading's height, so its rows sit as far under its text", async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       providers.push(signedIn("c3", "codex", "Overnight builds"), spaceProvider);
       await create(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), grok.toJson(), antigravity.toJson()])
@@ -3765,33 +4004,10 @@ describe("ProvidersViewComponent", () => {
       }
     });
 
-    it("draws each group's card on the side panels' darker fill, with a border at least as distinct from the page as the design's line, and in the system's " +
-      "colour under forced colours", async () => {
-      AppearanceFixture.apply(DefaultTheme.theme, mode);
-      await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab, spare]).toJson()));
-      const page = lookOf("background-color: var(--nol-panel)", "backgroundColor");
-      const lists = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-provider-list")];
-
-      expect(lists.length).toBeGreaterThan(1);
-      for (const list of lists) {
-        const sides = [style(list).borderTopColor, style(list).borderRightColor, style(list).borderBottomColor, style(list).borderLeftColor];
-        expect([style(list).borderTopStyle, style(list).backgroundColor, new Set(sides).size])
-          .toEqual(["solid", lookOf("background-color: var(--nol-window)", "backgroundColor"), 1]);
-        if (forcedColors === "none")
-          expect(style(list).backgroundColor).not.toBe(page);
-        AppearanceFixture.expectPixels(Number.parseFloat(style(list).borderTopWidth), Number.parseFloat(lookOf("border-top: var(--nol-border-width) solid", "borderTopWidth")));
-        if (forcedColors === "none")
-          expect(AppearanceFixture.contrast(style(list).borderTopColor, page), `the card's border ${style(list).borderTopColor} on the page ${page}`)
-            .toBeGreaterThanOrEqual(mode === ThemeMode.Dark ? 1.39 : 1.28);
-        else
-          expect(style(list).borderTopColor).toBe(lookOf("border-top: 1px solid CanvasText", "borderTopColor"));
-      }
-    });
-
-    it("insets each row a rem inside its card, lines the plan, limits and menu up across the rows and the kinds' groups, and keeps each provider's name on one " +
-      "line and its account on the line under it", async () => {
+    it("puts each row's name, account, plan, limits and menu on one line, in columns that line up across the rows and the kinds' groups, a long address cut", async () => {
       const address = "someone-with-a-very-long-address-that-runs-well-past-the-account-column-of-a-wide-pane@example-organization-with-a-long-name.com";
-      providers.push(signedIn("c3", "codex", "Overnight builds"), subscribed("c4", "grok", "Lab", new ProviderIdentity(address, "basic")));
+      providers = [SampleData.provider, signedIn("c3", "codex", "Overnight builds"), subscribed("c4", "grok", "Lab", new ProviderIdentity(address, "basic")),
+        subscribed("c5", "grok", "Home", new ProviderIdentity("person@example.com"))];
       await withPlan(42);
       element().style.width = "60rem";
       await settle();
@@ -3801,17 +4017,16 @@ describe("ProvidersViewComponent", () => {
       expect([items.length, new Set(items.map(t => t.closest(".nol-teamrun-provider-list"))).size]).toEqual([4, 2]);
       for (const item of items) {
         const list = item.closest(".nol-teamrun-provider-list") ?? item;
-        const width = Number.parseFloat(style(list).borderTopWidth);
         const name = part(item, ".nol-teamrun-item-name");
         const account = part(item, ".nol-teamrun-account");
-        AppearanceFixture.expectPixels(box(part(item, ".nol-teamrun-status-dot")).left, box(list).left + width + space(3));
-        AppearanceFixture.expectPixels(box(part(item, ".nol-teamrun-row-menu")).right, box(list).right - width - space(3));
-        AppearanceFixture.expectPixels(Number.parseFloat(style(item).paddingTop), 0.5625 * Number.parseFloat(style(document.documentElement).fontSize));
-        for (const selector of [".nol-teamrun-plan-cell", ".nol-teamrun-limits-cell", ".nol-teamrun-menu-cell"])
+        AppearanceFixture.expectPixels(box(part(item, ".nol-teamrun-status-dot")).left, edge(list).left);
+        AppearanceFixture.expectPixels(box(part(item, ".nol-teamrun-row-menu")).right, edge(list).right);
+        for (const selector of [".nol-teamrun-plan-cell", ".nol-teamrun-limits-cell"])
           AppearanceFixture.expectPixels(startOf(item, selector), startOf(items[0] ?? item, selector));
         AppearanceFixture.expectPixels(box(name).left - box(part(item, ".nol-teamrun-status-dot")).right, space(2));
-        AppearanceFixture.expectPixels(box(account).left, box(name).left);
-        expect(box(account).top).toBeGreaterThanOrEqual(box(name).bottom - 0.5);
+        AppearanceFixture.expectPixels(box(account).left, box(part(items[0] ?? item, ".nol-teamrun-account")).left);
+        expect(box(account).left - box(name).right).toBeGreaterThanOrEqual(space(4) - 0.5);
+        AppearanceFixture.expectPixels(box(account).top, box(name).top);
         expect([lines(name), lines(account)]).toEqual([1, 1]);
       }
       expect(style(part(row("Lab"), ".nol-teamrun-item-name")).color).toBe(lookOf("color: var(--nol-text-strong)", "color"));
@@ -3832,7 +4047,7 @@ describe("ProvidersViewComponent", () => {
         expect([header.tagName, caret.textContent?.trim()]).toEqual(["NOL-SECTION-HEADER", "keyboard_arrow_down"]);
         expect(box(caret).left).toBeGreaterThanOrEqual(box(label).right);
         expect(box(caret).right).toBeLessThan(box(time).left);
-        AppearanceFixture.expectPixels(box(label).left, box(list).left);
+        AppearanceFixture.expectPixels(box(label).left, edge(list).left);
         expect(style(header).borderTopLeftRadius).toBe(lookOf("border-radius: var(--nol-row-radius)", "borderTopLeftRadius"));
         header.setAttribute("data-nol-state", "Hover");
         await settle();
@@ -3918,7 +4133,7 @@ describe("ProvidersViewComponent", () => {
         const screen = part(card, ".nol-teamrun-terminal-screen");
         AppearanceFixture.expectPixels(box(card).left, list.left);
         AppearanceFixture.expectPixels(box(card).right, list.right);
-        AppearanceFixture.expectPixels(box(card).top - list.bottom, space(3));
+        AppearanceFixture.expectPixels(box(card).top - Math.max(...[...shown.querySelectorAll(".nol-teamrun-provider-list")].map(t => box(t).bottom)), space(3));
         expect([style(card).borderTopWidth, style(head).borderBottomWidth, style(screen).borderTopLeftRadius])
           .toEqual(["0px", "0px", lookOf("border-radius: var(--nol-radius-medium)", "borderTopLeftRadius")]);
         AppearanceFixture.expectPixels(box(screen).top - box(head).bottom, space(1));
@@ -3942,9 +4157,9 @@ describe("ProvidersViewComponent", () => {
         await create(t => t.answer(MethodName.PlanUsageRead, () => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, "2026-10-22T13:20:00.000Z"),
           new PlanWindow(PlanWindowName.Weekly, 20, "2026-10-27T10:00:00.000Z")], "2026-10-22T09:00:00.000Z").toJson()));
         const meters = (): string[] => [...row("Work").querySelectorAll<HTMLElement>(".nol-teamrun-meter")].map(t => style(t).display);
-        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
 
-        element().style.width = `calc(44rem + ${inset}px)`;
+        element().style.width = `calc(52rem + ${inset}px)`;
         await settle();
         await Wait.until(() => expect(meters()).toEqual(["block", "block"]));
 
@@ -3959,10 +4174,22 @@ describe("ProvidersViewComponent", () => {
         expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
         const step = box(part(row("Home"), ".nol-teamrun-step-sign-in"));
         const menu = box(part(row("Home"), ".nol-teamrun-row-menu"));
-        AppearanceFixture.expectPixels(step.top - box(part(row("Home"), ".nol-teamrun-name-cell")).bottom, space(2));
+        AppearanceFixture.expectPixels(step.top - box(part(row("Home"), ".nol-teamrun-name-cell")).bottom, 0);
         AppearanceFixture.expectPixels(step.right, menu.right);
         expect(menu.right).toBeLessThanOrEqual(box(row("Home")).right);
       });
+
+    it("keeps an expired sign-in and its Sign in on the name's line in a narrow pane", async () => {
+      providers = [new Provider("e1", "claude", "Lapsed", "D:\\profiles\\claude-e1", AuthStatus.Expired, new ProviderIdentity("agent-1@example.com"), null,
+        SampleData.timestamp, null, SampleData.timestamp)];
+      await withTerminalKinds();
+      element().style.width = "32rem";
+      await settle();
+
+      const middles = [".nol-teamrun-item-name", ".nol-teamrun-row-problem-text", ".nol-teamrun-step-sign-in", ".nol-teamrun-row-menu"].map(t => box(part(row("Lapsed"), t)))
+        .map(t => t.top + t.height / 2);
+      expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+    });
 
     it("puts more than two windows under the name in a narrow pane, where the name, its plan and the lines under it reach up to the menu, and beside it in a wide one",
       async () => {
@@ -3976,12 +4203,12 @@ describe("ProvidersViewComponent", () => {
             .map(t => new PlanWindow(t, t === PlanWindowName.FiveHour ? used : 20, resetsAt, null, null, false, null, id)), "2026-10-22T09:00:00.000Z", "pro",
             used === 100, used === 100 ? resetsAt : null).toJson());
         }
-        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
         const within = (selector: string): HTMLElement => part(row("Work"), selector);
         await Wait.until(() => expect(texts(".nol-teamrun-limit-label", row("Work"))).toHaveLength(4));
         const warning = within(".nol-teamrun-account-warning");
 
-        element().style.width = `calc(44rem + ${inset}px)`;
+        element().style.width = `calc(52rem + ${inset}px)`;
         await settle();
         expect(box(within(".nol-teamrun-limits-cell")).left).toBeGreaterThan(box(within(".nol-teamrun-name-cell")).right);
 
@@ -3995,11 +4222,10 @@ describe("ProvidersViewComponent", () => {
         AppearanceFixture.expectPixels(plan.left - name.right, space(2));
         for (const beside of [plan, box(within(".nol-teamrun-status-dot")), box(within(".nol-teamrun-row-menu"))])
           expect(Math.abs(beside.top + beside.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(0.5);
-        for (const line of [box(warning), box(account), limits])
+        for (const line of [box(account), limits, box(warning)])
           AppearanceFixture.expectPixels(line.left, name.left);
-        AppearanceFixture.expectPixels(box(warning).right, menu.left);
-        AppearanceFixture.expectPixels(box(warning).top, plan.bottom);
-        expect([box(warning).top >= name.bottom - 0.5, box(account).top >= box(warning).bottom - 0.5, limits.top >= box(account).bottom, lines(warning),
+        AppearanceFixture.expectPixels(box(within(".nol-teamrun-item-more")).right, menu.left);
+        expect([box(account).top >= name.bottom - 0.5, limits.top >= box(account).bottom - 0.5, box(warning).top >= limits.bottom - 0.5, lines(warning),
           account.scrollWidth <= account.clientWidth]).toEqual([true, true, true, 1, true]);
         expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
       });
@@ -4014,10 +4240,10 @@ describe("ProvidersViewComponent", () => {
         t.changeSetting("desktop.dateTimeFormat", "MMM d, yyyy, h:mm a");
       });
       try {
-        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
         await Wait.until(() => expect(texts(".nol-teamrun-meter-text", row("Work"))).toEqual(["0% left · Dec 23, 12:00 PM", "0% left · Dec 29"]));
 
-        for (const width of [60, 44, 32]) {
+        for (const width of [60, 52, 44, 32]) {
           element().style.width = `calc(${width}rem + ${inset}px)`;
           await settle();
 
@@ -4043,7 +4269,7 @@ describe("ProvidersViewComponent", () => {
         "2026-10-22T09:30:00.000Z").toJson());
       context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "c5", [], "2026-10-22T09:30:00.000Z").toJson());
       await settle();
-      const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+      const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
       const entries = (label: string): HTMLElement[] => [...row(label).querySelectorAll<HTMLElement>(".nol-teamrun-limit")];
       const label = (entry: HTMLElement): HTMLElement => part(entry, ".nol-teamrun-limit-label");
       const figure = (entry: HTMLElement): HTMLElement => part(entry, ".nol-teamrun-meter-text");
@@ -4061,10 +4287,15 @@ describe("ProvidersViewComponent", () => {
         expect([...element().querySelectorAll<HTMLElement>(".nol-teamrun-limits-cell .nol-teamrun-meter")].map(t => style(t).display !== "none"))
           .toEqual([bars, bars, bars]);
         AppearanceFixture.expectPixels(box(label(only)).left, box(label(first)).left);
-        AppearanceFixture.expectPixels(box(label(second)).left, box(label(first)).left);
+        if (bars) {
+          AppearanceFixture.expectPixels(box(second).top, box(first).top);
+          expect(box(label(second)).left - box(figure(first)).right).toBeGreaterThanOrEqual(space(4) - 0.5);
+        } else {
+          AppearanceFixture.expectPixels(box(label(second)).left, box(label(first)).left);
+          expect(box(second).top).toBeGreaterThanOrEqual(box(first).bottom - 0.5);
+        }
         AppearanceFixture.expectPixels(box(part(row("None"), ".nol-teamrun-no-limits")).left, box(label(first)).left);
         AppearanceFixture.expectPixels(box(figure(only)).left, box(figure(first)).left);
-        AppearanceFixture.expectPixels(box(second).top - box(first).bottom, space(1));
         if (bars) {
           const meter = part(first, ".nol-teamrun-meter");
           AppearanceFixture.expectPixels(box(part(only, ".nol-teamrun-meter")).left, box(meter).left);
@@ -4097,7 +4328,7 @@ describe("ProvidersViewComponent", () => {
       })
     ])("keeps $note on the line under the provider's name, on the name's start edge, in a narrow pane", async ({ label, text, live, tags, setup }) => {
       await setup();
-      const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+      const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
       element().style.width = `calc(32rem + ${inset}px)`;
       await settle();
       const item = row(label);
@@ -4110,7 +4341,7 @@ describe("ProvidersViewComponent", () => {
       expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
     });
 
-    it("puts each part's heading on its list's start edge, and its time and refresh button at the list's end edge, centred on the heading, the time muted",
+    it("puts each part's heading on its list's start edge, and its refresh button at the list's end edge, centred on the heading, with Found's time muted before it",
       async () => {
         await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
         const center = (target: Element): number => box(target).top + box(target).height / 2;
@@ -4120,41 +4351,33 @@ describe("ProvidersViewComponent", () => {
           const heading = titleBox(shown);
           const list = part(shown, ".nol-teamrun-provider-list");
           const refresh = part(shown, "button[nol-icon-button]");
-          const time = part(shown, ".nol-teamrun-part-time");
-          AppearanceFixture.expectPixels(heading.left, box(list).left);
-          AppearanceFixture.expectPixels(box(refresh).right, box(list).right);
-          expect(box(time).right).toBeLessThanOrEqual(box(refresh).left);
+          AppearanceFixture.expectPixels(heading.left, edge(list).left);
+          AppearanceFixture.expectPixels(box(refresh).right, edge(list).right);
           expect(Math.abs(center(refresh) - (heading.top + heading.height / 2))).toBeLessThanOrEqual(1);
-          expect(Math.abs(center(time) - (heading.top + heading.height / 2))).toBeLessThanOrEqual(1);
-          expect(style(time).color).toBe(lookOf("color: var(--nol-text-muted)", "color"));
         }
+        const found = part(element(), ".nol-teamrun-found-providers");
+        const time = part(found, ".nol-teamrun-part-time");
+        expect(box(time).right).toBeLessThanOrEqual(box(part(found, "button[nol-icon-button]")).left);
+        expect(Math.abs(center(time) - (titleBox(found).top + titleBox(found).height / 2))).toBeLessThanOrEqual(1);
+        expect(style(time).color).toBe(lookOf("color: var(--nol-text-muted)", "color"));
       });
 
-    it("spins the check's spinner as large as the search's and as far before its refresh, centred on its heading", async () => {
-      const [checked, searched] = [new DeferredResponse(), new DeferredResponse()];
-      await create(t => t.answer(MethodName.ProviderCheck, () => checked.promise).answer(MethodName.ProviderProfileDiscover, () => searched.promise));
-      const placeOf = (selector: string, spinner: string): { width: number; height: number; gap: number; offset: number } => {
-        const shown = part(element(), selector);
-        const heading = titleBox(shown);
-        const spun = box(part(shown, `${spinner} nol-spinner`));
-        return { width: spun.width, height: spun.height, gap: box(part(shown, "button[nol-icon-button]")).left - spun.right,
-          offset: spun.top + spun.height / 2 - (heading.top + heading.height / 2) };
-      };
+    it("turns only its refresh's arrow while it checks, with everything else on the page where it was", async () => {
+      const checked = new DeferredResponse();
+      await create(t => t.answer(MethodName.ProviderCheck, () => checked.promise));
+      const boxes = (): number[][] => [...element().querySelectorAll(".nol-teamrun-your-providers *")].filter(t => Object.isNull(t.closest(".nol-teamrun-check-all")))
+        .map(t => [box(t).left, box(t).top, box(t).width, box(t).height]);
+      const still = boxes();
+      const arrow = box(button(".nol-teamrun-check-all"));
 
-      const search = placeOf(".nol-teamrun-found-providers", ".nol-teamrun-searching");
-      searched.resolve(new ProviderProfileDiscovery([]).toJson());
-      await settle();
       button(".nol-teamrun-check-all").click();
       await settle();
-      const check = placeOf(".nol-teamrun-your-providers", ".nol-teamrun-checking");
+
+      expect([isTurning(), boxes()]).toEqual([true, still]);
+      AppearanceFixture.expectPixels(box(button(".nol-teamrun-check-all")).left, arrow.left);
+      AppearanceFixture.expectPixels(box(button(".nol-teamrun-check-all")).width, arrow.width);
       checked.resolve(SampleData.provider.toJson());
       await settle();
-
-      expect(search.width).toBeGreaterThan(0);
-      AppearanceFixture.expectPixels(check.width, search.width);
-      AppearanceFixture.expectPixels(check.height, search.height);
-      AppearanceFixture.expectPixels(check.gap, search.gap);
-      AppearanceFixture.expectPixels(check.offset, search.offset);
     });
 
     it("draws each window as a short bordered meter filled to what's left in the OK colour beside its figure, the meter and figure amber from 75% used and red from 90%",
@@ -4286,8 +4509,8 @@ describe("ProvidersViewComponent", () => {
       }
     });
 
-    it("says an expired sign-in and a used-up limit in the warning colour under the name, keeping the account, and a failed one's reason whole in the error " +
-      "colour with Sign in again, each row tinted to match, a signed-out row untinted, and the step beside the note before the menu", async () => {
+    it("says an expired sign-in where the limits stand, with Sign in right after it and the account in its place, a used-up limit in the warning colour, and a " +
+      "failed one's reason whole in the error colour with Sign in again before the menu, each row tinted to match, a signed-out row untinted", async () => {
       const reason = "The sign-in check stopped: claude auth status answered that this computer's saved sign-in was revoked from another device, so TeamRun can't use it " +
         "until you sign in again here, and every chat with this provider waits until then.";
       providers = [new Provider("e1", "claude", "Lapsed", "D:\\profiles\\claude-e1", AuthStatus.Expired, new ProviderIdentity("agent-1@example.com"), null,
@@ -4303,40 +4526,42 @@ describe("ProvidersViewComponent", () => {
       const cut = part(row("Cut"), ".nol-teamrun-account");
       expect([cut.textContent?.trim(), cut.classList.contains("nol-teamrun-account-failed"), part(row("Cut"), "nol-teamrun-provider-step button").textContent?.trim()])
         .toEqual([Resources.providerStatusLabels[AuthStatus.Error], true, Resources.signInAgainLabel]);
-      const cases = [
-        new AccountNoteCase("Lapsed", ".nol-teamrun-account-warning", Resources.providerStatusLabels[AuthStatus.Expired], Resources.signInLabel),
-        new AccountNoteCase("Broken", ".nol-teamrun-account", reason, Resources.signInAgainLabel)];
-      for (const { label, selector, said, again } of cases) {
-        const shown = row(label);
-        const note = part(shown, selector);
-        const step = part(shown, "nol-teamrun-provider-step button");
-        const menu = part(shown, ".nol-teamrun-row-menu");
-        expect([note.textContent?.trim(), step.textContent?.trim()]).toEqual([said, again]);
-        expect(note.scrollWidth).toBeLessThanOrEqual(note.clientWidth);
-        expect(box(note).top).toBeGreaterThanOrEqual(box(part(shown, ".nol-teamrun-item-name")).bottom - 0.5);
-        expect(box(note).right).toBeLessThanOrEqual(box(part(shown, ".nol-teamrun-name-cell")).right + 0.5);
-        expect(box(step).left).toBeGreaterThanOrEqual(textBox(note).right);
-        expect([box(step).top >= box(shown).top, box(step).bottom <= box(shown).bottom]).toEqual([true, true]);
-        AppearanceFixture.expectPixels(box(menu).left - box(step).right, space(2));
-        AppearanceFixture.expectPixels(box(menu).right, content(shown).right);
-      }
       const lapsed = row("Lapsed");
+      const broken = row("Broken");
+      const problem = part(lapsed, ".nol-teamrun-row-problem-text");
+      const [again, step] = [lapsed, broken].map(t => part(t, "nol-teamrun-provider-step button"));
+      if (Object.isUndefined(again) || Object.isUndefined(step))
+        throw new Error("A row offers no sign-in.");
+      expect([problem.textContent?.trim(), again.textContent?.trim(), step.textContent?.trim()])
+        .toEqual([Resources.providerStatusLabels[AuthStatus.Expired], Resources.signInLabel, Resources.signInAgainLabel]);
+      AppearanceFixture.expectPixels(box(problem).left, content(part(row("Work"), ".nol-teamrun-limits-cell")).left);
+      AppearanceFixture.expectPixels(box(again).left - box(problem).right, space(2));
+      const note = part(broken, ".nol-teamrun-account");
+      expect([note.textContent?.trim(), note.scrollWidth <= note.clientWidth]).toEqual([reason, true]);
+      expect(box(step).left).toBeGreaterThanOrEqual(textBox(note).right);
+      AppearanceFixture.expectPixels(box(part(broken, ".nol-teamrun-row-menu")).left - box(step).right, space(2));
+      for (const [shown, control] of [[lapsed, again], [broken, step]] as const) {
+        expect([box(control).top >= box(shown).top, box(control).bottom <= box(shown).bottom]).toEqual([true, true]);
+        AppearanceFixture.expectPixels(box(part(shown, ".nol-teamrun-row-menu")).right, content(shown).right);
+      }
       const account = part(lapsed, ".nol-teamrun-account");
       expect([account.textContent?.trim(), account.classList.contains("nol-teamrun-account-note"), account.classList.contains("nol-teamrun-account-failed")])
         .toEqual(["agent-1@example.com", false, false]);
-      expect(box(account).top).toBeGreaterThanOrEqual(box(part(lapsed, ".nol-teamrun-account-warning")).bottom - 0.5);
+      AppearanceFixture.expectPixels(box(account).left, box(note).left);
+      AppearanceFixture.expectPixels(box(account).top, box(part(lapsed, ".nol-teamrun-item-name")).top);
       expect([part(row("Broken"), ".nol-teamrun-account").classList.contains("nol-teamrun-account-failed"),
         row("Broken").querySelector(".nol-teamrun-account-warning")]).toEqual([true, null]);
       expect(lines(part(row("Broken"), ".nol-teamrun-account"))).toBeGreaterThan(1);
-      expect(lines(part(lapsed, ".nol-teamrun-account-warning"))).toBe(1);
+      expect([lines(problem), lapsed.querySelector(".nol-teamrun-account-warning")]).toEqual([1, null]);
       const warning = lookOf("color: var(--nol-warning)", "color");
-      expect([style(part(lapsed, ".nol-teamrun-account-warning")).color, style(part(lapsed, ".nol-teamrun-status-dot")).color]).toEqual([warning, warning]);
+      expect([style(problem).color, style(part(lapsed, ".nol-teamrun-status-dot")).color]).toEqual([warning, warning]);
       const spent = row("Work");
+      AppearanceFixture.expectPixels(box(part(spent, ".nol-teamrun-account")).top, box(part(spent, ".nol-teamrun-item-name")).top);
+      expect(box(part(spent, ".nol-teamrun-account-warning")).top).toBeGreaterThanOrEqual(box(part(spent, ".nol-teamrun-account")).bottom - 0.5);
       expect([style(part(spent, ".nol-teamrun-account-warning")).color, style(part(spent, ".nol-teamrun-status-dot")).color, accountOf("Work"),
         spent.querySelector(".nol-teamrun-account-failed")]).toEqual([warning, warning, "Account not reported", null]);
       expect([part(spent, ".nol-teamrun-account-warning").textContent?.trim(), lines(part(spent, ".nol-teamrun-account-warning"))])
         .toEqual(["Weekly limit used up", 1]);
-      expect(box(part(spent, ".nol-teamrun-account")).top).toBeGreaterThanOrEqual(box(part(spent, ".nol-teamrun-account-warning")).bottom - 0.5);
       expect([lapsed, spent, row("Broken"), row("Cut"), row("Desk"), row("Pilot")].map(t => [t.classList.contains("nol-teamrun-item-failed"),
         t.classList.contains("nol-teamrun-item-warning")])).toEqual([[false, true], [false, true], [true, false], [true, false], [false, false], [false, false]]);
       expect(part(row("Desk"), ".nol-teamrun-account").classList.contains("nol-teamrun-account-failed")).toBe(true);
@@ -4430,7 +4655,7 @@ describe("ProvidersViewComponent", () => {
 
       AppearanceFixture.expectPixels(box(panel).top, add.top);
       AppearanceFixture.expectPixels(box(panel).left, add.left);
-      AppearanceFixture.expectPixels(box(panel).right, box(part(element(), ".nol-teamrun-your-providers .nol-teamrun-provider-list")).right);
+      AppearanceFixture.expectPixels(box(panel).right, edge(part(element(), ".nol-teamrun-your-providers .nol-teamrun-provider-list")).right);
       AppearanceFixture.expectPixels(box(first).left, content(panel).left);
       AppearanceFixture.expectPixels(box(second).left - box(first).right, space(2));
       AppearanceFixture.expectPixels(box(field).left, content(panel).left);
@@ -4449,7 +4674,7 @@ describe("ProvidersViewComponent", () => {
         expect(style(first).borderTopColor).not.toBe(style(second).borderTopColor);
     });
 
-    it("asks Remove in a row tinted with the error colour, the question in muted text wrapping under the name, and Keep and Remove at the row's end edge a " +
+    it("asks Remove in a row tinted with the error colour, the question in muted text after the name, or wrapping under it in a narrow pane, and Keep and Remove at the row's end edge a " +
       "half rem apart, centred on each other", async () => {
       await create(t => t.answer(MethodName.TeammateList, () => [teammate("reviewer", "Reviewer", "a2"), teammate("tester", "Tester", "a2")].map(u => u.toJson())));
       await choose(".nol-teamrun-remove", row("Home"));
@@ -4459,13 +4684,15 @@ describe("ProvidersViewComponent", () => {
       const keep = part(asked, ".nol-teamrun-keep");
       const remove = part(asked, ".nol-teamrun-confirm-remove");
 
-      AppearanceFixture.expectPixels(textBox(question).left, textBox(name).left);
-      expect(box(question).top).toBeGreaterThanOrEqual(box(name).bottom - 0.5);
+      expect(box(question).left - box(name).right).toBeGreaterThanOrEqual(space(4) - 0.5);
+      AppearanceFixture.expectPixels(box(question).top, box(name).top);
       expect(box(question).right).toBeLessThanOrEqual(box(part(asked, ".nol-teamrun-name-cell")).right + 0.5);
       expect(question.scrollWidth).toBeLessThanOrEqual(question.clientWidth);
       element().style.width = "32rem";
       await settle();
       expect(lines(question)).toBeGreaterThan(1);
+      AppearanceFixture.expectPixels(textBox(question).left, textBox(name).left);
+      expect(box(question).top).toBeGreaterThanOrEqual(box(name).bottom - 0.5);
       expect(box(question).right).toBeLessThanOrEqual(box(keep).left + 0.5);
       expect(question.scrollWidth).toBeLessThanOrEqual(question.clientWidth);
       AppearanceFixture.expectPixels(box(remove).left - box(keep).right, space(2));

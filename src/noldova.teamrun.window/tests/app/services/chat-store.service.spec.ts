@@ -786,6 +786,17 @@ describe("ChatStoreService", () => {
     });
   });
 
+  it("lists the enabled providers by their kinds' names, a kind it doesn't know by its id, then by label, for every list that offers one", async () => {
+    const provider = (id: string, kind: string, label: string): Provider =>
+      new Provider(id, kind, label, `D:\\profiles\\${id}`, AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
+    context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson()])
+      .answer(MethodName.ProviderList, () => [provider("p1", "codex", "Alpha"), provider("p2", "claude", "Work"), provider("p3", "beta", "Desk"),
+        provider("p4", "claude", "home")].map(t => t.toJson()));
+    await store.initialize();
+
+    expect(store.enabledProviders().map(t => t.id)).toEqual(["p3", "p4", "p2", "p1"]);
+  });
+
   it("lists providers by label and teammates by name, ignoring case with an accented name beside its letter, and keeps them sorted as they change", async () => {
     const data = new TeammateFixture(context);
     const teammate = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
@@ -6011,6 +6022,9 @@ describe("ChatStoreService", () => {
       expect(context.count(MethodName.ProviderCheck)).toBe(1);
       expect(store.providers()).toEqual(known);
       expect(context.noticeText()).toBeNull();
+      const said: string[] = [];
+      await store.recheckSignIn("c1", t => said.push(t));
+      expect(said).toHaveLength(1);
     });
 
     it("checks the sign-in however the terminal ends, even detached", async () => {
