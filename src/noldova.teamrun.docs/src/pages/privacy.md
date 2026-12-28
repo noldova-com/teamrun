@@ -134,13 +134,13 @@ With **Block ads and trackers** off, TeamRun downloads them only when you choose
 
 While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues, pull requests, branches, Actions runs and commits a chat links to, the pull request of a chat folder's branch, the open pull requests of the GitHub repositories your teammates pushed to, and the issues your teammates work on, to show them.
 When you come back to the window, it reads the linked issues, pull requests, branches and unfinished runs in view again, each at most once a minute.
-While the Git view shows a branch's pull request and TeamRun's window is in front, it reads that pull request again about every 3 minutes, unless GitHub sends its events.
-While one of its checks waits or runs, it reads it about every 20 seconds, and about every minute when another window is in front.
-For the open pull requests it shows, it also asks `api.github.com` to send their events, where your account has access to that; each such subscription ends by itself after 24 hours.
-When you choose a check in the Git view, it reads that check's run from `api.github.com`, and again every 20 seconds while the run goes, or every minute when another window is in front.
+While you see the Git view and TeamRun's window is in front, it checks the branch for a pull request about every 3 minutes, unless GitHub sends that pull request's events.
+While a check waits or runs, it reads the pull request about every 20 seconds instead, or about every minute when another window is in front.
+For the open pull requests it shows on GitHub.com, it also asks `api.github.com` to send their events, where your account has access to that; each such subscription ends by itself after 24 hours.
+When you choose a check in the Git view, it reads that check's run from `api.github.com`, and again about every 20 seconds while the run goes and you see it, or about every minute when another window is in front.
 When you choose **Re-run** or **Cancel run** there and confirm it, TeamRun sends that request to `api.github.com`.
 When you approve a pull request, request changes, merge it or close it, and confirm it, TeamRun sends that there too, with the text you wrote when you request changes.
-For a repository on a GitHub Enterprise server, these requests go to that server instead.
+For a repository on a GitHub Enterprise server, TeamRun reads pull requests and runs from that server, and sends your actions and your text there, not to `api.github.com`.
 For the log of a step you open, GitHub names an address, and TeamRun downloads the log from there without your sign-in: `results-receiver.actions.githubusercontent.com`, or a storage server under `blob.core.windows.net`.
 
 ## Addresses TeamRun connects to when you ask
