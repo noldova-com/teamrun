@@ -90,7 +90,8 @@ A right click on a page opens a menu for what is under the pointer:
 - **text you selected:** copy it, or search the web for it in a new tab of your own;
 - **a text field:** cut, copy, paste, paste as plain text or select all, and for a misspelled word the suggestions and **Add to dictionary**;
 - **a video or a sound:** play or pause it, turn its sound off or on, loop it, show or hide its controls, or copy its address;
-- **the page itself:** go back or forward, reload it, find words on it, or copy its address.
+- **the page itself:** go back or forward, reload it, find words on it, or copy its address;
+- **anything on the page:** **Inspect** opens the [developer tools](#developer-tools).
 
 The menu leaves out what can't be done at that place.
 While a teammate uses the tab, it has no search.
@@ -176,6 +177,14 @@ Text isn't copied from a page on which you filled in a password, a card's number
 Ctrl+= and Ctrl+-, on macOS Cmd+= and Cmd+-, make the page larger or smaller, and so does **Zoom** in the tab's **More** menu.
 Ctrl+0, on macOS Cmd+0, goes back to the usual size.
 
+While you zoom, a small panel at the page's top right shows the zoom, with **Zoom out**, **Zoom in** and **Reset**, which goes back to the usual size.
+It closes by itself 2 seconds after your last step.
+To keep it open, move the pointer onto it, or the keyboard's focus to one of its buttons.
+To close it at once, press Esc or click in the page.
+You can keep typing in the page while it shows.
+
+![A page at 125%, and over its top right corner the zoom panel: Zoom out, 125%, Zoom in and Reset](/screenshots/browser-zoom-panel.png)
+
 **Zoom**, in Settings on the **Browser** page, sets that usual size, from 50% to 200%: pages open at it.
 
 TeamRun remembers the zoom you give a site.
@@ -183,6 +192,19 @@ The site's other open tabs follow at once, and its pages open at that size from 
 Going back to the usual size forgets it.
 Your own tabs and the chats of each workspace remember their sites separately.
 While **Save history** is off, or in a tab a teammate has used, only the page you zoom changes, and TeamRun doesn't remember it.
+
+### Developer tools
+
+To open the developer tools of a page, right-click it and choose **Inspect**, or open the tab's **More** menu and choose **Developer tools**.
+You can also press F12 on Windows or Linux, or Cmd+Option+I on macOS.
+The tools open in a window of their own.
+The same key closes them, and they close with the tab.
+
+![The tab's More menu, open over a page, with Developer tools and its key](/screenshots/browser-developer-tools.png)
+
+Only you can open them: no teammate can.
+A teammate can still use a tab you share while they are open.
+If you pause the page in them, the teammate can't click or type there until you let it go on.
 
 ### Find a page you visited
 

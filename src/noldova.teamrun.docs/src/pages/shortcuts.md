@@ -83,6 +83,7 @@ Each works while a Git view is open and Git isn't busy there: Push when there's 
 | Ctrl+Shift+T | Open the tab you closed last again. Cmd+Shift+T on macOS. |
 | Ctrl+= / Ctrl+- | Zoom in / zoom out. Cmd on macOS. |
 | Ctrl+0 | Back to the zoom from Settings. Cmd+0 on macOS. |
+| F12, or Ctrl+Shift+I | Open or close the page's developer tools. Cmd+Option+I on macOS. |
 
 ## Inside a Browser page
 

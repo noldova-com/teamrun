@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { TestBed } from "@angular/core/testing";
 import type { TestContext } from "vitest";
 
 import { Resources } from "../../../../src/resources";
@@ -15,69 +14,107 @@ import { Required } from "../../../fixtures/required.fixture";
 import { RestyledElements } from "../../../fixtures/restyled-elements.fixture";
 
 describe("HistoryComponent restyling the rows it draws", () => {
-  const opening = "the chat's opening";
-  const more = "more rows";
-
-  const showChatAsync = async (messages: number, { signal, onTestFinished }: TestContext, runAsync: (feed: OtherChatsFeed) => Promise<void>): Promise<void> => {
-    signal.throwIfAborted();
+  const prepare = (messages: number, height: string, { onTestFinished }: TestContext): [OtherChatsFeed, RestyledElements] => {
     const feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]);
-    let isShown = true;
-    const close = (): void => {
-      if (!isShown)
-        return;
-      isShown = false;
-      feed.release();
-      TestBed.resetTestingModule();
-    };
-    onTestFinished(close);
-    feed.view.element().style.height = "2000px";
+    onTestFinished(() => feed.release());
+    const restyled = new RestyledElements("nol-virtual-list");
+    onTestFinished(() => restyled.release());
     for (let index = 0; index < messages; index++)
       feed.own("Text.", 0);
-    try {
-      await runAsync(feed);
-      expect(feed.all("nol-teamrun-history-message").length).toBeGreaterThan(40);
-    }
-    finally {
-      close();
-    }
+    feed.view.element().style.height = height;
+    return [feed, restyled];
   };
 
-  const expectDrawnOnce = (restyled: number | undefined, drawn: number): void => {
-    expect.soft(restyled).toBeGreaterThan(drawn / 2);
-    expect.soft(restyled).toBeLessThan(drawn * 2);
+  const watchAsync = async (messages: number, height: string, context: TestContext): Promise<[OtherChatsFeed, RestyledElements]> => {
+    const [feed, restyled] = prepare(messages, height, context);
+    await feed.openAsync();
+    context.signal.throwIfAborted();
+    restyled.watch();
+    return [feed, restyled];
   };
 
-  it("restyles what it draws once while a chat of 60 messages opens, and then only the rows that come", async context => {
-    const trace = new RestyledElements();
-    const drawn = new Map<string, number>();
+  const inside = (parts: readonly HTMLElement[], selector: string): HTMLElement[] => parts.flatMap(t => [...t.querySelectorAll<HTMLElement>(selector)]);
 
-    const restyled = await trace.countAsync(context, () => showChatAsync(60, context, async feed => {
-      await trace.workAsync(opening, () => feed.openAsync());
-      drawn.set(opening, feed.view.element().querySelectorAll("*").length);
-      const slot = Required.of(feed.all(".nol-virtual-list-slot").at(-1));
-      const added = document.importNode(slot, true);
-      await trace.workAsync(more, () => {
-        slot.after(added);
-        added.getBoundingClientRect();
-        return Promise.resolve();
-      });
-      drawn.set(more, added.querySelectorAll("*").length);
-    }));
+  const watchOpeningAsync = async (messages: number, drawing: number, selector: string,
+    context: TestContext): Promise<[number, HTMLElement[], RestyledElements]> => {
+    const [feed, restyled] = prepare(messages, "2000px", context);
+    let rows: HTMLElement[] = [];
+    let elements: HTMLElement[] = [];
+    let drawings = 0;
+    const observer = new MutationObserver(() => {
+      const drawn = feed.all(".nol-virtual-list-slot");
+      if (drawings === drawing || drawn.length === rows.length)
+        return;
+      rows = drawn;
+      drawings++;
+      if (drawings < drawing)
+        return;
+      elements = inside(rows, selector);
+      restyled.watch();
+    });
+    context.onTestFinished(() => observer.disconnect());
+    observer.observe(feed.view.element(), { childList: true, subtree: true });
+    await feed.openAsync();
+    context.signal.throwIfAborted();
+    observer.disconnect();
+    expect(drawings).toBe(drawing);
+    expect(feed.all(".nol-virtual-list-slot").length).toBeGreaterThan(rows.length);
+    expect(rows.every(t => t.isConnected)).toBe(true);
+    return [rows.length, elements, restyled];
+  };
 
-    expectDrawnOnce(restyled.get(opening), Required.of(drawn.get(opening)));
-    expect.soft(restyled.get(more), more).toBeGreaterThan(0);
-    expect.soft(restyled.get(more), more).toBeLessThan(Required.of(drawn.get(more)) * 2);
+  const countRows = (feed: OtherChatsFeed): number => feed.all("nol-teamrun-history-message").length;
+
+  const countReplaced = (elements: readonly HTMLElement[]): number => elements.filter(t => !t.isConnected).length;
+
+  const countRestyled = (restyled: RestyledElements, elements: readonly HTMLElement[]): number => {
+    const changed = Required.of(elements.find(t => t.isConnected));
+    changed.style.order = "1";
+    const found = new Set(restyled.found());
+    expect(found.has(changed)).toBe(true);
+    return elements.filter(t => t !== changed && found.has(t)).length;
+  };
+
+  it.for([60, 240])("renews at most as many elements in its first texts as there are texts while a chat of %s messages opens", async (messages, context) => {
+    const [rows, inTexts, restyled] = await watchOpeningAsync(messages, 1, ".nol-message-content *", context);
+
+    expect(countReplaced(inTexts)).toBeLessThanOrEqual(rows);
+    expect(countRestyled(restyled, inTexts)).toBeLessThanOrEqual(rows);
   });
 
-  it("restyles what it draws once while a chat of 240 messages opens, not again for every page of rows", async context => {
-    const trace = new RestyledElements();
-    let drawn = 0;
+  it.for([60, 240])("restyles fewer elements in its first two drawings than they have rows while a chat of %s messages opens", async (messages, context) => {
+    const [rows, inRows, restyled] = await watchOpeningAsync(messages, 2, "*", context);
 
-    const restyled = await trace.countAsync(context, () => showChatAsync(240, context, async feed => {
-      await trace.workAsync(opening, () => feed.openAsync());
-      drawn = feed.view.element().querySelectorAll("*").length;
-    }));
+    expect(countReplaced(inRows)).toBe(0);
+    expect(countRestyled(restyled, inRows)).toBeLessThan(rows);
+  });
 
-    expectDrawnOnce(restyled.get(opening), drawn);
+  it.for([60, 240])("restyles fewer elements in its kept rows' texts than it keeps rows while a chat of %s messages draws more", async (messages, context) => {
+    const [feed, restyled] = await watchAsync(messages, "600px", context);
+    const rows = new Map<HTMLElement, HTMLElement[]>(feed.all(".nol-virtual-list-slot").map(t => [t, inside([t], ".nol-message-content *")]));
+    expect(rows.size).toBeLessThan(30);
+    expect([...rows.values()].every(t => t.length > 0)).toBe(true);
+
+    feed.view.element().style.height = "2000px";
+    await feed.view.settleAsync();
+    context.signal.throwIfAborted();
+    const kept = [...rows].filter(([row]) => row.isConnected);
+    const inTexts = kept.flatMap(([, texts]) => texts);
+
+    expect(countRows(feed)).toBeGreaterThan(40);
+    expect(kept.length).toBeGreaterThan(rows.size / 2);
+    expect(countReplaced(inTexts)).toBe(0);
+    expect(countRestyled(restyled, inTexts)).toBeLessThan(kept.length);
+  });
+
+  it("restyles of what it has drawn only the row whose style changes when another comes after the last one", async context => {
+    const [feed, restyled] = await watchAsync(60, "2000px", context);
+    expect(countRows(feed)).toBeGreaterThan(40);
+
+    const slot = Required.of(feed.all(".nol-virtual-list-slot").at(-1));
+    slot.after(document.importNode(slot, true));
+    slot.style.order = "1";
+
+    expect(restyled.found().map(t => t.className)).toEqual([slot.className]);
   });
 });
