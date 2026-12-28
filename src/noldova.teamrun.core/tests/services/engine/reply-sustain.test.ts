@@ -1979,6 +1979,19 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async namesTheAccountInUseBeforeASendOnceItsOwnOneIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+
+    const asked = await host.engine.describeSendAsync(new MessageSendParams(chat.id, "@Bob two", null, null, [], [bob.id]));
+
+    Assert.areEqual("Bob|true", `${asked?.starts}|${asked?.responders.includes("Spare")}`);
+  }
+
+  @TestMethod
   public async readsNoCompactionWhenTheTeammateHoldsNoSessionAnyMore(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);

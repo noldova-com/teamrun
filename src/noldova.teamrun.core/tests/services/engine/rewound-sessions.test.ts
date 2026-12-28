@@ -209,6 +209,7 @@ export class RewoundSessionsTests {
     const target = await RewoundSessionsTests.askAsync(host, chat, alice, "ask two");
     host.adapter.limits.delete(alice.providerId);
     host.timer.jump(RewoundSessionsTests.due + 1);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { providerId: alice.providerId }, alice.providerId));
 
     const scope = await RewoundSessionsTests.scopeAsync(host, chat, target);
     await RewoundSessionsTests.rewindAsync(host, chat, target);
