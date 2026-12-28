@@ -96,6 +96,7 @@ import type {
   SpaceMove,
   ITurnToolSession,
   ITurnToolSessions,
+  ILoweredModes,
   IWindowsService,
   KnownDrives,
   ProviderKindRegistry,

@@ -66,6 +66,21 @@ export class TeammateMoveTests {
   }
 
   @TestMethod
+  public async comparesTheKindsDefaultsForATeammateWithoutAModeOfItsOwn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = TeammateMoveTests.cloudOf(host);
+    host.adapter.modeIds = ["all", "ask"];
+    const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
+    const alice = await TeammateMoveTests.teammateAsync(host, work, null);
+
+    const moved = await TeammateMoveTests.moveAsync(host, alice, { providerId: far.id, mode: null });
+    const lowered = await host.engine.loweredModeOfAsync(alice, moved);
+
+    Assert.isNull(moved.mode);
+    Assert.areEqual(["all", "check", cloud.descriptor.displayName].join(), [lowered?.before, lowered?.after, lowered?.kind].join());
+  }
+
+  @TestMethod
   public async saysNothingOfAModeOfAKindThatIsGone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const cloud = TeammateMoveTests.cloudOf(host);
