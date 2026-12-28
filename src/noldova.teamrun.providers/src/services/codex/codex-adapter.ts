@@ -1423,8 +1423,7 @@ export class CodexAdapter implements IProviderAdapter {
     result: string): Promise<void> {
     held.results.push(result);
     const starts = this.turnStarts.get(parent.threadId);
-    const launched = this.reaches.get(parent.threadId);
-    const target = await listener.onWakeAsync(wake.launchedWith(t => launched?.exceeds(t) === true));
+    const target = await listener.onWakeAsync(wake.launchedWith(LaunchReach.checkOf(this.reaches.get(parent.threadId))));
     if (Object.isNull(target)) {
       const kept = held.results.lastIndexOf(result);
       held.results = held.results.filter((_, i) => i !== kept);

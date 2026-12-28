@@ -1510,6 +1510,33 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
+  public async quotesNothingInAWakeOfASubAgentWhoseEndTheEngineTookElsewhere(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "late" });
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const wake = new WakeTurn({});
+    const answers = [null, wake];
+    const exceeded: boolean[] = [];
+    listener.onWakeAsync = t => {
+      exceeded.push(t.exceeds(new WakeReach(false, host.createProvider(), [])));
+      return Promise.resolve(answers.shift() ?? null);
+    };
+    const ended = wake.follow(reply, new AbortController().signal);
+    try {
+      const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentPairLate"), listener, new AbortController().signal);
+      await Promise.race([listener.textAsync("Spawned."), running]);
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      await running;
+      await ended;
+
+      Assert.areEqual("> child-2.txt says hello.", CodexSubAgentsTests.quotesOf(reply).join("\n"));
+      Assert.areEqual("true,true", exceeded.join(","));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async quotesTheSubAgentsThatEndedDuringAWakeInTheNextWakesPromptAndNotTheOneTheFirstWakeQuoted(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...CodexSubAgentsTests.endsOnSignal(host), TEAMRUN_FAKE_CODEX_WAKE: "nestedLate" });

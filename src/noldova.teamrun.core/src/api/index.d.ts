@@ -3168,11 +3168,11 @@ export interface IBackgroundTasksService {
 
   /**
    * Reads a task that ended, with its output, for the message that brings its result to another session.
-   * @param messageId The id of the reply that started the task.
+   * @param chatId The conversation.
    * @param taskId The provider's id of the task.
    * @returns The task, or `null` when it still runs or isn't known.
    */
-  endedOfAsync(messageId: string, taskId: string): Promise<BackgroundTask | null>;
+  endedOfAsync(chatId: string, taskId: string): Promise<BackgroundTask | null>;
 
   /**
    * Forgets every task of deleted conversations, leaving them to their providers.
@@ -16420,7 +16420,7 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
   /**
    * @inheritdoc
    */
-  public endedOfAsync(messageId: string, taskId: string): Promise<BackgroundTask | null>;
+  public endedOfAsync(chatId: string, taskId: string): Promise<BackgroundTask | null>;
 
   /**
    * @inheritdoc
@@ -18668,6 +18668,28 @@ export declare class TitleModel {
    * @returns Whether both name the same provider and model.
    */
   public isSameAs(other: TitleModel): boolean;
+}
+
+/**
+ * A background command or sub-agent that ended in a session its teammate no longer uses, as the chat's message tells of it.
+ */
+export declare class EndedWork {
+  /** What the work was for, else its command. */
+  public readonly name: string;
+  public readonly isSubAgent: boolean;
+  /** How it ended, in words that follow its name. */
+  public readonly ending: string;
+  /** The whole text the teammate gets. */
+  public readonly text: string;
+  /** The last lines or the result the chat shows, cut to 2,000 characters, or `null` for none. */
+  public readonly quote: string | null;
+  private constructor();
+  /** Work TeamRun knows no more of than its name and the given ending. */
+  public static unread(name: string, taskId: string, isSubAgent: boolean, ending: string, edits: ReadonlyMap<string, string>): EndedWork;
+  /** A command, with its exit code or status and its last lines. */
+  public static command(name: string, taskId: string, task: BackgroundTask, edits: ReadonlyMap<string, string>): EndedWork;
+  /** A sub-agent, with the last text it wrote in the reply that started it, else its summary. */
+  public static subAgent(name: string, taskId: string, task: BackgroundTask, owner: Message | null, edits: ReadonlyMap<string, string>): EndedWork;
 }
 
 /**

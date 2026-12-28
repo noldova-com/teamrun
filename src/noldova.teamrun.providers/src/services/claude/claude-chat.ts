@@ -13,7 +13,7 @@ import type { McpServerConfig, PermissionMode, PermissionResult, PostToolUseHook
 
 import "@noldova/context.core";
 import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, ReminderReport, Resources as CoreResources, TimeoutException,
-  TurnDetail, type TurnReminder, type TurnTools, TurnWake, type WakeReach, type WakeTurn } from "@noldova/teamrun.core";
+  TurnDetail, type TurnReminder, type TurnTools, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, InstructionKey, type Provider, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
@@ -997,7 +997,7 @@ export class ClaudeChat {
   private async openStartedWake(query: IClaudeQuery, hasEnded: boolean): Promise<void> {
     const cause = ClaudeChat.causeOf(this.ended);
     const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
-      cause.endedTaskIds, this.hasStopped, cause.endedSubAgentIds, cause.endedTaskNames, t => this.exceeds(t));
+      cause.endedTaskIds, this.hasStopped, cause.endedSubAgentIds, cause.endedTaskNames, LaunchReach.checkOf(this.reach));
     const isCutFirst = reason.precedesReply && reason.followsStop;
     if (isCutFirst)
       this.interruptOwnTurn(hasEnded);
@@ -1023,10 +1023,6 @@ export class ClaudeChat {
       this.endUnstartedWake(null);
   }
 
-  private exceeds(reach: WakeReach): boolean {
-    return this.reach?.exceeds(reach) === true;
-  }
-
   private interruptOwnTurn(hasEnded: boolean): void {
     if (!hasEnded)
       this.interruptQuery();
@@ -1048,7 +1044,7 @@ export class ClaudeChat {
     this.diagnostics.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.map(t => t.notification.task_id).join(Resources.listSeparator)));
     let wake: WakeTurn | null;
     try {
-      wake = await this.listener?.onWakeAsync(ClaudeChat.causeOf(ended).launchedWith(t => this.exceeds(t))) ?? null;
+      wake = await this.listener?.onWakeAsync(ClaudeChat.causeOf(ended).launchedWith(LaunchReach.checkOf(this.reach))) ?? null;
     }
     catch (error) {
       this.failEndedWake(error);

@@ -149,11 +149,8 @@ export class ClaudeSubAgents {
   }
 
   public get running(): readonly LeftClaudeWork[] {
-    return [...this.tasks].flatMap(([taskId, toolUseId]) => {
-      const entry = this.agents.get(toolUseId);
-      return entry?.agent.isRunning !== true || !entry.agent.isBackground ? []
-        : [new LeftClaudeWork(entry.owner.turnListener, TurnWake.subAgent(taskId, entry.agent.description))];
-    });
+    return [...this.agents].filter(([, t]) => t.agent.isBackground).flatMap(([toolUseId, { owner, agent }]) => [...this.tasks]
+      .filter(([, id]) => id === toolUseId).map(([taskId]) => new LeftClaudeWork(owner.turnListener, TurnWake.subAgent(taskId, agent.description))));
   }
 
   public async stopAllAsync(): Promise<void> {

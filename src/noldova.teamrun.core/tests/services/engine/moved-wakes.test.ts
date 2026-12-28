@@ -8,11 +8,12 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { type ITurnListener, ReminderReport, Resources, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnReminder, TurnResult, TurnWake, UsageLimit } from "@noldova/teamrun.core";
+import { ChatEngine, type ITurnListener, ReminderReport, Resources, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnReminder, TurnResult, TurnWake,
+  UsageLimit } from "@noldova/teamrun.core";
 import {
-  BackgroundTaskStatus, type Chat, ChatIdParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, Harness, type Message,
-  MessageAuthor, MessageListParams, MessageSendParams, ObservedSettings, type Provider, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback,
-  TeammateUpdateParams
+  BackgroundTaskStatus, type Chat, ChatIdParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, Harness, type Message, MessageAuthor,
+  MessageListParams, MessageSendParams, ObservedSettings, type Provider, ReminderCancelParams, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams,
+  TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -179,6 +180,46 @@ export class MovedWakesTests {
     Assert.isNull(wake);
     Assert.areEqual("Work", seen.join(","));
     Assert.areEqual("Work null,Work session-1", MovedWakesTests.ranOn(host));
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes(Resources.movedTaskEnding));
+  }
+
+  @TestMethod
+  public async startsNoTurnOfAReminderThePersonCancelsWhileItIsTakenElsewhere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const team = await MovedWakesTests.arrangeAsync(host);
+    const old = await MovedWakesTests.askAsync(host, team, "ask one");
+    const due = host.timer.now();
+    await old.onRemindersAsync?.(new ReminderReport("session-1", 0, due, [new TurnReminder("c0ffee01", "0 7 * * *", false, "Check the runs", true, due)]));
+    const reminder = Listed.at((await host.engine.listRemindersAsync(new ChatIdParams(team.chat.id))).reminders, 0);
+    let cancelled: Promise<unknown> = Promise.resolve();
+
+    const wake = await old.onWakeAsync(new TurnWake(null, null).launchedWith(() => {
+      cancelled = host.engine.cancelReminderAsync(new ReminderCancelParams(team.chat.id, reminder.id));
+      return true;
+    }));
+    await cancelled;
+    await host.engine.waitForIdle();
+
+    Assert.isNull(wake);
+    Assert.areEqual("Work null", MovedWakesTests.ranOn(host));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async bringsACommandsEndForAnEngineThatKeepsNoBackgroundTasks(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const team = await MovedWakesTests.arrangeAsync(host);
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
+      host.registry, host.events);
+    await engine.sendAsync(new MessageSendParams(team.chat.id, "@Alice ask one", null, null, [], [team.alice.id]));
+    await engine.waitForIdle();
+    await MovedWakesTests.moveAsync(host, team);
+
+    const wake = await host.adapter.lastListener?.onWakeAsync(new TurnWake("item-1", "npm test"));
+    await engine.waitForIdle();
+
+    Assert.isNull(wake ?? null);
+    Assert.areEqual("Work null,Spare null", MovedWakesTests.ranOn(host));
     Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes(Resources.movedTaskEnding));
   }
 

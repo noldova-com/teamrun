@@ -18230,6 +18230,11 @@ export declare class LaunchReach {
    * @returns `true` when the wake must not run on the session.
    */
   public exceeds(reach: WakeReach): boolean;
+
+  /**
+   * The check of a session's own turn against its launch, for `TurnWake.exceeds`; one that no launch is known of exceeds nothing.
+   */
+  public static checkOf(launched: LaunchReach | undefined): (reach: WakeReach) => boolean;
 }
 
 /**

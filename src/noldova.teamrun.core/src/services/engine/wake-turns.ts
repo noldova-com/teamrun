@@ -414,8 +414,7 @@ export class WakeTurns {
   private async endedOfAsync(source: Message, wake: TurnWake, taskId: string, ending: string | null, edits: ReadonlyMap<string, string>): Promise<EndedWork> {
     const name = Resources.formatWakeName(wake.endedTaskNames.get(taskId) ?? wake.description, wake.command);
     const isSubAgent = wake.endedSubAgentIds.includes(taskId);
-    const [owner] = Object.isNull(ending) ? this.taskOwnersOf(source.chatId, [taskId]) : [];
-    const task = Object.isUndefined(owner) ? null : await this.endedTaskAsync(owner, taskId);
+    const task = Object.isNull(ending) ? await this.endedTaskAsync(source.chatId, taskId) : null;
     if (Object.isNull(task))
       return EndedWork.unread(name, taskId, isSubAgent, ending ?? Resources.movedTaskEnding, edits);
     return isSubAgent ? EndedWork.subAgent(name, taskId, task, await this.messages.findAsync(task.messageId), edits)

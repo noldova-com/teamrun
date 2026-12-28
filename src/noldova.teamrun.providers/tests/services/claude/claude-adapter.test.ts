@@ -2246,9 +2246,10 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async tellsOfTheWorkItsSessionStillRanWhenTheSessionGoesOnOnAnotherAccountOnly(moves: boolean): Promise<void> {
+  @TestData(true, false)
+  @TestData(true, true)
+  @TestData(false, false)
+  public async tellsOfTheWorkItsSessionStillRanWhenTheSessionGoesOnOnAnotherAccountOnly(moves: boolean, opens: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const first = host.createProvider("acc-1");
@@ -2264,17 +2265,23 @@ export class ClaudeAdapterTests {
     ]);
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-left", "none", null, []), SdkMessages.success("s-left", "Again")]));
     const listener = new RecordingTurnListener();
-    listener.wakeTurn = null;
+    const follower = new RecordingTurnListener();
+    const opened = new WakeTurn({});
+    if (opens)
+      listener.wakeTurns.push(opened);
+    const unsent = opens ? opened.follow(follower, new AbortController().signal) : null;
 
     await adapter.runTurn(host.createRequest("Start", first), listener, new AbortController().signal);
     const result = await adapter.runTurn(host.createRequest("Again", moves ? second : first, "s-left", moves ? null : "claude-opus-5"),
       new RecordingTurnListener(), new AbortController().signal);
     const told = listener.wakes.map(t => [t.taskId, t.command, t.isSubAgent, t.exceeds(new WakeReach(false, first, []))]);
+    await unsent;
     await adapter.shutdown();
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(2, host.factory.queries.length);
     Assert.areEqual(JSON.stringify(moves ? [["server", "npm start", false, true], ["agent-task", "Review it", true, true]] : []), JSON.stringify(told));
+    Assert.areEqual(0, follower.texts.length);
   }
 
   @TestMethod
@@ -2294,7 +2301,6 @@ export class ClaudeAdapterTests {
     ]);
     host.factory.next = query;
     const listener = new RecordingTurnListener();
-    listener.wakeTurn = null;
 
     await adapter.runTurn(host.createRequest("Start", provider), listener, new AbortController().signal);
     await Wait.until(() => listener.wakes.length === 1, "The task's end woke nothing.");
