@@ -91,6 +91,7 @@ import {
   Resources as ProtocolResources,
   type Provider,
   type ProviderIdParams,
+  type ProviderRemovalEffect,
   type ProviderUpdateParams,
   type WrittenImageReadParams,
   WrittenImageReader,
@@ -190,6 +191,7 @@ import { ModeGate } from "./mode-gate.js";
 import { OrganizationChats } from "./organization-chats.js";
 import { OwedComparisons } from "./owed-comparisons.js";
 import { OwnCompactions } from "./own-compactions.js";
+import { ProviderRemovals } from "./provider-removals.js";
 import { ReplyOrigins } from "./reply-origins.js";
 import { ReplyPlaces } from "./reply-places.js";
 import { ReplyStops } from "./reply-stops.js";
@@ -336,6 +338,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly urgentSends: UrgentSends;
   private readonly waitingNotes: WaitingNotes;
   private readonly accountMoves: AccountMoves;
+  private readonly providerRemovals: ProviderRemovals;
   private readonly usageHandOffs: UsageHandOffs;
   private readonly wakeTurns: WakeTurns;
   private readonly workFolders: WorkFolders;
@@ -455,7 +458,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       requireTurn: token => this.requireTurn(token),
       nextSettingsAsync: member => this.replySettings.nextAsync(member),
       chatModeOfAsync: (teammate, kind, chatId, outside, transaction) => this.chatModeOfAsync(teammate, kind, chatId, outside, transaction),
-      unkeptFallbacksAsync: (teammate, chatId, outside) => this.unkeptFallbacksAsync(teammate, chatId, outside),
+      unkeptFallbacksAsync: (teammate, chatId, outside, transaction) => this.unkeptFallbacksAsync(teammate, chatId, outside, transaction),
       modeCeilingRefusalAsync: (reply, requested, path) => this.modeGate.passAsync(new ModeGateItem(path, reply, requested.kind, requested.mode,
         requested.planFirst)),
       answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
@@ -466,6 +469,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       teammateSettingsOfAsync: (teammate, kind, chatId, outside, transaction) =>
         this.teammateReplies.teammateSettingsOfAsync(teammate, kind, chatId, outside, transaction),
       canReply: provider => this.canReply(provider),
+      movedTeammateAsync: (current, next, isModeChosen, transaction) => this.movedTeammateAsync(current, next, isModeChosen, transaction),
+      insertLineAsync: (chatId, line, transaction) => this.insertLineAsync(chatId, line, transaction),
       cancelPendingAsync: item => this.replyStops.cancelPendingAsync(item),
       findWorkFolderAsync: (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction),
       findProviderAsync: (id, transaction) => this.findProviderAsync(id, transaction),
@@ -536,6 +541,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       this.keptSessions, this.wakes, callbacks);
     this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
     this.accountMoves = new AccountMoves(services, sustain, timer, callbacks);
+    this.providerRemovals = new ProviderRemovals(services, sustain, callbacks);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, this.wakes, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = {
       releaseAdopted: item => this.releaseAdopted(item),
@@ -867,9 +873,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return change.member;
   }
 
+  public async previewProviderRemovalAsync(params: ProviderIdParams): Promise<readonly ProviderRemovalEffect[]> {
+    return this.providerRemovals.previewAsync(await this.requireProviderAsync(params.providerId));
+  }
+
   public async deleteProviderAsync(params: ProviderIdParams): Promise<void> {
     const lines: PlacedMessage[] = [];
     await this.providers.deleteAsync(params, async (provider, transaction) => {
+      lines.push(...await this.providerRemovals.sendOnAsync(provider, transaction));
       for (const member of await this.chats.listMembersOnProviderAsync(provider.id, transaction)) {
         const teammate = await this.requireTeammateAsync(member.teammateId, transaction);
         const kind = await this.stricterKindAsync(teammate, member, true, transaction);
@@ -1659,20 +1670,22 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside, transaction));
   }
 
-  private async unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<ReadonlySet<string>> {
+  private async unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean,
+    transaction?: SqlTransaction): Promise<ReadonlySet<string>> {
     const unkept = new Set<string>();
     for (const fallback of teammate.takeOvers) {
-      const provider = await this.providers.findAsync(fallback.providerId);
-      if (!Object.isNull(provider) && this.registry.has(provider.kind) && !await this.keepsModeAsync(teammate, provider.kind, chatId, outside))
+      const provider = await this.providers.findAsync(fallback.providerId, transaction);
+      if (!Object.isNull(provider) && this.registry.has(provider.kind) && !await this.keepsModeAsync(teammate, provider.kind, chatId, outside, transaction))
         unkept.add(provider.id);
     }
     return unkept;
   }
 
-  private async keepsModeAsync(called: Teammate, kind: string, chatId: string, outside: boolean): Promise<boolean> {
-    const teammate = await this.chats.teammateInAsync(called, chatId);
-    const source = await this.ownKindOfAsync(teammate);
-    return source === kind || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside)));
+  private async keepsModeAsync(called: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<boolean> {
+    const teammate = await this.chats.teammateInAsync(called, chatId, transaction);
+    const source = await this.ownKindOfAsync(teammate, transaction);
+    return source === kind
+      || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside, transaction)));
   }
 
   private async withdrawRefusedAsync(teammateId: string | null, chatId: string | null): Promise<void> {

@@ -175,6 +175,7 @@ import type {
   QuestionAnswer,
   ProviderIdentity,
   ProviderIdParams,
+  ProviderRemovalEffect,
   ProviderMcpServerList,
   ProviderProfileDiscoverParams,
   ProviderProfileDiscovery,
@@ -4303,7 +4304,18 @@ export interface IChatEngine {
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
 
   /**
-   * Deletes a provider as `IProvidersService.deleteAsync` does, and in the same transaction puts each chat that chose it back on its teammate's own
+   * Tells what deleting a provider does to each teammate that uses it, and changes nothing. `deleteProviderAsync` decides the same way.
+   * @param params The provider id.
+   * @returns The teammates that aren't temporary, by name, each with where it goes.
+   * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist.
+   */
+  previewProviderRemovalAsync(params: ProviderIdParams): Promise<readonly ProviderRemovalEffect[]>;
+
+  /**
+   * Deletes a provider as `IProvidersService.deleteAsync` does, and in the same transaction sends its teammates on. With Sustain on, the first entry left
+   * that can reply and has a mode within the teammate's own takes the place of its own, with its model and effort; a teammate that works on the provider
+   * goes on with the entry Sustain would take next. Each chat whose session ran there gets one line. A teammate with no such entry stops answering.
+   * It also puts each chat that chose the provider back on its teammate's own
    * settings, with the line a move back leaves. A mode there that allows less than the teammate's own stays, as the closest one of its own provider.
    * @param params The provider id.
    * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist, or `ErrorCode.InvalidParams`, with nothing deleted, when the
@@ -10161,6 +10173,14 @@ export declare class Resources {
    * @param isFolder Whether the folder changed, or else the server address.
    */
   public static formatSessionProviderMoved(name: string, provider: string, isFolder: boolean): string;
+
+  /**
+   * The line in a chat whose teammate goes on with another provider because the one it worked on was removed.
+   * @param name The teammate's name.
+   * @param removed The removed provider's label.
+   * @param next The label of the provider it goes on with.
+   */
+  public static formatSessionProviderRemoved(name: string, removed: string, next: string): string;
 
   /**
    * Formats the chat's line for a teammate that took over the chat and left its own session there.
@@ -18040,6 +18060,14 @@ export declare class SessionChangedLine {
   public static ofMovedProvider(teammate: Teammate, before: Provider, after: Provider): SessionChangedLine;
 
   /**
+   * The line for a teammate that goes on with another provider because the one its session ran on was removed.
+   * @param teammate The teammate, as it is after the change.
+   * @param removed The removed provider.
+   * @param next The provider it goes on with.
+   */
+  public static ofRemovedProvider(teammate: Teammate, removed: Provider, next: Provider): SessionChangedLine;
+
+  /**
    * The line for a teammate that took over a chat without a teammate and left its own session there.
    * @param teammate The teammate.
    * @param goesOn Whether it goes on in another session, or starts a new one.
@@ -20721,6 +20749,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
 
   /**
+   * See {@link IChatEngine.previewProviderRemovalAsync}.
+   */
+  public previewProviderRemovalAsync(params: ProviderIdParams): Promise<readonly ProviderRemovalEffect[]>;
+
+  /**
    * See {@link IChatEngine.deleteProviderAsync}.
    */
   public deleteProviderAsync(params: ProviderIdParams): Promise<void>;
@@ -21446,6 +21479,13 @@ export interface ITeammatesService {
   setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;
 
   /**
+   * Saves a teammate as another part of the same transaction changed it, such as a provider's deletion.
+   * @param teammate The teammate as it becomes.
+   * @param transaction The transaction to write in.
+   */
+  replaceAsync(teammate: Teammate, transaction: SqlTransaction): Promise<void>;
+
+  /**
    * Deletes memberships while retaining historical messages and mentions, and answers whether the teammate left a department.
    */
   deleteAsync(params: TeammateIdParams): Promise<readonly string[]>;
@@ -21498,6 +21538,13 @@ export declare class TeammatesService implements ITeammatesService {
    * @inheritdoc
    */
   public setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;
+
+  /**
+   * Saves a teammate as another part of the same transaction changed it, such as a provider's deletion.
+   * @param teammate The teammate as it becomes.
+   * @param transaction The transaction to write in.
+   */
+  public replaceAsync(teammate: Teammate, transaction: SqlTransaction): Promise<void>;
 
   /**
    * Deletes memberships while retaining historical messages and mentions; the teammate leaves its department, and a department

@@ -115,6 +115,23 @@ It also goes on when that entry is taken off its list or its provider is removed
 Its own account, its list, its model and effort in each entry, and its permission mode don't change.
 When its mode in a chat fits none of that provider's modes, it doesn't move, and TeamRun says why.
 
+### Removing a provider
+
+When you [remove a provider](providers.md#the-rows-menu), its teammates move to the next provider in their Sustain list, as they do when its usage is spent.
+
+- **It was the teammate's own:** the first entry left that can answer becomes their own provider, with that entry's model and effort, and leaves the list.
+  A teammate that already worked on another entry stays there.
+- **The teammate worked on it now:** they go on with the entry Sustain would take next.
+- **It was only in the list:** the entry goes, and nothing else changes.
+
+The permission mode never allows more than before, in any chat, so an entry whose provider has no such mode is passed over.
+With Sustain off, or with no entry left, the teammate stops answering until you give them another provider.
+A reply that is running isn't moved; one that waits, and every later one, runs on the new provider with its model and effort.
+Each chat where the teammate last worked on the removed provider gets one line, such as "Work was removed, so Reviewer goes on with Spare."
+It names the provider of that chat's next reply, which can differ from the other chats' when you moved the teammate there or the chat has a stricter mode.
+TeamRun says all this for each teammate before you confirm.
+Turning a provider off changes no teammate's own provider and no list.
+
 ### The mode on another provider
 
 An entry on another kind of provider runs in that provider's mode that allows the most without going past the teammate's own mode in the chat.

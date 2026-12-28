@@ -136,6 +136,7 @@ import {
   ProviderModelList,
   type ProviderProfile,
   ProviderProfileDiscoverParams,
+  ProviderRemovalEffect,
   ProviderProfileDiscovery,
   ProviderTool,
   type QuestionAnswer,
@@ -2909,6 +2910,15 @@ export class ChatStoreService {
 
   public async stopTerminalSignIn(providerId: string): Promise<void> {
     await this.terminalStops.get(providerId)?.();
+  }
+
+  public async previewProviderRemoval(providerId: string, report: (message: string) => void): Promise<readonly ProviderRemovalEffect[] | null> {
+    let effects: readonly ProviderRemovalEffect[] | null = null;
+    await this.attempt(async () => {
+      const params = new ProviderIdParams(providerId);
+      effects = ChatStoreService.readArray(await this.request(MethodName.ProviderRemovalPreview, params.toJson()), ProviderRemovalEffect.fromJson);
+    }, report);
+    return effects;
   }
 
   public async removeProvider(providerId: string, report: (message: string) => void = this.providerFailed(ChatAction.RemoveProvider, providerId)): Promise<void> {

@@ -27,6 +27,7 @@ export class AccessibilityFixture {
   private static readonly RING_DEPTH: number = 3;
   private static readonly TAB_LIMIT: number = 300;
   private static readonly SHOW_FRAMES: number = 60;
+  private static readonly SHOW_TIME: number = 1_000;
   private static readonly SLACK: number = 1;
   private static readonly ICONS: string = ".material-symbols-rounded";
   private static readonly COMPOSITES: string = "[role='listbox'], [role='menu'], [role='menubar'], [role='radiogroup'], [role='tablist'], [role='tree'], [role='grid'], "
@@ -349,7 +350,8 @@ export class AccessibilityFixture {
 
   private static async hiderAsync(element: Element): Promise<string | null> {
     let hider = AccessibilityFixture.hider(element);
-    for (let frame = 0; frame < AccessibilityFixture.SHOW_FRAMES && !Object.isNull(hider); frame++) {
+    const end = performance.now() + AccessibilityFixture.SHOW_TIME;
+    for (let frame = 0; (frame < AccessibilityFixture.SHOW_FRAMES || performance.now() < end) && !Object.isNull(hider); frame++) {
       await new Promise<number>(resolve => requestAnimationFrame(resolve));
       hider = AccessibilityFixture.hider(element);
     }

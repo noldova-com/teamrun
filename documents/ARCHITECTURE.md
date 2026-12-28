@@ -4942,12 +4942,21 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   `SustainRouter.pinnedOf` gives both to `SustainOrder.leftFrom`, which puts them first while they have usage, on another kind of provider too, so a moved teammate comes back to its own kind only once that account is used up.
   The latest move wins: moving the whole teammate, choosing its provider in its dialog or turning Sustain off clears the `worksOn` of its chats (`TeammatesService.updateAsync` and `AccountMoves` ask `ChatsService.followTeammateAsync` for it in their own transaction), except in one where the person chose another provider, and choosing a provider in a chat clears that chat's.
   The menu of a chat names an account and its limit by one entry's model, and `AccountMoves` gives each teammate its own entry there, whatever that one's model.
+- `ChatEngine.deleteProviderAsync` sends the teammates on a deleted provider on, in the deletion's own transaction, and `MethodName.ProviderRemovalPreview` tells before it who goes where, for the question in the window: `ProviderRemovals.leavingAsync` decides for both.
+  With Sustain on, the first entry left that can reply and has a mode within the teammate's own (`ChatEngine.movedTeammateAsync`, which also gives each chat's mode) becomes the teammate's own; one that can't reply is taken only when no other fits.
+  A teammate whose `worksOn` is on another provider keeps it; else `worksOn` becomes the entry `SustainRouter` takes next, so Core and the window name the same one, and a chat's own `worksOn` on the deleted provider is cleared.
+  With Sustain off or no entry that fits, the teammate keeps the deleted provider's id and stops, as `TeammateStopReason.ProviderDeleted` says.
+  A reply prepared for the deleted provider that hasn't started takes the new own entry's settings when it starts (`ReplySustain.renewedOfAsync`).
+  The question names the entry `SustainRouter` gives for the reply after the removal, from the account in use and the one chosen by hand, which can differ from `worksOn`: once an account of the teammate's own kind has usage again, the next reply returns to it.
+  Neither the question nor a line names an entry unless the teammate's own provider is still there afterwards and can reply (`ProviderRemovals.canStartAsync`), since a teammate answers nowhere without it.
+  Each chat's line names the entry its next reply takes there, asked of `SustainRouter` with the chat's own `worksOn` and mode.
+  The sessions aren't put aside, so the next reply writes no second line after `SessionChangedLine.ofRemovedProvider`; only one that names no provider is, since it would count as the new provider's.
   A choice holds while its account has usage, can reply and is in the teammate's list (`SustainRouter.holdsChoiceAsync`), also where one chat's mode doesn't fit it.
   Once it doesn't, the next turn drops it: a chat's `worksOn` goes and the chat goes on as any other, and `Teammate.worksOn` becomes the entry that turn runs on, without `worksOnChosen`, also when that is the same account's other limit.
   An entry changed in the dialog stays the one in use: `TeammateUpdateParams.fallbackEdits` names each changed entry as it was and as it is now, and `Teammate.worksOn` and the `worksOn` of each chat that name the first take the second in the update's own transaction (`followed`, `ChatsService.followFallbackEditsAsync`), so a model that counts against another limit doesn't end the choice.
   An update is refused when an edit names no entry of its new list, changes the entry's account, or edits one entry twice.
   A running turn isn't touched, since its entry was chosen as it started; the next one takes the new account and shows its one quiet line.
-  A move made while a reply is starting stays: the reply doesn't store its own entry over it.
+  A move made while a reply is starting stays: the reply doesn't store its own entry over it, and it clears a chat's ended choice only while that is still the stored one.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.
   Every entry's provider reports its limits, so an entry that is in either has room or will move the teammate on at its first limit.
 - An entry whose sign-in has expired is in like any other; its turns fail with the sign-in error as today, and the person signs in again.
