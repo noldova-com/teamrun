@@ -184,6 +184,25 @@ test("attaches the frames a failed test's window drew right before its picture a
   expect(lines).toEqual([expect.stringMatching(/^before its picture: \{"frames":3,"window":\{"isVisible":true,/u), expect.stringMatching(/^after its picture: \{"frames":5,"window":\{"isVisible":true,/u)]);
 });
 
+test("says that a window which still answers draws nothing, and whether it is visible", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  const window = await app.electronApp.browserWindow(page);
+  const readAsync = async (): Promise<readonly (readonly [boolean, string | undefined])[]> => {
+    await app.attachAsync(testInfo, true);
+    const body = String(testInfo.attachments.filter(t => t.name === "frames-0.txt").at(-1)?.body ?? "");
+    return [...body.matchAll(/^(?:before|after) its picture: \{"frames":(\d+),"window":\{"isVisible":(true|false),/gmu)].map(t => [Number(t[1]) > 0, t[2]]);
+  };
+
+  const shown = await readAsync();
+  await window.evaluate(t => t.hide());
+  await page.evaluate(() => {
+    globalThis.requestAnimationFrame = (): number => 0;
+  });
+  const stopped = await readAsync();
+
+  expect([shown, stopped]).toEqual([[[true, "true"], [true, "true"]], [[false, "false"], [false, "false"]]]);
+});
+
 test("says when a window's picture failed or none was taken", () => {
   expect([DrawnFrames.describe("0", "2", false), DrawnFrames.describe("0", null, false)])
     .toEqual(["before a picture that failed: 0\nafter a picture that failed: 2", "without a picture: 0"]);
