@@ -12,12 +12,15 @@ import { type Provider, type ProviderRemovalEffect, ProviderUse } from "@noldova
 import { Resources } from "../../resources";
 import { ProviderRemovalLine } from "../models/provider-removal-line";
 import type { ChatStoreService } from "./chat-store.service";
+import type { ProviderRows } from "./provider-rows";
 
 export class ProviderRemovalLines {
   private readonly store: ChatStoreService;
+  private readonly rows: ProviderRows;
 
-  public constructor(store: ChatStoreService) {
+  public constructor(store: ChatStoreService, rows: ProviderRows) {
     this.store = store;
+    this.rows = rows;
   }
 
   public linesOf(removed: Provider, effects: readonly ProviderRemovalEffect[]): readonly ProviderRemovalLine[] {
@@ -39,7 +42,6 @@ export class ProviderRemovalLines {
     const provider = this.store.providers().find(t => t.id === providerId);
     if (Object.isUndefined(provider))
       return null;
-    const kind = this.store.kinds().find(t => t.id === provider.kind)?.displayName ?? provider.kind;
-    return provider.kind === removed.kind ? provider.label : Resources.formatProviderChoice(kind, provider.label);
+    return provider.kind === removed.kind ? provider.label : Resources.formatProviderChoice(this.rows.kindNameOf(provider.kind), provider.label);
   }
 }

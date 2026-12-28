@@ -165,7 +165,7 @@ export class ProvidersViewComponent {
   });
   protected readonly questionIdOf: (providerId: string) => string = ProviderListComponent.questionIdOf;
   protected readonly askRemove: (provider: Provider) => void = t => void this.askRemoveAsync(t);
-  private readonly removals: ProviderRemovalLines = new ProviderRemovalLines(this.store);
+  private readonly removals: ProviderRemovalLines = new ProviderRemovalLines(this.store, this.builder);
   private readonly removalEffects: WritableSignal<readonly ProviderRemovalEffect[]> = signal([]);
   private readonly installing: Signal<readonly ProviderInstallLine[]> = computed(() => [...this.store.installations().values()]
     .filter(t => t.state === ProviderKindInstallState.Installing && !(this.addOpen() && t.kind === this.addKind())).map(t => {
