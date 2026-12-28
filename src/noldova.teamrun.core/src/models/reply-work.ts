@@ -224,6 +224,10 @@ export class ReplyWork {
     this.current = this.current.withStart(startedAt);
   }
 
+  public waitTurn(): void {
+    this.current = this.current.withoutStart();
+  }
+
   public again(): ReplyWork {
     const { id, chatId, sequence, author, inReplyTo, details, provenance, createdAt, attachments, teammateId, teammateName, mentions, sender, isAwaited,
       isChatStarted } = this.message;

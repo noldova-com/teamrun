@@ -528,7 +528,7 @@ export class Resources {
   public static readonly previousCommitIdColumn: string = "previousCommitId";
   public static readonly heldRepliesMigrationId: string = "20261228230000_HeldReplies";
   public static readonly moveHeldReplies: readonly string[] = [
-    "CREATE TABLE heldReplies AS WITH replies AS (SELECT messageId, chatId, teammateId, sequence, endedAt, "
+    "CREATE TEMP TABLE heldReplies AS WITH replies AS (SELECT messageId, chatId, teammateId, sequence, endedAt, "
       + "lead(endedAt) OVER (PARTITION BY chatId, teammateId ORDER BY sequence) AS nextEndedAt FROM messageFacts WHERE isFinished = 1), "
       + "held AS MATERIALIZED (SELECT r.messageId, r.chatId, r.teammateId, r.sequence, "
       + `(SELECT min(json_extract(d.value, '$.createdAt')) FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') <> '${DetailKind.Note}') AS begunAt `
@@ -539,7 +539,7 @@ export class Resources {
     "UPDATE heldReplies SET after = max(after, coalesce((SELECT max(m.sequence) FROM messages m WHERE m.chatId = heldReplies.chatId AND m.sequence > heldReplies.place "
       + `AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d CROSS JOIN messageFacts f ON f.messageId = json_extract(d.value, '$.payload.${ProtocolResources.steeredIntoField}') `
       + "WHERE f.chatId = heldReplies.chatId AND f.teammateId IS heldReplies.teammateId AND f.sequence > heldReplies.place AND f.sequence <= heldReplies.after)), 0))",
-    "CREATE TABLE heldReplyPlaces AS WITH spans AS (SELECT chatId, min(place) AS first, max(after) AS last FROM heldReplies GROUP BY chatId), "
+    "CREATE TEMP TABLE heldReplyPlaces AS WITH spans AS (SELECT chatId, min(place) AS first, max(after) AS last FROM heldReplies GROUP BY chatId), "
       + "rows AS MATERIALIZED (SELECT m.id, m.chatId, m.sequence, coalesce(h.after + 0.5, m.sequence) AS wanted FROM spans s CROSS JOIN messages m "
       + "ON m.chatId = s.chatId AND m.sequence >= s.first AND m.sequence <= s.last LEFT JOIN heldReplies h ON h.id = m.id), "
       + "before AS (SELECT chatId, sequence, row_number() OVER (PARTITION BY chatId ORDER BY sequence) AS place FROM rows), "

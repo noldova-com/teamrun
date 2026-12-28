@@ -276,6 +276,7 @@ export class WakeTurns {
       return null;
     }
     this.places.tell(placed.moved, [placed.message]);
+    await this.places.showWaitingAsync(source);
     if (!Object.isNull(reminder))
       await this.reminders.tellAsync(source.chatId);
     const item = new ReplyWork(placed.message, provider, teammate.role, source, step.hop, turn, null, null, step.turns);
@@ -284,6 +285,7 @@ export class WakeTurns {
       this.state.opening.delete(item);
       activity.leave(lease);
       await this.interruptUnstartedAsync(item.message);
+      await this.places.endWakeAsync(item);
       throw error;
     });
     this.state.opening.delete(item);
@@ -291,6 +293,7 @@ export class WakeTurns {
     if (this.state.closing || heldByStop || !Object.isNull(refused)) {
       activity.leave(lease);
       await this.interruptUnstartedAsync(item.message);
+      await this.places.endWakeAsync(item);
       if (heldByStop)
         await (Object.isNull(reminder) ? this.keepForLaterAsync(source, wake, stoppedTaskIds, this.stoppedEnding) : this.reminders.keepMissedAsync(reminder));
       return null;
@@ -334,10 +337,7 @@ export class WakeTurns {
     item.start();
     const following = this.followWithToolsAsync(item, wake, folder).finally(async () => {
       this.releaseWake(item);
-      await this.settleSafelyAsync(item.message.chatId, async () => {
-        for (const held of this.places.listAside(item.message))
-          await this.places.standBackAsync(held, new Date().toISOString());
-      });
+      await this.settleSafelyAsync(item.message.chatId, () => this.places.endWakeAsync(item));
     });
     following.catch(WakeTurns.ignore);
     this.followed.set(item, following);

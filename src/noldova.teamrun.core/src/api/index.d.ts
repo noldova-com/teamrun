@@ -19682,10 +19682,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public renumber(moved: MovedMessages): void;
 
   /**
-   * Saves and shows a new start of the reply; does nothing once it ended.
-   * @param startedAt The new start, in ISO 8601.
+   * Keeps the reply waiting its turn, so its start shows no work, until `startAgainAsync`.
    */
-  public startAgainAsync(startedAt: string): Promise<void>;
+  public waitTurn(): void;
+
+  /**
+   * Saves and shows that the reply waits its turn again, as `waitTurn` keeps it; saves nothing once it ended.
+   */
+  public waitTurnAsync(): Promise<void>;
+
+  /**
+   * Ends the reply's wait, and saves and shows its new start, when it began its work if it has; saves nothing once it ended.
+   * @param now The time of the call, in ISO 8601.
+   */
+  public startAgainAsync(now: string): Promise<void>;
 
   /**
    * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends.
@@ -25451,6 +25461,11 @@ export declare class ReplyWork {
    * Ends `standsAside` once the provider works on this reply.
    */
   public standBack(): void;
+
+  /**
+   * Makes the reply's message one that waits its turn, with no start.
+   */
+  public waitTurn(): void;
 
   /**
    * Settles once the reply has ended.

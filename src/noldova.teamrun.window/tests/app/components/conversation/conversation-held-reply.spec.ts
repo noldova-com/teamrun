@@ -50,11 +50,12 @@ describe("ConversationComponent while a reply waits for the reply to a backgroun
   const question = asked("q", 0, "Run the checks.", 0, null);
   const held = (sequence: number, details: readonly MessageDetail[] = [], started: number = 1, ended: number | null = null): Message =>
     reply("held", sequence, details, started, ended);
+  const waiting = (sequence: number): Message => held(sequence).withoutStart();
   const note = new MessageDetail(0, DetailKind.Note, "npm test ended", { source: "backgroundTask" }, at(5));
   const answers = [text(1, "Both are noted.", 40), text(2, "The tests pass.", 60)];
   const [one, two] = [asked("one", 2, "Skip the slow ones.", 20, "woken"), asked("two", 3, "Then tell me the count.", 30, "woken")];
   const three = asked("three", 5, "And the links too.", 90, "held");
-  const ended = [text(0, "I count them now.", 80), new MessageDetail(1, DetailKind.Command, "npm test -- --list", { tool: "Bash", toolUseId: "tu-1" }, at(100)),
+  const ended = [new MessageDetail(0, DetailKind.Command, "npm test -- --list", { tool: "Bash", toolUseId: "tu-1" }, at(75)), text(1, "I count them now.", 80),
     text(2, "Fourteen checks and two links.", 120)];
   const written = [question, one, two, three].map(t => String(t.details[0]?.text));
   const inOrder = [written[0], written[1], written[2], "Both are noted.", "The tests pass.", "I count them now.", written[3], "Fourteen checks and two links."];
@@ -70,6 +71,11 @@ describe("ConversationComponent while a reply waits for the reply to a backgroun
   const onScreen = (values: readonly (string | undefined)[]): readonly (string | undefined)[] => {
     fixture.detectChanges();
     return values.filter(t => !Number.isNaN(topOf(String(t)))).toSorted((t, u) => topOf(String(t)) - topOf(String(u)));
+  };
+  const working = (): string => {
+    fixture.detectChanges();
+    const said = element().textContent.match(/working for|thinking…/giu)?.length ?? 0;
+    return `${said}/${element().querySelectorAll("nol-teamrun-history-message button.cancel").length}`;
   };
   const openAsync = async (messages: readonly Message[]): Promise<void> => {
     context = SampleData.createContext()
@@ -110,17 +116,29 @@ describe("ConversationComponent while a reply waits for the reply to a backgroun
 
   it("shows the person's messages in the order they were written, each above its answer, as Core sends them", async () => {
     await openAsync([question, held(1)]);
-
-    store([reply("woken", 1, [note], 5, null)], [held(2)]);
-    store([one], [held(3)]);
-    store([two], [held(4)]);
-    context.emit(EventName.MessageUpdated, reply("woken", 1, [note, ...answers], 5, 70).toJson());
-    context.emit(EventName.MessageUpdated, held(4, [], 71).toJson());
-    context.emit(EventName.MessageCreated, three.toJson());
+    const seen = [working()];
+    const steps: readonly (() => void)[] = [
+      () => context.emit(EventName.MessageUpdated, waiting(1).toJson()),
+      () => store([reply("woken", 1, [note], 5, null)], [waiting(2)]),
+      () => store([one], [waiting(3)]),
+      () => store([two], [waiting(4)]),
+      () => context.emit(EventName.MessageUpdated, reply("woken", 1, [note, ...answers], 5, null).toJson()),
+      () => context.emit(EventName.MessageUpdated, reply("woken", 1, [note, ...answers], 5, 70).toJson()),
+      () => context.emit(EventName.MessageUpdated, held(4, [], 71).toJson()),
+      () => context.emit(EventName.MessageCreated, three.toJson()),
+      () => context.emit(EventName.MessageUpdated, held(4, ended, 71).toJson())];
+    for (const step of steps) {
+      step();
+      await fixture.whenStable();
+      seen.push(working());
+    }
     context.emit(EventName.MessageUpdated, held(4, ended, 71, 130).toJson());
 
+    expect(seen).toEqual(["1/1", "0/0", "1/1", "1/1", "1/1", "1/1", "0/1", "1/1", "1/1", "1/1"]);
     await Wait.until(() => expect(onScreen(inOrder)).toEqual(inOrder), MarkdownWait.coldImport);
-    expect([...element().querySelectorAll("nol-teamrun-work-line")].map(t => t.textContent.trim()).join("|")).toContain(Resources.formatDuration(59_000));
+    const worked = new RegExp(Resources.formatWorkedFor("(?:\\d+[hms] ?)+"), "giu");
+    await Wait.until(() => expect((element().textContent.match(worked) ?? []).map(t => t.trim()))
+      .toContain(Resources.formatWorkedFor(Resources.formatDuration((70 - 30 + 90 - 71) * 1_000))));
   });
 
   it("shows them in that order when the chat is opened again", async () => {

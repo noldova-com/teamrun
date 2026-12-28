@@ -27,6 +27,7 @@ export class ReplyPlaces {
   private readonly wakes: ChatWakes;
   private readonly state: TurnState;
   private readonly events: IEventSink;
+  private readonly endedWakes: WeakSet<ReplyWork> = new WeakSet();
 
   public constructor(context: DatabaseContext, messages: IMessagesService, wakes: ChatWakes, state: TurnState, events: IEventSink) {
     this.context = context;
@@ -80,11 +81,28 @@ export class ReplyPlaces {
     }
   }
 
-  public listAside(source: Message): readonly ReplyWork[] {
-    return this.items().filter(t => t.standsAside && !t.isEnded && t.message.chatId === source.chatId && t.message.teammateId === source.teammateId);
+  public letWakeEnd(item: ReplyWork, followed: ReadonlyMap<ReplyWork, unknown>): void {
+    if (Object.isNull(item.wake) && [...followed.keys()].some(t => this.isOpenWakeOf(t, item)))
+      item.standAside();
   }
 
-  public async standBackAsync(item: ReplyWork, startedAt: string): Promise<void> {
+  public async showWaitingAsync(source: Message): Promise<void> {
+    for (const item of this.listAside(source)) {
+      item.waitTurn();
+      const run = this.state.replyRuns.get(item);
+      await (Object.isUndefined(run) ? this.storeAsync(item.message) : run.waitTurnAsync());
+    }
+  }
+
+  public async endWakeAsync(wake: ReplyWork): Promise<void> {
+    this.endedWakes.add(wake);
+    for (const held of this.listAside(wake.message))
+      await this.standBackAsync(held);
+  }
+
+  public async standBackAsync(item: ReplyWork): Promise<void> {
+    if (this.items().some(t => !Object.isNull(t.wake) && t.isStarted && this.isOpenWakeOf(t, item)))
+      return;
     const { id, chatId } = item.message;
     const moved = await this.context.database.connection.runInTransactionAsync(async transaction => {
       if (!item.standsAside)
@@ -97,14 +115,15 @@ export class ReplyPlaces {
     if (Object.isNull(moved))
       return;
     this.tell(moved);
-    item.beginTurn(item.run.startAgain(startedAt));
+    const now = new Date().toISOString();
     const run = this.state.replyRuns.get(item);
-    if (!Object.isUndefined(run)) {
-      await run.startAgainAsync(startedAt);
+    if (Object.isUndefined(run)) {
+      item.beginTurn(item.run.startAgain(now));
+      await this.storeAsync(item.message);
       return;
     }
-    await this.messages.updateAsync(item.message);
-    this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
+    await run.startAgainAsync(now);
+    item.beginTurn(item.run.startOnce(now));
   }
 
   public tell(moved: MovedMessages, inserted: readonly Message[] = []): void {
@@ -121,6 +140,20 @@ export class ReplyPlaces {
   public tellInserted(placed: PlacedMessage): void {
     this.tell(placed.moved, [placed.message]);
     this.events.publish(new Event(EventName.MessageCreated, placed.message.toJson()));
+  }
+
+  private listAside(source: Message): readonly ReplyWork[] {
+    return this.items().filter(t => t.standsAside && !t.isEnded && t.message.chatId === source.chatId && t.message.teammateId === source.teammateId);
+  }
+
+  private isOpenWakeOf(wake: ReplyWork, held: ReplyWork): boolean {
+    return !wake.isEnded && !this.endedWakes.has(wake) && wake.message.chatId === held.message.chatId
+      && wake.message.teammateId === held.message.teammateId;
+  }
+
+  private async storeAsync(message: Message): Promise<void> {
+    await this.messages.updateAsync(message);
+    this.events.publish(new Event(EventName.MessageUpdated, message.toJson()));
   }
 
   private startedIds(): readonly string[] {

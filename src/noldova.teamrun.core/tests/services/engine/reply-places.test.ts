@@ -9,8 +9,8 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, TurnDetail, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
-import { ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatSessionResetParams, DetailKind, EventName, MessageAuthor, MessageDelivery,
-  MessageStatus, ObservedSettings, PersonAnswerParams, SenderEnvironment } from "@noldova/teamrun.protocol";
+import { ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatSessionResetParams, DetailKind, EventName, Message,
+  MessageAuthor, MessageDelivery, MessageStatus, ObservedSettings, PersonAnswerParams, SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -211,18 +211,23 @@ export class ReplyPlacesTests {
   public async standsAReplyThatWaitsForAWakeBelowItWithThePersonsMessagesInTheirOrder(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
+    await chat.startAsync("zero");
+    await host.engine.waitForIdle();
+    const waker = host.adapter.lastListener;
+    host.adapter.detailTexts = [];
     const release = chat.hold("first");
     const { id: held } = Listed.at((await chat.startAsync("first")).replies, 0);
     const listener = host.adapter.lastListener;
+    Assert.isNotNull(waker);
     Assert.isNotNull(listener);
     const steered: string[] = [];
-    const wake = await listener.onWakeAsync(new TurnWake("task-1", "npm test"));
+    const wake = await waker.onWakeAsync(new TurnWake("task-1", "npm test"));
     Assert.isNotNull(wake);
     wake.onSteerable(t => {
       steered.push(`wake ${t.text.split("#").at(-1)}`);
       return Promise.resolve(true);
     });
-    const { id: woken } = Listed.at((await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider && t.id !== held), 0);
+    const { id: woken } = Listed.at((await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider && t.id !== held), 1);
     const waiting = await ReplyPlacesTests.placesAsync(chat, held, woken);
 
     for (const label of ["one", "two"]) {
@@ -246,40 +251,148 @@ export class ReplyPlacesTests {
     const messages = await chat.messagesAsync();
     const [first, second] = [messages.find(t => t.id === held), messages.find(t => t.id === woken)];
 
-    Assert.areEqual("first,woken,held", waiting);
-    Assert.areEqual("first,woken,one,two,held", during);
-    Assert.areEqual("first,woken,one,two,held,three", after);
+    Assert.areEqual("zero,,first,woken,held", waiting);
+    Assert.areEqual("zero,,first,woken,one,two,held", during);
+    Assert.areEqual("zero,,first,woken,one,two,held,three", after);
     Assert.areEqual("wake one,wake two,held three", steered.join());
     Assert.areEqual("Both are done.|The tests pass.", second?.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join("|"));
     Assert.isTrue(String(first?.startedAt) >= String(second?.endedAt));
+    Assert.areEqual(1, ReplyPlacesTests.mostWorkingIn(host, chat));
     await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
   }
 
   @TestMethod
-  public async standsAHeldReplyBackAsSoonAsItWorksAndNeverMovesOneThatHasWorked(): Promise<void> {
+  public async keepsAHeldReplyWaitingUntilTheWakeEndsAndNeverMovesOneThatHasWorked(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
+    await chat.startAsync("zero");
+    await host.engine.waitForIdle();
+    const waker = host.adapter.lastListener;
+    host.adapter.detailTexts = [];
     const release = chat.hold("first");
     const { id: held } = Listed.at((await chat.startAsync("first")).replies, 0);
     const listener = host.adapter.lastListener;
+    Assert.isNotNull(waker);
     Assert.isNotNull(listener);
     const places: string[] = [];
+    const states: string[] = [];
     for (const [index, task] of ["task-1", "task-2"].entries()) {
       const before = new Set((await chat.messagesAsync()).map(t => t.id));
-      const wake = await listener.onWakeAsync(new TurnWake(task, "npm test"));
+      const wake = await waker.onWakeAsync(new TurnWake(task, "npm test"));
       Assert.isNotNull(wake);
       const { id: woken } = Listed.at((await chat.messagesAsync()).filter(t => !before.has(t.id)), 0);
       if (index === 0)
         await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "I look at it.", null, "a-1"));
       await chat.goOnAsync();
+      states.push(String((await host.messages.findAsync(held))?.status));
       places.push((await chat.messagesAsync()).flatMap(t => t.id === held ? ["held"] : t.id === woken ? ["woken"] : []).join());
       wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
       await host.until("the end of the wake", async () => (await chat.messagesAsync()).some(t => t.id === woken && t.status === MessageStatus.Completed));
+      await host.until("the held reply's turn", async () => (await host.messages.findAsync(held))?.status === MessageStatus.Running);
     }
+    const [started] = (await chat.messagesAsync()).filter(t => t.id === held);
     release();
     await host.engine.waitForIdle();
 
     Assert.areEqual("woken,held|held,woken", places.join("|"));
+    Assert.areEqual("Pending|Running", states.join("|"));
+    Assert.isTrue(String(started?.startedAt) <= String(started?.details[0]?.createdAt));
+    await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
+  }
+
+  @TestMethod
+  public async keepsAReplyThatStartsWhileAWakeRunsWaitingUntilTheWakeEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    host.adapter.detailTexts = [];
+    const releases = ["first", "question"].map(t => chat.hold(t));
+    const { id: first } = Listed.at((await chat.startAsync("first")).replies, 0);
+    const waker = host.adapter.lastListener;
+    Assert.isNotNull(waker);
+    await chat.startOutsiderAsync();
+    await chat.sendFromOtherAsync("question");
+    const wake = await waker.onWakeAsync(new TurnWake("task-1", "npm test"));
+    Assert.isNotNull(wake);
+    const { id: woken } = Listed.at((await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider && t.id !== first), 0);
+    releases[0]?.();
+    await chat.startedAsync("question");
+    await chat.goOnAsync();
+    const { id: held } = await chat.replyToAsync("question");
+    const during = await host.messages.findAsync(held);
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.until("the held reply's turn", async () => (await host.messages.findAsync(held))?.status === MessageStatus.Running);
+    releases[1]?.();
+    await chat.endsAsync(2);
+    const messages = await chat.messagesAsync();
+
+    Assert.areEqual(MessageStatus.Pending, during?.status);
+    Assert.isNull(during?.startedAt);
+    Assert.areEqual("first,,woken,question,held", await ReplyPlacesTests.placesAsync(chat, held, woken));
+    Assert.isTrue(String(messages.find(t => t.id === held)?.startedAt) >= String(messages.find(t => t.id === woken)?.endedAt));
+    await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
+  }
+
+  @TestMethod
+  public async letsAHeldReplyGoOnWhenTheWakeAheadOfItCannotOpen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const { sent } = await chat.startAsync("zero");
+    await host.engine.waitForIdle();
+    const waker = host.adapter.lastListener;
+    Assert.isNotNull(waker);
+    host.adapter.detailTexts = [];
+    const release = chat.hold("first");
+    const { id: held } = Listed.at((await chat.startAsync("first")).replies, 0);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    const steps: Promise<void>[] = [];
+    void ReplyPlacesTests.onReadAfterAMove(host, sent.id, () => {
+      steps.push(...["one", "two"].map(t => listener.onDetailAsync(new TurnDetail(DetailKind.Text, t, null, t))));
+      return Promise.reject(new Error("The message can't be read."));
+    });
+
+    const failure = await Assert.throwsAsync(() => waker.onWakeAsync(new TurnWake("task-1", "npm test")), Error);
+    await Promise.all(steps);
+    const after = await host.messages.findAsync(held);
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("The message can't be read.", failure.message);
+    Assert.areEqual(MessageStatus.Running, after?.status);
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(held))?.status);
+    await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
+  }
+
+  @TestMethod
+  public async keepsTheOpenQuestionOfAHeldReplyWhenTheWakeEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    await chat.startAsync("zero");
+    await host.engine.waitForIdle();
+    const waker = host.adapter.lastListener;
+    host.adapter.detailTexts = [];
+    const release = chat.hold("first");
+    const { id: held } = Listed.at((await chat.startAsync("first")).replies, 0);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(waker);
+    Assert.isNotNull(listener);
+    const wake = await waker.onWakeAsync(new TurnWake("task-1", "npm test"));
+    Assert.isNotNull(wake);
+
+    const answer = listener.onApprovalRequested(new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [ReplyPlacesTests.accept]));
+    await host.until("the held reply's ask", async () => (await host.approvals.listPendingAsync(held)).length === 1);
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.until("the held reply below the wake", async () => (await host.messages.findAsync(held))?.startedAt !== null
+      && (await chat.messagesAsync()).at(-1)?.id === held && (await chat.messagesAsync()).at(-2)?.status === MessageStatus.Completed);
+    await chat.goOnAsync();
+    const asking = await host.messages.findAsync(held);
+    await host.engine.decideAsync(new ApprovalDecideParams(Listed.at(await host.approvals.listPendingAsync(held), 0).id, "accept"));
+    const chosen = await answer;
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("AwaitingApproval accept", `${asking?.status} ${chosen}`);
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(held))?.status);
     await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
   }
 
@@ -298,8 +411,21 @@ export class ReplyPlacesTests {
     return reached.promise;
   }
 
+  private static mostWorkingIn(host: CoreHost, chat: BusyChat): number {
+    const states = new Map<string, MessageStatus>();
+    let most = 0;
+    for (const event of host.listener.events.filter(t => t.name === EventName.MessageCreated || t.name === EventName.MessageUpdated)) {
+      const message = Message.fromJson(event.payload);
+      if (message.chatId === chat.home.id && message.author === MessageAuthor.Provider)
+        states.set(message.id, message.status);
+      most = Math.max(most, [...states.values()].filter(t => t === MessageStatus.Running).length);
+    }
+    return most;
+  }
+
   private static async placesAsync(chat: BusyChat, held: string, woken: string): Promise<string> {
-    return (await chat.messagesAsync()).map(t => t.id === held ? "held" : t.id === woken ? "woken" : t.details[0]?.text.split("#").at(-1)).join();
+    return (await chat.messagesAsync()).map(t => t.id === held ? "held" : t.id === woken ? "woken" : t.author === MessageAuthor.Provider ? String.empty
+      : t.details[0]?.text.split("#").at(-1)).join();
   }
 
   private static async showsTheStoredRowsAsync(host: CoreHost, chat: BusyChat): Promise<void> {
