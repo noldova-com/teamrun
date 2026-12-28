@@ -22,6 +22,7 @@ import { PageDocumentComponent } from "../../../../../src/app/components/pages/p
 import { PageDocuments } from "../../../../../src/app/services/pages/page-documents";
 import { AccessibilityFixture } from "../../../../fixtures/accessibility.fixture";
 import { EmulatedMediaFixture } from "../../../../fixtures/emulated-media.fixture";
+import { IconColor } from "../../../../fixtures/icon-color.fixture";
 import { PagesWindow, PagesWindowContext } from "../../../../fixtures/pages-window.fixture";
 import type { RecordingWebView } from "../../../../fixtures/recording-web-view.fixture";
 import { Required } from "../../../../fixtures/required.fixture";
@@ -120,7 +121,6 @@ describe("PageDocumentComponent", () => {
   });
 
   it("says the page couldn't be opened when it went elsewhere and can't be taken back, with an icon in the icon color", async () => {
-    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     onTestFinished(() => AppearanceFixture.reset());
     const opened = await openAsync();
     opened.failNavigation = true;
@@ -128,8 +128,7 @@ describe("PageDocumentComponent", () => {
     opened.emit(WebViewEventKind.State, { address: "https://cdn.jsdelivr.net/elsewhere", title: "", isLoading: true, canGoBack: true, canGoForward: false });
 
     await Wait.until(() => expect(text(".nol-teamrun-page-state-heading")).toBe("This page couldn't be opened"));
-    expect(getComputedStyle(Required.of(element().querySelector(".nol-teamrun-page-state-glyph"))).color)
-      .toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
+    await IconColor.expectAsync(Required.of(element().querySelector(".nol-teamrun-page-state-glyph")));
   });
 
   it("takes the page back to its address when it leaves its origin or path, and leaves it where it is for its own links and history", async () => {

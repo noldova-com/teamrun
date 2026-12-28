@@ -12,8 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, Chat,
   ChatRewoundPayload, ContentClip, ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption, ReplySummary, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { ThemeMode } from "@noldova/ui.components.angular";
-import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -31,6 +30,7 @@ import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { IconColor } from "../../../fixtures/icon-color.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -181,11 +181,8 @@ describe("WaitingLineComponent", () => {
     expect(folders).toEqual([undefined, "/data"]);
     await part.showAsync(1);
     expect(CutTooltip.of(PartReads.one(part.root, ".nol-teamrun-answer-folder-path"))).toBe("/data");
-    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     onTestFinished(() => AppearanceFixture.reset());
-    (await AppearanceFixture.parkPointerAsync()).remove();
-    expect(getComputedStyle(PartReads.one(part.root, ".nol-teamrun-answer-folder-glyph")).color)
-      .toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
+    await IconColor.expectAsync(PartReads.one(part.root, ".nol-teamrun-answer-folder-glyph"));
   });
 
   it("shows a request to control an app in plain words on the opened card", async () => {

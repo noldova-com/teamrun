@@ -11,6 +11,7 @@ import { Department, EventName, MethodName, OrganizationParent, TeammatePlacemen
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
+import { IconColor } from "../../../fixtures/icon-color.fixture";
 import { OrganizationCardPart } from "../../../fixtures/organization-card-part.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SelectChoice } from "../../../fixtures/select-choice.fixture";
@@ -36,8 +37,8 @@ describe("OrganizationCardComponent", () => {
 
     part.one("button.name").click();
 
-    expect(getComputedStyle(part.one(".now-icon")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
     expect([shown, part.messages]).toEqual([["Message Alice", "Review", "gpt-5 · high", "Nothing running", null, 0], 1]);
+    await IconColor.expectAsync(part.one(".now-icon"));
   });
 
   it("is 15rem wide, with its name inside it before its menu button", async () => {

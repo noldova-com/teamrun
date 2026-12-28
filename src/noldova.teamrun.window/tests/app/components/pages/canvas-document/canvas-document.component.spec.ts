@@ -18,6 +18,7 @@ import { onTestFinished } from "vitest";
 
 import { CanvasTab } from "../../../../fixtures/canvas-tab.fixture";
 import { DeferredResponse } from "../../../../fixtures/deferred-response.fixture";
+import { IconColor } from "../../../../fixtures/icon-color.fixture";
 import { PartReads } from "../../../../fixtures/part-reads.fixture";
 import { PagesWindow, PagesWindowContext } from "../../../../fixtures/pages-window.fixture";
 import { RowSize } from "../../../../fixtures/row-size.fixture";
@@ -92,7 +93,6 @@ describe("CanvasDocumentComponent", () => {
   });
 
   it("says it couldn't be opened when its view shows another page and refuses to go back to its stage, with an icon in the icon color", async () => {
-    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     onTestFinished(() => AppearanceFixture.reset());
     const tab = await CanvasTab.openAsync(context);
     tab.view.failNavigation = true;
@@ -101,8 +101,7 @@ describe("CanvasDocumentComponent", () => {
 
     await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
     expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress, PagesWindow.canvasAddress]);
-    expect(getComputedStyle(PartReads.one(tab.element, ".nol-teamrun-canvas-state-glyph")).color)
-      .toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
+    await IconColor.expectAsync(PartReads.one(tab.element, ".nol-teamrun-canvas-state-glyph"));
   });
 
   it("leaves its view where it is when the view reports a page before the canvas answers, and then goes to its stage once", async () => {

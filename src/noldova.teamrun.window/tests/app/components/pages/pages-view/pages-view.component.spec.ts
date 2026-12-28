@@ -325,7 +325,7 @@ describe("PagesViewComponent", () => {
       }
     });
 
-    it("centres the empty state in the view's height, with a 2.25rem icon, a title at the title size and text at the panel's, on 18 px lines and 0.5rem apart", async () => {
+    it("centres the empty state in the view's height, with a 2.25rem icon in the icon color, a title at the title size and text at the panel's, on 18 px lines and 0.5rem apart", async () => {
       await create([]);
       element().style.height = "30rem";
       await fixture.whenStable();
@@ -337,6 +337,8 @@ describe("PagesViewComponent", () => {
 
       AppearanceFixture.expectPixels(empty.top + empty.height / 2, host.top + host.height / 2);
       AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(PartReads.elementOf(element().querySelector(".empty-glyph"))).fontSize), AppearanceFixture.toPixels(2.25));
+      if (forcedColors !== "active")
+        expect(getComputedStyle(PartReads.elementOf(element().querySelector(".empty-glyph"))).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
       const text = getComputedStyle(PartReads.elementOf(element().querySelector(".empty-text")));
       AppearanceFixture.expectPixels(Number.parseFloat(title.fontSize), AppearanceFixture.measureLook("text-title"));
       AppearanceFixture.expectPixels(Number.parseFloat(title.lineHeight), AppearanceFixture.measureLook("line-panel"));

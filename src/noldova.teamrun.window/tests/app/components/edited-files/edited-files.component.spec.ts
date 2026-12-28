@@ -454,7 +454,7 @@ describe("EditedFilesComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("fills its folding summary row with the hover color, inside the card's rounded corners, while the pointer is over it, and clear at rest", async () => {
+    it("fills its folding summary row with the hover color, inside the card's rounded corners, while the pointer is over it, and clear at rest, with its chevron in the icon color", async () => {
       const edits = [EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")])];
       const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
       const header = files.button("button.header");
@@ -463,6 +463,8 @@ describe("EditedFilesComponent", () => {
       const park = await AppearanceFixture.parkPointerAsync();
       try {
         expect(getComputedStyle(header).backgroundColor).toMatch(/, 0\)$/);
+        if (forcedColors === "none")
+          expect(getComputedStyle(PartReads.one(header, ".chevron")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
       } finally {
         park.remove();
       }
