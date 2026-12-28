@@ -70,9 +70,13 @@ describe("HistoryComponent with the running tasks of a line", () => {
     }
   };
   const closedThenOpenedAsync = async (widths: readonly string[], check: (width: string, isOpen: boolean) => void): Promise<void> => {
-    await atEachWidthAsync(widths, "closed", t => check(t, false));
+    const checkState = (width: string, isOpen: boolean): void => {
+      expect(Required.of(feed.all(".work-open")[0]).getAttribute("aria-expanded")).toBe(String(isOpen));
+      check(width, isOpen);
+    };
+    await atEachWidthAsync(widths, "closed", t => checkState(t, false));
     await feed.clickAsync(".work-open");
-    await atEachWidthAsync(widths, "opened", t => check(t, true));
+    await atEachWidthAsync(widths, "opened", t => checkState(t, true));
   };
   const partsOf = (extra: string, isOpen: boolean): readonly string[] => Required.of(extras.get(extra)).filter(t => !isOpen || t !== ".work-waiting");
   const isReachable = (part: HTMLElement): boolean => {
@@ -165,6 +169,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
         const buttons = [".work-stop", ...partsOf(extra, isOpen), ...hasTask ? [`${chipOnName} button`] : []].map(t => feed.all(t));
         const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
+        expect(feed.shownTexts(chipOnName)).toEqual(hasTask ? ["1 task running"] : []);
         expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
         if (extra.startsWith("Copy")) {
           const live = Required.of(feed.all(".work-live")[0]);
