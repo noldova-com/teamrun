@@ -96,11 +96,15 @@ export class SustainOrderTests {
 
   @TestMethod
   public putsTheFirstAccountChosenByHandThatHasUsageFirstAlsoOnAnotherKind(): void {
-    const order = (pinned: readonly string[], isLeft: boolean): string => SustainOrderTests.idsOf(new SustainOrder(SustainOrderTests.entry("a1", 5),
-      [SustainOrderTests.entry("a2", 4), SustainOrderTests.entry("c1", 1, isLeft, "codex")], null, true).leftFrom("a1", pinned.map(t => `${t}/`)));
+    const [left, out] = [true, false].map(t => new SustainOrder(SustainOrderTests.entry("a1", 5),
+      [SustainOrderTests.entry("a2", 4), SustainOrderTests.entry("c1", 1, t, "codex")], null, true));
+    Assert.isDefined(left);
+    Assert.isDefined(out);
 
-    Assert.areEqual("c1,a1,a2|a2,a1|a2,a1,c1|a1,a2,c1",
-      [order(["c1"], true), order(["c1", "a2"], false), order(["a2", "c1"], true), order(["gone"], true)].join("|"));
+    Assert.areEqual("c1,a1,a2", SustainOrderTests.idsOf(left.leftFrom("a1", ["c1/"])));
+    Assert.areEqual("a2,a1", SustainOrderTests.idsOf(out.leftFrom("a1", ["c1/", "a2/"])));
+    Assert.areEqual("a2,a1,c1", SustainOrderTests.idsOf(left.leftFrom("a1", ["a2/", "c1/"])));
+    Assert.areEqual("a1,a2,c1", SustainOrderTests.idsOf(left.leftFrom("a1", ["gone/"])));
   }
 
   private static entry(id: string, resetsAt: number, isLeft: boolean = true, kind: string = "claude"): SustainEntry {

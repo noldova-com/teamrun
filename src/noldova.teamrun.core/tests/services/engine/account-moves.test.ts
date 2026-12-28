@@ -19,6 +19,13 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
+interface IArrangedMoves {
+  readonly chat: Chat;
+  readonly work: Provider;
+  readonly spare: Provider;
+  readonly bob: Teammate;
+}
+
 @TestClass
 export class AccountMovesTests {
   private static readonly hour: number = 3_600_000;
@@ -229,16 +236,10 @@ export class AccountMovesTests {
     host.registry.register(other);
     const { chat, spare, bob } = await AccountMovesTests.arrangeAsync(host, "other", "read");
     await AccountMovesTests.askAsync(host, chat, "one");
-    const reasonsAsync = async (): Promise<string> => {
-      const reasons: (string | null)[] = [];
-      for (const place of [null, chat.id])
-        reasons.push(...(await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], place, spare.id))).map(t => t.message));
-      return reasons.join("|");
-    };
 
-    const unfit = await reasonsAsync();
+    const unfit = await AccountMovesTests.reasonsAsync(host, bob, chat, spare);
     host.registry.unregister("other");
-    const gone = await reasonsAsync();
+    const gone = await AccountMovesTests.reasonsAsync(host, bob, chat, spare);
 
     const unfitLine = "Bob wasn't moved: Spare has no permission mode that allows no more than its own.";
     Assert.areEqual([unfitLine, unfitLine].join("|"), unfit);
@@ -295,14 +296,7 @@ export class AccountMovesTests {
     await AccountMovesTests.askAsync(host, chat, "one");
     await AccountMovesTests.askAsync(host, strict, "one");
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(strict.id, bob.id, "read"));
-    const settingsAsync = async (): Promise<string> => {
-      const now = await host.teammates.findAsync(bob.id);
-      const modes = [];
-      for (const place of [chat, strict])
-        modes.push(...(await host.chats.listMembersAsync(new ChatIdParams(place.id))).map(t => t.mode));
-      return JSON.stringify([now?.mode, now?.providerId, now?.model, now?.effort, now?.fallbacks.map(t => t.toJson()), modes]);
-    };
-    const before = await settingsAsync();
+    const before = await AccountMovesTests.settingsAsync(host, bob, [chat, strict]);
     const told = host.listener.events.filter(t => t.name === EventName.StateInvalidated).length;
 
     for (const place of [null, strict.id])
@@ -311,7 +305,7 @@ export class AccountMovesTests {
     await AccountMovesTests.askAsync(host, chat, "two");
     await AccountMovesTests.askAsync(host, strict, "two");
 
-    Assert.areEqual(before, await settingsAsync());
+    Assert.areEqual(before, await AccountMovesTests.settingsAsync(host, bob, [chat, strict]));
     Assert.areEqual(2, toldAfter - told);
     Assert.areEqual([["edit", spare.id], ["read", spare.id]].join(), host.adapter.requests.slice(-2).map(t => [t.requested.mode, t.provider?.id]).join());
   }
@@ -320,18 +314,17 @@ export class AccountMovesTests {
   public async refusesTheWholeCallForAnUnknownAccountTeammateOrChatAndATeammateOutsideTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, spare, bob } = await AccountMovesTests.arrangeAsync(host);
-    const codeOf = async (teammateIds: readonly string[], chatId: string | null, providerId: string): Promise<string> =>
-      (await Assert.throwsAsync(() => host.engine.moveTeammatesAsync(new TeammateMoveToParams(teammateIds, chatId, providerId)), ServiceException)).info.name;
+    const codes: string[] = [];
 
-    const codes = [await codeOf([bob.id], null, "gone"), await codeOf([bob.id, "gone"], null, spare.id), await codeOf([bob.id], "gone", spare.id),
-      await codeOf([bob.id], chat.id, spare.id)];
+    for (const params of [new TeammateMoveToParams([bob.id], null, "gone"), new TeammateMoveToParams([bob.id, "gone"], null, spare.id),
+      new TeammateMoveToParams([bob.id], "gone", spare.id), new TeammateMoveToParams([bob.id], chat.id, spare.id)])
+      codes.push((await Assert.throwsAsync(() => host.engine.moveTeammatesAsync(params), ServiceException)).info.name);
 
     Assert.areEqual([ErrorCode.NotFound, ErrorCode.NotFound, ErrorCode.NotFound, ErrorCode.InvalidParams].join(), codes.join());
     Assert.isNull((await host.teammates.findAsync(bob.id))?.worksOn ?? null);
   }
 
-  private static async arrangeAsync(host: CoreHost, kind: string = "fake", mode: string | null = null):
-    Promise<{ chat: Chat; work: Provider; spare: Provider; bob: Teammate }> {
+  private static async arrangeAsync(host: CoreHost, kind: string = "fake", mode: string | null = null): Promise<IArrangedMoves> {
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync(kind, "Spare");
@@ -340,6 +333,21 @@ export class AccountMovesTests {
     const fallbacks = [new TeammateFallback(spare.id, "fake-small", "low")];
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks }));
     return { chat, work, spare, bob };
+  }
+
+  private static async reasonsAsync(host: CoreHost, teammate: Teammate, chat: Chat, provider: Provider): Promise<string> {
+    const reasons: string[] = [];
+    for (const place of [null, chat.id])
+      reasons.push(...(await host.engine.moveTeammatesAsync(new TeammateMoveToParams([teammate.id], place, provider.id))).map(t => t.message));
+    return reasons.join("|");
+  }
+
+  private static async settingsAsync(host: CoreHost, teammate: Teammate, chats: readonly Chat[]): Promise<string> {
+    const now = await host.teammates.findAsync(teammate.id);
+    const modes: (string | null)[] = [];
+    for (const chat of chats)
+      modes.push(...(await host.chats.listMembersAsync(new ChatIdParams(chat.id))).map(t => t.mode));
+    return JSON.stringify([now?.mode, now?.providerId, now?.model, now?.effort, now?.fallbacks.map(t => t.toJson()), modes]);
   }
 
   private static mark(adapter: FakeProviderAdapter, ids: readonly string[], editsUnasked: readonly string[], readOnly: readonly string[]): void {
