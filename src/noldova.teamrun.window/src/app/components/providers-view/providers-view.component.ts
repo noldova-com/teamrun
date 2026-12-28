@@ -165,7 +165,6 @@ export class ProvidersViewComponent {
   });
   protected readonly questionIdOf: (providerId: string) => string = ProviderListComponent.questionIdOf;
   protected readonly askRemove: (provider: Provider) => void = t => void this.askRemoveAsync(t);
-  private readonly removals: ProviderRemovalLines = new ProviderRemovalLines(this.store, this.builder);
   private readonly removalEffects: WritableSignal<readonly ProviderRemovalEffect[]> = signal([]);
   private readonly installing: Signal<readonly ProviderInstallLine[]> = computed(() => [...this.store.installations().values()]
     .filter(t => t.state === ProviderKindInstallState.Installing && !(this.addOpen() && t.kind === this.addKind())).map(t => {
@@ -182,6 +181,7 @@ export class ProvidersViewComponent {
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly now: WritableSignal<number> = signal(this.clock.now());
   private readonly builder: ProviderRows = new ProviderRows(this.store, inject(UsageFormatterService), navigator.platform, this.now);
+  private readonly removals: ProviderRemovalLines = new ProviderRemovalLines(this.store, this.builder);
   private readonly announcer: Announcer = inject(Announcer);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly layout: ProjectsLayoutService = inject(ProjectsLayoutService);
