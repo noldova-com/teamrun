@@ -4223,6 +4223,10 @@ export declare class Resources {
    * The field with what the default teammate left in a chat: `inheritance`.
    */
   public static readonly inheritanceField: string;
+  /**
+   * The field with when a chat was archived: `archivedAt`.
+   */
+  public static readonly archivedAtField: string;
 
   /**
    * The field with the teammate who waits for its mode in a chat the default teammate left: `heirId`.
@@ -6625,6 +6629,10 @@ export declare class Chat {
    * and once a teammate went on. Written only when set.
    */
   public readonly inheritance: ChatInheritance | null;
+  /**
+   * When the chat was archived, as an ISO 8601 time, or `null` for a chat that isn't. Written only when set.
+   */
+  public readonly archivedAt: string | null;
 
   /**
    * Initializes the chat.
@@ -6653,7 +6661,7 @@ export declare class Chat {
    * @param ownFolder The folder TeamRun keeps for the chat, or `null` (the default).
    * @param pageWorkspaces The Browser workspaces the chat had before it moved, the latest first; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, a given
-   * own folder, an extra folder, an approved teammate, a GitHub account or a Browser workspace is blank.
+   * own folder, an extra folder, an approved teammate, a GitHub account, a Browser workspace or a given archive time is blank.
    */
   public constructor(
     id: string,
@@ -6679,7 +6687,8 @@ export declare class Chat {
     defaultResponder?: ChatResponder | null,
     ownFolder?: string | null,
     pageWorkspaces?: readonly string[],
-    inheritance?: ChatInheritance | null);
+    inheritance?: ChatInheritance | null,
+    archivedAt?: string | null);
 
   /**
    * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
@@ -6887,6 +6896,13 @@ export declare class Chat {
    * @returns The copy.
    */
   public withModeAsked(inheritance: ChatInheritance): Chat;
+
+  /**
+   * Returns a copy that is archived, or no longer is; `updatedAt` stays, since nothing in the chat changes.
+   * @param archivedAt When it was archived, or `null` to take it back.
+   * @returns The copy.
+   */
+  public withArchivedAt(archivedAt: string | null): Chat;
 }
 
 /**

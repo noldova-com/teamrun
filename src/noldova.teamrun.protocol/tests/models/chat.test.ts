@@ -11,7 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  Chat, ChatPlace, ChatResponder, ForkedSession, Organization, OrganizationChat, OrganizationParent, RequestedSettings
+  Chat, ChatInheritance, ChatPlace, ChatResponder, ForkedSession, Organization, OrganizationChat, OrganizationParent, RequestedSettings
 } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -360,6 +360,26 @@ export class ChatTests {
 
     Assert.areEqual("Fix tests", chat.title);
     Assert.areEqual("t2", chat.updatedAt);
+  }
+
+  @TestMethod
+  public keepsWhenItWasArchivedThroughEveryCopyAndJsonUntilItIsTakenBack(): void {
+    const chat = Chat.fromJson(ChatTests.json);
+    const archived = chat.withArchivedAt("t3");
+    const place = new ChatPlace("org-1", OrganizationParent.department("d1"));
+    const inherited = new ChatInheritance(null, null, false, null, false, "bob");
+    const copies = [archived.withTitle("Renamed", "t4"), archived.withProjectId("prj-2", "t4"), archived.withFolder("E:/site"), archived.withOwnFolder("E:/own"),
+      archived.withAttachedFolder("E:/site", "t4"), archived.withExtraFolders(["E:/more"], "t4"), archived.withSessionReset(true, "t4"),
+      archived.withForkedSession(null, "t4"), archived.withResponder(new ChatResponder("bob")), archived.withModeAsked(inherited), archived.withHeir("bob"),
+      archived.withoutOrganizationChat(), archived.withPlace(place, "t4"), archived.asEdited(), archived.withChosenTitle("Chosen", "t4"),
+      archived.withGitHubAccountAnswer("octo", true, "t4"), archived.withPlanFirst(true), archived.withPlanApproved("bob"), archived.withPlanReopened("bob")];
+
+    Assert.isNull(chat.archivedAt);
+    Assert.isFalse(Object.hasOwn(chat.toJson(), "archivedAt"));
+    Assert.areEqual(chat.updatedAt, archived.updatedAt);
+    Assert.areEqual(copies.map(() => "t3").join(), copies.map(t => Chat.fromJson(t.toJson()).archivedAt).join());
+    Assert.areEqual(JSON.stringify(chat.toJson()), JSON.stringify(archived.withArchivedAt(null).toJson()));
+    Assert.throws(() => chat.withArchivedAt(" "), ArgumentException);
   }
 
   @TestMethod
