@@ -70,7 +70,8 @@ The same holds for another model of the same account with limits of its own: an 
 Your own choice counts at once: choose another account in the teammate's dialog, and its next reply runs there.
 To take a teammate back to its own account while that has usage, choose that account in the chat's provider menu.
 
-In a chat where you chose another provider for the teammate, that provider comes first, then the teammate's own entry, and then the rest of the list; entries on that same kind of provider go before the others there too.
+In a chat where you chose another provider for the teammate, it starts on that provider.
+Once that is used up, the teammate's own entry comes next and then the rest of the list, those on that same kind of provider before the others, and there too it stays until the one in use is used up.
 The chat keeps your choice, and what the teammate does there doesn't change the entry it uses in its other chats.
 With Sustain off, or with no entry after the first, nothing takes over there either.
 

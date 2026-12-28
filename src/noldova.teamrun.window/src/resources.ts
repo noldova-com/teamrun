@@ -1293,6 +1293,8 @@ export class Resources {
     ["teamrun_cancel_replies", new ToolStepWords("Stopping a chat's replies", "Stopped a chat's replies", "stop a chat's replies")],
     ["teamrun_create_teammate", new ToolStepWords("Adding a teammate", "Added a teammate", "add a teammate")],
     ["teamrun_update_teammate", new ToolStepWords("Changing a teammate", "Changed a teammate", "change a teammate")],
+    ["teamrun_move_teammates", new ToolStepWords("Moving teammates to another account", "Moved teammates to another account",
+      "move teammates to another account")],
     ["teamrun_delete_teammate", new ToolStepWords("Deleting a teammate", "Deleted a teammate", "delete a teammate")],
     ["teamrun_create_organization", new ToolStepWords("Creating an organization", "Created an organization", "create an organization")],
     ["teamrun_rename_organization", new ToolStepWords("Renaming an organization", "Renamed an organization", "rename an organization")],

@@ -101,6 +101,20 @@ export class TeamRunChanges {
       TeamRunChanges.teammate({ [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.teammateIdDescription) }), [Resources.teammateIdArgument],
       ToolRisk.Medium, ToolRisk.High),
     MethodName.TeammateUpdate, new Map([...TeamRunChanges.TEAMMATE, [Resources.teammateIdArgument, Resources.teammateIdField]]), true),
+    new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.moveTeammatesTool,
+      Resources.moveTeammatesTitle, Resources.moveTeammatesDescription, {
+        [Resources.teammateIdsArgument]: {
+          type: "array", minItems: 1, items: TeamRunChanges.text(Resources.moveTeammatesTeammateIdDescription),
+          description: Resources.moveTeammatesTeammateIdsDescription
+        },
+        [Resources.chatIdArgument]: TeamRunChanges.text(Resources.moveTeammatesChatIdDescription),
+        [Resources.providerIdArgument]: TeamRunChanges.text(Resources.moveTeammatesProviderIdDescription),
+        [Resources.modelArgument]: TeamRunChanges.text(Resources.moveTeammatesModelDescription)
+      }, [Resources.providerIdArgument], ToolRisk.High),
+    MethodName.TeammateMoveTo, new Map([
+      [Resources.teammateIdsArgument, Resources.teammateIdsField], [Resources.chatIdArgument, Resources.chatIdField],
+      [Resources.providerIdArgument, Resources.providerIdField], [Resources.modelArgument, Resources.modelField]
+    ]), true),
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.deleteTeammateTool,
       Resources.deleteTeammateTitle, Resources.deleteTeammateDescription,
       { [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.teammateIdDescription) }, [Resources.teammateIdArgument], ToolRisk.High),

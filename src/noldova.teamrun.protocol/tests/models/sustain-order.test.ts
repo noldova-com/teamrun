@@ -17,7 +17,7 @@ export class SustainOrderTests {
   @TestData("a3", "a3,a1,a2")
   public staysOnTheAccountInUseAndThenGoesByTheSoonestReset(current: string, order: string): void {
     const own = SustainOrderTests.entry("a1", 2);
-    const entries = [SustainOrderTests.entry("a2", 3), SustainOrderTests.entry("a3", current === "a1" ? 1 : 2)];
+    const entries = [SustainOrderTests.entry("a2", 3), SustainOrderTests.entry("a3", current === "a1" ? 1 : 3)];
 
     Assert.areEqual(order, SustainOrderTests.idsOf(new SustainOrder(own, entries, null, true).leftFrom(current)));
   }
@@ -92,6 +92,15 @@ export class SustainOrderTests {
     const entries = ["a2", "a3"].map(t => SustainOrderTests.entry(t, Number.POSITIVE_INFINITY));
 
     Assert.areEqual("a2,a3", SustainOrderTests.idsOf(new SustainOrder(SustainOrderTests.entry("a1", 1, false), entries, null, true).leftFrom("a1")));
+  }
+
+  @TestMethod
+  public putsTheFirstAccountChosenByHandThatHasUsageFirstAlsoOnAnotherKind(): void {
+    const order = (pinned: readonly string[], isLeft: boolean): string => SustainOrderTests.idsOf(new SustainOrder(SustainOrderTests.entry("a1", 5),
+      [SustainOrderTests.entry("a2", 4), SustainOrderTests.entry("c1", 1, isLeft, "codex")], null, true).leftFrom("a1", pinned.map(t => `${t}/`)));
+
+    Assert.areEqual("c1,a1,a2|a2,a1|a2,a1,c1|a1,a2,c1",
+      [order(["c1"], true), order(["c1", "a2"], false), order(["a2", "c1"], true), order(["gone"], true)].join("|"));
   }
 
   private static entry(id: string, resetsAt: number, isLeft: boolean = true, kind: string = "claude"): SustainEntry {

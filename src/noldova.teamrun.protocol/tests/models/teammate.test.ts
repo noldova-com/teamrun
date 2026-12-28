@@ -257,6 +257,18 @@ export class TeammateTests {
   }
 
   @TestMethod
+  public keepsThatItsAccountWasChosenByHandOnlyWithAnAccountAndUntilAnotherOneIsKept(): void {
+    const own = new Teammate("id-1", "Alice", null, "a1", Harness.Provider, "model-a", "high", "2026-09-15T00:00:00Z", "2026-09-15T00:00:00Z");
+    const chosen = own.withWorksOn(new TeammateFallback("a2"), true);
+    const { worksOn: _worksOn, ...without } = chosen.toJson();
+
+    Assert.isTrue(Teammate.fromJson(chosen.toJson()).worksOnChosen);
+    Assert.isFalse(Teammate.fromJson(without).worksOnChosen);
+    Assert.isFalse(chosen.withWorksOn(new TeammateFallback("a3")).worksOnChosen);
+    Assert.isFalse(Object.hasOwn(own.withWorksOn(new TeammateFallback("a2")).toJson(), "worksOnChosen"));
+  }
+
+  @TestMethod
   public keepsItsSustainSettingsThroughJsonAndTakesTheirDefaultsFromOlderJson(): void {
     const fallbacks = [new TeammateFallback("providerId-2", "model-b", "high"), new TeammateFallback("providerId-3")];
     const value = new Teammate("id-1", "Alice", null, "providerId-1", Harness.Provider, "model-a", "high", "2026-09-15T00:00:00Z", "2026-09-15T00:00:00Z", null, null,

@@ -21,6 +21,6 @@ export interface ITeammatesService {
     movingAsync?: (current: Teammate, next: Teammate, transaction: SqlTransaction) => Promise<MovedTeammate>): Promise<Teammate>;
   keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
   clearUnlistedAsync(providerId: string, list: ProviderModelList): Promise<readonly Teammate[]>;
-  setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean>;
+  setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;
   deleteAsync(params: TeammateIdParams): Promise<readonly string[]>;
 }

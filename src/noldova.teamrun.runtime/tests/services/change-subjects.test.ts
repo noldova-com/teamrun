@@ -8,6 +8,7 @@
 
 import { type IPermissionDetail, PermissionDetailKind, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MethodName } from "@noldova/teamrun.protocol";
 import { type ChangeSubjects, type ChangeView, Resources, RuntimePartException, type TeamRunChange, TeamRunChanges } from "@noldova/teamrun.runtime";
@@ -134,6 +135,29 @@ export class ChangeSubjectsTests {
     Assert.areEqual(JSON.stringify(["Permission mode", "back to the default"]), JSON.stringify([Resources.modeLabel, Resources.defaultModeValue]));
     Assert.areEqual("[]", JSON.stringify(kept));
     Assert.areEqual("[]", JSON.stringify(plain));
+  }
+
+  @TestMethod
+  public async showsWhoMovesToWhichAccountAndNothingForAnUnknownTeammateChatOrProvider(): Promise<void> {
+    const subjects = new ChangeServices().createSubjects();
+    const move = ChangeSubjectsTests.changeOf(MethodName.TeammateMoveTo);
+    const viewOf = (input: JsonObject): Promise<ChangeView | null> => subjects.viewOfAsync(move, move.payloadOf(input));
+
+    const both = await viewOf({ [Resources.teammateIdsArgument]: ["t1", "t2"], [Resources.providerIdArgument]: "v2" });
+    const everyone = await viewOf({ [Resources.chatIdArgument]: "c1", [Resources.providerIdArgument]: "v3", [Resources.modelArgument]: "m2" });
+    const missing = [await viewOf({ [Resources.teammateIdsArgument]: ["t1", "t9"], [Resources.providerIdArgument]: "v2" }),
+      await viewOf({ [Resources.chatIdArgument]: "c9", [Resources.providerIdArgument]: "v2" }),
+      await viewOf({ [Resources.teammateIdsArgument]: ["t1"], [Resources.providerIdArgument]: "v9" })];
+    const nobody = await Assert.throwsAsync(() => viewOf({ [Resources.providerIdArgument]: "v2" }), ToolFailureException);
+
+    Assert.areEqual("Move 2 teammates to Codex", both?.title);
+    Assert.areEqual(JSON.stringify([[Resources.teammatesLabel, "Ada, Bo"], [Resources.providerLabel, "Codex"]]),
+      JSON.stringify(ChangeSubjectsTests.pairsOf(both)));
+    Assert.areEqual("Move Ada to Ollama", everyone?.title);
+    Assert.areEqual(JSON.stringify([[Resources.teammateLabel, "Ada"], [Resources.chatLabel, "Release"], [Resources.providerLabel, "Ollama"],
+      [Resources.serverLabel, "http://192.168.1.20:11434"], [Resources.modelLabel, "m2"]]), JSON.stringify(ChangeSubjectsTests.pairsOf(everyone)));
+    Assert.isTrue(missing.every(t => Object.isNull(t)));
+    Assert.areEqual(ToolFailureCode.Refused, nobody.failure.code);
   }
 
   @TestMethod

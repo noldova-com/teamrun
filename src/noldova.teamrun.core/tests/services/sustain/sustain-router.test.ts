@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AccountLimits, LimitedAccount, SustainRouter } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ChatMemberSettings, Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import { ChatMember, ChatMemberSettings, Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -79,6 +79,20 @@ export class SustainRouterTests {
 
     Assert.areEqual("soon,soon,tied,late,unread", [await choice(["late", "soon", "tied"]), await choice(["soon", "late"]), await choice(["unread", "tied", "soon"]),
       await choice(["unset", "late"]), await choice(["unread", "unset"])].join(","));
+  }
+
+  @TestMethod
+  public async namesAChatsAccountChosenByHandBeforeTheTeammatesAndNoneWhileSustainIsOff(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { router } = new RouterSetup(host, []);
+    const member = new ChatMember("chat-1", "teammate-1", new Date(0).toISOString(), null, false);
+    const pinnedOf = async (sustain: boolean, isChosen: boolean, chat: string | null): Promise<string> => (await router.pinnedOfAsync(
+      SustainRouterTests.teammate(sustain, true, ["spare", "other"]).withWorksOn(new TeammateFallback("spare"), isChosen),
+      Object.isNull(chat) ? null : member.withWorksOn(new TeammateFallback(chat)))).join("+");
+    const [spare, other] = [new LimitedAccount("spare").key, new LimitedAccount("other").key];
+
+    Assert.areEqual([`${other}+${spare}`, other, spare, "", ""].join(), [await pinnedOf(true, true, "other"), await pinnedOf(true, false, "other"),
+      await pinnedOf(true, true, null), await pinnedOf(true, false, null), await pinnedOf(false, true, "other")].join());
   }
 
   @TestMethod
