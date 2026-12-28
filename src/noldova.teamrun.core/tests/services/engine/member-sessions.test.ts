@@ -414,9 +414,9 @@ export class MemberSessionsTests {
     const moves = (await MemberSessionsTests.messagesAsync(host, moved)).flatMap(t => t.details)
       .filter(t => JSON.stringify(t.payload).includes(Resources.sustainSessionField));
     const notes = moves.map(t => t.text);
-    Assert.areEqual([Resources.formatSustainMoved("Work", "Spare", "Alice"),
-      Resources.formatSustainReturned("Work", "Alice"), Resources.formatSustainMoved("Work", "Spare", "Alice"),
-      Resources.formatSustainReturned("Work", "Alice")].join("|"), notes.join("|"));
+    Assert.areEqual([Resources.formatSustainMoved("Work", "Spare", moved.alice.name),
+      Resources.formatSustainReturned("Work", moved.alice.name), Resources.formatSustainMoved("Work", "Spare", moved.alice.name),
+      Resources.formatSustainReturned("Work", moved.alice.name)].join("|"), notes.join("|"));
     Assert.areEqual("0", moves.flatMap((t, index) => JSON.stringify(t.payload).includes(Resources.sustainSessionNew) ? [index] : []).join(","));
     Assert.areEqual("1,2,3", moves.flatMap((t, index) => JSON.stringify(t.payload).includes(Resources.sustainSessionResumed) ? [index] : []).join(","));
   }

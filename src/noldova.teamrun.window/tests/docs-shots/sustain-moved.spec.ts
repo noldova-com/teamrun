@@ -101,7 +101,7 @@ describe("the sustain page's docs shot of a reply that went on with another acco
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(shownReply()?.querySelector(".sustain-handover-toggle")).not.toBeNull();
+      expect(shownReply()?.querySelector(".sustain-handover-toggle")).toBeInstanceOf(HTMLElement);
     }, MarkdownWait.coldImport);
     Required.of(shownReply()?.querySelector<HTMLElement>(".sustain-handover-toggle")).click();
     await Wait.until(() => {
