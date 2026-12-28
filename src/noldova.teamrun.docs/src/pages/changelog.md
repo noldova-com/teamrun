@@ -18,19 +18,24 @@ You can act on pull requests and give out issues in TeamRun, the browser keeps y
 - **Give a teammate an issue.**
   Press **+** beside **Issues** in a teammate's card or beside its name in the Work view, and write the issue's number or address.
   Teammates can give each other issues too, so you see who has one before the work starts.
-  An issue that only a pushed commit's message names now counts as well.
+  For an issue that a message to a teammate named, the message of a commit it pushed now counts too, as its branch and pull request do.
 - **Requests of everyone below.**
   When a teammate anywhere below a leader waits for your answer, a row above the message box of that leader's Organization chat shows it.
-  It says who waits and what for, with **Allow** and **Deny**.
+  It says who waits and what for, with **Allow** and **Deny**, **Review** when the row can't show the whole request, and **Answer** for a question.
 - **Browser tabs come back as you left them.**
   After a restart, your own tabs have their Back and Forward, their place on the page and the text you typed.
-  A tab you haven't looked at for an hour sleeps and gives back its memory; Settings has the time and a switch to turn it off.
+  On a Linux computer without a keyring, they come back at their addresses only.
+- **Unused browser tabs sleep.**
+  A tab of your own that you haven't looked at for an hour gives back its memory, and its page loads again when you select it.
+  A tab that plays sound, downloads or uploads a file or holds text you typed stays awake.
+  Settings has the time and a switch to turn it off.
 - **More in the browser.**
-  It completes the name of a site you went to before, and remembers each site's zoom.
-  You can duplicate a tab, go back and forward with the keyboard, the mouse or a swipe, and open links and pictures or search from the right-click menu.
+  It completes the name of a site you went to before, and remembers the zoom you give a site while **Save history** is on, except in a tab a teammate has used.
+  You can duplicate a tab, go back and forward with the keyboard, the mouse or, on a Mac, a swipe, and open links and pictures or search from the right-click menu.
   **Clear browsing data…** asks what to clear.
 - **Unsent messages are safer.**
-  When TeamRun can't quit within two seconds, it says why, and **Quit now** keeps the text you typed for the next start.
+  When TeamRun can't quit within two seconds, it says why, and tells you whether the text you typed is kept for the next start.
+  If it says that the text will be lost, copy it before you choose **Quit now**.
   A message to several teammates keeps its text and files when you look at another chat, and goes to those chosen when you pressed **Send**.
 - **Answers reach the teammate that asked.**
   An answer that names another teammate arrives, and one that can't be sent waits above the message box with the reason.
@@ -40,14 +45,15 @@ You can act on pull requests and give out issues in TeamRun, the browser keeps y
 - **A chat says when a new session starts.**
   A line names the reason, such as another provider, profile folder or server address.
 - **Chats open calmly.**
-  The chat before stays in view until the next one can be shown.
+  When you go to another chat, the one before usually stays in view until the messages of the next can be shown.
+  When reading them takes unusually long, or the first time you open a tab from the last session, the message box still comes first.
   A search in a very large history and a list of thousands of chats no longer hold everything up.
 - **The Git view.**
   **Amend the last commit** is only for the commit you chose it for, and a cherry-pick or a revert with nothing left can be skipped.
   A staged file with a new name shows only its edits.
   The pull request is read again about every 3 minutes while you look at it.
 - **Local models.**
-  A slow model gets the time it needs, an answer cut at its limit no longer looks finished, and a wrong path or a half-written tool call no longer ends the chat.
+  A slow model gets the time it needs, an answer cut at its limit no longer looks finished, and a wrong path no longer ends the reply, nor a half-written tool call the chat.
 - **Rewind and plans.**
   Rewind on a message you sent into a running reply goes back to the message that reply answers, so it undoes the work too.
   A waiting plan can still be approved after you choose another model.
