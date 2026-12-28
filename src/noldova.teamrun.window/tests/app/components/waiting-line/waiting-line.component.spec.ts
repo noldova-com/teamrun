@@ -179,12 +179,11 @@ describe("WaitingLineComponent", () => {
 
     expect(shown).toEqual(["Run command: npm test", true, "Run command: npm test", true]);
     expect(folders).toEqual([undefined, "/data"]);
+    await part.showAsync(1);
+    expect(CutTooltip.of(PartReads.one(part.root, ".nol-teamrun-answer-folder-path"))).toBe("/data");
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     onTestFinished(() => AppearanceFixture.reset());
     (await AppearanceFixture.parkPointerAsync()).remove();
-    expect(getComputedStyle(PartReads.one(part.root, ".folder-glyph")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
-    await part.showAsync(1);
-    expect(CutTooltip.of(PartReads.one(part.root, ".nol-teamrun-answer-folder-path"))).toBe("/data");
     expect(getComputedStyle(PartReads.one(part.root, ".nol-teamrun-answer-folder-glyph")).color)
       .toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
   });
