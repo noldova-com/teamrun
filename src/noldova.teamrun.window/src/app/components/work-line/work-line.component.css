@@ -59,12 +59,12 @@
   box-shadow: none;
 }
 
-:host-context(.nol-window-faded):host(.opened)::before {
+:host-context(.nol-window-faded).opened::before {
   background: none;
   box-shadow: none;
 }
 
-:host-context(.nol-window-faded):host(.opened) > .work-entries {
+:host-context(.nol-window-faded).opened > .work-entries {
   animation: nol-teamrun-work-cut linear forwards;
   animation-timeline: view(block calc(var(--nol-teamrun-work-pin) + var(--nol-line-label) + var(--nol-space-1)) 0px);
   animation-range: exit-crossing 0% exit-crossing 100%;

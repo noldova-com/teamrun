@@ -83,6 +83,7 @@ nol-virtual-list ::ng-deep > .nol-virtual-list-viewport > .nol-virtual-list-rows
   --nol-teamrun-list-top: calc(var(--nol-space-1) - var(--nol-border-width));
   --nol-teamrun-list-end: calc(100% - var(--nol-teamrun-request-over, 0px));
   --nol-teamrun-list-side: calc(100% - var(--nol-scrollbar-size));
+  --nol-virtual-list-ground: transparent;
 }
 
 :host-context(.nol-window-faded) nol-virtual-list::after {
@@ -93,7 +94,7 @@ nol-virtual-list ::ng-deep > .nol-virtual-list-viewport > .nol-virtual-list-rows
   clip-path: polygon(0 var(--nol-teamrun-list-top), var(--nol-teamrun-list-side) var(--nol-teamrun-list-top), var(--nol-teamrun-list-side) 0, 100% 0, 100% var(--nol-teamrun-list-end), 0 var(--nol-teamrun-list-end));
 }
 
-:host-context(.nol-window-faded) nol-virtual-list.shows-bars ::ng-deep > .nol-virtual-list-under,
+:host-context(.nol-window-faded) nol-virtual-list ::ng-deep > .nol-virtual-list-under,
 :host-context(.nol-window-faded) nol-virtual-list.shows-bars ::ng-deep > .nol-virtual-list-viewport > .nol-virtual-list-rows {
   opacity: 0;
 }

@@ -88,10 +88,10 @@ describe("Rows that stay in place while a list scrolls", () => {
       await list.listAsync("c1", ...Array.from({ length: 30 }, (_, index) => WaitingMessagesFixture.waiting(`w${index}`, `Message ${index}`)));
       const section = Required.of(list.section);
       const strip = getComputedStyle(section, "::after");
-      const depth = Math.floor(Number.parseFloat(strip.height)) - 3;
       section.scrollTop = 206;
 
-      expect([strip.visibility, strip.backgroundColor]).toEqual(["visible", "rgba(0, 0, 0, 0)"]);
+      await Wait.until(() => expect([strip.visibility, strip.backgroundColor]).toEqual(["visible", "rgba(0, 0, 0, 0)"]));
+      const depth = Math.floor(Number.parseFloat(strip.height)) - 3;
       expect(depth).toBeGreaterThan(20);
       await CoveredEdge.expectBottomAsync(section, section, ".nol-teamrun-waiting-row", depth);
 
