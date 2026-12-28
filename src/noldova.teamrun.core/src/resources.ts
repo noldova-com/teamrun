@@ -5249,6 +5249,10 @@ export class Resources {
     return `${name}'s permission mode went from ${lowered.before} to ${lowered.after}, the closest ${lowered.kind} has that allows no more.`;
   }
 
+  public static formatSessionProviderRemoved(name: string, removed: string, next: string): string {
+    return `${removed} was removed, so ${name} goes on with ${next}.`;
+  }
+
   public static formatSessionProviderMoved(name: string, provider: string, isFolder: boolean): string {
     return `The ${isFolder ? "profile folder" : "server address"} of ${provider} changed, so ${name}'s next reply in this chat starts a new session.`;
   }

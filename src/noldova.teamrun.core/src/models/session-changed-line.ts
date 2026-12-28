@@ -28,6 +28,10 @@ export class SessionChangedLine {
     return new SessionChangedLine(teammate, Resources.formatSessionProviderMoved(teammate.name, after.label, before.profileDir !== after.profileDir));
   }
 
+  public static ofRemovedProvider(teammate: Teammate, removed: Provider, next: Provider): SessionChangedLine {
+    return new SessionChangedLine(teammate, Resources.formatSessionProviderRemoved(teammate.name, removed.label, next.label));
+  }
+
   public static ofTakeOver(teammate: Teammate, goesOn: boolean): SessionChangedLine {
     return new SessionChangedLine(teammate, Resources.formatSessionTakenOver(teammate.name, goesOn));
   }

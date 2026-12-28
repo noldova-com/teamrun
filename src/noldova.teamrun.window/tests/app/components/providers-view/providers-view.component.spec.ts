@@ -46,6 +46,8 @@ import {
   ProviderKind,
   ProviderKindInstallation,
   ProviderKindInstallState,
+  ProviderRemovalEffect,
+  ProviderUse,
   ProviderKindParams,
   ProviderProfile,
   ProviderProfileDiscoverParams,
@@ -56,6 +58,7 @@ import {
   Resources as ProtocolResources,
   SignInLinkPayload,
   Teammate,
+  TeammateFallback,
   UsageReset,
   UsageResetAnswer,
   UsageResetParams,
@@ -1648,7 +1651,10 @@ describe("ProvidersViewComponent", () => {
   it("asks Remove in the provider's row, naming the teammates that use it, keeps it on Keep with the focus back on its menu, and removes it on Remove with the " +
     "focus on the next row's menu", async () => {
     await create(t => t.answer(MethodName.PlanUsageRead, () => plan(42).toJson()).answer(MethodName.TeammateList, () =>
-      [teammate("tester", "Tester", "a2"), teammate("writer", "Writer", "a1"), teammate("reviewer", "Reviewer", "a2")].map(u => u.toJson())));
+      [teammate("tester", "Tester", "a2"), teammate("writer", "Writer", "a1"), teammate("reviewer", "Reviewer", "a2")].map(u => u.toJson()))
+      .answer(MethodName.ProviderRemovalPreview, () => [new ProviderRemovalEffect("reviewer", ProviderUse.Own, null),
+        new ProviderRemovalEffect("writer", ProviderUse.Listed, new TeammateFallback("a1")), new ProviderRemovalEffect("gone", ProviderUse.Own, null),
+        new ProviderRemovalEffect("tester", ProviderUse.Own, null)].map(u => u.toJson())));
     const account = accountOf("Home");
 
     await choose(".nol-teamrun-remove", row("Home"));
@@ -1656,7 +1662,9 @@ describe("ProvidersViewComponent", () => {
     expect(document.querySelector(".nol-dialog-title")).toBeNull();
     expect(row("Home").classList).toContain("nol-teamrun-asking");
     expect(texts(".nol-teamrun-question", row("Home"))).toEqual([
-      "Remove it? Its folder and sign-in stay on this computer. @Reviewer and @Tester use it and will stop answering until you give them another provider."]);
+      "Remove it? Its folder and sign-in stay on this computer. @Reviewer and @Tester use it and will stop answering until you give them "
+        + "another provider. @Writer only has it in their Sustain list and stays on Codex · Work."]);
+    expect(ProviderIdParams.fromJson(context.parametersOf(MethodName.ProviderRemovalPreview)).providerId).toBe("a2");
     expect(row("Home").querySelector(".nol-teamrun-account, .nol-teamrun-row-menu")).toBeNull();
     expect(texts(".nol-teamrun-plan-cell, .nol-teamrun-limits-cell", row("Home"))).toEqual(["", ""]);
     expect(texts(".nol-teamrun-menu-cell button", row("Home"))).toEqual(["Keep", "Remove"]);
@@ -2106,6 +2114,39 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect(document.activeElement).toBe(add);
+  });
+
+  it("names a provider of another kind with its kind, and one entry for each place teammates go to", async () => {
+    providers.push(new Provider("c1", "claude", "Personal", "D:\\profiles\\personal", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp),
+      new Provider("g1", "grok", "Spare", "D:\\profiles\\spare", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp));
+    await create(t => t.answer(MethodName.TeammateList, () =>
+      [teammate("tester", "Tester", "a2"), teammate("writer", "Writer", "a2"), teammate("reviewer", "Reviewer", "a2")].map(u => u.toJson()))
+      .answer(MethodName.ProviderRemovalPreview, () => [new ProviderRemovalEffect("reviewer", ProviderUse.Own, new TeammateFallback("c1")),
+        new ProviderRemovalEffect("tester", ProviderUse.Own, new TeammateFallback("g1")),
+        new ProviderRemovalEffect("writer", ProviderUse.Own, new TeammateFallback("c1"))].map(u => u.toJson())));
+
+    await choose(".nol-teamrun-remove", row("Home"));
+
+    expect(texts(".nol-teamrun-question", row("Home"))).toEqual(["Remove it? Its folder and sign-in stay on this computer. "
+      + `@Reviewer and @Writer use it and go on with ${Resources.formatProviderChoice(SampleData.claude.displayName, "Personal")}. `
+      + "@Tester uses it and goes on with Spare."]);
+  });
+
+  it("asks nothing when TeamRun can't tell who uses the provider, or once the view is closed, and shows why in the view", async () => {
+    const asking = new DeferredResponse();
+    await create(t => t.fail(MethodName.ProviderRemovalPreview, "the database is locked"));
+    await choose(".nol-teamrun-remove", row("Home"));
+
+    expect([texts(".nol-teamrun-error-text"), texts(".nol-teamrun-question")]).toEqual([["the database is locked"], []]);
+
+    context.answer(MethodName.ProviderRemovalPreview, () => asking.promise);
+    await choose(".nol-teamrun-remove", row("Home"));
+    expect([texts(".nol-teamrun-error-text"), texts(".nol-teamrun-question")]).toEqual([[], []]);
+    fixture.destroy();
+    asking.resolve([]);
+    await settle();
+
+    expect(texts(".nol-teamrun-question")).toEqual([]);
   });
 
   it("keeps the provider when the person presses Escape on the row's question, with the focus back on its menu", async () => {

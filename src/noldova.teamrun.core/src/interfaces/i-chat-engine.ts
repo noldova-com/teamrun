@@ -28,6 +28,7 @@ import type {
   Project,
   Provider,
   ProviderIdParams,
+  ProviderRemovalEffect,
   ProviderUpdateParams,
   AttachmentContent,
   AttachmentInput,
@@ -143,6 +144,7 @@ export interface IChatEngine {
   placeChatAsync(params: ChatPlaceParams): Promise<Chat>;
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
+  previewProviderRemovalAsync(params: ProviderIdParams): Promise<readonly ProviderRemovalEffect[]>;
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
   updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
   updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;

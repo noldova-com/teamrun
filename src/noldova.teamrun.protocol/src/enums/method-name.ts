@@ -82,6 +82,7 @@ export enum MethodName {
   ProviderSignOut = "ProviderSignOut",
   ProviderOwnMcpServerList = "ProviderOwnMcpServerList",
   ProviderProfileDiscover = "ProviderProfileDiscover",
+  ProviderRemovalPreview = "ProviderRemovalPreview",
   ProviderDelete = "ProviderDelete",
   ProjectList = "ProjectList",
   ProjectOpen = "ProjectOpen",
