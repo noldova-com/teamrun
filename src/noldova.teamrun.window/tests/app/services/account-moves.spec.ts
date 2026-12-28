@@ -162,6 +162,25 @@ describe("AccountMoves", () => {
     expect(new Set(rows.map(t => t.key)).size).toBe(3);
   });
 
+  it("sends no model for the row of a Default model entry listed after a named one of the account's other limit", async () => {
+    const pools = [new LimitPool("gemini", "Gemini", "gemini-").toJson(), new LimitPool("3p", "Claude and GPT", "").toJson()];
+    const sent: unknown[] = [];
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }])
+      .answer(MethodName.TeammateMoveTo, t => {
+        sent.push(t);
+        return [];
+      });
+    const alice = teammate("Alice", "a2", [new TeammateFallback("a1", "opus"), new TeammateFallback("a1")]);
+    await create([alice], [provider("a1"), provider("a2")], [plan("a1", 10, "gemini"), plan("a1", 20, "3p")]);
+
+    const rows = moves.rowsOf(alice);
+    for (const row of rows.slice(1))
+      await store.moveToAccount(row.teammateIds, row.entry, null);
+
+    expect(rows.map(t => t.label)).toEqual(["A2", "A1 · Claude and GPT", "A1 · Gemini"]);
+    expect(sent).toMatchObject([{ providerId: "a1", model: "opus" }, { providerId: "a1", model: null }]);
+  });
+
   it("names only the limit whose usage is known when one account is listed with two", async () => {
     const pools = [new LimitPool("gemini", "Gemini", "gemini-").toJson(), new LimitPool("3p", "Claude and GPT", "").toJson()];
     context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
