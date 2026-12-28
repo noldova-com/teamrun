@@ -137,9 +137,7 @@ export class ProviderRemovals {
   }
 
   private async answeringAsync(after: Teammate, entry: TeammateFallback, leftId: string, transaction: SqlTransaction): Promise<TeammateFallback | null> {
-    const isAnswering = await this.canStartAsync(after, leftId, transaction)
-      && this.canReply(await this.services.providers.findAsync(entry.providerId, transaction));
-    return isAnswering ? entry : null;
+    return await this.canStartAsync(after, leftId, transaction) ? entry : null;
   }
 
   private async canStartAsync({ providerId }: Teammate, leftId: string, transaction: SqlTransaction): Promise<boolean> {
@@ -173,8 +171,7 @@ export class ProviderRemovals {
     const unkept = await this.unkeptFallbacksAsync(teammate, place.chatId, false, transaction);
     const { providerId } = await this.sustain.chooseAsync(teammate, ProviderRemovals.ownOf(teammate), unkept,
       await this.sustain.currentOfAsync(teammate, member, transaction), transaction, await this.sustain.pinnedOfAsync(teammate, member, transaction));
-    const next = await this.services.providers.findAsync(providerId, transaction);
-    return providerId !== leftId && this.canReply(next) ? next : null;
+    return this.services.providers.findAsync(providerId, transaction);
   }
 
   private async takeModeAsync(member: ChatMember, mode: string | null, transaction: SqlTransaction): Promise<void> {
