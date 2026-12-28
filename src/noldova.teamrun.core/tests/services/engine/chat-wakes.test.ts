@@ -2697,7 +2697,7 @@ export class ChatWakesTests {
     const early = await ChatWakesTests.wakeTextsAsync(host, sent.first.id);
     gate.resolve();
     await host.engine.waitForIdle();
-    await host.until("the settled wake", async () => await ChatWakesTests.statesAsync(host) === "Delivered");
+    await host.until("the settled wakes", async () => await ChatWakesTests.statesAsync(host) === (asksBack ? "Delivered,Delivered" : "Delivered"));
     await host.engine.waitForIdle();
     const replies = await ChatWakesTests.repliesAsync(host, sent.second.id);
     const notices = await ChatWakesTests.wakeTextsAsync(host, sent.first.id);
