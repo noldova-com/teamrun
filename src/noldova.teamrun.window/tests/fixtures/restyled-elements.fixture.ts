@@ -16,8 +16,6 @@ import { Required } from "./required.fixture";
 export class RestyledElements {
   private static readonly categories: string = "devtools.timeline,blink.user_timing";
   private static readonly pass: string = "UpdateLayoutTree";
-  public isStarted: boolean = false;
-
   private readonly works: Map<string, string> = new Map();
   private readonly steps: string[] = [];
   private step: string = "nothing yet";
@@ -25,13 +23,6 @@ export class RestyledElements {
 
   public get progress(): string {
     return [...this.steps, `waiting for ${this.step} since ${this.elapsed()} ms`].join(", ");
-  }
-
-  public async startAsync(): Promise<void> {
-    this.enter("the trace's start");
-    await cdp().send("Tracing.start", { categories: RestyledElements.categories, transferMode: "ReportEvents" });
-    this.isStarted = true;
-    this.enter("the first work");
   }
 
   public async workAsync(name: string, runAsync: () => Promise<unknown>): Promise<void> {
@@ -46,6 +37,9 @@ export class RestyledElements {
 
   public async countAsync(runAsync: () => Promise<void>): Promise<ReadonlyMap<string, number>> {
     let events: readonly unknown[] = [];
+    this.enter("the trace's start");
+    await cdp().send("Tracing.start", { categories: RestyledElements.categories, transferMode: "ReportEvents" });
+    this.enter("the first work");
     try {
       await runAsync();
     }
