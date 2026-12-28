@@ -896,7 +896,7 @@ export class ClaudeAdapter implements IProviderAdapter {
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeChatEndedForChange(changed), null, null));
         stopWait.stop();
         this.chats.delete(open);
-        await open.stop(Resources.formatClaudeStartedAgain(causes));
+        await open.stop(Resources.formatClaudeStartedAgain(causes), !open.isOf(request.provider));
       }
     }
     catch (error) {

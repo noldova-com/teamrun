@@ -108,6 +108,9 @@ A message you sent while the stopped turn ran gets its own reply after the conti
 - Each entry is tried once for the same piece of work, so a teammate never goes round the list twice.
 - Quitting TeamRun ends a continuation that hasn't started yet, like any reply still waiting.
 
+What the teammate started before the move isn't lost.
+When a background command or a sub-agent of the earlier account ends, or a reminder set there is due, the teammate answers it on the entry it uses now.
+
 When every entry has been tried or is out, nothing more starts, and the stopped line says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
 An entry passed over for its mode says so on that line, such as "Claude Code · Work has no mode that stays within Reviewer's own".
 

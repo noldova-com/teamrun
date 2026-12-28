@@ -72,9 +72,7 @@ export class CommandRun {
   }
 
   public get lastLines(): string {
-    const lines = this.tail.split(Resources.commandLinePattern);
-    const written = lines.slice(0, lines.findLastIndex(t => !String.isNullOrWhitespace(t)) + 1);
-    return written.slice(-Resources.commandWakeLines).join(Resources.lineSeparator);
+    return Resources.lastLinesOf(this.tail);
   }
 
   public wakeTextOf(exit: CommandExit, edits: ReadonlyMap<string, string>): string {

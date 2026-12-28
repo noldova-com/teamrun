@@ -11,8 +11,8 @@ import { constants } from "node:fs";
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import {
-  ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus, type Provider,
-  type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus, UnusedFilesKind
+  ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type BackgroundTask, BackgroundTaskStatus, DetailKind, InstructionKey, MessageAuthor,
+  MessageStatus, type Provider, type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus, UnusedFilesKind
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
@@ -1627,6 +1627,7 @@ export class Resources {
   public static readonly unnamedTask: string = "Background work";
   public static readonly stoppedTaskEnding: string = "ended while agents were stopped";
   public static readonly leftTaskEnding: string = "ended in the session this chat had before the person rewound it";
+  public static readonly movedTaskEnding: string = "ended in the session you had before this chat moved to another account or changed what you may reach";
   public static readonly updatedTaskEnding: string = "ended while TeamRun prepared an update";
   public static readonly chatWakesTable: string = "chatWakes";
   public static readonly insertChatWake: string = "INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
@@ -4378,6 +4379,41 @@ export class Resources {
     return !Object.isNull(exit.error) ? `couldn't run: ${exit.error}` : !Object.isNull(exit.signal) ? `was ended by ${exit.signal}` : `exited with code ${exit.code}`;
   }
 
+  public static formatTaskEnding(task: BackgroundTask): string {
+    if (!Object.isNull(task.exitCode))
+      return `exited with code ${task.exitCode}`;
+    if (!Object.isNull(task.endReason))
+      return `was ended: ${task.endReason.replace(Resources.endingStopPattern, String.empty)}`;
+    return task.status === BackgroundTaskStatus.Stopped ? "was stopped" : `ended as ${task.status.toLowerCase()}`;
+  }
+
+  public static formatEndedCommandWake(name: string, taskId: string, ending: string, quote: string | null, edits: ReadonlyMap<string, string>): string {
+    const head = Resources.formatInstruction(InstructionKey.WakeCommand, edits, new Map([[Resources.descriptionVariable, name],
+      [Resources.commandIdVariable, taskId], [Resources.endingVariable, ending]]));
+    return Object.isNull(quote) ? `${head}, with no output.` : `${head}. Its last lines:${Resources.lineSeparator}${quote}`;
+  }
+
+  public static formatEndedSubAgentWake(name: string, taskId: string, ending: string, result: string | null, edits: ReadonlyMap<string, string>): string {
+    const head = Resources.formatInstruction(InstructionKey.WakeSubAgent, edits, new Map([[Resources.descriptionVariable, name],
+      [Resources.subAgentVariable, taskId], [Resources.endingVariable, ending]]));
+    return Object.isNull(result) ? `${head}, without a summary.` : `${head}:${Resources.lineSeparator}${result}`;
+  }
+
+  public static formatWakeLaunchUnread(chatId: string, reason: string): string {
+    return `What a woken turn of chat ${chatId} may reach wasn't read before it began: ${reason}`;
+  }
+
+  public static formatRunningCommands(names: readonly string[]): string {
+    return `${Resources.wakeSenderPrefix}these background commands, which you started in the session before this one, still run. `
+      + `TeamRun wakes you here when one ends:${Resources.lineSeparator}${names.map(t => `- "${t}"`).join(Resources.lineSeparator)}`;
+  }
+
+  public static lastLinesOf(output: string): string {
+    const lines = output.split(Resources.commandLinePattern);
+    const written = lines.slice(0, lines.findLastIndex(t => !String.isNullOrWhitespace(t)) + 1);
+    return written.slice(-Resources.commandWakeLines).join(Resources.lineSeparator);
+  }
+
   public static formatCommandQuote(lastLines: string): string | null {
     if (lastLines.length === 0)
       return null;
@@ -4433,10 +4469,7 @@ export class Resources {
   }
 
   public static formatCommandWake(description: string, commandId: string, exit: CommandExit, lastLines: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
-    const head = Resources.formatInstruction(InstructionKey.WakeCommand, edits, new Map([[Resources.descriptionVariable, description],
-      [Resources.commandIdVariable, commandId], [Resources.endingVariable, Resources.formatCommandEnding(exit)]]));
-    const quoted = Resources.formatCommandQuote(lastLines);
-    return Object.isNull(quoted) ? `${head}, with no output.` : `${head}. Its last lines:${Resources.lineSeparator}${quoted}`;
+    return Resources.formatEndedCommandWake(description, commandId, Resources.formatCommandEnding(exit), Resources.formatCommandQuote(lastLines), edits);
   }
 
   public static formatCommandWakeLost(commandId: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {

@@ -13,14 +13,15 @@ import type { McpServerConfig, PermissionMode, PermissionResult, PostToolUseHook
 
 import "@noldova/context.core";
 import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, ReminderReport, Resources as CoreResources, TimeoutException,
-  TurnDetail, type TurnReminder, type TurnTools, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
-import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+  TurnDetail, type TurnReminder, type TurnTools, TurnWake, type WakeReach, type WakeTurn } from "@noldova/teamrun.core";
+import { DetailKind, InstructionKey, type Provider, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { IClaudeMessageStateFrame } from "../../interfaces/i-claude-message-state-frame.js";
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { ClaudeMessageState } from "../../models/claude-message-state.js";
 import { EndedClaudeTask } from "../../models/ended-claude-task.js";
+import type { LeftClaudeWork } from "../../models/left-claude-work.js";
 import type { ClaudeLaunch } from "../../models/claude-launch.js";
 import { LaunchReach } from "../../models/launch-reach.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
@@ -514,12 +515,17 @@ export class ClaudeChat {
     this.stopping ??= this.abortAsync();
   }
 
-  public stop(reason: string | null = null): Promise<void> {
-    this.stopping ??= this.end(reason);
+  public stop(reason: string | null = null, tells: boolean = false): Promise<void> {
+    this.stopping ??= this.end(reason, tells);
     return this.stopping;
   }
 
-  private async end(reason: string | null): Promise<void> {
+  public isOf(provider: Provider | null): boolean {
+    return Object.isUndefined(this.reach) || this.reach.providerId === (provider?.id ?? null);
+  }
+
+  private async end(reason: string | null, tells: boolean): Promise<void> {
+    const left = tells ? [...this.tasks.running, ...this.subAgents.running] : [];
     await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.diagnostics, reason));
     let timer: NodeJS.Timeout | undefined;
     try {
@@ -529,6 +535,17 @@ export class ClaudeChat {
     clearTimeout(timer);
     this.abort.abort();
     this.close();
+    if (left.length === 0)
+      return;
+    await this.closeStepAsync(this.stoppedAgents);
+    for (const work of left)
+      await this.closeStepAsync(this.tellLeftAsync(work));
+  }
+
+  private async tellLeftAsync(work: LeftClaudeWork): Promise<void> {
+    const wake = await work.listener.onWakeAsync(work.wake);
+    if (!Object.isNull(wake))
+      await this.endUnsentWakeAsync(wake);
   }
 
   public retire(cause: string): void {
@@ -980,7 +997,7 @@ export class ClaudeChat {
   private async openStartedWake(query: IClaudeQuery, hasEnded: boolean): Promise<void> {
     const cause = ClaudeChat.causeOf(this.ended);
     const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
-      cause.endedTaskIds, this.hasStopped, cause.endedSubAgentIds, cause.endedTaskNames);
+      cause.endedTaskIds, this.hasStopped, cause.endedSubAgentIds, cause.endedTaskNames, t => this.exceeds(t));
     const isCutFirst = reason.precedesReply && reason.followsStop;
     if (isCutFirst)
       this.interruptOwnTurn(hasEnded);
@@ -1006,6 +1023,10 @@ export class ClaudeChat {
       this.endUnstartedWake(null);
   }
 
+  private exceeds(reach: WakeReach): boolean {
+    return this.reach?.exceeds(reach) === true;
+  }
+
   private interruptOwnTurn(hasEnded: boolean): void {
     if (!hasEnded)
       this.interruptQuery();
@@ -1027,7 +1048,7 @@ export class ClaudeChat {
     this.diagnostics.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.map(t => t.notification.task_id).join(Resources.listSeparator)));
     let wake: WakeTurn | null;
     try {
-      wake = await this.listener?.onWakeAsync(ClaudeChat.causeOf(ended)) ?? null;
+      wake = await this.listener?.onWakeAsync(ClaudeChat.causeOf(ended).launchedWith(t => this.exceeds(t))) ?? null;
     }
     catch (error) {
       this.failEndedWake(error);

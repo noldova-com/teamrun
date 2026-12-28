@@ -485,6 +485,21 @@ export class ClaudeTasksTests {
   }
 
   @TestMethod
+  @TestData('Background command "Run it" completed (exit code 0)', 0)
+  @TestData('Background command "Run it" failed with exit code 137', 137)
+  @TestData('Background command "Read exit code 5" was stopped', null)
+  public async endsACommandWithTheExitCodeClaudeCodeSaysAtTheEndOfItsSummary(summary: string, expected: number | null): Promise<void> {
+    using host = new ClaudeTestHost();
+    const tasks = new ClaudeTasks();
+    const listener = new RecordingTurnListener();
+    await tasks.handleStartedAsync(SdkMessages.taskStarted("s-1", "task-1", undefined, true, "npm start"), new FakeClaudeQuery([]), listener);
+
+    await tasks.handleNotificationAsync({ ...SdkMessages.taskNotification("s-1", "task-1", "completed", host.directory.resolve("none.output")), summary });
+
+    Assert.areEqual(expected, listener.taskEnds.map(t => t.exitCode)[0]);
+  }
+
+  @TestMethod
   public async sendsTheEndOfTheFileTheEndNamesWhenItIsNotTheFollowedOne(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

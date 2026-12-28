@@ -5605,6 +5605,10 @@ export declare class Resources {
    */
   public static readonly claudeTaskOutputPattern: RegExp;
   /**
+   * Finds the exit code at the end of what Claude Code says of an ended background command.
+   */
+  public static readonly claudeExitCodePattern: RegExp;
+  /**
    * How often a running task's output file is read for new output, in milliseconds: 250.
    */
   public static readonly taskOutputFollowInterval: number;
@@ -11240,6 +11244,16 @@ export declare class ClaudeUsageReader {
 }
 
 /**
+ * A command or background sub-agent that still ran when TeamRun closed its Claude Code session.
+ */
+export declare class LeftClaudeWork {
+  public readonly listener: ITurnListener;
+  /** The wake that tells of its end, which never runs in the closed session. */
+  public readonly wake: TurnWake;
+  public constructor(listener: ITurnListener, wake: TurnWake);
+}
+
+/**
  * Maps Claude Code's shell tasks in one chat's query to background tasks: a backgrounded command shows from its start, a foreground one once it moves
  * to the background, and each ends with its notification or with the query. Each task reports to the listener of the reply that started it.
  */
@@ -11274,6 +11288,11 @@ export declare class ClaudeTasks {
    * @param text The tool result's text.
    */
   public noteResult(toolUseId: string, text: string): void;
+
+  /**
+   * The shown tasks that still run and that nobody asked to stop, each with the wake that tells of its end once the session is closed.
+   */
+  public get running(): readonly LeftClaudeWork[];
 
   /**
    * Finds the tool call that started a running task.
@@ -11537,6 +11556,11 @@ export declare class ClaudeSubAgents {
    * @returns Whether the task was one a sub-agent owns and hadn't ended.
    */
   public endOwnedTask(taskId: string): boolean;
+
+  /**
+   * The background sub-agents that still run, each with the wake that tells of its end once the session is closed.
+   */
+  public get running(): readonly LeftClaudeWork[];
 
   /**
    * Reports every sub-agent still running as stopped, for a query that closes; each is checked again just before its stop, so one that ended
@@ -11954,9 +11978,16 @@ export declare class ClaudeChat {
    * Stops and ends the tasks, interrupts the query, ends its process and closes it; a second call waits for the first stop. A listener's failure to
    * take a task's end or a sub-agent's stop is logged and still lets the query close.
    * @param reason Why TeamRun ends the query, which the tasks it ends carry; `null` by default.
+   * @param tells Whether the chat goes on without this session, so each command and background sub-agent it still ran wakes the teammate elsewhere
+   * with how it ended; `false` by default.
    * @returns Settles once the query closed; it never rejects.
    */
-  public stop(reason?: string | null): Promise<void>;
+  public stop(reason?: string | null, tells?: boolean): Promise<void>;
+
+  /**
+   * Whether the query was started on this provider's account, or it isn't known which.
+   */
+  public isOf(provider: import("@noldova/teamrun.protocol").Provider | null): boolean;
 
   /** Why no turn takes the query any more, as `retire` was first told; `null` while turns may take it. */
   public get retirement(): string | null;

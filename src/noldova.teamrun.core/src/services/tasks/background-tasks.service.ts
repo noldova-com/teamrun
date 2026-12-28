@@ -157,6 +157,11 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     return [...this.tasks.values()].filter(t => t.isRunning);
   }
 
+  public async endedOfAsync(messageId: string, taskId: string): Promise<BackgroundTask | null> {
+    const task = this.find(messageId, taskId);
+    return Object.isNull(task) || task.isRunning ? null : await this.readAsync(new BackgroundTaskIdParams(task.id));
+  }
+
   public ownersOf(chatId: string, taskIds: readonly string[]): readonly string[] {
     return [...new Set([...this.tasks.values()].filter(t => t.chatId === chatId
       && taskIds.some(u => this.owned.get(BackgroundTasksService.keyOf(t.messageId, u)) === t.id)).map(t => t.messageId))];

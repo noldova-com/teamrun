@@ -14,6 +14,7 @@ import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { ForegroundClaudeTask } from "../../models/foreground-claude-task.js";
+import { LeftClaudeWork } from "../../models/left-claude-work.js";
 import { RunningClaudeTask } from "../../models/running-claude-task.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
@@ -25,7 +26,7 @@ export class ClaudeTasks {
   private readonly interval: number;
   private readonly commands: Map<string, string> = new Map();
   private readonly foreground: Map<string, ForegroundClaudeTask> = new Map();
-  private readonly running: Map<string, RunningClaudeTask> = new Map();
+  private readonly started: Map<string, RunningClaudeTask> = new Map();
   private readonly movedCalls: Set<string> = new Set();
   private activity: (() => void) | null = null;
   private endReason: string | null = null;
@@ -36,7 +37,11 @@ export class ClaudeTasks {
   }
 
   public get hasRunning(): boolean {
-    return this.running.size > 0;
+    return this.started.size > 0;
+  }
+
+  public get running(): readonly LeftClaudeWork[] {
+    return [...this.started].filter(([, task]) => !task.isStopAsked).map(([id, task]) => new LeftClaudeWork(task.listener, new TurnWake(id, task.command, false, task.description)));
   }
 
   public watch(activity: () => void): void {
@@ -51,7 +56,7 @@ export class ClaudeTasks {
     const path = Resources.claudeTaskOutputPattern.exec(text)?.[1];
     if (Object.isUndefined(path))
       return;
-    for (const [taskId, task] of this.running) {
+    for (const [taskId, task] of this.started) {
       if (task.toolUseId !== toolUseId || !Object.isNull(task.follower))
         continue;
       task.follower = new TaskOutputFollower(path, output => {
@@ -63,11 +68,11 @@ export class ClaudeTasks {
   }
 
   public callOf(taskId: string): string | null {
-    return this.running.get(taskId)?.toolUseId ?? null;
+    return this.started.get(taskId)?.toolUseId ?? null;
   }
 
   public isRunningCall(toolUseId: string): boolean {
-    return [...this.running.values()].some(t => t.toolUseId === toolUseId);
+    return [...this.started.values()].some(t => t.toolUseId === toolUseId);
   }
 
   public takeMoved(toolUseId: string): boolean {
@@ -103,10 +108,10 @@ export class ClaudeTasks {
 
   public async handleNotificationAsync(message: SDKTaskNotificationMessage): Promise<TurnWake> {
     this.settle(message.task_id);
-    const task = this.running.get(message.task_id);
+    const task = this.started.get(message.task_id);
     if (Object.isUndefined(task))
       return new TurnWake(message.task_id, null);
-    this.running.delete(message.task_id);
+    this.started.delete(message.task_id);
     if (!Object.isNull(task.follower) && task.follower.reads(message.output_file))
       task.follower.finish();
     else {
@@ -118,18 +123,20 @@ export class ClaudeTasks {
     task.listener.onWakeOwed?.(message.task_id);
     const status = Resources.claudeTaskStatuses[message.status];
     const reason = status === BackgroundTaskStatus.Stopped ? this.reasonOf(task) : null;
-    await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Object.isNull(reason) ? status : BackgroundTaskStatus.Ended, null, reason));
+    const code = Resources.claudeExitCodePattern.exec(message.summary)?.[1];
+    await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Object.isNull(reason) ? status : BackgroundTaskStatus.Ended,
+      Object.isUndefined(code) ? null : Number(code), reason));
     return new TurnWake(message.task_id, task.command, false, task.description);
   }
 
   public async endAllAsync(wait: number, log: ILog | null = null, reason: string | null = null): Promise<void> {
     this.endReason ??= reason;
-    const stops = Promise.all([...this.running.values()].map(task => task.stop().catch(() => undefined)));
+    const stops = Promise.all([...this.started.values()].map(task => task.stop().catch(() => undefined)));
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([stops, new Promise<void>(resolve => timer = setTimeout(resolve, wait))]);
     clearTimeout(timer);
-    const running = [...this.running];
-    this.running.clear();
+    const running = [...this.started];
+    this.started.clear();
     this.foreground.clear();
     for (const [, task] of running)
       task.follower?.finish();
@@ -159,12 +166,12 @@ export class ClaudeTasks {
   private async startAsync(message: SDKTaskStartedMessage, query: IClaudeQuery, listener: ITurnListener): Promise<void> {
     const command = Object.isUndefined(message.tool_use_id) ? undefined : this.commands.get(message.tool_use_id);
     const shown = command ?? message.description;
-    if (String.isNullOrWhitespace(shown) || this.running.has(message.task_id))
+    if (String.isNullOrWhitespace(shown) || this.started.has(message.task_id))
       return;
     const stop = (): Promise<void> => query.stopTask(message.task_id);
     const description = String.isNullOrWhitespace(message.description) || message.description === shown ? null : message.description;
     const task = new RunningClaudeTask(shown, description, message.tool_use_id, stop, listener);
-    this.running.set(message.task_id, task);
+    this.started.set(message.task_id, task);
     await listener.onTaskStartedAsync(new TaskStart(message.task_id, shown, () => task.stopAskedAsync(), null, true, description));
   }
 }
