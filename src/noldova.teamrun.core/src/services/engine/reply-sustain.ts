@@ -195,9 +195,8 @@ export class ReplySustain {
     const called = await this.chats.teammateInAsync(teammate, item.message.chatId);
     const pinned = (await this.chats.findMemberAsync(place))?.worksOn ?? null;
     if (!Object.isNull(pinned)) {
-      if (await this.sustain.holdsChoiceAsync(called, pinned))
+      if (await this.sustain.holdsChoiceAsync(called, pinned) || !await this.dropChoiceAsync(place, pinned))
         return;
-      await this.chats.setMemberWorksOnAsync(place, null);
       this.events.publish(new Event(EventName.StateInvalidated, null));
     }
     if (!teammate.isWorkingOn(worksOn) || !Object.isNull(called.ownEntry) || teammate.fallbacks.length === 0 && !teammate.worksOnChosen)
@@ -208,6 +207,16 @@ export class ReplySustain {
       ?? new TeammateFallback(teammate.providerId, teammate.model, teammate.effort);
     if (!await this.sustain.isEntryOutAsync(entry) && await this.teammates.setWorksOnAsync(teammate, entry))
       this.events.publish(new Event(EventName.StateInvalidated, null));
+  }
+
+  private async dropChoiceAsync(place: ChatMemberParams, ended: TeammateFallback): Promise<boolean> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const now = (await this.chats.findMemberAsync(place, transaction))?.worksOn ?? null;
+      if (Object.isNull(now) || !now.equals(ended))
+        return false;
+      await this.chats.setMemberWorksOnAsync(place, null, transaction);
+      return true;
+    });
   }
 
   private async leftModelAsync(reply: Message, left: Provider, own: TeammateFallback): Promise<string | null> {

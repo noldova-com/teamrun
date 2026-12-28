@@ -454,6 +454,51 @@ export class AccountMovesTests {
   }
 
   @TestMethod
+  @TestData("moved")
+  @TestData("cleared")
+  public async keepsAChatsChoiceChangedWhileAReplyDropsTheOneBeforeIt(change: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    const third = await host.createProviderAsync("fake", "Third");
+    const [ended, next] = [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(third.id, "fake-small", "low")];
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [ended, next] }));
+    await AccountMovesTests.askAsync(host, chat, "one");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(spare.id, false));
+    const place = new ChatMemberParams(chat.id, bob.id);
+    const findMemberAsync = host.chats.findMemberAsync.bind(host.chats);
+    const setMemberWorksOnAsync = host.chats.setMemberWorksOnAsync.bind(host.chats);
+    const isMoved = change === "moved";
+    let [isChanging, isDropped] = [false, false];
+    host.chats.findMemberAsync = async (params, transaction) => {
+      if (isChanging || isDropped || !Object.isUndefined(transaction))
+        return findMemberAsync(params, transaction);
+      isChanging = true;
+      await setMemberWorksOnAsync(place, ended);
+      const before = await findMemberAsync(params);
+      if (isMoved)
+        await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], chat.id, third.id));
+      else
+        await setMemberWorksOnAsync(place, null);
+      isChanging = false;
+      return before;
+    };
+    host.chats.setMemberWorksOnAsync = async (params, entry, transaction) => {
+      isDropped ||= !isChanging;
+      return setMemberWorksOnAsync(params, entry, transaction);
+    };
+
+    await AccountMovesTests.askAsync(host, chat, "two");
+    host.chats.findMemberAsync = findMemberAsync;
+    host.chats.setMemberWorksOnAsync = setMemberWorksOnAsync;
+    const kept = await host.chats.findMemberAsync(place);
+    await AccountMovesTests.askAsync(host, chat, "three");
+
+    Assert.areEqual(isMoved ? third.id : null, kept?.worksOn?.providerId ?? null);
+    Assert.isFalse(isDropped);
+    Assert.areEqual([work.id, work.id, isMoved ? third.id : work.id].join(), AccountMovesTests.accountsOf(host));
+  }
+
+  @TestMethod
   public async keepsEveryPermissionModeAndTheTeammatesOwnSettingsAndTellsTheWindows(): Promise<void> {
     await using host = await CoreHost.createAsync();
     AccountMovesTests.mark(host.adapter, ["edit", "read"], ["edit"], ["read"]);

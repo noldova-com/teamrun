@@ -4943,7 +4943,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   A choice holds while its account has usage, can reply and is in the teammate's list (`SustainRouter.holdsChoiceAsync`), also where one chat's mode doesn't fit it.
   Once it doesn't, the next turn drops it: a chat's `worksOn` goes and the chat goes on as any other, and `Teammate.worksOn` becomes the entry that turn runs on, without `worksOnChosen`, also when that is the same account's other limit.
   A running turn isn't touched, since its entry was chosen as it started; the next one takes the new account and shows its one quiet line.
-  A move made while a reply is starting stays: the reply doesn't store its own entry over it.
+  A move made while a reply is starting stays: the reply doesn't store its own entry over it, and it clears a chat's ended choice only while that is still the stored one.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.
   Every entry's provider reports its limits, so an entry that is in either has room or will move the teammate on at its first limit.
 - An entry whose sign-in has expired is in like any other; its turns fail with the sign-in error as today, and the person signs in again.
