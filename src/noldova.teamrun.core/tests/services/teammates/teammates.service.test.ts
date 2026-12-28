@@ -32,11 +32,12 @@ export class TeammatesServiceTests {
 
     const set = [await host.teammates.setWorksOnAsync(bob, entry), await host.teammates.setWorksOnAsync(bob, new TeammateFallback(spare.id, "fake-small", "low"))];
     const kept = await host.teammates.findAsync(bob.id);
+    const stale = await host.teammates.setWorksOnAsync(bob, new TeammateFallback(work.id));
     const moved = await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: spare.id, fallbacks: [] }));
     const late = await host.teammates.setWorksOnAsync(bob, entry);
     await host.teammates.deleteAsync(new TeammateIdParams(bob.id));
 
-    Assert.areEqual("false,true,false,false,false", [off, ...set, late, await host.teammates.setWorksOnAsync(moved, entry)].join(","));
+    Assert.areEqual("false,true,false,false,false,false", [off, ...set, stale, late, await host.teammates.setWorksOnAsync(moved, entry)].join(","));
     Assert.isTrue(kept?.worksOn?.equals(entry) ?? false);
     Assert.areEqual(kept?.updatedAt, bob.updatedAt);
     Assert.areEqual(spare.id, moved.worksOn?.providerId);

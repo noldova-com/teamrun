@@ -252,6 +252,9 @@ export class TeammateTests {
     Assert.isNull(away.inChat(elsewhere).worksOn);
     Assert.areEqual("true,false,false,false,false", [away.isWorkingElsewhere(null), away.isWorkingElsewhere(elsewhere), home.isWorkingElsewhere(null),
       create(true).isWorkingElsewhere(null), create(false).withWorksOn(new TeammateFallback("a2")).isWorkingElsewhere(null)].join(","));
+    Assert.areEqual("true,false,false,true,false", [away.isWorkingOn(new TeammateFallback("a2", "model-b", "low")),
+      away.isWorkingOn(new TeammateFallback("a2")),
+      away.isWorkingOn(null), create(true).isWorkingOn(null), create(true).isWorkingOn(new TeammateFallback("a2"))].join(","));
     Assert.areEqual("$.worksOn.providerId", Assert.throws(() => Teammate.fromJson({ ...away.toJson(), worksOn: { providerId: " ", model: null, effort: null } }),
       JsonException).path);
   }

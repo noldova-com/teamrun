@@ -18456,6 +18456,8 @@ export declare class Teammate {
   /** Whether the chat's settings name another provider than the teammate's own. */
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
 
+  /** Whether an entry is the one it works on, with the same provider, model and effort, or `null` where it works on none yet. */
+  public isWorkingOn(entry: TeammateFallback | null): boolean;
   /**
    * Whether Sustain has the teammate on another provider than its own in a chat with these settings, where the chat has no provider of its own.
    */

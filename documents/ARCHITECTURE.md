@@ -4927,6 +4927,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - The entry a teammate works on is `Teammate.worksOn`, in its own JSON, so it holds in all its chats and through a restart, goes out on the change feed and is removed with the teammate.
   `ReplySustain.keepWorksOnAsync` keeps it as a turn starts, a wake, a reminder or a background command's result as much as a message, unless that entry is out; a teammate without one, such as one stored before it, goes by the account the chat's session is on, and otherwise by its own entry.
 - The person's own choice of an account counts at once: `TeammateUpdateParams.applyTo` sets `worksOn` to the teammate's own entry when the update names a provider, the same one too, and the chat's move back to the teammate's own provider sets it as well, so the next turn runs there; turning Sustain off clears it.
+  A choice made while a reply is starting stays, too: the reply keeps its own entry in `worksOn` only while that is still what it was when the entry was chosen.
   In a chat where the person chose another provider, the session's account counts instead of `worksOn`, and its turns don't change `worksOn`.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.
   Every entry's provider reports its limits, so an entry that is in either has room or will move the teammate on at its first limit.

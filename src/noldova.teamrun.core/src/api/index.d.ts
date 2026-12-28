@@ -21240,7 +21240,8 @@ export interface ITeammatesService {
 
   /**
    * Keeps the entry a teammate works on, in its `worksOn`.
-   * @param teammate The teammate as the entry was chosen for it; when it has another own account since, or Sustain is off, nothing changes.
+   * @param teammate The teammate as the entry was chosen for it; nothing changes when it has another own account or works on another entry since, or with
+   * Sustain off.
    * @param entry The entry.
    * @param transaction The transaction to write in; one of its own by default.
    * @returns Whether it changed.

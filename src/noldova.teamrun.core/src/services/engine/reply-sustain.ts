@@ -180,11 +180,15 @@ export class ReplySustain {
       : this.moveNoteAsync(teammate, left, model, provider, entry, session, why);
   }
 
-  public async keepWorksOnAsync(item: ReplyWork, requested: RequestedSettings): Promise<void> {
+  public async worksOnOfAsync(item: ReplyWork): Promise<TeammateFallback | null> {
+    return (await this.teammates.findAsync(item.message.teammateId))?.worksOn ?? null;
+  }
+
+  public async keepWorksOnAsync(item: ReplyWork, worksOn: TeammateFallback | null, requested: RequestedSettings): Promise<void> {
     const teammate = await this.teammates.findAsync(item.message.teammateId);
     const provider = item.provider;
     if (Object.isNull(teammate) || Object.isNull(provider) || !teammate.sustain || teammate.fallbacks.length === 0
-      || !Object.isNull((await this.chats.teammateInAsync(teammate, item.message.chatId)).ownEntry))
+      || !teammate.isWorkingOn(worksOn) || !Object.isNull((await this.chats.teammateInAsync(teammate, item.message.chatId)).ownEntry))
       return;
     const entry = teammate.fallbacks.find(t => t.providerId === provider.id && t.model === requested.model)
       ?? new TeammateFallback(teammate.providerId, teammate.model, teammate.effort);
