@@ -12,6 +12,7 @@ import type { HostReference } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
+import type { ChatPullRequest } from "../models/chat-pull-request";
 import { GitHubAccount } from "./github-account";
 import { PullRequestActing } from "./pull-request-acting";
 import { PullRequestTimer } from "./pull-request-timer";
@@ -54,6 +55,18 @@ export class PullRequestActings {
     const acting = new PullRequestActing(this.context, reference, this.timer, () => PullRequestWatch.of(this.context).readAll());
     this.actings.set(key, acting);
     return acting;
+  }
+
+  public asked(isWanted: (acting: PullRequestActing) => boolean = () => true): readonly ChatPullRequest[] {
+    return [...this.actings.values()].filter(t => !Object.isNull(t.question()) && isWanted(t)).map(t => t.shown).filter(t => !Object.isNull(t));
+  }
+
+  public askedAt(url: string): ChatPullRequest | null {
+    return this.asked().find(t => t.item.url === url) ?? null;
+  }
+
+  public askedIn(chatId: string): readonly ChatPullRequest[] {
+    return this.asked(t => t.isShownIn(chatId));
   }
 
   private onSignIn(isSame: boolean): void {

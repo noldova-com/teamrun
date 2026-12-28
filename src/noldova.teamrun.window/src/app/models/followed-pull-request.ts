@@ -17,11 +17,14 @@ export class FollowedPullRequest {
   public readonly branch: PullRequestBranch;
   public readonly read: Signal<PullRequestRead | null>;
   public readonly isListed: boolean;
+  public readonly isKept: boolean;
 
-  public constructor(head: PullRequestHead, branch: PullRequestBranch, read: Signal<PullRequestRead | null>, isListed: boolean) {
+  public constructor(head: PullRequestHead, branch: PullRequestBranch, read: Signal<PullRequestRead | null>, isListed: boolean,
+    isKept: boolean) {
     this.head = head;
     this.branch = branch;
     this.read = read;
     this.isListed = isListed;
+    this.isKept = isKept;
   }
 }

@@ -58,7 +58,7 @@ LICENSE file in the root directory of this source tree.
           <h3 class="heading">{{ section.heading }}</h3>
           <ul class="rows">
             @for (item of section.items; track item.item.url) {
-              <li><nol-teamrun-pull-request-row [item]="item" /></li>
+              <li><nol-teamrun-pull-request-row [item]="item" [isUnlisted]="list().asked.includes(item)" /></li>
             }
             @for (item of section.numbered; track item.url) {
               <li class="numbered"><nol-teamrun-numbered-pull-request-row [item]="item" /></li>

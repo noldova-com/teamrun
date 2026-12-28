@@ -82,6 +82,7 @@ export class WorkLines {
     const runs = new Map<string, WorkRun>();
     const followers = new Map<WorkRun, Message>();
     const linesOver = new Map<string, WorkRun>();
+    const builds = new Map<string, () => readonly WorkEntry[]>();
     for (const messages of groups) {
       const first = messages[0];
       if (Object.isUndefined(first) || messages.every(t => WorkLines.isNote(t)))
@@ -89,8 +90,9 @@ export class WorkLines {
       const pending = messages.filter(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t));
       const host = messages.find(t => this.heads.has(t.id)) ?? first;
       const own = messages.filter(t => !pending.includes(t) && !WorkLines.isOnlyAwaited(t, messages, pending));
-      const run = new WorkRun(first, messages, this.hasEntriesOf(own, running), () => this.entriesOf(own, running), pending.map(t => this.waitingEntry(t)), null, host,
-        t => this.built.of(t.id));
+      const run = new WorkRun(first, messages, this.hasEntriesOf(own, running), WorkLines.readerOf(this.built, first.id),
+        pending.map(t => this.waitingEntry(t)), null, host);
+      builds.set(first.id, () => this.entriesOf(own, running));
       for (const { id } of messages)
         runs.set(id, run);
       this.heads.add(host.id);
@@ -101,7 +103,7 @@ export class WorkLines {
       if (WorkLines.drawsHead(run))
         linesOver.set(follower.id, run);
     }
-    return new FoundRuns(runs, followers, linesOver, running.held, running.holders);
+    return new FoundRuns(runs, followers, linesOver, running.held, running.holders, builds);
   }, new WeakMap());
   private readonly runs: Signal<ReadonlyMap<string, WorkRun>> = computed(() =>
     new Map(this.source.stretches().flatMap(t => [...this.found.of(t).runs])));
@@ -112,14 +114,19 @@ export class WorkLines {
     this.followers().forEach((follower, run) => {
       if (!WorkLines.drawsHead(run) || !this.canJoin(follower))
         return;
-      const line = new WorkRun(run.first, run.messages, run.hasEntries,
-        () => WorkLines.sorted([...run.entries, ...this.entriesOfFollower(follower), ...this.requestsIn(follower)]), run.waiting, follower, run.host, t => this.builtJoined.of(t.id));
+      const line = new WorkRun(run.first, run.messages, run.hasEntries, WorkLines.readerOf(this.builtJoined, run.id), run.waiting, follower, run.host);
       joined.set(run.id, line).set(follower.id, line);
     });
     return joined;
   });
-  private readonly built: KeyedSignals<string, readonly WorkEntry[]> = new KeyedSignals((id: string) => this.runs().get(id)?.build() ?? [], new Map());
-  private readonly builtJoined: KeyedSignals<string, readonly WorkEntry[]> = new KeyedSignals((id: string) => this.joined().get(id)?.build() ?? [], new Map());
+  private readonly builds: Signal<ReadonlyMap<string, () => readonly WorkEntry[]>> = computed(() =>
+    new Map(this.source.stretches().flatMap(t => [...this.found.of(t).builds])));
+  private readonly built: KeyedSignals<string, readonly WorkEntry[]> = new KeyedSignals((id: string) => this.builds().get(id)?.() ?? [], new Map());
+  private readonly builtJoined: KeyedSignals<string, readonly WorkEntry[]> = new KeyedSignals((id: string) => {
+    const follower = this.joined().get(id)?.follower;
+    return Object.isNullOrUndefined(follower) ? []
+      : WorkLines.sorted([...this.built.of(id), ...this.entriesOfFollower(follower), ...this.requestsIn(follower)]);
+  }, new Map());
 
   private readonly directIn: KeyedSignals<HeldStretch, string | null> = new KeyedSignals((stretch: HeldStretch): string | null =>
     stretch.messages().findLast(t => t.author === MessageAuthor.Provider && this.formatter.isActive(t) && !this.formatter.isWaitingForTurn(t)
@@ -442,6 +449,10 @@ export class WorkLines {
     return Object.isUndefined(entry)
       ? new WaitingEntry(new WorkEntry(`${reply.id}:waiting`, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty), reply)
       : new WaitingEntry(entry, reply, others);
+  }
+
+  private static readerOf(entries: KeyedSignals<string, readonly WorkEntry[]>, id: string): () => readonly WorkEntry[] {
+    return () => entries.of(id);
   }
 
   private static waitingOf(entry: WorkEntry, key: string): WorkEntry {

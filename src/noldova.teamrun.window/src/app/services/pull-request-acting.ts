@@ -12,11 +12,12 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { HostingNames, HostingProtocolException, type HostReference, type MergeMethod, PullRequestAction, PullRequestActionAnswer, PullRequestActionOutcome,
-  PullRequestActionRequest, PullRequestActions } from "@noldova/git.hosting.protocol";
+import { HostingNames, HostingProtocolException, HostItem, type HostReference, type MergeMethod, PullRequestAction, PullRequestActionAnswer,
+  PullRequestActionOutcome, PullRequestActionRequest, PullRequestActions, PullRequestBlock } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
+import type { ChatPullRequest } from "../models/chat-pull-request";
 import { PullRequestQuestion } from "../models/pull-request-question";
 
 export class PullRequestActing {
@@ -29,20 +30,24 @@ export class PullRequestActing {
   private readonly noticeSignal: WritableSignal<string | null> = signal(null);
   private readonly sending: WritableSignal<boolean> = signal(false);
   private readonly unsure: WritableSignal<boolean> = signal(false);
+  private readonly untold: WritableSignal<boolean> = signal(false);
   private readonly looking: WritableSignal<boolean> = signal(false);
+  private readonly away: WritableSignal<string | null> = signal(null);
   private readonly lookFailure: WritableSignal<string | null> = signal(null);
   private readonly newerCommit: Signal<string | null> = computed(() => {
     const question = this.questionSignal();
     const actions = this.actionsSignal();
     return Object.isNull(question) || Object.isNull(actions) || question.commitId === actions.commitId ? null
-      : Resources.formatActingNewer(actions.commitId);
+      : Resources.formatActingNewer(actions.commitId, this.unsure() || this.untold());
   });
   private reading: number = 0;
   private unread: string | null = null;
   private readAt: number | null = null;
   private cancelEntry: (() => void) | null = null;
-  private reviewBefore: string | null = null;
-  private shownCommit: string | undefined;
+  private shownItem: ChatPullRequest | null = null;
+  private shownAway: string | null = null;
+  private departures: number = 0;
+  private readonly chats: Set<string> = new Set();
 
   public readonly actions: Signal<PullRequestActions | null> = this.actionsSignal.asReadonly();
   public readonly question: Signal<PullRequestQuestion | null> = this.questionSignal.asReadonly();
@@ -51,7 +56,8 @@ export class PullRequestActing {
   public readonly isSending: Signal<boolean> = this.sending.asReadonly();
   public readonly isUnsure: Signal<boolean> = this.unsure.asReadonly();
   public readonly isLooking: Signal<boolean> = this.looking.asReadonly();
-  public readonly needsLook: Signal<boolean> = computed(() => this.unsure() || this.isOutdated() || !Object.isNull(this.questionSignal()?.refusal ?? null));
+  public readonly needsLook: Signal<boolean> = computed(() => this.unsure() || this.isOutdated() || !Object.isNull(this.away())
+    || !Object.isNull(this.questionSignal()?.refusal ?? null));
   public readonly comment: WritableSignal<string> = signal(String.empty);
 
   public constructor(context: IWindowPartContext, reference: HostReference, timer: IPullRequestTimer, acted: () => void) {
@@ -59,6 +65,14 @@ export class PullRequestActing {
     this.reference = reference;
     this.timer = timer;
     this.acted = acted;
+  }
+
+  public get shown(): ChatPullRequest | null {
+    return this.shownItem;
+  }
+
+  public isShownIn(chatId: string): boolean {
+    return this.chats.has(chatId);
   }
 
   public enter(): void {
@@ -84,9 +98,13 @@ export class PullRequestActing {
     this.end();
   }
 
-  public follow(commit: string | undefined): void {
-    const before = this.shownCommit;
-    this.shownCommit = commit;
+  public follow(item: ChatPullRequest, isUnlisted: boolean, chatId: string | null): void {
+    const before = this.shownItem?.item.changes?.headCommit;
+    const commit = item.item.changes?.headCommit;
+    this.shownItem = item;
+    if (!Object.isNull(chatId))
+      this.chats.add(chatId);
+    this.noteAway(PullRequestActing.awayOf(item, isUnlisted));
     const question = this.questionSignal();
     if (this.isHeld || Object.isNull(question) || Object.isUndefined(before) || Object.isUndefined(commit) || commit === before || commit === question.commitId)
       return;
@@ -106,6 +124,7 @@ export class PullRequestActing {
       return;
     this.noticeSignal.set(null);
     this.lookFailure.set(null);
+    this.untold.set(false);
     this.questionSignal.set(PullRequestQuestion.of(action, mergeMethod, actions));
   }
 
@@ -127,7 +146,7 @@ export class PullRequestActing {
     }
     this.sending.set(true);
     this.noticeSignal.set(null);
-    this.reviewBefore = this.actionsSignal()?.ownReviewId ?? null;
+    this.untold.set(false);
     try {
       const answer = await this.sendAsync(new PullRequestActionRequest(this.reference, question.commitId, question.baseBranch,
         question.action, needsComment ? comment : null, question.mergeMethod, question.skippedRules));
@@ -146,16 +165,21 @@ export class PullRequestActing {
     const wasUnsure = this.unsure();
     if (Object.isNull(question) || !this.needsLook() || this.looking() || (this.sending() && !wasUnsure))
       return;
+    const departures = this.departures;
     this.looking.set(true);
     this.lookFailure.set(null);
     try {
       const actions = await this.loadAsync(!wasUnsure);
+      const isDone = wasUnsure && !Object.isNull(actions) ? await this.isDoneAsync(question, actions) : false;
       if (this.questionSignal() !== question)
         return;
       if (Object.isNull(actions))
         this.lookFailure.set(wasUnsure ? null : this.unread);
-      else
-        this.lookedAt(question, actions, wasUnsure);
+      else if (!Object.isNull(isDone)) {
+        if (departures === this.departures)
+          this.away.set(null);
+        this.lookedAt(question, actions, wasUnsure, isDone);
+      }
     }
     finally {
       this.looking.set(false);
@@ -235,16 +259,39 @@ export class PullRequestActing {
     }
   }
 
-  private lookedAt(question: PullRequestQuestion, actions: PullRequestActions, wasUnsure: boolean): void {
+  private async isDoneAsync(question: PullRequestQuestion, actions: PullRequestActions): Promise<boolean | null> {
+    if (question.isReview || actions.mergeBlock !== PullRequestBlock.NotOpen)
+      return false;
+    try {
+      const item = await this.context.requestAsync(GitHubNames.readReferenceMethod, this.reference.toJson());
+      return Object.isNull(item) ? null : question.isDoneIn(HostItem.fromJson(item));
+    }
+    catch (error) {
+      if (!PullRequestActing.isRequestFailure(error))
+        throw error;
+      return null;
+    }
+  }
+
+  private lookedAt(question: PullRequestQuestion, actions: PullRequestActions, wasUnsure: boolean, isDone: boolean): void {
     this.unsure.set(false);
-    if (wasUnsure && question.isDoneIn(actions, this.reviewBefore))
+    this.untold.set(wasUnsure);
+    if (isDone)
       this.finish();
     else if (!wasUnsure || !this.isOutdated())
-      this.askAgain(question, actions, wasUnsure ? Resources.actingNotDone : null);
+      this.askAgain(question, actions, wasUnsure ? Resources.actingUntold : null);
+  }
+
+  private noteAway(away: string | null): void {
+    if (away === this.shownAway)
+      return;
+    this.shownAway = away;
+    this.departures++;
+    this.away.set(away);
   }
 
   private reasonText(): string | null {
-    const reasons = [this.noticeSignal(), this.questionSignal()?.refusal ?? null].filter(t => !Object.isNull(t));
+    const reasons = [this.noticeSignal(), this.questionSignal()?.refusal ?? this.away()].filter(t => !Object.isNull(t));
     return reasons.length === 0 ? null : reasons.join(Resources.hintSeparator);
   }
 
@@ -259,10 +306,17 @@ export class PullRequestActing {
   }
 
   private end(): void {
+    this.untold.set(false);
     this.questionSignal.set(null);
     this.noticeSignal.set(null);
     this.lookFailure.set(null);
     this.comment.set(String.empty);
+  }
+
+  private static awayOf(item: ChatPullRequest, isUnlisted: boolean): string | null {
+    if (!item.isOpen)
+      return Resources.actingEnded;
+    return isUnlisted ? Resources.actingUnlisted : null;
   }
 
   private static isRequestFailure(error: unknown): error is RuntimeRequestException | JsonException | HostingProtocolException {

@@ -8,8 +8,9 @@
 
 import { type Signal, signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostReference, HostSignIn, PullRequestHeadsQuery,
-  ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostReference, HostSignIn, MergeMethod, PullRequestAction,
+  PullRequestActionAnswer, PullRequestActionOutcome, PullRequestActions, PullRequestBlock, PullRequestHeadsQuery, ReferenceState,
+  ReviewDecision } from "@noldova/git.hosting.protocol";
 import { DiffTotals, GitChanged, GitDiffParams, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch,
   PushedRepository, Teammate, TeammateIdParams, type TeammateIssue, TeammateIssueGiveParams, TeammateIssueList, type TeammatePullRequest,
@@ -21,6 +22,8 @@ import { WorkViewComponent } from "../../../../src/app/components/work-view/work
 import { WorkScope } from "../../../../src/app/enums/work-scope";
 import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import type { PullRequestActing } from "../../../../src/app/services/pull-request-acting";
+import { PullRequestActings } from "../../../../src/app/services/pull-request-actings";
 import { PullRequestWatch } from "../../../../src/app/services/pull-request-watch";
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
 import { TeammateOpenPullRequests } from "../../../../src/app/services/teammate-open-pull-requests";
@@ -148,6 +151,7 @@ describe("WorkViewComponent", () => {
 
   afterEach(() => {
     page?.fixture.destroy();
+    PullRequestActings.release(context);
     ChatPullRequests.release(context);
     PushedPullRequests.release(context);
     ChatStoreService.release(context);
@@ -696,6 +700,130 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect(context.requestCount("git.diffTotals")).toBe((asks[0] ?? 0) + 1));
     await Wait.until(() => expect(shownGroups(shown)).toEqual(groups));
     expect(branchReads()).toBe(reads);
+  });
+
+  const commit = "a".repeat(40);
+  const mayAct = new PullRequestActions(commit, "main", null, null, [MergeMethod.Squash], [], true, true, null);
+  const refresh = (repository: string): void => {
+    context.emit(EventName.BranchPushed, new PushedRepository("github.com", `noldova-com/${repository}`).toJson());
+    PullRequestWatch.of(context).readAll();
+  };
+  const askAsync = async (repository: string, number: number): Promise<PullRequestActing> => {
+    context.answerModule("git-github.readPullRequestActions", () => mayAct.toJson())
+      .answerModule("git-github.changePullRequest", () => new PullRequestActionAnswer(PullRequestActionOutcome.Unanswered).toJson());
+    const acting = PullRequestActings.of(context).actingOf(new HostReference("git-github", "noldova-com", repository, number));
+    await acting.readAsync();
+    acting.ask(PullRequestAction.RequestChanges);
+    acting.comment.set("Name the port.");
+    return acting;
+  };
+  const askedIn = (shown: PullRequestViewPage<WorkViewComponent>): readonly unknown[] =>
+    [PartReads.text(shown.element, "nol-teamrun-pull-request-question .notice"),
+      (shown.element.querySelector("nol-teamrun-pull-request-question textarea") as HTMLTextAreaElement | null)?.value];
+
+  it("keeps a question whose answer was lost, uncounted, when its pull request ends, before and after it was looked at, until it is canceled", async () => {
+    const shown = await showAsync();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+    const looked = new DeferredResponse();
+    const ended = new PullRequestActions(commit, "main", PullRequestBlock.NotOpen, PullRequestBlock.NotOpen, [], [], false, false, null);
+    const acting = await askAsync("app", 7);
+    context.answerModule("git-github.readPullRequestActions", () => looked.promise);
+    const sending = acting.confirmAsync();
+
+    put("app", 7, ReferenceState.Merged, "feature");
+    refresh("app");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 5, Change 6", "Scout: Change 7"]));
+    await Wait.until(() => expect(askedIn(shown)).toEqual([`${Resources.actingUnsure} ${Resources.actingEnded}`, "Name the port."]));
+    looked.resolve(ended.toJson());
+    await sending;
+    const heads = context.requestCount("git-github.readPullRequestHeads");
+    refresh("app");
+    await Wait.until(() => expect(context.requestCount("git-github.readPullRequestHeads")).toBeGreaterThan(heads));
+    await Wait.until(() => expect(askedIn(shown)).toEqual([`${Resources.actingUntold} ${Resources.actingEnded}`, "Name the port."]));
+
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2", "Scout: "]));
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2", "Scout: Change 7"]));
+    PartReads.one(shown.element, "nol-teamrun-pull-request-question .nol-teamrun-cancel").click();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2"]));
+    choose(shown, "This chat");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 5, Change 6"]));
+  });
+
+  it("finds a question on an ended pull request again after its list was left and read anew, in its own scope only", async () => {
+    put("web", 8, ReferenceState.Open, "other");
+    created.push(PullRequestSamples.created("c9", "web", 8, "other"));
+    const shown = await showAsync();
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: 2", "Untitled: 1"]));
+    headOf(shown, "Untitled").click();
+    await Wait.until(() => expect(shownGroups(shown)[2]).toBe("Untitled: Change 8"));
+    await (await askAsync("web", 8)).confirmAsync();
+    put("web", 8, ReferenceState.Closed, "other");
+    refresh("web");
+    const kept = [`${Resources.actingUntold} ${Resources.actingEnded}`, "Name the port."];
+    await Wait.until(() => expect(askedIn(shown)).toEqual(kept));
+
+    choose(shown, "This chat");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+    expect(askedIn(shown)).toEqual([undefined, undefined]);
+    choose(shown, "All chats");
+    await Wait.until(() => expect([shownGroups(shown)[2], askedIn(shown)]).toEqual(["Untitled: Change 8", kept]));
+
+    created = created.filter(t => t.chatId !== "c9");
+    context.emit(EventName.ChatDeleted, { chatId: "c9" });
+    await Wait.until(() => expect([shownGroups(shown), askedIn(shown)]).toEqual([["Scout: Change 7", "First: 2"], kept]));
+    choose(shown, "This chat");
+    await Wait.until(() => expect(askedIn(shown)).toEqual([undefined, undefined]));
+    choose(shown, "All chats");
+    await Wait.until(() => expect(askedIn(shown)).toEqual(kept));
+    PartReads.one(shown.element, "nol-teamrun-pull-request-question .nol-teamrun-cancel").click();
+    await Wait.until(() => expect(shown.element.querySelector("nol-teamrun-pull-request-question")).toBeNull());
+    expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: 2"]);
+  });
+
+  it("keeps a question on a branch's pull request when a newer one takes the branch, also after the person was in all chats", async () => {
+    records.clear();
+    created = [];
+    const shown = await showAsync();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 7"]));
+    const acting = await askAsync("app", 7);
+    put("app", 9, ReferenceState.Open, "feature");
+    refresh("app");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 9, Change 7"]));
+    expect(askedIn(shown)).toEqual([Resources.actingUnlisted, "Name the port."]);
+
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual([]));
+    choose(shown, "This chat");
+    await Wait.until(() => expect([shownGroups(shown), askedIn(shown)]).toEqual([["First: Change 9, Change 7"],
+      [Resources.actingUnlisted, "Name the port."]]));
+    acting.cancel();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 9"]));
+  });
+
+  it("counts a pull request with a question no more, offers no confirmation, and drops it on Cancel once only its repository was read again", async () => {
+    const shown = await showAsync();
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: 2"]));
+    const acting = await askAsync("app", 7);
+    await Wait.until(() => PartReads.one(shown.element, ".nol-teamrun-confirm"));
+    const branch = holdBranch("feature");
+    put("app", 7, ReferenceState.Closed, "feature");
+    context.emit(EventName.BranchPushed, new PushedRepository("github.com", "noldova-com/app").toJson());
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2", "Scout: Change 7"]));
+
+    await Wait.until(() => expect(askedIn(shown)).toEqual([Resources.actingUnlisted, "Name the port."]));
+    expect([shown.element.querySelector(".nol-teamrun-confirm"), PartReads.text(shown.element, ".nol-teamrun-look-again")])
+      .toEqual([null, Resources.actingLookLabel]);
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2", "Scout: "]));
+    await acting.confirmAsync();
+    acting.cancel();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2"]));
+    expect(context.requestCount("git-github.changePullRequest")).toBe(0);
+    branch.resolve(new BranchPullRequest(null, []).toJson());
   });
 
   it("keeps each branch's answer while the person changes between this chat and all chats", async () => {

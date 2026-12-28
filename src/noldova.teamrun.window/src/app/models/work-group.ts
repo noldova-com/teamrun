@@ -19,23 +19,29 @@ export class WorkGroup {
   public readonly teammate: Teammate | null;
   public readonly isChat: boolean;
   public readonly items: readonly ChatPullRequest[];
+  public readonly asked: readonly ChatPullRequest[];
   public readonly numbered: readonly NumberedPullRequest[];
   public readonly unread: readonly SourceFailure[];
   public readonly isPending: boolean;
   public readonly issues: OpenIssueList;
 
   public constructor(key: string, name: string, teammate: Teammate | null, isChat: boolean, items: readonly ChatPullRequest[],
-    numbered: readonly NumberedPullRequest[], unread: readonly SourceFailure[], isPending: boolean,
+    asked: readonly ChatPullRequest[], numbered: readonly NumberedPullRequest[], unread: readonly SourceFailure[], isPending: boolean,
     issues: OpenIssueList = OpenIssueList.none) {
     this.key = key;
     this.name = name;
     this.teammate = teammate;
     this.isChat = isChat;
     this.items = [...items];
+    this.asked = [...asked];
     this.numbered = [...numbered];
     this.unread = [...unread];
     this.isPending = isPending;
     this.issues = issues;
+  }
+
+  public get isEmpty(): boolean {
+    return this.total === 0 && this.asked.length === 0 && this.issues.items.length === 0 && this.unread.length === 0;
   }
 
   public get total(): number {

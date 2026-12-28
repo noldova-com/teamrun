@@ -48,12 +48,17 @@ export class PullRequestRowComponent {
   private isAsking: boolean = false;
 
   public readonly item: InputSignal<ChatPullRequest> = input.required<ChatPullRequest>();
+  public readonly isUnlisted: InputSignal<boolean> = input<boolean>(false);
+  public readonly chatId: InputSignal<string | null> = input<string | null>(null);
   public readonly hasLines: InputSignal<boolean> = input<boolean>(false);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly failedMask: string = Resources.formatCssUrl(GitHubLooks.ofRun(CheckState.Failed).icon);
-  protected readonly acting: Signal<PullRequestActing | null> = computed(() => this.item().isOpen
-    ? PullRequestActings.of(this.context).actingOf(this.item().item.reference) : null);
+  protected readonly acting: Signal<PullRequestActing | null> = computed(() => {
+    const item = this.item();
+    const acting = PullRequestActings.of(this.context).actingOf(item.item.reference);
+    return item.isOpen || !Object.isNull(acting.question()) ? acting : null;
+  });
   protected readonly look: Signal<PullRequestIconGroup> = computed(() => PullRequestLooks.groupOf(this.item().item.state, 1));
   protected readonly isTitleCut: Signal<boolean> = new TitleCut(this.titleText, this.item).isCut;
   protected readonly hasPassed: Signal<boolean> = computed(() => this.item().checksState === CheckState.Succeeded);
@@ -69,8 +74,10 @@ export class PullRequestRowComponent {
   public constructor() {
     effect(() => {
       const acting = this.acting();
-      const commit = this.item().item.changes?.headCommit;
-      untracked(() => acting?.follow(commit));
+      const item = this.item();
+      const isUnlisted = this.isUnlisted();
+      const chatId = this.chatId();
+      untracked(() => acting?.follow(item, isUnlisted, chatId));
     });
     effect(() => {
       const isAsking = !Object.isNull(this.acting()?.question() ?? null);

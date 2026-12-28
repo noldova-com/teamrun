@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type MergeMethod, type MergeRule, PullRequestAction, type PullRequestActions, PullRequestBlock } from "@noldova/git.hosting.protocol";
+import { type HostItem, type MergeMethod, type MergeRule, PullRequestAction, type PullRequestActions, ReferenceState } from "@noldova/git.hosting.protocol";
 
 import { PullRequestOffer } from "./pull-request-offer";
 
@@ -35,6 +35,10 @@ export class PullRequestQuestion {
     return this.isNamed || this.skippedRules.length === 0;
   }
 
+  public get isReview(): boolean {
+    return this.action === PullRequestAction.Approve || this.action === PullRequestAction.RequestChanges;
+  }
+
   public static of(action: PullRequestAction, mergeMethod: MergeMethod | null, actions: PullRequestActions): PullRequestQuestion {
     const isMerge = action === PullRequestAction.Merge;
     const isPossible = isMerge
@@ -49,8 +53,8 @@ export class PullRequestQuestion {
     return new PullRequestQuestion(this.action, this.commitId, this.baseBranch, this.mergeMethod, this.skippedRules, true, this.refusal);
   }
 
-  public isDoneIn(actions: PullRequestActions, ownReviewId: string | null): boolean {
-    return this.action === PullRequestAction.Merge || this.action === PullRequestAction.Close
-      ? actions.mergeBlock === PullRequestBlock.NotOpen : actions.ownReviewId !== ownReviewId;
+  public isDoneIn(item: HostItem): boolean {
+    return this.action === PullRequestAction.Merge ? item.state === ReferenceState.Merged && item.changes?.headCommit === this.commitId
+      : item.state === ReferenceState.Closed;
   }
 }

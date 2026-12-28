@@ -8,8 +8,8 @@
 
 import { Component, signal, type WritableSignal } from "@angular/core";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostItem, HostPullRequestHeads, HostReference, HostSignIn, ReferenceKind,
-  ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostItem, HostPullRequestHeads, HostReference, HostSignIn, MergeMethod,
+  PullRequestAction, PullRequestActions, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { ErrorCode, EventName, MethodName, PullRequestsMatch, PushedRepository, TeammateIssueList, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -18,6 +18,7 @@ import { page as screen, userEvent } from "vitest/browser";
 import { TeammatePullRequestsComponent } from "../../../../src/app/components/teammate-pull-requests/teammate-pull-requests.component";
 import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { PullRequestActings } from "../../../../src/app/services/pull-request-actings";
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
 import { TeammateOpenPullRequests } from "../../../../src/app/services/teammate-open-pull-requests";
 import { Resources } from "../../../../src/resources";
@@ -110,6 +111,7 @@ describe("TeammatePullRequestsComponent", () => {
 
   afterEach(() => {
     page.fixture.destroy();
+    PullRequestActings.release(context);
     ChatPullRequests.release(context);
     PushedPullRequests.release(context);
     ChatStoreService.release(context);
@@ -156,6 +158,28 @@ describe("TeammatePullRequestsComponent", () => {
     PartReads.one(card, ".check-link").click();
     expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/5", "https://github.com/noldova-com/app/actions/runs/5"]);
     expect(texts(card, ".check-name")).toEqual(["Check 2 failed"]);
+  });
+
+  it("keeps the only pull request in its card, uncounted and without actions, while a question on it is open after it ended", async () => {
+    put(1, [CheckState.Succeeded]);
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
+    const actions = new PullRequestActions("a".repeat(40), "main", null, null, [MergeMethod.Squash], [], true, true, null);
+    context.answerModule("git-github.readPullRequestActions", () => actions.toJson());
+    const acting = PullRequestActings.of(context).actingOf(new HostReference("git-github", "noldova-com", "app", 1));
+    const card = openCard();
+    await acting.readAsync();
+    acting.ask(PullRequestAction.Approve);
+
+    put(1, [], ReviewDecision.Waiting, ReferenceState.Closed);
+    heads = PullRequestSamples.heads("app", []);
+    context.emit(EventName.BranchPushed, app.toJson());
+    context.emitModule("git-github.signInChanged", signIn.toJson());
+    await Wait.until(() => expect(counts()).toEqual(["open"]));
+    expect([texts(card, ".title"), texts(card, ".total"), card.querySelectorAll("nol-teamrun-pull-request-question").length,
+      card.querySelector("nol-teamrun-pull-request-actions")]).toEqual([["Change 1"], [], 1, null]);
+    PartReads.one(card, ".nol-teamrun-cancel").click();
+    await Wait.until(() => expect(page.element.querySelector(".counts")).toBeNull());
   });
 
   it("asks for recent answers of its own teammate when its card opens", async () => {

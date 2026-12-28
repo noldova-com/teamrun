@@ -9,13 +9,16 @@
 import type { Signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostPullRequestHead, HostPullRequestHeads, HostReference,
-  HostRepositoryOrigin, HostSignIn, PullRequestHeadsQuery, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+  HostRepositoryOrigin, HostSignIn, MergeMethod, PullRequestAction, PullRequestActions, PullRequestHeadsQuery, ReferenceState,
+  ReviewDecision } from "@noldova/git.hosting.protocol";
 import { EventName, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 
 import { TeammateSourceState } from "../../../src/app/enums/teammate-source-state";
+import type { ChatPullRequest } from "../../../src/app/models/chat-pull-request";
 import type { OpenPullRequestList } from "../../../src/app/models/open-pull-request-list";
 import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
 import { EngineResync } from "../../../src/app/services/engine-resync";
+import { PullRequestActings } from "../../../src/app/services/pull-request-actings";
 import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
 import { PushedPullRequests } from "../../../src/app/services/pushed-pull-requests";
 import { TeammateOpenPullRequests } from "../../../src/app/services/teammate-open-pull-requests";
@@ -47,6 +50,14 @@ describe("TeammateOpenPullRequests", () => {
   let answers: Map<string, BranchPullRequest>;
 
   const names = (list: Signal<OpenPullRequestList>): readonly string[] => list().items.map(t => `${t.item.reference.repository} ${t.item.reference.number}`);
+  const askAsync = async (item: ChatPullRequest): Promise<void> => {
+    context.answerModule("git-github.readPullRequestActions",
+      () => new PullRequestActions("a".repeat(40), "main", null, null, [MergeMethod.Squash], [], true, true, null).toJson());
+    const acting = PullRequestActings.of(context).actingOf(item.item.reference);
+    acting.follow(item, false, null);
+    await acting.readAsync();
+    acting.ask(PullRequestAction.Close);
+  };
   const changed = (): void => context.emit(EventName.TeammatePullRequestsChanged, null);
 
   beforeEach(() => {
@@ -77,6 +88,7 @@ describe("TeammateOpenPullRequests", () => {
   });
 
   afterEach(() => {
+    PullRequestActings.release(context);
     lists.stop();
     pushed.stop();
     watch.stop();
@@ -258,6 +270,35 @@ describe("TeammateOpenPullRequests", () => {
 
     await Wait.until(() => expect([names(list), list().isPending]).toEqual([["app 3"], false]));
     expect([list().numbered, list().failures]).toEqual([[], []]);
+  });
+
+  it("lists an open pull request with a question once, and apart from the open ones once its repository no longer lists it", async () => {
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(names(list)).toEqual(["app 5", "lib 4", "app 3", "app 2", "app 1"]));
+    const item = list().items.find(t => t.item.reference.number === 2);
+    await askAsync(item ?? PullRequestSamples.chatPullRequest(9, ReferenceState.Open));
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(context.requestCount(headsMethod)).toBe(3));
+    await Wait.until(() => expect([names(list), list().asked]).toEqual([["app 5", "lib 4", "app 3", "app 2", "app 1"], []]));
+
+    heads.set("noldova-com/app", PullRequestSamples.heads("app", [1, 3, 5]));
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect([names(list), list().asked.map(t => t.item.reference.number)]).toEqual([["app 5", "lib 4", "app 3", "app 1"], [2]]));
+  });
+
+  it("shows a pull request with a question as it was last seen until it is read in this list too", async () => {
+    const answer = new DeferredResponse();
+    context.answerModule(branchMethod, t => {
+      const { branch } = BranchQuery.fromJson(t);
+      return branch === "six" ? answer.promise : (answers.get(branch) ?? new BranchPullRequest(null, [])).toJson();
+    });
+    await askAsync(PullRequestSamples.chatPullRequest(6, ReferenceState.Open));
+    const list = lists.follow("t1");
+    const asked = (): readonly (readonly [string, ReferenceState])[] => list().asked.map(t => [t.item.title, t.item.state]);
+
+    await Wait.until(() => expect(asked()).toEqual([["Change 6", ReferenceState.Open]]));
+    answer.resolve(PullRequestSamples.answer(PullRequestSamples.item("app", 6, ReferenceState.Closed)).toJson());
+    await Wait.until(() => expect(asked()).toEqual([["Change 6", ReferenceState.Closed]]));
   });
 
   it("shows two open pull requests of one branch, and the older one alone, until it is merged", async () => {
