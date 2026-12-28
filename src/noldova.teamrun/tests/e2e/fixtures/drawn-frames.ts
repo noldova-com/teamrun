@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { setTimeout as waitAsync } from "node:timers/promises";
-
 import "@noldova/context.core";
 import type { ElectronApplication, Page } from "playwright/test";
 
@@ -30,12 +28,14 @@ export class DrawnFrames {
     if (this.left <= 0)
       return late;
     const began = performance.now();
-    const counted = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
     try {
-      return await Promise.race([this.readAsync(page).catch((error: unknown) => String(error)), waitAsync(this.left, late, { signal: counted.signal })]);
+      return await Promise.race([this.readAsync(page).catch((error: unknown) => String(error)), new Promise<string>(resolve => {
+        timer = setTimeout(() => resolve(late), this.left);
+      })]);
     }
     finally {
-      counted.abort();
+      clearTimeout(timer);
       this.left -= performance.now() - began;
     }
   }
