@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import {
   BackgroundTask,
+  BackgroundTaskIdParams,
   BackgroundTaskOutputPayload,
   BackgroundTaskPage,
   BackgroundTasksClearedPayload,
@@ -18,7 +19,6 @@ import {
   Event,
   EventName,
   type BackgroundTaskClearParams,
-  type BackgroundTaskIdParams,
   type BackgroundTaskListParams,
   Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
