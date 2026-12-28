@@ -243,6 +243,37 @@ export class ProviderRemovalsTests {
   }
 
   @TestMethod
+  @TestData("fake")
+  @TestData("cloud")
+  public async runsAWaitingReplyOnTheNewOwnAccountThoughSustainWasSwitchedOffMeanwhile(kind: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = ProviderRemovalsTests.cloudOf(host);
+    const [work, , third] = await ProviderRemovalsTests.providersAsync(host);
+    const next = await host.createProviderAsync(kind, "Next");
+    const alice = await ProviderRemovalsTests.teammateAsync(host, "Alice", third, []);
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, [next]);
+    const chat = await host.createChatAsync();
+    const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = async () => {
+      started.resolve();
+      await gate.promise;
+    };
+    const { replies } = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice and @Bob go on", null, null, [], [alice.id, bob.id]));
+    await started.promise;
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { sustain: false }));
+    gate.resolve();
+    await host.engine.waitForIdle();
+
+    const request = (kind === "cloud" ? cloud : host.adapter).requests.at(-1);
+    const reply = await host.messages.findAsync(String(replies[1]?.id));
+    Assert.areEqual(["Next", kind, "fake-small", "low"].join(),
+      [request?.provider?.label, request?.requested.kind, request?.requested.model, request?.requested.effort].join());
+    Assert.areEqual([next.id, MessageStatus.Completed].join(), [reply?.provenance?.providerId, reply?.status].join());
+  }
+
+  @TestMethod
   public async judgesTheUsageLeftForAWaitingReplyByItsNextEntrysModel(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), limitPools: [
@@ -356,6 +387,41 @@ export class ProviderRemovalsTests {
     Assert.areEqual("Bob WorksOn Third", asked);
     Assert.isTrue((await ProviderRemovalsTests.notesAsync(host, chat)).endsWith("Spare was removed, so Bob goes on with Third."));
     Assert.areEqual("Work,Spare,Third", ProviderRemovalsTests.accountsOf(host));
+  }
+
+  @TestMethod
+  @TestData("Work", false, "Own", "Spare")
+  @TestData("Work", true, "Own", "Far")
+  @TestData("Third", false, "Listed", "Work")
+  @TestData("Third", true, "Listed", "Far")
+  public async namesTheAccountTheNextReplyTakesOnceUsageIsBack(removed: string, isChosen: boolean, use: string, next: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = ProviderRemovalsTests.cloudOf(host);
+    const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
+    const far = await host.createProviderAsync("cloud", "Far");
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, [spare, third, far], "ask");
+    const chat = await host.createChatAsync();
+    const hour = 3_600_000;
+    for (const { id } of [work, spare, third])
+      host.adapter.limits.set(id, new UsageLimit(new Date(hour).toISOString()));
+    if (isChosen)
+      await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], null, far.id));
+    await ProviderRemovalsTests.askAsync(host, chat, bob);
+    const away = await host.teammates.findAsync(bob.id);
+    host.adapter.limits.clear();
+    host.timer.jump(hour + 1);
+    const answered = host.adapter.requests.length + cloud.requests.length;
+
+    const left = removed === work.label ? work : third;
+    const asked = await ProviderRemovalsTests.previewAsync(host, left);
+    await host.engine.deleteProviderAsync(new ProviderIdParams(left.id));
+    await ProviderRemovalsTests.askAsync(host, chat, bob);
+
+    const requests = [...host.adapter.requests, ...cloud.requests];
+    Assert.areEqual([far.id, isChosen].join(), [away?.worksOn?.providerId, away?.worksOnChosen].join());
+    Assert.areEqual(["Bob", use, next].join(" "), asked);
+    Assert.areEqual(answered + 1, requests.length);
+    Assert.areEqual(next, (isChosen ? cloud : host.adapter).requests.at(-1)?.provider?.label);
   }
 
   @TestMethod
