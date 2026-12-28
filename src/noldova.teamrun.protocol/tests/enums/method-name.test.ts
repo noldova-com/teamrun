@@ -38,6 +38,7 @@ export class MethodNameTests {
     Assert.areEqual("ProviderToolList", MethodName.ProviderToolList);
     Assert.areEqual("ProviderKindInstall", MethodName.ProviderKindInstall);
     Assert.areEqual("ProviderKindInstallCancel", MethodName.ProviderKindInstallCancel);
+    Assert.areEqual("ProviderRemovalPreview", MethodName.ProviderRemovalPreview);
     Assert.areEqual("ProviderDelete", MethodName.ProviderDelete);
     Assert.areEqual("ProjectList", MethodName.ProjectList);
     Assert.areEqual("ProjectOpen", MethodName.ProjectOpen);

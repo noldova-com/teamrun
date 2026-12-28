@@ -12,11 +12,14 @@ import type { BackgroundTask, Chat, ChatMember, Message, MessageIdParams, Messag
 
 import type { ModeGatePath } from "../enums/mode-gate-path.js";
 import type { GroupPlace } from "../models/group-place.js";
+import type { MovedTeammate } from "../models/moved-teammate.js";
 import type { NextSettings } from "../models/next-settings.js";
+import type { PlacedMessage } from "../models/placed-message.js";
 import type { ReplyMode } from "../models/reply-mode.js";
 import type { ReplyWork } from "../models/reply-work.js";
 import type { SavingSend } from "../models/saving-send.js";
 import type { SendAllowance } from "../models/send-allowance.js";
+import type { SessionChangedLine } from "../models/session-changed-line.js";
 import type { SharedMcpSelection } from "../models/shared-mcp-selection.js";
 import type { WakeReach } from "../models/wake-reach.js";
 import type { WorkFolder } from "../models/work-folder.js";
@@ -65,7 +68,7 @@ export interface IEngineCallbacks {
   requireTurn(token: string): ReplyWork;
   nextSettingsAsync(member: ChatMember): Promise<NextSettings | null>;
   chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
-  unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<ReadonlySet<string>>;
+  unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<ReadonlySet<string>>;
   modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath): Promise<string | null>;
   answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean>;
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
@@ -73,6 +76,8 @@ export interface IEngineCallbacks {
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
   teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<RequestedSettings>;
   canReply(provider: Provider | null): boolean;
+  movedTeammateAsync(current: Teammate, next: Teammate, isModeChosen: boolean, transaction: SqlTransaction): Promise<MovedTeammate>;
+  insertLineAsync(chatId: string, line: SessionChangedLine, transaction: SqlTransaction): Promise<PlacedMessage>;
   cancelPendingAsync(item: ReplyWork): Promise<void>;
   findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
   findProviderAsync(id: string | null, transaction?: SqlTransaction): Promise<Provider | null>;

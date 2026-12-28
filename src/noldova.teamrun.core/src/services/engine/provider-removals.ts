@@ -1,0 +1,200 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
+import {
+  type ChatMember, ChatMemberModeParams, ChatMemberParams, ChatMemberSettingsParams, ErrorCode, type Provider, ProviderRemovalEffect, ProviderUse,
+  type Teammate, TeammateFallback, TeammateUpdateParams
+} from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
+
+import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import { LeavingTeammate } from "../../models/leaving-teammate.js";
+import type { MovedTeammate } from "../../models/moved-teammate.js";
+import type { PlacedMessage } from "../../models/placed-message.js";
+import { SessionChangedLine } from "../../models/session-changed-line.js";
+import type { SustainRouter } from "../sustain/sustain-router.js";
+import type { EngineServices } from "./engine-services.js";
+
+export class ProviderRemovals {
+  private readonly services: EngineServices;
+  private readonly sustain: SustainRouter;
+  private readonly canReply: IEngineCallbacks["canReply"];
+  private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
+  private readonly movedTeammateAsync: IEngineCallbacks["movedTeammateAsync"];
+  private readonly insertLineAsync: IEngineCallbacks["insertLineAsync"];
+
+  public constructor(services: EngineServices, sustain: SustainRouter, callbacks: IEngineCallbacks) {
+    this.services = services;
+    this.sustain = sustain;
+    this.canReply = callbacks.canReply;
+    this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
+    this.movedTeammateAsync = callbacks.movedTeammateAsync;
+    this.insertLineAsync = callbacks.insertLineAsync;
+  }
+
+  public async previewAsync(provider: Provider): Promise<readonly ProviderRemovalEffect[]> {
+    const leaving = await this.services.context.database.connection.runInTransactionAsync(t => this.leavingAsync(provider, t));
+    return leaving.filter(t => !t.before.temporary).map(t => new ProviderRemovalEffect(t.before.id, t.use, t.goesOnWith));
+  }
+
+  public async sendOnAsync(provider: Provider, transaction: SqlTransaction): Promise<readonly PlacedMessage[]> {
+    const lines: PlacedMessage[] = [];
+    for (const teammate of await this.leavingAsync(provider, transaction)) {
+      if (teammate.after !== teammate.before)
+        await this.services.teammates.replaceAsync(teammate.after, transaction);
+      lines.push(...await this.sendMembersOnAsync(teammate, provider, transaction));
+    }
+    return lines;
+  }
+
+  private async leavingAsync(provider: Provider, transaction: SqlTransaction): Promise<readonly LeavingTeammate[]> {
+    const leaving: LeavingTeammate[] = [];
+    for (const teammate of await this.services.teammates.listAsync(transaction)) {
+      const members = await this.services.chats.listMembersOfTeammateAsync(teammate.id, transaction);
+      const use = ProviderRemovals.useOf(teammate, members, provider.id);
+      if (use === ProviderUse.Own)
+        leaving.push(await this.leavingOwnAsync(teammate, provider, transaction));
+      else if (!Object.isNull(use))
+        leaving.push(await this.leavingOtherAsync(teammate, use, members, provider, transaction));
+    }
+    return leaving;
+  }
+
+  private async leavingOwnAsync(teammate: Teammate, provider: Provider, transaction: SqlTransaction): Promise<LeavingTeammate> {
+    const passed = new Set([provider.id]);
+    let first: MovedTeammate | null = null;
+    let taken: MovedTeammate | null = null;
+    for (const entry of teammate.sustain ? teammate.fallbacks.filter(t => t.providerId !== provider.id) : []) {
+      const next = await this.services.providers.findAsync(entry.providerId, transaction);
+      const moved = Object.isNull(next) ? null : await this.ownMovedAsync(teammate, provider, next, entry, transaction);
+      if (Object.isNull(moved) || !this.canReply(next))
+        passed.add(entry.providerId);
+      else
+        taken ??= moved;
+      first ??= moved;
+    }
+    const moved = taken ?? first;
+    if (Object.isNull(moved))
+      return new LeavingTeammate(teammate, ProviderRemovals.isOn(teammate.worksOn, provider.id) ? teammate.withWorksOn(null) : teammate, ProviderUse.Own, null);
+    const worksOn = await this.worksOnAsync(teammate, moved.teammate, passed, provider.id, transaction);
+    const isKept = worksOn === teammate.worksOn;
+    return new LeavingTeammate(teammate, moved.teammate.withWorksOn(worksOn, isKept && teammate.worksOnChosen), ProviderUse.Own,
+      await this.answeringAsync(worksOn, transaction), moved.chatModes);
+  }
+
+  private async ownMovedAsync(teammate: Teammate, provider: Provider, next: Provider, entry: TeammateFallback,
+    transaction: SqlTransaction): Promise<MovedTeammate | null> {
+    const isSameModel = next.kind === provider.kind && entry.model === teammate.model;
+    const changes = TeammateUpdateParams.of(teammate.id, {
+      providerId: entry.providerId, model: entry.model, effort: entry.effort, speed: isSameModel ? teammate.speed : null,
+      contextWindow: isSameModel ? teammate.contextWindow : null,
+      fallbacks: teammate.fallbacks.filter(t => t !== entry && t.providerId !== provider.id)
+    });
+    try {
+      return await this.movedTeammateAsync(teammate, changes.applyTo(teammate, new Date().toISOString()), false, transaction);
+    }
+    catch (error) {
+      if (error instanceof ServiceException && error.info.name === ErrorCode.InvalidParams)
+        return null;
+      throw error;
+    }
+  }
+
+  private async leavingOtherAsync(teammate: Teammate, use: ProviderUse, members: readonly ChatMember[], provider: Provider,
+    transaction: SqlTransaction): Promise<LeavingTeammate> {
+    const fallbacks = teammate.fallbacks.filter(t => t.providerId !== provider.id);
+    const listed = fallbacks.length === teammate.fallbacks.length ? teammate
+      : TeammateUpdateParams.of(teammate.id, { fallbacks }).applyTo(teammate, new Date().toISOString());
+    const passed = await this.unfitAsync(listed, members, transaction);
+    for (const { providerId } of [ProviderRemovals.ownOf(listed), ...fallbacks])
+      if (!this.canReply(await this.services.providers.findAsync(providerId, transaction)))
+        passed.add(providerId);
+    const worksOn = await this.worksOnAsync(teammate, listed, passed, provider.id, transaction);
+    const after = ProviderRemovals.isOn(teammate.worksOn, provider.id) ? listed.withWorksOn(worksOn) : listed;
+    return new LeavingTeammate(teammate, after, use, await this.answeringAsync(worksOn, transaction));
+  }
+
+  private async worksOnAsync(before: Teammate, after: Teammate, passed: ReadonlySet<string>, leftId: string,
+    transaction: SqlTransaction): Promise<TeammateFallback> {
+    const { worksOn } = before;
+    if (after.sustain && !Object.isNull(worksOn) && worksOn.providerId !== leftId
+      && this.canReply(await this.services.providers.findAsync(worksOn.providerId, transaction)))
+      return worksOn;
+    return this.sustain.chooseAsync(after, ProviderRemovals.ownOf(after), passed, null, transaction);
+  }
+
+  private async unfitAsync(teammate: Teammate, members: readonly ChatMember[], transaction: SqlTransaction): Promise<Set<string>> {
+    let unfit: ReadonlySet<string> | null = null;
+    for (const member of members.filter(t => ProviderRemovals.isFollowing(t))) {
+      const unkept = await this.unkeptFallbacksAsync(teammate, member.chatId, false, transaction);
+      unfit = Object.isNull(unfit) ? unkept : new Set([...unfit].filter(t => unkept.has(t)));
+    }
+    return new Set(unfit ?? []);
+  }
+
+  private async answeringAsync(entry: TeammateFallback, transaction: SqlTransaction): Promise<TeammateFallback | null> {
+    return this.canReply(await this.services.providers.findAsync(entry.providerId, transaction)) ? entry : null;
+  }
+
+  private async sendMembersOnAsync(leaving: LeavingTeammate, provider: Provider, transaction: SqlTransaction): Promise<readonly PlacedMessage[]> {
+    const { before, after, chatModes, goesOnWith } = leaving;
+    const { chats, providers } = this.services;
+    const next = Object.isNull(goesOnWith) ? null : await providers.findAsync(goesOnWith.providerId, transaction);
+    const lines: PlacedMessage[] = [];
+    for (const member of await chats.listMembersOfTeammateAsync(before.id, transaction)) {
+      const place = new ChatMemberParams(member.chatId, before.id);
+      if (!Object.isNull(chatModes))
+        await this.takeModeAsync(member, chatModes.get(member.chatId) ?? null, transaction);
+      if (!ProviderRemovals.isFollowing(member))
+        continue;
+      if (ProviderRemovals.isOn(member.worksOn, provider.id))
+        await chats.setMemberWorksOnAsync(place, null, transaction);
+      if (!Object.isNull(next) && !Object.isNull(member.nativeSessionId) && (member.sessionProviderId ?? before.providerId) === provider.id)
+        lines.push(await this.insertLineAsync(member.chatId, SessionChangedLine.ofRemovedProvider(after, provider, next), transaction));
+    }
+    return lines;
+  }
+
+  private async takeModeAsync(member: ChatMember, mode: string | null, transaction: SqlTransaction): Promise<void> {
+    const { chats } = this.services;
+    const { chatId, teammateId } = member;
+    if (ProviderRemovals.isFollowing(member) && !Object.isNull(member.nativeSessionId) && Object.isNull(member.sessionProviderId))
+      await chats.returnMemberAsync(new ChatMemberParams(chatId, teammateId), mode, transaction);
+    else if (ProviderRemovals.isFollowing(member)) {
+      await chats.setMemberModeAsync(new ChatMemberModeParams(chatId, teammateId, mode), transaction);
+      await chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chatId, teammateId, null), transaction);
+    }
+    else if (!Object.isNull(mode))
+      await chats.setMemberModeAsync(new ChatMemberModeParams(chatId, teammateId, mode), transaction);
+  }
+
+  private static useOf(teammate: Teammate, members: readonly ChatMember[], providerId: string): ProviderUse | null {
+    if (teammate.providerId === providerId)
+      return ProviderUse.Own;
+    if (teammate.sustain && [teammate.worksOn, ...members.filter(t => ProviderRemovals.isFollowing(t)).map(t => t.worksOn)]
+      .some(t => ProviderRemovals.isOn(t, providerId)))
+      return ProviderUse.WorksOn;
+    if (members.some(t => t.settings?.providerId === providerId))
+      return ProviderUse.Chat;
+    return teammate.fallbacks.some(t => t.providerId === providerId) ? ProviderUse.Listed : null;
+  }
+
+  private static ownOf(teammate: Teammate): TeammateFallback {
+    return new TeammateFallback(teammate.providerId, teammate.model, teammate.effort);
+  }
+
+  private static isOn(entry: TeammateFallback | null, providerId: string): boolean {
+    return entry?.providerId === providerId;
+  }
+
+  private static isFollowing(member: ChatMember): boolean {
+    return Object.isNullOrUndefined(member.settings?.providerId);
+  }
+}

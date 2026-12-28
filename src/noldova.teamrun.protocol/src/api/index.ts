@@ -307,6 +307,8 @@ export { Teammate } from "../models/teammate.js";
 export { TeammateFallback } from "../models/teammate-fallback.js";
 export { SustainEntry } from "../models/sustain-entry.js";
 export { SustainOrder } from "../models/sustain-order.js";
+export { ProviderUse } from "../enums/provider-use.js";
+export { ProviderRemovalEffect } from "../models/provider-removal-effect.js";
 export { TeammateMoveRefusal } from "../enums/teammate-move-refusal.js";
 export { TeammateMoveResult } from "../models/teammate-move-result.js";
 export { TeammateMoveToParams } from "../models/methods/teammate-move-to-params.js";

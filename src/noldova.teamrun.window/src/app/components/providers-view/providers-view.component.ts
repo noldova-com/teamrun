@@ -24,7 +24,8 @@ import {
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { AuthStatus, type DiscoveredProfile, NameOrder, ProfileFolderPath, type Provider, type ProviderKindInstallation, ProviderKindInstallState }
+import { AuthStatus, type DiscoveredProfile, NameOrder, ProfileFolderPath, type Provider, type ProviderKindInstallation, ProviderKindInstallState,
+  type ProviderRemovalEffect }
   from "@noldova/teamrun.protocol";
 import {
   AnnouncementPoliteness,
@@ -54,6 +55,7 @@ import { ResetNote } from "../../models/reset-note";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
+import { ProviderRemovalLines } from "../../services/provider-removal-lines";
 import { ProviderRows } from "../../services/provider-rows";
 import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
@@ -158,15 +160,13 @@ export class ProvidersViewComponent {
     const reset = this.resetAsked();
     if (!Object.isNull(reset))
       return reset.question;
-    const id = this.asking();
-    return Resources.formatRemoveQuestion(this.store.teammates().filter(t => t.providerId === id).map(t => t.name));
+    const provider = this.store.providers().find(t => t.id === this.asking());
+    return Resources.formatRemoveQuestion(Object.isUndefined(provider) ? [] : this.removals.linesOf(provider, this.removalEffects()));
   });
   protected readonly questionIdOf: (providerId: string) => string = ProviderListComponent.questionIdOf;
-  protected readonly askRemove: (provider: Provider) => void = t => {
-    this.resetAsked.set(null);
-    this.asking.set(t.id);
-    afterNextRender(() => this.focusIn(t.id, ".nol-teamrun-keep"), { injector: this.injector });
-  };
+  protected readonly askRemove: (provider: Provider) => void = t => void this.askRemoveAsync(t);
+  private readonly removals: ProviderRemovalLines = new ProviderRemovalLines(this.store);
+  private readonly removalEffects: WritableSignal<readonly ProviderRemovalEffect[]> = signal([]);
   private readonly installing: Signal<readonly ProviderInstallLine[]> = computed(() => [...this.store.installations().values()]
     .filter(t => t.state === ProviderKindInstallState.Installing && !(this.addOpen() && t.kind === this.addKind())).map(t => {
       const name = this.builder.kindNameOf(t.kind);
@@ -186,6 +186,7 @@ export class ProvidersViewComponent {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly layout: ProjectsLayoutService = inject(ProjectsLayoutService);
   private readonly injector: Injector = inject(Injector);
+  private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly plansOpened: Set<string> = new Set();
   private readonly unseenResetNotes: Set<string> = new Set();
   private readonly resetKinds: Signal<ReadonlySet<string>> = computed(() => new Set(this.store.kinds().filter(t => t.offersUsageResets).map(t => t.id)));
@@ -200,7 +201,7 @@ export class ProvidersViewComponent {
       opened.destroy();
       untracked(() => void this.search());
     });
-    inject(DestroyRef).onDestroy(this.clock.every(Resources.minuteMilliseconds, () => this.tick()));
+    this.destroyRef.onDestroy(this.clock.every(Resources.minuteMilliseconds, () => this.tick()));
     this.store.showFirstTeammateStep(false);
     const keyed = effect(() => {
       if (!this.store.providers().some(t => !Object.isNull(t.apiKeyId)))
@@ -370,6 +371,17 @@ export class ProvidersViewComponent {
     const finished = await this.store.finishFirstLaunch(this.report);
     this.finishing.set(false);
     return finished;
+  }
+
+  private async askRemoveAsync(provider: Provider): Promise<void> {
+    this.error.set(null);
+    const effects = await this.store.previewProviderRemoval(provider.id, this.report);
+    if (Object.isNull(effects) || this.destroyRef.destroyed)
+      return;
+    this.removalEffects.set(effects);
+    this.resetAsked.set(null);
+    this.asking.set(provider.id);
+    afterNextRender(() => this.focusIn(provider.id, ".nol-teamrun-keep"), { injector: this.injector });
   }
 
   protected keep(provider: Provider): void {
