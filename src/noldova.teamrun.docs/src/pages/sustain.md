@@ -155,8 +155,8 @@ The reply shows a quiet line where the teammate moved, with its time, such as:
 ![A reply that worked on after its account was full, with the line where it moved opened to when that account resets and how the session went on](/screenshots/sustain-moved.png)
 
 **Show details** opens the line.
-It says when the full account resets, if the provider says so, and whether the same session went on or a new one started with a handover.
-For a new session it also lists what the handover held and what was left out.
+It says when the full account resets, if the provider says so, and whether the same session went on or a new one started.
+If the new session was sent a handover, it also lists what the handover held and what was left out.
 **Hide details** folds it again.
 
 ## Handing off to another teammate
