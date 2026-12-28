@@ -25,7 +25,7 @@ export class TeammatesServiceTests {
   public async keepsTheEntryATeammateWorksOnOnlyWhileSustainIsOnAndItsOwnProviderIsTheOneRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
-    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider));
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, null, null));
     const entry = new TeammateFallback(spare.id, "fake-small", "low");
     const off = await host.teammates.setWorksOnAsync(created, entry);
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks: [entry] }));

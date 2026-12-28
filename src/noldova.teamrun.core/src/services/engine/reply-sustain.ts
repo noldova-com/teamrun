@@ -172,11 +172,12 @@ export class ReplySustain {
   private async changeNoteAsync(teammate: Teammate, member: ChatMember | null, left: Provider, model: string | null, provider: Provider,
     entry: TeammateFallback, session: string): Promise<MoveNote> {
     const account = this.accountBeside(provider, left);
-    const isPinned = (await this.sustain.pinnedOfAsync(teammate, member)).includes((await this.sustain.accountOfAsync(entry)).key);
-    if (!isPinned && left.kind !== provider.kind && provider.kind === (await this.providers.findAsync(teammate.providerId))?.kind)
-      return new MoveNote(Resources.formatSustainReturned(account, teammate.name), session, null, null);
     const why = this.leftWhyOf(left);
-    return why === Resources.sustainLimitReached && !await this.sustain.isEntryOutAsync(new TeammateFallback(left.id, model))
+    const isLimit = why === Resources.sustainLimitReached;
+    const isPinned = (await this.sustain.pinnedOfAsync(teammate, member)).includes((await this.sustain.accountOfAsync(entry)).key);
+    if (isLimit && !isPinned && left.kind !== provider.kind && provider.kind === (await this.providers.findAsync(teammate.providerId))?.kind)
+      return new MoveNote(Resources.formatSustainReturned(account, teammate.name), session, null, null);
+    return isLimit && !await this.sustain.isEntryOutAsync(new TeammateFallback(left.id, model))
       ? new MoveNote(Resources.formatSustainFollowed(account, teammate.name), session, null, null)
       : this.moveNoteAsync(teammate, left, model, provider, entry, session, why);
   }

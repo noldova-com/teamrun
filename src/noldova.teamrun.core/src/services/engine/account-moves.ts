@@ -91,7 +91,7 @@ export class AccountMoves {
     if (!Object.isNull(chatId))
       return (await this.unkeptFallbacksAsync(called, chatId, false)).has(provider.id);
     const following = (await this.services.context.database.connection.runInTransactionAsync(t => this.services.chats.listMembersOfTeammateAsync(teammate.id, t)))
-      .filter(t => Object.isNull(t.worksOn) && !teammate.isOnAnotherProvider(t.settings));
+      .filter(t => !teammate.isOnAnotherProvider(t.settings));
     for (const member of following)
       if (!(await this.unkeptFallbacksAsync(teammate, member.chatId, false)).has(provider.id))
         return false;
@@ -105,6 +105,7 @@ export class AccountMoves {
       return;
     }
     await teammates.setWorksOnAsync(teammate, entry, transaction, true);
+    await chats.followTeammateAsync(teammate.id, transaction);
   }
 
   private async resultOfAsync(move: AccountMove, provider: Provider, chatId: string | null): Promise<TeammateMoveResult> {

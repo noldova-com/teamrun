@@ -116,7 +116,7 @@ export class AccountMovesTests {
   }
 
   @TestMethod
-  public async leavesTheChatsWhereThePersonChoseAnAccountAsTheyAreWhenTheWholeTeammateMoves(): Promise<void> {
+  public async takesAChatMovedByHandAlongAndLeavesOnlyTheOneWithItsOwnProviderWhenTheWholeTeammateMoves(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
     const [third, far] = [await host.createProviderAsync("fake", "Third"), await host.createProviderAsync("fake", "Far")];
@@ -131,7 +131,7 @@ export class AccountMovesTests {
     for (const place of [chat, moved, set])
       await AccountMovesTests.askAsync(host, place, "two");
 
-    Assert.areEqual([work.id, work.id, work.id, spare.id, third.id, far.id].join(), AccountMovesTests.accountsOf(host));
+    Assert.areEqual([work.id, work.id, work.id, spare.id, spare.id, far.id].join(), AccountMovesTests.accountsOf(host));
   }
 
   @TestMethod

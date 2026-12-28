@@ -17,7 +17,7 @@ export class SustainOrderTests {
   @TestData("a3", "a3,a1,a2")
   public staysOnTheAccountInUseAndThenGoesByTheSoonestReset(current: string, order: string): void {
     const own = SustainOrderTests.entry("a1", 2);
-    const entries = [SustainOrderTests.entry("a2", 3), SustainOrderTests.entry("a3", current === "a1" ? 1 : 2)];
+    const entries = [SustainOrderTests.entry("a2", 3), SustainOrderTests.entry("a3", current === "a1" ? 1 : 3)];
 
     Assert.areEqual(order, SustainOrderTests.idsOf(new SustainOrder(own, entries, null, true).leftFrom(current)));
   }
