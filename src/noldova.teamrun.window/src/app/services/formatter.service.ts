@@ -32,6 +32,7 @@ import { SentMessage } from "../models/sent-message";
 import { StepRoster } from "../models/step-roster";
 import { StepCuts } from "../models/step-cuts";
 import { SustainHandover } from "../models/sustain-handover";
+import { SustainNote } from "../models/sustain-note";
 import type { ToolStepWords } from "../models/tool-step-words";
 import { AskedMessage } from "../models/asked-message";
 import { WakeChat } from "../models/wake-chat";
@@ -331,6 +332,25 @@ export class FormatterService {
       return null;
     const reads = payload?.[Resources.sustainReadsField];
     return new SustainHandover(carried.filter(t => Object.isString(t)), Object.isString(reads) ? reads : null);
+  }
+
+  public static sustainNoteOf(detail: MessageDetail): SustainNote {
+    if (FormatterService.stopsSustain(detail))
+      return new SustainNote(detail.sequence, Resources.usageStoppedGlyph, detail.text);
+    const handover = FormatterService.handoverOf(detail);
+    const payload = FormatterService.payloadOf(detail);
+    const session = payload?.[Resources.sustainSessionField];
+    if (!Object.isString(session))
+      return new SustainNote(detail.sequence, Resources.usageHandedOffGlyph, detail.text, [], handover);
+    const [full, resetsAt] = [payload?.[Resources.sustainFullField], payload?.[Resources.sustainResetsAtField]];
+    const reset = Object.isString(full) && Object.isString(resetsAt) ? [FormatterService.resetOf(full, resetsAt, detail.createdAt)] : [];
+    return new SustainNote(detail.sequence, Resources.usageHandedOffGlyph, Resources.formatSustainNote(FormatterService.times.time(detail.createdAt), detail.text),
+      [...reset, session], handover);
+  }
+
+  private static resetOf(full: string, resetsAt: string, writtenAt: string): string {
+    const isSameDay = new Date(resetsAt).toDateString() === new Date(writtenAt).toDateString();
+    return Resources.formatSustainReset(full, ProtocolResources.formatWrittenTime(FormatterService.times.timeOn(resetsAt, writtenAt), isSameDay));
   }
 
   public static stopsSustain(detail: MessageDetail): boolean {

@@ -162,22 +162,27 @@ LICENSE file in the root directory of this source tree.
   <ng-template [nolMessageSlot]="resources.sustainNoteSlot">
     @if (areSlotsShown()) {
       @for (note of sustainNotes(); track note.sequence) {
-        @if (note.handover; as handover) {
+        @if (note.opens) {
           <div class="sustain-note-fold">
             <p class="sustain-note nol-teamrun-note-line" role="note">
               <span class="sustain-note-glyph nol-teamrun-note-line-glyph material-symbols-rounded" aria-hidden="true">{{ note.glyph }}</span>
-              <span class="sustain-note-text nol-teamrun-note-line-text">{{ note.text }} <button type="button" class="sustain-handover-toggle" data-nol-resizes-row [attr.aria-expanded]="isHandoverOpen(note.sequence)" (click)="toggleHandover(note.sequence)">{{ isHandoverOpen(note.sequence) ? resources.sustainHideHandover : resources.sustainShowHandover }}</button></span>
+              <span class="sustain-note-text nol-teamrun-note-line-text">{{ note.text }} <button type="button" class="sustain-handover-toggle" data-nol-resizes-row [attr.aria-expanded]="isHandoverOpen(note.sequence)" (click)="toggleHandover(note.sequence)">{{ note.toggleOf(isHandoverOpen(note.sequence)) }}</button></span>
             </p>
             @if (isHandoverOpen(note.sequence)) {
-              <div class="sustain-handover" role="region" [attr.aria-label]="resources.sustainHandoverLabel">
-                <span class="sustain-handover-heading">{{ resources.sustainHandoverHeading }}</span>
-                <ul class="sustain-handover-parts">
-                  @for (part of handover.carried; track $index) {
-                    <li class="sustain-handover-part">{{ part }}</li>
+              <div class="sustain-handover" role="region" [attr.aria-label]="note.label">
+                @for (line of note.about; track $index) {
+                  <span class="sustain-about">{{ line }}</span>
+                }
+                @if (note.handover; as handover) {
+                  <span class="sustain-handover-heading">{{ resources.sustainHandoverHeading }}</span>
+                  <ul class="sustain-handover-parts">
+                    @for (part of handover.carried; track $index) {
+                      <li class="sustain-handover-part">{{ part }}</li>
+                    }
+                  </ul>
+                  @if (handover.reads; as reads) {
+                    <span class="sustain-handover-reads">{{ reads }}</span>
                   }
-                </ul>
-                @if (handover.reads; as reads) {
-                  <span class="sustain-handover-reads">{{ reads }}</span>
                 }
               </div>
             }

@@ -22,6 +22,8 @@ import type { ISecretWait } from "../../interfaces/i-secret-wait.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { CarriedSession } from "../../models/carried-session.js";
+import { FullAccounts } from "../../models/full-accounts.js";
+import { MoveNote } from "../../models/move-note.js";
 import { MovedSettings } from "../../models/moved-settings.js";
 import { NextSettings } from "../../models/next-settings.js";
 import { PlacedReply } from "../../models/placed-reply.js";
@@ -145,24 +147,40 @@ export class ReplySustain {
       return null;
     const { teammate, own, entry } = choice;
     const reply = item.message;
+    const ran = item.continued?.provenance ?? null;
+    const session = ReplySustain.sessionOf(carry, isKept);
     const provider = await this.providers.findAsync(entry.providerId);
     const member = await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id));
     const from = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
     if (!Object.isNull(provider))
       item.moveTo(provider);
-    if (Object.isNull(provider) || (entry === own && (Object.isNull(from) || from === own.providerId)))
+    if (Object.isNull(provider) || (entry === own && Object.isNull(ran) && (Object.isNull(from) || from === own.providerId)))
       return null;
-    if (entry === own) {
-      const started = await this.startedRequestedAsync(reply);
-      return new SustainedSettings(started, await this.sustain.isOutAsync(teammate,
+    const requested = entry === own ? await this.startedRequestedAsync(reply)
+      : await this.fallbackSettingsAsync(teammate, entry, provider.kind, reply.chatId, await this.answersOutsideAsync(reply));
+    const left = await this.providers.findAsync(ran?.providerId ?? from ?? own.providerId);
+    if (!Object.isNull(ran))
+      return new SustainedSettings(requested, Object.isNull(left) ? null
+        : await this.moveNoteAsync(teammate, left, ran.requested.model, provider, entry, session, Resources.sustainLimitReached));
+    if (entry === own)
+      return new SustainedSettings(requested, await this.sustain.isOutAsync(teammate,
         await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply))) ? null
-        : Resources.formatSustainReturned(this.kindNameOf(provider), provider.label, started.model));
-    }
-    const requested = await this.fallbackSettingsAsync(teammate, entry, provider.kind, reply.chatId, await this.answersOutsideAsync(reply));
-    const left = await this.providers.findAsync(from ?? own.providerId);
-    const note = from === entry.providerId || Object.isNull(left) ? null
-      : ReplySustain.movedNoteOf(carry, isKept, this.kindNameOf(provider), provider.label, entry.model, left.label, this.leftWhyOf(left));
-    return new SustainedSettings(requested, note);
+        : new MoveNote(Resources.formatSustainReturned(this.accountBeside(provider, left), teammate.name), session, null, null));
+    return new SustainedSettings(requested, from === entry.providerId || Object.isNull(left) ? null
+      : await this.moveNoteAsync(teammate, left, own.model, provider, entry, session, this.leftWhyOf(left)));
+  }
+
+  private async moveNoteAsync(teammate: Teammate, left: Provider, model: string | null, provider: Provider, entry: TeammateFallback, session: string,
+    why: string): Promise<MoveNote> {
+    const isSame = left.id === provider.id;
+    const full = isSame ? this.stoppedAccountOf(left, model) : this.accountBeside(left, provider);
+    const next = isSame ? this.stoppedAccountOf(provider, entry.model) : this.accountBeside(provider, left);
+    return new MoveNote(Resources.formatSustainMoved(full, next, teammate.name, why), session, full,
+      why === Resources.sustainLimitReached ? await this.sustain.resetOfAsync(new TeammateFallback(left.id, model)) : null);
+  }
+
+  private accountBeside(provider: Provider, other: Provider | null): string {
+    return Object.isNull(other) || other.kind === provider.kind ? provider.label : Resources.formatStoppedAccount(this.kindNameOf(provider), provider.label);
   }
 
   public async movedOfAsync(item: ReplyWork, member: ChatMember | null, context: ParticipantContext,
@@ -202,7 +220,7 @@ export class ReplySustain {
           return new MovedSettings(sustained, requested, null, await notes.settledAsync(), noted, null);
         summary = compacted ? this.summaryOfAsync(item, teammateId, member, provider, requested, context, notice, async () => {
           if (!Object.isNull(note))
-            noted = await notes.addAsync(note, { source: Resources.sustainSource });
+            noted = await notes.addAsync(note.text, note.toJson());
         }) : Promise.resolve(null);
       }
       const handover = await context.createHandoverAsync(reply, item.trigger, item.continued, item.handOffs,
@@ -300,6 +318,8 @@ export class ReplySustain {
     const entries: string[] = [];
     const times: WrittenTime[] = [];
     const named = new Set<string>();
+    const full: string[] = [];
+    let first: string | null = null;
     let isDated = false;
     for (const entry of [own, ...teammate.takeOvers]) {
       const { key } = await this.sustain.accountOfAsync(entry);
@@ -311,7 +331,9 @@ export class ReplySustain {
         if (await this.sustain.isEntryOutAsync(entry)) {
           const reset = await this.sustain.resetOfAsync(entry);
           entries.push(Resources.formatSustainEntryReset(account, reset, now, !isDated && !Object.isNull(reset)));
+          full.push(account);
           isDated ||= !Object.isNull(reset);
+          first = ReplySustain.earlierOf(first, reset);
           if (!Object.isNull(reset))
             times.push(...TimedText.endingWith(Resources.formatSustainAllOut(entries), Resources.formatSustainResetTime(reset, now), reset).times);
         }
@@ -323,7 +345,20 @@ export class ReplySustain {
           entries.push(await this.sustain.isTriedAsync(entry, tried) ? Resources.formatSustainEntryTried(account) : Resources.formatSustainEntryUnavailable(account));
       }
     }
-    run.noteAllOut(new TimedText(Resources.formatSustainAllOut(entries), times));
+    run.noteAllOut(new TimedText(Resources.formatSustainAllOut(entries), times), full.length < entries.length ? null
+      : FullAccounts.of(full, this.wholeKindOf(providers, [own, ...teammate.takeOvers]), first, now));
+  }
+
+  private static earlierOf(first: string | null, reset: string | null): string | null {
+    return Object.isNull(first) || !Object.isNull(reset) && Date.parse(reset) < Date.parse(first) ? reset : first;
+  }
+
+  private wholeKindOf(providers: readonly Provider[], entries: readonly TeammateFallback[]): string | null {
+    const used = providers.filter(t => entries.some(u => u.providerId === t.id));
+    const [only] = used;
+    if (Object.isUndefined(only) || used.length < 2 || !this.registry.has(only.kind) || this.registry.get(only.kind).descriptor.limitPools.length > 0)
+      return null;
+    return used.every(t => t.kind === only.kind) && providers.every(t => t.kind !== only.kind || !t.enabled || used.includes(t)) ? this.kindNameOf(only) : null;
   }
 
   public async sessionOnAsync(member: ChatMember | null, provider: Provider | null): Promise<string | null> {
@@ -333,15 +368,12 @@ export class ReplySustain {
     return await this.accountOfSessionAsync(member) === provider?.id ? session : null;
   }
 
-  private static movedNoteOf(carry: SessionCarry | null, isKept: boolean, kind: string, label: string, model: string | null, from: string,
-    why: string): string {
+  private static sessionOf(carry: SessionCarry | null, isKept: boolean): string {
     if (isKept)
-      return Resources.formatSustainResumed(kind, label, model, from, why);
+      return Resources.sustainSessionResumed;
     if (carry === SessionCarry.Carried)
-      return Resources.formatSustainKept(kind, label, model, from, why);
-    if (carry === SessionCarry.Held)
-      return Resources.formatSustainHeld(kind, label, model, from, why);
-    return Resources.formatSustainMoved(kind, label, model, from, why);
+      return Resources.sustainSessionKept;
+    return carry === SessionCarry.Held ? Resources.sustainSessionHeld : Resources.sustainSessionNew;
   }
 
   private leftWhyOf(left: Provider): string {

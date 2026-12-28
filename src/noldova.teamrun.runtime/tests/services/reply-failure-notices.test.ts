@@ -8,6 +8,7 @@
 
 import { CommandRun, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { FullAccounts } from "@noldova/teamrun.core";
 import {
   ChatIdParams,
   DetailKind,
@@ -114,6 +115,61 @@ export class ReplyFailureNoticesTests {
   }
 
   @TestMethod
+  public postsOneNoticeForEveryReplyThatStopsForTheSameFullAccountsUntilTheFirstIsBack(): void {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database);
+    const windows = new ShownWindows();
+    using notices = new ReplyFailureNotices(context, windows, new WrittenTimes(new DeclaredSettings()));
+    const back = new Date(new Date(ReplyFailureNoticesTests.time).setHours(18, 0, 0, 0)).toISOString();
+    const later = new Date(Date.parse(back) + 60_000).toISOString();
+    const stop = (chatId: string, at: string, names: readonly string[] = ["Monday", "Tuesday"]): void => notices.onEvent(
+      ReplyFailureNoticesTests.stopped(chatId, at, FullAccounts.of(names, null, back, new Date(ReplyFailureNoticesTests.time))));
+
+    ["c1", "c2", "c3"].forEach(t => stop(t, ReplyFailureNoticesTests.time));
+    stop("c4", ReplyFailureNoticesTests.time, ["Work"]);
+    const posted = context.shownNotices().map(t => [t.key, t.title, t.text]);
+    windows.show("c2");
+    stop("c5", ReplyFailureNoticesTests.time);
+    const afterShown = context.shownNotices().map(t => t.key);
+    stop("c6", later);
+    const afterBack = context.shownNotices().map(t => t.key);
+
+    const both = "Monday and Tuesday are full.";
+    Assert.areEqual(JSON.stringify([[both, both, "The first one is back at 6:00 PM."], ["Work is full.", "Work is full.", "It is back at 6:00 PM."]]), JSON.stringify(posted));
+    Assert.areEqual("Work is full.", afterShown.join("|"));
+    Assert.areEqual(["Work is full.", both].join("|"), afterBack.join("|"));
+    Assert.areEqual(3, context.notifications.length);
+  }
+
+  @TestMethod
+  public keepsTheSharedNoticeUntilTheLastOfItsChatsIsDeletedAndReplacesItWhileNoProviderSaysWhenItIsBack(): void {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database);
+    using notices = new ReplyFailureNotices(context, new ShownWindows(), new WrittenTimes(new DeclaredSettings()));
+    const full = FullAccounts.of(["Monday", "Tuesday"], "Claude Code", null, new Date(ReplyFailureNoticesTests.time));
+
+    ["c1", "c2"].forEach(t => notices.onEvent(ReplyFailureNoticesTests.stopped(t, ReplyFailureNoticesTests.time, full)));
+    const posted = context.shownNotices().map(t => [t.title, t.text]);
+    notices.onEvent(new Event(EventName.ChatDeleted, new ChatIdParams("c1").toJson()));
+    const kept = context.shownNotices().length;
+    notices.onEvent(new Event(EventName.ChatDeleted, new ChatIdParams("c2").toJson()));
+
+    Assert.areEqual(JSON.stringify([["All Claude Code accounts are full.", null]]), JSON.stringify(posted));
+    Assert.areEqual("1,0", [kept, context.shownNotices().length].join(","));
+  }
+
+  @TestMethod
+  public postsNothingForAReplyThatMovedToAnotherAccount(): void {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database);
+    using notices = new ReplyFailureNotices(context, new ShownWindows(), new WrittenTimes(new DeclaredSettings()));
+
+    notices.onEvent(ReplyFailureNoticesTests.updated("m1", "c1", MessageAuthor.Provider, MessageStatus.Moved, "Alice", null));
+
+    Assert.areEqual(0, context.notifications.length);
+  }
+
+  @TestMethod
   public logsANoticeDesktopCoreRefusesByItsKindAndGoesOn(): void {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
@@ -124,6 +180,11 @@ export class ReplyFailureNoticesTests {
 
     Assert.areEqual(Resources.formatNoticeNotPosted("teamrun.replyFailed", "TypeError"), context.lines.join("\n"));
     Assert.areEqual(0, context.notifications.length);
+  }
+
+  private static stopped(chatId: string, at: string, full: FullAccounts): Event {
+    const failed = ReplyFailureNoticesTests.message(`m-${chatId}`, chatId, MessageAuthor.Provider, MessageStatus.Failed, "Alice", null);
+    return new Event(EventName.MessageUpdated, failed.withDetail(new MessageDetail(0, DetailKind.Error, "Stopped.", { accountsFull: full.toJson() }, at)).toJson());
   }
 
   private static updated(id: string, chatId: string, author: MessageAuthor, status: MessageStatus, teammateName: string | null,

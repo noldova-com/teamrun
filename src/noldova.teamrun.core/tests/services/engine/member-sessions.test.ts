@@ -411,10 +411,14 @@ export class MemberSessionsTests {
     Assert.areEqual("false,false,true,true,true", MemberSessionsTests.saidIn(host, 3, "ask one", "answer one", "ask two", "part two",
       Resources.formatSustainContinued("part two")));
     Assert.areEqual("false,true,true", MemberSessionsTests.saidIn(host, 4, "ask one", "answer two", "ask three"));
-    const notes = (await MemberSessionsTests.messagesAsync(host, moved)).flatMap(t => t.details.map(d => d.text)).filter(t => t.startsWith("Moved to "));
-    Assert.areEqual([Resources.formatSustainMoved("Fake provider", "Spare", "fake-small", "Work"),
-      Resources.formatSustainReturned("Fake provider", "Work", "fake-small"), Resources.formatSustainResumed("Fake provider", "Spare", "fake-small", "Work"),
-      Resources.formatSustainReturned("Fake provider", "Work", "fake-small")].join("|"), notes.join("|"));
+    const moves = (await MemberSessionsTests.messagesAsync(host, moved)).flatMap(t => t.details)
+      .filter(t => JSON.stringify(t.payload).includes(Resources.sustainSessionField));
+    const notes = moves.map(t => t.text);
+    Assert.areEqual([Resources.formatSustainMoved("Work", "Spare", "Alice"),
+      Resources.formatSustainReturned("Work", "Alice"), Resources.formatSustainMoved("Work", "Spare", "Alice"),
+      Resources.formatSustainReturned("Work", "Alice")].join("|"), notes.join("|"));
+    Assert.areEqual("0", moves.flatMap((t, index) => JSON.stringify(t.payload).includes(Resources.sustainSessionNew) ? [index] : []).join(","));
+    Assert.areEqual("1,2,3", moves.flatMap((t, index) => JSON.stringify(t.payload).includes(Resources.sustainSessionResumed) ? [index] : []).join(","));
   }
 
   @TestMethod

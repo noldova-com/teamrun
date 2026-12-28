@@ -1769,6 +1769,12 @@ export class Resources {
   public static readonly sustainStoppedField: string = "stopped";
   public static readonly sustainCarriedField: string = "carried";
   public static readonly sustainReadsField: string = "reads";
+  public static readonly sustainSessionField: string = "session";
+  public static readonly sustainFullField: string = "full";
+  public static readonly sustainResetsAtField: string = "resetsAt";
+  public static readonly sustainMoveLabel: string = "About this move";
+  public static readonly sustainShowMove: string = "Show details";
+  public static readonly sustainHideMove: string = "Hide details";
   public static readonly sustainHandoverLabel: string = "What the handover carried";
   public static readonly sustainHandoverHeading: string = "The handover, the new session's first prompt";
   public static readonly sustainShowHandover: string = "Show handover";
@@ -3464,6 +3470,14 @@ export class Resources {
 
   public static formatSustainUnavailable(kind: string): string {
     return `TeamRun can't read ${kind}'s usage limits yet, so neither Sustain nor a hand-off can start for this teammate.`;
+  }
+
+  public static formatSustainNote(time: string, text: string): string {
+    return `${time} ${Resources.timeJoint}${text}`;
+  }
+
+  public static formatSustainReset(account: string, time: string): string {
+    return `${account} resets ${time}.`;
   }
 
   public static formatSustainEntry(position: number, provider: string): string {

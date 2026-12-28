@@ -8148,7 +8148,7 @@ export declare class Resources {
    */
   public static readonly sustainSource: string;
   /**
-   * Why a move note says Sustain left an account: "reached its usage limit".
+   * Why a move note says Sustain left an account: "is full".
    */
   public static readonly sustainLimitReached: string;
   /**
@@ -8188,6 +8188,42 @@ export declare class Resources {
    * The payload field of a Sustain note whose handover left messages out: the line saying the new session reads them with `list-messages`.
    */
   public static readonly sustainReadsField: string;
+  /**
+   * The payload field of a reply's error that names the full accounts it stopped for, as `FullAccounts` writes them.
+   */
+  public static readonly accountsFullField: string;
+  /**
+   * The field of `accountsFullField` that says which accounts are full.
+   */
+  public static readonly accountsFullTitleField: string;
+  /**
+   * The payload field of a Sustain note that says how the teammate's session goes on there: one of the `sustainSession` texts.
+   */
+  public static readonly sustainSessionField: string;
+  /**
+   * The payload field of a Sustain note that names the full account, as the note does; it comes with `sustainResetsAtField`.
+   */
+  public static readonly sustainFullField: string;
+  /**
+   * The payload field of a Sustain note that says when the full account resets; left out when its provider doesn't say.
+   */
+  public static readonly sustainResetsAtField: string;
+  /**
+   * How a session goes on after a move to another account of the same provider that resumes it.
+   */
+  public static readonly sustainSessionKept: string;
+  /**
+   * How a session goes on after a move that starts a new one.
+   */
+  public static readonly sustainSessionNew: string;
+  /**
+   * How a session goes on after a move that starts a new one, since the provider still ran a task in the earlier one.
+   */
+  public static readonly sustainSessionHeld: string;
+  /**
+   * How a session goes on after a move to an account where the teammate has an earlier session in the chat.
+   */
+  public static readonly sustainSessionResumed: string;
   /**
    * The `source` of the note at the top of a reply the provider started on its own, which marks what started it; with `taskId` when a task's end did.
    */
@@ -9670,44 +9706,31 @@ export declare class Resources {
   public static formatSustainEntryModelUnlisted(model: string, kind: string): string;
 
   /**
-   * The note on a reply that Sustain moved off an account: the entry it moved to as `formatSustainTarget` names it, the label of the account it
-   * left and why, `sustainLimitReached` by default or `sustainTurnedOff`, `sustainSignedOut` or `sustainKindMissing`; the move starts a new session
-   * with a handover.
+   * Which accounts are full, by their names.
    */
-  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string, why?: string): string;
+  public static formatAccountsFull(names: readonly string[]): string;
 
   /**
-   * The note on a reply that Sustain moved to another account of the same provider, which resumes the same session there: as `formatSustainMoved`,
-   * ending "same session".
+   * That every account of a provider kind is full.
    */
-  public static formatSustainKept(kind: string, label: string, model: string | null, from: string, why?: string): string;
+  public static formatAllAccountsFull(kind: string): string;
 
   /**
-   * The note on a reply that Sustain moved to another account of the same provider while the provider still ran a task in the session, so the move
-   * starts a new session with a handover: `formatSustainMoved`, then why the session wasn't kept.
+   * When the full accounts are back.
    */
-  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string, why?: string): string;
+  public static formatAccountsBack(isOnlyOne: boolean, time: string): string;
 
   /**
-   * The note on a reply that Sustain moved to an account where the teammate has an earlier session in the chat, which goes on there and is told
-   * what was said since: as `formatSustainMoved`, with that ending.
+   * The note on a reply that Sustain moved off an account: the account it left and why, `sustainLimitReached` by default or `sustainTurnedOff`,
+   * `sustainSignedOut` or `sustainKindMissing`, then the teammate and the account it goes on with. An account is named by its label, and by
+   * `formatStoppedAccount` when the two are of different providers.
    */
-  public static formatSustainResumed(kind: string, label: string, model: string | null, from: string, why?: string): string;
+  public static formatSustainMoved(from: string, to: string, teammate: string, why?: string): string;
 
   /**
-   * The entry a Sustain note names: the account as `formatSustainAccount` names it, and the model when the entry has one.
+   * The note on a reply that Sustain moved back to the teammate's own account once its usage reset.
    */
-  public static formatSustainTarget(kind: string, label: string, model: string | null): string;
-
-  /**
-   * An account as every Sustain note names it: the provider's name, then the account's label, even when the two are the same.
-   */
-  public static formatSustainAccount(kind: string, label: string): string;
-
-  /**
-   * The note on a reply that Sustain moved back to the teammate's own account once its usage reset: the entry as `formatSustainTarget` names it.
-   */
-  public static formatSustainReturned(kind: string, label: string, model: string | null): string;
+  public static formatSustainReturned(account: string, teammate: string): string;
   public static formatUsageHandedOff(from: string, to: string): string;
   public static formatUsageNoOneLeft(name: string): string;
   public static formatUsageChainStopped(name: string, limit: number): string;
@@ -17085,6 +17108,75 @@ export declare class HandoverPrompt {
 }
 
 /**
+ * The accounts a teammate may use, all full, so its reply stopped; every reply that stops for the same accounts names them alike.
+ */
+export declare class FullAccounts {
+  /**
+   * Which accounts are full: "All Claude Code accounts are full.", or their names when the kind has another account.
+   */
+  public readonly title: string;
+  /**
+   * When the first of them is back, or null when no provider says.
+   */
+  public readonly back: TimedText | null;
+
+  public constructor(title: string, back: TimedText | null);
+
+  /**
+   * Names the accounts.
+   * @param names The full accounts, as `Resources.formatStoppedAccount` names them.
+   * @param kind The provider kind's display name when they are all of its accounts, or null.
+   * @param resetsAt The first reset, or null when none is known.
+   * @param now The time the text is written.
+   */
+  public static of(names: readonly string[], kind: string | null, resetsAt: string | null, now: Date): FullAccounts;
+
+  /**
+   * Reads the accounts from an error's payload, or null when it names none.
+   */
+  public static ofPayload(payload: JsonValue): FullAccounts | null;
+
+  /**
+   * The first reset, or null when none is known.
+   */
+  public get backAt(): string | null;
+
+  /**
+   * The value of an error's `accountsFullField`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The note of a reply that Sustain moved to another account.
+ */
+export declare class MoveNote {
+  /**
+   * The line the chat shows, as `Resources.formatSustainMoved` or `formatSustainReturned` writes it.
+   */
+  public readonly text: string;
+  /**
+   * How the teammate's session goes on there: one of `Resources`' `sustainSession` texts.
+   */
+  public readonly session: string;
+  /**
+   * The account the teammate left, as `text` names it, or null for a return to its own.
+   */
+  public readonly full: string | null;
+  /**
+   * When that account resets, or null when it isn't full or its provider doesn't say.
+   */
+  public readonly resetsAt: string | null;
+
+  public constructor(text: string, session: string, full: string | null, resetsAt: string | null);
+
+  /**
+   * The note's payload.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * What a Sustain note keeps of the handover its new session was sent.
  */
 export declare class HandoverNote {
@@ -19278,8 +19370,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Keeps the Sustain entries that are out for {@link endHeldAsync}, whose stopped line ends with them in place of the account's reset.
    * @param entries The entries, as `Resources.formatSustainAllOut` gives them, with their resets' times.
+   * @param full The accounts, when each entry is out for its usage, or null when one is left out for another reason.
    */
-  public noteAllOut(entries: TimedText): void;
+  public noteAllOut(entries: TimedText, full: FullAccounts | null): void;
 
   /**
    * Ends a reply whose turn stopped at a usage limit when no other account goes on with it: failed with the stopped line, cancelled after a stop, or interrupted by an
@@ -19360,7 +19453,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param posted Whether the engine already posted the Sustain note as the reply's last detail, before TeamRun's own summary ran; it then takes the
    * final text and payload in place, rather than a second note.
    */
-  public executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes?: readonly string[], moved?: string | null, handover?: HandoverNote | null,
+  public executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes?: readonly string[], moved?: MoveNote | null, handover?: HandoverNote | null,
     posted?: boolean): Promise<void>;
 
   /**

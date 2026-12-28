@@ -96,7 +96,7 @@ import { SentMessage } from "../../models/sent-message";
 import { SingleStep } from "../../models/single-step";
 import type { SourceRows } from "../../models/source-rows";
 import type { StepRoster } from "../../models/step-roster";
-import type { SustainHandover } from "../../models/sustain-handover";
+import type { SustainNote } from "../../models/sustain-note";
 import { TimedSegment } from "../../models/timed-segment";
 import type { WaitingEntry } from "../../models/waiting-entry";
 import type { WakeReceived } from "../../models/wake-received";
@@ -674,11 +674,8 @@ export abstract class MessageRowRules {
   protected readonly outcome: Signal<string | null> = computed(() => !this.isInLine() && this.isFolded() && !this.endsWithThought()
     && this.unsentMessages().length === 0 ? this.lastStepTitle() : null);
   protected readonly resumeNote: Signal<string | null> = computed(() => this.message().details.find(t => this.formatter.isResumeNote(t))?.text ?? null);
-  protected readonly sustainNotes: Signal<readonly { readonly sequence: number; readonly glyph: string; readonly text: string; readonly handover: SustainHandover | null }[]> =
-    computed(() => this.message().details
-      .filter(t => this.formatter.isSustainNote(t))
-      .map(t => ({ sequence: t.sequence, glyph: FormatterService.stopsSustain(t) ? Resources.usageStoppedGlyph : Resources.usageHandedOffGlyph, text: t.text,
-        handover: FormatterService.stopsSustain(t) ? null : FormatterService.handoverOf(t) })));
+  protected readonly sustainNotes: Signal<readonly SustainNote[]> = computed(() => this.message().details.filter(t => this.formatter.isSustainNote(t))
+    .map(t => FormatterService.sustainNoteOf(t)));
   protected readonly steers: Signal<readonly Message[]> = computed(() => this.section()?.steers ?? this.sections().at(-1)?.steers ?? []);
   protected readonly steerRows: Signal<SourceRows | null> = computed(() => this.rows() ?? this.ownerRows());
   private readonly otherChatSender: Signal<MessageSender | null> = computed(() => {
