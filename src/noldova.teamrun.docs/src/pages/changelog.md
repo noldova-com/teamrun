@@ -5,6 +5,59 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.46
+
+*December 27, 2026*
+
+You can act on pull requests and give out issues in TeamRun, the browser keeps your tabs and lets unused ones sleep, and many small faults are gone.
+
+- **Act on a pull request.**
+  Approve it, request changes, merge it or close it from its row's **…** menu, in a teammate's card and in the Work view.
+  The menu has only what your GitHub account may do, and each action asks first.
+  A merge that skips a rule names every rule before it.
+- **Give a teammate an issue.**
+  Press **+** beside **Issues** in a teammate's card or beside its name in the Work view, and write the issue's number or address.
+  Teammates can give each other issues too, so you see who has one before the work starts.
+  An issue that only a pushed commit's message names now counts as well.
+- **Requests of everyone below.**
+  When a teammate anywhere below a leader waits for your answer, a row above the message box of that leader's Organization chat shows it.
+  It says who waits and what for, with **Allow** and **Deny**.
+- **Browser tabs come back as you left them.**
+  After a restart, your own tabs have their Back and Forward, their place on the page and the text you typed.
+  A tab you haven't looked at for an hour sleeps and gives back its memory; Settings has the time and a switch to turn it off.
+- **More in the browser.**
+  It completes the name of a site you went to before, and remembers each site's zoom.
+  You can duplicate a tab, go back and forward with the keyboard, the mouse or a swipe, and open links and pictures or search from the right-click menu.
+  **Clear browsing data…** asks what to clear.
+- **Unsent messages are safer.**
+  When TeamRun can't quit within two seconds, it says why, and **Quit now** keeps the text you typed for the next start.
+  A message to several teammates keeps its text and files when you look at another chat, and goes to those chosen when you pressed **Send**.
+- **Answers reach the teammate that asked.**
+  An answer that names another teammate arrives, and one that can't be sent waits above the message box with the reason.
+- **Sustain and usage limits.**
+  A new account or plan starts without the old one's limit, and work goes on also when a turn that started by itself reaches a limit.
+  When Claude Code refuses to continue another account's session, the teammate goes on in a new one with a handover.
+- **A chat says when a new session starts.**
+  A line names the reason, such as another provider, profile folder or server address.
+- **Chats open calmly.**
+  The chat before stays in view until the next one can be shown.
+  A search in a very large history and a list of thousands of chats no longer hold everything up.
+- **The Git view.**
+  **Amend the last commit** is only for the commit you chose it for, and a cherry-pick or a revert with nothing left can be skipped.
+  A staged file with a new name shows only its edits.
+  The pull request is read again about every 3 minutes while you look at it.
+- **Local models.**
+  A slow model gets the time it needs, an answer cut at its limit no longer looks finished, and a wrong path or a half-written tool call no longer ends the chat.
+- **Rewind and plans.**
+  Rewind on a message you sent into a running reply goes back to the message that reply answers, so it undoes the work too.
+  A waiting plan can still be approved after you choose another model.
+- **Smaller fixes.**
+  Two pictures made at once each show in their own step, and cells copied from Excel paste as text.
+  An Organization chat stays in reach when its teammate leaves.
+  Removing an API key asks first.
+  A folder is one project, also through a link.
+  Places that still load stay empty for a second and then show only a small spinner.
+
 ## 0.0.45
 
 *December 27, 2026*

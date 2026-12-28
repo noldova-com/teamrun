@@ -7,6 +7,158 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.46
+
+### Added
+
+- **Give an issue from the card:** press **+** beside **Issues** in a teammate's card or beside its name in the Work view, or choose **Add issue…** in its avatar's menu, and write the issue's number or address (#1453).
+  The **…** on an issue's row takes it from the teammate.
+- **Give an issue:** a teammate can give another teammate an issue, or take it away, so you see who has it before the work starts (#1453).
+  An issue that isn't there or is closed isn't given, and the teammate is told so.
+- **Act on a pull request:** approve it, request changes, merge it or close it from its row's … menu, in a teammate's card and in the Work view (#1471).
+  The menu has only what your GitHub account may do, each action asks first, and a merge that skips a rule names every rule before it.
+- **Requests of everyone below:** while a teammate below waits for your answer, a row right above the message box of each leader's Organization chat shows who waits and what for, at any depth of the organization, with **Allow** and **Deny** (#2889).
+  **Review** stands in place of **Allow** when the row can't show the whole request, and **Answer** for a question.
+  The oldest comes first, and **4 more wait** opens the others.
+  The row for a request further up in a chat has the same look.
+- **The browser completes a site's name:** type the beginning of a site you went to before in the address field, and Enter opens it (#2961).
+- **More ways to go back and forward in the browser:** Alt+← and Alt+→, on macOS Cmd+[ and Cmd+], the mouse's back and forward buttons, and on a Mac a swipe sideways with two fingers (#2961).
+- **Duplicate a browser tab:** **Duplicate tab** in a tab's menu opens a copy beside it, with Back and Forward, the place you had scrolled to and the text you had typed (#2961).
+- **More in the browser's right-click menu:** it opens a link or a picture in a new tab, opens a link in your own browser, searches the web for the text you selected, and has **Back**, **Forward**, **Reload** and **Find on page** (#2961).
+- **The browser remembers a site's zoom:** the zoom you give a site holds in all its tabs and after a restart, while **Save history** is on (#2961).
+- **Unused browser tabs sleep:** a tab of your own that you haven't looked at for an hour gives back its memory, and its page loads again about where you left it when you select the tab (#2961).
+  A tab that plays sound, downloads or uploads a file or holds text you typed stays awake.
+  **Put to sleep** in a tab's menu does it at once, and Settings has the time, the sites that stay awake and a switch to turn it off.
+
+### Changed
+
+- **A teammate's issues also come from its commits:** an issue a message to the teammate named is the teammate's also when only the message of a commit it pushed names it (#1453).
+- **A model, mode or level that is no longer in its list now reads "not offered right now":** it read "not in the current catalog", and "Not in catalog" in the Teammates table (#2888).
+- **TeamRun says why it can't quit:** when it can't quit or close a window within two seconds, it shows the reason, also when something couldn't be saved (#2976).
+  **Quit now** ends it anyway; what isn't saved can be lost.
+- **Choose what to clear in the browser:** **Clear browsing data…** asks whether to clear the history of the last hour, day or week or all of it, cookies and sign-ins, saved pictures and files, and your answers to sites (#2961).
+  **Delete what sites saved…** now keeps your answers about the camera, the microphone and what you copied.
+- **Browser tabs come back as you left them:** after a restart, your own tabs have their Back and Forward, the place you had scrolled to and the text you had typed (#2961).
+  On a Linux computer without a keyring they come back at their addresses only.
+- **The Git view keeps its pull request up to date:** the pull request in the Git view's GitHub or Azure DevOps row is read again about every 3 minutes while it shows and TeamRun's window is in front (#3044).
+  Before, a review or a merge showed only when you came back to the window, or while a check ran.
+- **Loading shows without a word:** a place whose content still loads, such as a tool call's output, a file in the diff or the earlier messages of a chat, stays empty for the first second and then shows only a small spinner (#3046).
+
+### Fixed
+
+- **Amend is only for the commit you chose it for:** **Amend the last commit** in the Git view turns itself off once the branch has another last commit, or once that commit is pushed (#2663).
+  It fills in the commit's whole message; before, a very long one was cut.
+- **Undo after a discard undoes that discard:** before, it could undo something a teammate or another window did at the same moment (#2663).
+- **A staged file with a new name shows only its edits:** its diff compares it with the file it was before, where the whole file looked new (#2663).
+  You can unstage a single change of it, and the new name stays staged.
+- **A cherry-pick or a revert with nothing left to commit can be skipped:** the Git view and the page of its conflicts say so and offer **Skip this commit** (#2663).
+- **Commit ends a merge in which you kept only your own side:** before, that button in the Git view stayed off (#2663).
+- **Typed commit messages stay apart:** on macOS, two folders whose names differ only in capital and small letters no longer share one (#2663).
+- **Sustain goes on after a turn that started by itself:** when a teammate's background command or sub-agent ended and the turn that followed reached a usage limit, the work stopped although another account had usage left (#2784).
+  A sign-in refused in such a turn now shows on the provider too.
+- **Two pictures at the same time:** when a teammate makes two pictures in one reply at once, each step now shows and keeps its own picture (#2787).
+  Before, both could show the second one, and the first was gone.
+- **A helper's picture:** a picture that a helper makes in one step now stays inside the helper's steps.
+- **An answer that names another teammate:** it now reaches the teammate that asked (#2788).
+  Before, the question showed as answered, but no message went into the chat.
+- **An answer that can't be sent:** it now waits above the message box with the reason, so you can send it later, change it or remove it.
+- **Sustain and usage limits:** a teammate runs on its own provider again as soon as that provider gets another account or another plan (#2789).
+  So does a provider that you move to another folder, API key or server address.
+  Before, the old limit held until its reset, possibly for days.
+- **Shared MCP servers:** a helper that waits for another one in the same folder now gets the shared MCP servers also when the reply has ended meanwhile (#2790).
+- **Approve plan stays after a model change:** a waiting plan could no longer be approved once you chose another model, effort or speed for the teammate, or once a message had gone into the reply that wrote the plan (#2791).
+- **One project per folder:** opening a folder through a link, or with its path in other letter case, gives the project it already is instead of listing it twice without its chats (#2792).
+- **Rewind on a message sent into a running reply undoes its work:** only the message went, while the reply, its file changes and the teammate's memory of it stayed.
+  Rewind now goes back to the message that reply answers, and the dialog says so before you confirm (#2793).
+- **A file link in a reply from another project's chat opens that project's file:** it opened the file of the same name in the project of the chat that got the reply, or none; links to issue and pull request numbers there follow the same project now (#2794).
+- **A Claude sub-agent asked for more after it finished:** it shows as running again, can be stopped on its own, and its permission requests reach you (#2799).
+  Before, nothing showed it working, and a request after the reply ended was refused.
+- **An answer Claude Code takes back no longer stays beside the one that replaces it:** when Claude refuses in the middle of an answer and another model goes on, or a response is dropped and asked for again, a short note stands in its place (#2800).
+- **A Claude reply names the model that answered:** after a usage limit or a refused sign-in it showed `<synthetic>`, the name Claude Code gives its own notices (#2801).
+- **Any model can be chosen in a chat:** a model that doesn't offer the teammate's own effort or speed is no longer refused there, and runs at its own default (#2802).
+  **Model default** as the speed also stays chosen when the teammate has a speed of its own.
+- **Cells copied from Excel paste as text:** TeamRun attached the picture that comes with them and dropped the text, also while a waiting message was edited (#2803).
+- **A teammate you picked stays picked:** a message goes to the teammate you picked with `@`, also when they were renamed before you sent it, or when Backspace left a first word that another teammate has too (#2804).
+  The message is sent with their current full name.
+  When you complete the shortened name to another teammate's, it goes to that one.
+- **A message to several teammates keeps its files and its text:** an unsent message to a department, the leaders or everyone lost its files when you looked at another chat, and its text when a teammate joined or left meanwhile (#2805).
+  After a restart the files are still gone, and the message box now says which.
+- **A teammate's tooltip above the chat:** it now names the model and effort you chose for the teammate in this chat, and says when that model's plan is used up (#2806).
+  Before, it named the teammate's general ones.
+- **A note about signing out stays in its chat:** the line under the message box about `/logout` no longer stays there when the box moves to another chat (#2807).
+- **An Organization chat stays in reach when its teammate leaves:** once a teammate leaves an organization or is deleted, its Organization chat shows under Chats, or in its project, so you can open, rename, move or delete it (#2808).
+  Add the teammate again and the chat is back on the teammate's row; a deleted teammate's chat becomes an ordinary one that another teammate can join, also when the teammate was deleted in an earlier version.
+  Such a chat, and the chats of a deleted organization, go on in the folder they worked in.
+- **A provider is checked again when you change how it signs in:** after another profile folder, server program, API key or server address was saved, its row said **Not checked** until you chose **Check again** (#2809).
+- **A teammate with Sustain on, moved to a provider with a server address:** it can now be saved, and Sustain turns off with the move, since that provider's limits can't be read (#2810).
+- **Removing an API key asks first:** the trash button in **Settings › API keys** deleted the key and its value at once (#2811).
+  TeamRun now asks, and names the providers that use the key and go back to their own sign-in.
+- **Add unit and Add teammate open without an old error:** they no longer show why an earlier action in the Organization view was refused (#2812).
+- **A new chat in a list you put in your own order:** it now goes to the top, as it does before you drag a chat (#2813).
+  Before, it went last, often behind Show more.
+- **Connect outside agents:** the open tab now follows Outside sessions and its port as you change them in Settings, so the address and the token are there at once, and a failed read offers Retry (#2814).
+- **A step where Codex looks at a picture names the file:** it was named "Codex item imageView" (#2818).
+- **A Codex plan with a daily, monthly or yearly limit shows how much of it is used:** TeamRun knew only the 5-hour and the weekly limit (#2819).
+- **`list-chats` names the folder a chat really works in:** for a chat in an organization with a default folder, `teamrun list-chats`, the tool `teamrun_list_chats` and the chat list for outside programs gave the folder TeamRun keeps for the chat, although its replies work in the organization's folder (#2823).
+- **`list-teammates` and `list-chats` no longer say that a waiting teammate is answering:** a reply that waits for its turn counted like one that has begun, also in the tools `teamrun_list_teammates` and `teamrun_list_chats` (#2824).
+- **Replies that go on after a restart:** one that started at once could miss TeamRun's own tools, such as sending a message or showing a page (#2825).
+  When such a reply failed right away, no notice said so, and the computer could go to sleep while it ran.
+- **A long reply is listed from its beginning:** `list-messages`, and a teammate's `teamrun_list_messages`, show all of what a reply says, also when it has more steps than one page holds (#2826).
+  Before, such a reply was listed with its last words only, without a note.
+- **The help of `new-chat` says who answers:** without `--teammate`, the teammate used last does (#2827).
+- **A reply says when it waits for another local model:** it only showed that it was working while a reply on another model or context window ran or waited for you (#2828).
+- **A local model on Windows reads letters such as ü or я in a command's output:** they came as question marks, so it didn't find files with such names (#2829).
+- **A local model or Pi teammate knows a message whose reply failed at the start:** when a reply failed or was stopped before the model's first answer, as when the model's server wasn't running, the next message left out the one before it; now it brings it along (#2830).
+- **A local model's answer that was cut at its token limit no longer looks finished:** the reply now ends as failed and says that the answer isn't whole, also to a teammate that waits for it (#2831).
+- **A tool call a local model wrote only in part no longer ends the chat:** some servers refused every later message; now the call isn't run, and the model is asked to make it again (#2832).
+  With servers that give their calls no ids or the same one, a reply shows each step.
+- **A chat on a local model goes on after you change to a model that can't see images:** every reply failed once the chat had an image; now that model is told that images were left out, a note says so once, and a model that sees images gets them again (#2833).
+- **A local model that gives a wrong path is told so:** its whole reply ended as failed when the path wasn't text; now it gets the error and tries again (#2834).
+- **A slow local model gets the time it needs:** a reply no longer ends with "fetch failed" when the model reads for more than five minutes, and the summary of a long chat, also with `/compact`, has no time limit (#2835).
+- **A hand-off after a code sample reaches the right teammate:** a code marker inside the sample's text no longer ends it, so a name in the sample starts no one and the name after it does (#2836).
+  A name in underlined emphasis, such as `__@Bob__`, is read as one in stars is.
+- **An approved plan stays approved:** approving a plan, or a hand-off's note, in the same moment as a step of the reply's sub-agent is no longer lost (#2853).
+- **TeamRun's tools in siGit Code's and fast-agent's steps:** a step in which one of these added agents calls a TeamRun tool now names that tool, as other agents' steps do (#2871).
+- **A local model or Pi teammate whose session file is gone starts again with the whole chat:** it went on without its earlier work and nothing said so; now a note in the reply says so (#2883).
+- **New sessions:** a chat now says when a teammate's next reply there doesn't go on in its last session (#2885).
+  A line names the reason: the teammate's provider changed, that provider got another profile folder or server address, or the teammate took over the chat.
+- **A chat works from its organization's folder in the window too:** the Git view, a chat's pull requests, and links and pictures by a relative path use the organization's default folder, where the chat's replies work (#2901).
+- **A search holds nothing else up:** with a very large history, chats didn't open and replies weren't saved while TeamRun looked for words that few or no messages have (#2903).
+- **A long chat list no longer holds everything up:** with thousands of chats, the ones changed last show at once and the older ones follow, and other requests get their answer in between (#2904).
+- **A background command on Windows is shown ended only once everything it started has ended:** when Grok or another ACP agent was stopped or closed, a program the command had started could go on running while the chat showed the command as ended (#2910).
+- **A chat keeps its model's own effort and speed:** when a teammate takes over a chat that ran on its model's default effort or speed, the chat no longer switches to the teammate's own (#2916).
+- **TeamRun says correctly how it keeps your secrets:** an API key, a shared MCP server's saved secret and its sign-in are saved encrypted, protected by your system's secret store (#2918).
+  Four texts said that the secret store itself keeps them.
+- **An opened request shows its start:** a request opened above the message box shows its first line and stands right above the box, with no empty space under it (#2920).
+- **Escape closes the documentation site's page menu on a phone:** pressed on the **Pages** button, it left the menu open (#2927).
+- **A sent message to several teammates leaves the box:** when you looked at another chat while the message was still being sent, the box showed it again, so you could send it twice (#2958).
+  When it doesn't reach everyone, the box keeps it and names who didn't get it, and sending it again unchanged goes only to them, also after you closed the panel.
+- **A sub-agent's step stays when you approve a plan:** a step it finishes while the approval is being sent is no longer lost when the send fails, and stays in view when it works (#2973).
+- **An unsent message survives a quit that can't save it:** when TeamRun is too busy to save what you typed, or the disk is full, **Quit now** keeps the text on your computer, and it's back in its chat at the next start (#3007).
+  Files attached to it aren't kept, and TeamRun says so.
+- **A chat no longer shows empty for a moment as you open it:** the chat before stays in view until the messages of the one you open can be shown (#3013).
+  When no tab is open yet, or reading them takes unusually long, the tab opens with the message box first, as before.
+  So does a tab from the last session, the first time you click it.
+- **Your own MCP servers in a Git worktree:** a teammate in a worktree gets the servers Claude Code keeps for the main checkout only when that checkout lists the worktree, as a folder's trust already works (#3023).
+- **A Claude teammate's memory in a Git worktree:** a teammate in a worktree uses the main checkout's memory only when that checkout lists the worktree, as its MCP servers and a folder's trust already work (#3026).
+- **An answer is sent once:** an answer to a teammate's question no longer goes out a second time when TeamRun ends just after saving it (#3028).
+- **A new account keeps its own status:** when a provider runs on another account, a reply that began on the one before and is refused its sign-in no longer marks the new account as expired (#3030).
+- **A new plan starts with its own limits:** once the plan usage names another plan, a reply that began on the plan before no longer brings back a usage limit (#3031).
+- **A message goes to those chosen when you pressed Send:** choosing another department, or everyone, in the Organization view while a file is still being prepared no longer sends the message there (#3034).
+  Messages also arrive in the order you sent them, so one without a file waits for the one with a file before it.
+- **Stop works from the moment you press Send to a group:** a message that nobody has yet, because its file is still being prepared or an earlier message is still on its way, goes back into its box (#3034).
+- **A file that can't be read is reported where you sent it:** the reason shows in the box the message came from, not in the one you look at by then (#3034).
+- **An edited answer goes to the teammate who asked:** when you edit an answer that waits and use Answer on another teammate's flag meanwhile, the flag's answer becomes your next message (#3035).
+- **An unsent message to a group survives the update:** a message you wrote to a department, the leaders or everyone in an earlier version is no longer deleted when that group has other teammates by now (#3058).
+  It shows above the message box in the Organization view with the teammates you wrote it to, and goes into the box when you choose Put in the message box.
+- **A new account starts without the old one's limit:** when a provider changes its account or plan just as a reply stops at a usage limit, the old limit is no longer kept for the new one (#3059).
+- **A new sign-in stays:** when an older sign-in check answers after a newer one, its answer no longer replaces the newer one, such as by showing the provider as signed out right after you signed in (#3060).
+- **Stop in the Organization view ends only what your message started:** another reply that runs in a recipient's chat goes on, and the Stop button no longer comes back when a later reply starts there (#3061).
+  Pressing Stop for a second message also works while the first Stop is still ending its replies.
+  A message that waited behind another reply can be stopped there only while it waits: once its own reply runs, stop it in that teammate's chat.
+- **A chat goes on when Claude Code refuses a session of another account:** after a chat moves to another account, a newer Claude Code can refuse to continue the session that the first account started.
+  The teammate now goes on in a new session with a handover and answers your message, instead of failing each time with a text that names an account's address (#3064).
+
 ## 0.0.45
 
 ### Added
