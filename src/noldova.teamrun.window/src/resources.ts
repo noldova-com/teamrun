@@ -3495,8 +3495,8 @@ export class Resources {
     return `${time} ${Resources.timeJoint}${text}`;
   }
 
-  public static formatSustainReset(account: string, time: string): string {
-    return `${account} resets ${time}.`;
+  public static formatSustainReset(name: string, time: string): string {
+    return `${name} resets ${time}.`;
   }
 
   public static formatSustainEntry(position: number, provider: string): string {

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { AccountLimits, ChatEngine, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
+import { AccountLimits, ChatEngine, FullAccounts, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
   PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
@@ -753,6 +753,32 @@ export class ReplySustainTests {
     Assert.areEqual(MessageStatus.Running, stored.map(t => t.readString("status")).join());
     Assert.areEqual(OutsideReplyState.Working, undecided.state);
     Assert.areEqual(`${OutsideReplyState.Answered} Continued`, `${answered.state} ${answered.text}`);
+  }
+
+  @TestMethod
+  @TestData("every one of its provider", "All Fake provider accounts are full.", 1)
+  @TestData("another is unused", "Fake provider · Work and Fake provider · Spare are full.", 1)
+  @TestData("another is unused and off", "All Fake provider accounts are full.", 1)
+  @TestData("the second is off", null, null)
+  @TestData("no other is used", "Fake provider · Work is full.", 2)
+  public async tellsWhichAccountsAreFullAndWhenTheFirstIsBackOnlyWhenUsageIsAllThatStopsTheTeammate(setting: string, title: string | null, back: number | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, setting !== "no other is used");
+    for (const [index, provider] of [spare, work].entries())
+      host.adapter.limits.set(provider.id, new UsageLimit(new Date((index + 1) * ReplySustainTests.hour).toISOString()));
+    if (setting.startsWith("another")) {
+      const other = await host.createProviderAsync("fake", "Other");
+      await host.providers.setEnabledAsync(new ProviderEnabledParams(other.id, !setting.endsWith("off")));
+    }
+    if (setting === "the second is off")
+      await host.providers.setEnabledAsync(new ProviderEnabledParams(spare.id, false));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    const failure = (await ReplySustainTests.repliesAsync(host, chat)).at(-1)?.details.find(t => t.kind === DetailKind.Error);
+    const full = FullAccounts.ofPayload(failure?.payload ?? null);
+    Assert.areEqual(title, full?.title ?? null);
+    Assert.areEqual(Object.isNull(back) ? null : new Date(back * ReplySustainTests.hour).toISOString(), full?.backAt ?? null);
   }
 
   @TestMethod
