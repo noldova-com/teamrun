@@ -6,9 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { onTestFinished } from "vitest";
+
 import { ApprovalKind, ApprovalQuestion, MethodName, QuestionOption } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../../../src/resources";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
+import { CoveredEdge } from "../../../fixtures/covered-edge.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RequestsOfTeam } from "../../../fixtures/requests-of-team.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -75,6 +79,23 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     }, () => requests.feed.all("nol-teamrun-history-message[data-message-id=m54]")[0] ?? null);
     expect(places).toHaveLength(1);
     expect(Math.abs(Required.of(places[0]))).toBeLessThan(400);
+  });
+
+  it("paints nothing behind itself in a see-through window, where the list ends at the row's top", async () => {
+    CoveredEdge.fade();
+    onTestFinished(() => CoveredEdge.unfade());
+    const first = requests.wait("Bob", "npm test", 20);
+    requests.feed.context.answer(MethodName.ApprovalListPending, () => []);
+    await requests.feed.openWithComposerAsync();
+    await requests.comeAsync(first);
+    await requests.shownAsync(true);
+    const card = Required.of(requests.row()?.closest<HTMLElement>(".card"));
+    const viewport = Required.of(requests.feed.view.viewport());
+    const over = Number.parseFloat(Required.of(requests.feed.all("nol-teamrun-history")[0]).style.getPropertyValue(Resources.requestOverProperty) || "0");
+
+    expect(getComputedStyle(card).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(viewport).clipPath).not.toBe("none");
+    expect(viewport.getBoundingClientRect().bottom - over).toBeLessThanOrEqual(card.getBoundingClientRect().top + 1);
   });
 
   it("stays in its place right above the message box while 50 messages come", async () => {

@@ -14,6 +14,7 @@ import { PaintedPixels } from "./painted-pixels.fixture";
 
 export class CoveredEdge {
   private static readonly EDGE: number = 2;
+  private static readonly FADED: string = "nol-window-faded";
   private static readonly ZOOMS: readonly number[] = [1, 1.25];
   private static readonly PARTS: readonly number[] = [0, 0.25, 0.5, 0.75];
 
@@ -21,8 +22,16 @@ export class CoveredEdge {
     await CoveredEdge.expectAsync(scroller, moved, rows, false, depth);
   }
 
-  public static async expectBottomAsync(scroller: HTMLElement, moved: HTMLElement, rows: string): Promise<void> {
-    await CoveredEdge.expectAsync(scroller, moved, rows, true, CoveredEdge.EDGE);
+  public static async expectBottomAsync(scroller: HTMLElement, moved: HTMLElement, rows: string, depth: number = CoveredEdge.EDGE): Promise<void> {
+    await CoveredEdge.expectAsync(scroller, moved, rows, true, depth);
+  }
+
+  public static fade(): void {
+    document.body.classList.add(CoveredEdge.FADED);
+  }
+
+  public static unfade(): void {
+    document.body.classList.remove(CoveredEdge.FADED);
   }
 
   public static expectClearOfScrollbar(stripped: HTMLElement, scroller: HTMLElement): void {

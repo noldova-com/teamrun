@@ -57,9 +57,11 @@ import { ClipboardWriter, ThemeMode, VirtualListAlign, VirtualListComponent, Vir
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { ArrivingMessage } from "../../../fixtures/arriving-message.fixture";
+import { CoveredEdge } from "../../../fixtures/covered-edge.fixture";
 import { CutText } from "../../../fixtures/cut-text.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
@@ -4315,11 +4317,18 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     }
     const dragged = shown();
     const [still, avatar] = lefts();
+    const drawn = (): readonly string[] => [".nol-virtual-list-under", ".nol-virtual-list-rows"].map(t => getComputedStyle(Required.of(all(t)[0])).opacity);
+    const opaque = drawn();
+    CoveredEdge.fade();
+    onTestFinished(() => CoveredEdge.unfade());
+    const covered = [getComputedStyle(Required.of(all("nol-teamrun-drag-bars .layer")[0])).backgroundColor, ...drawn()];
     await Wait.until(() => expect(shown()).toEqual([0, 1, 1]), { timeout: 5_000 });
     document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     await Wait.until(() => expect(shown()).toEqual([0, 0, 0]), { timeout: 5_000 });
+    const uncovered = drawn();
 
     expect([wheeled, pressed, dragged[0], dragged[2]]).toEqual([[0, 0, 0], [0, 0, 1], 1, 1]);
+    expect([covered, opaque, uncovered]).toEqual([["rgba(0, 0, 0, 0)", "0", "0"], ["1", "1"], ["1", "1"]]);
     expect(still).toBe(avatar);
   });
 

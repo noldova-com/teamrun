@@ -59,6 +59,27 @@
   box-shadow: none;
 }
 
+:host-context(.nol-window-faded):host(.opened)::before {
+  background: none;
+  box-shadow: none;
+}
+
+:host-context(.nol-window-faded):host(.opened) > .work-entries {
+  animation: nol-teamrun-work-cut linear forwards;
+  animation-timeline: view(block calc(var(--nol-teamrun-work-pin) + var(--nol-line-label) + var(--nol-space-1)) 0px);
+  animation-range: exit-crossing 0% exit-crossing 100%;
+}
+
+@keyframes nol-teamrun-work-cut {
+  from {
+    clip-path: inset(0% -100vw -100vh);
+  }
+
+  to {
+    clip-path: inset(100% -100vw -100vh);
+  }
+}
+
 :host(.opened) :is(.work-heading, .work-head:not(:has(+ .work-idle)), .work-live) {
   position: sticky;
   z-index: 2;

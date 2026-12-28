@@ -1695,6 +1695,7 @@ export class Resources {
   public static readonly requestOutOfSightLabel: string = "Waiting for your answer";
   public static readonly requestSightInset: number = 24;
   public static readonly requestSightMargin: string = `-${Resources.requestSightInset}px 0px`;
+  public static readonly requestOverProperty: string = "--nol-teamrun-request-over";
   public static readonly requestRoomProperty: string = "--nol-teamrun-request-room";
   public static readonly scrollDownKeys: readonly string[] = ["ArrowDown", "PageDown", "End", " "];
   public static readonly keyTakersSelector: string = "input, textarea, select, [contenteditable]";
