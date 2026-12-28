@@ -5,6 +5,42 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.47
+
+*December 28, 2026*
+
+You can move a teammate or a chat to another provider yourself, a teammate stays on an account until it is used up, and the pop-up windows of websites work again.
+
+- **Move to provider.**
+  Choose it in the menu of a teammate or of a chat in the Explorer, and the teammate goes on with another provider of its Sustain list, such as to spend a week's usage before it resets.
+  Each entry shows what is left of its usage and when it resets.
+  A reply that is running ends where it started, and the next one runs on the new provider until that one is used up.
+  Teammates can move each other too, after you allow it.
+- **A teammate stays on an account until it is used up.**
+  With **Continue elsewhere when a limit is hit** on, a teammate that went on with another account stays there in all its chats, and no longer goes back as soon as its own account resets.
+  Then it goes on with the account whose usage resets soonest, or with the next one in your list.
+  From another kind of provider it still comes back as soon as an account of its own kind has usage.
+- **Pop-up windows of websites.**
+  A window that a site opens, such as one for signing in, shows its page again; it could stay empty.
+- **Going on with another account is one quiet line.**
+  The chat shows one reply with a line such as "6:36 PM · Monday is full, Builder goes on with Tuesday", with no error and no notification.
+  **Show details** says how the session went on.
+  When every account is full, one notification tells you for all the teammates that stop for it.
+- **The status bar follows the account in use.**
+  It shows the usage of the account a teammate works on now, and its tooltip lists every account the teammate may use.
+- **Nothing is lost at a move.**
+  When a command, a sub-agent or a reminder from before the move wakes a teammate, it goes on by itself on the account it uses now, with the whole result.
+- **More in the browser.**
+  Right-click a page and choose **Inspect** to open its developer tools in a window of their own; only you can open them.
+  A small panel shows the zoom while you zoom.
+  On a Mac, a swipe goes back or forward as soon as you lift your fingers.
+  **Reload** asks before it sends a form again also right after its page failed to load.
+- **Terminal on a Mac.**
+  zsh keeps its history after TeamRun closes, together with the history of your other terminals.
+- **Smaller fixes.**
+  TeamRun shows its window when you start it from a Windows console.
+  Closing TeamRun while it shortens a long message no longer crashes its background process.
+
 ## 0.0.46
 
 *December 27, 2026*
