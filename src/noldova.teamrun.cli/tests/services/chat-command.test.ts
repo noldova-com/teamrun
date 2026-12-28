@@ -150,6 +150,24 @@ export class ChatCommandTests {
   }
 
   @TestMethod
+  public async printsTheRepliesThatGoOnInTheChatsOrderWhenSeveralAreThereAlready(): Promise<void> {
+    const reply = (id: string, sequence: number, status: MessageStatus, text: string): Message =>
+      SampleData.reply(id, "c1", sequence, status, [ChatCommandTests.text(0, text)], SampleData.chat);
+    const console = new ScriptedConsole(["Go", ""]);
+    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
+      [ChatCommandTests.UPDATED, reply("m4", 4, MessageStatus.Completed, "Third.")],
+      [ChatCommandTests.UPDATED, reply("m3", 3, MessageStatus.Moved, "Second.")],
+      [ChatCommandTests.UPDATED, reply("m2", 1, MessageStatus.Moved, "First.")]
+    ]]);
+
+    const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
+
+    Assert.areEqual("Note one|Chat GPT:|First.|Second.|Third.", console.lines.join("|"));
+    const [sent] = (result.value as JsonValue[]).map(t => MessageSendResult.fromJson(t));
+    Assert.areEqual("m2 Moved,m3 Moved,m4 Completed", sent?.replies.map(t => `${t.id} ${t.status}`).join());
+  }
+
+  @TestMethod
   public async readsTheEarlierDetailsAnEndedReplyLeftOutBeforePrintingThem(): Promise<void> {
     const console = new ScriptedConsole(["Go"]);
     const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
