@@ -190,7 +190,7 @@ export class AccountMovesTests {
       await host.providers.checkAsync(new ProviderIdParams(spare.id));
     }
     else {
-      const ann = await host.teammates.createAsync(new TeammateCreateParams("Ann", null, spare.id));
+      const ann = await host.teammates.createAsync(new TeammateCreateParams("Ann", "Review", spare.id, Harness.Provider, "fake-small", "low"));
       host.adapter.limits.set(spare.id, new UsageLimit(new Date(AccountMovesTests.hour).toISOString()));
       await AccountMovesTests.askAsync(host, chat, "one", ann);
     }
@@ -312,7 +312,7 @@ export class AccountMovesTests {
     await using host = await CoreHost.createAsync();
     const { chat, spare, bob } = await AccountMovesTests.arrangeAsync(host);
     const codeOf = async (teammateIds: readonly string[], chatId: string | null, providerId: string): Promise<string> =>
-      (await Assert.throwsAsync(() => host.engine.moveTeammatesAsync(new TeammateMoveToParams(teammateIds, chatId, providerId)), ServiceException)).info.code;
+      (await Assert.throwsAsync(() => host.engine.moveTeammatesAsync(new TeammateMoveToParams(teammateIds, chatId, providerId)), ServiceException)).info.name;
 
     const codes = [await codeOf([bob.id], null, "gone"), await codeOf([bob.id, "gone"], null, spare.id), await codeOf([bob.id], "gone", spare.id),
       await codeOf([bob.id], chat.id, spare.id)];
