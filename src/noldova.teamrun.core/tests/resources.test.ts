@@ -100,24 +100,10 @@ export class ResourcesTests {
   }
 
   @TestMethod
-  public namesTheModelInASustainMoveOnlyWhenTheEntryHasOne(): void {
-    Assert.areEqual("Moved to Codex, Spare, gpt-5 because Work reached its usage limit; new session with a handover", Resources.formatSustainMoved("Codex", "Spare", "gpt-5", "Work"));
-    Assert.areEqual("Moved to Codex, Spare because Work reached its usage limit; new session with a handover", Resources.formatSustainMoved("Codex", "Spare", null, "Work"));
-    Assert.areEqual("Moved to Codex, Work, gpt-5 because its usage reset", Resources.formatSustainReturned("Codex", "Work", "gpt-5"));
-    Assert.areEqual(["Moved to Codex, Spare, gpt-5 because Work reached its usage limit; its earlier session there, with what was said since",
-      "Moved to Codex, Spare because Work is turned off; its earlier session there, with what was said since"].join("|"),
-    [Resources.formatSustainResumed("Codex", "Spare", "gpt-5", "Work"),
-      Resources.formatSustainResumed("Codex", "Spare", null, "Work", Resources.sustainTurnedOff)].join("|"));
-    Assert.areEqual("Moved to Claude, Spare, opus because Work reached its usage limit; same session", Resources.formatSustainKept("Claude", "Spare", "opus", "Work"));
-    Assert.areEqual("Moved to Claude, Spare because Work reached its usage limit; new session with a handover, since the session was still running a task",
-      Resources.formatSustainHeld("Claude", "Spare", null, "Work"));
-    Assert.areEqual("Moved to Codex, Codex because its usage reset", Resources.formatSustainReturned("Codex", "Codex", null));
-    Assert.areEqual(["Moved to Codex, Spare because Work is turned off; new session with a handover",
-      "Moved to Claude, Spare because Work is signed out; same session",
-      "Moved to Claude, Spare because Work is of a kind TeamRun doesn't have; new session with a handover, since the session was still running a task"].join("|"),
-    [Resources.formatSustainMoved("Codex", "Spare", null, "Work", Resources.sustainTurnedOff), Resources.formatSustainKept("Claude", "Spare", null, "Work", Resources.sustainSignedOut),
-      Resources.formatSustainHeld("Claude", "Spare", null, "Work", Resources.sustainKindMissing)].join("|"));
-    Assert.areEqual("Codex, Work|Codex, Codex", [Resources.formatSustainAccount("Codex", "Work"), Resources.formatSustainAccount("Codex", "Codex")].join("|"));
+  public saysInOneLineWhoIsFullAndWhoGoesOnWhere(): void {
+    Assert.areEqual("Monday is full, Bob goes on with Tuesday", Resources.formatSustainMoved("Monday", "Tuesday", "Bob"));
+    Assert.areEqual("Monday is signed out, Bob goes on with Tuesday", Resources.formatSustainMoved("Monday", "Tuesday", "Bob", Resources.sustainSignedOut));
+    Assert.areEqual("Monday has usage again, Bob goes back to it", Resources.formatSustainReturned("Monday", "Bob"));
   }
 
   @TestMethod

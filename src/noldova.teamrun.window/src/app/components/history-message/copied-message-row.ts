@@ -16,6 +16,7 @@ import { CopiedPart } from "../../models/copied-part";
 import { NoteRows } from "../../models/note-rows";
 import type { ReplySegment } from "../../models/reply-segment";
 import type { RowPlace } from "../../models/row-place";
+import type { SustainHandover } from "../../models/sustain-handover";
 import type { ViewedImage } from "../../models/viewed-image";
 import { WaitingNote } from "../../models/waiting-note";
 import { Resources } from "../../../resources";
@@ -124,13 +125,12 @@ export class CopiedMessageRow extends PlacedMessageRow {
   }
 
   private sustained(): readonly CopiedPart[] {
-    return this.sustainNotes().flatMap(({ sequence, text, handover }) => {
-      if (Object.isNull(handover))
-        return [CopiedPart.block(text)];
-      const isOpen = this.isHandoverOpen(sequence);
-      const shown = [CopiedPart.block(`${text} ${isOpen ? Resources.sustainHideHandover : Resources.sustainShowHandover}`)];
-      return isOpen ? [...shown, CopiedPart.words(Resources.sustainHandoverHeading), ...handover.carried.map(t => CopiedPart.words(t)),
-        ...CopiedMessageRow.wordsOf(handover.reads)] : shown;
+    return this.sustainNotes().flatMap(note => {
+      if (!note.opens)
+        return [CopiedPart.block(note.text)];
+      const isOpen = this.isHandoverOpen(note.sequence);
+      const shown = [CopiedPart.block(`${note.text} ${note.toggleOf(isOpen)}`)];
+      return isOpen ? [...shown, ...note.about.map(t => CopiedPart.words(t)), ...CopiedMessageRow.handedOver(note.handover)] : shown;
     });
   }
 
@@ -177,6 +177,11 @@ export class CopiedMessageRow extends PlacedMessageRow {
       return this.rowOf(steer, this.place.ofSteer(this.message())).parts();
     return [this.steerRows()].filter(t => !Object.isNull(t)).flatMap(rows => received.replies.flatMap((reply, index) => this.line(ReplyLineComponent, [["message", steer],
       ["received", received], ["reply", reply], ["replyIndex", index], ["rows", rows], ["replyRow", this.message().sequence], ["counted", !this.fold().isLastTextOnly]])));
+  }
+
+  private static handedOver(handover: SustainHandover | null): readonly CopiedPart[] {
+    return Object.isNull(handover) ? [] : [CopiedPart.words(Resources.sustainHandoverHeading), ...handover.carried.map(t => CopiedPart.words(t)),
+      ...CopiedMessageRow.wordsOf(handover.reads)];
   }
 
   private static wordsOf(text: string | null): readonly CopiedPart[] {

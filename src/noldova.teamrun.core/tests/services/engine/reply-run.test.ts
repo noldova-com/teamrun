@@ -18,7 +18,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, KnownDrives, ModeGate, ModeGateCeiling, type ModeGateItem,
-  ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
+  ModeGatePath, MovableCommand, MoveNote, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, ReplyWork, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
@@ -643,15 +643,17 @@ export class ReplyRunTests {
         null, null, []);
       await host.messages.insertAsync(reply);
       const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
-      await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null), [], "Moved", handover);
+      await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null), [],
+        new MoveNote("Moved", "A new session", null, null), handover);
       payloads.push(JSON.stringify((await host.messages.findAsync(reply.id))?.details.find(t => t.text === "Moved")?.payload));
     }
 
     Assert.areEqual([
-      JSON.stringify({ source: Resources.sustainSource, [Resources.sustainHandoverField]: "The chat so far", [Resources.sustainCarriedField]: ["Messages 1 to 2 whole"] }),
-      JSON.stringify({ source: Resources.sustainSource, [Resources.sustainHandoverField]: "The chat so far", [Resources.sustainCarriedField]: ["Left out: message 1"],
-        [Resources.sustainReadsField]: "Codex reads it" }),
-      JSON.stringify({ source: Resources.sustainSource })].join("|"), payloads.join("|"));
+      JSON.stringify({ source: Resources.sustainSource, [Resources.sustainSessionField]: "A new session",
+        [Resources.sustainHandoverField]: "The chat so far", [Resources.sustainCarriedField]: ["Messages 1 to 2 whole"] }),
+      JSON.stringify({ source: Resources.sustainSource, [Resources.sustainSessionField]: "A new session",
+        [Resources.sustainHandoverField]: "The chat so far", [Resources.sustainCarriedField]: ["Left out: message 1"], [Resources.sustainReadsField]: "Codex reads it" }),
+      JSON.stringify({ source: Resources.sustainSource, [Resources.sustainSessionField]: "A new session" })].join("|"), payloads.join("|"));
   }
 
   @TestMethod

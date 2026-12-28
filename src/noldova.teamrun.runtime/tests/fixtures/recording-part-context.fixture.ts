@@ -52,7 +52,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   public readonly moduleFolder: string;
   public readonly database: IModuleDatabase;
   public readonly lines: string[] = [];
-  public readonly notifications: { readonly id: string; readonly post: NotificationPost; isShown: boolean }[] = [];
+  public readonly notifications: { readonly id: string; post: NotificationPost; isShown: boolean }[] = [];
   public notificationFailure: Error | null = null;
   public readonly log: IModuleLog = { write: t => this.record(t) };
   public readonly tools: RegistryToolsContext;
@@ -280,7 +280,10 @@ export class RecordingPartContext implements IRuntimePartContext {
       notice.isShown = false;
     const posted = { id: replaced.at(0)?.id ?? String(this.notifications.length + 1), post, isShown: true };
     this.notifications.push(posted);
-    return new NotificationHandle(posted.id, () => posted.isShown, () => {
+    return new NotificationHandle(posted.id, changed => {
+      posted.post = posted.isShown ? changed : posted.post;
+      return posted.isShown;
+    }, () => {
       for (const notice of this.notifications.filter(t => t.id === posted.id))
         notice.isShown = false;
     });

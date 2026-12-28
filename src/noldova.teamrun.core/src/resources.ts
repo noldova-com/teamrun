@@ -1288,7 +1288,7 @@ export class Resources {
   public static readonly deleteSharedMcpServer: string = "DELETE FROM sharedMcpServers WHERE id = ?";
   public static readonly sharedMcpServersSource: string = "sharedMcpServers";
   public static readonly sustainSource: string = "sustain";
-  public static readonly sustainLimitReached: string = "reached its usage limit";
+  public static readonly sustainLimitReached: string = "is full";
   public static readonly sustainTurnedOff: string = "is turned off";
   public static readonly sustainSignedOut: string = "is signed out";
   public static readonly sustainKindMissing: string = "is of a kind TeamRun doesn't have";
@@ -1298,6 +1298,19 @@ export class Resources {
   public static readonly sustainHandoverField: string = "handover";
   public static readonly sustainCarriedField: string = "carried";
   public static readonly sustainReadsField: string = "reads";
+  public static readonly accountsFullField: string = "accountsFull";
+  public static readonly accountsFullKeyField: string = "key";
+  public static readonly accountsFullTitleField: string = "title";
+  public static readonly sustainSessionField: string = "session";
+  public static readonly sustainFullField: string = "full";
+  public static readonly sustainResetsAtField: string = "resetsAt";
+  public static readonly sustainSessionKept: string = "The same session goes on there.";
+  public static readonly sustainWithHandover: string = ", with a handover of the chat";
+  public static readonly sustainSessionNew: string = "A new session started there, with a handover of the chat.";
+  public static readonly sustainSessionHeld: string =
+    "A new session started there, with a handover of the chat, since the earlier one was still running a task.";
+  public static readonly sustainSessionLost: string = "Its session couldn't go on there, so a new one started, with a handover of the chat.";
+  public static readonly sustainSessionResumed: string = "Its earlier session there goes on, with what was said since.";
   public static readonly sharedMcpServerReservedPrefix: string = "teamrun_";
   public static readonly sharedMcpServerNameReserved: string = "A shared MCP server's name can't start with teamrun_, as TeamRun's own tools do.";
   public static readonly sharedMcpSignInReferencePrefix: string = "teamrun.mcpSignIn";
@@ -2932,32 +2945,16 @@ export class Resources {
     return `The computer-use grant "${grantId}" does not exist or was already revoked.`;
   }
 
-  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; new session with a handover`;
+  public static formatSustainMoved(from: string, to: string, teammate: string, why: string = Resources.sustainLimitReached): string {
+    return `${from} ${why}, ${teammate} goes on with ${to}`;
   }
 
-  public static formatSustainKept(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; same session`;
+  public static formatSustainWithoutHandover(session: string): string {
+    return session.replace(Resources.sustainWithHandover, "");
   }
 
-  public static formatSustainResumed(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; its earlier session there, with what was said since`;
-  }
-
-  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
-    return `${Resources.formatSustainMoved(kind, label, model, from, why)}, since the session was still running a task`;
-  }
-
-  public static formatSustainTarget(kind: string, label: string, model: string | null): string {
-    return [Resources.formatSustainAccount(kind, label), ...Object.isNull(model) ? [] : [model]].join(", ");
-  }
-
-  public static formatSustainAccount(kind: string, label: string): string {
-    return `${kind}, ${label}`;
-  }
-
-  public static formatSustainReturned(kind: string, label: string, model: string | null): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because its usage reset`;
+  public static formatSustainReturned(account: string, teammate: string): string {
+    return `${account} has usage again, ${teammate} goes back to it`;
   }
 
   public static formatSustainWoken(note: string): string {
@@ -3070,6 +3067,19 @@ export class Resources {
 
   public static formatSustainAllOut(entries: readonly string[]): string {
     return `Every Sustain entry is out: ${entries.join(", ")}.`;
+  }
+
+  public static formatAccountsFull(names: readonly string[]): string {
+    const last = names.slice(-1).join();
+    return names.length < 2 ? `${last} is full.` : `${names.slice(0, -1).join(Resources.listSeparator)} and ${last} are full.`;
+  }
+
+  public static formatAllAccountsFull(kind: string): string {
+    return `All ${kind} accounts are full.`;
+  }
+
+  public static formatAccountsBack(isOnlyOne: boolean, time: string): string {
+    return `${isOnlyOne ? "It" : "The first one"} is back ${time}.`;
   }
 
   public static formatStoppedPool(account: string, pool: string): string {

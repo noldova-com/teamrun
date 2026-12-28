@@ -5151,7 +5151,8 @@ export declare class WrittenTimes {
 /**
  * Posts `teamrun.replyFailed` for a reply that failed while no window showed its chat, keyed by the chat, titled by the
  * teammate, with the reply's last error as its text and Open chat; it goes once any window shows the chat or the chat is
- * deleted. The runtime part owns it, so every window sees one notice, and Core's windows say which chats are on screen.
+ * deleted. Replies that stop since the same accounts are full share one notice, keyed and titled by those accounts, with
+ * when the first is back; it's posted once until then, and goes once a window shows one of their chats. The runtime part owns it, so every window sees one notice, and Core's windows say which chats are on screen.
  */
 export declare class ReplyFailureNotices implements IEventListener, Disposable {
   /**
