@@ -371,11 +371,15 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
-  public async asksForAReplyForAnEndDuringATurnThoughTheOneAskedForBeforeCouldntRunAsync(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async asksForAReplyForAnEndDuringATurnThoughTheOneAskedForBeforeCouldntRunAsync(stopped: boolean): Promise<void> {
     await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("one", "first", { background: true }),
       SharedChat.call("run_command", { command: "wait later; echo second", background: true }), { text: "Waiting." }, { text: "Looking." });
     const asked = Promise.withResolvers<WakeTurn | null>();
     chat.listener.heldWake = asked.promise;
+    const wake = new WakeTurn({});
+    wake.cancel();
 
     const first = await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
@@ -387,7 +391,7 @@ export class LocalCommandsTests {
     await chat.listener.textAsync("Looking.");
     chat.starter.signal("later");
     await Wait.reachAsync(() => chat.listener.taskEnds.length === 2, "The second command didn't end.");
-    asked.resolve(null);
+    asked.resolve(stopped ? wake : null);
     await Wait.reachAsync(() => chat.listener.droppedTasks.length > 0, "The first end wasn't let go.");
     held.resolve();
     await running;
