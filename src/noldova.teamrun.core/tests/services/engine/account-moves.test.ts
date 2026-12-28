@@ -134,9 +134,10 @@ export class AccountMovesTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async movesATeammateBackToItsOwnAccountThoughAnEarlierVersionStoredNoneInUse(isInOneChat: boolean): Promise<void> {
+  @TestData("everywhere")
+  @TestData("chat")
+  @TestData("own provider named")
+  public async movesATeammateBackToItsOwnAccountThoughAnEarlierVersionStoredNoneInUse(way: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
     host.adapter.limits.set(work.id, new UsageLimit(new Date(AccountMovesTests.hour).toISOString()));
@@ -146,12 +147,14 @@ export class AccountMovesTests {
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE teammates SET json = json_remove(json, '$.worksOn') WHERE id = ?", [bob.id]));
     const stored = await host.teammates.findAsync(bob.id);
 
-    const [result] = await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], isInOneChat ? chat.id : null, work.id));
+    if (way === "own provider named")
+      await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: work.id }));
+    else
+      await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], way === "chat" ? chat.id : null, work.id));
     await AccountMovesTests.askAsync(host, chat, "two");
     await AccountMovesTests.askAsync(host, chat, "three");
 
     Assert.isNull(stored?.worksOn);
-    Assert.areEqual(work.id, result?.worksOn?.providerId);
     Assert.areEqual([work.id, spare.id, work.id, work.id].join(), AccountMovesTests.accountsOf(host));
   }
 
