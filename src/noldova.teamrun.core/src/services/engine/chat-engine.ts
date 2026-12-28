@@ -157,6 +157,8 @@ import { ManagerChat } from "../../models/manager-chat.js";
 import { MemberSettingsChange } from "../../models/member-settings-change.js";
 import { MemberSettingsLine } from "../../models/member-settings-line.js";
 import { SessionChangedLine } from "../../models/session-changed-line.js";
+import type { ILoweredModes } from "../../interfaces/i-lowered-modes.js";
+import { LoweredMode } from "../../models/lowered-mode.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { MovedTeammate } from "../../models/moved-teammate.js";
 import { OfferedChoice } from "../../models/offered-choice.js";
@@ -268,7 +270,8 @@ import { SessionReminders } from "./session-reminders.js";
 import { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { StoppedCommands } from "./stopped-commands.js";
 
-export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends, ISenderTokens {
+export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, ILoweredModes, IPermissionAsker, ISenderCommands, ISenderSends,
+  ISenderTokens {
   private readonly adoptedSenders: Map<ReplyWork, string> = new Map();
   private readonly teammates: ITeammatesService;
   private readonly sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures();
@@ -911,6 +914,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         const line = SessionChangedLine.ofOwnProvider(next, provider, !Object.isNull(member.withSessionPutAside().keptSessionOn(provider.id)));
         if (hasAnswered && Object.isNullOrUndefined(member.settings?.providerId))
           lines.push(await this.insertLineAsync(member.chatId, line, transaction));
+        const lowered = await this.loweredInChatAsync(current, moved, member, transaction);
+        if (!Object.isNull(lowered))
+          lines.push(await this.insertLineAsync(member.chatId, SessionChangedLine.ofLoweredMode(moved.teammate, lowered), transaction));
       }
       return moved;
     });
@@ -921,6 +927,21 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]> {
     return this.accountMoves.moveAsync(params);
+  }
+
+  public async loweredModeOfAsync(before: Teammate, after: Teammate): Promise<LoweredMode | null> {
+    const [source, target] = [await this.ownKindOfAsync(before), await this.ownKindOfAsync(after)];
+    return Object.isNull(source) || Object.isNull(target) ? null : LoweredMode.of(this.registry.get(source), before.mode, this.registry.get(target), after.mode);
+  }
+
+  private async loweredInChatAsync(current: Teammate, moved: MovedTeammate, member: ChatMember, transaction: SqlTransaction): Promise<LoweredMode | null> {
+    const [source, target] = [await this.ownKindOfAsync(current, transaction), await this.ownKindOfAsync(moved.teammate, transaction)];
+    if (Object.isNull(source) || Object.isNull(target) || !Object.isNullOrUndefined(member.settings?.providerId))
+      return null;
+    const [here, there] = [this.registry.get(source), this.registry.get(target)];
+    const had = here.modes.some(t => t.id === member.mode) ? member.mode : await this.followedModeAsync(current, here, member.chatId, transaction);
+    const has = moved.chatModes.get(member.chatId) ?? await this.followedModeAsync(moved.teammate, there, member.chatId, transaction);
+    return LoweredMode.of(here, had, there, has);
   }
 
   private async movedTeammateAsync(current: Teammate, next: Teammate, isModeChosen: boolean, transaction: SqlTransaction): Promise<MovedTeammate> {

@@ -1385,6 +1385,17 @@ export interface IProviderTool {
   check(): Promise<ProviderTool>;
 }
 
+/** What says whether a teammate's own permission mode allows less after a change of its provider. */
+export interface ILoweredModes {
+  /**
+   * Compares a teammate's own mode before and after a change.
+   * @param before The teammate before the change.
+   * @param after The teammate after it.
+   * @returns The lowered mode, or `null` when the mode allows as much as before, or TeamRun doesn't know either mode.
+   */
+  loweredModeOfAsync(before: Teammate, after: Teammate): Promise<LoweredMode | null>;
+}
+
 /**
  * What finds the sender token of a running turn by its Noldova Desktop session.
  */
@@ -10146,6 +10157,9 @@ export declare class Resources {
    * @param isKept Whether the chat keeps a session the teammate had on that provider.
    */
   public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string;
+  public static formatModeLoweredLine(name: string, lowered: LoweredMode): string;
+  public static formatModeLoweredAnswer(name: string, lowered: LoweredMode): string;
+  private static formatModeLowered;
 
   /**
    * Formats the chat's line for a teammate whose session ended because its provider's profile folder or server address changed.
@@ -18018,6 +18032,13 @@ export declare class SessionChangedLine {
   public static ofTakeOver(teammate: Teammate, goesOn: boolean): SessionChangedLine;
 
   /**
+   * The line for a teammate whose mode allows less on its new provider.
+   * @param teammate The teammate, as it is after the change.
+   * @param lowered The mode it had and the one it has.
+   */
+  public static ofLoweredMode(teammate: Teammate, lowered: LoweredMode): SessionChangedLine;
+
+  /**
    * The note's one detail, with the text and the payload.
    * @param createdAt When the session was left.
    */
@@ -20182,7 +20203,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * A teammate whose provider is turned off, signed out or of a kind that isn't registered doesn't start: the reply gets a note with the reason, and the same
  * wake tells the reply's teammate.
  */
-export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
+export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, ILoweredModes, IPermissionAsker, ISenderCommands, ISenderSends,
   ISenderTokens {
   /**
    * Initializes the engine.
@@ -20701,7 +20722,15 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    */
   public updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
 
-  /** Updates a teammate; when its provider changes, its mode and each chat's come along at the same level or a stricter one. */
+  /**
+   * See {@link ILoweredModes.loweredModeOfAsync}.
+   */
+  public loweredModeOfAsync(before: Teammate, after: Teammate): Promise<LoweredMode | null>;
+
+  /**
+   * Updates a teammate; when its provider changes, its mode and each chat's come along at the same level or a stricter one, and each chat where the
+   * mode is stricter gets a line that says so.
+   */
   public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
 
   /**
@@ -25817,6 +25846,40 @@ export declare class MovedTeammate {
    * @param chatModes The mode of each chat that needs one of its own, by the chat's id.
    */
   public constructor(teammate: Teammate, chatModes: ReadonlyMap<string, string>);
+}
+
+/** A permission mode that allows less than the one before it, after a move to another provider. */
+export declare class LoweredMode {
+  /** The name of the mode before the move. */
+  public readonly before: string;
+  /** The name of the mode after it. */
+  public readonly after: string;
+  /** The name of the new provider's kind. */
+  public readonly kind: string;
+
+  private constructor(before: string, after: string, kind: string);
+
+  /**
+   * Compares two modes by what they allow.
+   * @param source The kind of the provider before the move.
+   * @param before The mode there, or `null` for its default.
+   * @param target The kind of the provider after it.
+   * @param after The mode there, or `null` for its default.
+   * @returns The lowered mode, or `null` when it allows as much as before, or either kind doesn't list its mode.
+   */
+  public static of(source: IProviderAdapter, before: string | null, target: IProviderAdapter, after: string | null): LoweredMode | null;
+
+  /**
+   * The words for the line in the chat, to the person.
+   * @param teammate The teammate's name.
+   */
+  public lineOf(teammate: string): string;
+
+  /**
+   * The words for a tool's answer, to the teammate that called it.
+   * @param teammate The moved teammate's name.
+   */
+  public answerOf(teammate: string): string;
 }
 
 /**

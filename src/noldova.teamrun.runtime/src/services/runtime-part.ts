@@ -173,6 +173,7 @@ import { SubAgentTools } from "./sub-agent-tools.js";
 import { TeammateCommandFolder } from "./teammate-command-folder.js";
 import { WindowClients } from "./window-clients.js";
 import { TeamRunChanges } from "./teamrun-changes.js";
+import { TeammateUpdateTool } from "./teammate-update-tool.js";
 import { TeamRunPagesHost } from "./teamrun-pages-host.js";
 import { PageVersionMove } from "./page-version-move.js";
 import { Pages } from "./pages/pages.js";
@@ -579,7 +580,8 @@ export class RuntimePart implements IRuntimePart {
         change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null,
         change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null,
         change.method === MethodName.ChatCancel ? engine : null);
-      tools.register(change.descriptor, change.method === MethodName.TeammateIssueGive
+      tools.register(change.descriptor, change.method === MethodName.TeammateUpdate ? new TeammateUpdateTool(tool, teammates, engine)
+        : change.method === MethodName.TeammateIssueGive
         ? new IssueGiveTool(tool, () => context.findService(Resources.gitHubReferencesService, IssueGiveTool.isGitHubReferences)) : tool);
     }
     const send = new SendTool(context.moduleId, engine, engine, teammates);

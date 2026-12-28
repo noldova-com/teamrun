@@ -2789,6 +2789,56 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async keepsATeammatesModeWhenAnotherMovesItToASecondAccountAndSaysWhichModeAnotherKindLowered(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    adapter.modes = [new ProviderMode("ask", "Ask", null, false, false, false, true), new ProviderMode("all", "Everything", null, true)];
+    adapter.defaultMode = "ask";
+    registry.register(adapter);
+    registry.register(new ReportingAdapter());
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const asked: string[] = [];
+    context.onPublished = (name, payload) => {
+      if (name !== "teamrun.approvalCreated")
+        return;
+      asked.push(JSON.stringify(payload));
+      void RuntimePartTests.methodOf(context, "teamrun.approvalDecide").handleAsync(new RequestContext(ShellClients.mainProcess,
+        { approvalId: JsonReader.fromValue(payload).readString("id"), optionId: "allowOnce" }, new AbortController().signal, 3));
+    };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const work = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const spare = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, join(directory.path, "spare"));
+    const other = await RuntimePartTests.providerIdAsync(context, ReportingAdapter.id, directory.path);
+    const bob = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Bob", null, work, Harness.Provider, null, null, null, "all").toJson(), ShellClients.mainProcess));
+    adapter.calls = [["teamrun_update_teammate", { teammate_id: bob.id, provider_id: spare, model: "model", effort: "high" }],
+      ["teamrun_update_teammate", { teammate_id: bob.id, provider_id: other }]];
+
+    const ended = context.whenRepliesEnd();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend",
+      (await RuntimePartTests.toTeammateAsync(context, chat.id, "Move Bob", work)).toJson(), ShellClients.mainProcess);
+    await ended;
+    await part.deactivateAsync();
+
+    const [account, kind] = adapter.results;
+    Assert.isInstanceOf(account, ToolResult);
+    Assert.isInstanceOf(kind, ToolResult);
+    Assert.areEqual(JSON.stringify([spare, "all"]), JSON.stringify(["providerId", "mode"].map(t => JsonReader.parse(RuntimePartTests.valueOf(account)).readString(t))));
+    Assert.areEqual(1, account.content.length);
+    Assert.areEqual("ask", JsonReader.parse(RuntimePartTests.valueOf(kind)).readString("mode"));
+    Assert.areEqual("Bob's permission mode went from Everything to Ask, the closest Reporting provider has that allows no more. Only the person can raise it again.",
+      String(kind.content.at(1)?.value));
+    Assert.areEqual("false,true", asked.map(t => t.includes("the closest that allows no more")).join(","));
+  }
+
+  @TestMethod
   public async makesATurnsChangesThroughItsToolsAskingTheTurnsReplyBeforeARiskyOne(): Promise<void> {
     using directory = new TemporaryDirectory();
     using other = new TemporaryDirectory();
@@ -4111,8 +4161,8 @@ class ChangingAdapter implements IProviderAdapter {
   public static readonly id: string = "changing";
 
   public readonly descriptor: ProviderKind = new ProviderKind(ChangingAdapter.id, "Changing provider", true, false);
-  public readonly modes: readonly ProviderMode[] = [];
-  public readonly defaultMode: string | null = null;
+  public modes: readonly ProviderMode[] = [];
+  public defaultMode: string | null = null;
   public readonly results: (ToolResult | ToolFailure)[] = [];
   public calls: readonly [string, JsonObject][] = [];
   public steps: readonly ChangingStep[] = [];
