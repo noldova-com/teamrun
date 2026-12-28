@@ -34,6 +34,8 @@ export class ReplyAccountsTests {
   @TestData("out", "waiting", false)
   public async goesOnWithTheNextAccountWhenItsOwnIsTurnedOffOrSignedOut(how: string, way: string, moved: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const [work, spare, third] = await ReplyAccountsTests.providersAsync(host);
     const alice = await ReplyAccountsTests.teammateAsync(host, "Alice", third, []);
     const bob = await ReplyAccountsTests.teammateAsync(host, "Bob", work, [spare]);
