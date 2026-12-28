@@ -241,6 +241,9 @@ export class TeammateUpdateParamsTests {
 
     Assert.areEqual("a2 model-b |a1 model-a high|a3 model-c low|  ", [worksOn({ name: "Bea" }), worksOn({ providerId: "a1" }),
       worksOn({ providerId: "a3", model: "model-c", effort: "low" }), worksOn({ sustain: false })].join("|"));
+    const chosen = teammate.withWorksOn(new TeammateFallback("a2"), true);
+    Assert.areEqual("true,false,false", [{ name: "Bea" }, { providerId: "a1" }, { sustain: false }]
+      .map(t => TeammateUpdateParams.of("teammate-1", t).applyTo(chosen, "t").worksOnChosen).join(","));
   }
 
   @TestMethod

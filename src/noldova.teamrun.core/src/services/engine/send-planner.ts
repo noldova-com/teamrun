@@ -554,7 +554,8 @@ export class SendPlanner {
     const teammate = await this.chats.teammateInAsync(called, chatId, transaction);
     const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction);
     const current = await this.sustain.currentOfAsync(teammate, member, transaction);
-    const entry = await this.sustain.chooseAsync(teammate, new TeammateFallback(teammate.providerId, teammate.model), new Set<string>(), current, transaction);
+    const entry = await this.sustain.chooseAsync(teammate, new TeammateFallback(teammate.providerId, teammate.model), new Set<string>(), current, transaction,
+      await this.sustain.pinnedOfAsync(teammate, member, transaction));
     return this.providers.findAsync(entry.providerId, transaction);
   }
 

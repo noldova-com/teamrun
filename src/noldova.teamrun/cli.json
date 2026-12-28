@@ -335,6 +335,23 @@
       "options": []
     },
     {
+      "name": "teamrun.moveTeammates",
+      "summary": "Moves teammates to another account of their own Sustain lists.",
+      "description": "Moves the teammates in all their chats, except those where the person chose another account, or only in the chat given with --chat, where naming no teammate moves everyone in it. Prints for each teammate where it works now or why it wasn't moved: Sustain is off, the account isn't in its list, or it is used up, turned off or signed out. A running reply ends where it started, and the teammate stays on the new account until that is used up.",
+      "arguments": [
+        { "name": "providerId", "description": "The id of the account's provider." },
+        { "name": "teammateIds", "description": "The ids of the teammates; everyone in the chat of --chat when left out.", "required": false, "variadic": true }
+      ],
+      "options": [
+        { "name": "chat", "description": "The id of the chat to move them in.", "type": "Text" },
+        { "name": "model", "description": "The entry's model, when a list has the account more than once.", "type": "Text" }
+      ],
+      "examples": [
+        { "arguments": "a1 t1 t2", "description": "Moves teammates t1 and t2 to account a1 in all their chats." },
+        { "arguments": "a1 --chat c41a", "description": "Moves everyone in chat c41a who has account a1 in its list, in that chat only." }
+      ]
+    },
+    {
       "name": "teamrun.flagForPerson",
       "summary": "Puts one line in front of the person, for something to decide or look at that can wait, from a teammate's running turn.",
       "arguments": [

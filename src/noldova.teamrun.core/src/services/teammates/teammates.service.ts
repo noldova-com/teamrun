@@ -128,18 +128,21 @@ export class TeammatesService implements ITeammatesService {
         && (unlisted(t.model, t.speed, t.mode) || windowOf(t.model, t.contextWindow) !== t.contextWindow)))
         cleared.push(await this.saveAsync(new Teammate(u.id, u.name, u.role, u.providerId, u.harness, u.model, u.effort, u.createdAt, new Date().toISOString(),
           speedOf(u.model, u.speed), modeOf(u.mode), windowOf(u.model, u.contextWindow), u.usageHandOffs, u.sustain, u.fallbacks, u.resetsSoonestFirst,
-          null, u.temporary, u.worksOn), transaction));
+          null, u.temporary, u.worksOn, u.worksOnChosen), transaction));
       return cleared;
     });
   }
 
-  public async setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean> {
+  public async setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen: boolean = false): Promise<boolean> {
     if (Object.isUndefined(transaction))
-      return await this.context.database.connection.runInTransactionAsync(t => this.setWorksOnAsync(teammate, entry, t));
+      return await this.context.database.connection.runInTransactionAsync(t => this.setWorksOnAsync(teammate, entry, t, isChosen));
     const current = await this.findAsync(teammate.id, transaction);
-    if (Object.isNull(current) || !current.sustain || current.providerId !== teammate.providerId || current.worksOn?.equals(entry) === true)
+    if (Object.isNull(current) || !current.sustain || current.providerId !== teammate.providerId)
       return false;
-    await this.saveAsync(current.withWorksOn(entry), transaction);
+    const next = current.withWorksOn(entry, isChosen || current.worksOnChosen && current.worksOn?.providerId === entry.providerId);
+    if (current.worksOn?.equals(entry) === true && current.worksOnChosen === next.worksOnChosen)
+      return false;
+    await this.saveAsync(next, transaction);
     return true;
   }
 

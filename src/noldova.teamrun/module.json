@@ -9,7 +9,7 @@
   "noldovaDesktop": ">=0.0.94 <0.1.0",
   "contributes": {
     "methods": [
-      "teamrun.teammateList", "teamrun.teammateCreate", "teamrun.teammateUpdate", "teamrun.teammateDelete", "teamrun.organizationList", "teamrun.organizationCreate", "teamrun.organizationUpdate", "teamrun.organizationDelete", "teamrun.organizationMove", "teamrun.organizationChatOpen", "teamrun.organizationPlaceRead", "teamrun.organizationReportChatOpen", "teamrun.reportCommandMove", "teamrun.departmentCreate", "teamrun.departmentUpdate",
+      "teamrun.teammateList", "teamrun.teammateCreate", "teamrun.teammateUpdate", "teamrun.teammateMoveTo", "teamrun.teammateDelete", "teamrun.organizationList", "teamrun.organizationCreate", "teamrun.organizationUpdate", "teamrun.organizationDelete", "teamrun.organizationMove", "teamrun.organizationChatOpen", "teamrun.organizationPlaceRead", "teamrun.organizationReportChatOpen", "teamrun.reportCommandMove", "teamrun.departmentCreate", "teamrun.departmentUpdate",
       "teamrun.departmentMove", "teamrun.departmentDelete", "teamrun.departmentMemberSet", "teamrun.nodeTypeCreate", "teamrun.nodeTypeUpdate", "teamrun.nodeTypeDelete", "teamrun.teammatePlace", "teamrun.organizationLayoutRead", "teamrun.organizationLayoutSave",
       "teamrun.chatAddMember",
       "teamrun.chatRemoveMember", "teamrun.chatSetMemberMode", "teamrun.chatSetMemberSettings", "teamrun.chatSetPlanFirst", "teamrun.chatListMembers", "teamrun.attachmentPrepare", "teamrun.attachmentDiscard", "teamrun.attachmentRead", "teamrun.attachmentShare", "teamrun.attachmentExists", "teamrun.writtenImageRead", "teamrun.writtenImageShare", "teamrun.linkedFolderList", "teamrun.linkedFileRead", "teamrun.draftSave", "teamrun.draftRead", "teamrun.draftDiscard", "teamrun.readingPositionList", "teamrun.readingPositionSave", "teamrun.runOutputList", "teamrun.runOutputSave", "teamrun.dataFolderRead", "teamrun.dailyBackupRead", "teamrun.dailyBackupLetGo", "teamrun.restorableBackupRead", "teamrun.firstLaunchRead", "teamrun.firstLaunchFinish", "teamrun.providerKindList",
@@ -64,7 +64,7 @@
       "teamrun_list_projects", "teamrun_list_chats", "teamrun_list_messages", "teamrun_read_content", "teamrun_read_cut", "teamrun_list_approvals", "teamrun_list_providers",
       "teamrun_check_provider", "teamrun_list_teammates", "teamrun_own_settings", "teamrun_list_reminders", "teamrun_open_panel", "teamrun_close_panel", "teamrun_open_project",
       "teamrun_forget_project", "teamrun_create_chat", "teamrun_rename_chat", "teamrun_move_chat", "teamrun_delete_chat", "teamrun_add_teammate_to_chat", "teamrun_give_issue",
-      "teamrun_remove_teammate_from_chat", "teamrun_attach_chat_folder", "teamrun_add_chat_folder", "teamrun_remove_chat_folder", "teamrun_send_message", "teamrun_message_report", "teamrun_reset_session", "teamrun_move_command_to_background", "teamrun_answer_person", "teamrun_take_waiting_messages", "teamrun_flag_for_person", "teamrun_remove_flag", "teamrun_cancel_reminder", "teamrun_set_chat_settings", "teamrun_organization_place", "teamrun_read_organization", "teamrun_start_sub_agent", "teamrun_wait_sub_agents", "teamrun_stop_sub_agent", "teamrun_run_in_background", "teamrun_cancel_replies", "teamrun_create_teammate", "teamrun_update_teammate",
+      "teamrun_remove_teammate_from_chat", "teamrun_attach_chat_folder", "teamrun_add_chat_folder", "teamrun_remove_chat_folder", "teamrun_send_message", "teamrun_message_report", "teamrun_reset_session", "teamrun_move_command_to_background", "teamrun_answer_person", "teamrun_take_waiting_messages", "teamrun_flag_for_person", "teamrun_remove_flag", "teamrun_cancel_reminder", "teamrun_set_chat_settings", "teamrun_organization_place", "teamrun_read_organization", "teamrun_start_sub_agent", "teamrun_wait_sub_agents", "teamrun_stop_sub_agent", "teamrun_run_in_background", "teamrun_cancel_replies", "teamrun_create_teammate", "teamrun_update_teammate", "teamrun_move_to_account",
       "teamrun_delete_teammate", "teamrun_create_organization", "teamrun_rename_organization", "teamrun_move_organization",
       "teamrun_delete_organization", "teamrun_create_unit_type", "teamrun_rename_unit_type", "teamrun_delete_unit_type", "teamrun_create_unit", "teamrun_update_unit", "teamrun_move_unit", "teamrun_delete_unit", "teamrun_place_teammate",
       "teamrun_remove_teammate_from_organization", "teamrun_show_page", "teamrun_list_pages", "teamrun_read_page", "teamrun_edit_page",
@@ -73,7 +73,7 @@
     "cliCommands": [
       "teamrun.listProjects", "teamrun.openFolder", "teamrun.forgetProject", "teamrun.listChats", "teamrun.newChat", "teamrun.renameChat",
       "teamrun.deleteChat", "teamrun.moveChat", "teamrun.search", "teamrun.listMessages", "teamrun.readCut", "teamrun.readContent", "teamrun.send", "teamrun.chat", "teamrun.cancel", "teamrun.rewind", "teamrun.listApprovals", "teamrun.listProviders", "teamrun.checkProvider",
-      "teamrun.addProvider", "teamrun.removeProvider", "teamrun.listModels", "teamrun.liveCheck", "teamrun.listTeammates", "teamrun.flagForPerson", "teamrun.removeFlag", "teamrun.ownSettings"
+      "teamrun.addProvider", "teamrun.removeProvider", "teamrun.listModels", "teamrun.liveCheck", "teamrun.listTeammates", "teamrun.moveTeammates", "teamrun.flagForPerson", "teamrun.removeFlag", "teamrun.ownSettings"
     ]
   }
 }

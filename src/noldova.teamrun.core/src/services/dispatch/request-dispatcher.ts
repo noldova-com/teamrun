@@ -25,6 +25,7 @@ import {
   ChatPlanFirstParams,
   TeammateCreateParams,
   TeammateUpdateParams,
+  TeammateMoveToParams,
   type Teammate,
   TeammateIdParams,
   TeammateIssueGiveParams,
@@ -197,7 +198,7 @@ import { MovingModels } from "../teammates/moving-models.js";
 
 export class RequestDispatcher {
   private static readonly catalogMutations: ReadonlySet<string> = new Set([
-    MethodName.TeammateCreate, MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.ChatAddMember,
+    MethodName.TeammateCreate, MethodName.TeammateUpdate, MethodName.TeammateMoveTo, MethodName.TeammateDelete, MethodName.ChatAddMember,
     MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings,
     MethodName.ChatSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ChatCreate, MethodName.ChatRename, MethodName.ChatTouch,
@@ -375,6 +376,8 @@ export class RequestDispatcher {
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs, current.fallbacks);
         return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.engine.updateTeammateAsync(params, current))).toJson();
       }
+      case MethodName.TeammateMoveTo:
+        return (await this.engine.moveTeammatesAsync(TeammateMoveToParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
         const departed = await this.teammates.deleteAsync(params);
