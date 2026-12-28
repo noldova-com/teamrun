@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChangeDetectorRef } from "@angular/core";
+import { ChangeDetectorRef, getDebugNode } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -22,6 +22,7 @@ import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { ListTrace } from "./list-trace.fixture";
 import { PaintedFrames } from "./painted-frames.fixture";
 import { PartReads } from "./part-reads.fixture";
+import { Required } from "./required.fixture";
 
 export class HistoryView {
   public static readonly revealLimit: number = 30_000;
@@ -271,7 +272,8 @@ export class HistoryView {
   }
 
   public list(): VirtualListComponent<Message> {
-    return this.host().debugElement.query(By.directive(VirtualListComponent)).injector.get<VirtualListComponent<Message>>(VirtualListComponent);
+    const list = Required.of(this.element().querySelector("nol-virtual-list"));
+    return Required.of(getDebugNode(list)).injector.get<VirtualListComponent<Message>>(VirtualListComponent);
   }
 
   public drawListFirst(): void {
