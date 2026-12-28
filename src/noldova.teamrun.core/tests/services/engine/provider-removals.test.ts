@@ -251,8 +251,6 @@ export class ProviderRemovalsTests {
     const alice = await ProviderRemovalsTests.teammateAsync(host, "Alice", third, []);
     const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, [spare, third]);
     await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { model: "gemini-neon" }, work.id));
-    const reset = new Date(host.timer.now() + 3_600_000).toISOString();
-    host.planUsage.record("fake", spare.id, [new PlanWindow(PlanWindowName.Weekly, 100, reset, null, null, false, null, "3p")], new Date(0).toISOString());
     const chat = await host.createChatAsync();
     const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     host.adapter.holdTurn = async () => {
@@ -263,6 +261,8 @@ export class ProviderRemovalsTests {
     await started.promise;
 
     await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+    const reset = new Date(host.timer.now() + 3_600_000).toISOString();
+    host.planUsage.record("fake", spare.id, [new PlanWindow(PlanWindowName.Weekly, 100, reset, null, null, false, null, "3p")], new Date(0).toISOString());
     gate.resolve();
     await host.engine.waitForIdle();
 
