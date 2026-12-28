@@ -2989,9 +2989,12 @@ export interface IMessagesService {
    * @param startedIds Replies that have started though they may still be stored as `Pending`; they and what they answer stay where they are.
    * @param startingId A waiting reply that starts now, which then counts as the last one that doesn't wait, or null.
    * @param transaction The transaction to read in.
+   * @param asideIds Started replies that stand aside, as `ReplyWork.standsAside` tells; each counts as waiting, without the message it answers. None
+   *   by default.
    * @returns The place; the chat's end when nothing waits.
    */
-  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds?: readonly string[]): Promise<WaitingPlace>;
 
   /**
    * Moves a chat's waiting replies behind everything else, with room for new messages before them. Each moved message takes its new
@@ -11536,6 +11539,13 @@ export declare class ActiveRun {
   public startOnce(now: string): string;
 
   /**
+   * Gives the reply a new start, as when a turn its provider began on its own went before it.
+   * @param now The new start, in ISO 8601.
+   * @returns The new start.
+   */
+  public startAgain(now: string): string;
+
+  /**
    * True once {@link cancel} or {@link cancelAfterTurn} was called.
    */
   public get isCancelled(): boolean;
@@ -16400,7 +16410,8 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds?: readonly string[]): Promise<WaitingPlace>;
 
   /**
    * @inheritdoc
@@ -19648,6 +19659,29 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param started Called after the start.
    */
   public watchTools(started: () => void): void;
+
+  /**
+   * Whether the turn has shown any work yet, a step other than a note or that it thinks.
+   */
+  public get hasWorked(): boolean;
+
+  /**
+   * Tells that the provider works on the turn, at each step but a note, at its thinking and when it says whether it takes a steer.
+   * @param begun Called before the step is kept.
+   */
+  public watchWork(begun: () => void): void;
+
+  /**
+   * Takes the reply's new sequence after a move in its chat.
+   * @param moved The move, of any chat.
+   */
+  public renumber(moved: MovedMessages): void;
+
+  /**
+   * Saves and shows a new start of the reply; does nothing once it ended.
+   * @param startedAt The new start, in ISO 8601.
+   */
+  public startAgainAsync(startedAt: string): Promise<void>;
 
   /**
    * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends.
@@ -25390,6 +25424,21 @@ export declare class ReplyWork {
    * Whether the reply has ended: its turn ran, or it was cancelled before it started.
    */
   public get isEnded(): boolean;
+
+  /**
+   * Whether the reply stands aside: it has started, but its provider first runs a turn of its own, so its row stays behind that turn's reply.
+   */
+  public get standsAside(): boolean;
+
+  /**
+   * Lets a turn the provider began on its own go before this reply.
+   */
+  public standAside(): void;
+
+  /**
+   * Ends `standsAside` once the provider works on this reply.
+   */
+  public standBack(): void;
 
   /**
    * Settles once the reply has ended.

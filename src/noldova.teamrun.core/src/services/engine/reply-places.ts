@@ -41,7 +41,7 @@ export class ReplyPlaces {
   }
 
   public beforeWaitingAsync(chatId: string, transaction: SqlTransaction): Promise<WaitingPlace> {
-    return this.messages.findWaitingPlaceAsync(chatId, this.startedIds(), null, transaction);
+    return this.messages.findWaitingPlaceAsync(chatId, this.startedIds(), null, transaction, this.asideIds());
   }
 
   public async makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages> {
@@ -71,11 +71,49 @@ export class ReplyPlaces {
       this.makeRoomAsync(await this.messages.findWaitingPlaceAsync(chatId, this.startedIds(), id, transaction), 0, transaction)));
   }
 
+  public letAhead(source: Message, precedesReply: boolean): void {
+    for (const item of this.items()) {
+      const { id, chatId, teammateId } = item.message;
+      if (chatId === source.chatId && teammateId === source.teammateId && (id !== source.id || precedesReply) && item.isStarted && !item.isEnded
+        && Object.isNull(item.wake) && this.state.replyRuns.get(item)?.hasWorked !== true)
+        item.standAside();
+    }
+  }
+
+  public listAside(source: Message): readonly ReplyWork[] {
+    return this.items().filter(t => t.standsAside && !t.isEnded && t.message.chatId === source.chatId && t.message.teammateId === source.teammateId);
+  }
+
+  public async standBackAsync(item: ReplyWork, startedAt: string): Promise<void> {
+    const { id, chatId } = item.message;
+    const moved = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      if (!item.standsAside)
+        return null;
+      const place = await this.messages.findWaitingPlaceAsync(chatId, this.startedIds(), id, transaction, this.asideIds());
+      const made = await this.makeRoomAsync(place, 0, transaction);
+      item.standBack();
+      return made;
+    });
+    if (Object.isNull(moved))
+      return;
+    this.tell(moved);
+    item.beginTurn(item.run.startAgain(startedAt));
+    const run = this.state.replyRuns.get(item);
+    if (!Object.isUndefined(run)) {
+      await run.startAgainAsync(startedAt);
+      return;
+    }
+    await this.messages.updateAsync(item.message);
+    this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
+  }
+
   public tell(moved: MovedMessages, inserted: readonly Message[] = []): void {
     if (moved.isEmpty)
       return;
     for (const item of [...this.state.groups.values(), [...this.state.opening]].flat())
       item.renumber(moved);
+    for (const run of this.state.replyRuns.values())
+      run.renumber(moved);
     const messages = [...inserted, ...moved.messages].toSorted((t, u) => t.sequence - u.sequence);
     this.events.publish(new Event(EventName.MessagesMoved, new MessagesMovedPayload(moved.chatId, messages).toJson()));
   }
@@ -86,6 +124,14 @@ export class ReplyPlaces {
   }
 
   private startedIds(): readonly string[] {
-    return [...this.state.groups.values()].flat().filter(t => t.isStarted || t.keepsPlace).map(t => t.message.id);
+    return this.items().filter(t => !t.standsAside && (t.isStarted || t.keepsPlace)).map(t => t.message.id);
+  }
+
+  private asideIds(): readonly string[] {
+    return this.items().filter(t => t.standsAside).map(t => t.message.id);
+  }
+
+  private items(): readonly ReplyWork[] {
+    return [...this.state.groups.values()].flat();
   }
 }

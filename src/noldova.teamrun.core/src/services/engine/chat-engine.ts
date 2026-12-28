@@ -2266,6 +2266,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     run.guardMode(this.modeGate);
     run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
     run.watchTools(() => this.waitingNotes.offer(item));
+    run.watchWork(() => {
+      if (item.standsAside)
+        this.track(item.message.chatId, this.places.standBackAsync(item, new Date().toISOString()));
+    });
     run.countUses(this.registry.uses);
     run.followUpdates(this.state.agentStops, item, this.owedComparisons);
     run.keepWith(new RunKeeper(() => this.keepAgain(item), repair => this.noteUnsaved(item, repair)));

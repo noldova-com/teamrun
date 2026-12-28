@@ -80,6 +80,7 @@ import { ModeGateItem } from "../../models/mode-gate-item.js";
 import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import type { MovableCommand } from "../../models/movable-command.js";
 import type { MoveNote } from "../../models/move-note.js";
+import type { MovedMessages } from "../../models/moved-messages.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
 import type { ReminderReport } from "../../models/reminder-report.js";
@@ -189,6 +190,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly windows: ToolWindows = new ToolWindows();
   private readonly runningTools: RunningTools = new RunningTools();
   private toolStarted: (() => void) | null = null;
+  private workBegun: (() => void) | null = null;
+  private worked: boolean = false;
   private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
   private heldFor: SteerHold | null = null;
   private failedTurn: TurnResult | null = null;
@@ -378,6 +381,24 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public get usesTool(): boolean {
     return this.isTurnOpen && this.runningTools.isAny;
+  }
+
+  public get hasWorked(): boolean {
+    return this.worked;
+  }
+
+  public watchWork(begun: () => void): void {
+    this.workBegun = begun;
+  }
+
+  public renumber(moved: MovedMessages): void {
+    this.message = moved.placed(this.message);
+    this.shown.renumber(moved);
+  }
+
+  public async startAgainAsync(startedAt: string): Promise<void> {
+    if (!this.finished)
+      await this.updateAsync(t => t.withStart(startedAt));
   }
 
   public watchTools(started: () => void): void {
@@ -788,6 +809,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async takeDetailAsync(reported: TurnDetail, isStreamed: boolean): Promise<void> {
     if (!this.finished) {
+      if (reported.kind !== DetailKind.Note)
+        this.noteWork();
       this.noteReport(reported);
       await this.noteDetailAsync(reported, isStreamed);
       return;
@@ -804,6 +827,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       if (await this.isStoredAsync())
         await this.noteDetailAsync(this.rowOf(detail), isStreamed);
     });
+  }
+
+  private noteWork(): void {
+    this.worked = true;
+    this.workBegun?.();
   }
 
   private async followAfterTurnAsync(follow: () => Promise<void>): Promise<void> {
@@ -841,6 +869,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public onThinking(): void {
     if (this.finished || this.thinkingReported)
       return;
+    this.noteWork();
     this.thinkingReported = true;
     this.events.publish(new Event(EventName.ReplyThinking, new MessageIdParams(this.message.id).toJson()));
   }
@@ -1151,6 +1180,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const isHoldChanged = this.heldFor !== hold;
     this.steerTo = steer;
     this.heldFor = hold;
+    if (!Object.isNull(steer) || !Object.isNull(hold))
+      this.workBegun?.();
     if ((!Object.isNull(steer) || isHoldChanged) && !Object.isNull(this.steerable))
       void this.steerable(isHoldChanged).catch((error: unknown) =>
         this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));

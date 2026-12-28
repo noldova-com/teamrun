@@ -2333,7 +2333,8 @@ export class Resources {
   public static readonly triggerSequenceColumn: string = "triggerSequence";
   public static readonly selectWaitingRows: string =
     `SELECT p.id, p.sequence, u.id AS triggerId, u.sequence AS triggerSequence FROM (SELECT id, chatId, sequence, json_extract(${Resources.formatStoredJson(null)}, '$.inReplyTo') AS inReplyTo `
-    + `FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND status = '${MessageStatus.Pending}') p LEFT JOIN messages u ON u.id = p.inReplyTo AND u.chatId = p.chatId `
+    + `FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} `
+    + `AND (status = '${MessageStatus.Pending}' OR id IN (SELECT value FROM json_each(?)))) p LEFT JOIN messages u ON u.id = p.inReplyTo AND u.chatId = p.chatId `
     + `AND json_extract(${Resources.formatStoredJson("u")}, '$.author') = '${MessageAuthor.User}' AND EXISTS (SELECT 1 FROM messages n WHERE n.chatId = u.chatId `
     + `AND n.sequence = u.sequence + 1 AND n.status = '${MessageStatus.Pending}' AND json_extract(${Resources.formatStoredJson("n")}, '$.inReplyTo') = u.id) ORDER BY p.sequence`;
   public static readonly selectRowsFromSequence: string = "SELECT id, sequence FROM messages WHERE chatId = ? AND sequence >= ? ORDER BY sequence";

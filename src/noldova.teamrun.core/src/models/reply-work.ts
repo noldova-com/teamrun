@@ -30,6 +30,7 @@ export class ReplyWork {
   private asked: Message;
   private unknown: boolean = false;
   private placed: boolean = false;
+  private aside: boolean = false;
   private expected: number = 0;
 
   public readonly instructions: string | null;
@@ -112,6 +113,10 @@ export class ReplyWork {
 
   public get keepsPlace(): boolean {
     return this.placed;
+  }
+
+  public get standsAside(): boolean {
+    return this.aside;
   }
 
   public get expectsHandOff(): boolean {
@@ -201,6 +206,14 @@ export class ReplyWork {
 
   public keepPlace(): void {
     this.placed = true;
+  }
+
+  public standAside(): void {
+    this.aside = true;
+  }
+
+  public standBack(): void {
+    this.aside = false;
   }
 
   public start(): void {

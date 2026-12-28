@@ -253,6 +253,8 @@ export class WakeTurns {
       if (Object.isNull(current) || current.projectId !== chat.projectId || Object.isNull(await this.messages.findAsync(source.id, transaction))
         || (wake.followsStop && (wake.precedesReply || await this.isMessageNextAsync(current, source, transaction))))
         return null;
+      if (!wake.waitsItsTurn)
+        this.places.letAhead(source, wake.precedesReply);
       const place = wake.waitsItsTurn ? await this.places.lastAsync(source.chatId, transaction) : await this.places.beforeWaitingAsync(source.chatId, transaction);
       const created = new Message(Guid.createVersion7().toString(), source.chatId, place.sequence,
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
@@ -330,7 +332,13 @@ export class WakeTurns {
 
   private followAhead(item: ReplyWork, wake: WakeTurn, folder: WorkFolder): void {
     item.start();
-    const following = this.followWithToolsAsync(item, wake, folder).finally(() => this.releaseWake(item));
+    const following = this.followWithToolsAsync(item, wake, folder).finally(async () => {
+      this.releaseWake(item);
+      await this.settleSafelyAsync(item.message.chatId, async () => {
+        for (const held of this.places.listAside(item.message))
+          await this.places.standBackAsync(held, new Date().toISOString());
+      });
+    });
     following.catch(WakeTurns.ignore);
     this.followed.set(item, following);
   }
