@@ -189,7 +189,7 @@ export class UsageFormatterService {
   }
 
   public accountLine(usage: PlanUsage | null, account: string): string {
-    return Resources.formatAccountLine(account, this.accountState(usage));
+    return Resources.formatProviderLine(account, this.accountState(usage));
   }
 
   private accountState(usage: PlanUsage | null): string {
@@ -197,17 +197,17 @@ export class UsageFormatterService {
       return this.fullState(UsageFormatterService.usedUpUntilOf(usage));
     const shown = Object.isNull(usage) ? [] : UsageFormatterService.shownOf(usage);
     if (shown.length === 0)
-      return Resources.noAccountUsageLabel;
+      return Resources.noProviderUsageLabel;
     const fullest = shown.filter(t => !Object.isNull(t.resetsAt)).toSorted((a, b) => UsageFormatterService.usedOf(b) - UsageFormatterService.usedOf(a)).at(0);
     return shown.flatMap(t => {
       const figure = Resources.formatPlanShort(Resources.planWindowListLabels[t.name], UsageFormatterService.figureOf(t, true));
       return t !== fullest || Object.isNull(t.resetsAt) ? [figure] : [figure, Resources.formatResets(this.shortResetOf(Date.parse(t.resetsAt)))];
-    }).join(Resources.accountPartSeparator);
+    }).join(Resources.providerPartSeparator);
   }
 
   private fullState(until: string | null): string {
     if (Object.isNull(until) || Date.parse(until) <= this.clock.now())
-      return Resources.fullAccountLabel;
+      return Resources.fullProviderLabel;
     return Resources.formatFullUntil(this.times.timeOn(until, this.clock.now()));
   }
 

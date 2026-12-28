@@ -1157,9 +1157,9 @@ export class Resources {
     [PlanWindowName.Credits]: "credits",
     [PlanWindowName.Quota]: "quota"
   };
-  public static readonly fullAccountLabel: string = "full";
-  public static readonly noAccountUsageLabel: string = "no usage reported";
-  public static readonly accountPartSeparator: string = ", ";
+  public static readonly fullProviderLabel: string = "full";
+  public static readonly noProviderUsageLabel: string = "no usage reported";
+  public static readonly providerPartSeparator: string = ", ";
   public static readonly replyErrorGlyph: IconName = "error";
   public static readonly unsentMessageTitle: string = "Couldn't send a message";
   public static readonly leadingMentionPattern: RegExp = /^@([^\s,:;]+)/u;
@@ -5052,16 +5052,16 @@ export class Resources {
     return `${provider}: ${state.charAt(0).toLowerCase()}${state.slice(1)}.`;
   }
 
-  public static formatAccountInUse(account: string): string {
-    return `${account}, in use`;
+  public static formatProviderInUse(provider: string): string {
+    return `${provider}, in use`;
   }
 
-  public static formatAccountLine(account: string, state: string): string {
-    return `${account}: ${state}.`;
+  public static formatProviderLine(provider: string, state: string): string {
+    return `${provider}: ${state}.`;
   }
 
   public static formatFullUntil(time: string): string {
-    return `${Resources.fullAccountLabel} until ${time}`;
+    return `${Resources.fullProviderLabel} until ${time}`;
   }
 
   public static formatResets(time: string): string {

@@ -1347,7 +1347,7 @@ export class ComposerComponent {
     const { provider, usage } = accounts.inUse;
     const isOneOfSeveral = this.store.enabledProviders().filter(t => t.kind === provider.kind).length > 1;
     return this.usage.planStatus(usage, this.accountLabelOf(provider), isOneOfSeveral ? provider.label : null,
-      accounts.all.map(t => this.usage.accountLine(t.usage, t === accounts.inUse ? Resources.formatAccountInUse(this.accountNameOf(t, accounts))
+      accounts.all.map(t => this.usage.accountLine(t.usage, t === accounts.inUse ? Resources.formatProviderInUse(this.accountNameOf(t, accounts))
         : this.accountNameOf(t, accounts))));
   }
 

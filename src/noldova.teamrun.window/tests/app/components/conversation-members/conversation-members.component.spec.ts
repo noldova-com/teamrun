@@ -226,6 +226,18 @@ describe("ConversationMembersComponent", () => {
 
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Work · gpt-5 · High"));
     PointerEventsFixture.leave(member("Alice"));
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
+
+    context.emit(EventName.MessageCreated, new Message("r9", SampleData.conversation.id, 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [],
+      new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), "s1", false),
+      SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice").toJson());
+    await fixture.whenStable();
+    PointerEventsFixture.enter(member("Alice"));
+
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
+    expect(store.workingReplies().map(t => t.id)).toContain("r9");
+    expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent).not.toContain(Resources.usedUpLabel);
+    PointerEventsFixture.leave(member("Alice"));
   });
 
   it("names in a member's tooltip the model and effort chosen in this chat, and says when that model's plan is used up", async () => {
