@@ -57,15 +57,15 @@ import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ChatPullRequestIconsComponent } from "../chat-pull-request-icons/chat-pull-request-icons.component";
 import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
+import { ContextMenuOpenedDirective } from "../context-menu-opened.directive";
 import { OrganizationTypeIconComponent } from "../organization-type-icon/organization-type-icon.component";
-import { ContextMenuStateDirective } from "../pages/pages-view/context-menu-state.directive";
 import { RenameDialogComponent } from "../rename-dialog/rename-dialog.component";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 import { TreeItemDirective } from "./tree-item.directive";
 
 @Component({
   selector: "nol-teamrun-projects-view",
-  imports: [CdkDrag, CdkDragHandle, CdkDropList, CdkScrollable, ChatPullRequestIconsComponent, ContextMenuStateDirective, ContextMenuTriggerDirective,
+  imports: [CdkDrag, CdkDragHandle, CdkDropList, CdkScrollable, ChatPullRequestIconsComponent, ContextMenuOpenedDirective, ContextMenuTriggerDirective,
     IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, NgTemplateOutlet, OrganizationTypeIconComponent,
     SectionHeaderActionDirective, SectionHeaderComponent, TeammateStatusComponent, TooltipDirective, TreeItemDirective],
   providers: [ChatStoreService.provider, ProjectsLayoutService.provider],
