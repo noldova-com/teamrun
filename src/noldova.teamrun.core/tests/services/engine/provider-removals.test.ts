@@ -74,6 +74,21 @@ export class ProviderRemovalsTests {
   }
 
   @TestMethod
+  public async passesAnEntryWhoseProviderIsNoLongerThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = await ProviderRemovalsTests.providersAsync(host);
+    const { id, fallbacks } = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, [spare]);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(id, { fallbacks: [new TeammateFallback("gone"), ...fallbacks] }));
+
+    const asked = await ProviderRemovalsTests.previewAsync(host, work);
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+
+    const now = await host.teammates.findAsync(id);
+    Assert.areEqual("Bob Own Spare", asked);
+    Assert.areEqual([spare.id, spare.id].join(), [now?.providerId, now?.worksOn?.providerId].join());
+  }
+
+  @TestMethod
   public async takesTheAccountOutOfTheListOfATeammateThatIsNotOnIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
