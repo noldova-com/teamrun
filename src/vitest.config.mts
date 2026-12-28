@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { ShortScreenshotNames } from "@noldova/ui.components.angular/testing/node";
+import { playwright } from "@vitest/browser-playwright";
 import { parseSync } from "vite";
 import { defineConfig } from "vitest/config";
 
@@ -23,6 +24,7 @@ import { PreBundleRun } from "../scripts/angular/pre-bundle-run.ts";
 import { RunningTests } from "../scripts/angular/running-tests.ts";
 import { SpecTransformCheck } from "../scripts/angular/spec-transform-check.ts";
 import { TestHangGuard } from "../scripts/angular/test-hang-guard.ts";
+import { UncappedFrames } from "../scripts/angular/uncapped-frames.ts";
 
 const compilerOptions: { paths: Record<string, string[]> } = JSON.parse(readFileSync(new URL("./tsconfig.spec.json", import.meta.url), "utf8")).compilerOptions;
 const runningTests = new RunningTests(new NodeDelays());
@@ -34,6 +36,7 @@ export default defineConfig({
     new PreBundleRun(fileURLToPath(new URL("..", import.meta.url)), process.env),
     new ClassMetadataCoverage(),
     new KeptConnections(),
+    process.env["TEAMRUN_WINDOW_DOCS_SHOTS"] === "1" ? null : new UncappedFrames(playwright),
     new BrowserSessionDiagnostics(),
     new TestHangGuard(),
     new PreBundleCheck((file, code) => parseSync(file, code, { sourceType: "module" }).errors,
