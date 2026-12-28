@@ -312,6 +312,50 @@ export class ProviderRemovalsTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async namesNoAccountWhenNoOwnOneThatCanReplyIsLeftThoughItWorksOnAnother(isSpareListed: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = ProviderRemovalsTests.cloudOf(host);
+    const [work, spare] = await ProviderRemovalsTests.providersAsync(host);
+    const far = await host.createProviderAsync("cloud", "Far");
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, isSpareListed ? [spare, far] : [far], "ask");
+    const [strict, other] = [await ProviderRemovalsTests.chatWithAsync(host, bob), await ProviderRemovalsTests.chatWithAsync(host, bob)];
+    const chat = await ProviderRemovalsTests.chatWithAsync(host, bob);
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(strict.id, bob.id, "look"));
+    cloud.modeIds = ["check", "free"];
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(spare.id, false));
+    await ProviderRemovalsTests.askAsync(host, chat, bob);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await ProviderRemovalsTests.askAsync(host, other, bob);
+
+    const asked = await ProviderRemovalsTests.previewAsync(host, work);
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+
+    const now = await host.teammates.findAsync(bob.id);
+    Assert.areEqual([isSpareListed ? spare.id : work.id, far.id].join(), [now?.providerId, now?.worksOn?.providerId].join());
+    Assert.areEqual("Bob Own null", asked);
+    Assert.areEqual(String.empty, await ProviderRemovalsTests.notesAsync(host, chat));
+  }
+
+  @TestMethod
+  public async namesNoAccountWhenTheOwnOneIsTurnedOffAndTheOneItWorksOnIsRemoved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, [spare, third]);
+    const chat = await ProviderRemovalsTests.chatWithAsync(host, bob);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await ProviderRemovalsTests.askAsync(host, chat, bob);
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(work.id, false));
+
+    const asked = await ProviderRemovalsTests.previewAsync(host, spare);
+    await host.engine.deleteProviderAsync(new ProviderIdParams(spare.id));
+
+    Assert.areEqual("Bob WorksOn null", asked);
+    Assert.isFalse((await ProviderRemovalsTests.notesAsync(host, chat)).includes("was removed"));
+  }
+
+  @TestMethod
   public async passesOverAnEntryWithoutAModeAsStrictAndNeverLoosensAnyChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const cloud = ProviderRemovalsTests.cloudOf(host);
