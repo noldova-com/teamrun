@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { cp } from "node:fs/promises";
+import { cp, rm } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -17,6 +17,7 @@ import { PackageException } from "./package.exception.ts";
 
 export class AppBundle {
   private static readonly READ_PACKAGE: string = path.join("node_modules", "@noldova", "browser");
+  private static readonly STACKS_FILE: string = "source-stacks.mjs";
   private static readonly COPY_FOLDER_PREFIX: string = "teamrun-app-bundle-";
 
   private readonly folder: string;
@@ -25,6 +26,10 @@ export class AppBundle {
   public constructor(folder: string, folders: TemporaryFolder = new TemporaryFolder()) {
     this.folder = folder;
     this.folders = folders;
+  }
+
+  public async forgetAsync(): Promise<void> {
+    await rm(path.join(this.folder, AppBundle.STACKS_FILE), { force: true });
   }
 
   public async runAsync(bundleAsync: () => Promise<number | null>): Promise<number | null> {

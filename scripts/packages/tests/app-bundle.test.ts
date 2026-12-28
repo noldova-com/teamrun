@@ -75,6 +75,17 @@ describe("AppBundle", () => {
     assert.deepEqual(watched.made.map(t => existsSync(t)), [false]);
   });
 
+  it("forgets an earlier bundling, whose file the app's folder keeps through a new install, and does nothing where there was none", async () => {
+    const stacks = path.join(root, "source-stacks.mjs");
+    await writeFile(stacks, "stacks");
+
+    await new AppBundle(root, watched).forgetAsync();
+    assert.equal(existsSync(stacks), false);
+    await new AppBundle(root, watched).forgetAsync();
+
+    assert.equal(await readFile(path.join(browser, "index.js"), "utf8"), "whole");
+  });
+
   it("refuses an app that isn't installed before it bundles anything", async () => {
     let bundled = 0;
     await rm(browser, { recursive: true });

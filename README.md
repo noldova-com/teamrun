@@ -57,7 +57,8 @@ A change to the app's dependencies, or to the TeamRun packages' own dependencies
 TeamRun's packages come from the checkout's build, never from a release, so the app always runs the code beside it, and `npm run install:app` and `npm run lock:app` refuse an `app/package.json` that pins `@noldova/teamrun` at anything but the root `package.json`'s version.
 `npm run build:app` builds the app with `npm run build` in `app/`.
 `npm run bundle:app` then puts the code of the app's installed `@noldova/` packages into a few files per package with Noldova Desktop's `bundle`, as a packaged app has it, so the app starts sooner; CI does it for the end-to-end specs on Windows.
-It runs once for an install: `npm run install:app` and `npm run build:app` bring the separate files back.
+It runs once for an install.
+`npm run install:app` and `npm run build:app` bring the separate files back, and the install removes `app/source-stacks.mjs`, which Noldova Desktop writes for the bundled code's error stacks and takes as the sign of an earlier bundling.
 `desktop.unbundledPackages` in `app/package.json` names the packages that stay as they are.
 The script fails when another package can't be bundled, and when the list names one that can; Noldova Desktop's output gives each package's reason, so a package's new version can need a change to the list.
 Afterwards it puts back the Browser package's own files, which some specs' fixtures read by path; the app doesn't load them.

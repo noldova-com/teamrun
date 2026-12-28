@@ -8,5 +8,6 @@ node_modules/
 .DS_Store
 Thumbs.db
 /app/_build/
+/app/source-stacks.mjs
 /app/src/generated/
 /src/noldova.teamrun.docs/_build/

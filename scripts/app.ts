@@ -158,6 +158,7 @@ export class App {
     const result = await this.npm.runAsync(InstallArguments.APP, this.folder);
     if (!result.isSuccessful)
       throw new ProcessException(`"npm ${InstallArguments.APP.join(" ")}" in app/ failed with exit code ${result.exitCode}: ${result.errorOutput.trim()}`);
+    await new AppBundle(this.folder).forgetAsync();
     return new OptionalPackages(this.folder, InstallPlatform.current()).findLeftOut();
   }
 
