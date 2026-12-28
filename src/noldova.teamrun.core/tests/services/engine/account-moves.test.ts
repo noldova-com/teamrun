@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, Resources, SignInCheck, UsageLimit } from "@noldova/teamrun.core";
+import { ChatEngine, Resources, SignInCheck, TurnDetail, UsageLimit } from "@noldova/teamrun.core";
 import {
   AuthStatus, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, ErrorCode,
   EventName, Harness, MessageListParams, MessageSendParams, MethodName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderKind, Request,
@@ -100,6 +100,36 @@ export class AccountMovesTests {
     Assert.areEqual("false,true,true,false,false", accounts.join());
     Assert.isFalse((await host.teammates.findAsync(bob.id))?.worksOnChosen ?? true);
     Assert.isNull((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.worksOn ?? null);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsTheMoveMadeWhileAReplyBuildsItsHandoverToTheAccountBefore(isInOneChat: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    const third = await host.createProviderAsync("fake", "Third");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [spare, third].map(t => new TeammateFallback(t.id, "fake-small", "low")) }));
+    const reading = Promise.withResolvers<void>();
+    const summary = Promise.withResolvers<string | null>();
+    host.adapter.readCompaction = (): Promise<string | null> => {
+      reading.resolve();
+      return summary.promise;
+    };
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    await AccountMovesTests.askAsync(host, chat, "one");
+    host.adapter.extraDetails = [];
+    const place = isInOneChat ? chat.id : null;
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], place, spare.id));
+
+    const asking = AccountMovesTests.askAsync(host, chat, "two");
+    await reading.promise;
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], place, third.id));
+    summary.resolve("The work so far.");
+    await asking;
+    await AccountMovesTests.askAsync(host, chat, "three");
+
+    Assert.areEqual([work.id, spare.id, third.id].join(), AccountMovesTests.accountsOf(host));
   }
 
   @TestMethod

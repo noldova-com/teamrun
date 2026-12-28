@@ -21331,11 +21331,12 @@ export interface ITeammatesService {
 
   /**
    * Keeps the entry a teammate works on, in its `worksOn`.
-   * @param teammate The teammate as the entry was chosen for it; when it has another own account since, or Sustain is off, nothing changes.
+   * @param teammate The teammate as the entry was chosen for it; nothing changes when it has another own account or works on another entry since, or with
+   * Sustain off.
    * @param entry The entry.
    * @param transaction The transaction to write in; one of its own by default.
    * @param isChosen Whether the person chose the account by hand, so the teammate stays on it, also on another kind of provider, until it is used up;
-   * `false` by default, which keeps an earlier choice of the same account.
+   * `false` by default, which keeps an earlier choice of the same account. A choice counts whatever the teammate works on since.
    * @returns Whether it changed.
    */
   setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;

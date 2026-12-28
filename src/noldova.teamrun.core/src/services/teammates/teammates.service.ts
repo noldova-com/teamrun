@@ -139,10 +139,11 @@ export class TeammatesService implements ITeammatesService {
     if (Object.isUndefined(transaction))
       return await this.context.database.connection.runInTransactionAsync(t => this.setWorksOnAsync(teammate, entry, t, isChosen));
     const current = await this.findAsync(teammate.id, transaction);
-    if (Object.isNull(current) || !current.sustain || current.providerId !== teammate.providerId)
+    if (Object.isNull(current) || !current.sustain || current.providerId !== teammate.providerId
+      || !isChosen && (!current.isWorkingOn(teammate.worksOn) || current.worksOnChosen !== teammate.worksOnChosen))
       return false;
     const next = current.withWorksOn(entry, isChosen || current.worksOnChosen && current.worksOn?.providerId === entry.providerId);
-    if (current.worksOn?.equals(entry) === true && current.worksOnChosen === next.worksOnChosen)
+    if (current.isWorkingOn(entry) && current.worksOnChosen === next.worksOnChosen)
       return false;
     await this.saveAsync(next, transaction);
     return true;

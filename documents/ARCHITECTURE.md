@@ -4928,6 +4928,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - The entry a teammate works on is `Teammate.worksOn`, in its own JSON, so it holds in all its chats and through a restart, goes out on the change feed and is removed with the teammate.
   `ReplySustain.keepWorksOnAsync` keeps it as a turn starts, a wake, a reminder or a background command's result as much as a message, unless that entry is out; a teammate without one, such as one stored before it, goes by the account the chat's session is on, and otherwise by its own entry.
 - The person's own choice of an account counts at once: `TeammateUpdateParams.applyTo` sets `worksOn` to the teammate's own entry when the update names a provider, the same one too, and the chat's move back to the teammate's own provider sets it as well, so the next turn runs there; turning Sustain off clears it.
+  A choice made while a reply is starting stays, too: the reply keeps its own entry in `worksOn` only while that is still what it was when the entry was chosen.
   In a chat where the person chose another provider, the session's account counts instead of `worksOn`, and its turns don't change `worksOn`.
 - Teammates move to another account of their own lists by hand through `MethodName.TeammateMoveTo`, which the window's menus, `teamrun_move_teammates` and `teamrun.moveTeammates` all call: `AccountMoves` weighs each teammate first, writes all the moves in one transaction and answers for each teammate, so one that can't move doesn't stop the others, while an unknown teammate, chat or provider refuses the whole call.
   It refuses a teammate with Sustain off, an account outside its list, one that is used up, with its reset, one that can't reply, and one of another kind with no mode within the teammate's own; it changes no provider, list or permission mode.
@@ -4936,6 +4937,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   The latest move wins: moving the whole teammate, choosing its provider in its dialog or turning Sustain off clears the `worksOn` of its chats (`TeammatesService.updateAsync` and `AccountMoves` ask `ChatsService.followTeammateAsync` for it in their own transaction), except in one where the person chose another provider, and choosing a provider in a chat clears that chat's.
   A chat's `worksOn` also goes once its account is used up, and the chat then goes on as any other.
   A running turn isn't touched, since its entry was chosen as it started; the next one takes the new account and shows its one quiet line.
+  A move made while a reply is starting stays: the reply doesn't store its own entry over it.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.
   Every entry's provider reports its limits, so an entry that is in either has room or will move the teammate on at its first limit.
 - An entry whose sign-in has expired is in like any other; its turns fail with the sign-in error as today, and the person signs in again.
