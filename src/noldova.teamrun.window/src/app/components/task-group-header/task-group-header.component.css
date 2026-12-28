@@ -73,7 +73,7 @@
 .tasks-twistie {
   flex: none;
   width: var(--nol-icon);
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
   font-weight: normal;
   line-height: 1;

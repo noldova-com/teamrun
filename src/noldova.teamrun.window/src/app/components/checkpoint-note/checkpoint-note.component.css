@@ -63,7 +63,7 @@
 }
 
 .nol-teamrun-checkpoint-note-setting .nol-teamrun-checkpoint-note-glyph {
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
 }
 
 .nol-teamrun-checkpoint-note-setting-text {

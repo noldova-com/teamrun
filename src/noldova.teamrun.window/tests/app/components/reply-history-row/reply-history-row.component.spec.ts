@@ -1486,7 +1486,7 @@ describe("ReplyHistoryRowComponent", () => {
       AppearanceFixture.expectPixels(chevron.top + chevron.height / 2, header.top + header.height / 2);
       expect(copy.left).toBeGreaterThanOrEqual(chevron.right + gap - 0.5);
       if (forcedColors !== "active")
-        expect(getComputedStyle(within(plan.toggle, ".chevron")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
+        expect(getComputedStyle(within(plan.toggle, ".chevron")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
       plan.toggle.click();
       await fixture.whenStable();
       AppearanceFixture.expectPixels(plan.card.getBoundingClientRect().height, open);

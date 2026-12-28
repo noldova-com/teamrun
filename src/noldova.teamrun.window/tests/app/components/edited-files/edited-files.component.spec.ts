@@ -25,6 +25,7 @@ import { RelativePathCase } from "../../../fixtures/relative-path-case.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
 import { ShownPath } from "../../../fixtures/shown-path.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("EditedFilesComponent", () => {
@@ -546,6 +547,7 @@ describe("EditedFilesComponent", () => {
         expect(opened?.backgroundColor).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "panel"));
         expect([closed?.backgroundColor, getComputedStyle(files.element).backgroundColor])
           .toEqual(["rgba(0, 0, 0, 0)", AppearanceFixture.readColor(FixtureTheme.theme, mode, "raised")]);
+        expect(getComputedStyle(files.one(".glyph")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
       }
       RowSize.expectCorners(Required.of(files.all(".files > li")[0]));
     });
@@ -724,7 +726,7 @@ describe("EditedFilesComponent", () => {
       AppearanceFixture.expectPixels(box(directory).left, box(path).left);
       AppearanceFixture.expectPixels(fileName.getBoundingClientRect().left, box(directory).right);
       AppearanceFixture.expectPixels(middle(fileName.getBoundingClientRect()), middle(box(directory)));
-      expect(getComputedStyle(directory).color).toBe(getComputedStyle(glyph).color);
+      expect(getComputedStyle(directory).color).toBe(forcedColors === "active" ? getComputedStyle(glyph).color : TokenColor.read("--nol-text-muted", directory));
       if (forcedColors === "none")
         expect(getComputedStyle(directory).color).not.toBe(getComputedStyle(path).color);
       const kind = PartReads.one(name, ".kind");

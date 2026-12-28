@@ -87,6 +87,10 @@
   font-size: var(--nol-icon);
 }
 
+.nol-teamrun-page-bar:not(.nol-teamrun-page-bar-warning) .nol-teamrun-page-bar-glyph {
+  color: var(--nol-icon-color);
+}
+
 .nol-teamrun-page-bar-message {
   flex: 1 1 5rem;
   min-width: 0;
@@ -130,7 +134,7 @@
 .nol-teamrun-page-state-glyph {
   width: 2.5rem;
   height: 2.5rem;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: 2.5rem;
 }
 

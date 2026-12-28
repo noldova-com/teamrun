@@ -184,7 +184,7 @@
 
 .nol-teamrun-resets-chevron {
   flex: none;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
   line-height: 1;
 }

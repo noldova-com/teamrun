@@ -375,7 +375,7 @@ describe("PagesViewComponent", () => {
 
       const fills = [...element().querySelectorAll(".row")].map(t => getComputedStyle(t).backgroundColor);
       expect([fills[1], getComputedStyle(PartReads.elementOf(rows()[0]?.querySelector(".glyph"))).color, getComputedStyle(PartReads.elementOf(rows()[0]?.querySelector(".title"))).color])
-        .toEqual([AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "text"),
+        .toEqual([AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"),
           AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-strong")]);
     });
   });

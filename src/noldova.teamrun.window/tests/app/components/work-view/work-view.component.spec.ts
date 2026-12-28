@@ -971,7 +971,7 @@ describe("WorkViewComponent", () => {
           .toEqual([token("--nol-text-muted", place), token("--nol-added", place), token("--nol-removed", place)]);
     });
 
-    it("puts a chat's sign in the place of a teammate's avatar, as wide, centred on its line and muted, or in the text's colour when forced", async () => {
+    it("puts a chat's sign in the place of a teammate's avatar, as wide, centred on its line and in the icon color, or in the text's colour when forced", async () => {
       const shown = await showAsync();
       await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
       const sign = PartReads.one(headOf(shown, "First"), ".chat");
@@ -984,7 +984,7 @@ describe("WorkViewComponent", () => {
       AppearanceFixture.expectPixels(signBox.height, AppearanceFixture.measureLook("icon"));
       AppearanceFixture.expectPixels(signBox.top + signBox.height / 2, headBox.top + headBox.height / 2);
       const text = PartReads.one(headOf(shown, "First"), ".name");
-      expect(getComputedStyle(sign).color).toBe(forcedColors === "active" ? getComputedStyle(text).color : TokenColor.read("--nol-text-muted", sign));
+      expect(getComputedStyle(sign).color).toBe(forcedColors === "active" ? getComputedStyle(text).color : TokenColor.read("--nol-icon-color", sign));
     });
   });
 });
