@@ -9,9 +9,10 @@
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { type Page, expect } from "playwright/test";
+import { type Page, type TestInfo, expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
+import { DrawnFrames } from "./fixtures/drawn-frames.ts";
 import { HiddenPage } from "./fixtures/hidden-page.ts";
 import { LinkedSite } from "./fixtures/linked-site.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
@@ -155,25 +156,95 @@ test("attaches each composer's draft, whether it may send, and the stored messag
   expect([read("messages.txt").startsWith("chats: 0 "), read("messages.txt").includes("First message.")]).toEqual([true, true]);
 });
 
-test("attaches the frames the window drew before and after its picture for a test that failed, and says when it drew none", async ({ app }, testInfo) => {
+const drawAsync = (page: Page, frames: number): Promise<void> => page.evaluate(limit => {
+  const drawn = new Map<FrameRequestCallback, number>();
+  globalThis.requestAnimationFrame = (callback): number => {
+    const count = drawn.get(callback) ?? 0;
+    if (count < limit) {
+      drawn.set(callback, count + 1);
+      setTimeout(() => callback(performance.now()));
+    }
+    return 0;
+  };
+}, frames);
+
+test("attaches the frames a failed test's window drew right before its picture and right after it, each under its own name", async ({ app }, testInfo) => {
   const page = await app.openChatAsync();
-  const window = await app.electronApp.browserWindow(page);
-  const framesAsync = async (): Promise<readonly boolean[]> => {
-    await app.attachAsync(testInfo, true);
-    const body = String(testInfo.attachments.filter(t => t.name === "frames-0.txt").at(-1)?.body ?? "");
-    return [...body.matchAll(/^(?:before|after) its picture: .*"frames":(\d+).*"isVisible":(true|false)/gm)].flatMap(t => [Number(t[1]) > 0, t[2] === "true"]);
+  await drawAsync(page, 3);
+  const shootAsync = page.screenshot.bind(page);
+  page.screenshot = async (options): Promise<Buffer> => {
+    const shot = await shootAsync(options);
+    await drawAsync(page, 5);
+    return shot;
   };
 
-  await app.attachAsync(testInfo, false);
-  const passed = testInfo.attachments.some(t => t.name === "frames-0.txt");
-  const shown = await framesAsync();
-  await window.evaluate(t => t.hide());
-  await page.evaluate(() => {
-    globalThis.requestAnimationFrame = (): number => 0;
-  });
-  const stopped = await framesAsync();
+  await app.attachAsync(testInfo, true);
 
-  expect([passed, shown, stopped]).toEqual([false, [true, true, true, true], [false, false, false, false]]);
+  const lines = String(testInfo.attachments.find(t => t.name === "frames-0.txt")?.body ?? "").split("\n");
+  expect(lines).toEqual([expect.stringMatching(/^before its picture: \{"frames":3,"window":\{"isVisible":true,/u), expect.stringMatching(/^after its picture: \{"frames":5,"window":\{"isVisible":true,/u)]);
+});
+
+test("says when a window's picture failed or none was taken", () => {
+  expect([DrawnFrames.describe("0", "2", false), DrawnFrames.describe("0", null, false)])
+    .toEqual(["before a picture that failed: 0\nafter a picture that failed: 2", "without a picture: 0"]);
+});
+
+test("stops counting frames at one limit for all windows when none of them answers", async ({ app }) => {
+  const page = await app.openChatAsync();
+  const session = await app.electronApp.context().newCDPSession(page);
+  const frames = new DrawnFrames(app.electronApp, 1_000);
+  const counted: string[] = [];
+  let answer: Promise<unknown> = Promise.resolve();
+  let took = 0;
+  try {
+    await session.send("Debugger.enable");
+    const paused = new Promise<boolean>(resolve => session.once("Debugger.paused", () => resolve(true)));
+    answer = page.evaluate("debugger; 'answered'").catch((error: unknown) => String(error));
+    expect(await TeamRunApp.withinAsync(paused, 10_000, false)).toBe(true);
+    const began = performance.now();
+    for (let window = 0; window < 5; window++)
+      counted.push(await frames.countAsync(page));
+    took = performance.now() - began;
+  }
+  finally {
+    await session.detach();
+  }
+
+  expect(counted).toEqual(Array.from({ length: 5 }, () => "not counted, as counting took over 1000 ms for all windows"));
+  expect(took).toBeLessThan(2_000);
+  expect(await answer).toBe("answered");
+});
+
+const infoOf = (testInfo: TestInfo, status: TestInfo["status"], expectedStatus: TestInfo["expectedStatus"], attached: string[]): TestInfo => {
+  const info: TestInfo = Object.create(testInfo);
+  return Object.assign(info, {
+    status,
+    expectedStatus,
+    attach: (name: string): Promise<void> => {
+      attached.push(name);
+      return name.startsWith("frames-") ? Promise.reject(new Error("The report couldn't be written.")) : Promise.resolve();
+    }
+  });
+};
+
+test("counts no frames for a test that passed its own checks where a failure is expected", async ({}, testInfo) => {
+  const attached: string[] = [];
+
+  await new TeamRunApp().runAsync(infoOf(testInfo, "passed", "failed", attached), async app => void await app.openChatAsync());
+
+  expect([attached.includes("composers-0.txt"), attached.includes("frames-0.txt")]).toEqual([true, false]);
+});
+
+test("keeps a test's own error and the rest of what it attaches when the frames can't be attached", async ({}, testInfo) => {
+  const attached: string[] = [];
+
+  const run = new TeamRunApp().runAsync(infoOf(testInfo, "passed", "passed", attached), async app => {
+    await app.openChatAsync();
+    throw new Error("The test's own error.");
+  });
+
+  await expect(run).rejects.toThrow("The test's own error.");
+  expect(attached.filter(t => ["frames-0.txt", "composers-0.txt", "messages.txt"].includes(t))).toEqual(["frames-0.txt", "composers-0.txt", "messages.txt"]);
 });
 
 test("attaches the split Send button's state for a test that failed while a reply runs", async ({ app }, testInfo) => {
