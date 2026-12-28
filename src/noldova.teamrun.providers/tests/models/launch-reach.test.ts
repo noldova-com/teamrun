@@ -52,6 +52,14 @@ export class LaunchReachTests {
   }
 
   @TestMethod
+  public checksASessionsOwnTurnAgainstItsLaunchAndLetsOneWithNoKnownLaunchThrough(): void {
+    const reach = new WakeReach(true, null, []);
+    const launched = LaunchReach.of(LaunchReachTests.request(null, true), false);
+
+    Assert.areEqual("true,false", [launched, undefined].map(t => LaunchReach.checkOf(t)(reach)).join(","));
+  }
+
+  @TestMethod
   public readsNoAccountAndNoServersForATurnOnTheProvidersOwnSignIn(): void {
     const reach = LaunchReach.of(LaunchReachTests.request(null, false), false);
 

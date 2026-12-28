@@ -471,6 +471,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       runGroup: (key, item, folder, lease) => this.runGroup(key, item, folder, lease),
       createRun: (item, folder, requested, message, handed) => this.createRun(item, folder, requested, message, handed),
       releaseWake: item => this.releaseWake(item),
+      endedTaskAsync: (chatId, taskId) => this.tasks?.endedOfAsync(chatId, taskId) ?? Promise.resolve(null),
       runningTasksAsync: chatId => this.runningWork.runningTasksAsync(chatId),
       taskOwnersOf: (chatId, taskIds) => this.tasks?.ownersOf(chatId, taskIds) ?? [],
       restrictionEpochOf: chatId => this.restrictionEpochOf(chatId)

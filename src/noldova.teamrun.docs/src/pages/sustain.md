@@ -106,6 +106,9 @@ A message you sent meanwhile gets its own reply after that one.
 - Each entry is tried once for the same piece of work, so a teammate never goes round the list twice.
 - Quitting TeamRun ends the reply when the next entry hasn't started yet, like any reply still waiting.
 
+What the teammate started before the move isn't lost.
+When a background command or a sub-agent of the earlier account ends, or a reminder set there is due, the teammate answers it on the entry it uses now.
+
 When every entry has been tried or is out, nothing more starts.
 The reply ends with a line such as "Stopped: Claude Code · Work reached its usage limit", which says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
 One notification tells you for every teammate that stops for the same full accounts, such as "All Claude Code accounts are full.", and, when a provider says so, when the first is back, such as "The first one is back on Dec 28, 6:00 AM."

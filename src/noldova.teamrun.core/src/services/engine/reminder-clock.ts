@@ -211,7 +211,7 @@ export class ReminderClock {
     return true;
   }
 
-  private static textOf(reminder: SessionReminder, refusal: string | null, now: number): string {
+  public static textOf(reminder: SessionReminder, refusal: string | null, now: number): string {
     const { prompt } = reminder.reminder;
     return Object.isNull(refusal) ? Resources.formatReminderWake(reminder.dueAt, prompt, new Date(now))
       : Resources.formatReminderShown(reminder.dueAt, prompt, refusal, new Date(now));

@@ -338,21 +338,48 @@ export class LocalCommandsTests {
     chat.starter.signal("go");
     await Wait.reachAsync(() => chat.listener.taskEnds.length === 2, "The commands didn't end.");
     held.resolve(stopped ? wake : null);
-    await Wait.reachAsync(() => chat.listener.droppedTasks.length > 0, "No end was let go.");
+    await Wait.reachAsync(() => chat.listener.droppedTasks.length === 2, "An end wasn't let go.");
     const dropped = [...chat.listener.droppedTasks];
+    const named = chat.listener.wakes.flatMap(t => t.endedTaskIds);
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
 
     Assert.areEqual(JSON.stringify([...chat.listener.owedTasks].sort()), JSON.stringify(dropped.sort()));
-    Assert.areEqual(JSON.stringify([2, 2, 1]), JSON.stringify([dropped.length, chat.listener.droppedTasks.length, chat.listener.wakes.length]));
+    Assert.areEqual(2, chat.listener.droppedTasks.length);
+    Assert.areEqual(stopped ? 1 : named.length, stopped ? chat.listener.wakes.length : new Set(named).size);
+    Assert.isTrue(stopped || named.length === 2, named.join(","));
     Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(["first", "second"].map(t => chat.toldAt(3).includes(`${t}\n[exit code 0]`))));
   }
 
   @TestMethod
-  public async asksForAReplyForAnEndDuringATurnThoughTheOneAskedForBeforeCouldntRunAsync(): Promise<void> {
+  public async namesEveryCommandThatEndedDuringTheReplySoTheAppCanBringThemAllElsewhereAsync(): Promise<void> {
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("one", "first", { background: true }), LocalCommandsTests.play("two", "second", { background: true }),
+      { text: "Looking." });
+    const held = Promise.withResolvers<void>();
+    chat.listener.heldDetail = held.promise;
+    chat.listener.heldDetailText = "Looking.";
+
+    const running = chat.runAsync([], { mode: "allow-all" });
+    await chat.listener.textAsync("Looking.");
+    chat.starter.signal("go");
+    await Wait.reachAsync(() => chat.listener.taskEnds.length === 2, "The commands didn't end.");
+    held.resolve();
+    await running;
+    await Wait.reachAsync(() => chat.listener.droppedTasks.length === 2, "An end wasn't let go.");
+
+    const started = chat.listener.taskStarts.map(t => `${t.taskId} ${t.command}`).sort();
+    Assert.areEqual(JSON.stringify([started]), JSON.stringify(chat.listener.wakes.map(t => t.endedTaskIds.map(u => `${u} ${String(t.endedTaskNames.get(u))}`).sort())));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async asksForAReplyForAnEndDuringATurnThoughTheOneAskedForBeforeCouldntRunAsync(stopped: boolean): Promise<void> {
     await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("one", "first", { background: true }),
       SharedChat.call("run_command", { command: "wait later; echo second", background: true }), { text: "Waiting." }, { text: "Looking." });
     const asked = Promise.withResolvers<WakeTurn | null>();
     chat.listener.heldWake = asked.promise;
+    const wake = new WakeTurn({});
+    wake.cancel();
 
     const first = await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
@@ -364,7 +391,7 @@ export class LocalCommandsTests {
     await chat.listener.textAsync("Looking.");
     chat.starter.signal("later");
     await Wait.reachAsync(() => chat.listener.taskEnds.length === 2, "The second command didn't end.");
-    asked.resolve(null);
+    asked.resolve(stopped ? wake : null);
     await Wait.reachAsync(() => chat.listener.droppedTasks.length > 0, "The first end wasn't let go.");
     held.resolve();
     await running;
