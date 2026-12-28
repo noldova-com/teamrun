@@ -330,7 +330,7 @@ export class ReplySustain {
     const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply));
     for (const id of unkept)
       tried.add(id);
-    const prepared = await this.preparedOfAsync(item, called);
+    const prepared = await this.renewedOfAsync(item, called) ?? item.provenance.requested;
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
     const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
     const summary = await context.compactedAsync(failed, failed)
