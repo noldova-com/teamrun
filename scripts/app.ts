@@ -17,6 +17,7 @@ import { InstallArguments } from "./installs/install-arguments.ts";
 import { InstallPlatform } from "./installs/install-platform.ts";
 import type { LeftOutPackage } from "./installs/left-out-package.ts";
 import { OptionalPackages } from "./installs/optional-packages.ts";
+import { AppBundle } from "./packages/app-bundle.ts";
 import { AppLockfile } from "./packages/app-lockfile.ts";
 import { BuildLayout } from "./packages/build-layout.ts";
 import { PackageBuild } from "./packages/package-build.ts";
@@ -30,11 +31,12 @@ import { NpmCommand } from "./toolchain/npm-command.ts";
 import { JsonFields } from "./totals/json-fields.ts";
 
 export class App {
-  private static readonly USAGE: string = "Usage: npm run install:app | npm run lock:app | npm run build:app | npm run package:app | npm run package:smoke | npm start [-- <argument>...] | npm run seed:stress [-- --pairs <count>] | npm run seed:large -- --gigabytes <size>\n";
+  private static readonly USAGE: string = "Usage: npm run install:app | npm run lock:app | npm run build:app | npm run bundle:app | npm run package:app | npm run package:smoke | npm start [-- <argument>...] | npm run seed:stress [-- --pairs <count>] | npm run seed:large -- --gigabytes <size>\n";
   private static readonly USAGE_EXIT_CODE: number = 2;
   private static readonly INSTALL_COMMAND: string = "install";
   private static readonly LOCK_COMMAND: string = "lock";
   private static readonly BUILD_COMMAND: string = "build";
+  private static readonly BUNDLE_COMMAND: string = "bundle";
   private static readonly PACKAGE_COMMAND: string = "package";
   private static readonly PACKAGE_SMOKE_COMMAND: string = "package-smoke";
   private static readonly START_COMMAND: string = "start";
@@ -58,6 +60,7 @@ export class App {
   private static readonly LISTED_UNLOCKED: number = 5;
   private static readonly WINDOW_INSTALL_ARGUMENTS: readonly string[] = ["run", "install:window"];
   private static readonly APP_BUILD_ARGUMENTS: readonly string[] = ["run", "build"];
+  private static readonly APP_BUNDLE_ARGUMENTS: readonly string[] = ["run", "bundle"];
   private static readonly APP_PACKAGE_ARGUMENTS: readonly string[] = ["run", "package"];
   private static readonly APP_PACKAGE_SMOKE_ARGUMENTS: readonly string[] = ["run", "package:smoke"];
   private static readonly APP_START_ARGUMENTS: readonly string[] = ["start", "--"];
@@ -96,6 +99,8 @@ export class App {
         return await this.lockAsync();
       if (command === App.BUILD_COMMAND && rest.length === 0)
         return await this.runNpmAsync(App.APP_BUILD_ARGUMENTS) ?? 1;
+      if (command === App.BUNDLE_COMMAND && rest.length === 0)
+        return await new AppBundle(this.folder).runAsync(() => this.runNpmAsync(App.APP_BUNDLE_ARGUMENTS)) ?? 1;
       if (command === App.PACKAGE_COMMAND && rest.length === 0)
         return await this.runNpmAsync(App.APP_PACKAGE_ARGUMENTS) ?? 1;
       if (command === App.PACKAGE_SMOKE_COMMAND && rest.length === 0)

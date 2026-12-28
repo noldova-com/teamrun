@@ -47,7 +47,7 @@ jobs:
       end-to-end: e2e
       end-to-end-targets: *targets
       end-to-end-shards: ${{ github.event_name == 'push' && 'linux-x64=3 linux-arm64=3 windows-x64=5 windows-arm64=6 macos-x64=7 macos-arm64=4' || 'linux-x64=3 windows-x64=5 macos-arm64=3' }}
-      end-to-end-prepare: npm run install:app && npm run build:app
+      end-to-end-prepare: npm run install:app && npm run build:app && if [ "$RUNNER_OS" = Windows ]; then npm run bundle:app; fi
       end-to-end-report: _build/e2e
       timeout-minutes: 55
 
