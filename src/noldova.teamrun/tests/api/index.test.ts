@@ -120,7 +120,7 @@ export class TeamRunApiTests {
     const texts = TeamRunApiTests.declarationTexts();
 
     Assert.isTrue(texts.length > 100);
-    Assert.areEqual("", texts.filter(t => /account/i.test(t.replaceAll("Move to account", String.empty))).join(" | "));
+    Assert.areEqual("", texts.filter(t => /account/i.test(t)).join(" | "));
   }
 
   @TestMethod

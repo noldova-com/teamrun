@@ -167,7 +167,7 @@ teamrun teamrun open-folder ~/work/site
 | `remove-provider` | Removes a provider. Its profile folder stays. |
 | `list-models` | Lists a provider's models, with their efforts and the default. |
 | `list-teammates` | Lists teammates, with their provider, account, model, effort, speed, mode, chats and usage, and the chats where you chose other settings. Never a sign-in or a folder. |
-| `move-teammates` | Moves teammates to another account of their [Sustain](sustain.md) lists, and prints for each where it works now or why it wasn't moved. `--chat` moves them in that chat only, or everyone in it when you name no teammate. `--model` picks the entry when a list has the account more than once. |
+| `move-teammates` | Moves teammates to another provider of their [Sustain](sustain.md) lists, and prints for each where it works now or why it wasn't moved. `--chat` moves them in that chat only, or everyone in it when you name no teammate. `--model` picks the entry when a list has the provider more than once. |
 | `live-check` | Sends one test message to a provider, with a chat and a teammate made for it, and deletes both after. `--prompt` sets the message. |
 
 ```sh
