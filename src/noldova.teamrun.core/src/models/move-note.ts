@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import type { HandoverNote } from "../services/sustain/handover-note.js";
 
 export class MoveNote {
   public readonly text: string;
@@ -24,8 +25,16 @@ export class MoveNote {
     this.resetsAt = resetsAt;
   }
 
+  public startedJson(isResumed: boolean, handover: HandoverNote | null): JsonObject {
+    const isLost = !isResumed && [Resources.sustainSessionKept, Resources.sustainSessionResumed].includes(this.session);
+    return { ...this.toJson(), [Resources.sustainSessionField]: isLost ? Resources.sustainSessionLost : this.session,
+      ...isResumed || Object.isNull(handover) ? {}
+        : { [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
+          ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } } };
+  }
+
   public toJson(): JsonObject {
-    return { source: Resources.sustainSource, [Resources.sustainSessionField]: this.session,
+    return { source: Resources.sustainSource, [Resources.sustainSessionField]: null,
       ...Object.isNull(this.full) || Object.isNull(this.resetsAt) ? {}
         : { [Resources.sustainFullField]: this.full, [Resources.sustainResetsAtField]: this.resetsAt } };
   }

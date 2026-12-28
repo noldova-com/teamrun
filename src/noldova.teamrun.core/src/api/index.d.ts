@@ -8199,6 +8199,10 @@ export declare class Resources {
    */
   public static readonly accountsFullField: string;
   /**
+   * The field of `accountsFullField` that tells one set of full accounts from another.
+   */
+  public static readonly accountsFullKeyField: string;
+  /**
    * The field of `accountsFullField` that says which accounts are full.
    */
   public static readonly accountsFullTitleField: string;
@@ -8226,6 +8230,10 @@ export declare class Resources {
    * How a session goes on after a move that starts a new one, since the provider still ran a task in the earlier one.
    */
   public static readonly sustainSessionHeld: string;
+  /**
+   * How a session goes on after a move that would have kept it, when the provider couldn't open it and started a new one.
+   */
+  public static readonly sustainSessionLost: string;
   /**
    * How a session goes on after a move to an account where the teammate has an earlier session in the chat.
    */
@@ -17118,6 +17126,10 @@ export declare class HandoverPrompt {
  */
 export declare class FullAccounts {
   /**
+   * The accounts and pools as one text, the same whatever order they are given in and whatever the title says.
+   */
+  public readonly key: string;
+  /**
    * Which accounts are full: "All Claude Code accounts are full.", or their names when the kind has another account.
    */
   public readonly title: string;
@@ -17126,16 +17138,16 @@ export declare class FullAccounts {
    */
   public readonly back: TimedText | null;
 
-  public constructor(title: string, back: TimedText | null);
+  public constructor(key: string, title: string, back: TimedText | null);
 
   /**
    * Names the accounts.
-   * @param names The full accounts, as `Resources.formatStoppedAccount` names them.
+   * @param accounts The full accounts' names, as `Resources.formatStoppedAccount` writes them, by `LimitedAccount.key`.
    * @param kind The provider kind's display name when they are all of its accounts, or null.
    * @param resetsAt The first reset, or null when none is known.
    * @param now The time the text is written.
    */
-  public static of(names: readonly string[], kind: string | null, resetsAt: string | null, now: Date): FullAccounts;
+  public static of(accounts: ReadonlyMap<string, string>, kind: string | null, resetsAt: string | null, now: Date): FullAccounts;
 
   /**
    * Reads the accounts from an error's payload, or null when it names none.
@@ -17162,7 +17174,7 @@ export declare class MoveNote {
    */
   public readonly text: string;
   /**
-   * How the teammate's session goes on there: one of `Resources`' `sustainSession` texts.
+   * How the teammate's session is meant to go on there: one of `Resources`' `sustainSession` texts.
    */
   public readonly session: string;
   /**
@@ -17177,7 +17189,14 @@ export declare class MoveNote {
   public constructor(text: string, session: string, full: string | null, resetsAt: string | null);
 
   /**
-   * The note's payload.
+   * The note's payload once the turn has started: which session really goes on, and the handover when a new one began.
+   * @param isResumed Whether the provider went on with the session it was given.
+   * @param handover What a new session was sent, or null when that was no handover.
+   */
+  public startedJson(isResumed: boolean, handover: HandoverNote | null): JsonObject;
+
+  /**
+   * The note's payload before the turn starts, or when none does: it names no session.
    */
   public toJson(): JsonObject;
 }
@@ -19456,7 +19475,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param request What to run.
    * @param notes Notes the reply shows before the provider's own details, such as a shared MCP server left out of the session; none by default.
    * @param moved The Sustain note of a turn that moved to another account, shown before the notes; none by default.
-   * @param handover The first prompt the moved turn's new session was sent and what it carried, kept in the Sustain note's payload; none when the turn resumed a session.
+   * @param handover The first prompt the moved turn's new session was sent and what it carried, kept in the Sustain note's payload once a new session started; none when there is no handover.
    * @param posted Whether the engine already posted the Sustain note as the reply's last detail, before TeamRun's own summary ran; it then takes the
    * final text and payload in place, rather than a second note.
    */

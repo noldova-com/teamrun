@@ -85,6 +85,7 @@ import type { QuestionAsk } from "../../models/question-ask.js";
 import type { ReminderReport } from "../../models/reminder-report.js";
 import type { EvidenceDetail } from "../../models/evidence-detail.js";
 import { FullAccounts } from "../../models/full-accounts.js";
+import { LimitedAccount } from "../../models/limited-account.js";
 import { OwedComparison } from "../../models/owed-comparison.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
@@ -209,6 +210,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private unconfirmed: string | null = null;
   private allOut: TimedText | null = null;
   private fullAccounts: FullAccounts | null = null;
+  private moved: MoveNote | null = null;
+  private movedAtSequence: number | null = null;
+  private movedHandover: HandoverNote | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
   private memberBefore: ChatMember | null | undefined = undefined;
   private followed: Promise<void> = Promise.resolve();
@@ -386,9 +390,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     try {
       await this.startAsync();
       this.writes = this.startWrites();
-      await this.noteMovedAsync(moved, Object.isNull(handover) ? {}
-        : { [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
-          ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, early);
+      await this.noteMovedAsync(moved, early);
+      this.movedHandover = handover;
       await this.noteServersAsync(notes);
       await this.enterUseAsync(adapter);
       const checkpoint = await this.captureAsync();
@@ -716,7 +719,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async answerAsync(note: string, moved: MoveNote | null = null, early: number | null = null, payload: JsonValue = null): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
-    await this.noteMovedAsync(moved, {}, early);
+    await this.noteMovedAsync(moved, early);
     await this.appendDetailAsync(DetailKind.Note, note, payload);
     await this.updateStatusAsync(MessageStatus.Completed, ReplyRun.now());
     this.finished = true;
@@ -730,6 +733,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.provenance = this.provenance.withNativeSession(start.nativeSessionId, start.resumedNativeSession).withRoleApplied(start.roleApplied);
     await this.saveMemberSessionAsync();
     await this.updateProvenanceAsync(false);
+    await this.noteMovedSessionAsync(start.resumedNativeSession);
     const gate = this.startGate;
     if (Object.isNull(gate) || Object.isNull(start.nativeSessionId))
       return;
@@ -1728,8 +1732,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private fullOf(limit: UsageLimit | null): FullAccounts | null {
-    return !Object.isNull(this.allOut) || Object.isNull(limit) || Object.isNull(this.account) ? this.fullAccounts
-      : FullAccounts.of([this.account], null, this.resetsAtOf(limit), new Date());
+    const providerId = this.provenance.providerId;
+    return !Object.isNull(this.allOut) || Object.isNull(limit) || Object.isNull(this.account) || Object.isNull(providerId) ? this.fullAccounts
+      : FullAccounts.of(new Map([[new LimitedAccount(providerId, this.pool).key, this.account]]), null, this.resetsAtOf(limit), new Date());
   }
 
   private static resetOf(resetsAt: string): TimedText {
@@ -2436,7 +2441,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return detail;
   }
 
-  private async noteMovedAsync(moved: MoveNote | null, handover: JsonObject, sequence: number | null): Promise<void> {
+  private async noteMovedAsync(moved: MoveNote | null, sequence: number | null): Promise<void> {
     await this.untilNotedAsync();
     const early = Object.isNull(sequence) ? undefined : this.message.details.find(t => t.sequence === sequence);
     if (Object.isNull(moved)) {
@@ -2444,11 +2449,19 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         await this.updateAsync(message => message.withDetails(message.details.filter(t => t !== early)));
       return;
     }
-    const payload = { ...moved.toJson(), ...handover };
+    this.moved = moved;
     if (Object.isUndefined(early))
-      await this.appendDetailAsync(DetailKind.Note, moved.text, payload);
-    else
-      await this.replaceDetailAsync(early, new TurnDetail(DetailKind.Note, moved.text, payload, null));
+      this.movedAtSequence = (await this.appendDetailAsync(DetailKind.Note, moved.text, moved.toJson())).sequence;
+    else {
+      this.movedAtSequence = early.sequence;
+      await this.replaceDetailAsync(early, new TurnDetail(DetailKind.Note, moved.text, moved.toJson(), null));
+    }
+  }
+
+  private async noteMovedSessionAsync(isResumed: boolean): Promise<void> {
+    const note = this.message.details.find(t => t.sequence === this.movedAtSequence);
+    if (!Object.isNull(this.moved) && !Object.isUndefined(note))
+      await this.replaceDetailAsync(note, new TurnDetail(DetailKind.Note, this.moved.text, this.moved.startedJson(isResumed, this.movedHandover), null));
   }
 
   private async replaceDetailAsync(previous: MessageDetail, detail: TurnDetail, isStreamed: boolean = false): Promise<void> {

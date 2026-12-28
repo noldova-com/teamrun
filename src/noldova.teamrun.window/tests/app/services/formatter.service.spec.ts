@@ -599,12 +599,16 @@ describe("FormatterService", () => {
       { source: "sustain", session: "The same session goes on there.", ...facts }, at);
     const text = `${times.time(at)} \u00b7 Monday is full, Bob goes on with Tuesday`;
     const notes = [move(0, { full: "Monday", resetsAt: at }), move(1, { full: "Monday", resetsAt: day }), move(2, { full: "Monday" }), move(3, { resetsAt: at }),
-      move(4, { carried: ["Messages 1 to 4 whole"] })].map(t => FormatterService.sustainNoteOf(t));
+      move(4, { carried: ["Messages 1 to 4 whole"] }), move(5, { session: null, full: "Monday", resetsAt: at }),
+      move(6, { session: null })].map(t => FormatterService.sustainNoteOf(t));
 
-    expect(notes.map(t => t.text)).toEqual(Array.from({ length: 5 }, () => text));
+    expect(notes.map(t => t.text)).toEqual(Array.from({ length: 7 }, () => text));
     expect(notes.map(t => t.about)).toEqual([[`Monday resets at ${times.time(at)}.`, "The same session goes on there."],
-      [`Monday resets on ${times.shortDateTime(day)}.`, "The same session goes on there."], ...Array.from({ length: 3 }, () => ["The same session goes on there."])]);
-    expect(notes.map(t => t.handover)).toEqual([null, null, null, null, new SustainHandover(["Messages 1 to 4 whole"], null)]);
+      [`Monday resets on ${times.shortDateTime(day)}.`, "The same session goes on there."],
+      ...Array.from({ length: 3 }, () => ["The same session goes on there."]),
+      [`Monday resets at ${times.time(at)}.`], []]);
+    expect(notes.map(t => t.handover)).toEqual([null, null, null, null, new SustainHandover(["Messages 1 to 4 whole"], null), null, null]);
+    expect(notes.map(t => t.opens)).toEqual([true, true, true, true, true, true, false]);
   });
 
   it("combines consecutive thoughts into one thinking step and keeps the steps between them apart", () => {

@@ -167,7 +167,12 @@ export class ReplySustain {
         await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply))) ? null
         : new MoveNote(Resources.formatSustainReturned(this.accountBeside(provider, left), teammate.name), session, null, null));
     return new SustainedSettings(requested, from === entry.providerId || Object.isNull(left) ? null
-      : await this.moveNoteAsync(teammate, left, own.model, provider, entry, session, this.leftWhyOf(left)));
+      : await this.moveNoteAsync(teammate, left, await this.leftModelAsync(reply, left, own), provider, entry, session, this.leftWhyOf(left)));
+  }
+
+  private async leftModelAsync(reply: Message, left: Provider, own: TeammateFallback): Promise<string | null> {
+    const last = (await this.messages.findLastReplyAsync(reply.chatId, reply.teammateId, reply.sequence))?.provenance;
+    return last?.providerId === left.id ? last.requested.model : own.model;
   }
 
   private async moveNoteAsync(teammate: Teammate, left: Provider, model: string | null, provider: Provider, entry: TeammateFallback, session: string,
@@ -319,7 +324,8 @@ export class ReplySustain {
     const entries: string[] = [];
     const times: WrittenTime[] = [];
     const named = new Set<string>();
-    const full: string[] = [];
+    const full = new Map<string, string>();
+    let isOnlyFull = true;
     let first: string | null = null;
     let isDated = false;
     for (const entry of [own, ...teammate.takeOvers]) {
@@ -329,10 +335,12 @@ export class ReplySustain {
       named.add(key);
       for (const provider of providers.filter(t => t.id === entry.providerId)) {
         const account = this.stoppedAccountOf(provider, entry.model);
-        if (await this.sustain.isEntryOutAsync(entry)) {
+        const isOut = await this.sustain.isEntryOutAsync(entry);
+        isOnlyFull &&= isOut;
+        if (isOut) {
           const reset = await this.sustain.resetOfAsync(entry);
           entries.push(Resources.formatSustainEntryReset(account, reset, now, !isDated && !Object.isNull(reset)));
-          full.push(account);
+          full.set(key, account);
           isDated ||= !Object.isNull(reset);
           first = ReplySustain.earlierOf(first, reset);
           if (!Object.isNull(reset))
@@ -346,7 +354,7 @@ export class ReplySustain {
           entries.push(await this.sustain.isTriedAsync(entry, tried) ? Resources.formatSustainEntryTried(account) : Resources.formatSustainEntryUnavailable(account));
       }
     }
-    run.noteAllOut(new TimedText(Resources.formatSustainAllOut(entries), times), full.length < entries.length ? null
+    run.noteAllOut(new TimedText(Resources.formatSustainAllOut(entries), times), !isOnlyFull ? null
       : FullAccounts.of(full, this.wholeKindOf(providers, [own, ...teammate.takeOvers]), first, now));
   }
 

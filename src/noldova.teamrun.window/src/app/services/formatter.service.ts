@@ -340,12 +340,12 @@ export class FormatterService {
     const handover = FormatterService.handoverOf(detail);
     const payload = FormatterService.payloadOf(detail);
     const session = payload?.[Resources.sustainSessionField];
-    if (!Object.isString(session))
+    if (Object.isUndefined(session))
       return new SustainNote(detail.sequence, Resources.usageHandedOffGlyph, detail.text, [], handover);
     const [full, resetsAt] = [payload?.[Resources.sustainFullField], payload?.[Resources.sustainResetsAtField]];
     const reset = Object.isString(full) && Object.isString(resetsAt) ? [FormatterService.resetOf(full, resetsAt, detail.createdAt)] : [];
     return new SustainNote(detail.sequence, Resources.usageHandedOffGlyph, Resources.formatSustainNote(FormatterService.times.time(detail.createdAt), detail.text),
-      [...reset, session], handover);
+      [...reset, ...Object.isString(session) ? [session] : []], handover);
   }
 
   private static resetOf(full: string, resetsAt: string, writtenAt: string): string {

@@ -219,7 +219,7 @@ export class ReplyTurns {
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, memories, true, edits, signal => this.plannedServersAsync(item, folder, run, signal)), shared.notes, moved,
-          Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, noted);
+          this.replySustain.handoverNoteOf(told(freshPrompt), handover, item.provider), noted);
         if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed) {
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
           await this.reminders.releaseAsync(reply.chatId, reply.teammateId);

@@ -1293,6 +1293,7 @@ export class Resources {
   public static readonly sustainCarriedField: string = "carried";
   public static readonly sustainReadsField: string = "reads";
   public static readonly accountsFullField: string = "accountsFull";
+  public static readonly accountsFullKeyField: string = "key";
   public static readonly accountsFullTitleField: string = "title";
   public static readonly sustainSessionField: string = "session";
   public static readonly sustainFullField: string = "full";
@@ -1301,6 +1302,7 @@ export class Resources {
   public static readonly sustainSessionNew: string = "A new session started there, with a handover of the chat.";
   public static readonly sustainSessionHeld: string =
     "A new session started there, with a handover of the chat, since the earlier one was still running a task.";
+  public static readonly sustainSessionLost: string = "Its session couldn't go on there, so a new one started, with a handover of the chat.";
   public static readonly sustainSessionResumed: string = "Its earlier session there goes on, with what was said since.";
   public static readonly sharedMcpServerReservedPrefix: string = "teamrun_";
   public static readonly sharedMcpServerNameReserved: string = "A shared MCP server's name can't start with teamrun_, as TeamRun's own tools do.";

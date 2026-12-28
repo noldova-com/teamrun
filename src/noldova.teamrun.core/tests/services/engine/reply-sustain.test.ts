@@ -332,6 +332,49 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async saysThatANewSessionStartedWhereTheCarriedOrKeptOneCouldntGoOn(isCarried: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    if (isCarried)
+      host.adapter.carrySession = (): Promise<SessionCarry> => Promise.resolve(SessionCarry.Carried);
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    host.adapter.emptied = ["session-1"];
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    if (!isCarried) {
+      host.adapter.limits.delete(work.id);
+      host.timer.jump(ReplySustainTests.hour + 1);
+      await ReplySustainTests.ask(host, chat, bob, "two");
+    }
+
+    const last = host.adapter.requests.at(-1);
+    const [note] = (await ReplySustainTests.sustainDetailsAsync(host, chat)).slice(-1).map(t => ReplySustainTests.objectOf(t.payload));
+    Assert.areEqual("session-1", last?.resumeNativeSessionId);
+    Assert.areEqual(Resources.sustainSessionLost, note?.[Resources.sustainSessionField]);
+    Assert.areEqual(isCarried ? undefined : last?.freshPrompt, note?.[Resources.sustainHandoverField]);
+  }
+
+  @TestMethod
+  public async saysWhenThePoolTheSessionLeftResetsAndNotThePoolOfTheTeammatesOwnModelThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, gemini } = await ReplySustainTests.arrangePoolsAsync(host);
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(gemini.id,
+      { fallbacks: [spare, other].map(t => new TeammateFallback(t.id, "claude-opus", "low")) }));
+    const [ownPool, leftPool] = [48, 24].map(t => new Date(host.timer.now() + t * ReplySustainTests.hour).toISOString());
+    host.adapter.limits.set(`${work.id}/gemini-neon`, new UsageLimit(null));
+    await ReplySustainTests.ask(host, chat, gemini, "one");
+    host.planUsage.record("fake", spare.id, [["gemini", ownPool], ["3p", leftPool]].map(([pool, at]) =>
+      new PlanWindow(PlanWindowName.Weekly, 100, String(at), null, null, false, null, String(pool))), new Date(0).toISOString());
+
+    await ReplySustainTests.ask(host, chat, gemini, "two");
+
+    Assert.areEqual([work.id, spare.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(leftPool, (await ReplySustainTests.movedFieldAsync(host, chat, Resources.sustainResetsAtField)).split("|").at(-1));
+  }
+
+  @TestMethod
   public async keepsALimitThroughARestartOfTheEngine(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
@@ -779,6 +822,26 @@ export class ReplySustainTests {
     const full = FullAccounts.ofPayload(failure?.payload ?? null);
     Assert.areEqual(title, full?.title ?? null);
     Assert.areEqual(Object.isNull(back) ? null : new Date(back * ReplySustainTests.hour).toISOString(), full?.backAt ?? null);
+  }
+
+  @TestMethod
+  public async namesTheSameFullAccountsAlikeForTeammatesThatUseThemInOppositeOrders(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await host.createProviderAsync("fake", "Unused");
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Ann", "Review", spare.id, Harness.Provider, "model-b", "low"));
+    const ann = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id,
+      { sustain: true, fallbacks: [new TeammateFallback(work.id, "fake-small", "low")] }));
+    for (const provider of [work, spare])
+      host.adapter.limits.set(provider.id, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await ReplySustainTests.ask(host, chat, ann, "two");
+
+    const full = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.map(d => FullAccounts.ofPayload(d.payload)))
+      .filter(t => !Object.isNull(t));
+    Assert.areEqual([work.id, spare.id].toSorted().join(", "), [...new Set(full.map(t => t.key))].join("|"));
+    Assert.areEqual(2, full.length);
   }
 
   @TestMethod
@@ -2027,6 +2090,9 @@ export class ReplySustainTests {
     Assert.areEqual(`${MessageStatus.Completed}|${Resources.formatSustainMoved(work.label, spare.label, "Bob")}|true|0`, [last?.status,
       last?.details.filter(t => ReplySustainTests.sourceOf(t.payload) === Resources.sustainSource).map(t => t.text).join(","),
       last?.details.some(t => t.text === Resources.nothingToCompact), host.adapter.requests.length - asked].join("|"));
+    const note = last?.details.find(t => ReplySustainTests.sourceOf(t.payload) === Resources.sustainSource);
+    Assert.areEqual("null undefined", [Resources.sustainSessionField, Resources.sustainHandoverField]
+      .map(t => String(ReplySustainTests.objectOf(note?.payload ?? null)[t])).join(" "));
   }
 
   @TestMethod
