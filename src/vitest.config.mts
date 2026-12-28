@@ -36,7 +36,7 @@ export default defineConfig({
     new PreBundleRun(fileURLToPath(new URL("..", import.meta.url)), process.env),
     new ClassMetadataCoverage(),
     new KeptConnections(),
-    process.env["TEAMRUN_WINDOW_DOCS_SHOTS"] === "1" ? null : new UncappedFrames(playwright),
+    process.platform === "win32" || process.env["TEAMRUN_WINDOW_DOCS_SHOTS"] === "1" ? null : new UncappedFrames(playwright),
     new BrowserSessionDiagnostics(),
     new TestHangGuard(),
     new PreBundleCheck((file, code) => parseSync(file, code, { sourceType: "module" }).errors,
