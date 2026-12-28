@@ -89,20 +89,22 @@ describe("HistoryComponent restyling the rows it draws", () => {
     expect(countRestyled(restyled, inRows)).toBeLessThan(rows);
   });
 
-  it.for([60, 240])("restyles fewer elements in its drawn texts than there are texts while a chat of %s messages draws more", async (messages, context) => {
+  it.for([60, 240])("restyles fewer elements in its kept rows' texts than it keeps rows while a chat of %s messages draws more", async (messages, context) => {
     const [feed, restyled] = await watchAsync(messages, "600px", context);
-    const texts = feed.all(".nol-message-content");
-    const inTexts = inside(texts, "*");
-    expect(texts.length).toBe(countRows(feed));
-    expect(texts.length).toBeLessThan(30);
+    const rows = new Map<HTMLElement, HTMLElement[]>(feed.all(".nol-virtual-list-slot").map(t => [t, inside([t], ".nol-message-content *")]));
+    expect(rows.size).toBeLessThan(30);
+    expect([...rows.values()].every(t => t.length > 0)).toBe(true);
 
     feed.view.element().style.height = "2000px";
     await feed.view.settleAsync();
     context.signal.throwIfAborted();
+    const kept = [...rows].filter(([row]) => row.isConnected);
+    const inTexts = kept.flatMap(([, texts]) => texts);
 
     expect(countRows(feed)).toBeGreaterThan(40);
+    expect(kept.length).toBeGreaterThan(rows.size / 2);
     expect(countReplaced(inTexts)).toBe(0);
-    expect(countRestyled(restyled, inTexts)).toBeLessThan(texts.length);
+    expect(countRestyled(restyled, inTexts)).toBeLessThan(kept.length);
   });
 
   it("restyles of what it has drawn only the row whose style changes when another comes after the last one", async context => {
