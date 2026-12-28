@@ -50,6 +50,19 @@ describe("DialogBackdrop", () => {
       expect([doneWhileMoved, gone.isDone()]).toEqual([false, true]);
     });
 
+    it("ends a backdrop's fade, so one that goes after a fade of a minute is gone at once", async () => {
+      const shown = page.show();
+      shown.style.transition = "opacity 60s";
+      shown.style.opacity = "1";
+      const before = getComputedStyle(shown).opacity;
+      shown.addEventListener("transitionend", () => shown.remove());
+      shown.style.opacity = "0";
+
+      await DialogBackdrop.goneAsync();
+
+      expect([before, shown.isConnected, vi.getTimerCount()]).toEqual(["1", false, 0]);
+    });
+
     it("settles at once, leaving no timer, when the page has no backdrop", async () => {
       await DialogBackdrop.goneAsync();
 

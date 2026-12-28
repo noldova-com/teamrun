@@ -152,6 +152,8 @@ export class Resources {
   public static readonly worksOnField: string = "worksOn";
   public static readonly askUsageField: string = "askUsage";
   public static readonly worksOnChosenField: string = "worksOnChosen";
+  public static readonly goesOnWithField: string = "goesOnWith";
+  public static readonly useField: string = "use";
   public static readonly contextWindowsField: string = "contextWindows";
   public static readonly unavailableReasonField: string = "unavailableReason";
   public static readonly configuredEffortField: string = "configuredEffort";

@@ -73,6 +73,7 @@ export class ReplySustain {
   private readonly keptSessions: KeptSessions;
   private readonly wakes: ChatWakes;
   private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
+  private readonly teammateSettingsOfAsync: IEngineCallbacks["teammateSettingsOfAsync"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
   private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
@@ -101,6 +102,7 @@ export class ReplySustain {
     this.keptSessions = keptSessions;
     this.wakes = wakes;
     this.startedRequestedAsync = callbacks.startedRequestedAsync;
+    this.teammateSettingsOfAsync = callbacks.teammateSettingsOfAsync;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
     this.answersOutsideAsync = callbacks.answersOutsideAsync;
@@ -113,8 +115,28 @@ export class ReplySustain {
     const teammate = await this.teammates.findAsync(reply.teammateId);
     if (Object.isNull(teammate) || !teammate.sustain)
       return null;
-    return this.choiceOfAsync(teammate, item.provenance.requested, reply.chatId, await this.answersOutsideAsync(reply),
+    return this.choiceOfAsync(teammate, await this.preparedOfAsync(item, teammate), reply.chatId, await this.answersOutsideAsync(reply),
       await this.attempts.triedAsync(item.chain, teammate.id));
+  }
+
+  private async preparedOfAsync(item: ReplyWork, teammate: Teammate): Promise<RequestedSettings> {
+    return await this.renewedOfAsync(item, teammate) ?? item.provenance.requested;
+  }
+
+  private async renewedOfAsync(item: ReplyWork, chosen: Teammate): Promise<RequestedSettings | null> {
+    const { chatId } = item.message;
+    const { providerId } = item.provenance;
+    if (Object.isNull(providerId) || !Object.isNull(await this.providers.findAsync(providerId)))
+      return null;
+    const teammate = await this.chats.teammateInAsync(chosen, chatId);
+    const provider = await this.providers.findAsync(teammate.providerId);
+    return Object.isNull(provider) ? null
+      : (await this.teammateSettingsOfAsync(teammate, provider.kind, chatId, await this.answersOutsideAsync(item.message)))
+        .withPlanFirst(await this.plansFirstAsync(chatId, provider.kind, teammate.id));
+  }
+
+  private async startedOfAsync(item: ReplyWork, choice: SustainChoice | null): Promise<RequestedSettings> {
+    return (Object.isNull(choice) ? null : await this.renewedOfAsync(item, choice.teammate)) ?? await this.startedRequestedAsync(item.message);
   }
 
   private async choiceOfAsync(chosen: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
@@ -157,7 +179,7 @@ export class ReplySustain {
       item.moveTo(provider);
     if (Object.isNull(provider) || (entry === own && Object.isNull(ran) && (Object.isNull(from) || from === own.providerId)))
       return null;
-    const requested = entry === own ? await this.startedRequestedAsync(reply)
+    const requested = entry === own ? await this.startedOfAsync(item, choice)
       : await this.fallbackSettingsAsync(teammate, entry, provider.kind, reply.chatId, await this.answersOutsideAsync(reply));
     const left = await this.providers.findAsync(ran?.providerId ?? from ?? own.providerId);
     if (!Object.isNull(ran))
@@ -195,9 +217,8 @@ export class ReplySustain {
     const called = await this.chats.teammateInAsync(teammate, item.message.chatId);
     const pinned = (await this.chats.findMemberAsync(place))?.worksOn ?? null;
     if (!Object.isNull(pinned)) {
-      if (await this.sustain.holdsChoiceAsync(called, pinned))
+      if (await this.sustain.holdsChoiceAsync(called, pinned) || !await this.dropChoiceAsync(place, pinned))
         return;
-      await this.chats.setMemberWorksOnAsync(place, null);
       this.events.publish(new Event(EventName.StateInvalidated, null));
     }
     if (!teammate.isWorkingOn(worksOn) || !Object.isNull(called.ownEntry) || teammate.fallbacks.length === 0 && !teammate.worksOnChosen)
@@ -208,6 +229,16 @@ export class ReplySustain {
       ?? new TeammateFallback(teammate.providerId, teammate.model, teammate.effort);
     if (!await this.sustain.isEntryOutAsync(entry) && await this.teammates.setWorksOnAsync(teammate, entry))
       this.events.publish(new Event(EventName.StateInvalidated, null));
+  }
+
+  private async dropChoiceAsync(place: ChatMemberParams, ended: TeammateFallback): Promise<boolean> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const now = (await this.chats.findMemberAsync(place, transaction))?.worksOn ?? null;
+      if (Object.isNull(now) || !now.equals(ended))
+        return false;
+      await this.chats.setMemberWorksOnAsync(place, null, transaction);
+      return true;
+    });
   }
 
   private async leftModelAsync(reply: Message, left: Provider, own: TeammateFallback): Promise<string | null> {
@@ -240,7 +271,7 @@ export class ReplySustain {
       const choice = await this.chosenAsync(item);
       const first = await this.sustainedAsync(item, choice, null);
       const reply = item.message;
-      const requested = first?.requested ?? await this.startedRequestedAsync(reply);
+      const requested = first?.requested ?? await this.startedOfAsync(item, choice);
       const provider = item.provider;
       const teammateId = reply.teammateId;
       const isUnmoved = Object.isNull(first) && Object.isNull(item.continued);
@@ -309,7 +340,7 @@ export class ReplySustain {
     const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply));
     for (const id of unkept)
       tried.add(id);
-    const prepared = item.provenance.requested;
+    const prepared = await this.preparedOfAsync(item, called);
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
     const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
     const summary = await context.compactedAsync(failed, failed)

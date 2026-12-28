@@ -156,6 +156,10 @@ export class TeammatesService implements ITeammatesService {
     });
   }
 
+  public async replaceAsync(teammate: Teammate, transaction: SqlTransaction): Promise<void> {
+    await this.saveAsync(teammate, transaction);
+  }
+
   private async saveAsync(teammate: Teammate, transaction: SqlTransaction): Promise<Teammate> {
     const json = JSON.stringify(teammate.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.updateTeammate, [TeammateName.key(teammate.name), json, teammate.updatedAt, teammate.id]));

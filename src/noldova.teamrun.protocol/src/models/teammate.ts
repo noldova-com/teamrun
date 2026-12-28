@@ -144,7 +144,7 @@ export class Teammate {
     return Object.isNull(entry) ? null : TeammateFallback.fromReader(entry);
   }
 
-  public withWorksOn(entry: TeammateFallback, isChosen: boolean = false): Teammate {
+  public withWorksOn(entry: TeammateFallback | null, isChosen: boolean = false): Teammate {
     return new Teammate(this.id, this.name, this.role, this.providerId, this.harness, this.model, this.effort, this.createdAt, this.updatedAt, this.speed,
       this.mode, this.contextWindow, this.usageHandOffs, this.sustain, this.fallbacks, this.resetsSoonestFirst, this.ownEntry, this.temporary, entry,
       isChosen, this.askUsage);

@@ -28,6 +28,7 @@ import { BoundedCommand } from "./bounded-command.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
 import { CrashDump } from "./crash-dump.ts";
+import { DrawnFrames } from "./drawn-frames.ts";
 import { HangingStart } from "./hanging-start.ts";
 import { HiddenPage } from "./hidden-page.ts";
 import type { HolderListing } from "./holder-listing.ts";
@@ -781,8 +782,19 @@ export class TeamRunApp {
     process.stdout.write(`${name}:\n${tree}\nconsole:\n${this.console.join("\n")}\n${this.readStoredMessages()}\n`);
   }
 
-  public async attachAsync(testInfo: TestInfo, failed: boolean): Promise<void> {
+  private static async attachFramesAsync(testInfo: TestInfo, index: number, frames: string): Promise<void> {
+    try {
+      process.stdout.write(`drawn frames of window ${index}:\n${frames}\n`);
+      await testInfo.attach(`frames-${index}.txt`, { body: frames, contentType: "text/plain" });
+    }
+    catch (error) {
+      process.stdout.write(`The drawn frames of window ${index} weren't attached: ${String(error)}\n`);
+    }
+  }
+
+  public async attachAsync(testInfo: TestInfo, failed: boolean, countsFrames: boolean = failed): Promise<void> {
     const application = this.application;
+    const frames = countsFrames && !Object.isNull(application) ? new DrawnFrames(application) : null;
     for (const [index, window] of (application?.windows() ?? []).entries()) {
       if (window.isClosed())
         continue;
@@ -790,7 +802,11 @@ export class TeamRunApp {
         await TeamRunApp.endRefusedNavigationAsync(application, window.url());
       const isHidden = !Object.isNull(application)
         && await TeamRunApp.withinAsync(HiddenPage.isHiddenAsync(application, window).catch(() => false), TeamRunApp.SNAPSHOT_TIMEOUT, false);
+      const before = Object.isNull(frames) ? null : await frames.countAsync(window);
       const shot = isHidden ? null : await window.screenshot({ timeout: TeamRunApp.SNAPSHOT_TIMEOUT }).catch(() => null);
+      const after = Object.isNull(frames) || isHidden ? null : await frames.countAsync(window);
+      if (!Object.isNull(before))
+        await TeamRunApp.attachFramesAsync(testInfo, index, DrawnFrames.describe(before, after, !Object.isNull(shot)));
       if (!Object.isNull(shot))
         await testInfo.attach(`window-${index}`, { body: shot, contentType: "image/png" });
       const tree = await window.locator("body").ariaSnapshot({ timeout: TeamRunApp.SNAPSHOT_TIMEOUT }).catch((error: unknown) => String(error));
@@ -915,7 +931,7 @@ export class TeamRunApp {
         if (failed)
           await MachineState.attachAsync(testInfo);
         await this.keepTraceAsync(testInfo, failed);
-        await this.attachAsync(testInfo, failed);
+        await this.attachAsync(testInfo, failed, !isUsed || testInfo.status !== "passed" && testInfo.status !== "skipped");
       }
       finally {
         try {

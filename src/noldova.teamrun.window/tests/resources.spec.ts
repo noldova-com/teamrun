@@ -8,11 +8,12 @@
 
 import "@noldova/context.core";
 import { MergeRule, MergeRuleKind } from "@noldova/git.hosting.protocol";
-import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
+import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState, ProviderUse } from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../src/app/enums/chat-action";
 import { TeammateStatus } from "../src/app/enums/teammate-status";
 import { TeammateStopReason } from "../src/app/enums/teammate-stop-reason";
+import { ProviderRemovalLine } from "../src/app/models/provider-removal-line";
 import { WakeEnding } from "../src/app/models/wake-ending";
 import { Resources } from "../src/resources";
 
@@ -393,15 +394,30 @@ describe("Resources", () => {
     expect(Resources.formatToolInstallFailed("Grok CLI")).toBe("The install command ended without installing Grok CLI. Choose Add to run it again.");
   });
 
+  it("says in the question before a provider's removal who uses it and where each one goes", () => {
+    const [one, more] = [["Reviewer"], ["Reviewer", "Tester", "Writer"]];
+    const said = (use: ProviderUse, names: readonly string[], next: string | null): string =>
+      Resources.formatRemoveQuestion([new ProviderRemovalLine(use, names, next)]).slice(Resources.removeQuestion.length + 1);
+
+    expect([said(ProviderUse.Own, one, "Spare"), said(ProviderUse.Own, more, "Spare")])
+      .toEqual(["@Reviewer uses it and goes on with Spare.", "@Reviewer, @Tester and @Writer use it and go on with Spare."]);
+    expect([said(ProviderUse.WorksOn, one, "Spare"), said(ProviderUse.WorksOn, more, "Spare")])
+      .toEqual(["@Reviewer works on it now and goes on with Spare.", "@Reviewer, @Tester and @Writer work on it now and go on with Spare."]);
+    expect([said(ProviderUse.Chat, one, "Spare"), said(ProviderUse.Chat, more, "Spare")])
+      .toEqual(["@Reviewer uses it in a chat and goes on with Spare there.", "@Reviewer, @Tester and @Writer use it in a chat and go on with Spare there."]);
+    expect([said(ProviderUse.Listed, one, "Spare"), said(ProviderUse.Listed, more, "Spare"), said(ProviderUse.Listed, one, null)]).toEqual([
+      "@Reviewer only has it in their Sustain list and stays on Spare.", "@Reviewer, @Tester and @Writer only have it in their Sustain list and stay on Spare.",
+      "@Reviewer only has it in their Sustain list."]);
+    expect([said(ProviderUse.Own, one, null), said(ProviderUse.WorksOn, more, null)]).toEqual([
+      "@Reviewer uses it and will stop answering until you give them another provider.",
+      "@Reviewer, @Tester and @Writer use it and will stop answering until you give them another provider."]);
+  });
+
   it("words the Teammates, Providers and MCP servers views' questions, row actions, hints and failures", () => {
     expect(Resources.formatRowAction("Edit", "Alice")).toBe("Edit Alice");
     expect(Resources.formatOwnMcpServersUnread("codex was not found")).toBe("TeamRun couldn't read its configuration: codex was not found");
     expect(Resources.formatDeleteTeammate("Alice")).toBe("Delete @Alice? Their memberships will be removed. Existing messages will keep their name.");
     expect(Resources.formatRemoveQuestion([])).toBe("Remove it? Its folder and sign-in stay on this computer.");
-    expect(Resources.formatRemoveQuestion(["Reviewer"]))
-      .toBe("Remove it? Its folder and sign-in stay on this computer. @Reviewer uses it and will stop answering until you give them another provider.");
-    expect(Resources.formatRemoveQuestion(["Reviewer", "Tester", "Writer"]))
-      .toBe("Remove it? Its folder and sign-in stay on this computer. @Reviewer, @Tester and @Writer use it and will stop answering until you give them another provider.");
     expect(Resources.profileHintFor("codex")).toBe(
       "Choose the Codex profile that holds your CLI sign-in (usually the .codex folder in your home directory). TeamRun can sign Codex in too: choose Sign in in the provider's menu.");
     expect(Resources.profileHintFor("claude")).toBe("Choose your Claude CLI profile folder (usually .claude). A Claude desktop login does not necessarily " +

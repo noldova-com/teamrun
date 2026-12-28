@@ -13,8 +13,8 @@ import { CheckState, MergeMethod, type MergeRule, MergeRuleKind, PullRequestActi
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, type FilesNotPutBack,
   MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
-  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
-  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
+  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
+  SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -32,6 +32,7 @@ import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
 import { LowRiskReadWords } from "./app/models/low-risk-read-words";
 import { PanStep } from "./app/models/pan-step";
+import type { ProviderRemovalLine } from "./app/models/provider-removal-line";
 import type { PullRequestQuestion } from "./app/models/pull-request-question";
 import { RelativeTimeUnit } from "./app/models/relative-time-unit";
 import { TeammateColumnShares } from "./app/models/teammate-column-shares";
@@ -5806,12 +5807,28 @@ export class Resources {
     return `${count} more, ${provider} doesn't say when ${count === 1 ? "it ends" : "they end"}`;
   }
 
-  public static formatRemoveQuestion(teammates: readonly string[]): string {
-    const named = teammates.map(t => `@${t}`);
-    if (named.length === 0)
-      return Resources.removeQuestion;
-    const users = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)} use` : `${named.join("")} uses`;
-    return `${Resources.removeQuestion} ${users} it and will stop answering until you give them another provider.`;
+  public static formatRemoveQuestion(lines: readonly ProviderRemovalLine[]): string {
+    return [Resources.removeQuestion, ...lines.map(t => Resources.formatRemovalLine(t))].join(" ");
+  }
+
+  private static formatRemovalLine({ use, names, goesOnWith }: ProviderRemovalLine): string {
+    const who = Resources.formatNames(names.map(t => Resources.formatMention(t)));
+    const isOne = names.length === 1;
+    const goes = isOne ? "goes" : "go";
+    if (use === ProviderUse.Listed) {
+      const listed = `${who} only ${isOne ? "has" : "have"} it in their Sustain list`;
+      return Object.isNull(goesOnWith) ? `${listed}.` : `${listed} and ${isOne ? "stays" : "stay"} on ${goesOnWith}.`;
+    }
+    if (Object.isNull(goesOnWith))
+      return `${who} ${isOne ? "uses" : "use"} it and will stop answering until you give them another provider.`;
+    switch (use) {
+      case ProviderUse.Own:
+        return `${who} ${isOne ? "uses" : "use"} it and ${goes} on with ${goesOnWith}.`;
+      case ProviderUse.WorksOn:
+        return `${who} ${isOne ? "works" : "work"} on it now and ${goes} on with ${goesOnWith}.`;
+      case ProviderUse.Chat:
+        return `${who} ${isOne ? "uses" : "use"} it in a chat and ${goes} on with ${goesOnWith} there.`;
+    }
   }
 
   public static formatNewFolder(dataFolder: string | null, kind: string, name: string): string {
