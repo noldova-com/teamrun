@@ -327,13 +327,13 @@ describe("PageCardComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("sets its title in the link colour at the emphasis weight, and its icon and meta in the muted colour", async () => {
+    it("sets its title in the link colour at the emphasis weight, its icon in the icon colour, and its meta in the muted colour", async () => {
       await create();
       const color = (part: string): string => getComputedStyle(element().querySelector(part) as HTMLElement).color;
 
       expect([color(".title"), getComputedStyle(title()).fontWeight, color(".glyph"), color(".version")]).toEqual([
         AppearanceFixture.readColor(FixtureTheme.theme, mode, "link"), "500",
-        AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted")]);
+        AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted")]);
     });
   });
 });
