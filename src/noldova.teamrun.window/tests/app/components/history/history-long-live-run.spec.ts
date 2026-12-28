@@ -53,7 +53,7 @@ describe("HistoryComponent left open while messages keep coming", () => {
   });
 
   it("keeps the rows of a line in view above another long line, so the line still says the same", async () => {
-    const count = 600;
+    const count = 700;
     for (const name of ["Bob", "Ana"]) {
       for (let index = 0; index < count; index++)
         feed.from(name, `Update ${index} from ${name}.`, 0);
