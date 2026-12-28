@@ -1332,7 +1332,20 @@ export class ChatStoreService {
     const reset = this.sessionResetOf(conversationId, teammateId);
     if (!Object.isNull(context) && !Object.isNull(reset) && (Object.isNull(context.startedAt) || context.startedAt < reset.createdAt))
       return null;
-    return Object.isNull(teammateId) || context?.providerId === this.teammateIn(conversationId, teammateId)?.providerId ? context : null;
+    if (Object.isNull(teammateId) || Object.isNull(context))
+      return context;
+    const teammate = this.teammateIn(conversationId, teammateId);
+    return context.providerId === teammate?.providerId || teammate?.sustain === true && teammate.takeOvers.some(t => t.providerId === context.providerId)
+      ? context : null;
+  }
+
+  public sessionProviderOf(conversationId: string, teammateId: string): string | null {
+    const reset = this.sessionResetOf(conversationId, teammateId);
+    const latest = this.chatThreadsSignal().filter(t => t.conversationId === conversationId && t.teammateId === teammateId)
+      .toSorted((a, b) => b.sequence - a.sequence).at(0);
+    if (!Object.isUndefined(latest) && (Object.isNull(reset) || latest.sequence > reset.sequence))
+      return latest.providerId;
+    return Object.isNull(reset) ? this.membersOf(conversationId).find(t => t.teammateId === teammateId)?.sessionProviderId ?? null : null;
   }
 
   public chatSpeedOf(conversationId: string, teammateId: string | null): ChatSpeed | null {

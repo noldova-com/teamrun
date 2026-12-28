@@ -1141,6 +1141,25 @@ export class Resources {
     [PlanWindowName.Credits]: "Credits",
     [PlanWindowName.Quota]: "Quota"
   };
+  public static readonly planWindowListLabels: Readonly<Record<PlanWindowName, string>> = {
+    [PlanWindowName.FiveHour]: "5-hour",
+    [PlanWindowName.Daily]: "day",
+    [PlanWindowName.Weekly]: "week",
+    [PlanWindowName.WeeklyOpus]: "Opus week",
+    [PlanWindowName.WeeklySonnet]: "Sonnet week",
+    [PlanWindowName.Monthly]: "month",
+    [PlanWindowName.Yearly]: "year",
+    [PlanWindowName.MonthlyPremiumRequests]: "premium",
+    [PlanWindowName.MonthlyChatRequests]: "chat",
+    [PlanWindowName.MonthlyCompletions]: "completions",
+    [PlanWindowName.WeeklyCredits]: "credits week",
+    [PlanWindowName.MonthlyCredits]: "credits month",
+    [PlanWindowName.Credits]: "credits",
+    [PlanWindowName.Quota]: "quota"
+  };
+  public static readonly fullAccountLabel: string = "full";
+  public static readonly noAccountUsageLabel: string = "no usage reported";
+  public static readonly accountPartSeparator: string = ", ";
   public static readonly replyErrorGlyph: IconName = "error";
   public static readonly unsentMessageTitle: string = "Couldn't send a message";
   public static readonly leadingMentionPattern: RegExp = /^@([^\s,:;]+)/u;
@@ -5031,6 +5050,18 @@ export class Resources {
 
   public static formatUsedUpTurn(provider: string, state: string): string {
     return `${provider}: ${state.charAt(0).toLowerCase()}${state.slice(1)}.`;
+  }
+
+  public static formatAccountInUse(account: string): string {
+    return `${account}, in use`;
+  }
+
+  public static formatAccountLine(account: string, state: string): string {
+    return `${account}: ${state}.`;
+  }
+
+  public static formatFullUntil(time: string): string {
+    return `${Resources.fullAccountLabel} until ${time}`;
   }
 
   public static formatResets(time: string): string {

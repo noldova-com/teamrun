@@ -16,7 +16,7 @@ import { HostAccount, HostSignIn } from "@noldova/git.hosting.protocol";
 import {
   AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, ChatResponderParams, DataFolder, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName,
   ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, PullRequestsMatch, RequestedSettings, Teammate,
-  TeammateIssueList, TeammatePullRequestList
+  TeammateFallback, TeammateIssueList, TeammatePullRequestList
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -206,6 +206,22 @@ describe("ConversationMembersComponent", () => {
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
     context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", windows, "2026-10-22T09:00:00.000Z").toJson());
     await fixture.whenStable();
+    PointerEventsFixture.enter(member("Alice"));
+
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Work · gpt-5 · High"));
+    PointerEventsFixture.leave(member("Alice"));
+  });
+
+  it("doesn't say in a member's tooltip that its provider is used up while Sustain has another account to go on with", async () => {
+    await parkPointerAsync();
+    const spare = new Provider("a2", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+    await create(t => {
+      data.teammates = data.teammates.map(u => u.id !== "alice" ? u : new Teammate(u.id, u.name, u.role, u.providerId, u.harness, u.model, u.effort, "t", "t",
+        null, null, null, [], true, [new TeammateFallback("a2")]));
+      t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), spare.toJson()]);
+      t.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)], "2026-10-22T09:00:00.000Z", null, true).toJson()]);
+    });
+
     PointerEventsFixture.enter(member("Alice"));
 
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Work · gpt-5 · High"));

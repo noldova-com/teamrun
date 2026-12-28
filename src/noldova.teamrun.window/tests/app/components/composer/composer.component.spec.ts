@@ -41,6 +41,7 @@ import {
   DiscoveredProfile,
   EventName,
   Harness,
+  LimitPool,
   Message,
   MessageAttachment,
   MessageAuthor,
@@ -82,6 +83,7 @@ import {
   RequestedSettings,
   Resources as ProtocolResources,
   Teammate,
+  TeammateFallback,
   TeammateMention,
   TeammateUpdateParams,
   WaitingMessage,
@@ -11325,6 +11327,70 @@ describe("ComposerComponent", () => {
 
       fixture.destroy();
       expect(statusItem().state()).toBe(UsageFormatterService.hidden);
+    });
+
+    it("shows on the status bar, beside the picker and in the gauge the account the teammate goes on with, and says used up only once no account is left", async () => {
+      PlanUsageStatus.register(context);
+      const week = (providerId: string, percent: number, readAt: string): PlanUsage =>
+        new PlanUsage("codex", providerId, [new PlanWindow(PlanWindowName.Weekly, percent, null)], readAt, null, percent === 100);
+      people.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, null, null, "t", "t", null, null, null, [], true, [new TeammateFallback("a3")])];
+      context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
+        .answer(MethodName.PlanUsageRead, t => {
+          const { providerId } = PlanUsageParams.fromJson(t);
+          return week(String(providerId), providerId === "a1" ? 40 : 60, "2026-10-22T09:00:00.000Z").toJson();
+        });
+      const store = await prepare();
+      await render();
+      await ready();
+      await store.conversationInView("c1");
+      const seen = (): unknown[] => [statusItem().state().text, statusItem().state().icon, providerLine()];
+      const running = new Message("m3", "c1", 3, MessageAuthor.Provider, "m1", MessageStatus.Running, [],
+        new Provenance("a3", SampleData.provenance.requested, SampleData.provenance.observed, "s2", false, null, null,
+          new ReplyUsage(1, 2, null, new ContextUsage(30_000, 200_000, null))), SampleData.timestamp, "2026-10-22T09:00:00.000Z", null, [], "alice", "Alice");
+
+      await Wait.until(() => expect(seen()).toEqual(["Work · Week 40%", "data_usage", "Work · Codex · 60% left"]));
+      await Wait.until(() => expect(statusItem().state().tooltip).toBe("Work, in use: week 40%.\nPersonal: week 60%."));
+      context.emit(EventName.PlanUsageUpdated, week("a1", 100, "2026-10-22T10:00:00.000Z").toJson());
+      context.emit(EventName.MessageCreated, running.toJson());
+      await fixture.whenStable();
+      expect(seen()).toEqual(["Personal · Week 60%", "data_usage", "Personal · Codex · 40% left"]);
+      expect(statusItem().state().tooltip).toBe("Personal, in use: week 60%.\nWork: full.");
+      expect(gauge()?.textContent?.trim()).toBe("Context 15%");
+
+      context.emit(EventName.PlanUsageUpdated, week("a1", 50, "2026-10-22T11:00:00.000Z").toJson());
+      context.emit(EventName.PlanUsageUpdated, week("a3", 100, "2026-10-22T11:00:00.000Z").toJson());
+      await fixture.whenStable();
+      expect(seen()).toEqual(["Personal · Week 100%", "warning", "Personal · Codex"]);
+      context.emit(EventName.PlanUsageUpdated, week("a1", 100, "2026-10-22T12:00:00.000Z").toJson());
+      await fixture.whenStable();
+      expect(seen()).toEqual(["Personal · Week 100%", "warning", `Personal · Codex · ${Resources.usedUpLabel}`]);
+    });
+
+    it("names in the tooltip's list the provider of accounts of several kinds, the limit pool of an account listed twice, and an account that is turned off", async () => {
+      PlanUsageStatus.register(context);
+      const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+      const claude = new Provider("a4", "claude", "Tuesday", "D:/tuesday", AuthStatus.LoggedIn, null, null, null, null, "t");
+      const week = (kind: string, providerId: string, percent: number, pool: string | null = null): PlanUsage =>
+        new PlanUsage(kind, providerId, [new PlanWindow(PlanWindowName.Weekly, percent, null, null, null, false, null, pool)], "2026-10-22T09:00:00.000Z");
+      people.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", null, "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a1", "gpt-other"), new TeammateFallback("a4")])];
+      let own = SampleData.provider;
+      context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }, SampleData.claude.toJson()])
+        .answer(MethodName.ProviderList, () => [own.toJson(), claude.toJson()])
+        .answer(MethodName.PlanUsageList, () => [week("codex", "a1", 40, "rest"), week("claude", "a4", 20)].map(t => t.toJson()))
+        .answer(MethodName.PlanUsageRead, () => week("codex", "a1", 40, "rest").toJson());
+      const store = await prepare();
+      await render();
+      await store.conversationInView("c1");
+
+      await Wait.until(() => expect(statusItem().state().tooltip)
+        .toBe("Work · Codex · Rest, in use: week 40%.\nWork · Codex: no usage reported.\nTuesday · Claude Code: week 20%."));
+      context.emit(EventName.PlanUsageUpdated, week("codex", "a1", 30, "other").toJson());
+      await Wait.until(() => expect(statusItem().state().tooltip)
+        .toBe("Work · Codex · Rest, in use: week 40%.\nWork · Codex · Other: week 30%.\nTuesday · Claude Code: week 20%."));
+      own = SampleData.provider.withEnabled(false);
+      context.emit(EventName.ProviderUpdated, own.toJson());
+      await Wait.until(() => expect(statusItem().state().tooltip).toBe("Work · Codex (disabled), in use: week 40%.\nTuesday · Claude Code: week 20%."));
     });
 
     it("names a provider that is turned off as disabled in the status bar's tooltip", async () => {

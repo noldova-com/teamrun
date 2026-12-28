@@ -35,6 +35,7 @@ import { FormatterService } from "../../services/formatter.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { OrganizationStoreService } from "../../services/organization-store.service";
 import { ScratchFolders } from "../../services/scratch-folders";
+import { TeammateAccountReader } from "../../services/teammate-account.reader";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { CutPathDirective } from "../cut-path.directive";
 import { ScratchDialogComponent } from "../scratch-dialog/scratch-dialog.component";
@@ -59,6 +60,7 @@ export class ConversationMembersComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
+  private readonly accounts: TeammateAccountReader = new TeammateAccountReader(this.store);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly dialogs: DialogService = inject(DialogService);
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, this.dialogs);
@@ -284,7 +286,8 @@ export class ConversationMembersComponent {
 
   protected description(teammate: Teammate): string {
     const settings = this.currentSettingsOf(teammate);
-    const usedUp = this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId, settings.model));
+    const accounts = this.accounts.read(this.conversationId(), teammate, settings.model);
+    const usedUp = accounts?.areUsedUp === true ? this.usage.usedUpLabel(accounts.inUse.usage) : null;
     const state = this.store.isTeammateProviderDisabled(teammate) ? [Resources.providerDisabledLabel]
       : !Object.isNull(this.store.providerStopReason(teammate.providerId)) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
     const provider = this.store.providers().find(t => t.id === teammate.providerId);

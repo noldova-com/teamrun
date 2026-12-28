@@ -29,7 +29,7 @@ import {
 } from "@angular/core";
 
 import "@noldova/context.core";
-import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { type IWindowPartContext, type StatusBarItemState, WindowPartTokens } from "@noldova/desktop.window";
 import {
   AttachmentInput,
   AuthStatus,
@@ -91,6 +91,7 @@ import type { IComposerDrafts } from "../../interfaces/i-composer-drafts";
 import type { IDraftView } from "../../interfaces/i-draft-view";
 import { AbilityRefusal } from "../../models/ability-refusal";
 import { AccessWidths } from "../../models/access-widths";
+import type { AccountUse } from "../../models/account-use";
 import { AnswerSuggestion } from "../../models/answer-suggestion";
 import { CatalogReads } from "../../models/catalog-reads";
 import { CatalogSource } from "../../models/catalog-source";
@@ -120,6 +121,7 @@ import { RefusedMode } from "../../models/refused-mode";
 import type { RewoundDraft } from "../../models/rewound-draft";
 import { SavedAttachment } from "../../models/saved-attachment";
 import { SendTarget } from "../../models/send-target";
+import type { TeammateAccounts } from "../../models/teammate-accounts";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
@@ -133,6 +135,7 @@ import { PlanUsageStatus } from "../../services/plan-usage-status";
 import { ProviderSignOut } from "../../services/provider-sign-out";
 import { SendFailureService } from "../../services/send-failure.service";
 import { SendOrderService } from "../../services/send-order.service";
+import { TeammateAccountReader } from "../../services/teammate-account.reader";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { UnrestrictedModeConfirmation } from "../../services/unrestricted-mode-confirmation";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
@@ -375,7 +378,7 @@ export class ComposerComponent {
   protected readonly modelName: Signal<string | null>;
   protected readonly fixedTeammateId: Signal<string | null>;
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map());
-  private readonly planLabel: Signal<string>;
+  private readonly accounts: Signal<TeammateAccounts | null>;
 
   public readonly conversationId: InputSignal<string> = input.required<string>();
   public readonly teammateId: InputSignal<string | null> = input<string | null>(null);
@@ -496,10 +499,10 @@ export class ComposerComponent {
     this.selectedProvider = computed(() => this.providers().find(t => t.providerId === this.chosenProvider()));
     this.pickedProvider = computed(() => store.memberMoves().get(Resources.formatNoticeKey(this.conversationId(), String(this.responder()?.id))) ?? this.selectedProvider());
     this.chosenProfileDir = computed(() => String(this.responderProvider()?.profileDir));
-    this.planLabel = computed(() => {
-      const disabled = store.providers().find(t => t.id === this.chosenProvider() && !t.enabled);
-      return Object.isUndefined(disabled) ? this.selectedProvider()?.fullLabel ?? String.empty
-        : Resources.formatDisabledProviderOption(ProviderChoice.ofProvider(disabled, store.kinds()).fullLabel);
+    const accountReader = new TeammateAccountReader(store);
+    this.accounts = computed(() => {
+      const responder = this.responder();
+      return Object.isNull(responder) ? null : accountReader.read(this.conversationId(), responder, this.chosenModel());
     });
     this.chatContext = computed(() => this.several() || this.isUnanswered() ? null : store.contextOf(this.conversationId(), this.settingsId()));
     this.contextTeammate = computed(() => String(this.responder()?.name));
@@ -674,12 +677,13 @@ export class ComposerComponent {
       : [this.who(), this.modelName(), ...this.hasEfforts() && Object.isNull(this.effortRefusal()) ? [this.effortName()] : []]
         .filter(t => !Object.isNull(t)).join(Resources.titleSeparator));
     this.providerLine = computed(() => {
-      const kind = this.chosenDescriptor();
-      const provider = this.responderProvider();
-      if (Object.isUndefined(kind) || Object.isUndefined(provider) || this.several())
+      const accounts = this.accounts();
+      if (Object.isUndefined(this.chosenDescriptor()) || Object.isNull(accounts) || this.several())
         return null;
-      const left = this.usage.leftLabel(store.planUsageOf(kind.id, this.chosenProvider(), this.chosenModel()));
-      return [this.providerNameOf(provider), left].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
+      const { provider, usage, hasRoom } = accounts.inUse;
+      const left = hasRoom || accounts.areUsedUp ? this.usage.leftLabel(usage) : null;
+      const name = provider.id === this.chosenProvider() ? this.providerNameOf(provider) : ProviderChoice.ofProvider(provider, store.kinds()).menuLabel;
+      return [name, left].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
     });
     this.summary = computed(() => {
       const responder = this.responder();
@@ -775,13 +779,13 @@ export class ComposerComponent {
       const conversationId = this.conversationId();
       if (store.shownConversationId() !== conversationId)
         return;
-      const kind = this.chosenKind();
-      const provider = this.chosenProvider();
-      const plan = Object.isNull(kind) ? null : store.planUsageOf(kind, provider, this.chosenModel());
-      const shown = this.usage.planStatus(plan, this.planLabel());
+      const accounts = this.accounts();
+      const shown = Object.isNull(accounts) ? UsageFormatterService.hidden : this.planStatusOf(accounts);
+      const unread = accounts?.all.filter(t => Object.isNull(t.usage)) ?? [];
       untracked(() => {
-        if (!Object.isNull(kind) && Object.isNull(plan) && Object.isNull(this.stopReason()))
-          void store.readPlanUsage(kind, provider);
+        if (Object.isNull(this.stopReason()))
+          for (const { provider } of unread)
+            void store.readPlanUsage(provider.kind, provider.id);
         status?.show(conversationId, shown);
       });
     });
@@ -1337,6 +1341,28 @@ export class ComposerComponent {
 
   private threadOf(kind: string | null, providerId: string | null, teammateId: string | null, model: string | null, effort: string | null): ChatThread | null {
     return this.store.followedThreadOf(this.conversationId(), teammateId, kind, providerId, model, effort);
+  }
+
+  private planStatusOf(accounts: TeammateAccounts): StatusBarItemState {
+    const { provider, usage } = accounts.inUse;
+    const isOneOfSeveral = this.store.enabledProviders().filter(t => t.kind === provider.kind).length > 1;
+    return this.usage.planStatus(usage, this.accountLabelOf(provider), isOneOfSeveral ? provider.label : null,
+      accounts.all.map(t => this.usage.accountLine(t.usage, t === accounts.inUse ? Resources.formatAccountInUse(this.accountNameOf(t, accounts))
+        : this.accountNameOf(t, accounts))));
+  }
+
+  private accountNameOf(account: AccountUse, accounts: TeammateAccounts): string {
+    const { provider, usage } = account;
+    const isOneKind = accounts.all.every(t => t.provider.kind === provider.kind);
+    const name = isOneKind ? provider.label : ProviderChoice.ofProvider(provider, this.store.kinds()).menuLabel;
+    const pool = accounts.all.filter(t => t.provider.id === provider.id).length > 1 ? this.store.limitPoolNameOf(provider.kind, usage?.pool ?? null) : null;
+    const label = Object.isNull(pool) ? name : Resources.formatProviderChoice(name, pool);
+    return provider.enabled ? label : Resources.formatDisabledProviderOption(label);
+  }
+
+  private accountLabelOf(provider: Provider): string {
+    const label = ProviderChoice.ofProvider(provider, this.store.kinds()).fullLabel;
+    return provider.enabled ? label : Resources.formatDisabledProviderOption(label);
   }
 
   private catalogOf(teammate: Teammate): ModelCatalog | undefined {

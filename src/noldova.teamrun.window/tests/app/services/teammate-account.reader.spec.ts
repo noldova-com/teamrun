@@ -1,0 +1,159 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+
+import "@noldova/context.core";
+import {
+  AuthStatus, ChatMember, ChatMemberSettings, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName, PlanUsage, PlanWindow,
+  PlanWindowName, Provenance, Provider, Teammate, TeammateFallback
+} from "@noldova/teamrun.protocol";
+
+import type { TeammateAccounts } from "../../../src/app/models/teammate-accounts";
+import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import { TeammateAccountReader } from "../../../src/app/services/teammate-account.reader";
+import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../fixtures/required.fixture";
+import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SessionResets } from "../../fixtures/session-resets.fixture";
+import { TeammateFixture } from "../../fixtures/teammate.fixture";
+import { Wait } from "../../fixtures/wait.fixture";
+
+describe("TeammateAccountReader", () => {
+  const readAt = "2026-10-22T09:00:00.000Z";
+  let context: FakeWindowPartContext;
+  let store: ChatStoreService;
+  let people: TeammateFixture;
+
+  const provider = (id: string, enabled: boolean = true, authStatus: AuthStatus = AuthStatus.LoggedIn): Provider =>
+    new Provider(id, "codex", id.toUpperCase(), `D:/${id}`, authStatus, null, null, null, null, "t", enabled);
+  const plan = (id: string, percent: number, resetsAt: string | null = null, pool: string | null = null): PlanUsage =>
+    new PlanUsage("codex", id, [new PlanWindow(PlanWindowName.Weekly, percent, resetsAt, null, null, false, null, pool)], readAt, null, percent === 100);
+  const teammate = (fallbacks: readonly (string | TeammateFallback)[], sustain: boolean = true, soonest: boolean = true, own: string = "a1"): Teammate =>
+    new Teammate("alice", "Alice", null, own, Harness.Provider, null, null, "t", "t", null, null, null, [], sustain,
+      fallbacks.map(t => typeof t === "string" ? new TeammateFallback(t) : t), soonest);
+  const reply = (sequence: number, providerId: string, status: MessageStatus): Message =>
+    new Message(`r${sequence}`, "c1", sequence, MessageAuthor.Provider, null, status, [],
+      new Provenance(providerId, SampleData.provenance.requested, SampleData.provenance.observed, "s1", false), SampleData.timestamp,
+      status === MessageStatus.Pending ? null : SampleData.timestamp, status === MessageStatus.Completed ? SampleData.timestamp : null, [], "alice", "Alice");
+  const reset = (sequence: number): Message =>
+    new Message(`n${sequence}`, "c1", sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed, [SessionResets.note(SessionResets.payload({
+      teammateId: "alice", teammateName: "Alice" }))], null, SampleData.timestamp, null, SampleData.timestamp);
+  const create = async (alice: Teammate, plans: readonly PlanUsage[], sessionOn: string | null = null,
+    providers: readonly Provider[] = ["a1", "a2", "a3"].map(t => provider(t)), chosen: ChatMemberSettings | null = null): Promise<void> => {
+    people.teammates = [alice];
+    people.members = [new ChatMember("c1", "alice", "t", Object.isNull(sessionOn) ? null : "s0", false, null, chosen, sessionOn)];
+    context.answer(MethodName.ProviderList, () => providers.map(t => t.toJson())).answer(MethodName.PlanUsageList, () => plans.map(t => t.toJson()));
+    store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(plans.every(t => !Object.isNull(store.planUsageOfProvider(String(t.providerId), null)))).toBe(true));
+  };
+  const accounts = (model: string | null = null): TeammateAccounts | null =>
+    new TeammateAccountReader(store).read("c1", Required.of(store.teammateIn("c1", "alice")), model);
+  const order = (): readonly string[] | undefined => accounts()?.all.map(t => t.provider.id);
+
+  beforeEach(() => {
+    context = SampleData.createContext();
+    people = new TeammateFixture(context);
+  });
+
+  afterEach(() => {
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+  });
+
+  it("goes by the teammate's own account while it has usage left, also after its last session was on another one", async () => {
+    await create(teammate(["a2"]), [plan("a1", 20), plan("a2", 77)], "a2");
+
+    expect([order(), accounts()?.areUsedUp]).toEqual([["a1", "a2"], false]);
+  });
+
+  it("stays on the account of the last session while the own one is used up", async () => {
+    await create(teammate(["a2", "a3"], true, false), [plan("a1", 100), plan("a2", 10), plan("a3", 77)], "a3");
+
+    expect([order(), accounts()?.areUsedUp]).toEqual([["a3", "a2", "a1"], false]);
+  });
+
+  it("follows the account of the latest reply's session, and forgets it at a session reset", async () => {
+    await create(teammate(["a2", "a3"], true, false), [plan("a1", 100), plan("a2", 10), plan("a3", 77)], "a2");
+
+    context.emit(EventName.MessageUpdated, reply(7, "a2", MessageStatus.Completed).toJson());
+    context.emit(EventName.MessageUpdated, reply(8, "a3", MessageStatus.Completed).toJson());
+    expect(order()?.at(0)).toBe("a3");
+    context.emit(EventName.MessageCreated, reset(9).toJson());
+    expect([order()?.at(0), store.sessionProviderOf("c1", "alice")]).toEqual(["a2", null]);
+    context.emit(EventName.MessageUpdated, reply(10, "a3", MessageStatus.Completed).toJson());
+    expect(order()?.at(0)).toBe("a3");
+  });
+
+  it("shows the account a running reply is on, even once it is used up, and none for a reply that hasn't started", async () => {
+    await create(teammate(["a2"]), [plan("a1", 20), plan("a2", 100)]);
+
+    context.emit(EventName.MessageCreated, reply(7, "a2", MessageStatus.Pending).toJson());
+    expect(order()?.at(0)).toBe("a1");
+    context.emit(EventName.MessageUpdated, reply(7, "a2", MessageStatus.Running).toJson());
+    expect([order()?.at(0), accounts()?.inUse.hasRoom, accounts()?.areUsedUp]).toEqual(["a2", false, false]);
+    context.emit(EventName.MessageUpdated, reply(7, "a2", MessageStatus.Completed).toJson());
+    expect(order()?.at(0)).toBe("a1");
+  });
+
+  it("goes on with the account that resets soonest, or in the list's order with that option off, before any session", async () => {
+    const plans = [plan("a1", 100), plan("a2", 10), plan("a3", 10, "2026-10-23T09:00:00.000Z")];
+    await create(teammate(["a2", "a3"]), plans);
+    const soonest = order();
+    ChatStoreService.release(context);
+    await create(teammate(["a2", "a3"], true, false), plans);
+
+    expect([soonest, order()]).toEqual([["a3", "a2", "a1"], ["a2", "a3", "a1"]]);
+  });
+
+  it("puts an account whose usage isn't read yet after one whose reset is known", async () => {
+    await create(teammate(["a2", "a3"]), [plan("a1", 100), plan("a3", 10, "2026-10-23T09:00:00.000Z")]);
+
+    expect(order()).toEqual(["a3", "a2", "a1"]);
+  });
+
+  it("is used up only when every account is, and then goes by the own one", async () => {
+    await create(teammate(["a2", "a3"]), [plan("a1", 100), plan("a2", 100), plan("a3", 100)], "a2");
+
+    expect([order(), accounts()?.areUsedUp]).toEqual([["a1", "a2", "a3"], true]);
+  });
+
+  it("counts no other account with Sustain off, nor one that is turned off, signed out or gone", async () => {
+    const plans = [plan("a1", 100), plan("a2", 10), plan("a3", 10)];
+    await create(teammate(["a2", "a3"], false), plans, "a2");
+    const off = [order(), accounts()?.areUsedUp];
+    ChatStoreService.release(context);
+    await create(teammate(["a2", "a3", "gone"]), plans, null, [provider("a1"), provider("a2", false), provider("a3", true, AuthStatus.LoggedOut)]);
+
+    expect([off, [order(), accounts()?.areUsedUp]]).toEqual([[["a1"], true], [["a1"], true]]);
+  });
+
+  it("puts the teammate's own account right after the provider chosen in the chat", async () => {
+    await create(teammate(["a3"]), [plan("a1", 10), plan("a2", 100), plan("a3", 10, readAt)], null, undefined,
+      new ChatMemberSettings(null, null, null, "a2"));
+
+    expect(order()).toEqual(["a1", "a3", "a2"]);
+  });
+
+  it("tells two limit pools of one account apart, and lists an account named twice with the same limits once", async () => {
+    const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
+    await create(teammate([new TeammateFallback("a1", "gpt-other"), new TeammateFallback("a1", "gpt-5"), new TeammateFallback("a1", "gpt-other", "low")]),
+      [plan("a1", 100, null, "rest"), plan("a1", 30, null, "other")], "a1");
+
+    expect(accounts("gpt-5")?.all.map(t => t.usage?.pool)).toEqual(["other", "rest"]);
+  });
+
+  it("knows no accounts when the teammate's own provider is gone", async () => {
+    await create(teammate(["a2"], true, true, "gone"), [plan("a2", 10)]);
+
+    expect(accounts()).toBeNull();
+  });
+});
