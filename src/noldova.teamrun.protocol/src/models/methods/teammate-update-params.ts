@@ -153,7 +153,8 @@ export class TeammateUpdateParams {
       kept(this.harness, teammate.harness), model, effort, teammate.createdAt, updatedAt,
       kept(this.speed, teammate.speed), kept(this.mode, teammate.mode), kept(this.contextWindow, teammate.contextWindow),
       kept(this.usageHandOffs, teammate.usageHandOffs), sustain, kept(this.fallbacks, teammate.fallbacks),
-      kept(this.resetsSoonestFirst, teammate.resetsSoonestFirst), null, teammate.temporary, worksOn);
+      kept(this.resetsSoonestFirst, teammate.resetsSoonestFirst), null, teammate.temporary, worksOn,
+      Object.isUndefined(this.providerId) && teammate.worksOnChosen);
   }
 
   public toJson(): JsonObject {

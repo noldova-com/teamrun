@@ -90,6 +90,7 @@ export class Resources {
   public static readonly invalidTeammateName: string = "A teammate name must be 1 to 100 characters, where a separate accent or vowel sign counts as one: letters, digits, dash or underscore, with single spaces between words.";
   public static readonly teammateWorkFolderUnlisted: string = "The folder a teammate last worked in must be one of its folders.";
   public static readonly invalidHarness: string = "The teammate harness is not supported.";
+  public static readonly teammateMoveUnnamed: string = "A move names at least one teammate or a chat.";
   public static readonly emptyTeammateUpdate: string = "A teammate update must change at least one field.";
   public static readonly teammateUpdateProviderUnread: string = "A teammate update that sets its model, effort, speed or mode must name the provider it read, or a new one.";
   public static readonly invalidTeammateAuthor: string = "A named author requires a teammate id and name on a provider message.";
@@ -149,6 +150,7 @@ export class Resources {
   public static readonly resetsSoonestFirstField: string = "resetsSoonestFirst";
   public static readonly temporaryField: string = "temporary";
   public static readonly worksOnField: string = "worksOn";
+  public static readonly worksOnChosenField: string = "worksOnChosen";
   public static readonly contextWindowsField: string = "contextWindows";
   public static readonly unavailableReasonField: string = "unavailableReason";
   public static readonly configuredEffortField: string = "configuredEffort";
