@@ -2831,8 +2831,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ReplyPlaces` keeps that order with the rows' own sequences: a row stored while others wait, such as a steered message, a divider or a delivered wake, goes before them, and a reply that starts takes its message with it below everything settled (#2076).
   Core moves the rows, their facts, the reading position and the ready wakes' places in the transaction that stores the row, and both rows' changes join the change feed.
   `MessagesMoved` then brings the window every row from the first changed place to the chat's end, before `MessageCreated`, and the store places them in one step, so a reader further up sees no text move.
-  Nothing else moves a row: a reply that has started never moves, and neither does anything before it, so a number kept for one, such as a summary's `throughSequence` or a flag's `messageSequence`, stays right.
-  A chat stored before keeps the order it had.
+  Nothing else moves a row: a reply that has started its work never moves, and neither does anything before it, so a number kept for one, such as a summary's `throughSequence` or a flag's `messageSequence`, stays right.
+  Two replies of one teammate can count as running at once, though its session does one turn at a time: when a background task's end reaches the session before a turn's prompt does, Claude Code answers the task's end first and holds the turn back.
+  So a wake that runs at once goes ahead of the teammate's reply that has reported no step, thinking or place for a steer yet (`ReplyPlaces.letAhead`): that reply counts as a waiting row again, and everything the wake's reply takes in is stored above it.
+  It goes below everything settled, with a new start time, as soon as it reports something, or when the wake's reply ends (`standBackAsync`).
+  Until then the session's tools stay with the wake's reply (`ClaudeChat.lendToWake`), so a tool call such as `teamrun_answer_person` finds the reply that makes it.
+  A chat stored before keeps the order it had, but for such replies: `HeldRepliesMigration` moves each finished one whose first step came after a wake's reply below it had ended to below that reply and the messages it took in.
   While a reply asks the person, a waiting message goes ahead only when none of the teammates it addresses has such a reply, and one held back also holds the person's later messages to the same teammates.
   The teammates a waiting message addresses include those who raised the flags it answers, also when it names others.
   A steer still being handed to the ended reply holds the next reply until its outcome is known.

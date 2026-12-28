@@ -6671,6 +6671,10 @@ export declare class Resources {
   public static readonly saveMessageFacts: string;
   /** The id of {@link WrittenFoldersMigration}. */
   public static readonly writtenFoldersMigrationId: string;
+  /** The id of {@link HeldRepliesMigration}. */
+  public static readonly heldRepliesMigrationId: string;
+  /** Moves each finished reply whose first step came after a background task's reply below it had ended, to below that reply and the messages it took in. */
+  public static readonly moveHeldReplies: readonly string[];
   /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
   public static readonly addWrittenFolders: string;
   /** The column of `messageFacts` with the folders a message's steps wrote in, as `WrittenFolders.formatOf` gives them, or null while they aren't known. */
@@ -24585,6 +24589,14 @@ export declare class TeammateIssuesService implements ITeammateIssuesService {
   public saveTextAsync(params: PullRequestTextParams): Promise<void>;
   public giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   public settleAsync(params: TeammateIssueList): Promise<void>;
+}
+
+/** Moves each reply that waited for a background task's reply below it, in the chats saved while it stood above. */
+export declare class HeldRepliesMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Moves the replies, with the numbers of the messages between, in the message facts, the reading positions and the flags for the person too. */
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** Creates the table for the issues somebody gave to a teammate or took away. */

@@ -526,6 +526,33 @@ export class Resources {
     "CREATE TABLE pushTexts (pushId TEXT NOT NULL PRIMARY KEY REFERENCES branchPushes (id) ON DELETE CASCADE, numbers TEXT NOT NULL)";
   public static readonly addPreviousCommit: string = "ALTER TABLE branchPushes ADD COLUMN previousCommitId TEXT";
   public static readonly previousCommitIdColumn: string = "previousCommitId";
+  public static readonly heldRepliesMigrationId: string = "20261228230000_HeldReplies";
+  public static readonly moveHeldReplies: readonly string[] = [
+    "CREATE TABLE heldReplies AS WITH replies AS (SELECT messageId, chatId, teammateId, sequence, endedAt, "
+      + "lead(endedAt) OVER (PARTITION BY chatId, teammateId ORDER BY sequence) AS nextEndedAt FROM messageFacts WHERE isFinished = 1), "
+      + "held AS MATERIALIZED (SELECT r.messageId, r.chatId, r.teammateId, r.sequence, "
+      + `(SELECT min(json_extract(d.value, '$.createdAt')) FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') <> '${DetailKind.Note}') AS begunAt `
+      + "FROM replies r CROSS JOIN messages m ON m.id = r.messageId WHERE r.nextEndedAt < r.endedAt) "
+      + "SELECT h.messageId AS id, h.chatId, h.teammateId, h.sequence AS place, max(f.sequence) AS after "
+      + "FROM held h CROSS JOIN messageFacts f ON f.teammateId IS h.teammateId AND f.chatId = h.chatId AND f.isFinished = 1 AND f.sequence > h.sequence AND f.endedAt <= h.begunAt "
+      + `CROSS JOIN messages b ON b.id = f.messageId WHERE json_extract(${Resources.formatStoredJson("b")}, '$.details[0].kind') = '${DetailKind.Note}' GROUP BY h.messageId`,
+    "UPDATE heldReplies SET after = max(after, coalesce((SELECT max(m.sequence) FROM messages m WHERE m.chatId = heldReplies.chatId AND m.sequence > heldReplies.place "
+      + `AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d CROSS JOIN messageFacts f ON f.messageId = json_extract(d.value, '$.payload.${ProtocolResources.steeredIntoField}') `
+      + "WHERE f.chatId = heldReplies.chatId AND f.teammateId IS heldReplies.teammateId AND f.sequence > heldReplies.place AND f.sequence <= heldReplies.after)), 0))",
+    "CREATE TABLE heldReplyPlaces AS WITH spans AS (SELECT chatId, min(place) AS first, max(after) AS last FROM heldReplies GROUP BY chatId), "
+      + "rows AS MATERIALIZED (SELECT m.id, m.chatId, m.sequence, coalesce(h.after + 0.5, m.sequence) AS wanted FROM spans s CROSS JOIN messages m "
+      + "ON m.chatId = s.chatId AND m.sequence >= s.first AND m.sequence <= s.last LEFT JOIN heldReplies h ON h.id = m.id), "
+      + "before AS (SELECT chatId, sequence, row_number() OVER (PARTITION BY chatId ORDER BY sequence) AS place FROM rows), "
+      + "now AS (SELECT id, chatId, sequence, row_number() OVER (PARTITION BY chatId ORDER BY wanted, sequence) AS place FROM rows) "
+      + "SELECT n.id, b.sequence FROM now n JOIN before b ON b.chatId = n.chatId AND b.place = n.place WHERE b.sequence <> n.sequence",
+    "UPDATE messages SET sequence = -1 - p.sequence, json = iif(json_valid(json), json_set(json, '$.sequence', p.sequence), json) FROM heldReplyPlaces p WHERE p.id = messages.id",
+    "UPDATE messages SET sequence = -1 - sequence WHERE id IN (SELECT id FROM heldReplyPlaces)",
+    "UPDATE messageFacts SET sequence = p.sequence FROM heldReplyPlaces p WHERE p.id = messageFacts.messageId",
+    "UPDATE readingPositions SET json = json_set(json, '$.sequence', p.sequence) FROM heldReplyPlaces p WHERE json_valid(json) AND p.id = json_extract(json, '$.messageId')",
+    "UPDATE personFlags SET json = json_set(json, '$.messageSequence', p.sequence) FROM heldReplyPlaces p WHERE json_valid(json) AND p.id = personFlags.messageId",
+    "DROP TABLE heldReplyPlaces",
+    "DROP TABLE heldReplies"
+  ];
   public static readonly issueDecisionsMigrationId: string = "20261227100000_IssueDecisions";
   public static readonly createIssueDecisions: string =
     "CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT, host TEXT NOT NULL, path TEXT NOT NULL, number INTEGER NOT NULL, "

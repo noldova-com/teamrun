@@ -2171,6 +2171,51 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async keepsTheToolSessionWithAWakeReplyUntilItEndsAndGivesItToTheTurnThatWaitedForIt(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const tokens = new SessionTokens();
+    const [turn, wake, next] = [new RecordingMcpEndpoint(tokens, "turn"), new RecordingMcpEndpoint(tokens, "wake"), new RecordingMcpEndpoint(tokens, "next")];
+    const [waking, answering] = [new GateStep(), new GateStep()];
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-woken", "none", null, []),
+      SdkMessages.taskStarted("s-woken", "server", undefined, true, "npm start"),
+      SdkMessages.taskStarted("s-woken", "watcher", undefined, true, "npm run watch"),
+      new StampedStep(SdkMessages.success("s-woken", "Started")),
+      SdkMessages.taskNotification("s-woken", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      waking,
+      SdkMessages.success("s-woken", "Stopped"),
+      new WaitForInputStep(),
+      answering,
+      new StampedStep(SdkMessages.success("s-woken", "Next")),
+      new WaitForCloseStep()
+    ]);
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    await listener.wakeTurn.useToolsAsync(ClaudeAdapterTests.toolsOf(wake));
+    const woken = listener.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, turn), listener, new AbortController().signal);
+    tokens.close("turn");
+    await waking.reached;
+
+    const waited = adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Next", "s-woken", next), new RecordingTurnListener(), new AbortController().signal);
+    await Wait.until(() => next.adopted.length > 0, "The turn did not take the tool session.");
+    const during = tokens.find(turn.lastIssued);
+    waking.open();
+    await woken;
+    await answering.reached;
+    const after = tokens.find(turn.lastIssued);
+    answering.open();
+    const result = await waited;
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual("wake,next", [during, after].join());
+  }
+
+  @TestMethod
   public async keepsAChatItsTokenAndItsBackgroundTasksForAMessageMoreThanTheTokensLifetimeAfterItsIssueWhenAWakeUsedItSince(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
