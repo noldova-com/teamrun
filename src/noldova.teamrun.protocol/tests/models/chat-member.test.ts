@@ -134,6 +134,19 @@ export class ChatMemberTests {
   }
 
   @TestMethod
+  public namesTheProvidersItsModeKeepsItFromOnlyOnceGivenAndLosesThemWithAChange(): void {
+    const value = new ChatMember("chat-1", "teammate-1", "2026-12-28T00:00:00Z", "native-1", true, "plan", new ChatMemberSettings(null, "high"), "work");
+    const listed = value.withUnfitProviders(new Set(["spare", "other"]));
+
+    Assert.areEqual("spare,other", ChatMember.fromJson(listed.toJson()).unfitProviderIds.join(","));
+    Assert.areEqual(JSON.stringify({ ...value.toJson(), unfitProviderIds: ["spare", "other"] }), JSON.stringify(listed.toJson()));
+    Assert.isFalse("unfitProviderIds" in value.toJson());
+    Assert.areEqual(0, ChatMember.fromJson(value.toJson()).unfitProviderIds.length);
+    Assert.areEqual(0, listed.withMode("ask").unfitProviderIds.length);
+    Assert.areEqual("$.unfitProviderIds", Assert.throws(() => ChatMember.fromJson({ ...value.toJson(), unfitProviderIds: "spare" }), JsonException).path);
+  }
+
+  @TestMethod
   public validatesConstructorArguments(): void {
     Assert.throws(() => new ChatMember(" ", "teammateId-1", "2026-09-15T00:00:00Z", "native-1", true), ArgumentException);
     Assert.throws(() => new ChatMember("conversationId-1", " ", "2026-09-15T00:00:00Z", "native-1", true), ArgumentException);

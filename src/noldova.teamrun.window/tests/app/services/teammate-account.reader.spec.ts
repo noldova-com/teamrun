@@ -9,9 +9,11 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException } from "@noldova/desktop.window";
 import {
   AuthStatus, ChatMember, ChatMemberSettings, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName, PlanUsage, PlanWindow,
-  PlanWindowName, Provenance, Provider, Teammate, TeammateFallback
+  PlanWindowName, Provenance, Provider, RequestedSettings, Teammate, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import type { TeammateAccounts } from "../../../src/app/models/teammate-accounts";
@@ -55,7 +57,7 @@ describe("TeammateAccountReader", () => {
     await Wait.until(() => expect(plans.every(t => !Object.isNull(store.planUsageOfProvider(String(t.providerId), null)))).toBe(true));
   };
   const accounts = (model: string | null = null): TeammateAccounts | null =>
-    new TeammateAccountReader(store).read("c1", Required.of(store.teammateIn("c1", "alice")), model);
+    new TeammateAccountReader(store).read("c1", Required.of(store.teammateIn("c1", "alice")), new ChatMemberSettings(model, null));
   const order = (): readonly string[] | undefined => accounts()?.all.map(t => t.provider.id);
 
   beforeEach(() => {
@@ -84,6 +86,8 @@ describe("TeammateAccountReader", () => {
     await create(teammate(["a2", "a3"], true, false), [plan("a1", 100), plan("a2", 10), plan("a3", 77)], "a2");
 
     context.emit(EventName.MessageUpdated, reply(7, "a2", MessageStatus.Completed).toJson());
+    context.emit(EventName.MessageCreated, reply(8, "a3", MessageStatus.Running).toJson());
+    expect(store.sessionProviderOf("c1", "alice")).toBe("a3");
     context.emit(EventName.MessageUpdated, reply(8, "a3", MessageStatus.Completed).toJson());
     expect(order()?.at(0)).toBe("a3");
     context.emit(EventName.MessageCreated, reset(9).toJson());
@@ -123,6 +127,83 @@ describe("TeammateAccountReader", () => {
     await create(teammate(["a2", "a3"]), [plan("a1", 100), plan("a2", 100), plan("a3", 100)], "a2");
 
     expect([order(), accounts()?.areUsedUp]).toEqual([["a1", "a2", "a3"], true]);
+  });
+
+  it("passes over an account Core says the chat's mode doesn't fit, also after the mode changes", async () => {
+    const plans = [plan("a1", 100), plan("a2", 10), plan("a3", 20)];
+    await create(teammate(["a2", "a3"], true, false), plans);
+    const unfit: ReadonlyMap<string | null, readonly string[]> = new Map([["read-only", ["a2"]], ["plan", ["a2", "a3"]]]);
+    context.answer(MethodName.ChatListMembers, () => people.members.map(t => t.withUnfitProviders(unfit.get(t.mode) ?? []).toJson()));
+    const seenIn = async (mode: string): Promise<unknown> => {
+      await store.setMemberMode("c1", "alice", mode);
+      return [order(), accounts()?.areUsedUp];
+    };
+
+    expect([await seenIn("edit"), await seenIn("read-only"), await seenIn("plan")])
+      .toEqual([[["a2", "a3", "a1"], false], [["a3", "a1"], false], [["a1"], true]]);
+  });
+
+  it("counts every usable account of a teammate that isn't in the chat", async () => {
+    await create(teammate(["a2"]), [plan("a1", 100), plan("a2", 10)]);
+
+    await store.removeMember("c1", "alice");
+
+    expect(order()).toEqual(["a2", "a1"]);
+  });
+
+  it("saves a teammate also when the chat's members can't be read again", async () => {
+    await create(teammate(["a2"]), [plan("a1", 100), plan("a2", 10)]);
+    let reads = 0;
+    context.answer(MethodName.ChatListMembers, () => {
+      reads += 1;
+      throw new RuntimeRequestException(FailureCode.Unavailable, "The runtime is restarting.");
+    });
+
+    const isSaved = await store.saveTeammate(TeammateUpdateParams.of("alice", { role: "Review" }, "a1"));
+
+    await Wait.until(() => expect(reads).toBe(1));
+    expect([isSaved, order()]).toEqual([true, ["a2", "a1"]]);
+  });
+
+  it("asks Core again which accounts fit once the teammate's own settings change", async () => {
+    await create(teammate(["a2"]), [plan("a1", 100), plan("a2", 10)]);
+    people.members = people.members.map(t => t.withUnfitProviders(["a2"]));
+
+    await store.saveTeammate(TeammateUpdateParams.of("alice", { mode: "read-only" }, "a1"));
+
+    await Wait.until(() => expect(order()).toEqual(["a1"]));
+  });
+
+  it("stays on a running reply's account and limit pool when another pool of it gets room again, and when the list changes", async () => {
+    const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
+    await create(teammate([new TeammateFallback("a1", "gpt-other")]), [plan("a1", 100, null, "rest"), plan("a1", 30, null, "other")]);
+    const seen = (): unknown => [accounts("gpt-5")?.all.map(t => t.usage?.pool), accounts("gpt-5")?.isMoved];
+    const running = new Message("r7", "c1", 7, MessageAuthor.Provider, null, MessageStatus.Running, [],
+      new Provenance("a1", new RequestedSettings("codex", "gpt-other", null), SampleData.provenance.observed, "s1", false), SampleData.timestamp,
+      SampleData.timestamp, null, [], "alice", "Alice");
+    context.emit(EventName.MessageCreated, running.toJson());
+    context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.Weekly, 1, null, null, null, false, null, "rest")],
+      "2026-10-22T10:00:00.000Z").toJson());
+    const reset = seen();
+    await store.saveTeammate(TeammateUpdateParams.of("alice", { sustain: false }, "a1"));
+    const edited = seen();
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
+
+    expect([reset, edited, seen()]).toEqual([[["other", "rest"], true], [["other", "rest"], true], [["rest"], false]]);
+  });
+
+  it("forgets the session of a reply that was stopped before it was sent", async () => {
+    await create(teammate(["a2", "a3"], true, false), [plan("a1", 100), plan("a2", 10), plan("a3", 77)]);
+    const unsent = (status: MessageStatus, session: string | null): Message => new Message("r7", "c1", 7, MessageAuthor.Provider, null, status, [],
+      new Provenance("a3", SampleData.provenance.requested, SampleData.provenance.observed, session, false), SampleData.timestamp, SampleData.timestamp,
+      status === MessageStatus.Running ? null : SampleData.timestamp, [], "alice", "Alice");
+
+    context.emit(EventName.MessageCreated, unsent(MessageStatus.Running, "s7").toJson());
+    const running = order()?.at(0);
+    context.emit(EventName.MessageUpdated, unsent(MessageStatus.Cancelled, null).toJson());
+
+    expect([running, order()?.at(0), store.sessionProviderOf("c1", "alice")]).toEqual(["a3", "a2", null]);
   });
 
   it("counts no other account with Sustain off, nor one that is turned off, signed out or gone", async () => {

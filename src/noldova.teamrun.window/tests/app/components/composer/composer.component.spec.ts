@@ -11366,6 +11366,31 @@ describe("ComposerComponent", () => {
       expect(seen()).toEqual(["Personal · Week 100%", "warning", `Personal · Codex · ${Resources.usedUpLabel}`]);
     });
 
+    it("keeps the item and its list while the account the teammate goes on with has no figures yet, and hides it while none has", async () => {
+      const read = new Set<string | null>();
+      PlanUsageStatus.register(context);
+      const week = (providerId: string, percent: number): PlanUsage =>
+        new PlanUsage("codex", providerId, [new PlanWindow(PlanWindowName.Weekly, percent, null)], "2026-10-22T09:00:00.000Z", null, percent === 100);
+      people.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, null, null, "t", "t", null, null, null, [], true, [new TeammateFallback("a3")])];
+      context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]).answer(MethodName.PlanUsageRead, t => {
+        read.add(PlanUsageParams.fromJson(t).providerId);
+        return null;
+      });
+      const store = await prepare();
+      await render();
+      await store.conversationInView("c1");
+      const seen = (): unknown[] => [statusItem().state().isHidden, statusItem().state().text, statusItem().state().tooltip];
+
+      await Wait.until(() => expect([...read].toSorted()).toEqual(["a1", "a3"]));
+      expect(statusItem().state().isHidden).toBe(true);
+      context.emit(EventName.PlanUsageUpdated, week("a1", 100).toJson());
+      await fixture.whenStable();
+      expect(seen()).toEqual([false, "Personal · No usage reported", "Personal, in use: no usage reported.\nWork: full."]);
+      context.emit(EventName.PlanUsageUpdated, week("a3", 60).toJson());
+      await fixture.whenStable();
+      expect(seen()).toEqual([false, "Personal · Week 60%", "Personal, in use: week 60%.\nWork: full."]);
+    });
+
     it("names in the tooltip's list the provider of accounts of several kinds, the limit pool of an account listed twice, and an account that is turned off", async () => {
       PlanUsageStatus.register(context);
       const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());

@@ -502,7 +502,8 @@ export class ComposerComponent {
     const accountReader = new TeammateAccountReader(store);
     this.accounts = computed(() => {
       const responder = this.responder();
-      return Object.isNull(responder) ? null : accountReader.read(this.conversationId(), responder, this.chosenModel());
+      const settings = this.responderSettings();
+      return Object.isNull(responder) || Object.isNull(settings) ? null : accountReader.read(this.conversationId(), responder, settings);
     });
     this.chatContext = computed(() => this.several() || this.isUnanswered() ? null : store.contextOf(this.conversationId(), this.settingsId()));
     this.contextTeammate = computed(() => String(this.responder()?.name));
@@ -1346,8 +1347,9 @@ export class ComposerComponent {
   private planStatusOf(accounts: TeammateAccounts): StatusBarItemState {
     const { provider, usage } = accounts.inUse;
     const isOneOfSeveral = this.store.enabledProviders().filter(t => t.kind === provider.kind).length > 1;
+    const isUnread = accounts.all.every(t => Object.isNull(t.usage));
     return this.usage.planStatus(usage, this.accountLabelOf(provider), isOneOfSeveral ? provider.label : null,
-      accounts.all.map(t => this.usage.accountLine(t.usage, t === accounts.inUse ? Resources.formatProviderInUse(this.accountNameOf(t, accounts))
+      isUnread ? [] : accounts.all.map(t => this.usage.accountLine(t.usage, t === accounts.inUse ? Resources.formatProviderInUse(this.accountNameOf(t, accounts))
         : this.accountNameOf(t, accounts))));
   }
 

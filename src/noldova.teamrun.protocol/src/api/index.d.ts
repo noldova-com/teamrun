@@ -2311,6 +2311,8 @@ export declare class Resources {
   public static readonly sessionProviderIdField: string;
   /** The wire field of a member's kept sessions. */
   public static readonly keptSessionsField: string;
+  /** The wire field of the providers a member's chat mode keeps it from going on with: `unfitProviderIds`. */
+  public static readonly unfitProviderIdsField: string;
   /** Name of the field saying a chat or a turn plans first: `planFirst`. */
   public static readonly planFirstField: string;
   /** Name of a chat's field for the teammates whose plan was approved since Plan first turned on: `approvedPlanTeammates`. */
@@ -19619,6 +19621,11 @@ export declare class ChatMember {
    */
   public readonly keptSessions: readonly KeptSession[];
   /**
+   * The providers the teammate can't go on with in this chat, since none of their modes keeps to its mode here; only `ChatListMembers` answers them, and
+   * the values made from this one leave them out.
+   */
+  public readonly unfitProviderIds: readonly string[];
+  /**
    * Creates a validated immutable value; the mode, the settings, the session's account and the fork are `null` by default. Of several kept sessions on one
    * provider the last is taken, and one on the current session's provider, or with its id, is left out.
    * @throws ArgumentException when an id or the join time is blank, the native session, mode or session's account is blank rather than null, a
@@ -19634,14 +19641,17 @@ export declare class ChatMember {
     settings?: ChatMemberSettings | null,
     sessionProviderId?: string | null,
     forkedSession?: ForkedSession | null,
-    keptSessions?: readonly KeptSession[]);
+    keptSessions?: readonly KeptSession[],
+    unfitProviderIds?: readonly string[]);
   /**
-   * Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId` or `forkedSession` as `null` and one without `keptSessions` as none,
-   * and reports malformed fields at their JSON path.
+   * Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId` or `forkedSession` as `null` and one without `keptSessions` or
+   * `unfitProviderIds` as none, and reports malformed fields at their JSON path.
    */
   public static fromJson(value: unknown, path?: string): ChatMember;
-  /** Returns the wire representation, with `keptSessions` only when there are any. */
+  /** Returns the wire representation, with `keptSessions` and `unfitProviderIds` only when there are any. */
   public toJson(): JsonObject;
+  /** Returns the member with the providers its mode keeps it from going on with. */
+  public withUnfitProviders(ids: Iterable<string>): ChatMember;
   /**
    * Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by default, and
    * leaves a fork behind. With an account, the current session of another account is put into the kept ones, and the one kept for this account leaves them,

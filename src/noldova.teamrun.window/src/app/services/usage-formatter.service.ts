@@ -175,8 +175,12 @@ export class UsageFormatterService {
   }
 
   public planStatus(usage: PlanUsage | null, provider: string, account: string | null = null, accountLines: readonly string[] = []): StatusBarItemState {
-    if (Object.isNull(usage) || !usage.usedUp && usage.windows.length === 0 && !Object.isNull(usage.plan))
+    const isList = accountLines.length > 1;
+    if (!isList && (Object.isNull(usage) || !usage.usedUp && usage.windows.length === 0 && !Object.isNull(usage.plan)))
       return UsageFormatterService.hidden;
+    if (Object.isNull(usage))
+      return new StatusBarItemState([account, Resources.noUsageReportedLabel].filter(t => !Object.isNull(t)).join(Resources.titleSeparator),
+        { icon: Resources.planUsageGlyph, tooltip: accountLines.join(Resources.lineBreak), command: Resources.showProvidersCommand });
     const stop = Object.isNull(usage.pool) ? null : this.usedUpLabel(usage);
     const near = !Object.isNull(stop) || this.isNearLimit(usage);
     const figures = !Object.isNull(stop) ? stop : usage.windows.length === 0 ? Resources.noUsageReportedLabel : UsageFormatterService.shownOf(usage)
@@ -184,7 +188,7 @@ export class UsageFormatterService {
     const text = Object.isNull(account) ? figures : [account, figures].join(Resources.titleSeparator);
     const sentences = Resources.formatSentences([provider, ...(near ? [stop ?? Resources.nearPlanLimitLabel] : []),
       ...Object.isNull(stop) || usage.windows.length > 0 ? this.planLines(usage) : []]);
-    const tooltip = accountLines.length > 1 ? accountLines.join(Resources.lineBreak) : sentences;
+    const tooltip = isList ? accountLines.join(Resources.lineBreak) : sentences;
     return new StatusBarItemState(text, { icon: near ? Resources.planLimitGlyph : Resources.planUsageGlyph, tooltip, command: Resources.showProvidersCommand });
   }
 
@@ -195,10 +199,10 @@ export class UsageFormatterService {
   private accountState(usage: PlanUsage | null): string {
     if (usage?.usedUp === true)
       return this.fullState(UsageFormatterService.usedUpUntilOf(usage));
-    const shown = Object.isNull(usage) ? [] : UsageFormatterService.shownOf(usage);
+    const shown = Object.isNull(usage) ? [] : UsageFormatterService.listedOf(usage);
     if (shown.length === 0)
       return Resources.noProviderUsageLabel;
-    const fullest = shown.filter(t => !Object.isNull(t.resetsAt)).toSorted((a, b) => UsageFormatterService.usedOf(b) - UsageFormatterService.usedOf(a)).at(0);
+    const fullest = UsageFormatterService.byUse(shown.filter(t => !Object.isNull(t.resetsAt))).at(0);
     return shown.flatMap(t => {
       const figure = Resources.formatPlanShort(Resources.planWindowListLabels[t.name], UsageFormatterService.figureOf(t, true));
       return t !== fullest || Object.isNull(t.resetsAt) ? [figure] : [figure, Resources.formatResets(this.shortResetOf(Date.parse(t.resetsAt)))];
@@ -374,6 +378,15 @@ export class UsageFormatterService {
   private static shownOf(usage: PlanUsage): readonly PlanWindow[] {
     return UsageFormatterService.ordered(usage).toSorted((a, b) => Number(b.isUsedUp) - Number(a.isUsedUp))
       .slice(0, Resources.shownPlanWindows);
+  }
+
+  private static listedOf(usage: PlanUsage): readonly PlanWindow[] {
+    const shown = UsageFormatterService.shownOf(usage);
+    return [...shown, ...UsageFormatterService.byUse([...shown, ...usage.windows.filter(t => !shown.includes(t))]).slice(0, 1).filter(t => !shown.includes(t))];
+  }
+
+  private static byUse(windows: readonly PlanWindow[]): readonly PlanWindow[] {
+    return windows.toSorted((a, b) => UsageFormatterService.usedOf(b) - UsageFormatterService.usedOf(a));
   }
 
   private static figureOf(window: PlanWindow, short: boolean): string {

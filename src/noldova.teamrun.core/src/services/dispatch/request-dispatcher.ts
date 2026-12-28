@@ -469,7 +469,7 @@ export class RequestDispatcher {
       case MethodName.UsedTeammateList:
         return new UsedTeammatesPayload(await this.engine.listUsedTeammatesAsync()).toJson();
       case MethodName.ChatListMembers:
-        return (await this.chats.listMembersAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.engine.listMembersAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatAddMember:
         return (await this.chats.addMemberAsync(ChatMemberParams.fromJson(payload))).toJson();
       case MethodName.ChatRemoveMember: {

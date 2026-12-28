@@ -212,32 +212,38 @@ describe("ConversationMembersComponent", () => {
     PointerEventsFixture.leave(member("Alice"));
   });
 
-  it("doesn't say in a member's tooltip that its provider is used up while Sustain has another account to go on with", async () => {
+  it("names in a member's tooltip the account it goes on with, also while a reply runs there, and its own once that has room", async () => {
     await parkPointerAsync();
     const spare = new Provider("a2", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+    const plan = (providerId: string, percent: number, readAt: string): PlanUsage =>
+      new PlanUsage("codex", providerId, [new PlanWindow(PlanWindowName.FiveHour, percent, null)], readAt, null, percent === 100);
+    const running = new Message("r9", SampleData.conversation.id, 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [],
+      new Provenance("a2", new RequestedSettings("codex", "gpt-spare", "low"), new ObservedSettings(null, null, null, null), "s1", false),
+      SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice");
     await create(t => {
       data.teammates = data.teammates.map(u => u.id !== "alice" ? u : new Teammate(u.id, u.name, u.role, u.providerId, u.harness, u.model, u.effort, "t", "t",
-        null, null, null, [], true, [new TeammateFallback("a2")]));
+        null, null, null, [], true, [new TeammateFallback("a2", "gpt-spare", "low")]));
       t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), spare.toJson()]);
-      t.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)], "2026-10-22T09:00:00.000Z", null, true).toJson()]);
+      t.answer(MethodName.PlanUsageList, () => [plan("a1", 100, "2026-10-22T09:00:00.000Z").toJson()]);
     });
+    const tooltipOf = async (): Promise<string | undefined> => {
+      await fixture.whenStable();
+      PointerEventsFixture.enter(member("Alice"));
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
+      const shown = document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim();
+      PointerEventsFixture.leave(member("Alice"));
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
+      return shown;
+    };
+    const personal = "Alice · Codex · Personal · gpt-spare · Low";
 
-    PointerEventsFixture.enter(member("Alice"));
-
-    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Work · gpt-5 · High"));
-    PointerEventsFixture.leave(member("Alice"));
-    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
-
-    context.emit(EventName.MessageCreated, new Message("r9", SampleData.conversation.id, 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [],
-      new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), "s1", false),
-      SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice").toJson());
-    await fixture.whenStable();
-    PointerEventsFixture.enter(member("Alice"));
-
-    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
-    expect(store.workingReplies().map(t => t.id)).toContain("r9");
-    expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent).not.toContain(Resources.usedUpLabel);
-    PointerEventsFixture.leave(member("Alice"));
+    expect(await tooltipOf()).toBe(personal);
+    context.emit(EventName.MessageCreated, running.toJson());
+    context.emit(EventName.PlanUsageUpdated, plan("a1", 10, "2026-10-22T10:00:00.000Z").toJson());
+    context.emit(EventName.PlanUsageUpdated, plan("a2", 100, "2026-10-22T10:00:00.000Z").toJson());
+    expect(await tooltipOf()).toBe(personal);
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
+    expect(await tooltipOf()).toBe("Alice · Codex · Work · gpt-5 · High");
   });
 
   it("names in a member's tooltip the model and effort chosen in this chat, and says when that model's plan is used up", async () => {

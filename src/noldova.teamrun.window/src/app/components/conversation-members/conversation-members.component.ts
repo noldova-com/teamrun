@@ -27,6 +27,7 @@ import { CatalogSource } from "../../models/catalog-source";
 import { FolderShowLabel } from "../../models/folder-show-label";
 import { MainFolder } from "../../models/main-folder";
 import { ModelCatalog } from "../../models/model-catalog";
+import type { TeammateAccounts } from "../../models/teammate-accounts";
 import { ChatPlacement } from "../../services/chat-placement";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
@@ -158,7 +159,9 @@ export class ConversationMembersComponent {
     });
     effect(() => {
       resynced();
-      const wanted = [...this.members(), ...this.others()].flatMap(t => {
+      const active = this.members().map(t =>
+        t.inChat(this.activeSettingsOf(t, this.accounts.read(this.conversationId(), t, this.currentSettingsOf(t)))));
+      const wanted = [...new Set([...this.members(), ...active, ...this.others()])].flatMap(t => {
         const provider = this.store.providers().find(u => u.id === t.providerId);
         return Object.isUndefined(provider) || !Object.isNull(this.store.providerStopReason(t.providerId)) ? []
           : [new CatalogSource(provider.kind, t.providerId)];
@@ -285,20 +288,28 @@ export class ConversationMembersComponent {
   }
 
   protected description(teammate: Teammate): string {
-    const settings = this.currentSettingsOf(teammate);
-    const accounts = this.accounts.read(this.conversationId(), teammate, settings.model);
+    const accounts = this.accounts.read(this.conversationId(), teammate, this.currentSettingsOf(teammate));
+    const settings = this.activeSettingsOf(teammate, accounts);
+    const active = teammate.inChat(settings);
     const usedUp = accounts?.areUsedUp === true ? this.usage.usedUpLabel(accounts.inUse.usage) : null;
-    const state = this.store.isTeammateProviderDisabled(teammate) ? [Resources.providerDisabledLabel]
-      : !Object.isNull(this.store.providerStopReason(teammate.providerId)) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
-    const provider = this.store.providers().find(t => t.id === teammate.providerId);
+    const state = this.store.isTeammateProviderDisabled(active) ? [Resources.providerDisabledLabel]
+      : !Object.isNull(this.store.providerStopReason(active.providerId)) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
+    const provider = this.store.providers().find(t => t.id === active.providerId);
     const catalog = Object.isUndefined(provider) ? undefined : this.catalogs().get(ConversationMembersComponent.catalogKey(provider.kind, provider.id));
     const thread = Object.isUndefined(provider) ? null
       : this.store.followedThreadOf(this.conversationId(), teammate.id, provider.kind, provider.id, settings.model, settings.effort);
-    const summary = this.formatter.teammateSummary(teammate, this.store.providers(), this.store.kinds(), catalog, thread, settings);
+    const summary = this.formatter.teammateSummary(active, this.store.providers(), this.store.kinds(), catalog, thread, settings);
     const own = this.store.teammate(teammate.id);
-    const shown = Object.isNull(own) || own.providerId === teammate.providerId ? summary
+    const shown = Object.isNull(own) || own.providerId === teammate.providerId || accounts?.isMoved === true ? summary
       : Resources.formatOnlyInThisChat(summary, this.formatter.teammateProvider(own, this.store.providers(), this.store.kinds()));
     return [teammate.name, shown, ...state].join(Resources.titleSeparator);
+  }
+
+  private activeSettingsOf(teammate: Teammate, accounts: TeammateAccounts | null): ChatMemberSettings {
+    if (accounts?.isMoved !== true)
+      return this.currentSettingsOf(teammate);
+    const { entry } = accounts.inUse;
+    return new ChatMemberSettings(entry.model, entry.effort, null, entry.providerId);
   }
 
   protected catalogOf(teammate: Teammate): ModelCatalog | null {
