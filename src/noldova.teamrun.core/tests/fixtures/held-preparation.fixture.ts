@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Worker } from "node:worker_threads";
+import { once } from "node:events";
+import { MessageChannel, type Worker } from "node:worker_threads";
 
 import { type IMessagePreparer, Resources } from "@noldova/teamrun.core";
 
@@ -14,11 +15,12 @@ import { WorkerWatch } from "./worker-watch.fixture.js";
 
 export class HeldPreparation implements Disposable {
   private static readonly module: string = "import { parentPort, workerData } from 'node:worker_threads'; "
-    + "const gate = await new Promise(resolve => parentPort.once('message', resolve)); "
+    + "const { gate, port } = await new Promise(resolve => parentPort.once('message', resolve)); "
     + "export class StoredValues { prepare() { "
-    + "gate[1] = Atomics.load(workerData.state, 0); Atomics.store(gate, 0, 1); Atomics.notify(gate, 0); Atomics.wait(gate, 0, 1); "
+    + "gate[1] = Atomics.load(workerData.state, 0); Atomics.store(gate, 0, 1); port.postMessage(0); port.close(); Atomics.wait(gate, 0, 1); "
     + "return { json: '{}', storedLength: null, contents: [] }; } }";
   private readonly gate: Int32Array<SharedArrayBuffer> = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
+  private readonly channel: MessageChannel = new MessageChannel();
   private readonly started: PromiseWithResolvers<Worker> = Promise.withResolvers<Worker>();
   private readonly exited: PromiseWithResolvers<number> = Promise.withResolvers<number>();
   private readonly watch: WorkerWatch;
@@ -51,11 +53,12 @@ export class HeldPreparation implements Disposable {
   }
 
   public async loadAsync(): Promise<void> {
-    (await this.started.promise).postMessage(this.gate);
+    const { port2: port } = this.channel;
+    (await this.started.promise).postMessage({ gate: this.gate, port }, [port]);
   }
 
   public async whenEnteredAsync(): Promise<void> {
-    await Atomics.waitAsync(this.gate, 0, 0).value;
+    await once(this.channel.port1, "message");
   }
 
   public async whenExitedAsync(): Promise<number> {
@@ -70,6 +73,7 @@ export class HeldPreparation implements Disposable {
   public [Symbol.dispose](): void {
     this.watch[Symbol.dispose]();
     this.release();
+    this.channel.port1.close();
     void this.started.promise.then(t => t.unref());
   }
 }
