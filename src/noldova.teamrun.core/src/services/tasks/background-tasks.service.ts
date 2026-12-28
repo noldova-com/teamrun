@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import {
   BackgroundTask,
+  BackgroundTaskIdParams,
   BackgroundTaskOutputPayload,
   BackgroundTaskPage,
   BackgroundTasksClearedPayload,
@@ -18,7 +19,6 @@ import {
   Event,
   EventName,
   type BackgroundTaskClearParams,
-  type BackgroundTaskIdParams,
   type BackgroundTaskListParams,
   Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
@@ -155,6 +155,11 @@ export class BackgroundTasksService implements IBackgroundTasksService {
 
   public listRunning(): readonly BackgroundTask[] {
     return [...this.tasks.values()].filter(t => t.isRunning);
+  }
+
+  public async endedOfAsync(chatId: string, taskId: string): Promise<BackgroundTask | null> {
+    const task = [...this.tasks.values()].findLast(t => t.chatId === chatId && this.owned.get(BackgroundTasksService.keyOf(t.messageId, taskId)) === t.id);
+    return Object.isUndefined(task) || task.isRunning ? null : await this.readAsync(new BackgroundTaskIdParams(task.id));
   }
 
   public ownersOf(chatId: string, taskIds: readonly string[]): readonly string[] {

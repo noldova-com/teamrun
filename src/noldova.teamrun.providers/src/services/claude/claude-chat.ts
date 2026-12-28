@@ -980,7 +980,7 @@ export class ClaudeChat {
   private async openStartedWake(query: IClaudeQuery, hasEnded: boolean): Promise<void> {
     const cause = ClaudeChat.causeOf(this.ended);
     const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
-      cause.endedTaskIds, this.hasStopped, cause.endedSubAgentIds, cause.endedTaskNames);
+      cause.endedTaskIds, this.hasStopped, cause.endedSubAgentIds, cause.endedTaskNames, LaunchReach.checkOf(this.reach));
     const isCutFirst = reason.precedesReply && reason.followsStop;
     if (isCutFirst)
       this.interruptOwnTurn(hasEnded);
@@ -1027,7 +1027,7 @@ export class ClaudeChat {
     this.diagnostics.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.map(t => t.notification.task_id).join(Resources.listSeparator)));
     let wake: WakeTurn | null;
     try {
-      wake = await this.listener?.onWakeAsync(ClaudeChat.causeOf(ended)) ?? null;
+      wake = await this.listener?.onWakeAsync(ClaudeChat.causeOf(ended).launchedWith(LaunchReach.checkOf(this.reach))) ?? null;
     }
     catch (error) {
       this.failEndedWake(error);

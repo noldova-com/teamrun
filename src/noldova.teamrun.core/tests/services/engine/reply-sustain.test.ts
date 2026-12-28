@@ -1692,6 +1692,36 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async keepsTheAccountThePersonChoosesWhileAReplyInAnotherChatBuildsItsHandover(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
+    const reading = Promise.withResolvers<void>();
+    const summary = Promise.withResolvers<string | null>();
+    host.adapter.readCompaction = (): Promise<string | null> => {
+      reading.resolve();
+      return summary.promise;
+    };
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    await ReplySustainTests.ask(host, other, bob, "one");
+    host.adapter.extraDetails = [];
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "two");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(ReplySustainTests.hour + 1);
+
+    const asking = ReplySustainTests.ask(host, other, bob, "three");
+    await reading.promise;
+    await ReplySustainTests.takeBackAsync(host, bob);
+    summary.resolve("The work so far.");
+    await asking;
+    await ReplySustainTests.ask(host, chat, bob, "four");
+
+    Assert.areEqual([work.id, work.id, spare.id, spare.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(work.id, (await host.teammates.findAsync(bob.id))?.worksOn?.providerId);
+  }
+
+  @TestMethod
   public async startsNoContinuationWhenTheChatIsStoppedWhileItsHandoverIsBuilt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);

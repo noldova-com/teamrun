@@ -18475,6 +18475,8 @@ export declare class Teammate {
   /** Whether the chat's settings name another provider than the teammate's own. */
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
 
+  /** Whether an entry is the one it works on, with the same provider, model and effort, or `null` where it works on none yet. */
+  public isWorkingOn(entry: TeammateFallback | null): boolean;
   /**
    * Returns the model, effort and speed the teammate's replies in a chat run with.
    * @param chosen The chat's own settings for the teammate, or `null` when it has none.

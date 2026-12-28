@@ -86,13 +86,19 @@ export class SustainRouterTests {
     await using host = await CoreHost.createAsync();
     const { router } = new RouterSetup(host, []);
     const member = new ChatMember("chat-1", "teammate-1", new Date(0).toISOString(), null, false);
-    const pinnedOf = async (sustain: boolean, isChosen: boolean, chat: string | null): Promise<string> => (await router.pinnedOfAsync(
-      SustainRouterTests.teammate(sustain, true, ["spare", "other"]).withWorksOn(new TeammateFallback("spare"), isChosen),
-      Object.isNull(chat) ? null : member.withWorksOn(new TeammateFallback(chat)))).join("+");
+    const [chosen, followed, off] = [[true, true], [true, false], [false, true]].map(([sustain = false, isChosen = false]) =>
+      SustainRouterTests.teammate(sustain, true, ["spare", "other"]).withWorksOn(new TeammateFallback("spare"), isChosen));
+    Assert.isDefined(chosen);
+    Assert.isDefined(followed);
+    Assert.isDefined(off);
+    const moved = member.withWorksOn(new TeammateFallback("other"));
     const [spare, other] = [new LimitedAccount("spare").key, new LimitedAccount("other").key];
 
-    Assert.areEqual([`${other}+${spare}`, other, spare, "", ""].join(), [await pinnedOf(true, true, "other"), await pinnedOf(true, false, "other"),
-      await pinnedOf(true, true, null), await pinnedOf(true, false, null), await pinnedOf(false, true, "other")].join());
+    Assert.areEqual([other, spare].join(), (await router.pinnedOfAsync(chosen, moved)).join());
+    Assert.areEqual(other, (await router.pinnedOfAsync(followed, moved)).join());
+    Assert.areEqual(spare, (await router.pinnedOfAsync(chosen, null)).join());
+    Assert.areEqual(0, (await router.pinnedOfAsync(followed, member)).length);
+    Assert.areEqual(0, (await router.pinnedOfAsync(off, moved)).length);
   }
 
   @TestMethod

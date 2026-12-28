@@ -2234,6 +2234,9 @@ export declare class ProviderTimings {
    * How long Grok may take to answer a command's move, and then to say that it moved the command, in milliseconds.
    */
   public readonly commandMoveWait: number;
+  /**
+   * How long a Claude turn whose session didn't open waits for a refusal on stderr, in milliseconds.
+   */
   public readonly refusalWait: number;
 
   /**
@@ -5604,6 +5607,10 @@ export declare class Resources {
    * Finds the output file a backgrounded command's tool result names, after `Output is being written to: `.
    */
   public static readonly claudeTaskOutputPattern: RegExp;
+  /**
+   * Finds the exit code at the end of what Claude Code says of an ended background command.
+   */
+  public static readonly claudeExitCodePattern: RegExp;
   /**
    * How often a running task's output file is read for new output, in milliseconds: 250.
    */
@@ -18199,6 +18206,11 @@ export declare class LaunchReach {
    * @returns `true` when the wake must not run on the session.
    */
   public exceeds(reach: WakeReach): boolean;
+
+  /**
+   * The check of a session's own turn against its launch, for `TurnWake.exceeds`; one that no launch is known of exceeds nothing.
+   */
+  public static checkOf(launched: LaunchReach | undefined): (reach: WakeReach) => boolean;
 }
 
 /**

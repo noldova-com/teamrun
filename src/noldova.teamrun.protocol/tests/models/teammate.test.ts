@@ -239,16 +239,18 @@ export class TeammateTests {
   @TestMethod
   public keepsTheEntryItWorksOnThroughJsonAndNotInAChatWithItsOwnProvider(): void {
     const at = "2026-12-28T00:00:00Z";
-    const create = (sustain: boolean): Teammate => new Teammate("id-1", "Alice", null, "a1", Harness.Provider, "model-a", "high", at, at, null, null, null, [], sustain,
+    const create = (): Teammate => new Teammate("id-1", "Alice", null, "a1", Harness.Provider, "model-a", "high", at, at, null, null, null, [], true,
       [new TeammateFallback("a2", "model-b", "low")]);
-    const away = create(true).withWorksOn(new TeammateFallback("a2", "model-b", "low"));
+    const away = create().withWorksOn(new TeammateFallback("a2", "model-b", "low"));
     const elsewhere = new ChatMemberSettings(null, null, null, "a3");
 
     Assert.areEqual(JSON.stringify(away.toJson()), JSON.stringify(Teammate.fromJson(away.toJson()).toJson()));
     Assert.areEqual("a2 model-b low", [away.worksOn?.providerId, away.worksOn?.model, away.worksOn?.effort].join(" "));
     Assert.isNull(Teammate.fromJson({ ...away.toJson(), worksOn: null }).worksOn);
-    Assert.isFalse(Object.hasOwn(create(true).toJson(), "worksOn"));
+    Assert.isFalse(Object.hasOwn(create().toJson(), "worksOn"));
     Assert.isNull(away.inChat(elsewhere).worksOn);
+    Assert.areEqual("true,false,false,true,false", [away.isWorkingOn(new TeammateFallback("a2", "model-b", "low")),
+      away.isWorkingOn(new TeammateFallback("a2")), away.isWorkingOn(null), create().isWorkingOn(null), create().isWorkingOn(new TeammateFallback("a2"))].join(","));
     Assert.areEqual("$.worksOn.providerId", Assert.throws(() => Teammate.fromJson({ ...away.toJson(), worksOn: { providerId: " ", model: null, effort: null } }),
       JsonException).path);
   }

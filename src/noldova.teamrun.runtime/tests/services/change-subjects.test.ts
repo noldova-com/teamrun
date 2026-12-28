@@ -140,15 +140,16 @@ export class ChangeSubjectsTests {
   @TestMethod
   public async showsWhoMovesToWhichAccountAndNothingForAnUnknownTeammateChatOrProvider(): Promise<void> {
     const subjects = new ChangeServices().createSubjects();
-    const move = ChangeSubjectsTests.changeOf(MethodName.TeammateMoveTo);
-    const viewOf = (input: JsonObject): Promise<ChangeView | null> => subjects.viewOfAsync(move, move.payloadOf(input));
 
-    const both = await viewOf({ [Resources.teammateIdsArgument]: ["t1", "t2"], [Resources.providerIdArgument]: "v2" });
-    const everyone = await viewOf({ [Resources.chatIdArgument]: "c1", [Resources.providerIdArgument]: "v3", [Resources.modelArgument]: "m2" });
-    const missing = [await viewOf({ [Resources.teammateIdsArgument]: ["t1", "t9"], [Resources.providerIdArgument]: "v2" }),
-      await viewOf({ [Resources.chatIdArgument]: "c9", [Resources.providerIdArgument]: "v2" }),
-      await viewOf({ [Resources.teammateIdsArgument]: ["t1"], [Resources.providerIdArgument]: "v9" })];
-    const nobody = await Assert.throwsAsync(() => viewOf({ [Resources.providerIdArgument]: "v2" }), ToolFailureException);
+    const both = await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.teammateIdsArgument]: ["t1", "t2"], [Resources.providerIdArgument]: "v2" });
+    const everyone = await ChangeSubjectsTests.moveViewOfAsync(subjects,
+      { [Resources.chatIdArgument]: "c1", [Resources.providerIdArgument]: "v3", [Resources.modelArgument]: "m2" });
+    const missing = [
+      await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.teammateIdsArgument]: ["t1", "t9"], [Resources.providerIdArgument]: "v2" }),
+      await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.chatIdArgument]: "c9", [Resources.providerIdArgument]: "v2" }),
+      await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.teammateIdsArgument]: ["t1"], [Resources.providerIdArgument]: "v9" })];
+    const nobody = await Assert.throwsAsync(
+      () => ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.providerIdArgument]: "v2" }), ToolFailureException);
 
     Assert.areEqual("Move 2 teammates to Codex", both?.title);
     Assert.areEqual(JSON.stringify([[Resources.teammatesLabel, "Ada, Bo"], [Resources.providerLabel, "Codex"]]),
@@ -197,6 +198,11 @@ export class ChangeSubjectsTests {
     const view = await subjects.viewOfAsync(update, update.payloadOf(input, await subjects.clearedOfAsync(update, input)));
     Assert.isNotNull(view);
     return view.details.filter(t => t.label === Resources.modeLabel);
+  }
+
+  private static moveViewOfAsync(subjects: ChangeSubjects, input: JsonObject): Promise<ChangeView | null> {
+    const move = ChangeSubjectsTests.changeOf(MethodName.TeammateMoveTo);
+    return subjects.viewOfAsync(move, move.payloadOf(input));
   }
 
   private static changeOf(method: MethodName): TeamRunChange {

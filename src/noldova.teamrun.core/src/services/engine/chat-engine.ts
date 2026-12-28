@@ -476,6 +476,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       runGroup: (key, item, folder, lease) => this.runGroup(key, item, folder, lease),
       createRun: (item, folder, requested, message, handed) => this.createRun(item, folder, requested, message, handed),
       releaseWake: item => this.releaseWake(item),
+      endedTaskAsync: (chatId, taskId) => this.tasks?.endedOfAsync(chatId, taskId) ?? Promise.resolve(null),
       runningTasksAsync: chatId => this.runningWork.runningTasksAsync(chatId),
       taskOwnersOf: (chatId, taskIds) => this.tasks?.ownersOf(chatId, taskIds) ?? [],
       restrictionEpochOf: chatId => this.restrictionEpochOf(chatId)
@@ -853,7 +854,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         ? await this.chats.moveMemberAsync(chosen, mode, transaction)
         : await this.chats.setMemberSettingsAsync(chosen, transaction);
       if (isMoved && !teammate.isOnAnotherProvider(settings))
-        await this.teammates.setWorksOnAsync(teammate, new TeammateFallback(teammate.providerId, teammate.model, teammate.effort), transaction);
+        await this.teammates.setWorksOnAsync(await this.requireTeammateAsync(teammate.id, transaction),
+          new TeammateFallback(teammate.providerId, teammate.model, teammate.effort), transaction);
       const line = new MemberSettingsLine(teammate, sender?.teammateId ?? null, sender?.name ?? null, choice, named, isMoved);
       return new MemberSettingsChange(updated, await this.insertLineAsync(chat.id, line, transaction));
     });
