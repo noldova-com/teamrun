@@ -156,6 +156,7 @@ export interface IChatEngine {
   stopSubAgent(params: SubAgentStopParams): Promise<SubAgent>;
   startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
   runningReplyOf(senderToken: string): Message;
+  listMembersAsync(params: ChatIdParams): Promise<readonly ChatMember[]>;
   listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
   readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 }

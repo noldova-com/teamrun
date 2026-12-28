@@ -567,6 +567,7 @@ export class Resources {
   public static readonly resumedNativeSessionField: string = "resumedNativeSession";
   public static readonly sessionProviderIdField: string = "sessionProviderId";
   public static readonly keptSessionsField: string = "keptSessions";
+  public static readonly unfitProviderIdsField: string = "unfitProviderIds";
   public static readonly nativeTurnIdField: string = "nativeTurnId";
   public static readonly resumeAtField: string = "resumeAt";
   public static readonly originField: string = "origin";
