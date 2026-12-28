@@ -10,9 +10,9 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, Resources, SignInCheck, UsageLimit } from "@noldova/teamrun.core";
 import {
-  AuthStatus, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, ErrorCode, EventName, Harness,
-  MessageListParams, MessageSendParams, MethodName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderKind, Request, type Teammate, TeammateCreateParams,
-  TeammateFallback, TeammateMoveRefusal, type TeammateMoveResult, TeammateMoveToParams, TeammateUpdateParams
+  AuthStatus, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, ErrorCode,
+  EventName, Harness, MessageListParams, MessageSendParams, MethodName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderKind, Request,
+  type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveRefusal, type TeammateMoveResult, TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -326,8 +326,10 @@ export class AccountMovesTests {
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync(kind, "Spare");
-    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", work.id, Harness.Provider, "model-b", "low", null, mode));
-    const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
+    const params = new TeammateCreateParams("Bob", "Implement carefully", work.id, Harness.Provider, "model-b", "low", null, mode);
+    const created = await host.teammates.createAsync(params);
+    const fallbacks = [new TeammateFallback(spare.id, "fake-small", "low")];
+    const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks }));
     return { chat, work, spare, bob };
   }
 

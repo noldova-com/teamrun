@@ -151,7 +151,8 @@ export class ChangeSubjectsTests {
     const nobody = await Assert.throwsAsync(() => viewOf({ [Resources.providerIdArgument]: "v2" }), ToolFailureException);
 
     Assert.areEqual("Move 2 teammates to Codex", both?.title);
-    Assert.areEqual(JSON.stringify([[Resources.teammatesLabel, "Ada, Bo"], [Resources.providerLabel, "Codex"]]), JSON.stringify(ChangeSubjectsTests.pairsOf(both)));
+    Assert.areEqual(JSON.stringify([[Resources.teammatesLabel, "Ada, Bo"], [Resources.providerLabel, "Codex"]]),
+      JSON.stringify(ChangeSubjectsTests.pairsOf(both)));
     Assert.areEqual("Move Ada to Ollama", everyone?.title);
     Assert.areEqual(JSON.stringify([[Resources.teammateLabel, "Ada"], [Resources.chatLabel, "Release"], [Resources.providerLabel, "Ollama"],
       [Resources.serverLabel, "http://192.168.1.20:11434"], [Resources.modelLabel, "m2"]]), JSON.stringify(ChangeSubjectsTests.pairsOf(everyone)));

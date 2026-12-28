@@ -104,7 +104,8 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.moveToAccountTool,
       Resources.moveToAccountTitle, Resources.moveToAccountDescription, {
         [Resources.teammateIdsArgument]: {
-          type: "array", minItems: 1, items: TeamRunChanges.text(Resources.moveToAccountTeammateIdDescription), description: Resources.moveToAccountTeammateIdsDescription
+          type: "array", minItems: 1, items: TeamRunChanges.text(Resources.moveToAccountTeammateIdDescription),
+          description: Resources.moveToAccountTeammateIdsDescription
         },
         [Resources.chatIdArgument]: TeamRunChanges.text(Resources.moveToAccountChatIdDescription),
         [Resources.providerIdArgument]: TeamRunChanges.text(Resources.moveToAccountProviderIdDescription),

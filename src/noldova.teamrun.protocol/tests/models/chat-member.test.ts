@@ -46,7 +46,8 @@ export class ChatMemberTests {
   @TestMethod
   public keepsTheAccountChosenByHandForTheChatThroughEveryOtherChangeAndReadsOneStoredWithoutAsNone(): void {
     const value = new ChatMember("chat-1", "teammate-1", "2026-12-28T00:00:00Z", "native-1", true).withWorksOn(new TeammateFallback("a2", "model-b", "low"));
-    const changed = value.withSession("native-2", false, "a1").withMode("plan").withSettings(new ChatMemberSettings(null, "high")).withSessionPutAside().withUnfitProviders(["a3"]);
+    const changed = value.withSession("native-2", false, "a1").withMode("plan").withSettings(new ChatMemberSettings(null, "high"))
+      .withSessionPutAside().withUnfitProviders(["a3"]);
     const { worksOn: _worksOn, ...stored } = value.toJson();
 
     Assert.areEqual("a2 model-b low", [changed.worksOn?.providerId, changed.worksOn?.model, changed.worksOn?.effort].join(" "));

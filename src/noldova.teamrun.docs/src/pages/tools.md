@@ -29,6 +29,7 @@ Teammates can work with TeamRun itself:
   One stop of several replies gives one such turn, and each counts towards **Teammate turns**.
   A reply whose own sub-agent or background task is still running counts as ended only once that work ends, and once the turn the teammate there takes for it ends too, so the waking teammate gets that turn's text.
 - **Teammates and providers:** list them, with each teammate's settings, department and manager; check a provider's sign-in; and add, change or delete a teammate.
+  Also move one or more teammates, or everyone in a chat, to another account; see [below](#moving-teammates-to-another-account).
 - **Organizations:** read an organization the teammate belongs to, and change it: its name, its units with their type, leader and colour, and which teammates are in it.
   A teammate can also create an organization, with itself at the top, or delete one it belongs to.
 - **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Work, Edited files, Plan or Background tasks.
@@ -51,6 +52,14 @@ A change you make while a reply runs shows from the next reply on.
 With `teamrun_set_chat_settings`, a teammate sets the model, effort or speed that it, or another teammate of the chat, uses in this chat only, or goes back to the teammate's own.
 Only you can let a teammate use another provider in a chat; the tool leaves that choice as it is.
 The next reply uses them, and the chat's history says who set what.
+
+### Moving teammates to another account
+
+With `teamrun_move_to_account`, a teammate moves one or more teammates, or everyone in a chat, to another account, as you do with **Move to**: see [Sustain](sustain.md).
+You're asked once for the whole move, in every permission mode.
+Only accounts in a teammate's own Sustain list count, and an account that is used up, turned off or signed out is refused.
+The answer says for each teammate where it works now, or why it wasn't moved.
+A reply that is running ends where it started, and permission modes stay as they are.
 
 ### Who a teammate can reach
 
@@ -84,7 +93,7 @@ You can [read those parts from the command line](command-line.md#long-outputs) t
 |---|---|
 | Never | Tools that only read, such as listing chats or reading messages, and small changes: creating or renaming a chat, adding a teammate to a chat, starting a sub-agent, and showing a page or a canvas. |
 | Medium risk | Sending a message to another chat, stopping another chat's replies, resetting another teammate's session, setting another teammate's model, effort or speed for a chat, taking a teammate out of a chat, moving a chat to a project, changing a chat's folders, opening a project, adding or changing a teammate, and creating or changing an organization. |
-| High risk | Deleting a chat, forgetting a project, deleting a teammate or changing its provider, deleting an organization, a unit or a unit type, and running a background task. |
+| High risk | Deleting a chat, forgetting a project, deleting a teammate or changing its provider, moving teammates to another account, deleting an organization, a unit or a unit type, and running a background task. |
 
 These cards offer **Allow once** and **Deny**.
 In an [unrestricted mode](permissions.md#unrestricted-modes), the medium-risk ones and starting a background task show no card.

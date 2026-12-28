@@ -4322,7 +4322,8 @@ export interface IChatEngine {
    * Moves teammates, or one chat's teammates, to another account of their own Sustain lists, as `MethodName.TeammateMoveTo` describes it.
    * @param params The teammates, the chat and the account.
    * @returns For each teammate where it works now, or why it wasn't moved.
-   * @throws ServiceException `NotFound` for a teammate, chat or provider that doesn't exist, and `InvalidParams` for a teammate that isn't in the chat, with nothing moved.
+   * @throws ServiceException `NotFound` for a teammate, chat or provider that doesn't exist, and `InvalidParams` for a teammate
+   *   that isn't in the chat, with nothing moved.
    */
   moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]>;
 

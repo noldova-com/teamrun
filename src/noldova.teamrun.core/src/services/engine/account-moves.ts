@@ -90,7 +90,8 @@ export class AccountMoves {
   private async isUnfitAsync(teammate: Teammate, called: Teammate, provider: Provider, chatId: string | null): Promise<boolean> {
     if (!Object.isNull(chatId))
       return (await this.unkeptFallbacksAsync(called, chatId, false)).has(provider.id);
-    const following = (await this.services.context.database.connection.runInTransactionAsync(t => this.services.chats.listMembersOfTeammateAsync(teammate.id, t)))
+    const { chats, context } = this.services;
+    const following = (await context.database.connection.runInTransactionAsync(t => chats.listMembersOfTeammateAsync(teammate.id, t)))
       .filter(t => !teammate.isOnAnotherProvider(t.settings));
     for (const member of following)
       if (!(await this.unkeptFallbacksAsync(teammate, member.chatId, false)).has(provider.id))
