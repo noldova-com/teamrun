@@ -1981,6 +1981,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A worker that has begun to prepare is never ended from outside: Node.js 24 ends the whole process when `terminate` meets a thread that is just making a zlib stream (Node.js issue `67485`).
   A stop therefore ends only a worker that still loads its modules, and waits for one that prepares; `Atomics` on a shared state decides which it is.
   That wait lasts 5 seconds at most, `Resources.workerEndLimit`; then the app closes without the worker, which no longer keeps the process alive.
+  What a worker answered is dropped when the stop comes before its end, so closing begins no swap.
   Starting that worker takes over 100 ms and about 200 ms of processor time, since it loads its modules anew, so a short message isn't worth one.
   The swap writes neither `updatedAt` nor a change, and tells no window, and its commit doesn't wait for the disk, since a power loss undoes it whole and leaves the mark.
   When that work fails, the worker ends without an answer or answers with something else, or the app quits, the message stays whole with its mark, and the next start takes it, once its first window has read its catalog, without reading any other message.

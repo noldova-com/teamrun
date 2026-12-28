@@ -13017,7 +13017,8 @@ export interface IMessagePreparer {
   /**
    * Does the work of `StoredValues.prepare`.
    * @param json The message's whole JSON.
-   * @param signal Ends the wait at once.
+   * @param signal Stops the work: at once while it hasn't begun. Work that has begun may be waited for first, no longer than the preparer's own
+   *   limit, and is not returned even when it ends well.
    * @returns A promise of what to store; it rejects when the work fails or is stopped.
    */
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
@@ -13264,7 +13265,10 @@ export declare class MessageShortening implements AsyncDisposable {
   /** Waits for the run to end; it never rejects. */
   public whenEndedAsync(): Promise<void>;
 
-  /** Stops the run without waiting for the worker, and waits only for a swap that has begun. */
+  /**
+   * Stops the run, so it begins no new swap. It ends a worker that hasn't begun its message yet at once, and waits for one that has, no longer than
+   * the preparer's limit, `Resources.workerEndLimit` by default. A swap that has begun is waited for to its end.
+   */
   public [Symbol.asyncDispose](): Promise<void>;
 }
 
@@ -14748,8 +14752,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public whenReclaimedAsync(): Promise<void>;
 
   /**
-   * Stops `messageShortening`, waiting for its worker when that prepares a message, and a running reclaim after its current step, waits for it, then
-   * closes the connection.
+   * Stops `messageShortening`, waiting for its worker up to `Resources.workerEndLimit` when that prepares a message, and a running reclaim after its
+   * current step, waits for it, then closes the connection.
    * @returns A promise that resolves once the connection is closed.
    */
   public override [Symbol.asyncDispose](): Promise<void>;

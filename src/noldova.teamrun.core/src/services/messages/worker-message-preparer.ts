@@ -40,8 +40,9 @@ export class WorkerMessagePreparer implements IMessagePreparer {
     worker.on(Resources.messageEvent, answer.resolve);
     worker.on(Resources.errorEvent, answer.reject);
     worker.on(Resources.exitEvent, () => answer.reject(new MessageWorkerException(Resources.workerEndedUnanswered)));
+    let prepared: PreparedMessage;
     try {
-      return WorkerMessagePreparer.read(await answer.promise);
+      prepared = WorkerMessagePreparer.read(await answer.promise);
     }
     finally {
       signal.removeEventListener(Resources.abortEvent, stop);
@@ -50,6 +51,8 @@ export class WorkerMessagePreparer implements IMessagePreparer {
       else
         await this.leaveAsync(worker, ended);
     }
+    signal.throwIfAborted();
+    return prepared;
   }
 
   private async leaveAsync(worker: Worker, ended: Promise<void>): Promise<void> {
