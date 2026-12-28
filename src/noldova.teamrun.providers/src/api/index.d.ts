@@ -2234,6 +2234,9 @@ export declare class ProviderTimings {
    * How long Grok may take to answer a command's move, and then to say that it moved the command, in milliseconds.
    */
   public readonly commandMoveWait: number;
+  /**
+   * How long a Claude turn whose session didn't open waits for a refusal on stderr, in milliseconds.
+   */
   public readonly refusalWait: number;
 
   /**
