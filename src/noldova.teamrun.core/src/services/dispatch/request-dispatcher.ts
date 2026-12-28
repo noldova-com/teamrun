@@ -16,6 +16,7 @@ import {
   WrittenImageReadParams,
   ChatMemberParams,
   ChatDeleteParams,
+  ChatListArchivedParams,
   ChatFindParams,
   ChatWrittenFoldersParams,
   ChatFolderAttachParams,
@@ -202,7 +203,8 @@ export class RequestDispatcher {
     MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings,
     MethodName.ChatSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ChatCreate, MethodName.ChatRename, MethodName.ChatTouch,
-    MethodName.ChatResponderSet, MethodName.ChatMove, MethodName.ChatPlace, MethodName.ChatSessionReset, MethodName.ChatDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
+    MethodName.ChatResponderSet, MethodName.ChatMove, MethodName.ChatPlace, MethodName.ChatSessionReset, MethodName.ChatDelete, MethodName.ChatArchive, MethodName.ChatUnarchive,
+    MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
     MethodName.ChatFolderAdd, MethodName.ChatFolderRemove,
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
@@ -626,6 +628,12 @@ export class RequestDispatcher {
         return (await this.chats.listAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatListPart:
         return await this.chats.listPartAsync(ChatListPartParams.fromJson(payload));
+      case MethodName.ChatListArchived:
+        return await this.chats.listArchivedAsync(ChatListArchivedParams.fromJson(payload));
+      case MethodName.ChatArchive:
+        return (await this.chats.archiveAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
+      case MethodName.ChatUnarchive:
+        return (await this.chats.unarchiveAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
       case MethodName.ChatListEmpty:
         return (await this.chats.listEmptyAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatCreate:

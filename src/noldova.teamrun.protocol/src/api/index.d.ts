@@ -1106,6 +1106,20 @@ export declare enum MethodName {
    */
   ChatListEmpty = "ChatListEmpty",
   /**
+   * Lists the archived chats of every project and those without one, the one archived last first, in parts. Parameters: `ChatListArchivedParams`.
+   * Result: `ChatListPart`, whose `next` holds the last chat's `archivedAt` as `updatedAt`.
+   */
+  ChatListArchived = "ChatListArchived",
+  /**
+   * Archives a chat: `ChatListPart` and `ChatListEmpty` leave it out, and nothing of it is deleted. A message to it or a question in it takes it
+   * back. The chat of a teammate that is in an organization is refused. Parameters: `ChatIdParams`. Result: `Chat`.
+   */
+  ChatArchive = "ChatArchive",
+  /**
+   * Takes a chat back from the archive; one that isn't archived stays as it is. Parameters: `ChatIdParams`. Result: `Chat`.
+   */
+  ChatUnarchive = "ChatUnarchive",
+  /**
    * Creates a chat in a project. With a place, the chat sits under that unit or teammate: a unit's chat starts with its lead and
    * direct members and its lead as the responder, and a teammate's chat with that teammate as the responder. Parameters: `ChatCreateParams`.
    * Result: `Chat`.
@@ -11795,6 +11809,29 @@ export declare class ChatRenameParams {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, `title`.
    */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatListArchived`: the place to go on from.
+ */
+export declare class ChatListArchivedParams {
+  /** The last part's `next`, or `null` for the first part. */
+  public readonly after: ChatListMark | null;
+
+  /**
+   * Initializes the parameters.
+   * @param after The place to go on from; `null` by default.
+   */
+  public constructor(after?: ChatListMark | null);
+
+  /**
+   * Reads the parameters from a parsed JSON value.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromJson(value: unknown, path?: string): ChatListArchivedParams;
+
+  /** Renders the wire shape. */
   public toJson(): JsonObject;
 }
 

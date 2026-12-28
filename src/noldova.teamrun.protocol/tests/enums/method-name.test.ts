@@ -49,6 +49,9 @@ export class MethodNameTests {
     Assert.areEqual("ChatList", MethodName.ChatList);
     Assert.areEqual("ChatListPart", MethodName.ChatListPart);
     Assert.areEqual("ChatListEmpty", MethodName.ChatListEmpty);
+    Assert.areEqual("ChatListArchived", MethodName.ChatListArchived);
+    Assert.areEqual("ChatArchive", MethodName.ChatArchive);
+    Assert.areEqual("ChatUnarchive", MethodName.ChatUnarchive);
     Assert.areEqual("ChatCreate", MethodName.ChatCreate);
     Assert.areEqual("ChatRename", MethodName.ChatRename);
     Assert.areEqual("ChatTouch", MethodName.ChatTouch);

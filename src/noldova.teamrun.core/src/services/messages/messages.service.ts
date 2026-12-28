@@ -38,6 +38,7 @@ import { ReplyRows } from "../../models/reply-rows.js";
 import { WaitingPlace } from "../../models/waiting-place.js";
 import { WrittenFolders } from "../../models/written-folders.js";
 import { Resources } from "../../resources.js";
+import { ArchivedChats } from "../chats/archived-chats.js";
 import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
@@ -53,6 +54,7 @@ import { StoredValues } from "./stored-values.js";
 export class MessagesService implements IMessagesService {
   private static readonly openStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
+  private readonly archived: ArchivedChats;
   private readonly context: DatabaseContext;
   private readonly table: MessageTable;
   private readonly pages: MessagePagesReader;
@@ -68,6 +70,7 @@ export class MessagesService implements IMessagesService {
     this.context = context;
     this.pace = pace;
     this.table = context.messageTable;
+    this.archived = new ArchivedChats(context);
     this.pages = new MessagePagesReader(context);
     this.shapes = new MessageShapesReader(this.table);
     this.lightPages = new LightPagesReader(this.table, (ids, transaction) => this.listAskedAsync(ids, transaction));
@@ -590,6 +593,8 @@ export class MessagesService implements IMessagesService {
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     await this.table.insertAsync(message, json, transaction);
+    if (message.author === MessageAuthor.User)
+      await this.archived.takeBackAsync(message.chatId, transaction);
   }
 
   public async updateAsync(message: Message, transaction?: SqlTransaction): Promise<void> {

@@ -17,6 +17,7 @@ import {
   type ChatFindParams,
   ChatFindResult,
   type ChatFolderAttachParams,
+  type ChatListArchivedParams,
   type ChatInheritance,
   type ChatMemberModeParams,
   type ChatMemberSettings,
@@ -80,6 +81,7 @@ import { AttachmentNames } from "../removals/attachment-names.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { StepPace } from "../step-pace.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
+import { ArchivedChats } from "./archived-chats.js";
 import { ChatFolders } from "./chat-folders.js";
 
 export class ChatsService implements IChatsService {
@@ -88,6 +90,7 @@ export class ChatsService implements IChatsService {
   private readonly drafts: IDraftsService | null;
   private readonly log: ILog | null;
   private readonly background: IBackgroundReader;
+  private readonly archived: ArchivedChats;
 
   public constructor(context: DatabaseContext, drafts: IDraftsService | null = null, log: ILog | null = null,
     background: IBackgroundReader = new ConnectionReader(context)) {
@@ -96,6 +99,7 @@ export class ChatsService implements IChatsService {
     this.drafts = drafts;
     this.log = log;
     this.background = background;
+    this.archived = new ArchivedChats(context);
   }
 
   public async listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]> {
@@ -109,9 +113,38 @@ export class ChatsService implements IChatsService {
       : new SqlQuery(Resources.selectNextChats, [params.projectId, params.after.updatedAt, params.after.id, limit]);
     const records = await this.context.database.connection.queryAsync(query);
     const part = records.slice(0, Resources.chatListPartSize);
-    const last = records.length > part.length ? part.at(-1) : undefined;
-    const next = Object.isUndefined(last) ? null : new ChatListMark(last.readString(Resources.updatedAtColumn), last.readString(Resources.idColumn));
-    return { [ProtocolResources.chatsField]: part.map(t => this.readStored(t, params.projectId)), [ProtocolResources.nextField]: next?.toJson() ?? null };
+    return { [ProtocolResources.chatsField]: part.map(t => this.readStored(t, params.projectId)),
+      [ProtocolResources.nextField]: ChatsService.nextOf(records, Resources.updatedAtColumn) };
+  }
+
+  public async listArchivedAsync(params: ChatListArchivedParams): Promise<JsonObject> {
+    const limit = Resources.chatListPartSize + 1;
+    const query = Object.isNull(params.after) ? new SqlQuery(Resources.selectFirstArchivedChats, [limit])
+      : new SqlQuery(Resources.selectNextArchivedChats, [params.after.updatedAt, params.after.id, limit]);
+    const records = await this.context.database.connection.queryAsync(query);
+    return { [ProtocolResources.chatsField]: records.slice(0, Resources.chatListPartSize).map(t => this.read(t).toJson()),
+      [ProtocolResources.nextField]: ChatsService.nextOf(records, Resources.archivedAtColumn) };
+  }
+
+  public archiveAsync(chatId: string): Promise<Chat> {
+    return this.context.database.connection.runInTransactionAsync(async t => {
+      const chat = await this.requireAsync(chatId, t);
+      if (!Object.isNull(chat.organizationChat))
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.organizationChatNotArchived, [chatId]);
+      return await this.archived.archiveAsync(chat, t);
+    });
+  }
+
+  public unarchiveAsync(chatId: string): Promise<Chat> {
+    return this.context.database.connection.runInTransactionAsync(async t => {
+      await this.archived.takeBackAsync(chatId, t);
+      return await this.requireAsync(chatId, t);
+    });
+  }
+
+  private static nextOf(records: readonly DataRecord[], column: string): JsonValue {
+    const last = records.length > Resources.chatListPartSize ? records[Resources.chatListPartSize - 1] : undefined;
+    return Object.isUndefined(last) ? null : new ChatListMark(last.readString(column), last.readString(Resources.idColumn)).toJson();
   }
 
   public async listRecentAsync(limit: number): Promise<readonly Chat[]> {

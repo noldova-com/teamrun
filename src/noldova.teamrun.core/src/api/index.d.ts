@@ -84,6 +84,7 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+  ChatListArchivedParams,
   ChatListPartParams,
  ChatReplySettings,
  ProviderModel,
@@ -2323,6 +2324,29 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @returns The JSON of a `ChatListPart`.
    */
   listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
+
+  /**
+   * Lists the archived chats, the one archived last first, in parts of `Resources.chatListPartSize`.
+   * @param params The place to go on from.
+   * @returns The JSON of a `ChatListPart`, whose `next` holds the last chat's `archivedAt`.
+   */
+  listArchivedAsync(params: ChatListArchivedParams): Promise<JsonObject>;
+
+  /**
+   * Archives a chat; one that is archived keeps its time.
+   * @param chatId The chat.
+   * @returns The chat.
+   * @throws ServiceException when the chat doesn't exist, or belongs to a teammate in an organization.
+   */
+  archiveAsync(chatId: string): Promise<Chat>;
+
+  /**
+   * Takes a chat back from the archive; one that isn't archived stays as it is.
+   * @param chatId The chat.
+   * @returns The chat.
+   * @throws ServiceException when the chat doesn't exist.
+   */
+  unarchiveAsync(chatId: string): Promise<Chat>;
 
   /**
    * Lists the conversations of every project and those without one that hold a message, the one with the latest message first.
@@ -7666,6 +7690,50 @@ export declare class Resources {
    * Selects a project's conversations' JSON, oldest first: `projectId`.
    */
   public static readonly selectChatsByProject: string;
+  /**
+   * Id of the migration for archived chats.
+   */
+  public static readonly archivedChatsMigrationId: string;
+  /**
+   * Adds the column with when a chat was archived.
+   */
+  public static readonly addArchivedAt: string;
+  /**
+   * Creates the index over the chats that aren't archived.
+   */
+  public static readonly createListedChatsIndex: string;
+  /**
+   * Creates the index over the archived chats.
+   */
+  public static readonly createArchivedChatsIndex: string;
+  /**
+   * Column with when a chat was archived: `archivedAt`.
+   */
+  public static readonly archivedAtColumn: string;
+  /**
+   * Selects a chat's JSON when it is archived: `id`.
+   */
+  public static readonly selectArchivedChat: string;
+  /**
+   * Selects the JSON of the archived chat a message is in: the message's `id`.
+   */
+  public static readonly selectArchivedChatOfReply: string;
+  /**
+   * Writes a chat's JSON and when it was archived: `json`, `archivedAt`, `id`.
+   */
+  public static readonly updateChatArchive: string;
+  /**
+   * Selects the archived chats, the one archived last first: the limit.
+   */
+  public static readonly selectFirstArchivedChats: string;
+  /**
+   * Selects the archived chats after a place in that order: the place's `archivedAt` and `id`, the limit.
+   */
+  public static readonly selectNextArchivedChats: string;
+  /**
+   * Refusal to archive the chat of a teammate in an organization.
+   */
+  public static readonly organizationChatNotArchived: string;
   /**
    * Selects a project's conversations changed last, the newest change first: `projectId`, the limit.
    */
@@ -15964,6 +16032,21 @@ export declare class ChatsService implements IChatsService {
    * @inheritdoc
    */
   public listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
+
+  /**
+   * @inheritdoc
+   */
+  public listArchivedAsync(params: ChatListArchivedParams): Promise<JsonObject>;
+
+  /**
+   * @inheritdoc
+   */
+  public archiveAsync(chatId: string): Promise<Chat>;
+
+  /**
+   * @inheritdoc
+   */
+  public unarchiveAsync(chatId: string): Promise<Chat>;
 
   /**
    * @inheritdoc
@@ -24598,6 +24681,45 @@ export declare class TeammateIssuesService implements ITeammateIssuesService {
   public saveTextAsync(params: PullRequestTextParams): Promise<void>;
   public giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   public settleAsync(params: TeammateIssueList): Promise<void>;
+}
+
+/** Adds the column with when a chat was archived, and an index each for the listed and the archived chats. */
+export declare class ArchivedChatsMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Archives chats and takes them back, in the caller's transaction. */
+export declare class ArchivedChats {
+  /**
+   * Initializes the archive.
+   * @param context The database.
+   */
+  public constructor(context: DatabaseContext);
+
+  /**
+   * Archives a chat; one that is archived keeps its time.
+   * @param chat The chat.
+   * @param transaction The transaction to write in.
+   * @returns The chat.
+   */
+  public archiveAsync(chat: Chat, transaction: SqlTransaction): Promise<Chat>;
+
+  /**
+   * Takes a chat back.
+   * @param chatId The chat.
+   * @param transaction The transaction to write in.
+   * @returns The chat, or `null` when it isn't archived.
+   */
+  public takeBackAsync(chatId: string, transaction: SqlTransaction): Promise<Chat | null>;
+
+  /**
+   * Takes back the chat a reply is in.
+   * @param messageId The reply.
+   * @param transaction The transaction to write in.
+   * @returns The chat, or `null` when it isn't archived.
+   */
+  public takeBackOfReplyAsync(messageId: string, transaction: SqlTransaction): Promise<Chat | null>;
 }
 
 /** Creates the table for the issues somebody gave to a teammate or took away. */

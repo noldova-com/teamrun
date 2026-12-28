@@ -18,13 +18,16 @@ import type { IApprovalsService } from "../../interfaces/i-approvals.service.js"
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
+import { ArchivedChats } from "../chats/archived-chats.js";
 import type { DatabaseContext } from "../database-context.js";
 
 export class ApprovalsService implements IApprovalsService {
   private readonly context: DatabaseContext;
+  private readonly archived: ArchivedChats;
 
   public constructor(context: DatabaseContext) {
     this.context = context;
+    this.archived = new ArchivedChats(context);
   }
 
   public async listAsync(params: ChatIdParams, afterId: string | null = null, messageId: string | null = null): Promise<readonly Approval[]> {
@@ -87,6 +90,7 @@ export class ApprovalsService implements IApprovalsService {
     await this.context.messageTable.executeAsync(new MessageQuery(Resources.insertApproval, parameters, MessageReach.none), transaction);
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Approval, approval.id, ChangeOperation.Insert,
       ApprovalsService.recordedOf(approval), transaction);
+    await this.archived.takeBackOfReplyAsync(approval.messageId, transaction);
   }
 
   public async updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void> {

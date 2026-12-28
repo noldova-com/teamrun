@@ -526,6 +526,20 @@ export class Resources {
     "CREATE TABLE pushTexts (pushId TEXT NOT NULL PRIMARY KEY REFERENCES branchPushes (id) ON DELETE CASCADE, numbers TEXT NOT NULL)";
   public static readonly addPreviousCommit: string = "ALTER TABLE branchPushes ADD COLUMN previousCommitId TEXT";
   public static readonly previousCommitIdColumn: string = "previousCommitId";
+  public static readonly archivedChatsMigrationId: string = "20261229000000_ArchivedChats";
+  public static readonly addArchivedAt: string = "ALTER TABLE chats ADD COLUMN archivedAt TEXT";
+  public static readonly createListedChatsIndex: string =
+    "CREATE INDEX IX_chats_projectId_updatedAt_id_listed ON chats (projectId, updatedAt, id) WHERE archivedAt IS NULL";
+  public static readonly createArchivedChatsIndex: string = "CREATE INDEX IX_chats_archivedAt_id ON chats (archivedAt, id) WHERE archivedAt IS NOT NULL";
+  public static readonly archivedAtColumn: string = "archivedAt";
+  public static readonly selectArchivedChat: string = "SELECT json FROM chats WHERE id = ? AND archivedAt IS NOT NULL";
+  public static readonly selectArchivedChatOfReply: string =
+    "SELECT json FROM chats WHERE id = (SELECT chatId FROM messages WHERE id = ?) AND archivedAt IS NOT NULL";
+  public static readonly updateChatArchive: string = "UPDATE chats SET json = ?, archivedAt = ? WHERE id = ?";
+  public static readonly selectFirstArchivedChats: string =
+    "SELECT id, archivedAt, json FROM chats WHERE archivedAt IS NOT NULL ORDER BY archivedAt DESC, id DESC LIMIT ?";
+  public static readonly selectNextArchivedChats: string =
+    "SELECT id, archivedAt, json FROM chats WHERE archivedAt IS NOT NULL AND (archivedAt, id) < (?, ?) ORDER BY archivedAt DESC, id DESC LIMIT ?";
   public static readonly issueDecisionsMigrationId: string = "20261227100000_IssueDecisions";
   public static readonly createIssueDecisions: string =
     "CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT, host TEXT NOT NULL, path TEXT NOT NULL, number INTEGER NOT NULL, "
@@ -2135,16 +2149,17 @@ export class Resources {
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";
   public static readonly selectChatsByProject: string = "SELECT json FROM chats WHERE projectId IS ? ORDER BY createdAt, rowid";
-  public static readonly selectFirstChats: string = "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? ORDER BY updatedAt DESC, id DESC LIMIT ?";
+  public static readonly selectFirstChats: string =
+    "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND archivedAt IS NULL ORDER BY updatedAt DESC, id DESC LIMIT ?";
   public static readonly selectNextChats: string =
-    "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND (updatedAt, id) < (?, ?) ORDER BY updatedAt DESC, id DESC LIMIT ?";
+    "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND archivedAt IS NULL AND (updatedAt, id) < (?, ?) ORDER BY updatedAt DESC, id DESC LIMIT ?";
   public static readonly chatListPartSize: number = 1000;
   public static readonly selectAttachedFolders: string = "SELECT json_extract(json, '$.attachedFolder') AS folder FROM chats "
     + "WHERE projectId IS NULL AND json_extract(json, '$.attachedFolder') IS NOT NULL GROUP BY folder ORDER BY MIN(createdAt), MIN(rowid)";
   public static readonly selectRecentChats: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
   public static readonly selectChatsWithoutMessagesByProject: string =
-    "SELECT json FROM chats c WHERE projectId IS ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chatId = c.id) ORDER BY createdAt, rowid";
+    "SELECT json FROM chats c WHERE projectId IS ? AND archivedAt IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chatId = c.id) ORDER BY createdAt, rowid";
   public static readonly updateChat: string = "UPDATE chats SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly updateChatProject: string = "UPDATE chats SET projectId = ?, json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectChatsByTitle: string =
@@ -2543,6 +2558,8 @@ export class Resources {
   public static readonly nativeTurnIdParameterName: string = "nativeTurnId";
   public static readonly lastTurnIdParameterName: string = "lastTurnId";
   public static readonly ellipsis: string = "…";
+  public static readonly organizationChatNotArchived: string =
+    "This is the chat of a teammate in an organization. It can be archived once the teammate is no longer in the organization.";
   public static readonly runningReplyWork: string = "a teammate's background work";
   public static readonly chatMoveChange: string = "move to a project";
   public static readonly chatAttachChange: string = "attach a folder";

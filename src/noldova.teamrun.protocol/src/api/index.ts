@@ -75,6 +75,7 @@ export { ChatResponder } from "../models/chat-responder.js";
 export { ChatInheritance } from "../models/chat-inheritance.js";
 export { ForkedSession } from "../models/forked-session.js";
 export { ChatCreateParams } from "../models/methods/chat-create-params.js";
+export { ChatListArchivedParams } from "../models/methods/chat-list-archived-params.js";
 export { ChatDeleteParams } from "../models/methods/chat-delete-params.js";
 export { ChatCancelParams } from "../models/methods/chat-cancel-params.js";
 export { ChatIdParams } from "../models/methods/chat-id-params.js";
