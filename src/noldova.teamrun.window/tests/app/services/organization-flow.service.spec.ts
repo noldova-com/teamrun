@@ -141,6 +141,14 @@ describe("OrganizationFlowService", () => {
     expect(shown().filter(t => t.includes(":out"))).toEqual([]);
   });
 
+  it("ends the writing of a reply that moved to another account, with no fade, and goes on with the reply after it", () => {
+    send(asked, replyOf("r1", asked, "opus", MessageStatus.Running), replyOf("r2", asked, "opus", MessageStatus.Pending), replyOf("r1", asked, "opus", MessageStatus.Moved));
+    const moved = shown().filter(t => t.includes(":out"));
+    send(replyOf("r2", asked, "opus", MessageStatus.Running));
+
+    expect([moved, shown().filter(t => t.includes(":out"))]).toEqual([[], ["r2:out opus>person Writing"]]);
+  });
+
   it("ends a flow nobody draws once its pulse and glow, or its fade, would have ended, keeps one still being written, and leaves no ending once released", () => {
     const sentFor = Resources.organizationFlowPulseDuration + Resources.organizationFlowGlowDuration;
     send(asked, replyOf("r1", asked, "opus", MessageStatus.Running), replyOf("r2", asked, "grok", MessageStatus.Running));

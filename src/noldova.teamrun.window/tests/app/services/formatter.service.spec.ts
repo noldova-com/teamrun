@@ -63,6 +63,7 @@ import { WakeEnding } from "../../../src/app/models/wake-ending";
 import { Resources } from "../../../src/resources";
 import { ChatDetails } from "../../../src/app/services/chat-details";
 import { FormatterService } from "../../../src/app/services/formatter.service";
+import { TimeFormatService } from "../../../src/app/services/time-format.service";
 
 describe("FormatterService", () => {
   const formatter = (): FormatterService => TestBed.inject(FormatterService);
@@ -588,6 +589,22 @@ describe("FormatterService", () => {
 
     expect([kept, quiet, empty, odd, detail(4, DetailKind.Note, "Moved back", { source: "sustain" }), detail(5, DetailKind.Note, "plain")].map(t => FormatterService.handoverOf(t)))
       .toEqual([new SustainHandover(["Messages 1 to 4 whole"], "Codex reads what was left out"), new SustainHandover(["Messages 1 to 4 whole"], null), null, null, null, null]);
+  });
+
+  it("reads a move's time, the full account's reset and how the session goes on, and leaves out a reset nobody said", () => {
+    const at = SampleData.timestamp;
+    const day = new Date(Date.parse(at) + 3 * 86_400_000).toISOString();
+    const times = new TimeFormatService();
+    const move = (sequence: number, facts: JsonObject): MessageDetail => new MessageDetail(sequence, DetailKind.Note, "Monday is full, Bob goes on with Tuesday",
+      { source: "sustain", session: "The same session goes on there.", ...facts }, at);
+    const text = `${times.time(at)} \u00b7 Monday is full, Bob goes on with Tuesday`;
+    const notes = [move(0, { full: "Monday", resetsAt: at }), move(1, { full: "Monday", resetsAt: day }), move(2, { full: "Monday" }), move(3, { resetsAt: at }),
+      move(4, { carried: ["Messages 1 to 4 whole"] })].map(t => FormatterService.sustainNoteOf(t));
+
+    expect(notes.map(t => t.text)).toEqual(Array.from({ length: 5 }, () => text));
+    expect(notes.map(t => t.about)).toEqual([[`Monday resets at ${times.time(at)}.`, "The same session goes on there."],
+      [`Monday resets on ${times.shortDateTime(day)}.`, "The same session goes on there."], ...Array.from({ length: 3 }, () => ["The same session goes on there."])]);
+    expect(notes.map(t => t.handover)).toEqual([null, null, null, null, new SustainHandover(["Messages 1 to 4 whole"], null)]);
   });
 
   it("combines consecutive thoughts into one thinking step and keeps the steps between them apart", () => {
