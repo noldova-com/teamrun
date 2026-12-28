@@ -131,7 +131,7 @@ export class WorkerMessagePreparerTests {
         releases += 1;
         release();
       };
-      t.removeAllListeners("exit");
+      t.prependOnceListener("message", () => t.removeAllListeners("exit"));
     });
 
     const prepared = await preparer.prepareAsync(LongReply.jsonOf("m1"), new AbortController().signal);
