@@ -1048,7 +1048,13 @@ export declare enum MethodName {
    */
   ProviderProfileDiscover = "ProviderProfileDiscover",
   /**
-   * Forgets a provider; the profile directory is left in place. Parameters:
+   * Tells what deleting a provider does to each teammate that uses it, and changes nothing. Parameters: `ProviderIdParams`. Result: a
+   * `ProviderRemovalEffect` for each teammate, by name, that isn't temporary and has it as its own, works on it, uses it in a chat or has it in its
+   * Sustain list.
+   */
+  ProviderRemovalPreview = "ProviderRemovalPreview",
+  /**
+   * Forgets a provider and sends the teammates on it on, as `ProviderRemovalPreview` tells; the profile directory is left in place. Parameters:
    * `ProviderIdParams`. Result: none, `null` on the wire.
    */
   ProviderDelete = "ProviderDelete",
@@ -4124,6 +4130,10 @@ export declare class Resources {
   public static readonly worksOnField: string;
   /** Name of a teammate's field that says it was moved by hand: `worksOnChosen`. */
   public static readonly worksOnChosenField: string;
+  /** Name of the field with the entry a teammate goes on with: `goesOnWith`. */
+  public static readonly goesOnWithField: string;
+  /** Name of the field that says how a teammate uses a provider: `use`. */
+  public static readonly useField: string;
   public static readonly defaultModelNameField: string;
   /**
    * Name of a provider descriptor's flag that its own configuration names its defaults: `followsOwnConfig`.
@@ -18454,10 +18464,10 @@ export declare class Teammate {
   public get takeOvers(): readonly TeammateFallback[];
   /**
    * Returns the teammate working on another entry, with everything else, its `updatedAt` included, as it is.
-   * @param entry The entry.
+   * @param entry The entry, or `null` for none.
    * @param isChosen Whether it was moved there by hand; false by default.
    */
-  public withWorksOn(entry: TeammateFallback, isChosen?: boolean): Teammate;
+  public withWorksOn(entry: TeammateFallback | null, isChosen?: boolean): Teammate;
   /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst`, `temporary` or `worksOn` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
   /**
@@ -18485,6 +18495,37 @@ export declare class Teammate {
    */
   public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings;
   /** Returns the wire representation, with Sustain's fields as `sustainJson` gives them. */
+  public toJson(): JsonObject;
+}
+
+/** How a teammate uses a provider; the first that fits counts. */
+export declare enum ProviderUse {
+  /** It is the teammate's own. */
+  Own = "Own",
+  /** Sustain or a move by hand has the teammate on it now, in all its chats or in one. */
+  WorksOn = "WorksOn",
+  /** The person chose it for the teammate in a chat. */
+  Chat = "Chat",
+  /** It is only in the teammate's Sustain list. */
+  Listed = "Listed"
+}
+
+/** What deleting a provider does to one teammate. */
+export declare class ProviderRemovalEffect {
+  /** The teammate. */
+  public readonly teammateId: string;
+  /** How it uses the provider. */
+  public readonly use: ProviderUse;
+  /** The entry it goes on with, or `null` when no other provider of its own can answer. */
+  public readonly goesOnWith: TeammateFallback | null;
+  /**
+   * Creates an immutable value.
+   * @throws ArgumentException when the teammate is blank.
+   */
+  public constructor(teammateId: string, use: ProviderUse, goesOnWith: TeammateFallback | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ProviderRemovalEffect;
+  /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
 
