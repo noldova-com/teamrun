@@ -16,6 +16,7 @@ import {
   ChatMemberParams,
   RequestedSettings,
   Teammate,
+  TeammateFallback,
   TeammateUpdateParams,
   AttachmentContent,
   AttachmentInput,
@@ -504,7 +505,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const limits = new AccountLimits(context);
     const sustain = new SustainRouter(limits, () => this.planUsage?.list() ?? [],
       async (t, transaction) => this.canReply(await this.providers.findAsync(t, transaction)), timer,
-      async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model));
+      async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model),
+      async (t, transaction) => (await this.providers.findAsync(t, transaction))?.kind ?? String.empty);
     this.sendPlanner = new SendPlanner(services, this.state, callbacks, sends, this.teammateReplies, this.permissions, this.titles, this.organization,
       this.wakes, sustain, this.completions, this.followed, this.savingSends, readHopLimit, readTurnLimit);
     this.summaries = new HandoverSummaries(context, registry, join(context.dataDirectory, Resources.summarySessionsDirectoryName), timer, log);
@@ -845,6 +847,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const updated = isMoved
         ? await this.chats.moveMemberAsync(chosen, mode, transaction)
         : await this.chats.setMemberSettingsAsync(chosen, transaction);
+      if (isMoved && !teammate.isOnAnotherProvider(settings))
+        await this.teammates.setWorksOnAsync(teammate, new TeammateFallback(teammate.providerId, teammate.model, teammate.effort), transaction);
       const line = new MemberSettingsLine(teammate, sender?.teammateId ?? null, sender?.name ?? null, choice, named, isMoved);
       return new MemberSettingsChange(updated, await this.insertLineAsync(chat.id, line, transaction));
     });

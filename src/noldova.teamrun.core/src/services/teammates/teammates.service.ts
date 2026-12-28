@@ -13,7 +13,7 @@ import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   ErrorCode, NameOrder, ProviderModel, type ProviderModelList, Teammate, type TeammateCreateParams,
-  TeammateUpdateParams, type TeammateIdParams, TeammateName
+  type TeammateFallback, TeammateUpdateParams, type TeammateIdParams, TeammateName
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
@@ -128,9 +128,19 @@ export class TeammatesService implements ITeammatesService {
         && (unlisted(t.model, t.speed, t.mode) || windowOf(t.model, t.contextWindow) !== t.contextWindow)))
         cleared.push(await this.saveAsync(new Teammate(u.id, u.name, u.role, u.providerId, u.harness, u.model, u.effort, u.createdAt, new Date().toISOString(),
           speedOf(u.model, u.speed), modeOf(u.mode), windowOf(u.model, u.contextWindow), u.usageHandOffs, u.sustain, u.fallbacks, u.resetsSoonestFirst,
-          null, u.temporary), transaction));
+          null, u.temporary, u.worksOn), transaction));
       return cleared;
     });
+  }
+
+  public async setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean> {
+    if (Object.isUndefined(transaction))
+      return await this.context.database.connection.runInTransactionAsync(t => this.setWorksOnAsync(teammate, entry, t));
+    const current = await this.findAsync(teammate.id, transaction);
+    if (Object.isNull(current) || !current.sustain || current.providerId !== teammate.providerId || current.worksOn?.equals(entry) === true)
+      return false;
+    await this.saveAsync(current.withWorksOn(entry), transaction);
+    return true;
   }
 
   private async saveAsync(teammate: Teammate, transaction: SqlTransaction): Promise<Teammate> {

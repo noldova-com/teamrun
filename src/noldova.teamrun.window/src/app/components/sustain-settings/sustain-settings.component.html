@@ -34,7 +34,7 @@ LICENSE file in the root directory of this source tree.
             <td nolConfigurationTableFill>
               <div class="nol-teamrun-fallback-stack">
                 <div class="nol-teamrun-fallback-line">{{ ownProvider() }}</div>
-                <div class="nol-teamrun-fallback-line nol-teamrun-muted">{{ resources.sustainOwnChoiceWay }}</div>
+                <div class="nol-teamrun-fallback-line nol-teamrun-muted">{{ resources.formatSustainWay(resources.sustainOwnChoiceWay, isOwnInUse()) }}</div>
               </div>
             </td>
             <td>
@@ -62,7 +62,7 @@ LICENSE file in the root directory of this source tree.
                   } @else {
                     <div class="nol-teamrun-fallback-line">{{ titleOf(listedOptions(entry), entry.providerId) }}</div>
                   }
-                  <div class="nol-teamrun-fallback-line nol-teamrun-muted nol-teamrun-fallback-way">{{ wayOf(index) }}</div>
+                  <div class="nol-teamrun-fallback-line nol-teamrun-muted nol-teamrun-fallback-way">{{ resources.formatSustainWay(wayOf(index), index === inUse()) }}</div>
                 </div>
               </td>
               <td>

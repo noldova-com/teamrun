@@ -3072,17 +3072,18 @@ export class Resources {
   public static readonly fallbackActionSlots: readonly number[] = [0, 1, 2];
   public static readonly sustainGroupLabel: string = "When usage runs out";
   public static readonly sustainSwitchLabel: string = "Continue elsewhere when a limit is hit";
-  public static readonly sustainHint: string = "Sustain: at the start of each turn, the first entry with usage left runs it.";
+  public static readonly sustainHint: string = "Sustain: the teammate stays on an entry until its usage runs out, then goes on with another that has usage left.";
   public static readonly sustainUnreadKindsGroup: string = "Can't read usage limits yet";
   public static readonly fallbackOrderTitle: string = "Fallback order";
   public static readonly fallbackOrderHint: string = "The first entry is the teammate's own choice above; change it there.";
   public static readonly addFallbackLabel: string = "Add";
   public static readonly fallbackPositionColumn: string = "#";
   public static readonly sustainOwnChoiceWay: string = "Own choice";
+  public static readonly sustainInUse: string = "In use now";
   public static readonly sustainSameSessionWay: string = "Same session";
   public static readonly sustainSameSessionUncheckedWay: string = "Same session, not yet checked";
   public static readonly sustainNewSessionWay: string = "New session with handover";
-  public static readonly resetsSoonestFirstLabel: string = "After the teammate's own choice, use the entry whose usage resets soonest first";
+  public static readonly resetsSoonestFirstLabel: string = "Go on with the entry whose usage resets soonest, not the next one in the list";
   public static readonly usageHandOffsTitle: string = "Hand off to";
   public static readonly usageHandOffsHint: string = "When every entry is out as a turn starts, the first teammate here with usage left takes the turn.";
   public static readonly addUsageHandOffLabel: string = "Add";
@@ -3497,6 +3498,10 @@ export class Resources {
 
   public static formatSustainReset(name: string, time: string): string {
     return `${name} resets ${time}.`;
+  }
+
+  public static formatSustainWay(way: string, isInUse: boolean): string {
+    return isInUse ? `${way} · ${Resources.sustainInUse}` : way;
   }
 
   public static formatSustainEntry(position: number, provider: string): string {

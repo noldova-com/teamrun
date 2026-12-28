@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import { type PlanUsage, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import { type ChatMember, type PlanUsage, SustainEntry, SustainOrder, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { LimitedAccount } from "../../models/limited-account.js";
@@ -20,14 +20,17 @@ export class SustainRouter {
   private readonly usableAsync: (providerId: string, transaction?: SqlTransaction) => Promise<boolean>;
   private readonly timer: ITimer;
   private readonly poolOfAsync: (providerId: string, model: string | null, transaction?: SqlTransaction) => Promise<string | null>;
+  private readonly kindOfAsync: (providerId: string, transaction?: SqlTransaction) => Promise<string>;
 
   public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string, transaction?: SqlTransaction) => Promise<boolean>, timer: ITimer,
-    poolOfAsync: (providerId: string, model: string | null, transaction?: SqlTransaction) => Promise<string | null> = () => Promise.resolve(null)) {
+    poolOfAsync: (providerId: string, model: string | null, transaction?: SqlTransaction) => Promise<string | null> = () => Promise.resolve(null),
+    kindOfAsync: (providerId: string, transaction?: SqlTransaction) => Promise<string> = () => Promise.resolve(String.empty)) {
     this.limits = limits;
     this.usages = usages;
     this.usableAsync = usableAsync;
     this.timer = timer;
     this.poolOfAsync = poolOfAsync;
+    this.kindOfAsync = kindOfAsync;
   }
 
   public async chooseAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string> = new Set<string>(), current: string | null = null,
@@ -37,13 +40,20 @@ export class SustainRouter {
 
   public async nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current: string | null = null,
     transaction?: SqlTransaction): Promise<TeammateFallback | null> {
-    if (!teammate.sustain || (!await this.isTriedAsync(own, tried, transaction) && !await this.isEntryOutAsync(own, transaction)))
+    if (!teammate.sustain)
       return own;
-    const left: TeammateFallback[] = [];
-    for (const entry of await this.leftAsync(teammate, transaction))
-      if (!await this.isTriedAsync(entry, tried, transaction))
-        left.push(entry);
-    return left.find(t => t.providerId === current) ?? left[0] ?? null;
+    const entries: SustainEntry[] = [];
+    for (const entry of teammate.takeOvers)
+      entries.push(await this.entryOfAsync(entry, tried, await this.usableAsync(entry.providerId, transaction), transaction));
+    const isAway = !Object.isNull(current) && entries.some(t => t.isOn(current));
+    const first = await this.entryOfAsync(own, tried, !isAway || await this.usableAsync(own.providerId, transaction), transaction);
+    return new SustainOrder(first, entries, teammate.ownEntry, teammate.resetsSoonestFirst).leftFrom(current)[0]?.entry ?? null;
+  }
+
+  public async currentOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<string | null> {
+    if (teammate.sustain && !Object.isNull(teammate.worksOn))
+      return (await this.accountOfAsync(teammate.worksOn, transaction)).key;
+    return Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
   }
 
   public async accountOfAsync(entry: TeammateFallback, transaction?: SqlTransaction): Promise<LimitedAccount> {
@@ -61,7 +71,12 @@ export class SustainRouter {
   }
 
   public async isOutAsync(teammate: Teammate, unkept: ReadonlySet<string> = new Set<string>()): Promise<boolean> {
-    return await this.isEntryOutAsync(new TeammateFallback(teammate.providerId, teammate.model)) && (!teammate.sustain || (await this.leftAsync(teammate)).every(t => unkept.has(t.providerId)));
+    if (!await this.isEntryOutAsync(new TeammateFallback(teammate.providerId, teammate.model)))
+      return false;
+    for (const entry of teammate.sustain ? teammate.takeOvers.filter(t => !unkept.has(t.providerId)) : [])
+      if (await this.usableAsync(entry.providerId) && !await this.isEntryOutAsync(entry))
+        return false;
+    return true;
   }
 
   public async isEntryOutAsync(entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean> {
@@ -70,28 +85,15 @@ export class SustainRouter {
     return Object.isNull(account.pool) ? this.limits.isOutAsync(account, this.timer.now(), usage, transaction) : usage?.usedUp === true;
   }
 
-  private async leftAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<readonly TeammateFallback[]> {
-    const left: TeammateFallback[] = [];
-    for (const fallback of teammate.takeOvers)
-      if (await this.usableAsync(fallback.providerId, transaction) && !await this.isEntryOutAsync(fallback, transaction))
-        left.push(fallback);
-    if (!teammate.resetsSoonestFirst)
-      return left;
-    const own = left.filter(t => t === teammate.ownEntry);
-    const listed = left.filter(t => t !== teammate.ownEntry);
-    const resets = new Map<TeammateFallback, number>();
-    for (const entry of listed)
-      resets.set(entry, this.soonestReset(await this.accountOfAsync(entry, transaction)));
-    return [...own, ...listed.toSorted((a, b) => SustainRouter.compare(resets.get(a)!, resets.get(b)!))];
+  private async entryOfAsync(entry: TeammateFallback, tried: ReadonlySet<string>, isUsable: boolean, transaction?: SqlTransaction): Promise<SustainEntry> {
+    const account = await this.accountOfAsync(entry, transaction);
+    const isLeft = isUsable && !account.isIn(tried) && !await this.isEntryOutAsync(entry, transaction);
+    return new SustainEntry(entry, account.key, await this.kindOfAsync(entry.providerId, transaction), isLeft, this.soonestReset(account));
   }
 
   private soonestReset(account: LimitedAccount): number {
     const resets = (this.usageOf(account)?.windows ?? []).flatMap(t => Object.isNull(t.resetsAt) ? [] : [Date.parse(t.resetsAt)]);
     return resets.length === 0 ? Number.POSITIVE_INFINITY : Math.min(...resets);
-  }
-
-  private static compare(a: number, b: number): number {
-    return a === b ? 0 : a < b ? -1 : 1;
   }
 
   private usageOf(account: LimitedAccount): PlanUsage | null {

@@ -9762,7 +9762,12 @@ export declare class Resources {
   public static formatSustainWithoutHandover(session: string): string;
 
   /**
-   * The note on a reply that Sustain moved back to the teammate's own account once its usage reset.
+   * The note on a reply that goes on with the account the teammate works on now, though the one its session was on has usage left.
+   */
+  public static formatSustainFollowed(account: string, teammate: string): string;
+
+  /**
+   * The note on a reply that Sustain moved back from another provider once an account of the teammate's own provider had usage again.
    */
   public static formatSustainReturned(account: string, teammate: string): string;
   public static formatUsageHandedOff(from: string, to: string): string;
@@ -17199,7 +17204,7 @@ export declare class FullAccounts {
  */
 export declare class MoveNote {
   /**
-   * The line the chat shows, as `Resources.formatSustainMoved` or `formatSustainReturned` writes it.
+   * The line the chat shows, as `Resources.formatSustainMoved`, `formatSustainReturned` or `formatSustainFollowed` writes it.
    */
   public readonly text: string;
   /**
@@ -17362,18 +17367,19 @@ export declare class SustainRouter {
    * @param usableAsync Tells whether an entry's account can take a turn now, such as being enabled, reading inside the given transaction when one is given.
    * @param timer Tells the time a limit's reset is judged by.
    * @param poolOfAsync Finds the limit pool a model of an account belongs to, `null` for an account without pools; none by default.
+   * @param kindOfAsync Finds the kind of an account's provider; one kind for all by default.
    */
   public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string, transaction?: SqlTransaction) => Promise<boolean>,
-    timer: ITimer, poolOfAsync?: (providerId: string, model: string | null, transaction?: SqlTransaction) => Promise<string | null>);
+    timer: ITimer, poolOfAsync?: (providerId: string, model: string | null, transaction?: SqlTransaction) => Promise<string | null>,
+    kindOfAsync?: (providerId: string, transaction?: SqlTransaction) => Promise<string>);
 
   /**
-   * Chooses the entry: the teammate's own while it has usage left or while Sustain is off, else the usable fallback with usage left on the session's
-   * account, so a session that moved stays there, then the first other one, in the list's order or, with `resetsSoonestFirst`, the one whose plan
-   * window resets soonest; the teammate's own when none is left.
+   * Chooses the entry, in the order of `SustainOrder`: the account in use while it has usage left and is of the own entry's kind, else the next one of
+   * that kind with usage left, then those of other kinds; the teammate's own while Sustain is off and when none is left.
    * @param teammate The teammate whose turn starts.
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, which it doesn't take again, the teammate's own included; none by default.
-   * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
+   * @param current The account in use, as `currentOfAsync` gives it; `null` by default.
    * @param transaction The transaction to read in, such as a send's that binds the account its reply starts on; none by default.
    * @returns The entry the turn runs on, `own` itself when it stays.
    */
@@ -17381,17 +17387,25 @@ export declare class SustainRouter {
     transaction?: SqlTransaction): Promise<TeammateFallback>;
 
   /**
-   * Chooses the entry as `chooseAsync` does, but tells when none is left: the teammate's own while it has usage left and the chain hasn't tried it,
-   * or while Sustain is off, else the usable fallback with usage left that the chain hasn't tried, on `current`'s account first.
+   * Chooses the entry as `chooseAsync` does, but tells when none is left.
    * @param teammate The teammate whose reply goes on.
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, the teammate's own included.
-   * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
+   * @param current The account in use, as `currentOfAsync` gives it; `null` by default.
    * @param transaction The transaction to read in; none by default.
    * @returns The entry, `own` itself when it stays, or `null` when no entry is left.
    */
   public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null,
     transaction?: SqlTransaction): Promise<TeammateFallback | null>;
+
+  /**
+   * Finds the account a teammate works on: `Teammate.worksOn`'s in all its chats, else, as where the chat has another account, its session's in the chat.
+   * @param teammate The teammate as it answers in the chat.
+   * @param member Its membership of the chat, or `null` when it has none.
+   * @param transaction The transaction to read in; none by default.
+   * @returns The `LimitedAccount.key`, the provider id for a session's, or `null` when it hasn't worked yet.
+   */
+  public currentOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<string | null>;
 
   /**
    * Tells whether an entry has no usage left now: the kept limit of its account, or of its model's limit pool, hasn't ended, or that plan is used up.
@@ -21225,6 +21239,15 @@ export interface ITeammatesService {
   clearUnlistedAsync(providerId: string, list: ProviderModelList): Promise<readonly Teammate[]>;
 
   /**
+   * Keeps the entry a teammate works on, in its `worksOn`.
+   * @param teammate The teammate as the entry was chosen for it; when it has another own account since, or Sustain is off, nothing changes.
+   * @param entry The entry.
+   * @param transaction The transaction to write in; one of its own by default.
+   * @returns Whether it changed.
+   */
+  setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
    * Deletes memberships while retaining historical messages and mentions, and answers whether the teammate left a department.
    */
   deleteAsync(params: TeammateIdParams): Promise<readonly string[]>;
@@ -21272,6 +21295,11 @@ export declare class TeammatesService implements ITeammatesService {
    * @inheritdoc
    */
   public clearUnlistedAsync(providerId: string, list: ProviderModelList): Promise<readonly Teammate[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
    * Deletes memberships while retaining historical messages and mentions; the teammate leaves its department, and a department

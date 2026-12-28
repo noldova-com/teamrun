@@ -305,6 +305,8 @@ export { ImageHeaderReader } from "../services/image-header.reader.js";
 export { WrittenImageReader } from "../services/written-image.reader.js";
 export { Teammate } from "../models/teammate.js";
 export { TeammateFallback } from "../models/teammate-fallback.js";
+export { SustainEntry } from "../models/sustain-entry.js";
+export { SustainOrder } from "../models/sustain-order.js";
 export { TeammateChatSettings } from "../models/teammate-chat-settings.js";
 export { ChatReplySettings } from "../models/chat-reply-settings.js";
 export { ModelNames } from "../models/model-names.js";
