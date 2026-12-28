@@ -58,7 +58,8 @@ TeamRun's packages come from the checkout's build, never from a release, so the 
 `npm run build:app` builds the app with `npm run build` in `app/`.
 `npm run bundle:app` then puts the code of the app's installed `@noldova/` packages into a few files per package with Noldova Desktop's `bundle`, as a packaged app has it, so the app starts sooner; CI does it for the end-to-end specs on Windows.
 It runs once for an install: `npm run install:app` and `npm run build:app` bring the separate files back.
-`desktop.unbundledPackages` in `app/package.json` names the packages that stay as they are. The script fails when another package can't be bundled, and when the list names one that can; Noldova Desktop's output gives each package's reason, so a package's new version can need a change to the list.
+`desktop.unbundledPackages` in `app/package.json` names the packages that stay as they are.
+The script fails when another package can't be bundled, and when the list names one that can; Noldova Desktop's output gives each package's reason, so a package's new version can need a change to the list.
 Afterwards it puts back the Browser package's own files, which some specs' fixtures read by path; the app doesn't load them.
 `npm run package:app` packages the built app with `npm run package` in `app/`, and `npm run package:smoke` installs, starts and quits that package with `npm run package:smoke` there, so the Flake proof can repeat the smoke: on Linux it needs a display, as the proof's `display` input gives it.
 CI's package job runs the same two scripts of `app/` there through Noldova Desktop's package workflow, which also removes libfuse2 on Linux and runs the smoke a second time with the AppImage's extract-and-run; these scripts do neither.
