@@ -1162,7 +1162,13 @@ export class Resources {
   public static readonly selectSameMessage: string = "SELECT id FROM messages WHERE id = ? AND json = ?";
   public static readonly storedValuesModule: string = "./stored-values.js";
   public static readonly storedValuesWorkerScript: string = "const { parentPort, workerData } = require('node:worker_threads'); "
-    + "import(workerData.module).then(t => parentPort.postMessage(new t.StoredValues(workerData.threshold).prepare(workerData.json)));";
+    + "import(workerData.module).then(t => { "
+    + "if (Atomics.compareExchange(workerData.state, 0, workerData.waiting, workerData.preparing) === workerData.waiting) "
+    + "parentPort.postMessage(new t.StoredValues(workerData.threshold).prepare(workerData.json)); });";
+  public static readonly workerWaiting: number = 0;
+  public static readonly workerPreparing: number = 1;
+  public static readonly workerStopped: number = 2;
+  public static readonly workerEndLimit: number = 5_000;
   public static readonly storedLengthField: string = "storedLength";
   public static readonly contentsField: string = "contents";
   public static readonly workerEndedUnanswered: string = "The worker that prepares a message ended without an answer.";
