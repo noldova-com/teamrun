@@ -1092,6 +1092,31 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async goesOnWithoutAMoveNoteWhenTheFullAccountIsRemovedAsTheMoveIsStored(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [spare, other].map(t => new TeammateFallback(t.id, null, null)) }));
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
+    const updateAsync = host.messages.updateAsync.bind(host.messages);
+    const removals: Promise<void>[] = [];
+    host.messages.updateAsync = async (message, transaction) => {
+      await updateAsync(message, transaction);
+      if (message.status === MessageStatus.Moved && message.provenance?.providerId === spare.id)
+        removals.push(host.providers.deleteAsync(new ProviderIdParams(spare.id)));
+    };
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await Promise.all(removals);
+
+    Assert.areEqual(1, removals.length);
+    Assert.areEqual([work.id, spare.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual("Moved,Moved,Completed", (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join());
+    Assert.areEqual(Resources.formatSustainMoved("Work", "Spare", "Bob"), (await ReplySustainTests.notesAsync(host, chat)).join("|"));
+  }
+
+  @TestMethod
   public async saysTheAccountTheSessionLeftIsTurnedOffSignedOutOrOfAKindNoLongerThereWhenThatIsWhyItMoves(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
