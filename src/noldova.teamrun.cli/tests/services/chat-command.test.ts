@@ -112,15 +112,16 @@ export class ChatCommandTests {
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Running, [ChatCommandTests.text(1, "May I?\n")])],
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Completed, [clipped])]
     ], [
-      [ChatCommandTests.UPDATED, ChatCommandTests.reply("m4", MessageStatus.Cancelled, [], null)]
-    ]], [["m2", "m3"], ["m4"]]);
+      [ChatCommandTests.UPDATED, ChatCommandTests.reply("m4", MessageStatus.Moved, [], null)],
+      [ChatCommandTests.UPDATED, ChatCommandTests.reply("m5", MessageStatus.Cancelled, [], null)]
+    ]], [["m2", "m3"], ["m4", "m5"]]);
 
     const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
 
     Assert.areEqual([
       "Note one", "Chat GPT:", "[The reply is waiting for an approval in the app.]", "May I?", "start of a long text",
       "[The reply's text is cut to its start; it has 400,000 characters. Read them with teamrun teamrun read-content m2 '$.\"text\"' --detail 1.]",
-      "Chat GPT:", "[The reply ended as Failed.]", "Note one", "Provider:", "[The reply ended as Cancelled.]"
+      "Chat GPT:", "[The reply ended as Failed.]", "Note one", "Provider:", "Provider:", "[The reply ended as Cancelled.]"
     ].join("|"), console.lines.join("|"));
     Assert.areEqual("Chat ended after 2 messages.", result.text);
   }

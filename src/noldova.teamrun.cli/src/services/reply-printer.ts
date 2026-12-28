@@ -109,7 +109,7 @@ export class ReplyPrinter {
     if (shows)
       this.printed.set(message.id, [sequence, length]);
     this.noteWaiting(message);
-    if (isEnded && message.status !== MessageStatus.Completed)
+    if (isEnded && message.status !== MessageStatus.Completed && message.status !== MessageStatus.Moved)
       this.console.writeLine(Resources.formatReplyEnded(message.status));
   }
 

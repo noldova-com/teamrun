@@ -609,6 +609,10 @@ export declare enum MessageStatus {
    */
   Failed = "Failed",
   /**
+   * The provider's account reached its usage limit and the teammate goes on in the reply after it, on another account.
+   */
+  Moved = "Moved",
+  /**
    * The user stopped the reply.
    */
   Cancelled = "Cancelled",

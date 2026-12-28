@@ -41,6 +41,7 @@ import type { HandoverPrompt } from "../sustain/handover-prompt.js";
 import type { HandoverSummaries } from "../sustain/handover-summaries.js";
 import type { SustainAttempts } from "../sustain/sustain-attempts.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
+import type { ChatWakes } from "./chat-wakes.js";
 import { EarlyNotes } from "./early-notes.js";
 import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
@@ -68,6 +69,7 @@ export class ReplySustain {
   private readonly summaries: HandoverSummaries;
   private readonly sustain: SustainRouter;
   private readonly keptSessions: KeptSessions;
+  private readonly wakes: ChatWakes;
   private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
@@ -76,7 +78,8 @@ export class ReplySustain {
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
 
   public constructor(services: EngineServices, state: TurnState, timer: ITimer, planUsage: IPlanUsageService | null, limits: AccountLimits,
-    attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, keptSessions: KeptSessions, callbacks: IEngineCallbacks) {
+    attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, keptSessions: KeptSessions, wakes: ChatWakes,
+    callbacks: IEngineCallbacks) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -94,6 +97,7 @@ export class ReplySustain {
     this.summaries = summaries;
     this.sustain = sustain;
     this.keptSessions = keptSessions;
+    this.wakes = wakes;
     this.startedRequestedAsync = callbacks.startedRequestedAsync;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
@@ -267,6 +271,8 @@ export class ReplySustain {
         return null;
       const moved = await this.places.makeRoomAsync(place, 1, transaction);
       await this.messages.insertAsync(continued.message, transaction);
+      await this.wakes.continueAsync(reply.id, continued.message.id, transaction);
+      await run.endMovedAsync(transaction);
       return new PlacedReply(continued, moved);
     });
     if (Object.isNull(placed))
@@ -274,7 +280,9 @@ export class ReplySustain {
     const next = placed.work;
     this.places.tell(placed.moved, [next.message]);
     this.state.follow(next);
+    item.run.passStopTo(next.run);
     this.events.publish(new Event(EventName.MessageCreated, next.message.toJson()));
+    run.tellMoved();
     return next;
   }
 
@@ -315,7 +323,7 @@ export class ReplySustain {
           entries.push(await this.sustain.isTriedAsync(entry, tried) ? Resources.formatSustainEntryTried(account) : Resources.formatSustainEntryUnavailable(account));
       }
     }
-    await run.noteAllOutAsync(new TimedText(Resources.formatSustainAllOut(entries), times));
+    run.noteAllOut(new TimedText(Resources.formatSustainAllOut(entries), times));
   }
 
   public async sessionOnAsync(member: ChatMember | null, provider: Provider | null): Promise<string | null> {

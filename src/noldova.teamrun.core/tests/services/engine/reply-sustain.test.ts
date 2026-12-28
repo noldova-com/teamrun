@@ -11,7 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { SqlQuery } from "@noldova/context.data.sql";
 import { AccountLimits, ChatEngine, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow,
+import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow,
   PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
@@ -145,7 +145,7 @@ export class ReplySustainTests {
     host.providers.findAsync = async (id, transaction) => {
       const found = await findAsync(id, transaction);
       if (isChanged || id !== work.id || !Object.isUndefined(transaction)
-        || !(await host.messages.listAsync(new MessageListParams(chat.id, null))).some(t => t.status === MessageStatus.Failed))
+        || !(await host.messages.listAsync(new MessageListParams(chat.id, null))).some(t => ReplySustainTests.isAtLimit(t)))
         return found;
       isChanged = true;
       if (left === "account") {
@@ -550,8 +550,99 @@ export class ReplySustainTests {
     Assert.isFalse(requests[1]?.prompt.includes("two") ?? true);
     Assert.isNull(requests[1]?.resumeNativeSessionId ?? null);
     const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === bob.id);
-    Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Completed}`, replies.map(t => t.status).join(","));
+    Assert.areEqual(`${MessageStatus.Moved},${MessageStatus.Completed}`, replies.map(t => t.status).join(","));
     Assert.areEqual(replies[0]?.inReplyTo, replies[1]?.inReplyTo);
+    Assert.areEqual("Working", replies[0]?.details.map(t => t.text).join("|"));
+    Assert.isNotNull(replies[0]?.endedAt ?? null);
+    Assert.areEqual(0, ReplySustainTests.failuresPublished(host, bob.id));
+    const isCreated = (name: string, payload: JsonValue): boolean => name === EventName.MessageCreated && Message.fromJson(payload).id === replies[1]?.id;
+    const isMoved = (name: string, payload: JsonValue): boolean => name === EventName.MessageUpdated && Message.fromJson(payload).status === MessageStatus.Moved;
+    const events = host.listener.events;
+    Assert.areEqual(1, events.filter(t => isMoved(t.name, t.payload)).length);
+    Assert.isTrue(events.findIndex(t => isCreated(t.name, t.payload)) < events.findIndex(t => isMoved(t.name, t.payload)));
+  }
+
+  @TestMethod
+  @TestData("reply")
+  @TestData("running")
+  @TestData("chat")
+  public async endsTheWholeReplyWhenItIsStoppedWhileTheEngineLooksForAnotherAccount(stop: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const looking = ReplySustainTests.holdLookingAt(host, spare);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob one", null, null, [], [bob.id]));
+    await looking.started;
+    const [sought] = await ReplySustainTests.repliesAsync(host, chat);
+    const id = String(sought?.id);
+    const stopped = stop === "reply" ? host.engine.cancelAsync(new MessageIdParams(id))
+      : stop === "running" ? host.engine.stopRunningAsync(new MessageIdsParams([id])) : host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    looking.goOn();
+    await stopped;
+    await host.engine.waitForIdle();
+    const replies = await ReplySustainTests.repliesAsync(host, chat);
+
+    Assert.areEqual(MessageStatus.Running, sought?.status);
+    Assert.areEqual("Cancelled: Working", replies.map(t => `${t.status}: ${t.details.map(d => d.text).join("|")}`).join());
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual(0, ReplySustainTests.failuresPublished(host, bob.id));
+  }
+
+  @TestMethod
+  public async interruptsAReplyAnUpdateStopsWhileTheEngineLooksForAnotherAccount(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const looking = ReplySustainTests.holdLookingAt(host, spare);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob one", null, null, [], [bob.id]));
+    await looking.started;
+    host.engine.prepareUpdate();
+    const closed = host.engine.shutdown();
+    looking.goOn();
+    await closed;
+    const replies = await ReplySustainTests.repliesAsync(host, chat);
+
+    Assert.areEqual(`Interrupted: Working|${Resources.replyInterruptedByUpdate}`, replies.map(t => `${t.status}: ${t.details.map(d => d.text).join("|")}`).join());
+  }
+
+  @TestMethod
+  public async stopsTheReplyThatGoesOnWhenTheStopComesAsTheMoveIsStored(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const updateAsync = host.messages.updateAsync.bind(host.messages);
+    const stops: Promise<unknown>[] = [];
+    host.messages.updateAsync = async (message, transaction) => {
+      await updateAsync(message, transaction);
+      if (message.status === MessageStatus.Moved)
+        stops.push(host.engine.cancelAsync(new MessageIdParams(message.id)));
+    };
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await Promise.all(stops);
+
+    Assert.areEqual("Moved,Cancelled", (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join());
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async failsAReplyAtItsLimitWhenItsMoveCantBeStoredAndKeepsNoReplyThatGoesOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const updateAsync = host.messages.updateAsync.bind(host.messages);
+    host.messages.updateAsync = async (message, transaction) => {
+      if (message.status === MessageStatus.Moved)
+        throw new Error("The move can't be stored.");
+      await updateAsync(message, transaction);
+    };
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob one", null, null, [], [bob.id]));
+    await Assert.throwsAsync(() => host.engine.waitForIdle(), Error);
+    const replies = await ReplySustainTests.repliesAsync(host, chat);
+
+    Assert.areEqual(`Failed: Working|${Resources.formatUsageLimitStoppedSaying(
+      Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"), null), "Fixture reached its usage limit")}`,
+      replies.map(t => `${t.status}: ${t.details.map(d => d.text).join("|")}`).join());
+    Assert.areEqual(1, ReplySustainTests.failuresPublished(host, bob.id));
   }
 
   @TestMethod
@@ -600,13 +691,13 @@ export class ReplySustainTests {
     await host.engine.waitForIdle();
     const answered = await host.engine.readOutsideAsync(handle);
 
-    Assert.areEqual(MessageStatus.Failed, stored.map(t => t.readString("status")).join());
+    Assert.areEqual(MessageStatus.Running, stored.map(t => t.readString("status")).join());
     Assert.areEqual(OutsideReplyState.Working, undecided.state);
     Assert.areEqual(`${OutsideReplyState.Answered} Continued`, `${answered.state} ${answered.text}`);
   }
 
   @TestMethod
-  public async publishesAReplyStoppedAtALimitAgainOnceNoEntryIsLeftSoAWaitingReadWakesOnItsFailure(): Promise<void> {
+  public async publishesTheFailureOfAReplyOnlyOnceNoEntryIsLeft(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     host.adapter.limits.set(work.id, new UsageLimit(null));
@@ -614,12 +705,12 @@ export class ReplySustainTests {
     const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
     await host.engine.waitForIdle();
 
-    Assert.areEqual(2, ReplySustainTests.failuresPublished(host, bob.id));
+    Assert.areEqual(1, ReplySustainTests.failuresPublished(host, bob.id));
     Assert.areEqual(OutsideReplyState.Failed, (await host.engine.readOutsideAsync(handle)).state);
   }
 
   @TestMethod
-  public async publishesAReplyStoppedAtALimitAgainWhenDecidingItsContinuationFailsSoAWaitingReadWakesOnItsFailure(): Promise<void> {
+  public async publishesTheFailureOfAReplyOnceDecidingItsContinuationFails(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     host.adapter.limits.set(work.id, new UsageLimit(null));
@@ -632,7 +723,7 @@ export class ReplySustainTests {
     const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
     await Assert.throwsAsync(() => host.engine.waitForIdle(), Error);
 
-    Assert.areEqual(2, ReplySustainTests.failuresPublished(host, bob.id));
+    Assert.areEqual(1, ReplySustainTests.failuresPublished(host, bob.id));
     Assert.areEqual(OutsideReplyState.Failed, (await host.engine.readOutsideAsync(handle)).state);
   }
 
@@ -657,7 +748,7 @@ export class ReplySustainTests {
     Assert.areEqual(allOut, (await ReplySustainTests.errorsAsync(host, chat)).at(-1));
     Assert.areEqual(allOut.replaceAll(Resources.formatSustainResetTime(reset, now), `<${reset}>`), (await ReplySustainTests.markedErrorsAsync(host, chat)).at(-1));
     const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === bob.id);
-    Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Failed},${MessageStatus.Failed}`, replies.map(t => t.status).join(","));
+    Assert.areEqual(`${MessageStatus.Moved},${MessageStatus.Moved},${MessageStatus.Failed}`, replies.map(t => t.status).join(","));
     Assert.isTrue(host.adapter.requests[2]?.prompt.endsWith(Resources.formatSustainContinued("Working")) ?? false);
   }
 
@@ -693,7 +784,7 @@ export class ReplySustainTests {
       .join(Resources.transcriptSeparator)) ?? false, requests[1]?.prompt);
     const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
     const [answer, woken, continued] = messages.filter(t => t.teammateId === bob.id);
-    Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed, MessageStatus.Completed].join(","),
+    Assert.areEqual([MessageStatus.Completed, MessageStatus.Moved, MessageStatus.Completed].join(","),
       [answer, woken, continued].map(t => t?.status).join(","));
     Assert.areEqual(`${answer?.id},${answer?.inReplyTo}`, `${woken?.inReplyTo},${continued?.inReplyTo}`);
   }
@@ -760,9 +851,14 @@ export class ReplySustainTests {
 
     await ReplySustainTests.wokenAsync(host, new TurnWake(null, null, true), "", new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
     const started = host.adapter.requests.length;
+    const compacted = (await ReplySustainTests.repliesAsync(host, chat)).at(-1);
+    const again = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null, true));
     await ReplySustainTests.ask(host, chat, bob, "two");
 
     Assert.areEqual(1, started);
+    Assert.areEqual(`Completed: ${Resources.idleCompactionLimitNote}`, `${compacted?.status}: ${compacted?.details.map(t => t.text).join("|")}`);
+    Assert.areEqual(0, ReplySustainTests.failuresPublished(host, bob.id));
+    Assert.isNull(again ?? null);
     Assert.areEqual([work.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
   }
 
@@ -975,7 +1071,7 @@ export class ReplySustainTests {
     await host.adapter.requested(1);
     host.adapter.limits.set(work.id, new UsageLimit(null));
     await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob limited", null, null, [], [bob.id]));
-    await host.until("the second chat's reply fails", async () => (await ReplySustainTests.repliesAsync(host, second)).some(t => t.status === MessageStatus.Failed));
+    await host.until("the second chat's reply moves", async () => (await ReplySustainTests.repliesAsync(host, second)).some(t => t.status === MessageStatus.Moved));
     host.adapter.limits.delete(work.id);
     gate.resolve();
     await host.engine.waitForIdle();
@@ -986,7 +1082,7 @@ export class ReplySustainTests {
 
     Assert.areEqual([work.id, work.id, spare.id, spare.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
     Assert.areEqual(`${MessageStatus.Completed},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, first)).map(t => t.status).join(","));
-    Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Completed},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, second)).map(t => t.status).join(","));
+    Assert.areEqual(`${MessageStatus.Moved},${MessageStatus.Completed},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, second)).map(t => t.status).join(","));
     Assert.areEqual("1,1", [(await ReplySustainTests.notesAsync(host, first)).length, (await ReplySustainTests.notesAsync(host, second)).length].join(","));
   }
 
@@ -1023,7 +1119,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "two");
 
     Assert.areEqual([work.id, spare.id, spare.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual([MessageStatus.Failed, MessageStatus.Completed, MessageStatus.Failed, MessageStatus.Completed].join(","),
+    Assert.areEqual([MessageStatus.Moved, MessageStatus.Completed, MessageStatus.Moved, MessageStatus.Completed].join(","),
       (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
     Assert.areEqual(0, (await ReplySustainTests.errorsAsync(host, chat)).filter(t => t.includes(Resources.formatSustainAllOut([]).slice(0, -2))).length);
   }
@@ -1032,7 +1128,7 @@ export class ReplySustainTests {
   public async startsNoContinuationWhenTheFailedReplyIsStopped(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
-    const stops = ReplySustainTests.onFailure(host, bob, t => host.engine.cancelAsync(new MessageIdParams(t.id)));
+    const stops = ReplySustainTests.onLimit(host, bob, t => host.engine.cancelAsync(new MessageIdParams(t.id)));
 
     await ReplySustainTests.limitedOnce(host, chat, work, bob, stops);
   }
@@ -1041,7 +1137,7 @@ export class ReplySustainTests {
   public async startsNoContinuationWhenTheChatsRepliesAreCancelled(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
-    const stops = ReplySustainTests.onFailure(host, bob, () => host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
+    const stops = ReplySustainTests.onLimit(host, bob, () => host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
 
     await ReplySustainTests.limitedOnce(host, chat, work, bob, stops);
   }
@@ -1133,7 +1229,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "one");
 
     Assert.areEqual([spare.id, work.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, chat)).filter(t => t.teammateId === bob.id).map(t => t.status).join(","));
+    Assert.areEqual(`${MessageStatus.Moved},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, chat)).filter(t => t.teammateId === bob.id).map(t => t.status).join(","));
   }
 
   @TestMethod
@@ -1330,7 +1426,7 @@ export class ReplySustainTests {
     await stopping;
 
     Assert.areEqual([work.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed].join(","), (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
+    Assert.areEqual([MessageStatus.Completed, MessageStatus.Cancelled].join(","), (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
   }
 
   @TestMethod
@@ -1351,7 +1447,7 @@ export class ReplySustainTests {
     await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
     await asking;
 
-    Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed].join(","), (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
+    Assert.areEqual([MessageStatus.Completed, MessageStatus.Cancelled].join(","), (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
   }
 
   @TestMethod
@@ -1360,7 +1456,7 @@ export class ReplySustainTests {
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
     const reading = Promise.withResolvers<void>();
     host.adapter.readCompaction = async (_provider, _session, wait): Promise<string | null> => {
-      if ((await ReplySustainTests.repliesAsync(host, chat)).at(-1)?.status === MessageStatus.Failed)
+      if ((await ReplySustainTests.repliesAsync(host, chat)).slice(-1).some(t => ReplySustainTests.isAtLimit(t)))
         return null;
       const read = ReplySustainTests.waitAsync(wait);
       reading.resolve();
@@ -1908,14 +2004,18 @@ export class ReplySustainTests {
     return `${text} ${"x".repeat(12_000)}`;
   }
 
-  private static onFailure(host: CoreHost, teammate: Teammate, stop: (reply: Message) => Promise<unknown>): Promise<unknown>[] {
+  private static isAtLimit(reply: Message): boolean {
+    return reply.status === MessageStatus.Running && !Object.isNullOrUndefined(reply.provenance?.observed.kind);
+  }
+
+  private static onLimit(host: CoreHost, teammate: Teammate, stop: (reply: Message) => Promise<unknown>): Promise<unknown>[] {
     const stops: Promise<unknown>[] = [];
     host.events.subscribe({
       onEvent: event => {
         if (event.name !== EventName.MessageUpdated || stops.length > 0)
           return;
         const message = Message.fromJson(event.payload);
-        if (message.teammateId === teammate.id && message.status === MessageStatus.Failed)
+        if (message.teammateId === teammate.id && ReplySustainTests.isAtLimit(message))
           stops.push(stop(message));
       }
     });
@@ -1928,7 +2028,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "one");
     await Promise.all(stops);
 
-    Assert.areEqual(`1|${work.id}|${MessageStatus.Failed}|0`, [stops.length, host.adapter.requests.map(t => t.provider?.id).join(","),
+    Assert.areEqual(`1|${work.id}|${MessageStatus.Cancelled}|0`, [stops.length, host.adapter.requests.map(t => t.provider?.id).join(","),
       (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","), (await ReplySustainTests.notesAsync(host, chat)).length].join("|"));
   }
 
@@ -2181,6 +2281,19 @@ export class ReplySustainTests {
     const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
     return { chat, work, spare, bob };
+  }
+
+  private static holdLookingAt(host: CoreHost, provider: Provider): { readonly started: Promise<void>; readonly goOn: () => void } {
+    const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const findWindowTokensAsync = host.messages.findWindowTokensAsync.bind(host.messages);
+    host.messages.findWindowTokensAsync = async (providerId, model) => {
+      if (providerId === provider.id) {
+        started.resolve();
+        await gate.promise;
+      }
+      return findWindowTokensAsync(providerId, model);
+    };
+    return { started: started.promise, goOn: gate.resolve };
   }
 
   private static async compactedAsync(host: CoreHost, chat: Chat, teammate: Teammate): Promise<void> {

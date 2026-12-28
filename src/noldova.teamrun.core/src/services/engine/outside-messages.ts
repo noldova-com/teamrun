@@ -38,14 +38,14 @@ export class OutsideMessages implements IOutsideMessages {
   private readonly capEndsTasksAsync: IEngineCallbacks["capEndsTasksAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
 
-  public constructor(services: EngineServices, callbacks: IEngineCallbacks, organization: OrganizationService, continuing: ReadonlySet<string>) {
+  public constructor(services: EngineServices, callbacks: IEngineCallbacks, organization: OrganizationService) {
     this.projects = services.projects;
     this.chats = services.chats;
     this.messages = services.messages;
     this.providers = services.providers;
     this.teammates = services.teammates;
     this.organization = organization;
-    this.outside = new OutsideChats(services.context, services.chats, services.messages, services.events, continuing);
+    this.outside = new OutsideChats(services.context, services.chats, services.messages, services.events);
     this.requireChatAsync = callbacks.requireChatAsync;
     this.requireTeammateAsync = callbacks.requireTeammateAsync;
     this.capEndsTasksAsync = callbacks.capEndsTasksAsync;

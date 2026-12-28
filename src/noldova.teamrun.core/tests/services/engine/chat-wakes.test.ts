@@ -60,8 +60,10 @@ import {
   SubAgentWaitParams,
   type Teammate,
   TeammateCreateParams,
+  TeammateFallback,
   TeammateIdParams,
   TeammatePlaceParams,
+  TeammateUpdateParams,
   WaitingMessageAddParams,
   WrittenTime
 } from "@noldova/teamrun.protocol";
@@ -2667,6 +2669,37 @@ export class ChatWakesTests {
     const time = Resources.formatSustainResetTime(reset, new Date());
     Assert.isTrue(reason.includes(time), reason);
     Assert.areEqual(reason.replace(time, `<${reset}>`), WrittenTime.rewrite(reason, WrittenTime.ofPayload(reply), t => `<${t.at}>`));
+  }
+
+  @TestMethod
+  @TestData(false, "")
+  @TestData(true, "false,true")
+  public async tellsTheSenderOfAReplyThatMovedToAnotherAccountOnlyHowItEndedThere(wakes: boolean, told: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const gate = Promise.withResolvers<void>();
+    let turns = 0;
+    const sent = await ChatWakesTests.sendToBobAsync(host, ["@Bob one"], wakes, async request => {
+      turns += 1;
+      host.adapter.limits.clear();
+      if (turns > 1)
+        return gate.promise;
+      const [bob] = (await host.teammates.listAsync()).filter(t => t.name === "Bob");
+      await host.teammates.updateAsync(TeammateUpdateParams.of(String(bob?.id), { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null)] }));
+      host.adapter.limits.set(String(request.provider?.id), new UsageLimit(null));
+    });
+    await host.adapter.requested(3);
+    const early = await ChatWakesTests.wakeTextsAsync(host, sent.first.id);
+    gate.resolve();
+    await host.engine.waitForIdle();
+    await host.until("the settled wake", async () => await ChatWakesTests.statesAsync(host) === "Delivered");
+    await host.engine.waitForIdle();
+    const replies = await ChatWakesTests.repliesAsync(host, sent.second.id);
+    const notices = await ChatWakesTests.wakeTextsAsync(host, sent.first.id);
+
+    Assert.areEqual(0, early.length);
+    Assert.areEqual("Moved,Completed", replies.map(t => t.status).join());
+    Assert.areEqual(told, notices.flatMap(t => replies.map(u => t.includes(u.id))).join());
   }
 
   @TestMethod

@@ -4951,16 +4951,22 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 
 ### The continuation
 
-- A turn that ends on a usage limit keeps what it wrote and ends as failed, its error one line in the error colour that names the account, "Stopped: Claude · Work reached its usage limit", and then its reset, "It resets at 18:00", when the limit or a plan reading names one.
+- A turn that ends on a usage limit keeps what it wrote, and its reply stays Running while the engine looks for the next entry (`ActiveRun.hold`), so nothing shows or tells a failure yet.
+  When one goes on, the transaction that stores the continuation also ends the reply as `Moved` (`ReplyRun.endMovedAsync`), with no error, and passes the wakes that watch the reply on to the continuation (`ChatWakes.continueAsync`), so whoever waits hears how the work really ended.
+  The continuation is told to the windows before the move, so none sees a moved reply with nothing after it.
+  `Moved` is neither a failure nor an interruption: no notification, resume after a restart or notice to a sender takes it for one.
+  A runtime that ends abruptly in between leaves the reply Running, which the next start ends as Interrupted like any other.
+- When none goes on, `ReplyRun.endHeldAsync` ends the reply as failed, its error one line in the error colour that names the account, "Stopped: Claude · Work reached its usage limit", and then its reset, "It resets at 18:00", when the limit or a plan reading names one.
   The account is named "<provider> · <account>", and the reset as an entry's reset below; the error carries `stopped` in its payload, and the window then draws it as a line of its own, from the answer's start edge with no error glyph, unlike other reply errors, and with no used-up line above it, since the line already says when the account resets.
   A plan reading that lands after the failure and shows the plan used up adds its reset to a line that had none.
-  A continuation reply then takes the failed reply's place in the chat's replies: it runs next, ahead of any reply already queued, on the next entry with usage left, and answers what the failed reply answered.
-  Its prompt and its handover end at the message the failed reply answered, followed by what the failed reply wrote and a line saying it stopped at a usage limit; a message the person sent while the failed turn ran isn't in them, and its own reply, already queued, answers it after the continuation.
+  A continuation reply takes the moved reply's place in the chat's replies: it runs next, ahead of any reply already queued, on the next entry with usage left, and answers what the moved reply answered.
+  Its prompt and its handover end at the message the moved reply answered, followed by what the moved reply wrote and a line saying it stopped at a usage limit; a message the person sent while the moved turn ran isn't in them, and its own reply, already queued, answers it after the continuation.
 - A turn the provider starts by itself, when a background command or sub-agent ends or at a reminder, goes on in the same way: its limit and a refused sign-in are noted as any turn's, and its continuation answers the message that the teammate's first reply before it answered (`ReplySustain.askedOfAsync`).
   That continuation is told that the stopped turn started by itself, and why, so it doesn't answer the message again from the start.
   The note goes along when the next entry reaches its limit too, and a command in that message, such as a skill or a compaction, isn't run again.
-  A compaction of an idle chat only notes its limit, since it has no work to go on with.
-- A Stop on the failed reply, or a cancel of the chat's replies, starts no continuation, also while the continuation is prepared, up to its insert.
+  A compaction of an idle chat has no work to go on with: it doesn't start while its account is out of usage, and one that meets the limit itself ends complete, its note saying that it didn't compact, with no error.
+- A Stop on the reply, or a cancel of the chat's replies, while the engine looks for the next entry ends the whole reply as cancelled and starts no continuation; one that comes as the move is stored stops the continuation instead.
+  An update's stop in that time ends the reply as Interrupted, with the update's note.
 - Each entry is tried at most once in one chain: the key is the chain's first reply (a person's message's reply, a wake reply, or the first reply of a send), with the teammate, and the accounts tried are kept in the database in a `sustainAttempts` table, a row per chain, teammate and account, or limit pool of one, with why it was tried, `limit` or `noRoom`, a limit replacing an earlier no room when the account then ran, so the chain tries no account again; the continuation itself lives in memory, so a restart ends the chain as it ends any queued reply.
   A hand-off inside the chain, to a teammate it mentions or to one it hands off to when usage runs out, keeps the chain's key; the rows go with the chat.
 - When no entry is left to try, since every entry was tried in the chain, is out of usage or was skipped, the last limit's error shows and nothing more starts, unless the teammate hands its work off when usage runs out (below).
@@ -5000,7 +5006,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   - a kept summary lasts until a rewind removes a message it covers: the rewind deletes, in its own transaction, every kept summary of the chat whose point is at or after the rewind's first removed message, so no removed message survives in a summary or in the database file after the rewind's reclaim, and a later handover to the same point summarizes the chat anew; a summary that failed at a point isn't asked again from that point while the engine runs, except that the rewind also forgets the chat's failed points at or after its first removed message, since the chat can reach those points again with other messages;
   - a read or a summary request that fails is logged, and that handover takes the chat from its beginning;
   - tool calls are written out as one line each with their command or arguments, and a result longer than 2,000 bytes is cut to its start and end, with a line naming its message's sequence number and how much was left out;
-  - the message the continuation answers and what the failed reply wrote, partial work included, always whole, apart from the handover's own budget.
+  - the message the continuation answers and what the moved reply wrote, partial work included, always whole, apart from the handover's own budget.
 - The handover counts one token per UTF-8 byte, including the lines TeamRun adds, which overcounts every model's tokens, since TeamRun counts no tokens itself.
   The target's window is the `windowTokens` of the last context use a reply on that provider kind and model reported, on any account, or 128,000 tokens when none has; a model or account change keeps that window but no earlier usage.
   The prompt leaves room for the provider's own prompt, tools and the work after it, the larger of 16,000 tokens and a quarter of the window, and for the teammate's instructions and role, the handover's opening line, the message it answers, each hand-off it closes with and its attachments, 8,192 tokens for each image and 4,096 for each other file.
@@ -5104,7 +5110,7 @@ The maintainer decided on Nov 1 that second accounts exist for Claude and Codex 
 - A limit with no entry left moves nothing and shows the failure.
 - The first entry is used again at the first turn after its reset; a limit kept across a restart still keeps its entry out; a usage read that began before the limit doesn't end it.
 - An entry on a provider whose limits TeamRun can't read is refused.
-- A limit reported in the middle of a turn ends that turn as failed, and the continuation runs next, ahead of a message the person sent meanwhile, whose reply follows and isn't in the continuation's prompt.
+- A limit reported in the middle of a turn ends that turn as moved, and the continuation runs next, ahead of a message the person sent meanwhile, whose reply follows and isn't in the continuation's prompt.
 - A Stop on the failed reply, and a cancel of the chat's replies, start no continuation.
 - Limits in a row go down the list, each entry once in one chain, a wake reply's chain too, and across a restart; the last limit's error shows when the list runs out.
 - A session still held by its provider, or a copy that doesn't read back, moves by a handover; a move back replaces the older copy.

@@ -2413,6 +2413,7 @@ export class Resources {
     + "account, and the session still reached servers or an account it may no longer use. The next message starts the teammate again without them.";
   public static readonly wakeReachUnread: string = "Stopped before it ran: TeamRun couldn't read what this session may still reach, so it stopped the session "
     + "rather than risk a server or an account the chat may no longer allow. The next message starts the teammate again.";
+  public static readonly idleCompactionLimitNote: string = "Not compacted while idle, since the account reached its usage limit.";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
   public static readonly wakeIdField: string = "wakeId";
   public static readonly quietField: string = "quiet";

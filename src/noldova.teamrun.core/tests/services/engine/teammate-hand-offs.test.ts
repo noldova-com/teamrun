@@ -1469,7 +1469,7 @@ export class TeammateHandOffsTests {
     await host.engine.waitForIdle();
 
     const replies = (await TeammateHandOffsTests.chatAsync(host, chat.id)).filter(t => t.teammateId === bob.id);
-    Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Completed}`, replies.map(t => t.status).join(","));
+    Assert.areEqual(`${MessageStatus.Moved},${MessageStatus.Completed}`, replies.map(t => t.status).join(","));
     const last = replies.at(-1);
     Assert.isDefined(last);
     Assert.areEqual("Bob went on", last.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(""));

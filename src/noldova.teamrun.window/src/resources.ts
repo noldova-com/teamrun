@@ -881,6 +881,7 @@ export class Resources {
     [MessageStatus.AwaitingApproval]: Resources.awaitingApprovalLabel,
     [MessageStatus.Completed]: null,
     [MessageStatus.Failed]: "Failed",
+    [MessageStatus.Moved]: null,
     [MessageStatus.Cancelled]: "Cancelled",
     [MessageStatus.Interrupted]: "Interrupted"
   };
@@ -1185,6 +1186,7 @@ export class Resources {
     [MessageStatus.AwaitingApproval]: Resources.awaitingApprovalLabel,
     [MessageStatus.Completed]: "Replied",
     [MessageStatus.Failed]: "Failed",
+    [MessageStatus.Moved]: "Replying",
     [MessageStatus.Cancelled]: "Stopped",
     [MessageStatus.Interrupted]: "Interrupted"
   };
