@@ -340,6 +340,64 @@ describe("UsageFormatterService", () => {
     }));
   });
 
+  it("puts the account's name before the figures, and lists the accounts in the tooltip, a line each, once there are several", () => {
+    const usage = formatter();
+    const shown = plan(new PlanWindow(PlanWindowName.Weekly, 80, at(22, 11, 0)));
+    const several = usage.planStatus(shown, "Claude Code · Tuesday", "Tuesday", ["Tuesday, in use: week 80%", "Monday: full"]);
+
+    expect([several.text, several.icon, several.tooltip]).toEqual(["Tuesday · Week 80%", "warning", "Tuesday, in use: week 80%\nMonday: full"]);
+    expect(usage.planStatus(shown, "Claude Code", null, ["Claude Code, in use: week 80%"]).tooltip)
+      .toBe("Claude Code. Near the plan limit. Weekly: 80% used, resets 11:00 AM.");
+  });
+
+  it("keeps the item and the accounts' lines while the account in use has no figures", () => {
+    const usage = formatter();
+    const lines = ["Personal, in use: no usage reported.", "Work: full."];
+    const seen = (read: PlanUsage | null, account: string | null): unknown => {
+      const state = usage.planStatus(read, "Claude Code · Personal", account, lines);
+      return [state.text, state.icon, state.tooltip, state.command, state.isHidden];
+    };
+    const said = ["data_usage", lines.join("\n"), "teamrun.showProviders", false];
+
+    expect([seen(null, "Personal"), seen(null, null), seen(new PlanUsage("claude", "a1", [], "2026-10-22T09:00:00.000Z", "pro"), "Personal")])
+      .toEqual([["Personal · No usage reported", ...said], ["No usage reported", ...said], ["Personal · No usage reported", ...said]]);
+  });
+
+  it("says on an account's line its limits, with the reset of the fullest right after it, and until when a full one is full", () => {
+    const usage = formatter();
+    const line = (...windows: readonly PlanWindow[]): string => usage.accountLine(plan(...windows), "Tuesday");
+    const full = (until: string | null, ...windows: readonly PlanWindow[]): string =>
+      usage.accountLine(new PlanUsage("claude", "a1", windows, "2026-10-22T09:00:00.000Z", null, true, until), "Monday");
+
+    expect([
+      line(new PlanWindow(PlanWindowName.FiveHour, 12, at(22, 11, 0)), new PlanWindow(PlanWindowName.Weekly, 77, at(27, 9, 0))),
+      line(new PlanWindow(PlanWindowName.FiveHour, 90, at(22, 11, 0)), new PlanWindow(PlanWindowName.Weekly, 20, at(27, 9, 0))),
+      line(new PlanWindow(PlanWindowName.FiveHour, 12, at(22, 11, 0)), new PlanWindow(PlanWindowName.MonthlyPremiumRequests, null, at(27, 9, 0), 90, 120)),
+      line(new PlanWindow(PlanWindowName.FiveHour, 10, at(22, 11, 0)), new PlanWindow(PlanWindowName.Weekly, 20, at(27, 9, 0)),
+        new PlanWindow(PlanWindowName.WeeklyOpus, 90, at(25, 9, 0))),
+      line(new PlanWindow(PlanWindowName.FiveHour, 10, null), new PlanWindow(PlanWindowName.Weekly, 90, null),
+        new PlanWindow(PlanWindowName.WeeklyOpus, 20, null)),
+      line(new PlanWindow(PlanWindowName.Weekly, 55, null)),
+      line(),
+      usage.accountLine(null, "Sunday")
+    ]).toEqual([
+      "Tuesday: 5-hour 12%, week 77%, resets Oct 27.",
+      "Tuesday: 5-hour 90%, resets 11:00 AM, week 20%.",
+      "Tuesday: 5-hour 12%, premium 90/120, resets Oct 27.",
+      "Tuesday: 5-hour 10%, week 20%, Opus week 90%, resets Oct 25.",
+      "Tuesday: 5-hour 10%, week 90%.",
+      "Tuesday: week 55%.",
+      "Tuesday: no usage reported.",
+      "Sunday: no usage reported."
+    ]);
+    expect([
+      full(at(28, 6, 0)), full(at(22, 11, 0)), full(at(21, 6, 0)), full(null),
+      full(null, new PlanWindow(PlanWindowName.FiveHour, 10, at(22, 11, 0)), new PlanWindow(PlanWindowName.Weekly, 100, at(28, 6, 0)))
+    ]).toEqual([
+      "Monday: full until Oct 28, 6:00 AM.", "Monday: full until 11:00 AM.", "Monday: full.", "Monday: full.", "Monday: full until Oct 28, 6:00 AM."
+    ]);
+  });
+
   it("swaps the status bar icon for a warning and says so first near the limit, from 75%", () => {
     const usage = formatter();
     const stateOf = (percent: number): readonly unknown[] => {

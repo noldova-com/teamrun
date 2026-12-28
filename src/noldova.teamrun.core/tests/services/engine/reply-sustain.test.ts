@@ -10,9 +10,9 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { AccountLimits, ChatEngine, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow,
-  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
+  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -2091,6 +2091,28 @@ export class ReplySustainTests {
 
     Assert.areEqual("ask", host.adapter.requests.map(t => String(t.requested.mode)).join(","));
     Assert.areEqual("read", other.requests.map(t => String(t.requested.mode)).join(","));
+  }
+
+  @TestMethod
+  public async listsWithAChatsMemberTheProvidersItsModeThereKeepsItFromGoingOnWith(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    ReplySustainTests.otherKind(host, ["accept", "plan"], new ModeMarks(["accept"], ["plan"]), "plan");
+    ReplySustainTests.ownModes(host, ["edit", "read"], new ModeMarks(["edit"], ["read"]));
+    const { chat, spare, bob } = await ReplySustainTests.arrangeKindsAsync(host, "edit");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    const unfitAsync = async (): Promise<string> => {
+      const answer = await host.dispatcher.dispatch(new Request("members", MethodName.ChatListMembers, new ChatIdParams(chat.id).toJson()));
+      Assert.isTrue(Array.isArray(answer.payload), JSON.stringify(answer.toJson()));
+      return JsonReader.fromValue({ members: answer.payload }).readObjectArray("members")
+        .map(t => t.hasField("unfitProviderIds") ? t.readStringArray("unfitProviderIds").join(",") : String.empty).join("|");
+    };
+
+    const allowed = await unfitAsync();
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+    const readOnly = await unfitAsync();
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { sustain: false }, bob.providerId));
+
+    Assert.areEqual(["", spare.id, ""].join(" "), [allowed, readOnly, await unfitAsync()].join(" "));
   }
 
   @TestMethod

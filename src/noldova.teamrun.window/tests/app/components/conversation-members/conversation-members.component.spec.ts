@@ -16,7 +16,7 @@ import { HostAccount, HostSignIn } from "@noldova/git.hosting.protocol";
 import {
   AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, ChatResponderParams, DataFolder, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName,
   ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, PullRequestsMatch, RequestedSettings, Teammate,
-  TeammateIssueList, TeammatePullRequestList
+  TeammateFallback, TeammateIssueList, TeammatePullRequestList
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -94,6 +94,15 @@ describe("ConversationMembersComponent", () => {
     data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t"),
       new Teammate("dave", "Dave", null, "a2", Harness.Provider, null, null, "t", "t"));
     data.members.push(new ChatMember(SampleData.conversation.id, "carol", "t", null, false));
+  };
+  const aliceTooltip = async (): Promise<string | undefined> => {
+    await fixture.whenStable();
+    PointerEventsFixture.enter(member("Alice"));
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
+    const shown = document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim();
+    PointerEventsFixture.leave(member("Alice"));
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
+    return shown;
   };
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
@@ -210,6 +219,50 @@ describe("ConversationMembersComponent", () => {
 
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe("Alice · Codex · Work · gpt-5 · High"));
     PointerEventsFixture.leave(member("Alice"));
+  });
+
+  it("names in a member's tooltip the account it goes on with, also while a reply runs there, and its own once that has room", async () => {
+    await parkPointerAsync();
+    const spare = new Provider("a2", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+    const plan = (providerId: string, percent: number, readAt: string): PlanUsage =>
+      new PlanUsage("codex", providerId, [new PlanWindow(PlanWindowName.FiveHour, percent, null)], readAt, null, percent === 100);
+    const running = new Message("r9", SampleData.conversation.id, 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [],
+      new Provenance("a2", new RequestedSettings("codex", "gpt-spare", "low"), new ObservedSettings(null, null, null, null), "s1", false),
+      SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice");
+    await create(t => {
+      data.teammates = data.teammates.map(u => u.id !== "alice" ? u : new Teammate(u.id, u.name, u.role, u.providerId, u.harness, u.model, u.effort, "t", "t",
+        null, null, null, [], true, [new TeammateFallback("a2", "gpt-spare", "low")]));
+      t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), spare.toJson()]);
+      t.answer(MethodName.PlanUsageList, () => [plan("a1", 100, "2026-10-22T09:00:00.000Z").toJson()]);
+    });
+    const personal = "Alice · Codex · Personal · gpt-spare · Low";
+
+    expect(await aliceTooltip()).toBe(personal);
+    context.emit(EventName.MessageCreated, running.toJson());
+    context.emit(EventName.PlanUsageUpdated, plan("a1", 10, "2026-10-22T10:00:00.000Z").toJson());
+    context.emit(EventName.PlanUsageUpdated, plan("a2", 100, "2026-10-22T10:00:00.000Z").toJson());
+    expect(await aliceTooltip()).toBe(personal);
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
+    expect(await aliceTooltip()).toBe("Alice · Codex · Work · gpt-5 · High");
+  });
+
+  it("keeps a running reply's model and effort in the member's tooltip when they change for the next one, until it ends", async () => {
+    await parkPointerAsync();
+    await create();
+    const running = new Message("r9", SampleData.conversation.id, 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [],
+      new Provenance("a1", new RequestedSettings("codex", "gpt-5", "high"), new ObservedSettings(null, null, null, null), "s1", false),
+      SampleData.timestamp, SampleData.timestamp, null, [], "alice", "Alice");
+    const chooseAsync = (settings: ChatMemberSettings): Promise<boolean> => store.setMemberSettings(SampleData.conversation.id, "alice", settings);
+
+    context.emit(EventName.MessageCreated, running.toJson());
+    await chooseAsync(new ChatMemberSettings("gpt-5", "low"));
+    const afterEffort = await aliceTooltip();
+    await chooseAsync(new ChatMemberSettings("gpt-next", "low"));
+    const afterModel = await aliceTooltip();
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
+
+    expect([afterEffort, afterModel, await aliceTooltip()])
+      .toEqual(["Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-next · Low"]);
   });
 
   it("names in a member's tooltip the model and effort chosen in this chat, and says when that model's plan is used up", async () => {

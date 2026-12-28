@@ -18,6 +18,7 @@ import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
 
 class Window {
   public static readonly SERVER: string = "trail-docs";
+  public static readonly SECOND_ACCOUNT: string = "Work";
   public static readonly SETTING: RegExp = /^Lets a coding agent running outside TeamRun/u;
 }
 
@@ -27,6 +28,19 @@ test("the window, MCP servers, outside sessions and ACP agents pages' shots: the
     const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
     await expect(ChatDocks.dockOf(page, "Bottom")).toHaveClass(/\bnol-dock-collapsed\b/u, { timeout: 60_000 });
     await DocsStatusBar.wholeAsync(page);
+    await page.locator("nol-status-bar").getByRole("button", { name: /5h \d+%/u }).click();
+    const accounts = page.locator("nol-teamrun-providers-view");
+    await accounts.getByRole("button", { name: "Add provider", exact: true }).click();
+    const added = accounts.locator("nol-teamrun-provider-add");
+    await added.locator(".nol-teamrun-kind-card[data-kind='codex']").click();
+    await added.getByRole("textbox", { name: "Name" }).fill(Window.SECOND_ACCOUNT);
+    await added.locator(".nol-teamrun-add-save").click();
+    await expect(added).toBeHidden({ timeout: 60_000 });
+    await expect(accounts.locator(".nol-teamrun-your-providers").getByText(DocsScene.ACCOUNT)).toHaveCount(2, { timeout: 60_000 });
+    await page.getByRole("tab", { name: /^New chat/u }).click();
+    await expect(accounts).toBeHidden();
+    await DocsStatusBar.namedAsync(page);
+    await page.mouse.move(0, 0);
     await DocsShot.takeAsync(page, "window-tour");
 
     await DocsTeam.runCommandAsync(page, "Manage MCP servers");

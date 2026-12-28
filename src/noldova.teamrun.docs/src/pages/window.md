@@ -12,7 +12,7 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 | **The chat** | Middle | The members bar, the chat's history and the message box. Teammates, Providers, an organization and other pages open here as tabs too. |
 | **Right dock** | Right | **Background tasks**, **Pages** and **Work** on top; **Plans** and **Sub-agents** below. |
 | **Bottom dock** | Bottom | **Activity** and **Edited files**, and your terminals once you open one. It starts collapsed to their icons; choose one to open the dock. |
-| **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. The folder's Git branch and the notifications are there too. |
+| **Status bar** | Bottom edge | The plan usage of the account answering in this chat, such as `5h 42% · Week 10%`, with the account's name before it, such as `Work · 5h 42% · Week 10%`, when you have more than one of that provider. It follows the teammate when [Sustain](sustain.md) moves it to another account, and its tooltip lists each account the teammate may use, a line each. Choose it to open Providers. The folder's Git branch and the notifications are there too. |
 
 A layout you changed stays as you left it.
 The **View** menu lists every dock, and its **Panels** menu every panel, with a check on each open one.

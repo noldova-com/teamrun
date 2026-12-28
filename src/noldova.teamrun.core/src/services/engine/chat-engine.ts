@@ -1843,6 +1843,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.requireTurn(senderToken).message;
   }
 
+  public async listMembersAsync(params: ChatIdParams): Promise<readonly ChatMember[]> {
+    const listed: ChatMember[] = [];
+    for (const member of await this.chats.listMembersAsync(params)) {
+      const teammate = await this.teammates.findAsync(member.teammateId);
+      listed.push(Object.isNull(teammate) || !teammate.sustain ? member
+        : member.withUnfitProviders(await this.unkeptFallbacksAsync(teammate.inChat(member.settings), member.chatId, false)));
+    }
+    return listed;
+  }
+
   public listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]> {
     return this.replySettings.listAsync(params, models);
   }
