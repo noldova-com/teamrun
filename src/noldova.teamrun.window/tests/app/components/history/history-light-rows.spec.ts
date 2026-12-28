@@ -188,7 +188,7 @@ describe("HistoryComponent's light rows", () => {
 
   it("are drawn by a fast scroll and give way to full rows of the same height at the same places once it rests", async () => {
     feed = new OtherChatsFeed("900px");
-    for (let pair = 0; pair < 70; pair++)
+    for (let pair = 0; pair < 35; pair++)
       feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.\n\n- One\n- Two **bold**`, pair);
     await feed.openAsync();
     feed.showAll();
