@@ -17516,11 +17516,11 @@ export declare class SustainRouter {
    * @param tried The accounts the reply's chain already tried, which it doesn't take again, the teammate's own included; none by default.
    * @param current The account in use, as `currentOfAsync` gives it; `null` by default.
    * @param transaction The transaction to read in, such as a send's that binds the account its reply starts on; none by default.
-   * @param pinned The accounts chosen by hand, as `pinnedOfAsync` gives them, which come first while they have usage left; none by default.
+   * @param pinned The entries chosen by hand, as `pinnedOf` gives them, whose accounts come first while they have usage left; none by default.
    * @returns The entry the turn runs on, `own` itself when it stays.
    */
   public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null,
-    transaction?: SqlTransaction, pinned?: readonly string[]): Promise<TeammateFallback>;
+    transaction?: SqlTransaction, pinned?: readonly TeammateFallback[]): Promise<TeammateFallback>;
 
   /**
    * Chooses the entry as `chooseAsync` does, but tells when none is left.
@@ -17529,11 +17529,11 @@ export declare class SustainRouter {
    * @param tried The accounts the reply's chain already tried, the teammate's own included.
    * @param current The account in use, as `currentOfAsync` gives it; `null` by default.
    * @param transaction The transaction to read in; none by default.
-   * @param pinned The accounts chosen by hand, as `pinnedOfAsync` gives them, which come first while they have usage left; none by default.
+   * @param pinned The entries chosen by hand, as `pinnedOf` gives them, whose accounts come first while they have usage left; none by default.
    * @returns The entry, `own` itself when it stays, or `null` when no entry is left.
    */
   public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null,
-    transaction?: SqlTransaction, pinned?: readonly string[]): Promise<TeammateFallback | null>;
+    transaction?: SqlTransaction, pinned?: readonly TeammateFallback[]): Promise<TeammateFallback | null>;
 
   /**
    * Finds the account a teammate works on: `Teammate.worksOn`'s in all its chats, else, as where the chat has another account, its session's in the chat.
@@ -17545,13 +17545,20 @@ export declare class SustainRouter {
   public currentOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<string | null>;
 
   /**
-   * Finds the accounts chosen by hand for a teammate in a chat: the chat's own first, then the teammate's when `Teammate.worksOnChosen` says so.
+   * Finds the entries chosen by hand for a teammate in a chat: the chat's own first, then the teammate's when `Teammate.worksOnChosen` says so.
    * @param teammate The teammate as it answers in the chat.
    * @param member Its membership of the chat, or `null` when it has none.
-   * @param transaction The transaction to read in; none by default.
-   * @returns Their `LimitedAccount.key`s; none while Sustain is off.
+   * @returns The entries; none while Sustain is off.
    */
-  public pinnedOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<readonly string[]>;
+  public pinnedOf(teammate: Teammate, member: ChatMember | null): readonly TeammateFallback[];
+
+  /**
+   * Tells whether an entry's account and limit are those of an entry chosen by hand, as `pinnedOf` gives them.
+   * @param teammate The teammate as it answers in the chat.
+   * @param member Its membership of the chat, or `null` when it has none.
+   * @param entry The entry.
+   */
+  public isPinnedAsync(teammate: Teammate, member: ChatMember | null, entry: TeammateFallback): Promise<boolean>;
 
   /**
    * Tells whether an account chosen by hand still counts: it can take a turn, has usage left and is the teammate's own or in its list, by account and limit.

@@ -25,12 +25,21 @@ export class SustainOrderTests {
   @TestMethod
   @TestData(true)
   @TestData(false)
-  public staysOnTheFirstEntryOfTheAccountInUseWhereTheListNamesThatAccountTwice(resetsSoonestFirst: boolean): void {
-    const [first, second] = [SustainOrderTests.entry("a2", 3), SustainOrderTests.entry("a2", 3)];
-    const left = new SustainOrder(SustainOrderTests.entry("a1", 2), [first, second], null, resetsSoonestFirst).leftFrom("a2");
+  public staysOnTheEntryInUseWhereTheListNamesItsAccountTwiceAndElseOnTheFirst(resetsSoonestFirst: boolean): void {
+    const [low, high] = ["low", "high"].map(t => new TeammateFallback("a2", "model-a", t));
+    Assert.isDefined(low);
+    Assert.isDefined(high);
+    const entries = [low, high].map(t => new SustainEntry(t, "a2/", "claude", true, 3));
+    const order = new SustainOrder(SustainOrderTests.entry("a1", 2), entries, null, resetsSoonestFirst);
+    const effortsOf = (worksOn: readonly TeammateFallback[], pinned: readonly string[] = []): string =>
+      order.leftFrom("a2/", pinned, worksOn).map(t => t.entry.effort ?? t.entry.providerId).join(" ");
+    const gone = new TeammateFallback("a2", "model-z");
 
-    Assert.areEqual("a2,a2,a1", SustainOrderTests.idsOf(left));
-    Assert.isTrue(left[0] === first);
+    Assert.areEqual("low high a1", effortsOf([]));
+    Assert.areEqual("low high a1", effortsOf([gone]));
+    Assert.areEqual("high low a1", effortsOf([high]));
+    Assert.areEqual("high low a1", effortsOf([high, low], ["a2/"]));
+    Assert.areEqual("low high a1", effortsOf([low, high], ["a2/"]));
   }
 
   @TestMethod

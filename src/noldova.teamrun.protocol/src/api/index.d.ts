@@ -18590,9 +18590,11 @@ export declare class SustainOrder {
    * The own entry goes first when the teammate isn't on an account of its kind, such as before its first turn or on the way back from another provider.
    * @param current The account in use, as `SustainEntry.isOn` takes it, or `null` when there is none.
    * @param pinned The accounts chosen by hand, a chat's before its teammate's: the first of them that is left goes before every other entry; none by default.
+   * @param worksOn The saved entries the chat and its teammate work on, which tell the entries of one account and limit apart: the first of them on that
+   *   account is the one meant; without one it is the first of the list. None by default.
    * @returns The entries left, empty when none is.
    */
-  public leftFrom(current: string | null, pinned?: readonly string[]): readonly SustainEntry[];
+  public leftFrom(current: string | null, pinned?: readonly string[], worksOn?: readonly TeammateFallback[]): readonly SustainEntry[];
 }
 
 /** One of a teammate's Sustain fallback entries: an account, by its provider id, with a model and an effort. */

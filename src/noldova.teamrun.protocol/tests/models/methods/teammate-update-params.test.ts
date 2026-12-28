@@ -315,6 +315,23 @@ export class TeammateUpdateParamsTests {
   }
 
   @TestMethod
+  public rejectsEditsOfEntriesTheNewListDoesNotHave(): void {
+    const [before, after] = [new TeammateFallback("a2", "model-b"), new TeammateFallback("a2", "model-c")];
+    const [other, moved] = [new TeammateFallback("a2", "model-d"), new TeammateFallback("a3", "model-b")];
+    const refusal = (changes: ITeammateChanges): string => {
+      const failure = Assert.throws(() => TeammateUpdateParams.of("teammate-1", changes), ArgumentException);
+      return `${failure.parameterName}: ${failure.message}`;
+    };
+    const edit = (from: TeammateFallback, to: TeammateFallback): TeammateFallbackEdit => new TeammateFallbackEdit(from, to);
+
+    for (const changes of [{ name: "Bea", fallbackEdits: [edit(before, after)] }, { fallbacks: [other], fallbackEdits: [edit(before, after)] },
+      { fallbacks: [moved], fallbackEdits: [edit(before, moved)] }])
+      Assert.isTrue(refusal(changes).startsWith("fallbackEdits: An edited fallback must keep its account and be in the new list of fallbacks."), refusal(changes));
+    const twice = refusal({ fallbacks: [after, other], fallbackEdits: [edit(before, after), edit(before, other)] });
+    Assert.isTrue(twice.startsWith("fallbackEdits: A fallback can be edited only once in an update."), twice);
+  }
+
+  @TestMethod
   public carriesTheEditedFallbacksThroughJsonOnlyWithAChangedList(): void {
     const [before, after] = [new TeammateFallback("a2", "model-b"), new TeammateFallback("a2", "model-c")];
     const edit = new TeammateFallbackEdit(before, after);

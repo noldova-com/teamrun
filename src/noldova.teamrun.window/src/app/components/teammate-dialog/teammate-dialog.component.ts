@@ -465,10 +465,11 @@ export class TeammateDialogComponent {
 
   private fallbackEdits(): readonly TeammateFallbackEdit[] {
     const origins = this.fallbackOrigins();
-    return this.fallbacks().flatMap(t => {
+    const edits = this.fallbacks().flatMap(t => {
       const origin = origins.get(t) ?? t;
       return origin.equals(t) ? [] : [new TeammateFallbackEdit(origin, t)];
     });
+    return edits.filter((t, index) => edits.findIndex(u => u.from.equals(t.from)) === index);
   }
 
   private setWindow(tokens: number | null): void {

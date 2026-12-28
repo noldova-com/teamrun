@@ -236,6 +236,20 @@ describe("TeammateDialogComponent", () => {
       await Wait.until(() => expect(ways().filter(t => t?.includes(Resources.sustainInUse))).toEqual([]));
     });
 
+    it("saves two entries that were the same as one change, so the update names each saved entry once", async () => {
+      const same = [new TeammateFallback("a3", "gpt-5-mini"), new TeammateFallback("a3", "gpt-5-mini")];
+      await create(new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true, same), withSustain);
+
+      for (const row of [2, 3]) {
+        entrySelect(row, "model").valueChange.emit("gpt-5");
+        await settle();
+      }
+      await submit();
+
+      const saved = TeammateUpdateParams.fromJson(context.parametersOf(MethodName.TeammateUpdate));
+      expect([saved.fallbacks?.map(t => t.model), saved.fallbackEdits.map(t => [t.from.model, t.to.model])]).toEqual([["gpt-5", "gpt-5"], [["gpt-5-mini", "gpt-5"]]]);
+    });
+
     it("saves which entry a changed one was, so the teammate goes on with it, and none for an added or unchanged one", async () => {
       await create(sustained.withWorksOn(new TeammateFallback("a3", "gpt-5-mini")), withSustain);
 

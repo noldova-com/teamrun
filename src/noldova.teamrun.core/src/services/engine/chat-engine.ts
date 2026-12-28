@@ -829,7 +829,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberSettingsOutsideChat(params.chatId), [params.chatId]);
     const sender = Object.isNull(by) ? null : await this.sendPlanner.senderOfAsync(by);
     const teammate = await this.requireTeammateAsync(params.teammateId);
-    const choice = await this.choiceOfAsync(teammate, params.settings);
+    const choice = await this.choiceOfAsync(teammate, params.settings, params.chatId);
     const settings = choice?.settings ?? null;
     const providerId = settings?.providerId ?? null;
     const provider = Object.isNull(providerId) ? null : await this.requireProviderAsync(providerId);
@@ -1031,7 +1031,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return ModeLevels.levelOf(here, mode) < (Object.isNull(carried) ? followed : ModeLevels.levelOf(here, carried)) ? own : null;
   }
 
-  private async choiceOfAsync(teammate: Teammate, given: ChatMemberSettings | null): Promise<OfferedChoice | null> {
+  private async choiceOfAsync(teammate: Teammate, given: ChatMemberSettings | null, chatId: string): Promise<OfferedChoice | null> {
     if (Object.isNull(given))
       return null;
     const isElsewhere = teammate.isOnAnotherProvider(given);
@@ -1040,7 +1040,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return null;
     const asked = new ChatMemberSettings(given.model, given.effort, given.speed, isElsewhere ? given.providerId : null,
       !isElsewhere && given.usesDefaultEffort, !isElsewhere && given.usesDefaultSpeed);
-    return await this.requireOfferedAsync(teammate.inChat(given), asked);
+    const there = teammate.inChat(given);
+    const isMoved = there.providerId !== (await this.chats.teammateInAsync(teammate, chatId)).providerId;
+    const next = isMoved ? null : await this.replySustain.nextOfKindAsync(there, asked, chatId);
+    return await this.requireOfferedAsync(there, asked, next);
   }
 
   private async requireProviderAsync(id: string, transaction?: SqlTransaction): Promise<Provider> {
@@ -1610,17 +1613,28 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return teammate;
   }
 
-  private async requireOfferedAsync(teammate: Teammate, settings: ChatMemberSettings): Promise<OfferedChoice> {
-    const provider = await this.providers.findAsync(teammate.providerId);
+  private async requireOfferedAsync(teammate: Teammate, settings: ChatMemberSettings, next: TeammateFallback | null): Promise<OfferedChoice> {
+    const own = new ChatMemberSettings(teammate.model, teammate.effort, teammate.speed);
+    const listed = Object.isNull(next) ? own : new ChatMemberSettings(next.model, next.effort);
+    const nextOwn = Object.isNull(settings.model) ? listed : own;
+    const offered = await this.offeredOfAsync(next?.providerId ?? teammate.providerId, nextOwn, settings);
+    if (!Object.isString(offered))
+      return offered;
+    const kept = Object.isNull(next) ? offered : await this.offeredOfAsync(teammate.providerId, own, settings);
+    if (!Object.isString(kept))
+      return kept;
+    throw new ServiceException(ErrorCode.InvalidParams, offered, [teammate.id]);
+  }
+
+  private async offeredOfAsync(providerId: string, own: ChatMemberSettings, settings: ChatMemberSettings): Promise<OfferedChoice | string> {
+    const provider = await this.providers.findAsync(providerId);
     const list = Object.isNull(provider) || !this.registry.has(provider.kind) ? null
       : await this.listModelsAsync(provider).catch(() => null);
     if (Object.isNull(provider) || Object.isNull(list) || list.partial)
-      return new OfferedChoice(settings, teammate.model, new ModelNames([]));
-    const refusal = OfferedSettings.refusalOf(provider.label, list, teammate.model, settings, teammate.effort, teammate.speed);
-    if (!Object.isNull(refusal))
-      throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
-    return new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId,
-      settings.usesDefaultEffort, settings.usesDefaultSpeed), teammate.model, new ModelNames(list.models));
+      return new OfferedChoice(settings, own.model, new ModelNames([]));
+    return OfferedSettings.refusalOf(provider.label, list, own.model, settings, own.effort, own.speed)
+      ?? new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId,
+        settings.usesDefaultEffort, settings.usesDefaultSpeed), own.model, new ModelNames(list.models));
   }
 
   private async offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null> {

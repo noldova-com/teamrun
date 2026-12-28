@@ -339,6 +339,22 @@ describe("TeammateAccountReader", () => {
     expect(reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings))).toMatchObject({ model: "gpt-other", effort: "low" });
   });
 
+  it("goes on with the entry the teammate or the chat works on, though the list names another of that account before it", async () => {
+    const [first, second] = [new TeammateFallback("a2", "gpt-5", "low"), new TeammateFallback("a2", "gpt-5", "high")];
+    const plans = [plan("a1", 20), plan("a2", 50, "2026-10-23T09:00:00.000Z")];
+    const seen: (string | null | undefined)[] = [];
+    for (const soonest of [true, false])
+      for (const isInChat of [true, false]) {
+        const alice = teammate([first, second], true, soonest).withWorksOn(isInChat ? first : second, true);
+        await create(alice, plans, null, undefined, null, isInChat ? second : null);
+        seen.push(accounts()?.next?.entry.effort);
+        ChatStoreService.release(context);
+      }
+    await create(teammate([first, second]), plans, "a2");
+
+    expect([seen, accounts()?.next?.entry.effort]).toEqual([["high", "high", "high", "high"], "low"]);
+  });
+
   it("tells an account's limits apart by the models before any usage of it is read", async () => {
     const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
     const chosen = new ChatMemberSettings("gpt-5", "high");

@@ -26,13 +26,15 @@ export class TeammateAccountReader {
       return null;
     const running = this.runningOf(conversationId, teammate.id).at(0);
     const takeOvers = teammate.sustain ? this.takeOversOf(conversationId, teammate) : [];
-    const here = this.accountOf(this.memberOf(conversationId, teammate)?.worksOn ?? null);
+    const chosen = this.memberOf(conversationId, teammate)?.worksOn ?? null;
+    const here = this.accountOf(chosen);
     const everywhere = this.accountOf(teammate.worksOn);
     const pinned = [here, teammate.worksOnChosen ? everywhere : null].filter(t => !Object.isNull(t));
     const current = running?.account ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
     const uses = [own, ...takeOvers];
     const order = new SustainOrder(own.sustainEntry, takeOvers.map(t => t.sustainEntry), teammate.ownEntry, teammate.resetsSoonestFirst);
-    const next = order.leftFrom(current, pinned).flatMap(t => uses.filter(u => u.entry === t.entry));
+    const worksOn = [chosen, teammate.worksOn].filter(t => !Object.isNull(t));
+    const next = order.leftFrom(current, pinned, worksOn).flatMap(t => uses.filter(u => u.entry === t.entry));
     const listed = [...Object.isUndefined(running) ? [] : [running], ...next, ...uses].filter((t, index, all) => all.findIndex(u => u.isSameAs(t)) === index);
     const first = next.at(0) ?? own;
     const inUse = running ?? first;

@@ -87,6 +87,7 @@ export class TeammateUpdateParams {
       throw new ArgumentException(Resources.chosenContextWindowInvalid, Resources.contextWindowField);
     if (usageHandOffs?.includes(teammateId) === true)
       throw new ArgumentException(Resources.usageHandOffToSelf, Resources.usageHandOffsField);
+    TeammateUpdateParams.validateEdits(fallbackEdits, fallbacks);
 
     this.teammateId = teammateId;
     this.name = name;
@@ -189,6 +190,13 @@ export class TeammateUpdateParams {
     ];
     const named = fields.flatMap(([field, value]): [string, JsonValue][] => Object.isUndefined(value) ? [] : [[field, value]]);
     return { [Resources.teammateIdField]: this.teammateId, ...Object.fromEntries(named) };
+  }
+
+  private static validateEdits(edits: readonly TeammateFallbackEdit[], fallbacks: readonly TeammateFallback[] = []): void {
+    if (edits.some(t => t.from.providerId !== t.to.providerId || !fallbacks.some(u => u.equals(t.to))))
+      throw new ArgumentException(Resources.fallbackEditUnlisted, Resources.fallbackEditsField);
+    if (edits.some((t, index) => edits.slice(index + 1).some(u => u.from.equals(t.from))))
+      throw new ArgumentException(Resources.fallbackEditedTwice, Resources.fallbackEditsField);
   }
 
   private static sameFallbacks(wanted: readonly TeammateFallback[], own: readonly TeammateFallback[]): boolean {
