@@ -70,10 +70,38 @@ describe("TeammateAccountReader", () => {
     TestBed.resetTestingModule();
   });
 
-  it("goes by the teammate's own account while it has usage left, also after its last session was on another one", async () => {
+  it("goes by the account of the last session while that has usage left, though the teammate's own one has too", async () => {
     await create(teammate(["a2"]), [plan("a1", 20), plan("a2", 77)], "a2");
 
-    expect([order(), accounts()?.areUsedUp]).toEqual([["a1", "a2"], false]);
+    expect([order(), accounts()?.areUsedUp]).toEqual([["a2", "a1"], false]);
+  });
+
+  it("goes by the account the teammate works on whatever the chat's session is on, until that one is used up", async () => {
+    await create(teammate(["a2", "a3"]).withWorksOn(new TeammateFallback("a2")), [plan("a1", 20), plan("a2", 77), plan("a3", 5, "2026-10-23T09:00:00.000Z")], "a1");
+    const before = order();
+
+    context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a2", [new PlanWindow(PlanWindowName.Weekly, 100, null)], "2026-10-22T10:00:00.000Z", null, true).toJson());
+
+    expect([before, order()]).toEqual([["a2", "a3", "a1"], ["a3", "a1", "a2"]]);
+  });
+
+  it("comes back from another kind of provider once an account of the teammate's own kind has usage", async () => {
+    const claude = new Provider("c1", "claude", "C1", "D:/c1", AuthStatus.LoggedIn, null, null, null, null, "t");
+    const away = teammate(["c1", "a2"]).withWorksOn(new TeammateFallback("c1"));
+    const usage = new PlanUsage("claude", "c1", [new PlanWindow(PlanWindowName.Weekly, 10, null)], readAt);
+    const providers = [provider("a1"), provider("a2"), claude];
+    await create(away, [plan("a1", 100), plan("a2", 100), usage], null, providers);
+    const before = order()?.at(0);
+    ChatStoreService.release(context);
+    await create(away, [plan("a1", 100), plan("a2", 50), usage], null, providers);
+
+    expect([before, order()?.at(0)]).toEqual(["c1", "a2"]);
+  });
+
+  it("goes by the chat's session where the account the teammate works on is gone", async () => {
+    await create(teammate(["a2"]).withWorksOn(new TeammateFallback("gone")), [plan("a1", 20), plan("a2", 77)], "a2");
+
+    expect(order()).toEqual(["a2", "a1"]);
   });
 
   it("stays on the account of the last session while the own one is used up", async () => {

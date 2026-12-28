@@ -11,7 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { SqlQuery } from "@noldova/context.data.sql";
 import { AccountLimits, ChatEngine, FullAccounts, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
+import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
   PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
@@ -26,7 +26,7 @@ export class ReplySustainTests {
   private static readonly compactRefusal: string = Resources.formatCompactRefused("Fake provider", ReplySustainTests.compactReason);
 
   @TestMethod
-  public async movesTheTurnAfterALimitToTheFirstFallbackAndBackOnceTheLimitResets(): Promise<void> {
+  public async movesTheTurnAfterALimitToTheNextEntryAndStaysThereOnceTheLimitResets(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
@@ -39,16 +39,105 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "four");
 
     const requests = host.adapter.requests;
-    Assert.areEqual([work.id, spare.id, spare.id, work.id, work.id].join(","), requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("model-b,fake-small,fake-small,model-b,model-b", requests.map(t => String(t.requested.model)).join(","));
-    Assert.areEqual("null,null,session-2,session-1,session-1", requests.map(t => String(t.resumeNativeSessionId)).join(","));
-    const notes = await ReplySustainTests.notesAsync(host, chat);
-    Assert.areEqual([Resources.formatSustainMoved("Work", "Spare", "Bob"),
-      Resources.formatSustainReturned("Work", "Bob")].join("|"), notes.join("|"));
+    Assert.areEqual([work.id, spare.id, spare.id, spare.id, spare.id].join(","), requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual("model-b,fake-small,fake-small,fake-small,fake-small", requests.map(t => String(t.requested.model)).join(","));
+    Assert.areEqual("null,null,session-2,session-2,session-2", requests.map(t => String(t.resumeNativeSessionId)).join(","));
+    Assert.areEqual(Resources.formatSustainMoved("Work", "Spare", "Bob"), (await ReplySustainTests.notesAsync(host, chat)).join("|"));
   }
 
   @TestMethod
-  public async resumesTheSameSessionUnderTheOtherAccountOfTheSameProviderAndCarriesItBackOnTheReturn(): Promise<void> {
+  public async staysOnTheAccountItMovedToInEveryChatAndThroughARestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat: first, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const second = await host.createChatAsync(await host.openProjectAsync("beta"));
+    await ReplySustainTests.ask(host, second, bob, "zero");
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, first, bob, "one");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.ask(host, second, bob, "two");
+    const kept = (await host.teammates.findAsync(bob.id))?.worksOn;
+    await host.engine.shutdown();
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
+      host.events, null, undefined, null, undefined, host.tasks, null, null, null, null, null, null, undefined, undefined, host.timer);
+    await engine.sendAsync(new MessageSendParams(first.id, "@Bob three", null, null, [], [bob.id]));
+    await engine.waitForIdle();
+    await engine.shutdown();
+
+    Assert.areEqual([work.id, work.id, spare.id, spare.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual([spare.id, "fake-small", "low"].join(), [kept?.providerId, kept?.model, kept?.effort].join());
+    Assert.areEqual(Resources.formatSustainFollowed("Spare", "Bob"), (await ReplySustainTests.notesAsync(host, second)).join("|"));
+  }
+
+  @TestMethod
+  public async answersOnTheAccountThePersonChoosesAtTheNextTurnThoughTheOneInUseHasUsage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(ReplySustainTests.hour + 1);
+
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: work.id }, work.id));
+    await ReplySustainTests.ask(host, chat, bob, "two");
+    await ReplySustainTests.ask(host, chat, bob, "three");
+
+    Assert.areEqual([work.id, spare.id, work.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual([Resources.formatSustainMoved("Work", "Spare", "Bob"), Resources.formatSustainFollowed("Work", "Bob")].join("|"),
+      (await ReplySustainTests.notesAsync(host, chat)).join("|"));
+  }
+
+  @TestMethod
+  @TestData(false, "Bob goes on with Spare")
+  @TestData(true, "Bob goes on with Work")
+  public async keepsTheAccountOfItsOtherChatsApartFromOneChosenInAChatUntilThatChatGoesBackToTheTeammatesOwn(isBack: boolean, note: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const third = await host.createProviderAsync("fake", "Third");
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
+    await ReplySustainTests.ask(host, other, bob, "zero");
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(ReplySustainTests.hour + 1);
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings(null, null, null, third.id)));
+    await ReplySustainTests.ask(host, chat, bob, "two");
+    const chosen = (await host.teammates.findAsync(bob.id))?.worksOn?.providerId;
+    if (isBack)
+      await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, null));
+
+    await ReplySustainTests.ask(host, other, bob, "three");
+    await ReplySustainTests.ask(host, chat, bob, "four");
+
+    const last = isBack ? [work.id, work.id] : [spare.id, third.id];
+    Assert.areEqual(spare.id, chosen);
+    Assert.areEqual([work.id, work.id, spare.id, third.id, ...last].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(isBack ? String.empty : note, (await ReplySustainTests.notesAsync(host, other)).join("|"));
+  }
+
+  @TestMethod
+  public async comesBackFromAnotherKindAsSoonAsAnAccountOfItsOwnKindHasUsageAndSaysSo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ReplySustainTests.otherKind(host, ["accept", "look"], new ModeMarks(["accept"], ["look"]), null);
+    ReplySustainTests.ownModes(host, ["edit", "read"], new ModeMarks(["edit"], ["read"]));
+    const { chat, work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "read");
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    host.adapter.limits.delete(work.id);
+    await ReplySustainTests.ask(host, chat, bob, "two");
+    const away = other.requests.length;
+    host.timer.jump(ReplySustainTests.hour + 1);
+
+    await ReplySustainTests.ask(host, chat, bob, "three");
+
+    Assert.areEqual("2,2,2", [away, other.requests.length, host.adapter.requests.length].join(","));
+    Assert.areEqual([Resources.formatSustainMoved("Fake provider · Work", "Fake provider · Spare", "Bob"),
+      Resources.formatSustainReturned("Fake provider · Work", "Bob")].join("|"),
+      (await ReplySustainTests.notesAsync(host, chat)).join("|"));
+  }
+
+  @TestMethod
+  public async resumesTheSameSessionUnderTheOtherAccountOfTheSameProviderAndCarriesItBackOnceThatOneIsUsedUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     const carried: string[] = [];
@@ -63,30 +152,31 @@ export class ReplySustainTests {
     host.adapter.limits.delete(work.id);
     await ReplySustainTests.ask(host, chat, bob, "two");
     host.timer.jump(ReplySustainTests.hour + 1);
+    host.adapter.limits.set(spare.id, new UsageLimit(new Date(3 * ReplySustainTests.hour).toISOString()));
     await ReplySustainTests.ask(host, chat, bob, "three");
 
     const requests = host.adapter.requests;
-    Assert.areEqual([work.id, spare.id, spare.id, work.id].join(","), requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("null,session-1,session-1,session-1", requests.map(t => String(t.resumeNativeSessionId)).join(","));
+    Assert.areEqual([work.id, spare.id, spare.id, spare.id, work.id].join(","), requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual("null,session-1,session-1,session-1,session-1", requests.map(t => String(t.resumeNativeSessionId)).join(","));
     Assert.areEqual(Resources.formatSustainContinued("The work so far."), requests[1]?.prompt);
     Assert.areEqual([`${work.id}>${spare.id}|session-1`, `${spare.id}>${work.id}|session-1`].join(","), carried.join(","));
     Assert.areEqual([Resources.formatSustainMoved("Work", "Spare", "Bob"),
-      Resources.formatSustainReturned("Work", "Bob")].join("|"), (await ReplySustainTests.notesAsync(host, chat)).join("|"));
+      Resources.formatSustainMoved("Spare", "Work", "Bob")].join("|"), (await ReplySustainTests.notesAsync(host, chat)).join("|"));
     Assert.areEqual([Resources.sustainSessionKept, Resources.sustainSessionKept].join("|"),
       await ReplySustainTests.movedFieldAsync(host, chat, Resources.sustainSessionField));
-    Assert.areEqual("Work|undefined", await ReplySustainTests.movedFieldAsync(host, chat, Resources.sustainFullField));
-    Assert.areEqual(`${new Date(ReplySustainTests.hour).toISOString()}|undefined`,
+    Assert.areEqual("Work|Spare", await ReplySustainTests.movedFieldAsync(host, chat, Resources.sustainFullField));
+    Assert.areEqual([1, 3].map(t => new Date(t * ReplySustainTests.hour).toISOString()).join("|"),
       await ReplySustainTests.movedFieldAsync(host, chat, Resources.sustainResetsAtField));
     Assert.areEqual(work.id, (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.sessionProviderId);
   }
 
   @TestMethod
-  @TestData("other@example.com", "plus", "Work")
-  @TestData("dev@example.com", "pro", "Work")
-  @TestData("dev@example.com", "plus", "Spare")
-  public async returnsToItsOwnProviderBeforeTheResetOnlyOnceThatRunsOnAnotherAccountOrPlan(email: string, plan: string, last: string): Promise<void> {
+  @TestData("other@example.com", "plus", ",Work")
+  @TestData("dev@example.com", "pro", ",Work")
+  @TestData("dev@example.com", "plus", "")
+  public async goesOnWithItsOwnProviderBeforeTheResetOnlyOnceThatRunsOnAnotherAccountOrPlan(email: string, plan: string, last: string): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     await host.providers.checkAsync(new ProviderIdParams(work.id));
     host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
     await ReplySustainTests.ask(host, chat, bob, "one");
@@ -95,9 +185,10 @@ export class ReplySustainTests {
 
     host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity(email, plan), "1.0.0", null);
     await host.providers.checkAsync(new ProviderIdParams(work.id));
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
     await ReplySustainTests.ask(host, chat, bob, "three");
 
-    Assert.areEqual(`Work,Spare,Spare,${last}`, host.adapter.requests.map(t => t.provider?.label).join(","));
+    Assert.areEqual(`Work,Spare,Spare,Spare${last}`, host.adapter.requests.map(t => t.provider?.label).join(","));
   }
 
   @TestMethod
@@ -109,9 +200,11 @@ export class ReplySustainTests {
     const plain = isPooled ? null : await ReplySustainTests.arrangeAsync(host, true);
     const chat = pooled?.chat ?? plain?.chat;
     const work = pooled?.work ?? plain?.work;
+    const spare = pooled?.spare ?? plain?.spare;
     const teammate = pooled?.gemini ?? plain?.bob;
     Assert.isDefined(chat);
     Assert.isDefined(work);
+    Assert.isDefined(spare);
     Assert.isDefined(teammate);
     await host.providers.checkAsync(new ProviderIdParams(work.id));
     const key = isPooled ? `${work.id}/gemini-neon` : work.id;
@@ -128,6 +221,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, teammate, "one");
     host.adapter.limits.delete(key);
     const kept = host.planUsage.list().length;
+    host.adapter.limits.set(isPooled ? `${spare.id}/claude-opus` : spare.id, new UsageLimit(null));
     await ReplySustainTests.ask(host, chat, teammate, "two");
 
     Assert.areEqual(0, kept);
@@ -141,7 +235,7 @@ export class ReplySustainTests {
   public async keepsNoLimitOfAnAccountOrPlanLeftWhileTheLimitsProviderIsRead(left: string, next: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     await host.planUsage.restoreAsync(new AccountLimits(host.context), []);
-    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     await host.providers.checkAsync(new ProviderIdParams(work.id));
     host.planUsage.record("fake", work.id, [], new Date(0).toISOString(), "pro");
     host.adapter.limits.set(work.id, new UsageLimit(new Date(host.timer.now() + ReplySustainTests.hour).toISOString()));
@@ -165,6 +259,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "one");
     await host.planUsage.whenKeptAsync();
     host.adapter.limits.delete(work.id);
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
     await ReplySustainTests.ask(host, chat, bob, "two");
 
     Assert.isTrue(isChanged);
@@ -192,6 +287,7 @@ export class ReplySustainTests {
     const late = [...(await new AccountLimits(host.context).listStopsAsync()).keys()].map(t => t.key).join();
     const shown = host.planUsage.list().filter(t => t.providerId === work.id).map(t => `${t.pool} ${t.usedUp}`).join();
     const asked = host.adapter.requests.length;
+    await ReplySustainTests.takeBackAsync(host, gemini);
     await ReplySustainTests.ask(host, chat, gemini, "two");
     await host.planUsage.whenKeptAsync();
     const fresh = [...(await new AccountLimits(host.context).listStopsAsync()).keys()].map(t => t.key).join();
@@ -201,7 +297,7 @@ export class ReplySustainTests {
   }
 
   @TestMethod
-  public async movesOnlyTheTeammatesWhoseModelSharesAUsedUpLimitAndBackOnceItResets(): Promise<void> {
+  public async movesOnlyTheTeammatesWhoseModelSharesAUsedUpLimitAndLeavesThemThereOnceItResets(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, gemini, claude } = await ReplySustainTests.arrangePoolsAsync(host);
     const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
@@ -215,7 +311,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, gemini, "four");
 
     const ran = host.adapter.requests.map(t => `${t.provider?.id === work.id ? "work" : t.provider?.id === spare.id ? "spare" : "other"}/${t.requested.model}`);
-    Assert.areEqual("work/gemini-neon,spare/claude-opus,work/claude-opus,spare/claude-opus,work/gemini-neon", ran.join(","));
+    Assert.areEqual("work/gemini-neon,spare/claude-opus,work/claude-opus,spare/claude-opus,spare/claude-opus", ran.join(","));
   }
 
   @TestMethod
@@ -308,6 +404,7 @@ export class ReplySustainTests {
     host.adapter.limits.delete(work.id);
     await ReplySustainTests.ask(host, chat, bob, "two");
     host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.takeBackAsync(host, bob);
     await ReplySustainTests.dropKeptAsync(host, work);
     await ReplySustainTests.ask(host, chat, bob, "three");
     host.adapter.limits.set(work.id, new UsageLimit(null));
@@ -345,6 +442,7 @@ export class ReplySustainTests {
     if (!isCarried) {
       host.adapter.limits.delete(work.id);
       host.timer.jump(ReplySustainTests.hour + 1);
+      await ReplySustainTests.takeBackAsync(host, bob);
       await ReplySustainTests.ask(host, chat, bob, "two");
     }
 
@@ -492,18 +590,21 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "one");
     host.adapter.limits.delete(work.id);
 
+    await ReplySustainTests.takeBackAsync(host, bob);
     await ReplySustainTests.ask(host, chat, bob, "two");
     host.timer.jump(1000);
     host.planUsage.record("fake", work.id, [new PlanWindow(PlanWindowName.FiveHour, 100, null)], new Date(1500).toISOString());
+    await ReplySustainTests.takeBackAsync(host, bob);
     await ReplySustainTests.ask(host, chat, bob, "three");
     host.planUsage.record("fake", work.id, [new PlanWindow(PlanWindowName.FiveHour, 60, null)], new Date(1800).toISOString());
+    await ReplySustainTests.takeBackAsync(host, bob);
     await ReplySustainTests.ask(host, chat, bob, "four");
 
     Assert.areEqual([work.id, spare.id, spare.id, spare.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
   }
 
   @TestMethod
-  public async movesAChatsFirstTurnToTheFallbackWhosePlanResetsSoonestWhenTheTeammateAsksForThatAndKeepsAMovedSessionWhereItIs(): Promise<void> {
+  public async movesToTheFallbackWhosePlanResetsSoonestWhenTheTeammateAsksForThatButOnlyOnceTheOneInUseIsUsedUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     const soon = await host.createProviderAsync("fake", "Soon");
@@ -518,10 +619,12 @@ export class ReplySustainTests {
     await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { resetsSoonestFirst: true }));
     await ReplySustainTests.ask(host, chat, bob, "soonest first");
     const second = await host.createChatAsync(await host.openProjectAsync("beta"));
-    await ReplySustainTests.ask(host, second, bob, "soonest first");
+    await ReplySustainTests.ask(host, second, bob, "stays in a new chat");
+    host.adapter.limits.set(spare.id, new UsageLimit(new Date(5 * ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, second, bob, "moves on");
 
-    Assert.areEqual([work.id, spare.id, spare.id, spare.id, soon.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("fake-large", host.adapter.requests[4]?.requested.model);
+    Assert.areEqual([work.id, spare.id, spare.id, spare.id, spare.id, spare.id, soon.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual("fake-large", host.adapter.requests[6]?.requested.model);
     Assert.areEqual(Resources.formatSustainMoved("Work", "Spare", "Bob"), (await ReplySustainTests.notesAsync(host, chat)).join("|"));
   }
 
@@ -1191,8 +1294,8 @@ export class ReplySustainTests {
     const extra = await host.createProviderAsync("fake", "Extra");
     const far = await host.createProviderAsync("other", "Far");
     const last = await host.createProviderAsync("fake", "Last");
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [spare, extra, far, last].map(t => new TeammateFallback(t.id, null, null)),
-      resetsSoonestFirst: false }));
+    const fallbacks = [spare, extra, far].map(t => new TeammateFallback(t.id, null, null));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks, resetsSoonestFirst: false }));
     host.adapter.limits.set(work.id, new UsageLimit(null));
     const signedIn = host.adapter.signInCheck;
     await ReplySustainTests.ask(host, chat, bob, "one");
@@ -1203,6 +1306,7 @@ export class ReplySustainTests {
     host.adapter.signInCheck = signedIn;
     await ReplySustainTests.ask(host, chat, bob, "three");
     host.registry.unregister("other");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [...fallbacks, new TeammateFallback(last.id, null, null)] }));
 
     await ReplySustainTests.ask(host, chat, bob, "four");
 
@@ -1227,12 +1331,14 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "one");
     host.adapter.limits.delete(work.id);
 
+    await ReplySustainTests.takeBackAsync(host, bob);
     await ReplySustainTests.ask(host, chat, bob, "two");
     host.timer.jump(ReplySustainTests.hour);
+    await ReplySustainTests.takeBackAsync(host, bob);
     await ReplySustainTests.ask(host, chat, bob, "three");
 
     Assert.areEqual([work.id, spare.id, spare.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual(Resources.formatSustainReturned("Work", "Bob"), (await ReplySustainTests.notesAsync(host, chat)).at(-1));
+    Assert.areEqual(Resources.formatSustainFollowed("Work", "Bob"), (await ReplySustainTests.notesAsync(host, chat)).at(-1));
   }
 
   @TestMethod
@@ -1358,6 +1464,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "four");
     host.adapter.limits.delete(work.id);
     host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.takeBackAsync(host, bob);
 
     await ReplySustainTests.dropKeptAsync(host, work);
     await ReplySustainTests.ask(host, chat, bob, "five");
@@ -1585,6 +1692,36 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async keepsTheAccountThePersonChoosesWhileAReplyInAnotherChatBuildsItsHandover(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
+    const reading = Promise.withResolvers<void>();
+    const summary = Promise.withResolvers<string | null>();
+    host.adapter.readCompaction = (): Promise<string | null> => {
+      reading.resolve();
+      return summary.promise;
+    };
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    await ReplySustainTests.ask(host, other, bob, "one");
+    host.adapter.extraDetails = [];
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "two");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(ReplySustainTests.hour + 1);
+
+    const asking = ReplySustainTests.ask(host, other, bob, "three");
+    await reading.promise;
+    await ReplySustainTests.takeBackAsync(host, bob);
+    summary.resolve("The work so far.");
+    await asking;
+    await ReplySustainTests.ask(host, chat, bob, "four");
+
+    Assert.areEqual([work.id, work.id, spare.id, spare.id, work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(work.id, (await host.teammates.findAsync(bob.id))?.worksOn?.providerId);
+  }
+
+  @TestMethod
   public async startsNoContinuationWhenTheChatIsStoppedWhileItsHandoverIsBuilt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
@@ -1753,6 +1890,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "limit-ask");
     host.adapter.limits.delete(work.id);
     host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.takeBackAsync(host, bob);
 
     await ReplySustainTests.dropKeptAsync(host, work);
     await ReplySustainTests.ask(host, chat, bob, "back-ask");
@@ -1797,6 +1935,7 @@ export class ReplySustainTests {
       await ReplySustainTests.ask(host, chat, bob, "limit-ask");
       host.adapter.limits.delete(work.id);
       host.timer.jump(ReplySustainTests.hour + 1);
+      await ReplySustainTests.takeBackAsync(host, bob);
       if (!Object.isUndefined(kind))
         await host.context.database.connection.executeAsync(new SqlQuery("UPDATE handoverSummaries SET kind = ?", [kind]));
 
@@ -1867,6 +2006,19 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "two");
 
     Assert.areEqual(`${work.id}|0`, `${host.adapter.requests.at(-1)?.provider?.id}|${reads.length}`);
+  }
+
+  @TestMethod
+  public async namesTheAccountInUseBeforeASendOnceItsOwnOneIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+
+    const asked = await host.engine.describeSendAsync(new MessageSendParams(chat.id, "@Bob two", null, null, [], [bob.id]));
+
+    Assert.areEqual("Bob|true", `${asked?.starts}|${asked?.responders.includes("Spare")}`);
   }
 
   @TestMethod
@@ -1950,6 +2102,7 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "limit-ask");
     host.adapter.limits.delete(work.id);
     host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.takeBackAsync(host, bob);
 
     await ReplySustainTests.dropKeptAsync(host, work);
     await ReplySustainTests.ask(host, chat, bob, "back-ask");
@@ -1982,6 +2135,7 @@ export class ReplySustainTests {
     host.adapter.limits.delete(work.id);
     await host.engine.rewindAsync(new ChatRewindParams(chat.id, rewound.id, false));
     host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.takeBackAsync(host, bob);
     host.adapter.extraDetails = compaction;
     await ReplySustainTests.ask(host, chat, bob, "compacting-again");
     host.adapter.extraDetails = [];
@@ -2538,6 +2692,10 @@ export class ReplySustainTests {
       failed ? "The provider refused the turn." : null, null, action, limit));
     await host.engine.waitForIdle();
     return wake;
+  }
+
+  private static async takeBackAsync(host: CoreHost, teammate: Teammate): Promise<void> {
+    await host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { providerId: teammate.providerId }, teammate.providerId));
   }
 
   private static async ask(host: CoreHost, chat: Chat, teammate: Teammate, text: string): Promise<void> {

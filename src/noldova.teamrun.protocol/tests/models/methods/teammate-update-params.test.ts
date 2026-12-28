@@ -231,6 +231,19 @@ export class TeammateUpdateParamsTests {
   }
 
   @TestMethod
+  public takesTheTeammateToItsOwnEntryWhenAProviderIsChosenAndKeepsTheOneItWorksOnOtherwise(): void {
+    const teammate = new Teammate("teammate-1", "Alice", null, "a1", Harness.Provider, "model-a", "high", "2026-12-28T00:00:00.000Z", "2026-12-28T00:00:00.000Z", null, null,
+      null, [], true, [new TeammateFallback("a2", "model-b")]).withWorksOn(new TeammateFallback("a2", "model-b"));
+    const worksOn = (changes: ITeammateChanges): string => {
+      const entry = TeammateUpdateParams.of("teammate-1", changes).applyTo(teammate, "t").worksOn;
+      return [entry?.providerId, entry?.model, entry?.effort].join(" ");
+    };
+
+    Assert.areEqual("a2 model-b |a1 model-a high|a3 model-c low|  ", [worksOn({ name: "Bea" }), worksOn({ providerId: "a1" }),
+      worksOn({ providerId: "a3", model: "model-c", effort: "low" }), worksOn({ sustain: false })].join("|"));
+  }
+
+  @TestMethod
   public setsOrKeepsTheSustainSettingsWithoutTheProviderItReadAndReplacesTheListWhole(): void {
     const teammate = new Teammate("teammate-1", "Alice", null, "providerId-1", Harness.Provider, "model-a", "high", "2026-10-26T00:00:00.000Z",
       "2026-10-26T00:00:00.000Z", null, null, null, [], true, [new TeammateFallback("providerId-2", "model-b"), new TeammateFallback("providerId-3")]);

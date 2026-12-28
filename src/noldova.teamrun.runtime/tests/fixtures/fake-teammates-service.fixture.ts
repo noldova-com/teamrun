@@ -43,6 +43,10 @@ export class FakeTeammatesService implements ITeammatesService {
     return Promise.reject(new Error(FakeTeammatesService.UNUSED));
   }
 
+  public setWorksOnAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeTeammatesService.UNUSED));
+  }
+
   public deleteAsync(): Promise<never> {
     return Promise.reject(new Error(FakeTeammatesService.UNUSED));
   }

@@ -146,11 +146,14 @@ export class TeammateUpdateParams {
 
   public applyTo(teammate: Teammate, updatedAt: string): Teammate {
     const kept = <T>(value: T | undefined, own: T): T => Object.isUndefined(value) ? own : value;
-    return new Teammate(teammate.id, kept(this.name, teammate.name), kept(this.role, teammate.role), kept(this.providerId, teammate.providerId),
-      kept(this.harness, teammate.harness), kept(this.model, teammate.model), kept(this.effort, teammate.effort), teammate.createdAt, updatedAt,
+    const providerId = kept(this.providerId, teammate.providerId);
+    const [model, effort, sustain] = [kept(this.model, teammate.model), kept(this.effort, teammate.effort), kept(this.sustain, teammate.sustain)];
+    const worksOn = !sustain ? null : Object.isUndefined(this.providerId) ? teammate.worksOn : new TeammateFallback(providerId, model, effort);
+    return new Teammate(teammate.id, kept(this.name, teammate.name), kept(this.role, teammate.role), providerId,
+      kept(this.harness, teammate.harness), model, effort, teammate.createdAt, updatedAt,
       kept(this.speed, teammate.speed), kept(this.mode, teammate.mode), kept(this.contextWindow, teammate.contextWindow),
-      kept(this.usageHandOffs, teammate.usageHandOffs), kept(this.sustain, teammate.sustain), kept(this.fallbacks, teammate.fallbacks),
-      kept(this.resetsSoonestFirst, teammate.resetsSoonestFirst), null, teammate.temporary);
+      kept(this.usageHandOffs, teammate.usageHandOffs), sustain, kept(this.fallbacks, teammate.fallbacks),
+      kept(this.resetsSoonestFirst, teammate.resetsSoonestFirst), null, teammate.temporary, worksOn);
   }
 
   public toJson(): JsonObject {

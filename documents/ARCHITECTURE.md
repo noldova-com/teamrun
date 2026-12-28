@@ -349,7 +349,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Where every mode of the new provider allows more, it refuses the move until the person chooses a mode that allows as much, so a move never widens what a teammate may do; a mode whose provider doesn't say what it allows counts as allowing everything.
   A teammate without a mode, on a provider whose default mode isn't known, has nothing to compare, so the new provider's default applies.
   On the way back a mode chosen in the chat, its provider's default included, stays when it allows less than the teammate's own, as the closest mode of its own provider; any other follows the teammate's own again.
-  At a usage limit the chat's provider comes first, then `Teammate.ownEntry`, the teammate's own account, and then its list: `Teammate.takeOvers` gives that order, empty while the list is, and `SustainRouter` keeps the own entry before the ones it sorts by their reset.
+  At a usage limit the chat's provider comes first, then `Teammate.ownEntry`, the teammate's own account, and then its list: `Teammate.takeOvers` gives that order, empty while the list is, and `SustainOrder` keeps the own entry before the ones of its kind of provider it sorts by their reset, with the entries on the chat's kind of provider before all others.
   The note in the chat then also has the provider's name as `provider`, `null` once the teammate is back on its own.
   When the chat stays on its provider and goes back to that provider's default model, the note has that provider's name as `defaultOf` instead.
   Moving the teammate itself leaves such a chat as it is, and `ChatEngine.deleteProviderAsync` puts each chat on the deleted provider back on the teammate's own in the same transaction, with the same note.
@@ -1267,7 +1267,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Every use, answered or not, reads the plan again, a full read that replaces Codex's kept windows, and a used reset also forgets the limit Sustain had kept for the account, so its teammates answer again at once.
   The provider menu and the responder list in the composer, the teammate dialog's provider list, the Teammates page's connection cell and a chat member's tooltip show such a provider as Used up, resets <time>, with the reset its time today, its weekday and time within a week, such as Fri 9:00 AM, and its date beyond, as the provider's row says too, or Used up when no reset is known.
   The composer adds no note of its own for a used-up provider, since those tags and the status bar already say it, and still sends: nothing moves between providers, and the turn runs as before.
-  The status bar, the line beside the composer's picker and a chat member's tooltip go by the account in use, which `TeammateAccountReader` finds: the running reply's, with the model it was asked for, until it ends, whatever changes in the list or the limits meanwhile; else, as Core's `SustainRouter` picks the next turn's, the teammate's own while it has usage left, then its last session's in the chat, then the next Sustain entry with usage left; and the own one when none has.
+  The status bar, the line beside the composer's picker and a chat member's tooltip go by the account in use, which `TeammateAccountReader` finds: the running reply's, with the model it was asked for, until it ends, whatever changes in the list or the limits meanwhile; else, as Core's `SustainRouter` picks the next turn's and by the same `SustainOrder`, the one the teammate works on while it has usage left, then the next Sustain entry that has; and the own one when none has.
   Core says which entries the chat's mode doesn't fit, as `unfitProviderIds` of each member `ChatListMembers` answers, and the window passes over them; it asks again after a change of the member's mode or settings, or of a teammate that goes on elsewhere.
   A session counts once its reply ends with it, so one of a reply that was stopped before it was sent is forgotten, and the window reads the members again, since Core took theirs back too.
   With more than one enabled account of that kind the status bar names it before the figures, such as Work · Week 77%.
@@ -4881,8 +4881,8 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   The views show both settings unavailable on such a teammate, with "TeamRun can't read <provider>'s usage limits yet"; both become available when that provider's limit capture turns its `reportsLimits` on.
   A teammate moved to such a provider in its edit view has Sustain turned off with the move.
 - The list is kept with Sustain off, so turning it on needs nothing else; while it is off, the views show only the switch and its label, and the explanation, the list with Add and the option below appear, with the same entries, once it is on.
-- The list has one option, on by default, for a new teammate and for every teammate stored before it: the entry whose usage resets soonest goes first.
-  With it on, among the entries after the first that have usage left, the one whose account's soonest plan window resets earliest is taken first, so usage that would reset unused is spent before the others'; the teammate's own entry still goes first while it has usage left.
+- The list has one option, on by default, for a new teammate and for every teammate stored before it: the entry whose usage resets soonest takes over.
+  With it on, once the entry in use is out, the one of the others whose account's soonest plan window resets earliest takes over, the teammate's own entry included, so usage that would reset unused is spent before the others'; with it off, the next one in the list does, and after the last one the first again.
 
 ### What moves a teammate
 
@@ -4922,11 +4922,19 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 
 ### Which entry a turn uses
 
-- At the start of each of a teammate's turns, with Sustain on, the engine takes the first entry with usage left, in the list's order or, with the option above, the teammate's own entry and then the entry that resets soonest.
-  A session that moved to another entry's account stays there while that entry has usage left and the reply's chain hasn't tried it, so another entry coming back or resetting sooner moves nothing.
+- A teammate stays on the entry it works on until that one's usage is out, so an account's usage is spent whole and a session changes accounts as seldom as possible: the teammate's own entry having usage again, or another one resetting sooner, moves nothing.
+  At the start of each of its turns, with Sustain on, the engine takes that entry while it has usage left and the reply's chain hasn't tried it, and else another by the option above.
+- The entries on the teammate's own kind of provider go before those on another kind, each group in that order.
+  So a teammate that had to go on with another provider comes back as soon as one account of its own kind has usage, to its own entry first.
+  An entry on another limit pool of the teammate's own account counts as another kind there, since it changes the model: a teammate that went from Antigravity's Gemini models to its Claude ones in one account comes back once its own model has usage again.
+- `SustainOrder` in the protocol is that one order: Core's `SustainRouter` and the window's `TeammateAccountReader` both go by it, so the status bar names the account the next turn takes.
+- The entry a teammate works on is `Teammate.worksOn`, in its own JSON, so it holds in all its chats and through a restart, goes out on the change feed and is removed with the teammate.
+  `ReplySustain.keepWorksOnAsync` keeps it as a turn starts, a wake, a reminder or a background command's result as much as a message, unless that entry is out; a teammate without one, such as one stored before it, goes by the account the chat's session is on, and otherwise by its own entry.
+- The person's own choice of an account counts at once: `TeammateUpdateParams.applyTo` sets `worksOn` to the teammate's own entry when the update names a provider, the same one too, and the chat's move back to the teammate's own provider sets it as well, so the next turn runs there; turning Sustain off clears it.
+  A choice made while a reply is starting stays, too: the reply keeps its own entry in `worksOn` only while that is still what it was when the entry was chosen.
+  In a chat where the person chose another provider, the session's account counts instead of `worksOn`, and its turns don't change `worksOn`.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.
   Every entry's provider reports its limits, so an entry that is in either has room or will move the teammate on at its first limit.
-- So the teammate returns to its first entry by itself, at the first turn after that entry's usage resets.
 - An entry whose sign-in has expired is in like any other; its turns fail with the sign-in error as today, and the person signs in again.
 - A turn never moves while it runs: the entry is chosen once, before the turn's request is built, and the reply's provenance records the entry's account, model and effort, as it records the teammate's today.
 - When no entry has usage left at a turn's start, the turn runs on the first entry as today, and its limit failure shows as today.
@@ -4999,7 +5007,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   Beside them, the error's payload holds `times`, one `WrittenTime` per time: where its words start, the words, and the time in ISO form; each reply in a wake's `wakeReplies` holds the same for its `reason`.
   The window's `TimeFormatService` and, for the notification of a failed reply, the runtime's `WrittenTimes` replace those words with the time in the person's format, as "at 6:00 PM", or with its short date on another day than the note, as "on Nov 14, 9:00 AM"; a note stored without `times` keeps its words.
   A reply saved before this shows its earlier note with source `sustain`, "No Sustain entry is left: …", as a muted line with an `info` glyph.
-- When the teammate's own account has usage again by then, such as one whose reset passed during the moved turn, the continuation runs on it, unless the chain already tried it.
+- An account that has usage again by then, such as the teammate's own whose reset passed during the moved turn, counts like any other for the continuation, unless the chain already tried it.
 - A continuation is prepared like any reply of the teammate's: when the teammate's own account can no longer reply, such as one turned off during the failed turn, no continuation starts.
 - The window shows each note with source `sustain` as a muted line at the top of its reply, below the header and above its Activity, as it shows a resume note, and keeps it out of the Activity.
 
@@ -5053,7 +5061,8 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   The session texts are "The same session goes on there.", "A new session started there, with a handover of the chat.", the same with "since the earlier one was still running a task", and "Its earlier session there goes on, with what was said since."
   When the provider can't open the session that was to go on, it is "Its session couldn't go on there, so a new one started, with a handover of the chat."
   A new session that was sent no handover, such as one a provider started in place of a session carried over, says none: ", with a handover of the chat" is left out.
-- A return to the first entry reads "Monday has usage again, Builder goes back to it", with the session's text and no reset.
+- A return from another kind of provider reads "Monday has usage again, Builder goes back to it", with the session's text and no reset.
+- A chat whose session was on another account than the one the teammate works on now, though that one has usage left, such as after a move in another chat or the person's own choice, reads "Builder goes on with Tuesday", also with the session's text and no reset.
 - The window puts the note's time before it, "6:36 PM · …", and its "Show details" opens the reset, the session's text and what the handover carried, each only when the note has it.
   `list-messages`, the command line and a copied chat give the same words; a note stored before this keeps its own, "Moved to …", and opens only its handover.
 - A reply after a `Moved` one of the same teammate joins it under its name however long the first had worked (`MessageHeaders.startsName`), so both read as one reply with one time; one that fails starts its own name, so its error stands out.
@@ -5138,11 +5147,13 @@ The maintainer decided on Nov 1 that second accounts exist for Claude and Codex 
 - A usage limit moves the teammate to an entry on the same provider, which resumes the same session under the other profile.
 - A usage limit moves the teammate to another provider, which starts a new session whose first prompt is the handover.
 - A limit with no entry left moves nothing and shows the failure.
-- The first entry is used again at the first turn after its reset; a limit kept across a restart still keeps its entry out; a usage read that began before the limit doesn't end it.
+- A teammate stays on the entry it works on, in every chat and across a restart, when its own entry or another one has usage again, and moves once that entry is used up, to the entry the option picks, its own included.
+- A teammate on another kind of provider, or on another limit pool of its own account, comes back at the first turn after an entry of its own kind has usage.
+- The person's choice of an account counts at the next turn; a limit kept across a restart still keeps its entry out; a usage read that began before the limit doesn't end it.
 - An entry on a provider whose limits TeamRun can't read is refused.
 - A limit reported in the middle of a turn ends that turn as moved, and the continuation runs next, ahead of a message the person sent meanwhile, whose reply follows and isn't in the continuation's prompt.
 - A Stop on the reply, or a cancel of the chat's replies, while the engine looks for the next entry ends the whole reply and starts no continuation.
-- Limits in a row go down the list, each entry once in one chain, a wake reply's chain too, and across a restart; the last limit's error shows when the list runs out.
+- Limits in a row go on by that order, each entry once in one chain, a wake reply's chain too, and across a restart; the last limit's error shows when the list runs out.
 - A session still held by its provider, or a copy that doesn't read back, moves by a handover; a move back replaces the older copy.
 - A provider whose `carriesSessions` is off moves between its own accounts by a handover.
 - A move from a session whose summary can't be read hands over TeamRun's own summary and every message since, and a later move from the same compaction reuses it; a session with no compaction hands over the chat from its beginning.

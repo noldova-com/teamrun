@@ -381,6 +381,8 @@ export class MemberSessionsTests {
     await MemberSessionsTests.limitedAsync(host, moved);
     if (isChosenHere)
       await MemberSessionsTests.chooseAsync(host, moved, moved.spare);
+    else
+      await MemberSessionsTests.takeBackAsync(host, moved);
 
     await host.engine.updateProviderAsync(new ProviderUpdateParams(moved.work.id, "Work", join(host.directory.path, "elsewhere")));
     await MemberSessionsTests.askAsync(host, moved, "ask two");
@@ -404,6 +406,7 @@ export class MemberSessionsTests {
       await MemberSessionsTests.askAsync(host, moved, text);
       host.adapter.limits.clear();
       host.timer.jump(hour + 1);
+      await MemberSessionsTests.takeBackAsync(host, moved);
     }
     await MemberSessionsTests.askAsync(host, moved, "ask three");
 
@@ -415,8 +418,8 @@ export class MemberSessionsTests {
       .filter(t => JSON.stringify(t.payload).includes(Resources.sustainSessionField));
     const notes = moves.map(t => t.text);
     Assert.areEqual([Resources.formatSustainMoved("Work", "Spare", moved.alice.name),
-      Resources.formatSustainReturned("Work", moved.alice.name), Resources.formatSustainMoved("Work", "Spare", moved.alice.name),
-      Resources.formatSustainReturned("Work", moved.alice.name)].join("|"), notes.join("|"));
+      Resources.formatSustainFollowed("Work", moved.alice.name), Resources.formatSustainMoved("Work", "Spare", moved.alice.name),
+      Resources.formatSustainFollowed("Work", moved.alice.name)].join("|"), notes.join("|"));
     Assert.areEqual("0", moves.flatMap((t, index) => JSON.stringify(t.payload).includes(Resources.sustainSessionNew) ? [index] : []).join(","));
     Assert.areEqual("1,2,3", moves.flatMap((t, index) => JSON.stringify(t.payload).includes(Resources.sustainSessionResumed) ? [index] : []).join(","));
   }
@@ -440,6 +443,7 @@ export class MemberSessionsTests {
       await MemberSessionsTests.askAsync(host, moved, text);
       host.adapter.limits.clear();
       host.timer.jump(hour + 1);
+      await MemberSessionsTests.takeBackAsync(host, moved);
     }
 
     Assert.areEqual(`work null,spare null,work session-1,spare ${expected}`, MemberSessionsTests.ranOn(host, moved));
@@ -500,6 +504,11 @@ export class MemberSessionsTests {
     host.adapter.limits.clear();
     host.timer.jump(hour + 1);
     return alice;
+  }
+
+  private static async takeBackAsync(host: CoreHost, moved: MovedChat): Promise<void> {
+    const own = moved.alice.providerId;
+    await host.teammates.updateAsync(TeammateUpdateParams.of(moved.alice.id, { providerId: own }, own));
   }
 
   private static async rewindAsync(host: CoreHost, moved: MovedChat, text: string): Promise<void> {

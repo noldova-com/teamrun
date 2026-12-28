@@ -146,12 +146,15 @@ export class SustainRouterTests {
     const room = new PlanUsage("fake", "work", [new PlanWindow(PlanWindowName.FiveHour, 10, until, null, null, false, null, "3p")], new Date(0).toISOString());
     const router = new SustainRouter(new AccountLimits(host.context), () => [usedUp, room], () => Promise.resolve(true), new ManualTimer(),
       (_providerId, model) => Promise.resolve(model === "claude" ? "3p" : "gemini"));
+    const rested = new SustainRouter(new AccountLimits(host.context), () => [room], () => Promise.resolve(true), new ManualTimer(),
+      (_providerId, model) => Promise.resolve(model === "claude" ? "3p" : "gemini"));
     const own = new TeammateFallback("work", "gemini-pro", null);
     const fallback = new TeammateFallback("work", "claude", null);
     const now = new Date(0).toISOString();
     const teammate = new Teammate("teammate-1", "Bob", "Implement", "work", Harness.Provider, "gemini-pro", null, now, now, null, null, null, [], true, [fallback]);
 
     Assert.areEqual(fallback, await router.chooseAsync(teammate, own));
+    Assert.areEqual(own, await rested.chooseAsync(teammate.withWorksOn(fallback), own, new Set<string>(), await rested.currentOfAsync(teammate.withWorksOn(fallback), null)));
     Assert.isNull(await router.nextAsync(teammate, own, new Set([new LimitedAccount("work", "3p").key])));
     Assert.areEqual("true,false", [await router.isEntryOutAsync(own), await router.isEntryOutAsync(fallback)].join(","));
     Assert.areEqual("true,false,true", [await router.isTriedAsync(own, new Set(["work/gemini"])), await router.isTriedAsync(fallback, new Set(["work/gemini"])),

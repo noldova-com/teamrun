@@ -2947,11 +2947,15 @@ export class Resources {
   }
 
   public static formatSustainMoved(from: string, to: string, teammate: string, why: string = Resources.sustainLimitReached): string {
-    return `${from} ${why}, ${teammate} goes on with ${to}`;
+    return `${from} ${why}, ${Resources.formatSustainFollowed(to, teammate)}`;
   }
 
   public static formatSustainWithoutHandover(session: string): string {
     return session.replace(Resources.sustainWithHandover, "");
+  }
+
+  public static formatSustainFollowed(account: string, teammate: string): string {
+    return `${teammate} goes on with ${account}`;
   }
 
   public static formatSustainReturned(account: string, teammate: string): string {

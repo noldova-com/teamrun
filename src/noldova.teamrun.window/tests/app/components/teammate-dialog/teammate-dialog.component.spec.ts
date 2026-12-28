@@ -227,6 +227,13 @@ describe("TeammateDialogComponent", () => {
   });
 
   describe("when usage runs out", () => {
+    it("marks the entry the teammate works on now", async () => {
+      const ways = (): (string | undefined)[] => rows().map(t => cells(t)[4]);
+      await create(sustained.withWorksOn(new TeammateFallback("a3", "gpt-5-mini")), withSustain);
+
+      expect(ways()).toEqual([Resources.sustainOwnChoiceWay, `${Resources.sustainSameSessionWay} · In use now`, Resources.sustainNewSessionWay]);
+    });
+
     it("shows the group after Effort and before Role, with the teammate's own choice as entry 1 and each entry's way of moving there", async () => {
       await create(sustained, withSustain);
       const group = field(".nol-teamrun-sustain");

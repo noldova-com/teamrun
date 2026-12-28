@@ -128,7 +128,7 @@ import {
   RequestedSettings,
   SignInLinkPayload,
   Teammate,
-  TeammateCreateParams,
+  TeammateCreateParams, TeammateFallback,
   TeammateUpdateParams,
   TeammateUsage,
   WaitingListParams,
@@ -599,6 +599,20 @@ describe("ChatStoreService", () => {
       expect([await moved, await back]).toEqual([true, true]);
       expect(chosen()).toEqual([settings("high", "a3"), { chatId: "c1", teammateId: "alice", settings: null }]);
       expect([store.teammateIn("c1", "alice"), store.memberMoves().size]).toEqual([store.teammate("alice"), 0]);
+    });
+
+    it("takes a teammate that works on another account back to its own once that is picked, and saves nothing while it works there", async () => {
+      expect(await store.moveMember("c1", "alice", work)).toBe(true);
+      const before = context.count(MethodName.TeammateUpdate);
+      data.teammates = data.teammates.map(t => t.id === "alice" ? new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null,
+        null, [], true, [new TeammateFallback("a3")]).withWorksOn(new TeammateFallback("a3")) : t);
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(store.teammate("alice")?.worksOn?.providerId).toBe("a3"));
+
+      expect(await store.moveMember("c1", "alice", work)).toBe(true);
+
+      expect([before, context.allParametersOf(MethodName.TeammateUpdate), store.teammate("alice")?.worksOn?.providerId, chosen()])
+        .toEqual([0, [{ teammateId: "alice", providerId: "a1", expectedProviderId: "a1" }], "a1", []]);
     });
 
     it("goes back to the teammate's own settings after a move that still saves, and saves nothing once the chat has none", async () => {

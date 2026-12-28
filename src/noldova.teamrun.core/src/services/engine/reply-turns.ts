@@ -141,6 +141,7 @@ export class ReplyTurns {
     const chat = await this.requireChatAsync(reply.chatId);
     const member = await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, String(reply.teammateId)));
     const asked = new Map<RequestedSettings, string | null>();
+    const worksOn = await this.replySustain.worksOnOfAsync(item);
     const movedTo = await this.replySustain.movedOfAsync(item, member, context, async settings => {
       const refusal = await this.handOffRefusalAsync(item, this.createRun(item, folder, settings), settings);
       asked.set(settings, refusal);
@@ -148,6 +149,7 @@ export class ReplyTurns {
     });
     const { sustained, handover, posted, noted, kept, keptPrompt } = movedTo;
     let requested = movedTo.requested;
+    await this.replySustain.keepWorksOnAsync(item, worksOn, requested);
     const fork = member?.forkedSession ?? null;
     const matches = !Object.isNull(fork) && (fork.nativeSessionId === kept || fork.matches(requested.kind, String(item.provider?.id)));
     const resume = !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
