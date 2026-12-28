@@ -2444,6 +2444,7 @@ export class Resources {
   public static readonly rankField: string = "rank";
   public static readonly fromField: string = "from";
   public static readonly toField: string = "to";
+  public static readonly isMoveField: string = "isMove";
   public static readonly viewField: string = "view";
   public static readonly taskWakeReceived: string = "Woken when a sub-agent or background command of this chat ended.";
   public static readonly createdAtField: string = "createdAt";

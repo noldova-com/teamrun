@@ -2587,7 +2587,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           }
           const counted = isEarly || wake.isQuiet ? group.filter(t => wake.watchedIds.includes(t.message.id)) : work;
           const wakeTurns = Math.max(0, wake.turnsSoFar - 1, ...counted.map(t => t.turns)) + 1;
-          if (!isUnfinished && wake.continued.length > 0 && await this.sentToAskerAsync(wake, transaction)) {
+          if (!isUnfinished && wake.continued.some(t => !t.isMove) && await this.sentToAskerAsync(wake, transaction)) {
             await this.wakes.updateAsync(wake.settled(ChatWakeState.Delivered, Resources.wakeSentByItself, wake.hop, wakeTurns), transaction);
             continue;
           }

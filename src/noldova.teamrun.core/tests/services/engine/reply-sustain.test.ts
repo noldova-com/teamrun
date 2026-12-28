@@ -9,10 +9,10 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { AccountLimits, ChatEngine, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
+import { AccountLimits, ChatEngine, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
-  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
+  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -633,6 +633,57 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async keepsAHelpersStepThatWaitsBehindTheMoveOnceAndTheReplyMoved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.afterDetails = async (): Promise<void> => {
+      host.adapter.afterDetails = null;
+      await host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("a1", "Explore", () => Promise.resolve(), "a1"));
+      await host.adapter.lastListener?.onDetailAsync(new TurnDetail(DetailKind.SubAgent, "Explore",
+        new SubAgent("a1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1"));
+    };
+    const looking = ReplySustainTests.holdLookingAt(host, spare);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob one", null, null, [], [bob.id]));
+    await looking.started;
+    const listener = host.adapter.lastListener;
+    const [read, storing, saving] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const isSavedAsync = host.messages.isSavedAsync.bind(host.messages);
+    const insertAsync = host.messages.insertAsync.bind(host.messages);
+    const updateHeldAsync = host.messages.updateHeldAsync.bind(host.messages);
+    const updateStreamedAsync = host.messages.updateStreamedAsync.bind(host.messages);
+    host.messages.isSavedAsync = async message => {
+      const isSaved = await isSavedAsync(message);
+      read.resolve();
+      await storing.promise;
+      return isSaved;
+    };
+    host.messages.insertAsync = async (message, transaction) => {
+      storing.resolve();
+      await saving.promise;
+      await insertAsync(message, transaction);
+    };
+    host.messages.updateHeldAsync = (message, held, isStreamed) => {
+      saving.resolve();
+      return updateHeldAsync(message, held, isStreamed);
+    };
+    host.messages.updateStreamedAsync = message => {
+      saving.resolve();
+      return updateStreamedAsync(message);
+    };
+
+    const late = listener?.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", null, "n-1", "a1"));
+    await read.promise;
+    looking.goOn();
+    await late;
+    await host.engine.waitForIdle();
+    const replies = await ReplySustainTests.repliesAsync(host, chat);
+
+    Assert.areEqual("Moved,Completed", replies.map(t => t.status).join());
+    Assert.areEqual("Working|Explore|npm test", replies[0]?.details.map(t => t.text).join("|"));
+  }
+
+  @TestMethod
   public async failsAReplyAtItsLimitWhenItsMoveCantBeStoredAndKeepsNoReplyThatGoesOn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
@@ -852,9 +903,11 @@ export class ReplySustainTests {
   }
 
   @TestMethod
-  public async startsNoContinuationForAnIdleCompactionThatReachesTheLimitButStartsTheNextTurnElsewhere(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async startsNoContinuationForAnIdleCompactionThatReachesTheLimitButStartsTheNextTurnElsewhereIfItCan(sustain: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, sustain);
     await ReplySustainTests.ask(host, chat, bob, "one");
 
     await ReplySustainTests.wokenAsync(host, new TurnWake(null, null, true), "", new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
@@ -867,7 +920,7 @@ export class ReplySustainTests {
     Assert.areEqual(`Completed: ${Resources.idleCompactionLimitNote}`, `${compacted?.status}: ${compacted?.details.map(t => t.text).join("|")}`);
     Assert.areEqual(0, ReplySustainTests.failuresPublished(host, bob.id));
     Assert.isNull(again ?? null);
-    Assert.areEqual([work.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual([work.id, sustain ? spare.id : work.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
   }
 
   @TestMethod

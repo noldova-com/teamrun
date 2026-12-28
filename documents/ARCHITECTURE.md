@@ -2712,6 +2712,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Of the wakes that already woke a lead, only its newest one for that chat is followed, and only while it follows such a reply and none of its waiting ones does, so a newer send from a lead that was already woken ends the older one, one turn wakes a lead once, and a reply to the person's own message is on no chain and wakes no lead.
   Each later reply counts one more turn on the chain, so a report that keeps waking itself, as a recurring task or a monitor does, wakes its lead until the turn limit, whose wake is settled with the limit's note and no turn, and no later reply is followed after it.
   Such a later wake whose reply sent its own message to the lead's chat, by its teammate after it started, is settled as delivered with no turn (`wakeSentByItself`), so the lead gets that message once and no wake beside it.
+  A reply that goes on with another account (`WakeLink.isMove`) is not such a later one: the lead asked for it, so it wakes the lead with its end whatever it sent before.
   The chain needs no guard against waiting on itself, since a wake only ever watches replies started after the reply that asked for it, and the turn limit bounds how long it runs.
   A send that starts no reply, because the chain stopped or no one answers, records no wake, and its result's `wakeId` is absent.
   A ready wake goes to its chat as a sending turn's message does, once the chat has no open reply, no group and no question answer waiting, or in its place inside the running group: a User message with the first watched reply's teammate from the watched chat as its sender, whose Text detail's payload holds `source: "chatWake"` and the `wakeId`, and one new reply for the turn that asked, its teammate with that reply's requested settings and provider and the mode the chat holds when the wake starts, as a provider's own wake has.
@@ -4879,6 +4880,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - Only a usage limit: a provider reports it as its own kind of failure, and the adapter sets `TurnResult.limit`, with the time the limit resets when the provider gives one.
   Every other failure, such as an expired sign-in, an outage or a model that isn't available, shows its error as today and moves nothing.
   - Claude: a `rate_limit_event` whose `rate_limit_info.status` is `rejected` and whose `overageStatus` isn't `allowed` or `allowed_warning`, with `resetsAt` as the reset time, and a turn that ends with an assistant message whose `error` is `rate_limit`.
+    The text of Claude Code's own message there, such as "You've hit your weekly limit", isn't kept as the teammate's, since the turn's error says it.
     A `rate_limit` error without such an event is a passing rate limit, which shows its error and moves nothing.
   - Codex: a turn error whose `codexErrorInfo` is `usageLimitExceeded`; `codex-turn` already reads that field for `contextWindowExceeded`.
   - Antigravity: the CLI ends the turn as completed, with its notice as the last message, whole in one piece with a line break on each side: `⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h20m50s.`, as recorded from 1.6.1.
@@ -4963,6 +4965,8 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 
 - A turn that ends on a usage limit keeps what it wrote, and its reply stays Running while the engine looks for the next entry (`ActiveRun.hold`), so nothing shows or tells a failure yet.
   When one goes on, the transaction that stores the continuation also ends the reply as `Moved` (`ReplyRun.endMovedAsync`), with no error, and passes the wakes that watch the reply on to the continuation (`ChatWakes.continueAsync`), so whoever waits hears how the work really ended.
+  While the engine looks for the next account, a helper's late step is saved only on top of the reply as it is stored, so one that waits behind that transaction joins the moved reply and can't bring it back to Running.
+  The command line's chat goes on printing with the reply that continues a moved one, under the same name (`ReplyPrinter.nextOf`).
   The continuation is told to the windows before the move, so none sees a moved reply with nothing after it.
   `Moved` is neither a failure nor an interruption: no notification, resume after a restart or notice to a sender takes it for one.
   A runtime that ends abruptly in between leaves the reply Running, which the next start ends as Interrupted like any other.
