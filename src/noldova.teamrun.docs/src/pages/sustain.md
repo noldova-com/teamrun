@@ -74,10 +74,30 @@ In a chat where you chose another provider for the teammate, that provider comes
 The chat keeps your choice, and what the teammate does there doesn't change the entry it uses in its other chats.
 With Sustain off, or with no entry after the first, nothing takes over there either.
 
+To choose any other entry yourself, use [Move to](#moving-a-teammate-yourself).
+
 A turn never changes entry while it runs.
 Each reply shows which account, model and effort answered it.
 
 When no entry has usage left at a turn's start, the turn runs on the first entry and its limit shows as an error.
+
+### Moving a teammate yourself
+
+**Move to** sends a teammate on to another entry of its list before the one in use is used up.
+
+- **In all its chats:** in the Explorer, under **Organizations**, open the teammate's row menu, choose **Move to** and the entry.
+  A chat where you chose another account for it stays as it is.
+- **In one chat:** open that chat's row menu instead.
+  Each teammate in the chat that has the account in its own list moves, in that chat only; the menu says who stays.
+
+Each entry shows what is left of its usage and when it resets, and the one in use is marked.
+One that is used up, turned off or signed out can't be chosen, and says so.
+**Move to** isn't shown for a teammate with Sustain off or with no entry after the first.
+
+A reply that is running ends on the account it started on; the next one runs on the entry you chose.
+There the teammate stays until that one is used up, also on another kind of provider, and then goes on as its list says.
+Its own account, its list, its model and effort in each entry, and its permission mode don't change.
+When its mode in a chat fits none of that provider's modes, it doesn't move, and TeamRun says why.
 
 ### The mode on another provider
 

@@ -14,7 +14,7 @@ import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, type Si
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, MethodName, OrganizationChat, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
+import { Chat, type ChatMember, MethodName, OrganizationChat, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
 import {
   AnnouncementPoliteness,
   Announcer,
@@ -35,12 +35,14 @@ import { Resources } from "../../../resources";
 import { ChatAction } from "../../enums/chat-action";
 import { ProjectsGroup } from "../../enums/projects-group";
 import { TeammateStatus } from "../../enums/teammate-status";
+import type { AccountMoveRow } from "../../models/account-move-row";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { KeepShortcut } from "../../models/keep-shortcut";
 import { OrganizationExplorer } from "../../models/organization-explorer";
 import type { OrganizationExplorerDepartment } from "../../models/organization-explorer-department";
 import { SecondClick } from "../../models/second-click";
 import { TreeFocus } from "../../models/tree-focus";
+import { AccountMoves } from "../../services/account-moves";
 import { BrowserAvailability } from "../../services/browser-availability";
 import { ChatPlacement } from "../../services/chat-placement";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -52,6 +54,7 @@ import { PersonFlagStoreService } from "../../services/person-flag-store.service
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
 import { TeammateStatusStoreService } from "../../services/teammate-status-store.service";
 import { TimeFormatService } from "../../services/time-format.service";
+import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ChatPullRequestIconsComponent } from "../chat-pull-request-icons/chat-pull-request-icons.component";
 import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
 import { OrganizationTypeIconComponent } from "../organization-type-icon/organization-type-icon.component";
@@ -81,6 +84,8 @@ export class ProjectsViewComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, this.dialogs);
   private readonly times: TimeFormatService = inject(TimeFormatService);
+  protected readonly accountMoves: AccountMoves = new AccountMoves(this.store, inject(UsageFormatterService));
+  private readonly menuMembers: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly unfoldedProjects: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly announcer: Announcer = inject(Announcer);
   private readonly injector: Injector = inject(Injector);
@@ -529,6 +534,15 @@ export class ProjectsViewComponent {
       dialog.close();
       void this.placement.moveToFolder(conversation);
     });
+  }
+
+  protected accountRowsIn(conversation: Chat): readonly AccountMoveRow[] {
+    return this.accountMoves.rowsIn(this.menuMembers().filter(t => t.chatId === conversation.id));
+  }
+
+  protected readMembersOf(conversation: Chat): void {
+    this.menuMembers.set([]);
+    void this.store.readChatMembers(conversation.id).then(t => this.menuMembers.set(t));
   }
 
   protected otherProjectsOf(conversation: Chat): readonly Project[] {

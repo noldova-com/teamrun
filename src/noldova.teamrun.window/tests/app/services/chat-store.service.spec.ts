@@ -129,6 +129,9 @@ import {
   SignInLinkPayload,
   Teammate,
   TeammateCreateParams, TeammateFallback,
+  TeammateMoveRefusal,
+  TeammateMoveResult,
+  TeammateMoveToParams,
   TeammateUpdateParams,
   TeammateUsage,
   WaitingListParams,
@@ -152,6 +155,7 @@ import { FileGrantException } from "../../../src/app/exceptions/file-grant.excep
 import { ListNotArrayException } from "../../../src/app/exceptions/list-not-array.exception";
 import { ModelCatalogUnavailableException } from "../../../src/app/exceptions/model-catalog-unavailable.exception";
 import { TeammateProviderMissingException } from "../../../src/app/exceptions/teammate-provider-missing.exception";
+import { AccountMoveRow } from "../../../src/app/models/account-move-row";
 import { AcpLocalVariable } from "../../../src/app/models/acp-local-variable";
 import { MessageControlState } from "../../../src/app/models/message-control-state";
 import { MessageFocus } from "../../../src/app/models/message-focus";
@@ -324,6 +328,42 @@ describe("ChatStoreService", () => {
     await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
       "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
       "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
+  });
+
+  it("moves teammates to an entry of their list, everywhere or in one chat, and says who was refused and why", async () => {
+    const results = [new TeammateMoveResult("alice", new TeammateFallback("a2", "gpt-5"), null, null, "Alice goes on with Spare"),
+      new TeammateMoveResult("bob", null, TeammateMoveRefusal.UsedUp, null, "Bob stays: Spare is used up"),
+      new TeammateMoveResult("cleo", null, TeammateMoveRefusal.NotListed, null, "Cleo stays: Spare isn't in the list")];
+    let answered = results.slice(0, 1);
+    const sent: TeammateMoveToParams[] = [];
+    context.answer(MethodName.TeammateMoveTo, t => {
+      sent.push(TeammateMoveToParams.fromJson(t));
+      return answered.map(u => u.toJson());
+    });
+    await store.initialize();
+    const row = new AccountMoveRow(new TeammateFallback("a2", "gpt-5"), ["alice", "bob", "cleo"], "Spare", "7% used", false, true);
+
+    const moved = await store.moveToAccount(row, null);
+    const quiet = context.noticeText();
+    answered = results;
+    await store.moveToAccount(row, "c1");
+
+    expect([moved, quiet]).toEqual([true, null]);
+    expect(sent.map(t => [t.teammateIds.join(), t.chatId, t.providerId, t.model]))
+      .toEqual([null, "c1"].map(t => ["alice,bob,cleo", t, "a2", "gpt-5"]));
+    expect(context.noticeText()).toBe("Bob stays: Spare is used up\nCleo stays: Spare isn't in the list");
+  });
+
+  it("reads another chat's members without keeping them, and none when they can't be read", async () => {
+    context.answer(MethodName.ChatListMembers, t => SampleData.membersOf(ChatIdParams.fromJson(t).chatId));
+    await store.initialize();
+
+    const read = await store.readChatMembers("c9");
+    context.fail(MethodName.ChatListMembers, "Gone.");
+    const failed = await store.readChatMembers("c9");
+
+    expect(read.map(t => [t.chatId, t.teammateId])).toEqual([["c9", "alice"]]);
+    expect([failed, store.membersOf("c9"), context.noticeText()]).toEqual([[], [], null]);
   });
 
   it("turns a chat's Plan first on and off, keeping the chat the runtime part sends back", async () => {
@@ -7742,6 +7782,9 @@ describe("ChatStoreService", () => {
         t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.ChatSetPlanFirst, async t => expect(await t.setPlanFirst("c1", true)).toBe(false),
         t => expect(t.conversation("c1")?.planFirst).toBe(false)),
+      new FailureCase(MethodName.TeammateMoveTo,
+        async t => expect(await t.moveToAccount(new AccountMoveRow(new TeammateFallback("a2"), ["alice"], "Spare", "7% used", false, true), "c1")).toBe(false),
+        t => expect(t.teammates()[0]?.worksOn).toBeNull()),
       new FailureCase(MethodName.ChatSessionReset, async t => expect(await t.resetSession("c1", "bob")).toBe(false), t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.TeammateCreate, t => t.saveTeammate(new TeammateCreateParams("Carol", null, "a1", Harness.Provider, null, null)),
         t => expect(t.teammates().map(u => u.name)).toEqual(["Alice"])),

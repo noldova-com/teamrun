@@ -18,6 +18,7 @@ export enum ChatAction {
   SetPlanFirst = "SetPlanFirst",
   ResetSession = "ResetSession",
   MoveChat = "MoveChat",
+  MoveToAccount = "MoveToAccount",
   AttachFolder = "AttachFolder",
   DetachFolder = "DetachFolder",
   AddFolder = "AddFolder",

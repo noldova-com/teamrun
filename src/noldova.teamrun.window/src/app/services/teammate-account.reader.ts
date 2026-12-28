@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type ChatMemberSettings, MessageStatus, SustainOrder, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import { type ChatMember, type ChatMemberSettings, MessageStatus, SustainOrder, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import { AccountUse } from "../models/account-use";
 import { TeammateAccounts } from "../models/teammate-accounts";
@@ -26,20 +26,30 @@ export class TeammateAccountReader {
       return null;
     const running = this.runningOf(conversationId, teammate.id).at(0);
     const takeOvers = teammate.sustain ? this.takeOversOf(conversationId, teammate) : [];
-    const worksOn = Object.isNull(teammate.worksOn) ? undefined : this.usesOf(teammate.worksOn).at(0);
-    const current = running?.account ?? worksOn?.account ?? this.store.sessionProviderOf(conversationId, teammate.id);
+    const here = this.accountOf(this.memberOf(conversationId, teammate)?.worksOn ?? null);
+    const everywhere = this.accountOf(teammate.worksOn);
+    const pinned = [here, teammate.worksOnChosen ? everywhere : null].filter(t => !Object.isNull(t));
+    const current = running?.account ?? here ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
     const uses = [own, ...takeOvers];
     const order = new SustainOrder(own.sustainEntry, takeOvers.map(t => t.sustainEntry), teammate.ownEntry, teammate.resetsSoonestFirst);
-    const next = order.leftFrom(current).flatMap(t => uses.filter(u => u.entry === t.entry));
+    const next = order.leftFrom(current, pinned).flatMap(t => uses.filter(u => u.entry === t.entry));
     const listed = [...Object.isUndefined(running) ? [] : [running], ...next, ...uses].filter((t, index, all) => all.findIndex(u => u.isSameAs(t)) === index);
     const inUse = running ?? next.at(0) ?? own;
     return new TeammateAccounts(inUse, listed.filter(t => !t.isSameAs(inUse)));
   }
 
   private takeOversOf(conversationId: string, teammate: Teammate): readonly AccountUse[] {
-    const unfit = this.store.membersOf(conversationId).find(t => t.teammateId === teammate.id)?.unfitProviderIds ?? [];
+    const unfit = this.memberOf(conversationId, teammate)?.unfitProviderIds ?? [];
     return teammate.takeOvers.filter(t => Object.isNull(this.store.providerStopReason(t.providerId)) && !unfit.includes(t.providerId))
       .flatMap(t => this.usesOf(t));
+  }
+
+  private memberOf(conversationId: string, teammate: Teammate): ChatMember | undefined {
+    return this.store.membersOf(conversationId).find(t => t.teammateId === teammate.id);
+  }
+
+  private accountOf(entry: TeammateFallback | null): string | null {
+    return Object.isNull(entry) ? null : this.usesOf(entry).at(0)?.account ?? null;
   }
 
   private usesOf(entry: TeammateFallback): readonly AccountUse[] {

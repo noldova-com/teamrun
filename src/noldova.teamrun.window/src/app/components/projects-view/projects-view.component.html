@@ -237,12 +237,23 @@ LICENSE file in the root directory of this source tree.
         }
         <button nol-menu-item [icon]="resources.moveToProjectIcon"
           [label]="projectId === null ? resources.moveToProjectLabel : resources.moveToAnotherProjectLabel" [nolMenuTriggerFor]="teammateMoveMenu"></button>
+        @if (accountMoves.rowsOf(teammate).length > 0) {
+          <button nol-menu-item [icon]="resources.moveToIcon" [label]="resources.moveToLabel" [nolMenuTriggerFor]="teammateAccountMenu"></button>
+        }
         @if (projectId === null) {
           <button nol-menu-item [icon]="resources.attachFolderIcon" [label]="folder === null ? resources.attachFolderLabel : resources.replaceFolderLabel"
             (triggered)="attachTeammateFolder(organization.id, teammate)"></button>
           @if (folder !== null) {
             <button nol-menu-item [icon]="resources.detachFolderIcon" [label]="resources.detachFolderLabel" (triggered)="detachTeammateFolder(organization.id, teammate)"></button>
           }
+        }
+      </nol-menu>
+    </ng-template>
+    <ng-template #teammateAccountMenu>
+      <nol-menu>
+        @for (row of accountMoves.rowsOf(teammate); track row.key) {
+          <button nol-menu-item [label]="row.label" [description]="row.description" [checked]="row.isInUse" [disabled]="!row.canMove"
+            (triggered)="store.moveToAccount(row, null)"></button>
         }
       </nol-menu>
     </ng-template>
@@ -283,7 +294,8 @@ LICENSE file in the root directory of this source tree.
     [class.nol-teamrun-selected]="conversation.id === store.markedConversationId()" [nolTooltip]="tooltipOf(conversation)" [nolTooltipSide]="beside"
     [nolTeamrunTreeItem]="tree" [treeKey]="conversation.id" [treeLabel]="conversation.title" [treeParent]="parentKey" [treeLevel]="depth + 1" [treeMovable]="movable"
     [attr.aria-selected]="conversation.id === store.markedConversationId()" [attr.aria-keyshortcuts]="rowShortcuts"
-    [nolContextMenuTriggerFor]="conversationMenu" (activated)="open(conversation)" (kept)="keepOpen(conversation)" (renamed)="rename(conversation, tree)"
+    [nolContextMenuTriggerFor]="conversationMenu" (cdkContextMenuOpened)="readMembersOf(conversation)"
+    (activated)="open(conversation)" (kept)="keepOpen(conversation)" (renamed)="rename(conversation, tree)"
     (moved)="moveConversation(conversation, tree, parentKey, $event)">
     <span class="nol-teamrun-label nol-teamrun-conversation-title" [class.nol-teamrun-muted]="store.isAttachedFolderMissing(conversation)" (click)="click(conversation)">{{ conversation.title }}</span>
     @if (store.isAttachedFolderMissing(conversation)) {
@@ -292,7 +304,7 @@ LICENSE file in the root directory of this source tree.
     <nol-teamrun-chat-pull-request-icons [chatIds]="[conversation.id]" />
     <ng-container [ngTemplateOutlet]="indicator" [ngTemplateOutletContext]="{ $implicit: conversation.id }" />
     <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon" [label]="resources.rowMenuLabel"
-      [nolMenuTriggerFor]="conversationMenu"></button>
+      [nolMenuTriggerFor]="conversationMenu" (cdkMenuOpened)="readMembersOf(conversation)"></button>
     <ng-template #conversationMenu>
       <nol-menu>
         @if (isFlagged(conversation.id)) {
@@ -305,6 +317,9 @@ LICENSE file in the root directory of this source tree.
         <button nol-menu-item [icon]="resources.editIcon" [label]="resources.renameConversationLabel" (triggered)="rename(conversation, tree)"></button>
         <button nol-menu-item [icon]="resources.moveToProjectIcon"
           [label]="conversation.projectId === null ? resources.moveToProjectLabel : resources.moveToAnotherProjectLabel" [nolMenuTriggerFor]="moveMenu"></button>
+        @if (accountRowsIn(conversation).length > 0) {
+          <button nol-menu-item [icon]="resources.moveToIcon" [label]="resources.moveToLabel" [nolMenuTriggerFor]="accountMenu"></button>
+        }
         @if (conversation.projectId === null) {
           <button nol-menu-item [icon]="resources.attachFolderIcon"
             [label]="conversation.attachedFolder === null ? resources.attachFolderLabel : resources.replaceFolderLabel" (triggered)="placement.attachFolder(conversation)"></button>
@@ -314,6 +329,14 @@ LICENSE file in the root directory of this source tree.
         }
         <button nol-menu-item [icon]="resources.extraFoldersIcon" [label]="resources.addExtraFolderLabel" (triggered)="placement.addFolder(conversation)"></button>
         <button nol-menu-item [icon]="resources.forgetIcon" [label]="resources.deleteConversationLabel" (triggered)="remove(conversation, tree)"></button>
+      </nol-menu>
+    </ng-template>
+    <ng-template #accountMenu>
+      <nol-menu>
+        @for (row of accountRowsIn(conversation); track row.key) {
+          <button nol-menu-item [label]="row.label" [description]="row.description" [checked]="row.isInUse" [disabled]="!row.canMove"
+            (triggered)="store.moveToAccount(row, conversation.id)"></button>
+        }
       </nol-menu>
     </ng-template>
     <ng-template #moveMenu>

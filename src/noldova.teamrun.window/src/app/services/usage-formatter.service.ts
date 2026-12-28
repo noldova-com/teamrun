@@ -196,7 +196,7 @@ export class UsageFormatterService {
     return Resources.formatProviderLine(account, this.accountState(usage));
   }
 
-  private accountState(usage: PlanUsage | null): string {
+  public accountState(usage: PlanUsage | null): string {
     if (usage?.usedUp === true)
       return this.fullState(UsageFormatterService.usedUpUntilOf(usage));
     const shown = Object.isNull(usage) ? [] : UsageFormatterService.listedOf(usage);

@@ -162,6 +162,8 @@ import {
   TeammateChatSettings,
   type TeammateCreateParams,
   TeammateIdParams,
+  TeammateMoveResult,
+  TeammateMoveToParams,
   TeammateUpdateParams,
   TeammateUsage,
   WaitingListParams,
@@ -193,6 +195,7 @@ import { ModelCatalogUnavailableException } from "../exceptions/model-catalog-un
 import { TeammateProviderMissingException } from "../exceptions/teammate-provider-missing.exception";
 import type { IIdentified } from "../interfaces/i-identified";
 import type { ITerminalLauncher } from "../interfaces/i-terminal-launcher";
+import type { AccountMoveRow } from "../models/account-move-row";
 import type { AcpLocalVariable } from "../models/acp-local-variable";
 import { ApprovalAnswer } from "../models/approval-answer";
 import { ChatContext } from "../models/chat-context";
@@ -1724,6 +1727,28 @@ export class ChatStoreService {
       if (this.memberMovesSignal().get(key) === choice)
         this.memberMovesSignal.update(t => ChatStoreService.without(t, key));
     }
+  }
+
+  public async readChatMembers(conversationId: string): Promise<readonly ChatMember[]> {
+    try {
+      return ChatStoreService.readArray(await this.request(MethodName.ChatListMembers, new ChatIdParams(conversationId).toJson()), ChatMember.fromJson);
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+      return [];
+    }
+  }
+
+  public moveToAccount(row: AccountMoveRow, conversationId: string | null): Promise<boolean> {
+    const target = Resources.formatNoticeKey(conversationId ?? String.empty, row.teammateIds.join());
+    const report = this.actionFailed(ChatAction.MoveToAccount, target, conversationId);
+    return this.perform(async () => {
+      const params = new TeammateMoveToParams(row.teammateIds, conversationId, row.entry.providerId, row.entry.model);
+      const results = ChatStoreService.readArray(await this.request(MethodName.TeammateMoveTo, params.toJson()), TeammateMoveResult.fromJson);
+      const refused = results.filter(t => !Object.isNull(t.reason)).map(t => t.message);
+      if (refused.length > 0)
+        report(refused.join(Resources.lineBreak));
+    }, report, conversationId);
   }
 
   public makeDefault(conversationId: string, teammateId: string): Promise<boolean> {

@@ -20,6 +20,7 @@ import {
   ApprovalQuestion,
   ApprovalStatus,
   AttachedFolderState,
+  AuthStatus,
   ChatFolderAttachParams,
   ChatPlace,
   Chat,
@@ -29,6 +30,7 @@ import {
   ChatListParams,
   ChatListPart,
   ChatListPartParams,
+  ChatMember,
   ChatMoveParams,
   ChatRenameParams,
   Department,
@@ -54,9 +56,13 @@ import {
   ProjectIdParams,
   ProjectOpenParams,
   ProjectsLayoutSaveParams,
+  Provider,
   QuestionOption,
   Resources as ProtocolResources,
   Teammate,
+  TeammateFallback,
+  TeammateMoveResult,
+  TeammateMoveToParams,
   TeammatePlaceParams,
   TeammatePlacement
 } from "@noldova/teamrun.protocol";
@@ -1199,6 +1205,78 @@ describe("ProjectsViewComponent", () => {
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
 
     expect(looks).toEqual([true, true, true, false]);
+  });
+
+  describe("Move to", () => {
+    const spare = new Provider("a2", "codex", "Spare", "D:/spare", AuthStatus.LoggedIn, null, null, null, null, at);
+    const third = new Provider("a3", "codex", "Third", "D:/third", AuthStatus.LoggedOut, null, null, null, null, at);
+    const listing = (teammate: Teammate, ...ids: string[]): Teammate => new Teammate(teammate.id, teammate.name, null, teammate.providerId,
+      Harness.Provider, null, null, "t", "t", null, null, null, [], true, ids.map(t => new TeammateFallback(t)));
+    const withAccounts = (t: FakeWindowPartContext): FakeWindowPartContext => t
+      .answer(MethodName.ProviderList, () => [SampleData.provider, spare, third].map(u => u.toJson()))
+      .answer(MethodName.TeammateList, () => [listing(grok, "a2", "a3"), listing(opus, "a2"), agy].map(u => u.toJson()))
+      .answer(MethodName.TeammateMoveTo, u => TeammateMoveToParams.fromJson(u).teammateIds
+        .map(v => new TeammateMoveResult(v, new TeammateFallback("a2"), null, null, "Goes on with Spare").toJson()));
+    const rows = (): unknown[] => [...submenu().querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")].map(t =>
+      [t.querySelector(".nol-menu-item-label")?.textContent?.trim(), t.getAttribute("aria-checked") === "true",
+        t.disabled || t.getAttribute("aria-disabled") === "true"]);
+    const sent = (): unknown => {
+      const params = TeammateMoveToParams.fromJson(requestOf(MethodName.TeammateMoveTo));
+      return [params.teammateIds, params.chatId, params.providerId, params.model];
+    };
+    const openMoveTo = async (row: HTMLElement): Promise<void> => {
+      row.querySelector<HTMLButtonElement>(".nol-teamrun-row-actions")?.click();
+      await settle();
+      [...document.querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")]
+        .find(t => t.querySelector(".nol-menu-item-label")?.textContent?.trim() === Resources.moveToLabel)?.click();
+      await settle();
+    };
+    const menuOf = async (row: HTMLElement): Promise<string[]> => {
+      row.querySelector<HTMLButtonElement>(".nol-teamrun-row-actions")?.click();
+      await settle();
+      const labels = texts("button[nol-menu-item] .nol-menu-item-label", document);
+      await userEvent.keyboard("{Escape}");
+      await settle();
+      return labels;
+    };
+
+    it("moves a teammate from its row to an account of its list in all its chats, and isn't there for one without a list", async () => {
+      await createOrganization(withAccounts);
+      const without = await menuOf(teammateRow("Agy"));
+      await openMoveTo(teammateRow("Grok"));
+      const shown = rows();
+      const text = submenu().textContent;
+
+      await pick("Spare");
+      await Wait.until(() => expect(context.count(MethodName.TeammateMoveTo)).toBe(1));
+
+      expect(without).not.toContain(Resources.moveToLabel);
+      expect(shown).toEqual([["Work", true, false], ["Spare", false, false], ["Third", false, true]]);
+      expect(text).toContain("Third is signed out");
+      expect(sent()).toEqual([["grok"], null, "a2", null]);
+    });
+
+    it("moves in a chat each member that lists the account, from the row's button and its context menu, and says who stays", async () => {
+      await create(t => withAccounts(t).answer(MethodName.ChatListMembers, u => ChatIdParams.fromJson(u).chatId === second.id ? []
+        : [grok, opus, agy].map(v => new ChatMember(ChatIdParams.fromJson(u).chatId, v.id, at, null, false).toJson())));
+      const without = await menuOf(conversationRow(second.title));
+      conversationRow(SampleData.conversation.title).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      await settle();
+      const fromContext = texts("button[nol-menu-item] .nol-menu-item-label", document);
+      await userEvent.keyboard("{Escape}");
+      await settle();
+      await openMoveTo(conversationRow(SampleData.conversation.title));
+      const shown = rows();
+      const text = submenu().textContent;
+
+      await pick("Spare");
+      await Wait.until(() => expect(context.count(MethodName.TeammateMoveTo)).toBe(1));
+
+      expect([without.includes(Resources.moveToLabel), fromContext.includes(Resources.moveToLabel)]).toEqual([false, true]);
+      expect(shown).toEqual([["Work", true, false], ["Spare", false, false], ["Third", false, true]]);
+      expect(text).toContain(Resources.formatStaysThere(["Agy"]));
+      expect(sent()).toEqual([["grok", "opus"], "c1", "a2", null]);
+    });
   });
 
   it("forgets a project only after the person confirms, naming its checkpoints, which leaves its folder to the runtime part", async () => {
