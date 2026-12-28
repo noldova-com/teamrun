@@ -60,8 +60,8 @@ export class ChatWorkReaderTests {
     const expected = new ChatWork([], [], 1, new Date(ChatWorkReaderTests.due).toISOString());
     Assert.areEqual(JSON.stringify(expected.toJson()), JSON.stringify(work.toJson()));
     Assert.areEqual([ErrorCode.Conflict, Resources.formatChatWorkGoesOn(expected)].join(), [refused.info?.name, refused.info?.message].join());
-    Assert.isNull(kept?.archivedAt);
-    Assert.isNotNull(Chat.fromJson(archived.payload).archivedAt);
+    Assert.isNull(kept?.archive);
+    Assert.isNotNull(Chat.fromJson(archived.payload).archive);
     Assert.areEqual(1, (await ChatWorkReaderTests.workAsync(host, chat)).taskCount);
     host.commands.started[0]?.end(0);
     await host.engine.waitForIdle();

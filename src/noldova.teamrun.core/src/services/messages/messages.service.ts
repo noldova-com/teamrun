@@ -621,7 +621,10 @@ export class MessagesService implements IMessagesService {
       return this.table.runInTransactionAsync(t => this.updateFoundAsync(message, t));
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
-    return this.table.updateAsync(message, json, transaction);
+    const isUpdated = await this.table.updateAsync(message, json, transaction);
+    if (isUpdated && message.author === MessageAuthor.Provider && !Object.isNull(message.endedAt))
+      await this.archived.noteReplyAsync(message.chatId, message.endedAt, transaction);
+    return isUpdated;
   }
 
   public async updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean> {

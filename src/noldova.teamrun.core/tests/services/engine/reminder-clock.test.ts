@@ -61,13 +61,13 @@ export class ReminderClockTests {
     await ReminderClockTests.passAsync(host, 1);
     host.adapter.sessionOpenedAt = () => 7 * ReminderClockTests.minute;
     await ReminderClockTests.passAsync(host, 4);
-    const archivedAt = (await host.chats.archiveAsync(chat.id)).archivedAt;
+    const { archive } = await host.chats.archiveAsync(chat.id);
     const wake = await Listed.at(listeners, 0).onWakeAsync(new TurnWake(null, null));
     wake?.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
     await host.engine.waitForIdle();
 
-    Assert.isNotNull(archivedAt);
-    Assert.isNull((await host.chats.findAsync(chat.id))?.archivedAt);
+    Assert.isNotNull(archive);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.archive);
     Assert.areEqual("0,1", [early, opened.length].join(","));
     Assert.areEqual("true,false", [...isScratchUsed, host.context.scratchActivity.isUsed(chat.id)].join(","));
     Assert.areEqual(reply.provenance?.nativeSessionId, Listed.at(opened, 0).resumeNativeSessionId);

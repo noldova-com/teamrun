@@ -2329,7 +2329,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   /**
    * Lists the archived chats, the one archived last first, in parts of `Resources.chatListPartSize`.
    * @param params The place to go on from.
-   * @returns The JSON of a `ChatListPart`, whose `next` holds the last chat's `archivedAt`.
+   * @returns The JSON of a `ChatListPart`, whose `next` holds the time the last chat was archived.
    */
   listArchivedAsync(params: ChatListArchivedParams): Promise<JsonObject>;
 
@@ -2349,6 +2349,14 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @throws ServiceException when the chat doesn't exist.
    */
   unarchiveAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat>;
+
+  /**
+   * Notes that the person looks at an archived chat, so that it no longer has news; one that isn't archived stays as it is.
+   * @param chatId The chat.
+   * @returns The chat.
+   * @throws ServiceException when the chat doesn't exist.
+   */
+  seeArchivedAsync(chatId: string): Promise<Chat>;
 
   /**
    * Lists the conversations of every project and those without one that hold a message, the one with the latest message first.
@@ -16071,6 +16079,11 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
+  public seeArchivedAsync(chatId: string): Promise<Chat>;
+
+  /**
+   * @inheritdoc
+   */
   public listRecentAsync(limit: number): Promise<readonly Chat[]>;
 
   /**
@@ -24750,6 +24763,21 @@ export declare class ArchivedChats {
    * @returns The chat, or `null` when it isn't archived.
    */
   public takeBackOfApprovalAsync(approvalId: string, transaction: SqlTransaction): Promise<Chat | null>;
+
+  /**
+   * Notes news in an archived chat when a reply ended in it after the person last looked; another chat stays as it is.
+   * @param chatId The chat.
+   * @param endedAt When the reply ended.
+   * @param transaction The transaction to write in.
+   */
+  public noteReplyAsync(chatId: string, endedAt: string, transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Notes that the person looks at an archived chat, so that it no longer has news.
+   * @param chatId The chat.
+   * @param transaction The transaction to write in.
+   */
+  public seeAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
 }
 
 /** Creates the table for the issues somebody gave to a teammate or took away. */

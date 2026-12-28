@@ -205,6 +205,7 @@ export class RequestDispatcher {
     MethodName.ChatSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ChatCreate, MethodName.ChatRename, MethodName.ChatTouch,
     MethodName.ChatResponderSet, MethodName.ChatMove, MethodName.ChatPlace, MethodName.ChatSessionReset, MethodName.ChatDelete, MethodName.ChatArchive, MethodName.ChatUnarchive,
+    MethodName.ChatArchiveSeen,
     MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
     MethodName.ChatFolderAdd, MethodName.ChatFolderRemove,
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
@@ -638,6 +639,15 @@ export class RequestDispatcher {
         if (!params.anyway)
           await this.engine.requireNoChatWorkAsync(params.chatId);
         return (await this.chats.archiveAsync(params.chatId)).toJson();
+      }
+      case MethodName.ChatArchiveSeen:
+        return (await this.chats.seeArchivedAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
+      case MethodName.ChatRead: {
+        const { chatId } = ChatIdParams.fromJson(payload);
+        const chat = await this.chats.findAsync(chatId);
+        if (Object.isNull(chat))
+          throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
+        return chat.toJson();
       }
       case MethodName.ChatUnarchive:
         return (await this.chats.unarchiveAsync(ChatIdParams.fromJson(payload).chatId)).toJson();

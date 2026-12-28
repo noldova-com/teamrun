@@ -736,7 +736,9 @@ export class Resources {
   public static readonly startField: string = "start";
   public static readonly forkedSessionField: string = "forkedSession";
   public static readonly inheritanceField: string = "inheritance";
-  public static readonly archivedAtField: string = "archivedAt";
+  public static readonly archiveField: string = "archive";
+  public static readonly seenAtField: string = "seenAt";
+  public static readonly hasNewsField: string = "hasNews";
   public static readonly heirIdField: string = "heirId";
   public static readonly planApprovedField: string = "planApproved";
   public static readonly sessionKeptField: string = "sessionKept";

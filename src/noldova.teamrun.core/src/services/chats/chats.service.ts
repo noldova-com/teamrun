@@ -142,6 +142,13 @@ export class ChatsService implements IChatsService {
     return await this.requireAsync(chatId, transaction);
   }
 
+  public seeArchivedAsync(chatId: string): Promise<Chat> {
+    return this.context.database.connection.runInTransactionAsync(async t => {
+      await this.archived.seeAsync(chatId, t);
+      return await this.requireAsync(chatId, t);
+    });
+  }
+
   private static nextOf(records: readonly DataRecord[], column: string): JsonValue {
     const last = records.length > Resources.chatListPartSize ? records[Resources.chatListPartSize - 1] : undefined;
     return Object.isUndefined(last) ? null : new ChatListMark(last.readString(column), last.readString(Resources.idColumn)).toJson();

@@ -257,7 +257,7 @@ export class Resources {
     const names = teammates.length === 0 ? Resources.noTeammates : `${Resources.teammatesLabel}${teammates.join(Resources.nameListSeparator)}`;
     const main = Object.isNull(mainFolder) ? Resources.noMainFolder : `${Resources.mainFolderLabel}${mainFolder}`;
     const extra = chat.extraFolders.length === 0 ? [] : [`${Resources.extraFoldersLabel}${chat.extraFolders.join(Resources.nameListSeparator)}`];
-    const state = [replying ? Resources.replyingState : Resources.idleState, ...Object.isNull(chat.archivedAt) ? [] : [Resources.archivedState]];
+    const state = [replying ? Resources.replyingState : Resources.idleState, ...chat.isArchived ? [Resources.archivedState] : []];
     return [chat.id, chat.title, names, ...state, main, ...extra].join(Resources.columnSeparator);
   }
 

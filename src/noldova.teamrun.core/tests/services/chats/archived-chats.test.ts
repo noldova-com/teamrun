@@ -36,8 +36,8 @@ export class ArchivedChatsTests {
     const away = ChatListPart.fromJson(await reopened.listArchivedAsync(new ChatListArchivedParams()));
     const back = Chat.fromJson(await ArchivedChatsTests.answerAsync(host, MethodName.ChatUnarchive, chat.id));
 
-    Assert.isNotNull(archived.archivedAt);
-    Assert.areEqual(archived.archivedAt, again.archivedAt);
+    Assert.isNotNull(archived.archive?.at);
+    Assert.areEqual(archived.archive?.at, again.archive?.at);
     Assert.areEqual([kept.id].join(), listed.chats.map(t => t.id).join());
     Assert.areEqual([chat.id].join(), away.chats.map(t => t.id).join());
     Assert.areEqual(JSON.stringify(before?.toJson()), JSON.stringify(back.toJson()));
@@ -53,12 +53,12 @@ export class ArchivedChatsTests {
       await host.chats.archiveAsync(chat.id);
       const at = `2026-12-0${index + 1}T00:00:00.000Z`;
       await host.context.database.connection.executeAsync(
-        new SqlQuery("UPDATE chats SET archivedAt = ?, json = json_set(json, '$.archivedAt', ?) WHERE id = ?", [at, at, chat.id]));
+        new SqlQuery("UPDATE chats SET archivedAt = ?, json = json_set(json, '$.archive.at', ?) WHERE id = ?", [at, at, chat.id]));
     }
 
     const all = await ArchivedChatsTests.awayAsync(host);
     const [last] = all;
-    const after = ChatListArchivedParams.fromJson({ after: { updatedAt: last?.archivedAt, id: last?.id } });
+    const after = ChatListArchivedParams.fromJson({ after: { updatedAt: last?.archive?.at, id: last?.id } });
     const rest = ChatListPart.fromJson(await host.chats.listArchivedAsync(after));
 
     Assert.areEqual(chats.toReversed().map(t => t.id).join(), all.map(t => t.id).join());
@@ -75,7 +75,8 @@ export class ArchivedChatsTests {
       (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${sql}`, parameters))).map(t => t.readString("detail")).join();
     await host.context.database.connection.executeAsync(new SqlQuery("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1001) "
       + "INSERT INTO chats (id, projectId, json, createdAt, updatedAt, archivedAt) SELECT 'a' || i, projectId, "
-      + "json_set(json, '$.id', 'a' || i, '$.archivedAt', 't'), createdAt, updatedAt, 't' FROM chats, n WHERE id = ?", [chat.id]));
+      + "json_set(json, '$.id', 'a' || i, '$.archive', json('{\"at\":\"t\",\"seenAt\":\"t\",\"hasNews\":false}')), "
+      + "createdAt, updatedAt, 't' FROM chats, n WHERE id = ?", [chat.id]));
 
     const first = ChatListPart.fromJson(await host.chats.listArchivedAsync(new ChatListArchivedParams()));
     const second = ChatListPart.fromJson(await host.chats.listArchivedAsync(new ChatListArchivedParams(first.next)));
@@ -94,7 +95,7 @@ export class ArchivedChatsTests {
 
     await ArchivedChatsTests.askAsync(host, chat);
 
-    Assert.isNull((await host.chats.findAsync(chat.id))?.archivedAt ?? null);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.archive ?? null);
     Assert.areEqual(0, (await ArchivedChatsTests.awayAsync(host)).length);
   }
 
@@ -111,8 +112,33 @@ export class ArchivedChatsTests {
     await host.approvals.insertAsync(new Approval("a1", "reply", ApprovalKind.Tool, "Bash", "Run", null,
       [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null));
 
-    Assert.isNotNull(ended?.archivedAt);
-    Assert.isNull((await host.chats.findAsync(chat.id))?.archivedAt ?? null);
+    Assert.isTrue(ended?.archive?.hasNews);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.archive ?? null);
+  }
+
+  @TestMethod
+  public async hasNewsOnceAReplyEndsUntilThePersonLooksAtIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("reply", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Running, [], null, "2026", "2026", null);
+    const later = new Message("later", chat.id, 2, MessageAuthor.Provider, null, MessageStatus.Running, [], null, "2026", "2026", null);
+    await host.messages.insertAsync(reply);
+    await host.messages.insertAsync(later);
+    const hasNews = async (): Promise<boolean | undefined> =>
+      Chat.fromJson(await ArchivedChatsTests.answerAsync(host, MethodName.ChatRead, chat.id)).archive?.hasNews;
+    await host.messages.updateAsync(reply.withStatus(MessageStatus.Completed, "2026-01-01"));
+    await host.chats.archiveAsync(chat.id);
+    await host.messages.updateAsync(reply.withStatus(MessageStatus.Completed, "2026-01-01"));
+    const early = await hasNews();
+    await host.messages.updateAsync(later.withStatus(MessageStatus.Completed, "2026-01-02"));
+    const past = await hasNews();
+    await host.messages.updateAsync(later.withStatus(MessageStatus.Completed, "2999-01-01"));
+    const told = await hasNews();
+    await ArchivedChatsTests.answerAsync(host, MethodName.ChatArchiveSeen, chat.id);
+
+    Assert.areEqual("false,false,true,false", [early, past, told, await hasNews()].join());
+    Assert.isNull(Chat.fromJson(await ArchivedChatsTests.answerAsync(host, MethodName.ChatUnarchive, chat.id)).archive);
+    Assert.isNull(Chat.fromJson(await ArchivedChatsTests.answerAsync(host, MethodName.ChatArchiveSeen, chat.id)).archive);
   }
 
   @TestMethod
@@ -125,13 +151,15 @@ export class ArchivedChatsTests {
     const refused = await Assert.throwsAsync(() => host.chats.archiveAsync(chat.id), ServiceException);
 
     Assert.areEqual([ErrorCode.InvalidParams, Resources.organizationChatNotArchived].join(), [refused.info.name, refused.message].join());
-    Assert.isNull((await host.chats.findAsync(chat.id))?.archivedAt ?? null);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.archive ?? null);
   }
 
   @TestMethod
   @TestData(MethodName.ChatArchive)
   @TestData(MethodName.ChatUnarchive)
   @TestData(MethodName.ChatWorkRead)
+  @TestData(MethodName.ChatArchiveSeen)
+  @TestData(MethodName.ChatRead)
   public async refusesAChatThatDoesNotExist(method: MethodName): Promise<void> {
     await using host = await CoreHost.createAsync();
 

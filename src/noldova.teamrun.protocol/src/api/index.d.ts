@@ -1107,7 +1107,7 @@ export declare enum MethodName {
   ChatListEmpty = "ChatListEmpty",
   /**
    * Lists the archived chats of every project and those without one, the one archived last first, in parts. Parameters: `ChatListArchivedParams`.
-   * Result: `ChatListPart`, whose `next` holds the last chat's `archivedAt` as `updatedAt`.
+   * Result: `ChatListPart`, whose `next` holds the time the last chat was archived as `updatedAt`.
    */
   ChatListArchived = "ChatListArchived",
   /**
@@ -1125,6 +1125,14 @@ export declare enum MethodName {
    * Parameters: `ChatIdParams`. Result: `ChatWork`.
    */
   ChatWorkRead = "ChatWorkRead",
+  /**
+   * Notes that the person looks at an archived chat, so that it no longer has news. Parameters: `ChatIdParams`. Result: `Chat`.
+   */
+  ChatArchiveSeen = "ChatArchiveSeen",
+  /**
+   * Reads one chat, archived or not. Parameters: `ChatIdParams`. Result: `Chat`; one that doesn't exist, such as a deleted one, is `NotFound`.
+   */
+  ChatRead = "ChatRead",
   /**
    * Creates a chat in a project. With a place, the chat sits under that unit or teammate: a unit's chat starts with its lead and
    * direct members and its lead as the responder, and a teammate's chat with that teammate as the responder. Parameters: `ChatCreateParams`.
@@ -4244,9 +4252,17 @@ export declare class Resources {
    */
   public static readonly inheritanceField: string;
   /**
-   * The field with when a chat was archived: `archivedAt`.
+   * The field with a chat's place in the archive: `archive`.
    */
-  public static readonly archivedAtField: string;
+  public static readonly archiveField: string;
+  /**
+   * The field with when the person last looked at an archived chat: `seenAt`.
+   */
+  public static readonly seenAtField: string;
+  /**
+   * The field with whether a reply ended in an archived chat since: `hasNews`.
+   */
+  public static readonly hasNewsField: string;
 
   /**
    * The field with the teammate who waits for its mode in a chat the default teammate left: `heirId`.
@@ -6650,9 +6666,9 @@ export declare class Chat {
    */
   public readonly inheritance: ChatInheritance | null;
   /**
-   * When the chat was archived, as an ISO 8601 time, or `null` for a chat that isn't. Written only when set.
+   * The chat's place in the archive, or `null` for a chat that isn't archived. Written only when set.
    */
-  public readonly archivedAt: string | null;
+  public readonly archive: ChatArchive | null;
 
   /**
    * Initializes the chat.
@@ -6681,7 +6697,7 @@ export declare class Chat {
    * @param ownFolder The folder TeamRun keeps for the chat, or `null` (the default).
    * @param pageWorkspaces The Browser workspaces the chat had before it moved, the latest first; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, a given
-   * own folder, an extra folder, an approved teammate, a GitHub account, a Browser workspace or a given archive time is blank.
+   * own folder, an extra folder, an approved teammate, a GitHub account, or a Browser workspace is blank.
    */
   public constructor(
     id: string,
@@ -6708,7 +6724,10 @@ export declare class Chat {
     ownFolder?: string | null,
     pageWorkspaces?: readonly string[],
     inheritance?: ChatInheritance | null,
-    archivedAt?: string | null);
+    archive?: ChatArchive | null);
+
+  /** Whether the chat is archived. */
+  public get isArchived(): boolean;
 
   /**
    * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
@@ -6919,10 +6938,43 @@ export declare class Chat {
 
   /**
    * Returns a copy that is archived, or no longer is; `updatedAt` stays, since nothing in the chat changes.
-   * @param archivedAt When it was archived, or `null` to take it back.
+   * @param archive Its place in the archive, or `null` to take it back.
    * @returns The copy.
    */
-  public withArchivedAt(archivedAt: string | null): Chat;
+  public withArchive(archive: ChatArchive | null): Chat;
+}
+
+/**
+ * An archived chat's place in the archive.
+ */
+export declare class ChatArchive {
+  /** When the chat was archived, as an ISO 8601 time. */
+  public readonly at: string;
+  /** When the person last looked at it since, or `at`. */
+  public readonly seenAt: string;
+  /** Whether a reply ended in it after `seenAt`. */
+  public readonly hasNews: boolean;
+
+  /**
+   * Initializes the place.
+   * @throws ArgumentException when a time is blank.
+   */
+  public constructor(at: string, seenAt?: string, hasNews?: boolean);
+
+  /**
+   * Reads the place from a reader over its JSON.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromReader(reader: JsonReader): ChatArchive;
+
+  /** Returns the place with news when a reply that ended at `endedAt` ended after `seenAt`, else itself. */
+  public withReply(endedAt: string): ChatArchive;
+
+  /** Returns the place without news, looked at `seenAt`. */
+  public seen(seenAt: string): ChatArchive;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
 }
 
 /**
