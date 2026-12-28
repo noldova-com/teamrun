@@ -19,6 +19,7 @@ import { LeavingTeammate } from "../../models/leaving-teammate.js";
 import type { MovedTeammate } from "../../models/moved-teammate.js";
 import type { PlacedMessage } from "../../models/placed-message.js";
 import { SessionChangedLine } from "../../models/session-changed-line.js";
+import { SustainChoice } from "../../models/sustain-choice.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { EngineServices } from "./engine-services.js";
 import type { ReplyAccounts } from "./reply-accounts.js";
@@ -87,9 +88,8 @@ export class ProviderRemovals {
     if (Object.isNull(moved))
       return new LeavingTeammate(teammate, ProviderRemovals.isOn(teammate.worksOn, provider.id) ? teammate.withWorksOn(null) : teammate, ProviderUse.Own, null);
     const worksOn = await this.worksOnAsync(teammate, moved.teammate, passed, provider.id, transaction);
-    const isKept = worksOn === teammate.worksOn;
-    return new LeavingTeammate(teammate, moved.teammate.withWorksOn(worksOn, isKept && teammate.worksOnChosen), ProviderUse.Own,
-      await this.answeringAsync(worksOn, transaction), moved.chatModes);
+    const after = moved.teammate.withWorksOn(worksOn, worksOn === teammate.worksOn && teammate.worksOnChosen);
+    return new LeavingTeammate(teammate, after, ProviderUse.Own, await this.answeringAsync(after, worksOn, provider.id, transaction), moved.chatModes);
   }
 
   private async ownMovedAsync(teammate: Teammate, provider: Provider, next: Provider, entry: TeammateFallback,
@@ -121,7 +121,7 @@ export class ProviderRemovals {
         passed.add(providerId);
     const worksOn = await this.worksOnAsync(teammate, listed, passed, provider.id, transaction);
     const after = ProviderRemovals.isOn(teammate.worksOn, provider.id) ? listed.withWorksOn(worksOn) : listed;
-    return new LeavingTeammate(teammate, after, use, await this.answeringAsync(worksOn, transaction));
+    return new LeavingTeammate(teammate, after, use, await this.answeringAsync(after, worksOn, provider.id, transaction));
   }
 
   private async worksOnAsync(before: Teammate, after: Teammate, passed: ReadonlySet<string>, leftId: string,
@@ -140,8 +140,9 @@ export class ProviderRemovals {
     return new Set([...unkept[0] ?? []].filter(t => unkept.every(u => u.has(t))));
   }
 
-  private async answeringAsync(entry: TeammateFallback, transaction: SqlTransaction): Promise<TeammateFallback | null> {
-    return this.canReply(await this.services.providers.findAsync(entry.providerId, transaction)) ? entry : null;
+  private async answeringAsync(after: Teammate, entry: TeammateFallback, leftId: string, transaction: SqlTransaction): Promise<TeammateFallback | null> {
+    const { canReply } = await this.accounts.accountOfAsync(new SustainChoice(after, ProviderRemovals.ownOf(after), entry), transaction);
+    return after.providerId !== leftId && canReply ? entry : null;
   }
 
   private async sendMembersOnAsync(leaving: LeavingTeammate, provider: Provider, transaction: SqlTransaction): Promise<readonly PlacedMessage[]> {
@@ -166,7 +167,7 @@ export class ProviderRemovals {
 
   private async nextInAsync(teammate: Teammate, chatId: string, leftId: string, transaction: SqlTransaction): Promise<Provider | null> {
     const { provider, canReply } = await this.accounts.nextInAsync(teammate, chatId, false, transaction);
-    return provider?.id !== leftId && canReply ? provider : null;
+    return teammate.providerId !== leftId && canReply ? provider : null;
   }
 
   private async takeModeAsync(member: ChatMember, mode: string | null, transaction: SqlTransaction): Promise<void> {

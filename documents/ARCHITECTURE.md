@@ -4949,6 +4949,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   A teammate whose `worksOn` is on another provider keeps it; else `worksOn` becomes the entry `SustainRouter` takes next, so Core and the window name the same one, and a chat's own `worksOn` on the deleted provider is cleared.
   With Sustain off or no entry that fits, the teammate keeps the deleted provider's id and stops, as `TeammateStopReason.ProviderDeleted` says.
   A reply prepared for the deleted provider that hasn't started takes the new own entry's settings when it starts (`ReplySustain.renewedOfAsync`).
+  Neither the question nor a line names an entry when the teammate keeps the deleted provider as its own, since it answers nowhere without one.
   Each chat's line names the entry its next reply takes there, asked of `ReplyAccounts` (below).
   The sessions aren't put aside, so the next reply writes no second line after `SessionChangedLine.ofRemovedProvider`; only one that names no provider is, since it would count as the new provider's.
   A choice holds while its account has usage, can reply and is in the teammate's list (`SustainRouter.holdsChoiceAsync`), also where one chat's mode doesn't fit it.
