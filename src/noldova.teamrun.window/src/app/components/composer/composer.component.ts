@@ -1232,7 +1232,7 @@ export class ComposerComponent {
   }
 
   protected selectProvider(teammate: Teammate, choice: ProviderChoice): void {
-    if (choice.key !== this.pickedProvider()?.key || teammate.isWorkingElsewhere(this.memberSettings()))
+    if (choice.key !== this.pickedProvider()?.key || this.store.isWorkingElsewhere(this.conversationId(), teammate, this.memberSettings()))
       void this.store.moveMember(this.conversationId(), teammate.id, choice);
   }
 

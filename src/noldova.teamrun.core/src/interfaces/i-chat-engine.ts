@@ -75,6 +75,8 @@ import type {
   WaitingMessagesTakeParams,
   Teammate,
   TeammateUpdateParams,
+  TeammateMoveResult,
+  TeammateMoveToParams,
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 
@@ -144,6 +146,7 @@ export interface IChatEngine {
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
   updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
   updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
+  moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
   owesWake(chatId: string): boolean;

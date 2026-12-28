@@ -222,6 +222,8 @@ import type {
   Teammate,
   TeammateCreateParams,
   TeammateFallback,
+  TeammateMoveResult,
+  TeammateMoveToParams,
   TeammateChatSettings,
   TeammateIdParams,
   TeammateUpdateParams,
@@ -2190,6 +2192,23 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
   setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Keeps the account a teammate works on in one chat, chosen by hand, in the membership's `worksOn`.
+   * @param params The chat and the teammate.
+   * @param entry The entry of its Sustain list, or `null` to work there on what the teammate works on.
+   * @param transaction The transaction to write in; one of its own by default.
+   * @returns The changed membership.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  setMemberWorksOnAsync(params: ChatMemberParams, entry: TeammateFallback | null, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Lets each chat of a teammate work on what the teammate works on, by clearing the memberships' `worksOn`; a chat with a provider of its own keeps its.
+   * @param teammateId The teammate's id.
+   * @param transaction The transaction to write in.
+   */
+  followTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 
   /**
    * Moves a teammate to another provider in one chat, or back to its own, and keeps the session it leaves for when it comes back.
@@ -4306,6 +4325,15 @@ export interface IChatEngine {
    * allows as little as the teammate's own or the one in a chat.
    */
   updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
+
+  /**
+   * Moves teammates, or one chat's teammates, to another account of their own Sustain lists, as `MethodName.TeammateMoveTo` describes it.
+   * @param params The teammates, the chat and the account.
+   * @returns For each teammate where it works now, or why it wasn't moved.
+   * @throws ServiceException `NotFound` for a teammate, chat or provider that doesn't exist, and `InvalidParams` for a teammate
+   *   that isn't in the chat, with nothing moved.
+   */
+  moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]>;
 
   /**
    * Reads a teammate's place in each organization it is placed in, as `MethodName.OrganizationPlaceRead` describes it.
@@ -8180,6 +8208,11 @@ export declare class Resources {
    * Why a move note says Sustain left an account that is turned off: "is turned off".
    */
   public static readonly sustainTurnedOff: string;
+
+  /**
+   * Why a teammate whose Sustain is off wasn't moved to another account.
+   */
+  public static readonly sustainIsOff: string;
   /**
    * Why a move note says Sustain left an account that is signed out: "is signed out".
    */
@@ -9797,6 +9830,31 @@ export declare class Resources {
    * The note on a reply that goes on with the account the teammate works on now, though the one its session was on has usage left.
    */
   public static formatSustainFollowed(account: string, teammate: string): string;
+
+  /**
+   * The line for a teammate moved to another account by hand: "Ada goes on with Tuesday."
+   */
+  public static formatTeammateMoved(teammate: string, account: string): string;
+
+  /**
+   * The line for a teammate that wasn't moved to another account, and why.
+   */
+  public static formatTeammateNotMoved(teammate: string, why: string): string;
+
+  /**
+   * Why a teammate wasn't moved to an account that isn't in its Sustain list.
+   */
+  public static formatAccountNotListed(account: string): string;
+
+  /**
+   * Why a teammate wasn't moved to an account whose usage is used up, with its reset when that is known.
+   */
+  public static formatAccountUsedUp(account: string, resetsAt: string | null, now: Date): string;
+
+  /**
+   * Why a teammate wasn't moved to an account none of whose permission modes stays within its own.
+   */
+  public static formatAccountModeUnfit(account: string): string;
 
   /**
    * The note on a reply that Sustain moved back from another provider once an account of the teammate's own provider had usage again.
@@ -15769,6 +15827,23 @@ export declare class ChatsService implements IChatsService {
   public setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
+   * Keeps the account a teammate works on in one chat, chosen by hand, in the membership's `worksOn`.
+   * @param params The chat and the teammate.
+   * @param entry The entry of its Sustain list, or `null` to work there on what the teammate works on.
+   * @param transaction The transaction to write in; one of its own by default.
+   * @returns The changed membership.
+   * @throws ServiceException with `teamrun.notFound` when the teammate isn't a member of the chat.
+   */
+  public setMemberWorksOnAsync(params: ChatMemberParams, entry: TeammateFallback | null, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Lets each chat of a teammate work on what the teammate works on, by clearing the memberships' `worksOn`; a chat with a provider of its own keeps its.
+   * @param teammateId The teammate's id.
+   * @param transaction The transaction to write in.
+   */
+  public followTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+
+  /**
    * Moves a teammate to another provider in one chat, or back to its own, and keeps the session it leaves for when it comes back.
    * @param params The chat, the teammate and the chat's own settings for it, or `null` to follow the teammate's own.
    * @param mode The permission mode it gets in the chat, or `null` for the provider's default, or the teammate's own on its own provider.
@@ -17427,10 +17502,11 @@ export declare class SustainRouter {
    * @param tried The accounts the reply's chain already tried, which it doesn't take again, the teammate's own included; none by default.
    * @param current The account in use, as `currentOfAsync` gives it; `null` by default.
    * @param transaction The transaction to read in, such as a send's that binds the account its reply starts on; none by default.
+   * @param pinned The accounts chosen by hand, as `pinnedOfAsync` gives them, which come first while they have usage left; none by default.
    * @returns The entry the turn runs on, `own` itself when it stays.
    */
   public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null,
-    transaction?: SqlTransaction): Promise<TeammateFallback>;
+    transaction?: SqlTransaction, pinned?: readonly string[]): Promise<TeammateFallback>;
 
   /**
    * Chooses the entry as `chooseAsync` does, but tells when none is left.
@@ -17439,10 +17515,11 @@ export declare class SustainRouter {
    * @param tried The accounts the reply's chain already tried, the teammate's own included.
    * @param current The account in use, as `currentOfAsync` gives it; `null` by default.
    * @param transaction The transaction to read in; none by default.
+   * @param pinned The accounts chosen by hand, as `pinnedOfAsync` gives them, which come first while they have usage left; none by default.
    * @returns The entry, `own` itself when it stays, or `null` when no entry is left.
    */
   public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null,
-    transaction?: SqlTransaction): Promise<TeammateFallback | null>;
+    transaction?: SqlTransaction, pinned?: readonly string[]): Promise<TeammateFallback | null>;
 
   /**
    * Finds the account a teammate works on: `Teammate.worksOn`'s in all its chats, else, as where the chat has another account, its session's in the chat.
@@ -17452,6 +17529,22 @@ export declare class SustainRouter {
    * @returns The `LimitedAccount.key`, the provider id for a session's, or `null` when it hasn't worked yet.
    */
   public currentOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<string | null>;
+
+  /**
+   * Finds the accounts chosen by hand for a teammate in a chat: the chat's own first, then the teammate's when `Teammate.worksOnChosen` says so.
+   * @param teammate The teammate as it answers in the chat.
+   * @param member Its membership of the chat, or `null` when it has none.
+   * @param transaction The transaction to read in; none by default.
+   * @returns Their `LimitedAccount.key`s; none while Sustain is off.
+   */
+  public pinnedOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<readonly string[]>;
+
+  /**
+   * Tells whether an account chosen by hand still counts: it can take a turn, has usage left and is the teammate's own or in its list, by account and limit.
+   * @param teammate The teammate as it answers where the choice was made.
+   * @param chosen The chosen entry.
+   */
+  public holdsChoiceAsync(teammate: Teammate, chosen: TeammateFallback): Promise<boolean>;
 
   /**
    * Tells whether an entry has no usage left now: the kept limit of its account, or of its model's limit pool, hasn't ended, or that plan is used up.
@@ -20612,6 +20705,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
 
   /**
+   * See {@link IChatEngine.moveTeammatesAsync}.
+   */
+  public moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]>;
+
+  /**
    * See {@link IConversationEngine.readOrganizationPlaceAsync}.
    */
   public readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
@@ -21312,9 +21410,11 @@ export interface ITeammatesService {
    * Sustain off.
    * @param entry The entry.
    * @param transaction The transaction to write in; one of its own by default.
+   * @param isChosen Whether the person chose the account by hand, so the teammate stays on it, also on another kind of provider, while
+   * `SustainRouter.holdsChoiceAsync` holds; `false` by default, which ends an earlier choice. A choice counts whatever the teammate works on since.
    * @returns Whether it changed.
    */
-  setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean>;
+  setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;
 
   /**
    * Deletes memberships while retaining historical messages and mentions, and answers whether the teammate left a department.
@@ -21368,7 +21468,7 @@ export declare class TeammatesService implements ITeammatesService {
   /**
    * @inheritdoc
    */
-  public setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean>;
+  public setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;
 
   /**
    * Deletes memberships while retaining historical messages and mentions; the teammate leaves its department, and a department

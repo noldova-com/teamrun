@@ -94,6 +94,19 @@ export class SustainOrderTests {
     Assert.areEqual("a2,a3", SustainOrderTests.idsOf(new SustainOrder(SustainOrderTests.entry("a1", 1, false), entries, null, true).leftFrom("a1")));
   }
 
+  @TestMethod
+  public putsTheFirstAccountChosenByHandThatHasUsageFirstAlsoOnAnotherKind(): void {
+    const [left, out] = [true, false].map(t => new SustainOrder(SustainOrderTests.entry("a1", 5),
+      [SustainOrderTests.entry("a2", 4), SustainOrderTests.entry("c1", 1, t, "codex")], null, true));
+    Assert.isDefined(left);
+    Assert.isDefined(out);
+
+    Assert.areEqual("c1,a1,a2", SustainOrderTests.idsOf(left.leftFrom("a1", ["c1/"])));
+    Assert.areEqual("a2,a1", SustainOrderTests.idsOf(out.leftFrom("a1", ["c1/", "a2/"])));
+    Assert.areEqual("a2,a1,c1", SustainOrderTests.idsOf(left.leftFrom("a1", ["a2/", "c1/"])));
+    Assert.areEqual("a1,a2,c1", SustainOrderTests.idsOf(left.leftFrom("a1", ["gone/"])));
+  }
+
   private static entry(id: string, resetsAt: number, isLeft: boolean = true, kind: string = "claude"): SustainEntry {
     return new SustainEntry(new TeammateFallback(id), `${id}/`, kind, isLeft, resetsAt);
   }

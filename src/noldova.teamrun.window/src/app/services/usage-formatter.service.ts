@@ -193,10 +193,14 @@ export class UsageFormatterService {
   }
 
   public accountLine(usage: PlanUsage | null, account: string): string {
-    return Resources.formatProviderLine(account, this.accountState(usage));
+    return Resources.formatProviderLine(account, this.stateOf(usage, t => UsageFormatterService.figureOf(t, true)));
   }
 
-  private accountState(usage: PlanUsage | null): string {
+  public leftState(usage: PlanUsage | null): string {
+    return this.stateOf(usage, t => UsageFormatterService.figureLeft(t));
+  }
+
+  private stateOf(usage: PlanUsage | null, figureOf: (window: PlanWindow) => string): string {
     if (usage?.usedUp === true)
       return this.fullState(UsageFormatterService.usedUpUntilOf(usage));
     const shown = Object.isNull(usage) ? [] : UsageFormatterService.listedOf(usage);
@@ -204,7 +208,7 @@ export class UsageFormatterService {
       return Resources.noProviderUsageLabel;
     const fullest = UsageFormatterService.byUse(shown.filter(t => !Object.isNull(t.resetsAt))).at(0);
     return shown.flatMap(t => {
-      const figure = Resources.formatPlanShort(Resources.planWindowListLabels[t.name], UsageFormatterService.figureOf(t, true));
+      const figure = Resources.formatPlanShort(Resources.planWindowListLabels[t.name], figureOf(t));
       return t !== fullest || Object.isNull(t.resetsAt) ? [figure] : [figure, Resources.formatResets(this.shortResetOf(Date.parse(t.resetsAt)))];
     }).join(Resources.providerPartSeparator);
   }
@@ -252,19 +256,15 @@ export class UsageFormatterService {
   private meterOf(window: PlanWindow): UsageMeter {
     const label = Resources.planWindowShortLabels[window.name];
     if (window.unlimited || !Object.isNull(window.balance)) {
-      const text = UsageFormatterService.figureOf(window, true);
+      const text = UsageFormatterService.figureLeft(window);
       const isWhole = label === Resources.planWindowLabels[window.name];
       return new UsageMeter(label, null, text, UsageLevel.Normal, isWhole ? String.empty : this.lineOf(window));
     }
-    const used = UsageFormatterService.shownPercent(window) ?? UsageFormatterService.countPercent(window);
-    const left = Math.max(0, Resources.wholePercent - used);
-    const level = UsageFormatterService.levelOf(used);
-    const count = window.used;
-    const allowance = window.allowance;
-    const figure = Object.isNull(count) || Object.isNull(allowance) ? Resources.formatShortLeft(left)
-      : Resources.formatShortCountLeft(UsageFormatterService.count(Math.max(0, allowance - count)), UsageFormatterService.count(allowance));
+    const level = UsageFormatterService.levelOf(UsageFormatterService.usedOf(window));
+    const figure = UsageFormatterService.figureLeft(window);
     const reset = level !== UsageLevel.Normal && !Object.isNull(window.resetsAt) ? this.shortResetOf(Date.parse(window.resetsAt)) : null;
-    return new UsageMeter(label, left, Object.isNull(reset) ? figure : `${figure}${Resources.titleSeparator}${reset}`, level, this.lineOf(window));
+    const text = Object.isNull(reset) ? figure : `${figure}${Resources.titleSeparator}${reset}`;
+    return new UsageMeter(label, UsageFormatterService.percentLeft(window), text, level, this.lineOf(window));
   }
 
   private lineOf(window: PlanWindow): string {
@@ -400,6 +400,17 @@ export class UsageFormatterService {
     const used = UsageFormatterService.count(window.used);
     const allowance = UsageFormatterService.count(window.allowance!);
     return short ? Resources.formatShortCount(used, allowance, percent) : Resources.formatCountUsed(used, allowance, percent);
+  }
+
+  private static figureLeft(window: PlanWindow): string {
+    if (window.unlimited || !Object.isNull(window.balance))
+      return UsageFormatterService.figureOf(window, true);
+    return Object.isNull(window.used) || Object.isNull(window.allowance) ? Resources.formatShortLeft(UsageFormatterService.percentLeft(window))
+      : Resources.formatShortCountLeft(UsageFormatterService.count(Math.max(0, window.allowance - window.used)), UsageFormatterService.count(window.allowance));
+  }
+
+  private static percentLeft(window: PlanWindow): number {
+    return Math.max(0, Resources.wholePercent - UsageFormatterService.usedOf(window));
   }
 
   private static balanceLeft(balance: number): string {

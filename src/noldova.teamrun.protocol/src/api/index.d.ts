@@ -641,6 +641,11 @@ export declare enum MethodName {
    */
   TeammateUpdate = "TeammateUpdate",
   /**
+   * Moves teammates to another account of their own lists, in all their chats or in one, and leaves their own settings and permission modes as they are.
+   * Parameters: `TeammateMoveToParams`. Result: a `TeammateMoveResult` for each teammate, in the order asked.
+   */
+  TeammateMoveTo = "TeammateMoveTo",
+  /**
    * Deletes a teammate. Parameters: `TeammateIdParams`. Result: `null`.
    */
   TeammateDelete = "TeammateDelete",
@@ -2211,6 +2216,8 @@ export declare class Resources {
   public static readonly invalidTeammateName: string;
   /** Participant validation literal. */
   public static readonly invalidHarness: string;
+  /** Why a move that names neither a teammate nor a chat is refused. */
+  public static readonly teammateMoveUnnamed: string;
   /** Why a teammate update that changes no field is refused. */
   public static readonly emptyTeammateUpdate: string;
   /** Why a teammate update that sets its model, effort, speed or mode without the provider it read, or a new one, is refused. */
@@ -4115,6 +4122,8 @@ export declare class Resources {
   public static readonly temporaryField: string;
   /** Name of a teammate's field with the entry it works on: `worksOn`. */
   public static readonly worksOnField: string;
+  /** Name of a teammate's field that says it was moved by hand: `worksOnChosen`. */
+  public static readonly worksOnChosenField: string;
   public static readonly defaultModelNameField: string;
   /**
    * Name of a provider descriptor's flag that its own configuration names its defaults: `followsOwnConfig`.
@@ -18407,6 +18416,11 @@ export declare class Teammate {
    * turn, with Sustain off, and on a copy `inChat` moved to the chat's provider.
    */
   public readonly worksOn: TeammateFallback | null;
+  /**
+   * Whether the teammate was moved to `worksOn` by hand, so it stays there until that account's usage is used up, also on another kind of provider;
+   * false by default, and without `worksOn`.
+   */
+  public readonly worksOnChosen: boolean;
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -18431,14 +18445,19 @@ export declare class Teammate {
     resetsSoonestFirst?: boolean,
     ownEntry?: TeammateFallback | null,
     temporary?: boolean,
-    worksOn?: TeammateFallback | null);
+    worksOn?: TeammateFallback | null,
+    worksOnChosen?: boolean);
   /**
    * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
    * while `fallbacks` is empty.
    */
   public get takeOvers(): readonly TeammateFallback[];
-  /** Returns the teammate working on another entry, with everything else, its `updatedAt` included, as it is. */
-  public withWorksOn(entry: TeammateFallback): Teammate;
+  /**
+   * Returns the teammate working on another entry, with everything else, its `updatedAt` included, as it is.
+   * @param entry The entry.
+   * @param isChosen Whether it was moved there by hand; false by default.
+   */
+  public withWorksOn(entry: TeammateFallback, isChosen?: boolean): Teammate;
   /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst`, `temporary` or `worksOn` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
   /**
@@ -18459,10 +18478,6 @@ export declare class Teammate {
   /** Whether an entry is the one it works on, with the same provider, model and effort, or `null` where it works on none yet. */
   public isWorkingOn(entry: TeammateFallback | null): boolean;
   /**
-   * Whether Sustain has the teammate on another provider than its own in a chat with these settings, where the chat has no provider of its own.
-   */
-  public isWorkingElsewhere(chosen: ChatMemberSettings | null): boolean;
-  /**
    * Returns the model, effort and speed the teammate's replies in a chat run with.
    * @param chosen The chat's own settings for the teammate, or `null` when it has none.
    * @returns The chat's settings with each one left out filled from the teammate's own, or as they are on another provider; `null` is the provider's or the
@@ -18470,6 +18485,67 @@ export declare class Teammate {
    */
   public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings;
   /** Returns the wire representation, with Sustain's fields as `sustainJson` gives them. */
+  public toJson(): JsonObject;
+}
+
+/** Why a teammate wasn't moved to another account of its list. */
+export declare enum TeammateMoveRefusal {
+  /** The teammate has Sustain off. */
+  SustainOff = "SustainOff",
+  /** The account isn't one of the teammate's. */
+  NotListed = "NotListed",
+  /** The account's usage, or its model's limit within it, is used up. */
+  UsedUp = "UsedUp",
+  /** The account can't reply: it is signed out, turned off or gone. */
+  CannotReply = "CannotReply",
+  /** None of the provider's permission modes keeps to the teammate's own. */
+  ModeUnfit = "ModeUnfit"
+}
+
+/** Parameters of `TeammateMoveTo`. */
+export declare class TeammateMoveToParams {
+  /** The teammates, each once; empty for everyone in `chatId`. */
+  public readonly teammateIds: readonly string[];
+  /** The one chat to move them in, or `null` for all their chats but those where the person chose another account. */
+  public readonly chatId: string | null;
+  /** The account to move them to. */
+  public readonly providerId: string;
+  /**
+   * The model whose limit on that account is meant, `null` for the default one; each teammate moves to its own entry there, whatever that one's model.
+   * `undefined` for each one's first entry on the account.
+   */
+  public readonly model: string | null | undefined;
+  /**
+   * Creates validated parameters; the model is `undefined` by default.
+   * @throws ArgumentException when an id or the model is blank, or neither a teammate nor a chat is named.
+   */
+  public constructor(teammateIds: readonly string[], chatId: string | null, providerId: string, model?: string | null);
+  /** Reads a wire value, one without `teammateIds` or `chatId` as none and one without `model` as `undefined`, and reports malformed fields at their path. */
+  public static fromJson(value: unknown, path?: string): TeammateMoveToParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/** What a move to another account did for one teammate. */
+export declare class TeammateMoveResult {
+  /** The teammate. */
+  public readonly teammateId: string;
+  /** The entry it works on now, in the chat of the move or in all its chats; `null` before its first turn with Sustain, or with Sustain off. */
+  public readonly worksOn: TeammateFallback | null;
+  /** Why it wasn't moved, or `null` when it was or already worked there. */
+  public readonly reason: TeammateMoveRefusal | null;
+  /** When the usage of a used-up account resets, in ISO form, or `null`. */
+  public readonly resetsAt: string | null;
+  /** The outcome in one sentence. */
+  public readonly message: string;
+  /**
+   * Creates an immutable value.
+   * @throws ArgumentException when the teammate or the message is blank.
+   */
+  public constructor(teammateId: string, worksOn: TeammateFallback | null, reason: TeammateMoveRefusal | null, resetsAt: string | null, message: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): TeammateMoveResult;
+  /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
 
@@ -18508,9 +18584,10 @@ export declare class SustainOrder {
    * up, then the one that resets soonest, or the next one in the list after the account in use, the first again after the last.
    * The own entry goes first when the teammate isn't on an account of its kind, such as before its first turn or on the way back from another provider.
    * @param current The account in use, as `SustainEntry.isOn` takes it, or `null` when there is none.
+   * @param pinned The accounts chosen by hand, a chat's before its teammate's: the first of them that is left goes before every other entry; none by default.
    * @returns The entries left, empty when none is.
    */
-  public leftFrom(current: string | null): readonly SustainEntry[];
+  public leftFrom(current: string | null, pinned?: readonly string[]): readonly SustainEntry[];
 }
 
 /** One of a teammate's Sustain fallback entries: an account, by its provider id, with a model and an effort. */
@@ -19687,6 +19764,11 @@ export declare class ChatMember {
    */
   public readonly unfitProviderIds: readonly string[];
   /**
+   * The entry the teammate was moved to by hand in this chat alone, which counts before the teammate's own `worksOn` until that account's usage is used up;
+   * `null` when it follows the teammate.
+   */
+  public readonly worksOn: TeammateFallback | null;
+  /**
    * Creates a validated immutable value; the mode, the settings, the session's account and the fork are `null` by default. Of several kept sessions on one
    * provider the last is taken, and one on the current session's provider, or with its id, is left out.
    * @throws ArgumentException when an id or the join time is blank, the native session, mode or session's account is blank rather than null, a
@@ -19703,14 +19785,17 @@ export declare class ChatMember {
     sessionProviderId?: string | null,
     forkedSession?: ForkedSession | null,
     keptSessions?: readonly KeptSession[],
-    unfitProviderIds?: readonly string[]);
+    unfitProviderIds?: readonly string[],
+    worksOn?: TeammateFallback | null);
   /**
-   * Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId` or `forkedSession` as `null` and one without `keptSessions` or
+   * Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId`, `forkedSession` or `worksOn` as `null` and one without `keptSessions` or
    * `unfitProviderIds` as none, and reports malformed fields at their JSON path.
    */
   public static fromJson(value: unknown, path?: string): ChatMember;
-  /** Returns the wire representation, with `keptSessions` and `unfitProviderIds` only when there are any. */
+  /** Returns the wire representation, with `keptSessions`, `unfitProviderIds` and `worksOn` only when there are any. */
   public toJson(): JsonObject;
+  /** Returns the member moved to an entry by hand in its chat, or following its teammate again with `null`. */
+  public withWorksOn(entry: TeammateFallback | null): ChatMember;
   /** Returns the member with the providers its mode keeps it from going on with. */
   public withUnfitProviders(ids: Iterable<string>): ChatMember;
   /**

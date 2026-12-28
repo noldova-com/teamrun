@@ -21,6 +21,7 @@ import {
   type ChatMemberModeParams,
   type ChatMemberSettings,
   type ChatMemberSettingsParams,
+  type TeammateFallback,
   ChatMissingFolders,
   type ChatPlanFirstParams,
   Chat,
@@ -726,6 +727,16 @@ export class ChatsService implements IChatsService {
     return this.updateMemberAsync(new ChatMemberParams(params.chatId, params.teammateId), t => t.withSettings(params.settings), transaction);
   }
 
+  public async setMemberWorksOnAsync(params: ChatMemberParams, entry: TeammateFallback | null, transaction?: SqlTransaction): Promise<ChatMember> {
+    return this.updateMemberAsync(params, t => t.withWorksOn(entry), transaction);
+  }
+
+  public async followTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void> {
+    for (const member of await this.listMembersOfTeammateAsync(teammateId, transaction))
+      if (!Object.isNull(member.worksOn) && Object.isNullOrUndefined(member.settings?.providerId))
+        await this.setMemberWorksOnAsync(new ChatMemberParams(member.chatId, teammateId), null, transaction);
+  }
+
   public async moveMemberAsync(params: ChatMemberSettingsParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember> {
     await this.requireNoOpenReplyAsync(params.chatId, transaction);
     return this.changeProviderAsync(new ChatMemberParams(params.chatId, params.teammateId), mode, params.settings,
@@ -743,7 +754,7 @@ export class ChatsService implements IChatsService {
   private async changeProviderAsync(params: ChatMemberParams, mode: string | null, settings: ChatMemberSettings | null, reason: string,
     transaction: SqlTransaction): Promise<ChatMember> {
     const before = await this.findMemberAsync(params, transaction);
-    const moved = await this.updateMemberAsync(params, t => t.withSessionPutAside().withMode(mode).withSettings(settings), transaction);
+    const moved = await this.updateMemberAsync(params, t => t.withSessionPutAside().withMode(mode).withSettings(settings).withWorksOn(null), transaction);
     if (!Object.isNull(before))
       this.noteEnded(before, reason);
     return moved;

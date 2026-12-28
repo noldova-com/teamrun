@@ -18,6 +18,8 @@ import {
   Teammate,
   TeammateFallback,
   TeammateUpdateParams,
+  type TeammateMoveResult,
+  type TeammateMoveToParams,
   AttachmentContent,
   AttachmentInput,
   type AttachmentReadParams,
@@ -176,6 +178,7 @@ import { SettledWork } from "../../models/settled-work.js";
 import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import { ParticipantContext } from "./participant-context.js";
 import { ChatWake } from "../../models/chat-wake.js";
+import { AccountMoves } from "./account-moves.js";
 import { AttachmentStore } from "./attachment-store.js";
 import { DefaultNotes } from "../teammates/default-notes.js";
 import { UsedTeammates } from "../teammates/used-teammates.js";
@@ -332,6 +335,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly teammateReplies: TeammateReplies;
   private readonly urgentSends: UrgentSends;
   private readonly waitingNotes: WaitingNotes;
+  private readonly accountMoves: AccountMoves;
   private readonly usageHandOffs: UsageHandOffs;
   private readonly wakeTurns: WakeTurns;
   private readonly workFolders: WorkFolders;
@@ -530,6 +534,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain,
       this.keptSessions, this.wakes, callbacks);
     this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
+    this.accountMoves = new AccountMoves(services, sustain, timer, callbacks);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, this.wakes, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = {
       releaseAdopted: item => this.releaseAdopted(item),
@@ -912,6 +917,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     for (const line of lines)
       this.places.tellInserted(line);
     return updated;
+  }
+
+  public moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]> {
+    return this.accountMoves.moveAsync(params);
   }
 
   private async movedTeammateAsync(current: Teammate, next: Teammate, isModeChosen: boolean, transaction: SqlTransaction): Promise<MovedTeammate> {

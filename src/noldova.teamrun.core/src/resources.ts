@@ -1288,6 +1288,7 @@ export class Resources {
   public static readonly deleteSharedMcpServer: string = "DELETE FROM sharedMcpServers WHERE id = ?";
   public static readonly sharedMcpServersSource: string = "sharedMcpServers";
   public static readonly sustainSource: string = "sustain";
+  public static readonly sustainIsOff: string = "Sustain is off for it";
   public static readonly sustainLimitReached: string = "is full";
   public static readonly sustainTurnedOff: string = "is turned off";
   public static readonly sustainSignedOut: string = "is signed out";
@@ -2956,6 +2957,26 @@ export class Resources {
 
   public static formatSustainFollowed(account: string, teammate: string): string {
     return `${teammate} goes on with ${account}`;
+  }
+
+  public static formatTeammateMoved(teammate: string, account: string): string {
+    return `${Resources.formatSustainFollowed(account, teammate)}.`;
+  }
+
+  public static formatTeammateNotMoved(teammate: string, why: string): string {
+    return `${teammate} wasn't moved: ${why}.`;
+  }
+
+  public static formatAccountNotListed(account: string): string {
+    return `${account} isn't in its Sustain list`;
+  }
+
+  public static formatAccountUsedUp(account: string, resetsAt: string | null, now: Date): string {
+    return `${account} is used up${Object.isNull(resetsAt) ? String.empty : ` and resets ${Resources.formatSustainResetTime(resetsAt, now)}`}`;
+  }
+
+  public static formatAccountModeUnfit(account: string): string {
+    return `${account} has no permission mode that allows no more than its own`;
   }
 
   public static formatSustainReturned(account: string, teammate: string): string {

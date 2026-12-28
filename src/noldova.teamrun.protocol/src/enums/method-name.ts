@@ -10,6 +10,7 @@ export enum MethodName {
   TeammateList = "TeammateList",
   TeammateCreate = "TeammateCreate",
   TeammateUpdate = "TeammateUpdate",
+  TeammateMoveTo = "TeammateMoveTo",
   TeammateDelete = "TeammateDelete",
   OrganizationList = "OrganizationList",
   OrganizationCreate = "OrganizationCreate",

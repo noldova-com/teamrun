@@ -14,6 +14,7 @@ import { Resources } from "../resources.js";
 import { ChatMemberSettings } from "./chat-member-settings.js";
 import { ForkedSession } from "./forked-session.js";
 import { KeptSession } from "./kept-session.js";
+import { TeammateFallback } from "./teammate-fallback.js";
 
 export class ChatMember {
   public readonly chatId: string;
@@ -27,6 +28,7 @@ export class ChatMember {
   public readonly forkedSession: ForkedSession | null;
   public readonly keptSessions: readonly KeptSession[];
   public readonly unfitProviderIds: readonly string[];
+  public readonly worksOn: TeammateFallback | null;
 
   public constructor(
     chatId: string,
@@ -39,7 +41,8 @@ export class ChatMember {
     sessionProviderId: string | null = null,
     forkedSession: ForkedSession | null = null,
     keptSessions: readonly KeptSession[] = [],
-    unfitProviderIds: readonly string[] = []) {
+    unfitProviderIds: readonly string[] = [],
+    worksOn: TeammateFallback | null = null) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(teammateId, Resources.teammateIdField);
     ArgumentException.throwIfNullOrWhitespace(joinedAt, Resources.joinedAtField);
@@ -65,6 +68,7 @@ export class ChatMember {
     this.forkedSession = forkedSession;
     this.keptSessions = ChatMember.onePerProvider(keptSessions, nativeSessionId, sessionProviderId);
     this.unfitProviderIds = [...unfitProviderIds];
+    this.worksOn = worksOn;
   }
 
   public static fromJson(value: unknown, path?: string): ChatMember {
@@ -80,7 +84,8 @@ export class ChatMember {
       reader.hasField(Resources.sessionProviderIdField) ? reader.readNullableString(Resources.sessionProviderIdField) : null,
       ChatMember.readFork(reader),
       reader.hasField(Resources.keptSessionsField) ? reader.readObjectArray(Resources.keptSessionsField).map(t => KeptSession.fromReader(t)) : [],
-      reader.hasField(Resources.unfitProviderIdsField) ? reader.readStringArray(Resources.unfitProviderIdsField) : []);
+      reader.hasField(Resources.unfitProviderIdsField) ? reader.readStringArray(Resources.unfitProviderIdsField) : [],
+      ChatMember.readWorksOn(reader));
   }
 
   public toJson(): JsonObject {
@@ -95,7 +100,8 @@ export class ChatMember {
       [Resources.sessionProviderIdField]: this.sessionProviderId,
       ...Object.isNull(this.forkedSession) ? {} : { [Resources.forkedSessionField]: this.forkedSession.toJson() },
       ...this.keptSessions.length === 0 ? {} : { [Resources.keptSessionsField]: this.keptSessions.map(t => t.toJson()) },
-      ...this.unfitProviderIds.length === 0 ? {} : { [Resources.unfitProviderIdsField]: [...this.unfitProviderIds] }
+      ...this.unfitProviderIds.length === 0 ? {} : { [Resources.unfitProviderIdsField]: [...this.unfitProviderIds] },
+      ...Object.isNull(this.worksOn) ? {} : { [Resources.worksOnField]: this.worksOn.toJson() }
     };
   }
 
@@ -134,22 +140,27 @@ export class ChatMember {
 
   public withForkedSession(fork: ForkedSession): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, fork.nativeSessionId, true, this.mode, this.settings, fork.providerId, fork,
-      this.keptSessions);
+      this.keptSessions, [], this.worksOn);
   }
 
   public withMode(mode: string | null): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, mode, this.settings,
-      this.sessionProviderId, this.forkedSession, this.keptSessions);
+      this.sessionProviderId, this.forkedSession, this.keptSessions, [], this.worksOn);
   }
 
   public withSettings(settings: ChatMemberSettings | null): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, this.mode, settings,
-      this.sessionProviderId, this.forkedSession, this.keptSessions);
+      this.sessionProviderId, this.forkedSession, this.keptSessions, [], this.worksOn);
+  }
+
+  public withWorksOn(entry: TeammateFallback | null): ChatMember {
+    return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, this.mode, this.settings,
+      this.sessionProviderId, this.forkedSession, this.keptSessions, [], entry);
   }
 
   public withUnfitProviders(ids: Iterable<string>): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, this.mode, this.settings,
-      this.sessionProviderId, this.forkedSession, this.keptSessions, [...ids]);
+      this.sessionProviderId, this.forkedSession, this.keptSessions, [...ids], this.worksOn);
   }
 
   private get allSessions(): readonly KeptSession[] {
@@ -160,7 +171,7 @@ export class ChatMember {
   private withSessions(nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId: string | null,
     keptSessions: readonly KeptSession[], forkedSession: ForkedSession | null = null): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, nativeSessionId, resumedNativeSession, this.mode, this.settings, sessionProviderId,
-      forkedSession, keptSessions);
+      forkedSession, keptSessions, [], this.worksOn);
   }
 
   private static onePerProvider(sessions: readonly KeptSession[], nativeSessionId: string | null, sessionProviderId: string | null): readonly KeptSession[] {
@@ -172,6 +183,12 @@ export class ChatMember {
     const fork = reader.hasField(Resources.forkedSessionField) ? reader.readNullableObject(Resources.forkedSessionField) : null;
 
     return Object.isNull(fork) ? null : ForkedSession.fromReader(fork);
+  }
+
+  private static readWorksOn(reader: JsonReader): TeammateFallback | null {
+    const entry = reader.hasField(Resources.worksOnField) ? reader.readNullableObject(Resources.worksOnField) : null;
+
+    return Object.isNull(entry) ? null : TeammateFallback.fromReader(entry);
   }
 
   private static readSettings(reader: JsonReader): ChatMemberSettings | null {

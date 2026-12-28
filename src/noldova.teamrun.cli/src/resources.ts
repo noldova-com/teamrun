@@ -67,6 +67,7 @@ export class Resources {
   public static readonly rewindCommand: string = "teamrun.rewind";
   public static readonly liveCheckCommand: string = "teamrun.liveCheck";
   public static readonly teammatesCommand: string = "teamrun.listTeammates";
+  public static readonly moveTeammatesCommand: string = "teamrun.moveTeammates";
   public static readonly flagForPersonCommand: string = "teamrun.flagForPerson";
   public static readonly removeFlagCommand: string = "teamrun.removeFlag";
   public static readonly ownSettingsCommand: string = "teamrun.ownSettings";
@@ -83,6 +84,8 @@ export class Resources {
   public static readonly limitValue: string = "limit";
   public static readonly textValue: string = "text";
   public static readonly teammateValue: string = "teammate";
+  public static readonly teammateIdsValue: string = "teammateIds";
+  public static readonly chatValue: string = "chat";
   public static readonly kindValue: string = "kind";
   public static readonly modelValue: string = "model";
   public static readonly effortValue: string = "effort";
