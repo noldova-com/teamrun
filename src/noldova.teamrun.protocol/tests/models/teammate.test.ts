@@ -237,6 +237,26 @@ export class TeammateTests {
   }
 
   @TestMethod
+  public keepsTheEntryItWorksOnThroughJsonAndTellsWhereItIsAwayFromItsOwnProvider(): void {
+    const at = "2026-12-28T00:00:00Z";
+    const create = (sustain: boolean): Teammate => new Teammate("id-1", "Alice", null, "a1", Harness.Provider, "model-a", "high", at, at, null, null, null, [], sustain,
+      [new TeammateFallback("a2", "model-b", "low")]);
+    const away = create(true).withWorksOn(new TeammateFallback("a2", "model-b", "low"));
+    const home = create(true).withWorksOn(new TeammateFallback("a1", "model-a", "high"));
+    const elsewhere = new ChatMemberSettings(null, null, null, "a3");
+
+    Assert.areEqual(JSON.stringify(away.toJson()), JSON.stringify(Teammate.fromJson(away.toJson()).toJson()));
+    Assert.areEqual("a2 model-b low", [away.worksOn?.providerId, away.worksOn?.model, away.worksOn?.effort].join(" "));
+    Assert.isNull(Teammate.fromJson({ ...away.toJson(), worksOn: null }).worksOn);
+    Assert.isFalse(Object.hasOwn(create(true).toJson(), "worksOn"));
+    Assert.isNull(away.inChat(elsewhere).worksOn);
+    Assert.areEqual("true,false,false,false,false", [away.isWorkingElsewhere(null), away.isWorkingElsewhere(elsewhere), home.isWorkingElsewhere(null),
+      create(true).isWorkingElsewhere(null), create(false).withWorksOn(new TeammateFallback("a2")).isWorkingElsewhere(null)].join(","));
+    Assert.areEqual("$.worksOn.providerId", Assert.throws(() => Teammate.fromJson({ ...away.toJson(), worksOn: { providerId: " ", model: null, effort: null } }),
+      JsonException).path);
+  }
+
+  @TestMethod
   public keepsItsSustainSettingsThroughJsonAndTakesTheirDefaultsFromOlderJson(): void {
     const fallbacks = [new TeammateFallback("providerId-2", "model-b", "high"), new TeammateFallback("providerId-3")];
     const value = new Teammate("id-1", "Alice", null, "providerId-1", Harness.Provider, "model-a", "high", "2026-09-15T00:00:00Z", "2026-09-15T00:00:00Z", null, null,

@@ -65,21 +65,26 @@ export class SustainOrderTests {
   }
 
   @TestMethod
-  public takesTheTeammatesOwnEntryFirstAmongTheOtherKindsWhereTheChatChoseAnotherProvider(): void {
+  @TestData("claude", "a1,a2,c2")
+  @TestData("codex", "c2,a1,a2")
+  public takesTheTeammatesOwnEntryFirstOfItsKindWhereTheChatChoseAnotherProvider(kind: string, order: string): void {
     const elsewhere = SustainOrderTests.entry("a1", 9);
-    const entries = [SustainOrderTests.entry("a2", 1), elsewhere];
+    const entries = [SustainOrderTests.entry("a2", 1), SustainOrderTests.entry("c2", 2, true, "codex"), elsewhere];
+    const left = new SustainOrder(SustainOrderTests.entry("chosen", 1, false, kind), entries, elsewhere.entry, true).leftFrom("chosen");
 
-    Assert.areEqual("a1,a2", SustainOrderTests.idsOf(new SustainOrder(SustainOrderTests.entry("c1", 1, false, "codex"), entries, elsewhere.entry, true).leftFrom("c1")));
+    Assert.areEqual(order, SustainOrderTests.idsOf(left));
   }
 
   @TestMethod
-  public tellsTheLimitsOfOneAccountApartAndTakesAnAccountsIdForAnyOfThem(): void {
-    const own = new SustainEntry(new TeammateFallback("a1", "gemini"), "a1/gemini", "antigravity", true, 1);
-    const other = new SustainEntry(new TeammateFallback("a1", "claude"), "a1/3p", "antigravity", true, 2);
-    const order = new SustainOrder(own, [other], null, true);
+  @TestData("a1/3p", "a1 gemini,a2 gemini,a1 claude")
+  @TestData("a2/gemini", "a2 gemini,a1 gemini,a1 claude")
+  @TestData("a1", "a1 gemini,a2 gemini,a1 claude")
+  public goesBackFromAnotherLimitOfItsOwnAccountLikeFromAnotherKindAndStaysOnAnotherAccount(current: string, order: string): void {
+    const entry = (id: string, model: string, pool: string, resetsAt: number): SustainEntry =>
+      new SustainEntry(new TeammateFallback(id, model), `${id}/${pool}`, "antigravity", true, resetsAt);
+    const left = new SustainOrder(entry("a1", "gemini", "gemini", 3), [entry("a1", "claude", "3p", 1), entry("a2", "gemini", "gemini", 4)], null, true).leftFrom(current);
 
-    Assert.areEqual("claude,gemini", order.leftFrom("a1/3p").map(t => t.entry.model).join(","));
-    Assert.areEqual("gemini,claude", order.leftFrom("a1").map(t => t.entry.model).join(","));
+    Assert.areEqual(order, left.map(t => `${t.entry.providerId} ${t.entry.model}`).join(","));
   }
 
   @TestMethod

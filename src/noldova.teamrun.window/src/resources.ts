@@ -3080,6 +3080,7 @@ export class Resources {
   public static readonly fallbackPositionColumn: string = "#";
   public static readonly sustainOwnChoiceWay: string = "Own choice";
   public static readonly sustainInUse: string = "In use now";
+  public static readonly limitPoolSeparator: string = "/";
   public static readonly sustainSameSessionWay: string = "Same session";
   public static readonly sustainSameSessionUncheckedWay: string = "Same session, not yet checked";
   public static readonly sustainNewSessionWay: string = "New session with handover";

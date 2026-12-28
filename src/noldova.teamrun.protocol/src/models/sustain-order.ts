@@ -28,13 +28,16 @@ export class SustainOrder {
     const at = this.entries.findIndex(t => t.isOn(current));
     const after = [...this.entries.slice(at + 1), ...this.entries.slice(0, at + 1)].filter(t => t.isLeft);
     const ordered = this.resetsSoonestFirst ? after.toSorted((a, b) => SustainEntry.compareResets(a, b)) : after;
-    const isAway = this.entries[at]?.kind !== this.own.kind;
+    const isAway = at < 0 || this.entries.slice(at, at + 1).some(t => !this.isHome(t));
     return ordered.toSorted((a, b) => this.rankOf(a, current, isAway) - this.rankOf(b, current, isAway));
   }
 
   private rankOf(entry: SustainEntry, current: string | null, isAway: boolean): number {
-    const isHome = entry.kind === this.own.kind;
-    const isFirst = isHome ? isAway && entry === this.own : entry.entry === this.ownElsewhere;
-    return (isHome ? 0 : 3) + (entry.isOn(current) ? 0 : isFirst ? 1 : 2);
+    const place = entry.isOn(current) ? 0 : isAway && entry === this.own ? 1 : entry.entry === this.ownElsewhere ? 2 : 3;
+    return this.isHome(entry) ? place : place + 4;
+  }
+
+  private isHome(entry: SustainEntry): boolean {
+    return entry.kind === this.own.kind && (entry.account === this.own.account || entry.entry.providerId !== this.own.entry.providerId);
   }
 }

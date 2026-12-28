@@ -1,8 +1,8 @@
 # When usage runs out
 
 Sustain keeps a teammate's work going when its account reaches a usage limit.
-The work moves on to the next account, model and effort you listed for that teammate, and comes back to the teammate's own choice once its usage resets.
-It also comes back when you sign that provider in with another account, or when its check shows another plan.
+The work moves on to another account, model and effort you listed for that teammate, and stays there until that one is used up too.
+An account has usage again once it resets, and also when you sign its provider in with another account, or when its check shows another plan.
 When your bigger plan has the same name as the old one, sign that provider out and in again.
 When Codex has given your account a [free reset](providers.md#using-a-free-reset), you can use that to get its limits back.
 
@@ -27,10 +27,9 @@ Each entry after the first says what a move to it does:
 
 ### The entry whose usage resets soonest
 
-**After the teammate's own choice, use the entry whose usage resets soonest first** is on by default.
-With it on, once the teammate's own entry is out, TeamRun takes the entry whose plan resets earliest, so usage that would reset unused is spent first.
-With it off, the list's order holds.
-Either way, a teammate that already moved stays on that account while it has usage left, so its session goes on there.
+**Go on with the entry whose usage resets soonest, not the next one in the list** is on by default.
+With it on, once the entry in use is used up, TeamRun takes the one of the others whose plan resets earliest, the teammate's own entry included, so usage that would reset unused is spent first.
+With it off, it takes the next one in the list, and after the last one the first again.
 
 ## Which providers it works with
 
@@ -60,11 +59,19 @@ An entry whose sign-in has expired is still used; its turns fail with the sign-i
 
 ## Which entry a turn uses
 
-At the start of each turn, the teammate's turn runs on the first entry that has usage left.
-So once the teammate's own entry has usage again, its next turn goes back to it by itself.
+A teammate stays on one entry until its usage runs out, in all its chats, also after TeamRun restarts.
+Its own entry having usage again, or another one resetting sooner, doesn't move it.
+The teammate's dialog marks that entry **In use now**.
 
-In a chat where you chose another provider for the teammate, that provider comes first, then the teammate's own entry, and then the rest of the list.
-The chat keeps your choice, so the teammate answers on that provider again once it has usage.
+Entries on the teammate's own kind of provider go before the others.
+So when a Claude Code teammate had to go on with Codex, it comes back as soon as one of its Claude Code accounts has usage, to its own account first.
+The same holds for another model of the same account with limits of its own: an Antigravity teammate that went from Gemini to Claude there comes back once its Gemini model has usage again.
+
+Your own choice counts at once: choose another account in the teammate's dialog, and its next reply runs there.
+To take a teammate back to its own account while that has usage, choose that account in the chat's provider menu.
+
+In a chat where you chose another provider for the teammate, that provider comes first, then the teammate's own entry, and then the rest of the list; entries on that same kind of provider go before the others there too.
+The chat keeps your choice, and what the teammate does there doesn't change the entry it uses in its other chats.
 With Sustain off, or with no entry after the first, nothing takes over there either.
 
 A turn never changes entry while it runs.
@@ -149,7 +156,8 @@ No memories are copied, either way.
 The reply shows a quiet line where the teammate moved, with its time, such as:
 
 - "6:36 PM · Monday is full, Builder goes on with Tuesday"
-- "9:00 AM · Monday has usage again, Builder goes back to it", for a return to the first entry
+- "9:00 AM · Monday has usage again, Builder goes back to it", for a return from another kind of provider
+- "9:00 AM · Builder goes on with Tuesday", when it moved in another chat or you chose another account
 - "9:00 AM · Monday is turned off, Builder goes on with Tuesday", or "is signed out", when that account can't reply
 
 ![A reply that worked on after its account was full, with the line where it moved opened to when that account resets and how the session went on](/screenshots/sustain-moved.png)
