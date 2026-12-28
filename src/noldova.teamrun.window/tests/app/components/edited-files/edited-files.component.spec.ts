@@ -547,6 +547,7 @@ describe("EditedFilesComponent", () => {
         expect(opened?.backgroundColor).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "panel"));
         expect([closed?.backgroundColor, getComputedStyle(files.element).backgroundColor])
           .toEqual(["rgba(0, 0, 0, 0)", AppearanceFixture.readColor(FixtureTheme.theme, mode, "raised")]);
+        (await AppearanceFixture.parkPointerAsync()).remove();
         expect(getComputedStyle(files.one(".glyph")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
       }
       RowSize.expectCorners(Required.of(files.all(".files > li")[0]));

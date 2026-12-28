@@ -1225,6 +1225,7 @@ describe("McpServersViewComponent", () => {
 
       it("starts every shared row's dot, name, chips and chevron in one column each, all on its first line, in line with the heading and the list's end", async () => {
         await shown();
+        (await AppearanceFixture.parkPointerAsync()).remove();
         const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-shared-mcp-row")];
         const list = rect(part(element(), ".nol-teamrun-shared-mcp-list"));
         const starts = (selector: string): number[] => rows.map(t => rect(part(t, selector)).left);

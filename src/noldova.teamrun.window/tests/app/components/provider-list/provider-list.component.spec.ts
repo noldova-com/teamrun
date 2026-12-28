@@ -125,6 +125,7 @@ describe("ProviderListComponent", () => {
         false, false, null, null, "Pro", [], null, null, null, null, new ResetOffer("2 full resets", choice, [choice]))])]);
 
       await Wait.until(() => expect(PartReads.text(root, ".nol-teamrun-resets-text")).toBe("2 full resets"));
+      (await AppearanceFixture.parkPointerAsync()).remove();
 
       expect(getComputedStyle(PartReads.one(root, ".nol-teamrun-resets-chevron")).color)
         .toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));

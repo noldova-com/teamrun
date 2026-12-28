@@ -369,6 +369,7 @@ describe("PagesViewComponent", () => {
 
     it("fills the open page's row with the selected colour, draws the row icons in the text colour and the titles in the strong one", async () => {
       await create();
+      (await AppearanceFixture.parkPointerAsync()).remove();
 
       rows()[1]?.click();
       await fixture.whenStable();

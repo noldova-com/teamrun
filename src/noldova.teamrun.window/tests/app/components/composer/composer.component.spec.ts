@@ -11052,6 +11052,7 @@ describe("ComposerComponent", () => {
       if (forcedColors !== "active") {
         expect(style.borderTopColor).toBe(colorOf("border"));
         expect(style.color).toBe(colorOf("text-muted"));
+        (await AppearanceFixture.parkPointerAsync()).remove();
         expect([...access.querySelectorAll(".nol-teamrun-composer-glyph")].map(t => getComputedStyle(t).color)).toEqual([colorOf("icon-color"), colorOf("icon-color")]);
         AppearanceFixture.apply(DefaultTheme.theme, mode);
         expect(AppearanceFixture.contrast(getComputedStyle(part(".nol-teamrun-composer-glyph", access)).color, AppearanceFixture.readColor(DefaultTheme.theme, mode, "raised"))).toBeGreaterThanOrEqual(3);
@@ -11072,8 +11073,10 @@ describe("ComposerComponent", () => {
       const middle = (rect: DOMRect): number => rect.top + rect.height / 2;
 
       expect([Required.of(label.textContent).trim().startsWith("@Alice · GPT-5"), picker().querySelector("nol-avatar")]).toEqual([true, null]);
-      if (forcedColors !== "active")
+      if (forcedColors !== "active") {
+        (await AppearanceFixture.parkPointerAsync()).remove();
         expect(getComputedStyle(part(".nol-teamrun-composer-summary .nol-teamrun-composer-glyph", picker())).color).toBe(colorOf("icon-color"));
+      }
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopWidth), 0);
       AppearanceFixture.expectPixels(button.height, AppearanceFixture.measureLook("button-height"));
       AppearanceFixture.expectPixels(button.height, box(Required.of(sendButton())).height);

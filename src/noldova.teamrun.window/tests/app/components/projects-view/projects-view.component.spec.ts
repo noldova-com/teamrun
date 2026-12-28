@@ -3097,6 +3097,7 @@ describe("ProjectsViewComponent", () => {
       const height = box(projects).height;
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+      (await AppearanceFixture.parkPointerAsync()).remove();
       for (const label of [Resources.pinnedTitle, Resources.projectsViewTitle, Resources.chatsTitle]) {
         const caret = part(header(label), ".nol-section-header-caret");
         const title = part(header(label), ".nol-section-header-label");

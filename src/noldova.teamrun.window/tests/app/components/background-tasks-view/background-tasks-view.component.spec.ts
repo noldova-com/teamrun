@@ -1980,6 +1980,7 @@ describe("BackgroundTasksViewComponent", () => {
         const twistie = one(".tasks-twistie", toggle());
         const looks = (name: string): string => AppearanceFixture.readColor(FixtureTheme.theme, mode, name);
         const still = [getComputedStyle(toggle()).backgroundColor, getComputedStyle(toggle()).color];
+        (await AppearanceFixture.parkPointerAsync()).remove();
         expect(getComputedStyle(twistie).color).toBe(looks("icon-color"));
         await userEvent.hover(toggle());
         expect([getComputedStyle(twistie).color, getComputedStyle(toggle()).backgroundColor, getComputedStyle(toggle()).color]).toEqual([looks("text-strong"), ...still]);

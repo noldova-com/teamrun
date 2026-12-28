@@ -85,6 +85,7 @@ button.name:is(:hover, :focus-visible) {
 
 .folder-glyph {
   margin-inline-end: var(--nol-space-1);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
   line-height: 1;
   vertical-align: middle;
