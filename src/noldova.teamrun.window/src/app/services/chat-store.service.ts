@@ -1597,7 +1597,7 @@ export class ChatStoreService {
       this.setTeammates(ChatStoreService.upsert(this.teammatesSignal(), teammate));
       if (teammate.sustain && teammate.takeOvers.length > 0)
         for (const chatId of new Set(this.membersSignal().filter(t => t.teammateId === teammate.id).map(t => t.chatId)))
-          void this.loadMembers(chatId).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
+          this.readMembersAgain(chatId);
     }, (t, error) => (report ?? this.actionFailed(ChatAction.SaveTeammate, name))(Resources.formatTeammateError(name, t),
       Object.isUndefined(params.name) ? null : ChatStoreService.takenNameOf(error, params.name), ChatStoreService.refusesSustain(error),
       ChatStoreService.refusesHandOffs(error)));
@@ -3032,6 +3032,8 @@ export class ChatStoreService {
         this.chatSpeedsSignal.update(t => ChatSpeed.merge(t, ChatSpeed.ofMessage(message)));
         this.chatThreadsSignal.update(t => ChatThread.merge(t, ChatThread.ofMessage(message)));
         this.replySessionsSignal.update(t => ReplySession.merge(t, message));
+        if (this.leavesNoSession(message))
+          this.readMembersAgain(message.chatId);
         this.lastRepliesSignal.update(t => LastReply.merge(t, LastReply.ofMessage(message)));
         this.rememberSessionResets([message]);
         this.rememberSteers([message]);
@@ -3359,6 +3361,15 @@ export class ChatStoreService {
 
   private keepsMembers(conversationId: string): boolean {
     return this.holdsMembers(conversationId) || this.keptMembers.includes(conversationId);
+  }
+
+  private leavesNoSession(message: Message): boolean {
+    return !Object.isNull(message.endedAt) && Object.isNull(message.provenance?.nativeSessionId ?? null)
+      && this.teammate(message.teammateId)?.sustain === true;
+  }
+
+  private readMembersAgain(conversationId: string): void {
+    void this.loadMembers(conversationId).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
   }
 
   private async loadMembers(conversationId: string): Promise<void> {

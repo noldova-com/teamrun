@@ -29,7 +29,7 @@ export class TeammateAccountReader {
     const uses = listed.filter((t, index) => listed.findIndex(u => u.isSameAs(t)) === index);
     const session = this.store.sessionProviderOf(conversationId, teammate.id);
     const inUse = running.at(0) ?? [own, ...uses.filter(t => t.provider.id === session), ...uses].find(t => t.hasRoom) ?? own;
-    return new TeammateAccounts(inUse, uses.filter(t => t !== inUse).toSorted((a, b) => Number(b.hasRoom) - Number(a.hasRoom)), !inUse.isSameAs(own));
+    return new TeammateAccounts(inUse, uses.filter(t => t !== inUse).toSorted((a, b) => Number(b.hasRoom) - Number(a.hasRoom)));
   }
 
   private takeOversOf(conversationId: string, teammate: Teammate): readonly AccountUse[] {

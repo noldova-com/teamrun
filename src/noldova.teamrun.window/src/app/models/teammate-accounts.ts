@@ -11,12 +11,10 @@ import type { AccountUse } from "./account-use";
 export class TeammateAccounts {
   public readonly inUse: AccountUse;
   public readonly others: readonly AccountUse[];
-  public readonly isMoved: boolean;
 
-  public constructor(inUse: AccountUse, others: readonly AccountUse[], isMoved: boolean) {
+  public constructor(inUse: AccountUse, others: readonly AccountUse[]) {
     this.inUse = inUse;
     this.others = others;
-    this.isMoved = isMoved;
   }
 
   public get all(): readonly AccountUse[] {

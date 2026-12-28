@@ -178,7 +178,7 @@ describe("TeammateAccountReader", () => {
     const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
     context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
     await create(teammate([new TeammateFallback("a1", "gpt-other")]), [plan("a1", 100, null, "rest"), plan("a1", 30, null, "other")]);
-    const seen = (): unknown => [accounts("gpt-5")?.all.map(t => t.usage?.pool), accounts("gpt-5")?.isMoved];
+    const seen = (): unknown => [accounts("gpt-5")?.all.map(t => t.usage?.pool), accounts("gpt-5")?.inUse.entry.model];
     const running = new Message("r7", "c1", 7, MessageAuthor.Provider, null, MessageStatus.Running, [],
       new Provenance("a1", new RequestedSettings("codex", "gpt-other", null), SampleData.provenance.observed, "s1", false), SampleData.timestamp,
       SampleData.timestamp, null, [], "alice", "Alice");
@@ -190,7 +190,7 @@ describe("TeammateAccountReader", () => {
     const edited = seen();
     context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
 
-    expect([reset, edited, seen()]).toEqual([[["other", "rest"], true], [["other", "rest"], true], [["rest"], false]]);
+    expect([reset, edited, seen()]).toEqual([[["other", "rest"], "gpt-other"], [["other", "rest"], "gpt-other"], [["rest"], "gpt-5"]]);
   });
 
   it("forgets the session of a reply that was stopped before it was sent", async () => {
@@ -204,6 +204,23 @@ describe("TeammateAccountReader", () => {
     context.emit(EventName.MessageUpdated, unsent(MessageStatus.Cancelled, null).toJson());
 
     expect([running, order()?.at(0), store.sessionProviderOf("c1", "alice")]).toEqual(["a3", "a2", null]);
+  });
+
+  it("reads the members again once a reply ends without its session, so one Core took back doesn't count", async () => {
+    const takenBack = async (before: string | null): Promise<unknown> => {
+      await create(teammate(["a2", "a3"], true, false), [plan("a1", 100), plan("a2", 10), plan("a3", 77)], "a3");
+      const starting = [order()?.at(0), store.sessionProviderOf("c1", "alice")];
+      people.members = [new ChatMember("c1", "alice", "t", Object.isNull(before) ? null : "s0", false, null, null, before)];
+      context.emit(EventName.MessageUpdated, new Message("r7", "c1", 7, MessageAuthor.Provider, null, MessageStatus.Cancelled, [],
+        new Provenance("a3", SampleData.provenance.requested, SampleData.provenance.observed, null, false), SampleData.timestamp, SampleData.timestamp,
+        SampleData.timestamp, [], "alice", "Alice").toJson());
+      await Wait.until(() => expect(store.sessionProviderOf("c1", "alice")).toBe(before));
+      const seen = [starting, order()?.at(0)];
+      ChatStoreService.release(context);
+      return seen;
+    };
+
+    expect([await takenBack(null), await takenBack("a2")]).toEqual([[["a3", "a3"], "a2"], [["a3", "a3"], "a2"]]);
   });
 
   it("counts no other account with Sustain off, nor one that is turned off, signed out or gone", async () => {

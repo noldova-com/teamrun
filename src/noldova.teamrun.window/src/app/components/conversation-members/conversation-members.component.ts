@@ -300,13 +300,13 @@ export class ConversationMembersComponent {
       : this.store.followedThreadOf(this.conversationId(), teammate.id, provider.kind, provider.id, settings.model, settings.effort);
     const summary = this.formatter.teammateSummary(active, this.store.providers(), this.store.kinds(), catalog, thread, settings);
     const own = this.store.teammate(teammate.id);
-    const shown = Object.isNull(own) || own.providerId === teammate.providerId || accounts?.isMoved === true ? summary
+    const shown = Object.isNull(own) || own.providerId === teammate.providerId || active !== teammate ? summary
       : Resources.formatOnlyInThisChat(summary, this.formatter.teammateProvider(own, this.store.providers(), this.store.kinds()));
     return [teammate.name, shown, ...state].join(Resources.titleSeparator);
   }
 
   private activeSettingsOf(teammate: Teammate, accounts: TeammateAccounts | null): ChatMemberSettings {
-    if (accounts?.isMoved !== true)
+    if (Object.isNull(accounts))
       return this.currentSettingsOf(teammate);
     const { entry } = accounts.inUse;
     return new ChatMemberSettings(entry.model, entry.effort, null, entry.providerId);
