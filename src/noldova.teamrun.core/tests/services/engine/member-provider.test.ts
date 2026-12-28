@@ -426,7 +426,7 @@ export class MemberProviderTests {
   }
 
   @TestMethod
-  public async takesTheTeammatesOwnProviderAndThenItsListWhenTheChatsProviderRunsOutAndReturnsToTheChatsChoice(): Promise<void> {
+  public async takesTheTeammatesOwnProviderAndThenItsListWhenTheChatsProviderRunsOutAndStaysThereWithTheChatsChoiceKept(): Promise<void> {
     await using host = await CoreHost.createAsync();
     MemberProviderTests.giveModes(host.adapter, "look", "ask", "all");
     const [work, spare, third] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare"),
@@ -452,7 +452,7 @@ export class MemberProviderTests {
     Assert.areEqual(`${spare.id} fake-large null,${work.id} fake-small medium`, first);
     Assert.areEqual(`${first},${work.id} fake-small medium,${third.id} fake-small high`, second);
     Assert.areEqual(2, String(notes.at(-1)).split("Spare").length);
-    Assert.areEqual(`${spare.id} fake-large null`, MemberProviderTests.ranOn(host).split(",").at(-1));
+    Assert.areEqual(`${third.id} fake-small high`, MemberProviderTests.ranOn(host).split(",").at(-1));
     Assert.areEqual(JSON.stringify(chosen.settings?.toJson()),
       JSON.stringify((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings?.toJson()));
   }
