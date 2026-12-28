@@ -95,6 +95,7 @@ describe("Rows that stay in place while a list scrolls", () => {
       expect(depth).toBeGreaterThan(20);
       await CoveredEdge.expectBottomAsync(section, section, ".nol-teamrun-waiting-row", depth);
 
+      CoveredEdge.fade();
       section.scrollTop = section.scrollHeight;
       const rows = PartReads.one(section, ".nol-teamrun-waiting-list");
       await Wait.until(() => expect([strip.visibility, getComputedStyle(rows).clipPath]).toEqual(["hidden", "none"]));
@@ -165,6 +166,14 @@ describe("Rows that stay in place while a list scrolls", () => {
       expect(depth).toBeGreaterThan(15);
       await CoveredEdge.expectTopAsync(viewport, feed.view.element(), ".work-entry, .work-entries, .work-row", depth);
 
+      CoveredEdge.fade();
+      await Wait.until(() => {
+        const box = entries.getBoundingClientRect();
+        const cut = Number.parseFloat(getComputedStyle(entries).clipPath.replace("inset(", "")) / 100;
+        const edge = box.top + box.height * cut - viewport.getBoundingClientRect().top;
+        expect(edge).toBeGreaterThanOrEqual(depth);
+        expect(edge).toBeLessThan(depth + 8);
+      });
       viewport.scrollTop = 0;
       await Wait.until(() => expect(getComputedStyle(entries).clipPath).toBe("none"));
       expect(entries.getBoundingClientRect().top).toBeGreaterThanOrEqual(name.getBoundingClientRect().bottom);

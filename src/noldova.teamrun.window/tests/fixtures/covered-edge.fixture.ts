@@ -27,11 +27,13 @@ export class CoveredEdge {
   }
 
   public static fade(): void {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     document.body.classList.add(CoveredEdge.FADED);
   }
 
   public static unfade(): void {
     document.body.classList.remove(CoveredEdge.FADED);
+    AppearanceFixture.reset();
   }
 
   public static expectClearOfScrollbar(stripped: HTMLElement, scroller: HTMLElement): void {
