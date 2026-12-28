@@ -16,6 +16,7 @@ import {
   WrittenImageReadParams,
   ChatMemberParams,
   ChatDeleteParams,
+  ChatArchiveParams,
   ChatListArchivedParams,
   ChatFindParams,
   ChatWrittenFoldersParams,
@@ -630,8 +631,14 @@ export class RequestDispatcher {
         return await this.chats.listPartAsync(ChatListPartParams.fromJson(payload));
       case MethodName.ChatListArchived:
         return await this.chats.listArchivedAsync(ChatListArchivedParams.fromJson(payload));
-      case MethodName.ChatArchive:
-        return (await this.chats.archiveAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
+      case MethodName.ChatWorkRead:
+        return (await this.engine.readChatWorkAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.ChatArchive: {
+        const params = ChatArchiveParams.fromJson(payload);
+        if (!params.anyway)
+          await this.engine.requireNoChatWorkAsync(params.chatId);
+        return (await this.chats.archiveAsync(params.chatId)).toJson();
+      }
       case MethodName.ChatUnarchive:
         return (await this.chats.unarchiveAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
       case MethodName.ChatListEmpty:

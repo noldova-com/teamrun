@@ -30,8 +30,8 @@ export class ArchivedChats {
     return this.takeBackFoundAsync(new SqlQuery(Resources.selectArchivedChat, [chatId]), transaction);
   }
 
-  public takeBackOfReplyAsync(messageId: string, transaction: SqlTransaction): Promise<Chat | null> {
-    return this.takeBackFoundAsync(new SqlQuery(Resources.selectArchivedChatOfReply, [messageId]), transaction);
+  public takeBackOfApprovalAsync(approvalId: string, transaction: SqlTransaction): Promise<Chat | null> {
+    return this.takeBackFoundAsync(new SqlQuery(Resources.selectArchivedChatOfApproval, [approvalId]), transaction);
   }
 
   private async takeBackFoundAsync(query: SqlQuery, transaction: SqlTransaction): Promise<Chat | null> {

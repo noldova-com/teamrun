@@ -1112,13 +1112,19 @@ export declare enum MethodName {
   ChatListArchived = "ChatListArchived",
   /**
    * Archives a chat: `ChatListPart` and `ChatListEmpty` leave it out, and nothing of it is deleted. A message to it or a question in it takes it
-   * back. The chat of a teammate that is in an organization is refused. Parameters: `ChatIdParams`. Result: `Chat`.
+   * back. The chat of a teammate that is in an organization is refused, and so is one `ChatWorkRead` finds work in, as `Conflict`, unless the
+   * parameters say `anyway`; its work then goes on. Parameters: `ChatArchiveParams`. Result: `Chat`.
    */
   ChatArchive = "ChatArchive",
   /**
    * Takes a chat back from the archive; one that isn't archived stays as it is. Parameters: `ChatIdParams`. Result: `Chat`.
    */
   ChatUnarchive = "ChatUnarchive",
+  /**
+   * Reads what still goes on in a chat: who replies or waits for an answer, its running background tasks, and its next reminder.
+   * Parameters: `ChatIdParams`. Result: `ChatWork`.
+   */
+  ChatWorkRead = "ChatWorkRead",
   /**
    * Creates a chat in a project. With a place, the chat sits under that unit or teammate: a unit's chat starts with its lead and
    * direct members and its lead as the responder, and a teammate's chat with that teammate as the responder. Parameters: `ChatCreateParams`.
@@ -11809,6 +11815,65 @@ export declare class ChatRenameParams {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, `title`.
    */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What still goes on in a chat, the result of `ChatWorkRead`.
+ */
+export declare class ChatWork {
+  /** The names of those whose replies are open, each once, without `askers`. */
+  public readonly repliers: readonly string[];
+  /** The names of those whose replies wait for the person's answer, each once. */
+  public readonly askers: readonly string[];
+  /** How many background tasks and helpers run. */
+  public readonly taskCount: number;
+  /** When the next reminder is due, or `null` without one. */
+  public readonly reminderAt: string | null;
+
+  /**
+   * Initializes the work.
+   * @throws ArgumentOutOfRangeException when `taskCount` is negative.
+   */
+  public constructor(repliers: readonly string[], askers: readonly string[], taskCount: number, reminderAt: string | null);
+
+  /** Whether nothing goes on. */
+  public get isEmpty(): boolean;
+
+  /**
+   * Reads the work from a parsed JSON value.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromJson(value: unknown, path?: string): ChatWork;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatArchive`.
+ */
+export declare class ChatArchiveParams {
+  /** The `Chat` id. */
+  public readonly chatId: string;
+  /** Whether the chat is archived also while something still goes on in it. */
+  public readonly anyway: boolean;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param anyway Whether the chat is archived also while something still goes on in it; `false` by default.
+   * @throws ArgumentException when `chatId` is blank.
+   */
+  public constructor(chatId: string, anyway?: boolean);
+
+  /**
+   * Reads the parameters from a parsed JSON value; `anyway` may be missing.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromJson(value: unknown, path?: string): ChatArchiveParams;
+
+  /** Renders the wire shape. */
   public toJson(): JsonObject;
 }
 

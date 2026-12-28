@@ -11,8 +11,9 @@ import { constants } from "node:fs";
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import {
-  ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type BackgroundTask, BackgroundTaskStatus, DetailKind, InstructionKey, MessageAuthor,
-  MessageStatus, type Provider, type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus, UnusedFilesKind
+  ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type BackgroundTask, BackgroundTaskStatus, type ChatWork, DetailKind,
+  InstructionKey, MessageAuthor, MessageStatus, type Provider, type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources,
+  SubAgentStatus, UnusedFilesKind
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
@@ -533,8 +534,8 @@ export class Resources {
   public static readonly createArchivedChatsIndex: string = "CREATE INDEX IX_chats_archivedAt_id ON chats (archivedAt, id) WHERE archivedAt IS NOT NULL";
   public static readonly archivedAtColumn: string = "archivedAt";
   public static readonly selectArchivedChat: string = "SELECT json FROM chats WHERE id = ? AND archivedAt IS NOT NULL";
-  public static readonly selectArchivedChatOfReply: string =
-    "SELECT json FROM chats WHERE id = (SELECT chatId FROM messages WHERE id = ?) AND archivedAt IS NOT NULL";
+  public static readonly selectArchivedChatOfApproval: string =
+    "SELECT json FROM chats WHERE id = (SELECT chatId FROM approvals WHERE id = ?) AND archivedAt IS NOT NULL";
   public static readonly updateChatArchive: string = "UPDATE chats SET json = ?, archivedAt = ? WHERE id = ?";
   public static readonly selectFirstArchivedChats: string =
     "SELECT id, archivedAt, json FROM chats WHERE archivedAt IS NOT NULL ORDER BY archivedAt DESC, id DESC LIMIT ?";
@@ -4840,6 +4841,16 @@ export class Resources {
     return running.length === 1
       ? `This chat can't ${change} while ${names} is still running in its folder. Stop it or wait for it to end, then try again.`
       : `This chat can't ${change} while ${names} are still running in its folder. Stop them or wait for them to end, then try again.`;
+  }
+
+  public static formatChatWorkGoesOn(work: ChatWork): string {
+    const parts = [
+      ...work.repliers.length === 0 ? [] : [`${Resources.formatNames(work.repliers)} still ${work.repliers.length === 1 ? "replies" : "reply"}`],
+      ...work.askers.length === 0 ? [] : [`${Resources.formatNames(work.askers)} ${work.askers.length === 1 ? "waits" : "wait"} for an answer`],
+      ...work.taskCount === 0 ? [] : [work.taskCount === 1 ? "a background task still runs" : `${work.taskCount} background tasks still run`],
+      ...Object.isNull(work.reminderAt) ? [] : [`a reminder is due at ${work.reminderAt}`]
+    ];
+    return `The chat isn't archived yet: in it, ${Resources.formatNames(parts)}. That goes on when the chat is archived anyway, so ask for it with "anyway".`;
   }
 
   public static formatRunningCommand(command: string): string {

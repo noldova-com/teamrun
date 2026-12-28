@@ -90,7 +90,7 @@ export class ApprovalsService implements IApprovalsService {
     await this.context.messageTable.executeAsync(new MessageQuery(Resources.insertApproval, parameters, MessageReach.none), transaction);
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Approval, approval.id, ChangeOperation.Insert,
       ApprovalsService.recordedOf(approval), transaction);
-    await this.archived.takeBackOfReplyAsync(approval.messageId, transaction);
+    await this.archived.takeBackOfApprovalAsync(approval.id, transaction);
   }
 
   public async updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void> {

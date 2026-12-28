@@ -104,6 +104,7 @@ import type {
   ChatRewindResult,
   ChatReminder,
   ChatRemindersPayload,
+  ChatWork,
   OwnReminderCancelParams,
   OwnReminderListParams,
   ReminderCancelParams,
@@ -2343,10 +2344,11 @@ export interface IChatsService extends IGitHubAccountAnswers {
   /**
    * Takes a chat back from the archive; one that isn't archived stays as it is.
    * @param chatId The chat.
+   * @param transaction The transaction to write in; its own by default.
    * @returns The chat.
    * @throws ServiceException when the chat doesn't exist.
    */
-  unarchiveAsync(chatId: string): Promise<Chat>;
+  unarchiveAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Lists the conversations of every project and those without one that hold a message, the one with the latest message first.
@@ -4393,6 +4395,20 @@ export interface IChatEngine {
    * @param chatId The conversation id.
    */
   owesWake(chatId: string): boolean;
+
+  /**
+   * Reads what still goes on in a chat: its open replies, those that wait for an answer, its running background tasks and its next reminder.
+   * @param params The chat.
+   * @throws ServiceException `NotFound` when the chat doesn't exist.
+   */
+  readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
+
+  /**
+   * Refuses to go on while `readChatWorkAsync` finds anything in a chat.
+   * @param chatId The chat id.
+   * @throws ServiceException `Conflict`, naming what goes on.
+   */
+  requireNoChatWorkAsync(chatId: string): Promise<void>;
 
   /**
    * Refuses a change to a conversation's folder while work the conversation started still runs in it: a background task, a TeamRun helper, or
@@ -7717,7 +7733,7 @@ export declare class Resources {
   /**
    * Selects the JSON of the archived chat a message is in: the message's `id`.
    */
-  public static readonly selectArchivedChatOfReply: string;
+  public static readonly selectArchivedChatOfApproval: string;
   /**
    * Writes a chat's JSON and when it was archived: `json`, `archivedAt`, `id`.
    */
@@ -10956,6 +10972,10 @@ export declare class Resources {
    */
   public static formatChatWorkRunning(change: string, running: readonly string[]): string;
 
+  /**
+   * Refuses to archive a chat something still goes on in, naming it.
+   */
+  public static formatChatWorkGoesOn(work: ChatWork): string;
   /**
    * Names a running background task by its command, for {@link formatChatWorkRunning}.
    */
@@ -16046,7 +16066,7 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public unarchiveAsync(chatId: string): Promise<Chat>;
+  public unarchiveAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * @inheritdoc
@@ -20841,6 +20861,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public owesWake(chatId: string): boolean;
 
   /**
+   * See {@link IConversationEngine.readChatWorkAsync}.
+   */
+  public readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
+
+  /**
+   * See {@link IConversationEngine.requireNoChatWorkAsync}.
+   */
+  public requireNoChatWorkAsync(chatId: string): Promise<void>;
+
+  /**
    * See {@link IConversationEngine.requireNothingRunningAsync}.
    */
   public requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
@@ -24714,12 +24744,12 @@ export declare class ArchivedChats {
   public takeBackAsync(chatId: string, transaction: SqlTransaction): Promise<Chat | null>;
 
   /**
-   * Takes back the chat a reply is in.
-   * @param messageId The reply.
+   * Takes back the chat a question was asked in.
+   * @param approvalId The question, already stored.
    * @param transaction The transaction to write in.
    * @returns The chat, or `null` when it isn't archived.
    */
-  public takeBackOfReplyAsync(messageId: string, transaction: SqlTransaction): Promise<Chat | null>;
+  public takeBackOfApprovalAsync(approvalId: string, transaction: SqlTransaction): Promise<Chat | null>;
 }
 
 /** Creates the table for the issues somebody gave to a teammate or took away. */

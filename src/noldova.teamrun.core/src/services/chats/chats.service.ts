@@ -135,11 +135,11 @@ export class ChatsService implements IChatsService {
     });
   }
 
-  public unarchiveAsync(chatId: string): Promise<Chat> {
-    return this.context.database.connection.runInTransactionAsync(async t => {
-      await this.archived.takeBackAsync(chatId, t);
-      return await this.requireAsync(chatId, t);
-    });
+  public async unarchiveAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat> {
+    if (Object.isUndefined(transaction))
+      return await this.context.database.connection.runInTransactionAsync(t => this.unarchiveAsync(chatId, t));
+    await this.archived.takeBackAsync(chatId, transaction);
+    return await this.requireAsync(chatId, transaction);
   }
 
   private static nextOf(records: readonly DataRecord[], column: string): JsonValue {

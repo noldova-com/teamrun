@@ -11,6 +11,7 @@ import type { JsonObject } from "@noldova/context.json";
 import type {
   ChatPlaceParams,
   ChatRemindersPayload,
+  ChatWork,
   OwnReminderCancelParams,
   OwnReminderListParams,
   ReminderCancelParams,
@@ -152,6 +153,8 @@ export interface IChatEngine {
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
   owesWake(chatId: string): boolean;
+  readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
+  requireNoChatWorkAsync(chatId: string): Promise<void>;
   requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
   listMcpToolsAsync(params: McpToolListParams, signal?: AbortSignal): Promise<readonly JsonObject[]>;

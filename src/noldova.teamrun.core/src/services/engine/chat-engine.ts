@@ -38,6 +38,7 @@ import {
   type RunningSettings,
   type RunningSettingsParams,
   type ChatRemindersPayload,
+  type ChatWork,
   type OwnReminderCancelParams,
   type OwnReminderListParams,
   type ReminderCancelParams,
@@ -201,6 +202,7 @@ import { ReplyTurns } from "./reply-turns.js";
 import { OwedWakes } from "./owed-wakes.js";
 import { RestoreSettlement } from "./restore-settlement.js";
 import { RunKeeper } from "./run-keeper.js";
+import { ChatWorkReader } from "./chat-work.reader.js";
 import { RunningWork } from "./running-work.js";
 import { UnreachedLines } from "./unreached-lines.js";
 import { UrgentSends } from "./urgent-sends.js";
@@ -319,6 +321,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly waitingSends: WaitingSends;
   private readonly childRuns: ChildRuns;
   private readonly runningWork: RunningWork;
+  private readonly chatWork: ChatWorkReader;
   private readonly owedWakes: OwedWakes;
   private readonly replyOrigins: ReplyOrigins;
   private readonly lastingWorks: LastingWorks;
@@ -535,6 +538,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.waitingNotes = new WaitingNotes(services, this.state, callbacks, this.waitingSends, this.urgentSends, timer);
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.runningWork = new RunningWork(services, this.state, tasks);
+    this.chatWork = new ChatWorkReader(messages, this.runningWork, this.reminders, callbacks.nameOf);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain,
       this.keptSessions, this.wakes, callbacks);
@@ -1191,6 +1195,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public owesWake(chatId: string): boolean {
     return this.owedWakes.owesChat(chatId);
+  }
+
+  public async readChatWorkAsync(params: ChatIdParams): Promise<ChatWork> {
+    return await this.chatWork.readAsync((await this.requireChatAsync(params.chatId)).id);
+  }
+
+  public requireNoChatWorkAsync(chatId: string): Promise<void> {
+    return this.chatWork.requireNoneAsync(chatId);
   }
 
   public requireNothingRunningAsync(chatId: string, change: string): Promise<void> {

@@ -96,6 +96,7 @@ export enum MethodName {
   ChatListArchived = "ChatListArchived",
   ChatArchive = "ChatArchive",
   ChatUnarchive = "ChatUnarchive",
+  ChatWorkRead = "ChatWorkRead",
   ChatCreate = "ChatCreate",
   ChatRename = "ChatRename",
   ChatTouch = "ChatTouch",

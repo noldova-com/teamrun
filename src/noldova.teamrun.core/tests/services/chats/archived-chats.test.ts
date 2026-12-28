@@ -131,6 +131,7 @@ export class ArchivedChatsTests {
   @TestMethod
   @TestData(MethodName.ChatArchive)
   @TestData(MethodName.ChatUnarchive)
+  @TestData(MethodName.ChatWorkRead)
   public async refusesAChatThatDoesNotExist(method: MethodName): Promise<void> {
     await using host = await CoreHost.createAsync();
 
