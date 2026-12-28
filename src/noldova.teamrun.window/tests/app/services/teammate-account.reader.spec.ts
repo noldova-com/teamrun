@@ -112,6 +112,14 @@ describe("TeammateAccountReader", () => {
     expect([everywhere, order()?.at(0)]).toEqual(["c1", "a2"]);
   });
 
+  it("goes on from the account the teammate works on once the one the chat was moved to is used up", async () => {
+    await create(teammate(["a2", "a3", "a4"]).withWorksOn(new TeammateFallback("a2")),
+      [plan("a1", 100), plan("a2", 20), plan("a3", 100), plan("a4", 5, "2026-10-23T09:00:00.000Z")], "a3",
+      ["a1", "a2", "a3", "a4"].map(t => provider(t)), null, new TeammateFallback("a3"));
+
+    expect(order()?.slice(0, 2)).toEqual(["a2", "a4"]);
+  });
+
   it("goes by the chat's session where the account the teammate works on is gone", async () => {
     await create(teammate(["a2"]).withWorksOn(new TeammateFallback("gone")), [plan("a1", 20), plan("a2", 77)], "a2");
 

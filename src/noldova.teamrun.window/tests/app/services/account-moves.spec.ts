@@ -115,6 +115,28 @@ describe("AccountMoves", () => {
     expect(inUse).toEqual(["A2", "A3", "A1"]);
   });
 
+  it("lists in a chat the provider chosen there, which isn't in the teammate's list, first and with the teammate's own account next", async () => {
+    const alice = teammate("Alice", "a1", on("a2"));
+    await create([alice]);
+    const chosen = member("alice", new ChatMemberSettings("gpt-5", null, null, "a3"));
+
+    expect([chosen, chosen.withWorksOn(new TeammateFallback("a2"))].map(t => marked(moves.rowsIn([t]))))
+      .toEqual([["A3 in use", "A1", "A2"], ["A3", "A1", "A2 in use"]]);
+    expect(moves.rowsIn([chosen]).at(0)?.entry.model).toBe("gpt-5");
+    expect(moves.rowsIn([chosen]).map(t => t.teammateIds)).toEqual([["alice"], ["alice"], ["alice"]]);
+  });
+
+  it("gives one row to an account that the teammates of a chat list with different models, for all of them", async () => {
+    const teammates = [teammate("Alice", "a1", [new TeammateFallback("a2", "opus")], true, "gpt-5"),
+      teammate("Bob", "a1", [new TeammateFallback("a2", "sonnet")]), teammate("Cleo", "a1", on("a2"))];
+    await create(teammates);
+
+    const rows = moves.rowsIn(["alice", "bob", "cleo"].map(t => member(t)));
+
+    expect(rows.map(t => [t.label, ...t.teammateIds])).toEqual([["A1", "alice", "bob", "cleo"], ["A2", "alice", "bob", "cleo"]]);
+    expect(rows.map(t => t.description)).toEqual(["No usage reported", "No usage reported"]);
+  });
+
   it("marks the account of the chat's session for a teammate without a stored one, whose own account can be chosen then", async () => {
     const alice = teammate("Alice", "a1", on("a2", "a3"));
     await create([alice]);

@@ -655,14 +655,16 @@ describe("ChatStoreService", () => {
         .toEqual([0, [{ teammateId: "alice", providerId: "a1", expectedProviderId: "a1" }], "a1", []]);
     });
 
-    it("takes a teammate back to its own account from the one its session is on or the chat was moved to, but not from the chat's own choice", async () => {
+    it("takes a teammate back to its own account, or to the chat's own choice, from the one its session is on or the chat was moved to", async () => {
       const alice = new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
         [new TeammateFallback("a3")]);
       const there = (chosen: ChatMemberSettings | null, session: string | null): ChatMember =>
         new ChatMember("c1", "alice", "t", "s1", false, null, chosen, session);
       const home = alice.withWorksOn(new TeammateFallback("a1"));
+      const picked = new ChatMemberSettings("gpt-5", "high", null, "a3");
       const cases = [[alice, there(null, "a3")], [home, there(null, "a1").withWorksOn(new TeammateFallback("a3"))], [alice, there(null, null)],
-        [home, there(null, "a3")], [alice, there(new ChatMemberSettings("gpt-5", "high", null, "a3"), "a3")]] as const;
+        [home, there(null, "a3")], [alice, there(picked, "a3")], [alice, there(picked, "a3").withWorksOn(new TeammateFallback("a1"))],
+        [alice, there(picked, "a3").withWorksOn(new TeammateFallback("a3"))]] as const;
       const elsewhere: boolean[] = [];
       for (const [teammate, member] of cases) {
         ChatStoreService.release(context);
@@ -674,7 +676,27 @@ describe("ChatStoreService", () => {
         elsewhere.push(store.isWorkingElsewhere("c1", teammate, member.settings));
       }
 
-      expect(elsewhere).toEqual([true, true, false, false, false]);
+      expect(elsewhere).toEqual([true, true, false, false, false, true, false]);
+    });
+
+    it("brings a chat moved by itself back to the provider chosen in it", async () => {
+      const sent: unknown[] = [];
+      context.answer(MethodName.TeammateMoveTo, t => {
+        const params = TeammateMoveToParams.fromJson(t);
+        sent.push([params.teammateIds.join(), params.chatId, params.providerId, params.model]);
+        return [new TeammateMoveResult("alice", new TeammateFallback("a3", "gpt-mini", "low"), null, null, "Alice goes on with Personal").toJson()];
+      });
+      ChatStoreService.release(context);
+      data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a1", "gpt-other")])];
+      data.members = [new ChatMember("c1", "alice", "t", "s1", false, null, new ChatMemberSettings("gpt-mini", "low", null, "a3"), "a1")
+        .withWorksOn(new TeammateFallback("a1", "gpt-5", "high"))];
+      store = ChatStoreService.of(context);
+      await store.initialize();
+      await store.selectConversation("c1");
+
+      expect(await store.moveMember("c1", "alice", personal)).toBe(true);
+      expect([sent, chosen()]).toEqual([[["alice", "c1", "a3", "gpt-mini"]], []]);
     });
 
     it("brings back only the chat that was moved by itself, and the teammate in all its chats otherwise", async () => {

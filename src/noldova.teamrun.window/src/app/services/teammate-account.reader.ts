@@ -29,7 +29,7 @@ export class TeammateAccountReader {
     const here = this.accountOf(this.memberOf(conversationId, teammate)?.worksOn ?? null);
     const everywhere = this.accountOf(teammate.worksOn);
     const pinned = [here, teammate.worksOnChosen ? everywhere : null].filter(t => !Object.isNull(t));
-    const current = running?.account ?? here ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
+    const current = running?.account ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
     const uses = [own, ...takeOvers];
     const order = new SustainOrder(own.sustainEntry, takeOvers.map(t => t.sustainEntry), teammate.ownEntry, teammate.resetsSoonestFirst);
     const next = order.leftFrom(current, pinned).flatMap(t => uses.filter(u => u.entry === t.entry));

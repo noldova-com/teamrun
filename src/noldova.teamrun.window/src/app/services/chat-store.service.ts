@@ -1709,9 +1709,12 @@ export class ChatStoreService {
   }
 
   public isWorkingElsewhere(conversationId: string, teammate: Teammate, held: ChatMemberSettings | null): boolean {
-    if (!teammate.sustain || teammate.isOnAnotherProvider(held))
+    const place = this.placeIn(conversationId, teammate.id);
+    if (teammate.isOnAnotherProvider(held))
+      return teammate.sustain && !Object.isNull(place) && place.providerId !== teammate.inChat(held).providerId;
+    if (!teammate.sustain)
       return false;
-    const here = this.placeIn(conversationId, teammate.id) ?? teammate.worksOn;
+    const here = place ?? teammate.worksOn;
     const providerId = Object.isNull(here) ? this.sessionProviderOf(conversationId, teammate.id) : here.providerId;
     return !Object.isNull(providerId) && providerId !== teammate.providerId;
   }
@@ -1725,7 +1728,7 @@ export class ChatStoreService {
         if (this.memberMovesSignal().get(key) !== choice)
           return false;
         if (own.inChat(held).providerId === choice.providerId)
-          return !this.isWorkingElsewhere(conversationId, own, held) || await this.bringBack(conversationId, own);
+          return !this.isWorkingElsewhere(conversationId, own, held) || await this.bringBack(conversationId, own, held);
         const settings = own.providerId === choice.providerId ? null : ChatStoreService.movedSettings(own.settingsWith(held), choice.providerId, catalog);
         return await this.saveMoved(conversationId, teammateId, settings);
       });
@@ -1736,10 +1739,11 @@ export class ChatStoreService {
     }
   }
 
-  private bringBack(conversationId: string, own: Teammate): Promise<boolean> {
+  private bringBack(conversationId: string, own: Teammate, held: ChatMemberSettings | null): Promise<boolean> {
+    const { providerId, model, effort } = own.inChat(held);
     return Object.isNull(this.placeIn(conversationId, own.id))
       ? this.updateTeammate(own.id, TeammateUpdateParams.of(own.id, { providerId: own.providerId }, own.providerId))
-      : this.moveToAccount([own.id], new TeammateFallback(own.providerId, own.model, own.effort), conversationId);
+      : this.moveToAccount([own.id], new TeammateFallback(providerId, model, effort), conversationId);
   }
 
   private placeIn(conversationId: string, teammateId: string): TeammateFallback | null {

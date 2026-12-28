@@ -219,7 +219,7 @@ LICENSE file in the root directory of this source tree.
     [class.nol-teamrun-selected]="isChatMarked(organization.id, teammate)" [attr.aria-selected]="isChatMarked(organization.id, teammate)" [nolTeamrunTreeItem]="organizationsTree"
     [treeKey]="parentKey + resources.imageKeySeparator + teammate.id" [treeLabel]="teammate.name" [treeParent]="parentKey" [treeLevel]="deep ? 3 : 2" [treeMovable]="true"
     [attr.aria-keyshortcuts]="teammateShortcuts" [nolTooltip]="placeOf(organization.id, teammate)" [nolTooltipSide]="beside" [nolContextMenuTriggerFor]="teammateMenu"
-    nolTeamrunContextMenuState (menuOpened)="readMembersOf(chatOf(organization.id, teammate))"
+    (nolTeamrunContextMenuOpened)="readMembersOf(chatOf(organization.id, teammate))"
     (activated)="openTeammate(organization.id, teammate)" (kept)="keepTeammate(organization.id, teammate)"
     (moved)="moveTeammate(organization, parentKey, group, teammate, $event)">
     <span class="nol-teamrun-twistie" [class.nol-teamrun-flag]="isForYou(teammate.id)"
@@ -295,7 +295,7 @@ LICENSE file in the root directory of this source tree.
     [class.nol-teamrun-selected]="conversation.id === store.markedConversationId()" [nolTooltip]="tooltipOf(conversation)" [nolTooltipSide]="beside"
     [nolTeamrunTreeItem]="tree" [treeKey]="conversation.id" [treeLabel]="conversation.title" [treeParent]="parentKey" [treeLevel]="depth + 1" [treeMovable]="movable"
     [attr.aria-selected]="conversation.id === store.markedConversationId()" [attr.aria-keyshortcuts]="rowShortcuts"
-    [nolContextMenuTriggerFor]="conversationMenu" nolTeamrunContextMenuState (menuOpened)="readMembersOf(conversation)"
+    [nolContextMenuTriggerFor]="conversationMenu" (nolTeamrunContextMenuOpened)="readMembersOf(conversation)"
     (activated)="open(conversation)" (kept)="keepOpen(conversation)" (renamed)="rename(conversation, tree)"
     (moved)="moveConversation(conversation, tree, parentKey, $event)">
     <span class="nol-teamrun-label nol-teamrun-conversation-title" [class.nol-teamrun-muted]="store.isAttachedFolderMissing(conversation)" (click)="click(conversation)">{{ conversation.title }}</span>
