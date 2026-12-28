@@ -11,8 +11,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, ErrorCode, Harness, MessageListParams,
-  MessageSendParams, MethodName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderRemovalEffect, ProviderUse, Request, type Teammate,
-  TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
+  MessageSendParams, MessageStatus, MethodName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderRemovalEffect, ProviderUse, Request,
+  type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -205,6 +205,81 @@ export class ProviderRemovalsTests {
 
     Assert.areEqual([spare.id, spare.id].join(), [now?.providerId, now?.worksOn?.providerId].join());
     Assert.areEqual("Work,Spare", ProviderRemovalsTests.accountsOf(host));
+  }
+
+  @TestMethod
+  @TestData("fake", "Next", "fake-small", "high")
+  @TestData("cloud", "Next", "fake-small", "high")
+  @TestData("fake", "Work", "model-b", "low")
+  public async runsAWaitingReplyWithTheSettingsOfTheEntryItGoesOnWithOrAsPreparedWithNone(kind: string, label: string, model: string, effort: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = ProviderRemovalsTests.cloudOf(host);
+    const [work, , third] = await ProviderRemovalsTests.providersAsync(host);
+    const next = await host.createProviderAsync(kind, "Next");
+    const alice = await ProviderRemovalsTests.teammateAsync(host, "Alice", third, []);
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, []);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: label === work.label ? [] : [new TeammateFallback(next.id, model, effort)] }));
+    const chat = await host.createChatAsync();
+    const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = async () => {
+      started.resolve();
+      await gate.promise;
+    };
+    const { replies } = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice and @Bob go on", null, null, [], [alice.id, bob.id]));
+    await started.promise;
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+    gate.resolve();
+    await host.engine.waitForIdle();
+
+    const request = (kind === "cloud" ? cloud : host.adapter).requests.at(-1);
+    const reply = await host.messages.findAsync(String(replies[1]?.id));
+    Assert.areEqual([label, kind, model, effort].join(),
+      [request?.provider?.label, request?.requested.kind, request?.requested.model, request?.requested.effort].join());
+    Assert.areEqual([label === work.label ? work.id : next.id, kind, model, effort].join(), [reply?.provenance?.providerId, reply?.provenance?.requested.kind,
+      reply?.provenance?.requested.model, reply?.provenance?.requested.effort].join());
+    Assert.areEqual(MessageStatus.Completed, reply?.status);
+  }
+
+  @TestMethod
+  public async namesTheAccountAChatMovedByHandGoesOnWith(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, [spare, third]);
+    const [moved, other] = [await host.createChatAsync(), await host.createChatAsync()];
+    for (const chat of [moved, other])
+      await ProviderRemovalsTests.askAsync(host, chat, bob);
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], moved.id, third.id));
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+    for (const chat of [moved, other])
+      await ProviderRemovalsTests.askAsync(host, chat, bob);
+
+    Assert.isTrue((await ProviderRemovalsTests.notesAsync(host, moved)).endsWith("Work was removed, so Bob goes on with Third."));
+    Assert.areEqual("Work was removed, so Bob goes on with Spare.", await ProviderRemovalsTests.notesAsync(host, other));
+    Assert.areEqual("Work,Work,Third,Spare", ProviderRemovalsTests.accountsOf(host));
+  }
+
+  @TestMethod
+  public async namesTheEntryThatKeepsTheStricterModeOfEachChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = ProviderRemovalsTests.cloudOf(host);
+    const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
+    const far = await host.createProviderAsync("cloud", "Far");
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, [spare, far, third], "ask");
+    const [strict, other] = [await ProviderRemovalsTests.chatWithAsync(host, bob), await ProviderRemovalsTests.chatWithAsync(host, bob)];
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(strict.id, bob.id, "look"));
+    cloud.modeIds = ["check", "free"];
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    for (const chat of [strict, other])
+      await ProviderRemovalsTests.askAsync(host, chat, bob);
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(spare.id));
+    await ProviderRemovalsTests.askAsync(host, strict, bob);
+
+    Assert.isTrue((await ProviderRemovalsTests.notesAsync(host, strict)).endsWith("Spare was removed, so Bob goes on with Third."));
+    Assert.isTrue((await ProviderRemovalsTests.notesAsync(host, other)).endsWith("Spare was removed, so Bob goes on with Far."));
+    Assert.isTrue(ProviderRemovalsTests.accountsOf(host).endsWith("Third"));
   }
 
   @TestMethod

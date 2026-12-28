@@ -409,8 +409,8 @@ describe("Resources", () => {
       "@Reviewer only has it in their Sustain list and stays on Spare.", "@Reviewer, @Tester and @Writer only have it in their Sustain list and stay on Spare.",
       "@Reviewer only has it in their Sustain list."]);
     expect([said(ProviderUse.Own, one, null), said(ProviderUse.WorksOn, more, null)]).toEqual([
-      "@Reviewer has no other provider that can answer and will stop answering until you give them one.",
-      "@Reviewer, @Tester and @Writer have no other provider that can answer and will stop answering until you give them one."]);
+      "@Reviewer uses it and will stop answering until you give them another provider.",
+      "@Reviewer, @Tester and @Writer use it and will stop answering until you give them another provider."]);
   });
 
   it("words the Teammates, Providers and MCP servers views' questions, row actions, hints and failures", () => {

@@ -142,9 +142,8 @@ export class ProviderRemovals {
   }
 
   private async sendMembersOnAsync(leaving: LeavingTeammate, provider: Provider, transaction: SqlTransaction): Promise<readonly PlacedMessage[]> {
-    const { before, after, chatModes, goesOnWith } = leaving;
-    const { chats, providers } = this.services;
-    const next = Object.isNull(goesOnWith) ? null : await providers.findAsync(goesOnWith.providerId, transaction);
+    const { before, after, chatModes } = leaving;
+    const { chats } = this.services;
     const lines: PlacedMessage[] = [];
     for (const member of await chats.listMembersOfTeammateAsync(before.id, transaction)) {
       const place = new ChatMemberParams(member.chatId, before.id);
@@ -154,10 +153,21 @@ export class ProviderRemovals {
         continue;
       if (ProviderRemovals.isOn(member.worksOn, provider.id))
         await chats.setMemberWorksOnAsync(place, null, transaction);
-      if (!Object.isNull(next) && !Object.isNull(member.nativeSessionId) && (member.sessionProviderId ?? before.providerId) === provider.id)
+      const next = !Object.isNull(member.nativeSessionId) && (member.sessionProviderId ?? before.providerId) === provider.id
+        ? await this.nextInAsync(after, place, transaction) : null;
+      if (!Object.isNull(next))
         lines.push(await this.insertLineAsync(member.chatId, SessionChangedLine.ofRemovedProvider(after, provider, next), transaction));
     }
     return lines;
+  }
+
+  private async nextInAsync(teammate: Teammate, place: ChatMemberParams, transaction: SqlTransaction): Promise<Provider | null> {
+    const member = await this.services.chats.findMemberAsync(place, transaction);
+    const unkept = await this.unkeptFallbacksAsync(teammate, place.chatId, false, transaction);
+    const { providerId } = await this.sustain.chooseAsync(teammate, ProviderRemovals.ownOf(teammate), unkept,
+      await this.sustain.currentOfAsync(teammate, member, transaction), transaction, await this.sustain.pinnedOfAsync(teammate, member, transaction));
+    const next = await this.services.providers.findAsync(providerId, transaction);
+    return this.canReply(next) ? next : null;
   }
 
   private async takeModeAsync(member: ChatMember, mode: string | null, transaction: SqlTransaction): Promise<void> {

@@ -112,8 +112,9 @@ When you [remove a provider](providers.md#the-rows-menu), its teammates move to 
 
 The permission mode never allows more than before, in any chat, so an entry whose provider has no such mode is passed over.
 With Sustain off, or with no entry left, the teammate stops answering until you give them another provider.
-A reply that is running isn't moved; the next one runs on the new provider.
+A reply that is running isn't moved; one that waits, and every later one, runs on the new provider with its model and effort.
 Each chat where the teammate last worked on the removed provider gets one line, such as "Work was removed, so Reviewer goes on with Spare."
+It names the provider of that chat's next reply, which can differ from the other chats' when you moved the teammate there or the chat has a stricter mode.
 TeamRun says all this for each teammate before you confirm.
 Turning a provider off changes no teammate's own provider and no list.
 

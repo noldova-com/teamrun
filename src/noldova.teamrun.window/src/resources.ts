@@ -5819,7 +5819,7 @@ export class Resources {
       return Object.isNull(goesOnWith) ? `${listed}.` : `${listed} and ${isOne ? "stays" : "stay"} on ${goesOnWith}.`;
     }
     if (Object.isNull(goesOnWith))
-      return `${who} ${isOne ? "has" : "have"} no other provider that can answer and will stop answering until you give them one.`;
+      return `${who} ${isOne ? "uses" : "use"} it and will stop answering until you give them another provider.`;
     switch (use) {
       case ProviderUse.Own:
         return `${who} ${isOne ? "uses" : "use"} it and ${goes} on with ${goesOnWith}.`;

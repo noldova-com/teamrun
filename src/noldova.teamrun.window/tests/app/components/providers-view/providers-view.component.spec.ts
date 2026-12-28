@@ -1662,8 +1662,8 @@ describe("ProvidersViewComponent", () => {
     expect(document.querySelector(".nol-dialog-title")).toBeNull();
     expect(row("Home").classList).toContain("nol-teamrun-asking");
     expect(texts(".nol-teamrun-question", row("Home"))).toEqual([
-      "Remove it? Its folder and sign-in stay on this computer. @Reviewer and @Tester have no other provider that can answer and will stop answering until you "
-        + "give them one. @Writer only has it in their Sustain list and stays on Codex · Work."]);
+      "Remove it? Its folder and sign-in stay on this computer. @Reviewer and @Tester use it and will stop answering until you give them "
+        + "another provider. @Writer only has it in their Sustain list and stays on Codex · Work."]);
     expect(ProviderIdParams.fromJson(context.parametersOf(MethodName.ProviderRemovalPreview)).providerId).toBe("a2");
     expect(row("Home").querySelector(".nol-teamrun-account, .nol-teamrun-row-menu")).toBeNull();
     expect(texts(".nol-teamrun-plan-cell, .nol-teamrun-limits-cell", row("Home"))).toEqual(["", ""]);
