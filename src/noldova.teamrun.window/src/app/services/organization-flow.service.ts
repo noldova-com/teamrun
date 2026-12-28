@@ -168,6 +168,8 @@ export class OrganizationFlowService {
       this.settle(outbound, OrganizationFlowStage.Sent, OrganizationFlowService.sentDuration);
     else if (OrganizationFlowService.ended.includes(message.status))
       this.settle(outbound, OrganizationFlowStage.Abandoned, Resources.organizationFlowFadeDuration);
+    else if (message.status === MessageStatus.Moved)
+      this.allSignal.update(t => t.filter(u => u.id !== outbound));
   }
 
   private remember(message: Message): void {

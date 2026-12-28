@@ -8251,6 +8251,10 @@ export declare class Resources {
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
   public static readonly idleCompactionNote: string;
+  /**
+   * What the note says instead once the compaction stopped at the account's usage limit.
+   */
+  public static readonly idleCompactionLimitNote: string;
   public static readonly addKind: string;
   public static readonly updateKind: string;
   public static readonly deleteKind: string;
@@ -11421,6 +11425,21 @@ export declare class ActiveRun {
    * @param next The run of the reply that takes over.
    */
   public passStopTo(next: ActiveRun): void;
+
+  /**
+   * True while the reply's turn has stopped at a usage limit and the engine looks for another account, so the reply is still at work.
+   */
+  public get isHeld(): boolean;
+
+  /**
+   * Keeps the reply at work after its turn stopped at a usage limit, until {@link letGo}.
+   */
+  public hold(): void;
+
+  /**
+   * Ends what {@link hold} began, once the reply has its end.
+   */
+  public letGo(): void;
 
   /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
@@ -19263,11 +19282,30 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get workLevel(): number;
 
   /**
-   * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
+   * Keeps the Sustain entries that are out for {@link endHeldAsync}, whose stopped line ends with them in place of the account's reset.
    * @param entries The entries, as `Resources.formatSustainAllOut` gives them, with their resets' times.
-   * @returns A promise that settles once the stopped line is stored.
    */
-  public noteAllOutAsync(entries: TimedText): Promise<void>;
+  public noteAllOut(entries: TimedText): void;
+
+  /**
+   * Ends a reply whose turn stopped at a usage limit when no other account goes on with it: failed with the stopped line, cancelled after a stop, or interrupted by an
+   * update. An idle compaction ends complete with one note that says why it didn't run. Does nothing for a reply that isn't held.
+   * @returns A promise that settles once the end is stored.
+   */
+  public endHeldAsync(): Promise<void>;
+
+  /**
+   * Stores the reply as moved, in the transaction that stores the reply that goes on; {@link tellMoved} follows once that is committed.
+   * @param stored The reply as the transaction reads it; a late step that waits behind the transaction is saved on top of the moved reply.
+   * @param transaction The transaction.
+   * @returns A promise that settles once the reply is stored.
+   */
+  public endMovedAsync(stored: Message, transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Publishes the end {@link endMovedAsync} stored.
+   */
+  public tellMoved(): void;
 
   /**
    * Whether its launch gate refused the start, so no provider turn ran.

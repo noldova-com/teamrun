@@ -166,7 +166,6 @@ export class ReplyTurns {
     let tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
     this.state.turns.set(token, item);
     this.state.beginReply(item, run);
-    this.state.continuing.add(reply.id);
     try {
       const adapter = this.registry.get(requested.kind);
       let [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, asked.get(requested));
@@ -249,7 +248,6 @@ export class ReplyTurns {
       }
     }
     if (run.hasYielded) {
-      this.state.continuing.delete(reply.id);
       await this.waitAgainAsync(item, work);
       return;
     }
@@ -268,12 +266,14 @@ export class ReplyTurns {
   }
 
   private async goOnAsync(item: ReplyWork, run: ReplyRun, work: ReplyWork[]): Promise<void> {
-    const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
-    const wasContinuing = this.state.continuing.delete(item.message.id);
-    if (!Object.isNull(continuation))
-      work.splice(work.indexOf(item) + 1, 0, continuation);
-    else if (wasContinuing)
-      await this.republishFailedAsync(item.message.id);
+    try {
+      const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
+      if (!Object.isNull(continuation))
+        work.splice(work.indexOf(item) + 1, 0, continuation);
+    }
+    finally {
+      await run.endHeldAsync();
+    }
     await this.teammateHandOffs.handOffAsync(item, work);
     item.end();
   }
@@ -355,12 +355,6 @@ export class ReplyTurns {
     await this.messages.updateAsync(failed);
     this.events.publish(new Event(EventName.MessageUpdated, failed.toJson()));
     item.end();
-  }
-
-  public async republishFailedAsync(replyId: string): Promise<void> {
-    const ended = await this.messages.findAsync(replyId);
-    if (!Object.isNull(ended) && ended.status === MessageStatus.Failed)
-      this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
   }
 
   private async compactNowAsync(item: ReplyWork, run: ReplyRun, provider: Provider, requested: RequestedSettings, folder: WorkFolder, session: string,

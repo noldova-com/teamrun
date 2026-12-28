@@ -10,6 +10,7 @@ import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { type ChatMember,
@@ -128,6 +129,7 @@ import type { OwedWakes } from "./owed-wakes.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import type { ModeGate } from "./mode-gate.js";
 import { RunningTools } from "./running-tools.js";
+import { ReplyOrigins } from "./reply-origins.js";
 import { ShownReply } from "./shown-reply.js";
 import { ToolPaths } from "./tool-paths.js";
 import { ToolWindows } from "./tool-windows.js";
@@ -187,6 +189,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
   private heldFor: SteerHold | null = null;
   private failedTurn: TurnResult | null = null;
+  private movedAt: string | null = null;
   private failedAgain: boolean = false;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
@@ -334,9 +337,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.failedTurn?.action === ReplyAction.SignIn;
   }
 
-  public async noteAllOutAsync(entries: TimedText): Promise<void> {
+  public noteAllOut(entries: TimedText): void {
     this.allOut = entries;
-    await this.restateFailureAsync();
   }
 
   public get requested(): RequestedSettings {
@@ -1594,9 +1596,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.failedAgain = await this.isFailedAgainAsync(result);
       if (!Object.isNull(result.limit) && !Object.isNull(this.pool) && !this.leftItsAccount)
         this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
-      const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
-      const failure = this.failureText(result);
-      await this.failAsync(failure.text, kind, this.failurePayload(result, failure));
+      if (Object.isNull(result.limit)) {
+        await this.failTurnAsync(result);
+        return;
+      }
+      this.run.hold();
+      await this.updateProvenanceAsync(false);
       return;
     }
     const interrupted = this.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Interrupted;
@@ -1605,10 +1610,55 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.notePlanFromAnswerAsync();
     if (status === MessageStatus.Cancelled && this.run.isStoppedByUpdate && await this.yieldToUpdateAsync(Resources.stoppedTurnKind))
       return;
+    if (status === MessageStatus.Cancelled)
+      await this.endCancelledAsync();
+    else
+      await this.updateStatusAsync(status, ReplyRun.now());
+  }
+
+  private async endCancelledAsync(): Promise<void> {
     const stopNote = this.run.stopNote;
-    if (status === MessageStatus.Cancelled && !Object.isNull(stopNote))
+    if (!Object.isNull(stopNote))
       await this.appendDetailAsync(DetailKind.Note, stopNote, null);
-    await this.updateStatusAsync(status, ReplyRun.now());
+    await this.updateStatusAsync(MessageStatus.Cancelled, ReplyRun.now());
+  }
+
+  private async failTurnAsync(result: TurnResult): Promise<void> {
+    const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
+    const failure = this.failureText(result);
+    await this.failAsync(failure.text, kind, this.failurePayload(result, failure));
+  }
+
+  public async endHeldAsync(): Promise<void> {
+    if (!this.run.isHeld || Object.isNull(this.failedTurn))
+      return;
+    this.run.letGo();
+    if (this.run.isStoppedByUpdate)
+      await this.interruptForUpdateAsync();
+    else if (this.run.isCancelled)
+      await this.endCancelledAsync();
+    else if (ReplyOrigins.isCompaction(this.message))
+      await this.endUncompactedAsync();
+    else
+      await this.failTurnAsync(this.failedTurn);
+  }
+
+  private async endUncompactedAsync(): Promise<void> {
+    for (const note of this.message.details.filter(t => t.text === Resources.idleCompactionNote))
+      await this.replaceDetailAsync(note, new TurnDetail(note.kind, Resources.idleCompactionLimitNote, note.payload, null));
+    await this.updateStatusAsync(MessageStatus.Completed, ReplyRun.now());
+  }
+
+  public async endMovedAsync(stored: Message, transaction: SqlTransaction): Promise<void> {
+    this.movedAt = ReplyRun.now();
+    await this.messages.updateAsync(stored.withStatus(MessageStatus.Moved, this.movedAt), transaction);
+  }
+
+  public tellMoved(): void {
+    this.run.letGo();
+    const endedAt = this.movedAt;
+    this.message = this.message.withStatus(MessageStatus.Moved, endedAt);
+    this.events.publish(new Event(EventName.MessageUpdated, this.shown.show(this.shown.note(t => t.withStatus(MessageStatus.Moved, endedAt)), true).toJson()));
   }
 
   private async yieldToUpdateAsync(kind: string): Promise<boolean> {
@@ -1623,9 +1673,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return true;
     }
     this.log?.write(Resources.formatReplyEndedByUpdate(this.provenance.requested.kind, kind));
+    await this.interruptForUpdateAsync();
+    return true;
+  }
+
+  private async interruptForUpdateAsync(): Promise<void> {
     await this.appendDetailAsync(DetailKind.Note, Resources.replyInterruptedByUpdate, null);
     await this.updateStatusAsync(MessageStatus.Interrupted, ReplyRun.now());
-    return true;
   }
 
   private usedUp(): PlanUsage | undefined {
@@ -2422,7 +2476,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async saveStepAsync(held: Message, isStreamed: boolean): Promise<boolean> {
-    if (!MessageFacts.isOpenStatus(held.status))
+    if (this.run.isHeld || !MessageFacts.isOpenStatus(held.status))
       return await this.messages.updateHeldAsync(this.message, held, isStreamed) || !await this.isStoredAsync();
     await this.saveAsync(this.message, isStreamed);
     return true;

@@ -489,7 +489,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       (message, path, places) => this.writtenImageFoldersOf(message, path, places), this.projects, this.log);
     this.folderLeaves = new FolderLeaves(services, (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction),
       (chatId, work) => this.track(chatId, work));
-    this.outside = new OutsideMessages(services, callbacks, this.organization, this.state.continuing);
+    this.outside = new OutsideMessages(services, callbacks, this.organization);
     this.toolCalls = new McpToolCalls(services, this.state, callbacks);
     this.permissions = new PermissionAsks(services, this.state, callbacks);
     const sends: ISendPlannerCallbacks = {
@@ -525,7 +525,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain,
-      this.keptSessions, callbacks);
+      this.keptSessions, this.wakes, callbacks);
     this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, this.wakes, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = {
@@ -548,7 +548,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       wakeSenderOfAsync: (wake, transaction) => this.wakeSenderOfAsync(wake, transaction)
     });
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
-      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer);
+      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer, sustain);
   }
 
   public get activeRunCount(): number {
@@ -2145,17 +2145,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       }
     }
     catch (error) {
-      const wasContinuing = this.state.continuing.delete(reply.id);
       this.followed.delete(item);
       this.releaseWake(item);
       failures.push(error);
-      try {
-        if (wasContinuing)
-          await this.replyTurns.republishFailedAsync(reply.id);
-      }
-      catch (unpublished) {
-        failures.push(unpublished);
-      }
       try {
         await this.failPendingRepliesAsync([item], error);
       }
@@ -2595,7 +2587,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           }
           const counted = isEarly || wake.isQuiet ? group.filter(t => wake.watchedIds.includes(t.message.id)) : work;
           const wakeTurns = Math.max(0, wake.turnsSoFar - 1, ...counted.map(t => t.turns)) + 1;
-          if (!isUnfinished && wake.continued.length > 0 && await this.sentToAskerAsync(wake, transaction)) {
+          if (!isUnfinished && wake.continued.some(t => !t.isMove) && await this.sentToAskerAsync(wake, transaction)) {
             await this.wakes.updateAsync(wake.settled(ChatWakeState.Delivered, Resources.wakeSentByItself, wake.hop, wakeTurns), transaction);
             continue;
           }
@@ -3087,7 +3079,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private static hasEnded(message: Message | null): boolean {
     return Object.isNull(message)
-      || [MessageStatus.Completed, MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted].includes(message.status);
+      || [MessageStatus.Completed, MessageStatus.Failed, MessageStatus.Moved, MessageStatus.Cancelled, MessageStatus.Interrupted].includes(message.status);
   }
 
   private static quoteOf(reply: Message): string | null {

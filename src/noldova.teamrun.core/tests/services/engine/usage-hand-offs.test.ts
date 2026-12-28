@@ -72,7 +72,7 @@ export class UsageHandOffsTests {
     await UsageHandOffsTests.ask(host, chat, bob, "every entry out");
 
     Assert.areEqual([work.id, spare.id, spare.id, spare.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Bob:Completed,Bob:Completed,Sam:Failed,Bob:Completed,Rita:Completed", await UsageHandOffsTests.repliesAsync(host, chat));
+    Assert.areEqual("Bob:Moved,Bob:Completed,Bob:Completed,Sam:Failed,Bob:Completed,Rita:Completed", await UsageHandOffsTests.repliesAsync(host, chat));
     Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffsTests.linesAsync(host, chat, true)).join("|"));
   }
 
@@ -296,7 +296,7 @@ export class UsageHandOffsTests {
     await UsageHandOffsTests.ask(host, chat, alice, "start the chain");
 
     Assert.areEqual([other.id, work.id, spare.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Alice:Failed,Alice:Completed,Bob:Completed,Alice:Completed", await UsageHandOffsTests.repliesAsync(host, chat));
+    Assert.areEqual("Bob:Failed,Alice:Moved,Alice:Completed,Bob:Completed,Alice:Completed", await UsageHandOffsTests.repliesAsync(host, chat));
     Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Alice"), (await UsageHandOffsTests.linesAsync(host, chat, true)).join("|"));
   }
 
@@ -320,9 +320,9 @@ export class UsageHandOffsTests {
     host.adapter.limits.clear();
     await UsageHandOffsTests.ask(host, chat, bob, "after");
 
-    Assert.areEqual("Bob:Failed,Bob:Failed", before);
+    Assert.areEqual("Bob:Moved,Bob:Failed", before);
     Assert.areEqual([work.id, spare.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual("Bob:Failed,Bob:Failed,Bob:Completed,Rita:Completed", await UsageHandOffsTests.repliesAsync(host, chat));
+    Assert.areEqual("Bob:Moved,Bob:Failed,Bob:Completed,Rita:Completed", await UsageHandOffsTests.repliesAsync(host, chat));
     Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Rita"), (await UsageHandOffsTests.linesAsync(host, chat, true)).join("|"));
   }
 

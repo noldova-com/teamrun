@@ -56,6 +56,11 @@ export class ChatWakes {
     this.changed();
   }
 
+  public async continueAsync(replyId: string, continuationId: string, transaction: SqlTransaction): Promise<void> {
+    for (const wake of (await this.listAsync(ChatWakeState.Waiting, transaction)).filter(t => t.watchedIds.includes(replyId)))
+      await this.updateAsync(wake.continuedBy(replyId, continuationId, true), transaction);
+  }
+
   public async takeOverAsync(replyId: string, standInId: string, transaction: SqlTransaction, askedId: string | null = null): Promise<void> {
     for (const wake of (await this.listAsync(ChatWakeState.Waiting, transaction)).filter(t => t.watchedIds.includes(replyId)))
       await this.updateAsync(wake.takenOver(replyId, standInId, askedId), transaction);
