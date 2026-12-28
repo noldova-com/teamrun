@@ -14,14 +14,13 @@ import type { McpServerConfig, PermissionMode, PermissionResult, PostToolUseHook
 import "@noldova/context.core";
 import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, ReminderReport, Resources as CoreResources, TimeoutException,
   TurnDetail, type TurnReminder, type TurnTools, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
-import { DetailKind, InstructionKey, type Provider, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { IClaudeMessageStateFrame } from "../../interfaces/i-claude-message-state-frame.js";
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { ClaudeMessageState } from "../../models/claude-message-state.js";
 import { EndedClaudeTask } from "../../models/ended-claude-task.js";
-import type { LeftClaudeWork } from "../../models/left-claude-work.js";
 import type { ClaudeLaunch } from "../../models/claude-launch.js";
 import { LaunchReach } from "../../models/launch-reach.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
@@ -515,17 +514,12 @@ export class ClaudeChat {
     this.stopping ??= this.abortAsync();
   }
 
-  public stop(reason: string | null = null, tells: boolean = false): Promise<void> {
-    this.stopping ??= this.end(reason, tells);
+  public stop(reason: string | null = null): Promise<void> {
+    this.stopping ??= this.end(reason);
     return this.stopping;
   }
 
-  public isOf(provider: Provider | null): boolean {
-    return Object.isUndefined(this.reach) || this.reach.providerId === (provider?.id ?? null);
-  }
-
-  private async end(reason: string | null, tells: boolean): Promise<void> {
-    const left = tells ? [...this.tasks.running, ...this.subAgents.running] : [];
+  private async end(reason: string | null): Promise<void> {
     await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.diagnostics, reason));
     let timer: NodeJS.Timeout | undefined;
     try {
@@ -535,17 +529,6 @@ export class ClaudeChat {
     clearTimeout(timer);
     this.abort.abort();
     this.close();
-    if (left.length === 0)
-      return;
-    await this.closeStepAsync(this.stoppedAgents);
-    for (const work of left)
-      await this.closeStepAsync(this.tellLeftAsync(work));
-  }
-
-  private async tellLeftAsync(work: LeftClaudeWork): Promise<void> {
-    const wake = await work.listener.onWakeAsync(work.wake);
-    if (!Object.isNull(wake))
-      await this.endUnsentWakeAsync(wake);
   }
 
   public retire(cause: string): void {

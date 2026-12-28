@@ -22,10 +22,10 @@ export class LocalWakes {
     this.run = run;
   }
 
-  public async startAsync(wake: TurnWake, listener: ITurnListener, last: TurnRequest, hasEnds: () => boolean): Promise<boolean> {
+  public async startAsync(wake: TurnWake, listener: ITurnListener, last: TurnRequest, hasEnds: () => boolean): Promise<boolean | null> {
     const target = await listener.onWakeAsync(wake);
     if (Object.isNull(target))
-      return false;
+      return null;
     const stop = new AbortController();
     const settled = Promise.withResolvers<boolean>();
     let hasRun = false;

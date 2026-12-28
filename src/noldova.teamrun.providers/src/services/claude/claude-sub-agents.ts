@@ -9,13 +9,12 @@
 import "@noldova/context.core";
 import type { SDKAssistantMessage, SDKPartialAssistantMessage, SDKTaskNotificationMessage, SDKTaskProgressMessage, SDKTaskStartedMessage, SDKTaskUpdatedMessage,
   SDKUserMessage, SDKUserMessageReplay } from "@anthropic-ai/claude-agent-sdk";
-import { TaskEnd, TaskStart, TurnDetail, TurnWake } from "@noldova/teamrun.core";
+import { TaskEnd, TaskStart, TurnDetail } from "@noldova/teamrun.core";
 import { type BackgroundTaskStatus, DetailKind, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import type { IClaudeSubAgent } from "../../interfaces/i-claude-sub-agent.js";
 import type { IKnownClaudeSubAgent } from "../../interfaces/i-known-claude-sub-agent.js";
-import { LeftClaudeWork } from "../../models/left-claude-work.js";
 import { Resources } from "../../resources.js";
 import { ClaudePlan } from "./claude-plan.js";
 import type { ClaudeTurn } from "./claude-turn.js";
@@ -146,11 +145,6 @@ export class ClaudeSubAgents {
       await this.updateAsync(current, { status: Resources.claudeSubAgentStatuses[message.status], toolUses: message.usage?.tool_uses ?? current.agent.toolUses,
         tokens: message.usage?.total_tokens ?? current.agent.tokens, durationMs: message.usage?.duration_ms ?? current.agent.durationMs, summary: message.summary });
     return entry.agent.description;
-  }
-
-  public get running(): readonly LeftClaudeWork[] {
-    return [...this.agents].filter(([, t]) => t.agent.isBackground).flatMap(([toolUseId, { owner, agent }]) => [...this.tasks]
-      .filter(([, id]) => id === toolUseId).map(([taskId]) => new LeftClaudeWork(owner.turnListener, TurnWake.subAgent(taskId, agent.description))));
   }
 
   public async stopAllAsync(): Promise<void> {

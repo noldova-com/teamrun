@@ -234,17 +234,24 @@ export class LocalChatCommands {
   }
 
   private wake(): void {
-    const first = this.ends.find(t => !this.refused.includes(t));
+    const asked = this.ends.filter(t => t.isReported && !this.refused.includes(t));
+    const [first] = asked;
     if (this.isBusy || this.isWaking || Object.isUndefined(first))
       return;
     const waiting = this.ends;
     this.isWaking = true;
-    const reason = new TurnWake(first.taskId, first.text, false, null, false, true, [first.taskId], this.wasStopped);
+    const reason = new TurnWake(first.taskId, first.text, false, null, false, true, asked.map(t => t.taskId), this.wasStopped, [],
+      new Map(asked.map(t => [t.taskId, t.text])));
     void this.wakes.startAsync(reason, first.listener, this.request, () => this.ends.length > 0)
       .catch(LocalChatCommands.failed).then(hasRun => {
         this.isWaking = false;
+        if (Object.isNull(hasRun)) {
+          this.refuse(asked);
+          this.wake();
+          return;
+        }
         if (!hasRun) {
-          this.refuse(this.isBusy ? [first] : this.ends);
+          this.refuse(this.isBusy ? asked : this.ends);
           return;
         }
         if (waiting.every(t => this.ends.includes(t)))

@@ -61,6 +61,30 @@ export class MovedWakesTests {
   }
 
   @TestMethod
+  public async bringsEveryCommandAWakeNamesToTheTeammatesNewAccount(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const team = await MovedWakesTests.arrangeAsync(host);
+    host.adapter.afterDetails = async () => {
+      host.adapter.afterDetails = null;
+      for (const [id, command] of [["item-1", "npm test"], ["item-2", "npm run build"]] as const)
+        await host.adapter.lastListener?.onTaskStartedAsync(new TaskStart(id, command, () => Promise.resolve()));
+    };
+    const old = await MovedWakesTests.askAsync(host, team, "ask one");
+    await MovedWakesTests.moveAsync(host, team);
+
+    await old.onTaskEndedAsync(new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
+    await old.onTaskEndedAsync(new TaskEnd("item-2", BackgroundTaskStatus.Failed, 2));
+    const wake = await old.onWakeAsync(new TurnWake("item-1", "npm test", false, null, false, true, ["item-1", "item-2"], false, [],
+      new Map([["item-1", "npm test"], ["item-2", "npm run build"]])));
+    await host.engine.waitForIdle();
+
+    const told = host.adapter.requests.slice(1).map(t => t.prompt).join("\n");
+    Assert.isNull(wake);
+    Assert.areEqual(2, told.split('Your background command "npm test" (item-1) exited with code 0').length, told);
+    Assert.areEqual(2, told.split('Your background command "npm run build" (item-2) exited with code 2').length, told);
+  }
+
+  @TestMethod
   @TestData(true, false, "The whole review.\nTwo faults.")
   @TestData(false, false, "Agent ended")
   @TestData(false, true, "without a summary")
