@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, Resources, SignInCheck, TurnDetail, UsageLimit } from "@noldova/teamrun.core";
 import {
@@ -130,6 +131,28 @@ export class AccountMovesTests {
     await AccountMovesTests.askAsync(host, chat, "three");
 
     Assert.areEqual([work.id, spare.id, third.id].join(), AccountMovesTests.accountsOf(host));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async movesATeammateBackToItsOwnAccountThoughAnEarlierVersionStoredNoneInUse(isInOneChat: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(AccountMovesTests.hour).toISOString()));
+    await AccountMovesTests.askAsync(host, chat, "one");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(AccountMovesTests.hour + 1);
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE teammates SET json = json_remove(json, '$.worksOn') WHERE id = ?", [bob.id]));
+    const stored = await host.teammates.findAsync(bob.id);
+
+    const [result] = await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], isInOneChat ? chat.id : null, work.id));
+    await AccountMovesTests.askAsync(host, chat, "two");
+    await AccountMovesTests.askAsync(host, chat, "three");
+
+    Assert.isNull(stored?.worksOn);
+    Assert.areEqual(work.id, result?.worksOn?.providerId);
+    Assert.areEqual([work.id, spare.id, work.id, work.id].join(), AccountMovesTests.accountsOf(host));
   }
 
   @TestMethod
