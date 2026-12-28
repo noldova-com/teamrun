@@ -1234,6 +1234,8 @@ describe("McpServersViewComponent", () => {
         for (const shared of rows) {
           AppearanceFixture.expectPixels(rect(part(shared, ".nol-teamrun-status-dot")).left, list.left);
           AppearanceFixture.expectPixels(rect(part(shared, ".nol-teamrun-mcp-chevron")).right, list.right);
+          if (forcedColors !== "active")
+            expect(getComputedStyle(part(shared, ".nol-teamrun-mcp-chevron")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
           FirstLine.expectShared(shared, ".nol-teamrun-item-name", [".nol-teamrun-status-dot", ".nol-teamrun-shared-mcp-on", ".nol-teamrun-mcp-chevron"]);
         }
         AppearanceFixture.expectPixels(list.left, rect(part(element(), ".nol-teamrun-shared-mcp-head .nol-teamrun-mcp-heading")).left);

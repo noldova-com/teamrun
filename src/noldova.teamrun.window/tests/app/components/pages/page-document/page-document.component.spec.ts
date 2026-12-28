@@ -119,13 +119,17 @@ describe("PageDocumentComponent", () => {
     RowSize.expectCorners(title);
   });
 
-  it("says the page couldn't be opened when it went elsewhere and can't be taken back", async () => {
+  it("says the page couldn't be opened when it went elsewhere and can't be taken back, with an icon in the icon color", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const opened = await openAsync();
     opened.failNavigation = true;
 
     opened.emit(WebViewEventKind.State, { address: "https://cdn.jsdelivr.net/elsewhere", title: "", isLoading: true, canGoBack: true, canGoForward: false });
 
     await Wait.until(() => expect(text(".nol-teamrun-page-state-heading")).toBe("This page couldn't be opened"));
+    expect(getComputedStyle(Required.of(element().querySelector(".nol-teamrun-page-state-glyph"))).color)
+      .toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
   });
 
   it("takes the page back to its address when it leaves its origin or path, and leaves it where it is for its own links and history", async () => {
@@ -856,6 +860,9 @@ describe("PageDocumentComponent", () => {
       if (forcedColors === "none")
         expect([".nol-teamrun-page-name", ".nol-teamrun-page-authors"].map(t => getComputedStyle(element().querySelector(t) ?? element()).color))
           .toEqual(["text-strong", "text-muted"].map(t => AppearanceFixture.readColor(FixtureTheme.theme, mode, t)));
+      if (forcedColors === "none")
+        expect(getComputedStyle(Required.of(element().querySelector(".nol-teamrun-page-bar-glyph"))).color)
+          .toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
     });
 
     it("draws More pressed while its menu is open and idle once it closes, keeping its square", async () => {

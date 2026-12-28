@@ -91,7 +91,9 @@ describe("CanvasDocumentComponent", () => {
     expect(tab.view.navigations).toHaveLength(2);
   });
 
-  it("says it couldn't be opened when its view shows another page and refuses to go back to its stage", async () => {
+  it("says it couldn't be opened when its view shows another page and refuses to go back to its stage, with an icon in the icon color", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const tab = await CanvasTab.openAsync(context);
     tab.view.failNavigation = true;
 
@@ -99,6 +101,8 @@ describe("CanvasDocumentComponent", () => {
 
     await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
     expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress, PagesWindow.canvasAddress]);
+    expect(getComputedStyle(PartReads.one(tab.element, ".nol-teamrun-canvas-state-glyph")).color)
+      .toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
   });
 
   it("leaves its view where it is when the view reports a page before the canvas answers, and then goes to its stage once", async () => {

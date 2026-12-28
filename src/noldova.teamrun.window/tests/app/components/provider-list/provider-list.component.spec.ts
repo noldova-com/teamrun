@@ -17,6 +17,8 @@ import { ProviderListComponent } from "../../../../src/app/components/provider-l
 import { UsageLevel } from "../../../../src/app/enums/usage-level";
 import { ProviderListGroup } from "../../../../src/app/models/provider-list-group";
 import { ProviderRow } from "../../../../src/app/models/provider-row";
+import { ResetChoice } from "../../../../src/app/models/reset-choice";
+import { ResetOffer } from "../../../../src/app/models/reset-offer";
 import { UsageMeter } from "../../../../src/app/models/usage-meter";
 import { Resources } from "../../../../src/resources";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
@@ -114,6 +116,18 @@ describe("ProviderListComponent", () => {
         getComputedStyle(PartReads.elementOf(items[0])).backgroundColor !== getComputedStyle(PartReads.elementOf(items[1])).backgroundColor,
         root.querySelectorAll(".nol-teamrun-account-warning, .nol-teamrun-account-command").length])
         .toEqual(["Signed in", "The sign-in expires soon.", "codex login", [true, false], [true, false], [true, false], true, 2]);
+    });
+
+    it("opens a row's full resets with an arrow in the icon color", async () => {
+      const provider = ProviderListHost.provider("a1", "Desk");
+      const choice = new ResetChoice(provider, "r1", "Full reset", "Use it?");
+      fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(provider, "Signed in", "nol-teamrun-status-dot", "me@example.com", "", false,
+        false, false, null, null, "Pro", [], null, null, null, null, new ResetOffer("2 full resets", choice, [choice]))])]);
+
+      await Wait.until(() => expect(PartReads.text(root, ".nol-teamrun-resets-text")).toBe("2 full resets"));
+
+      expect(getComputedStyle(PartReads.one(root, ".nol-teamrun-resets-chevron")).color)
+        .toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
     });
 
     it("shows a limit with no percent without a meter, and a critical meter in its own color, its bar as wide as its percent", async () => {

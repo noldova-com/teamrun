@@ -12,6 +12,9 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, Chat,
   ChatRewoundPayload, ContentClip, ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption, ReplySummary, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { WaitingLineComponent } from "../../../../src/app/components/waiting-line/waiting-line.component";
@@ -178,6 +181,10 @@ describe("WaitingLineComponent", () => {
     expect(folders).toEqual([undefined, "/data"]);
     await part.showAsync(1);
     expect(CutTooltip.of(PartReads.one(part.root, ".nol-teamrun-answer-folder-path"))).toBe("/data");
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    expect(getComputedStyle(PartReads.one(part.root, ".nol-teamrun-answer-folder-glyph")).color)
+      .toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
   });
 
   it("shows a request to control an app in plain words on the opened card", async () => {

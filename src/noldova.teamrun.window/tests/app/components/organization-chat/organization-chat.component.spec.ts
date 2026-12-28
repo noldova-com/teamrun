@@ -1355,6 +1355,8 @@ describe("OrganizationChatComponent", () => {
       const expected = [getComputedStyle(probe).color, getComputedStyle(probe).fontSize];
       probe.remove();
 
+      expect(getComputedStyle(Required.of(element().querySelector(".nol-teamrun-organization-chat-icon"))).color)
+        .toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "icon-color"));
       expect(list.bottom).toBeLessThanOrEqual(composer.top + 0.5);
       AppearanceFixture.expectPixels(composer.bottom, element().getBoundingClientRect().bottom);
       AppearanceFixture.expectPixels(card.left, composer.left + space(3));
