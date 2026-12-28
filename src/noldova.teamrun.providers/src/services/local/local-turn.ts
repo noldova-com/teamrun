@@ -134,7 +134,7 @@ export class LocalTurn {
       if (Object.isNull(answer))
         return;
       const calls = this.callIds.take(answer.toolCalls);
-      const isEndCut = answer.isCut && calls.length === 0 && !this.request.isolated;
+      const isEndCut = answer.isCut && (this.request.requiresCompleteAnswer || calls.length === 0 && !this.request.isolated);
       this.history.push(LocalChatMessage.assistant(isEndCut && answer.content.trim().length === 0 ? LocalResources.answerTooLong : answer.content, calls));
       this.save();
       if (isEndCut)

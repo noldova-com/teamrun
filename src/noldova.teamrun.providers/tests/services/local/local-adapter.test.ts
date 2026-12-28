@@ -1910,6 +1910,16 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async failsACutAnswerToAnotherProgramWithoutRetrying(structured: boolean): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ events: [{ choices: [{ delta: { content: "Partial" }, finish_reason: "length" }] }] });
+    const result = await turn.askIsolatedAsync({ isolated: true, requiresCompleteAnswer: true, ...structured ? { answerSchema: { type: "string" } } : {} });
+    Assert.areEqual(TurnOutcome.Failed, result?.outcome);
+    Assert.areEqual(1, turn.server.bodies.length);
+  }
+
+  @TestMethod
   public async takesACutAnswerToTeamRunsOwnQuestionAsItIsAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ events: [{ choices: [{ delta: { content: "A summary" }, finish_reason: "length" }] }] });
 
@@ -2676,7 +2686,7 @@ class LocalTurn implements AsyncDisposable {
       options.instructions ?? null, options.freshPrompt ?? null, options.environment ?? {}, false, options.tools ?? null, [], null, undefined,
       SharedMcpValues.none, options.instructionsWithoutTools ?? null, options.isolated === true, null, false, options.scratchDirectory ?? null,
       options.extraDirectories ?? [], undefined, undefined, Object.isUndefined(options.summaryHeading) ? undefined
-        : new Map([[InstructionKey.LocalSummary, options.summaryHeading]]), undefined, options.answerSchema);
+        : new Map([[InstructionKey.LocalSummary, options.summaryHeading]]), undefined, options.answerSchema, options.requiresCompleteAnswer);
   }
 
   private providerOf(options: ILocalTurnOptions): Provider | null {

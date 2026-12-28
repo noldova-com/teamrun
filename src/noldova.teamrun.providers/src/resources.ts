@@ -1533,6 +1533,8 @@ export class Resources {
   public static readonly claudeTodoToolsVariable: string = "CLAUDE_CODE_ENABLE_TODO_TOOLS";
   public static readonly enabledValue: string = "1";
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
+  public static readonly claudeAttachmentsOffVariable: string = "CLAUDE_CODE_DISABLE_ATTACHMENTS";
+  public static readonly claudeIsolatedVersion: string = "2.1.290";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
   public static readonly claudeSettingsArgument: string = "--settings";
   public static readonly claudeSettingsDelivery: "argv" = "argv";

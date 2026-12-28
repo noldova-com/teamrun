@@ -12425,6 +12425,8 @@ export declare class TurnRequest {
    * none by default. An adapter builds the texts it adds itself, such as a wake prompt or the role wrapper, with them.
    */
   public readonly instructionEdits: ReadonlyMap<string, string>;
+  /** Whether a length limit must fail even an isolated turn. */
+  public readonly requiresCompleteAnswer: boolean;
   /** The requested JSON form for an isolated answer, or null for plain text. */
   public readonly answerSchema: JsonObject | null;
 
@@ -12454,8 +12456,9 @@ export declare class TurnRequest {
    * @param memory Where the teammate's memory is kept, or `null`, the default.
    * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
-   * @param answerSchema The JSON schema to use for a structured answer from an isolated provider.
    * @param selectServers Selects the shared MCP servers for the turn once its plan is approved, until its signal ends that; none by default.
+   * @param answerSchema The JSON schema to use for a structured answer from an isolated provider.
+   * @param requiresCompleteAnswer Reject a truncated answer to a question from another program.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -12484,7 +12487,8 @@ export declare class TurnRequest {
     delegates?: boolean,
     instructionEdits?: ReadonlyMap<string, string>,
     selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>,
-    answerSchema?: JsonObject | null);
+    answerSchema?: JsonObject | null,
+    requiresCompleteAnswer?: boolean);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a

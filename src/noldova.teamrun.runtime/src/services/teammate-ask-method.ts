@@ -61,7 +61,7 @@ export class TeammateAskMethod implements IMethodHandler {
 
     const requested = new RequestedSettings(provider.kind, teammate.model, teammate.effort, teammate.speed);
     const request = new TurnRequest(provider, this.folder, Resources.formatQuestion(text, schema), requested, null, [], null, null, {}, false, null, [], null,
-      undefined, SharedMcpValues.none, null, true, null, false, null, [], null, false, undefined, undefined, schema);
+      undefined, SharedMcpValues.none, null, true, null, false, null, [], null, false, undefined, undefined, schema, true);
     const listener = new SummaryTurn(null, (windows, at) => this.plans.record(provider.kind, provider.id, windows, at));
     try {
       signal.throwIfAborted();

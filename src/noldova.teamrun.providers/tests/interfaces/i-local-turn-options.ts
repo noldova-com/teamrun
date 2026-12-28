@@ -33,6 +33,7 @@ export interface ILocalTurnOptions {
   readonly environment?: Readonly<Record<string, string>>;
   readonly extraDirectories?: readonly string[];
   readonly scratchDirectory?: string;
+  readonly requiresCompleteAnswer?: boolean;
   readonly answerSchema?: JsonObject;
   readonly summaryHeading?: string;
 }

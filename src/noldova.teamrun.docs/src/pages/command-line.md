@@ -106,7 +106,7 @@ The question gives them no tools, files, permissions or other chats.
 TeamRun creates no chat and keeps neither the question nor the answer in the teammate's usage record.
 Under **Teammates**, the connection shows the last question's usage when the provider reports it.
 
-Claude, Local and Pi's built-in providers support this command.
+Claude Code 2.1.290 or later, Local and Pi's built-in providers support this command.
 Claude and remote Pi models send the question and any answer schema to the chosen provider.
 Local models process the question on this computer.
 Only send text you are willing to share with that provider.
@@ -124,7 +124,8 @@ The schema may use `type`, `description`, `enum`, `properties`, `required`, bool
 TeamRun rejects other keywords, schemas larger than 16,384 UTF-8 bytes and schemas nested more than 12 levels before asking.
 It checks the answer locally and never asks again automatically.
 
-Use `--no-start` to require an already running app and `--timeout` to limit the wait.
+Use `--no-start` to require an already running app and `--timeout` to shorten the wait.
+A question ends after at most ten minutes, even if you specify a longer timeout.
 Ctrl+C cancels the question, as does the calling program ending.
 The command reports these errors in JSON when you use `--json`.
 
@@ -135,6 +136,8 @@ The command reports these errors in JSON when you use `--json`.
 | `UsageExhausted` | 1 | The provider has no usage left. |
 | `InvalidAnswer` | 1 | The reply did not match the schema. |
 | `AskFailed` | 1 | The provider failed to return an answer. |
+| `CallerUnavailable` | 1 | Windows could not identify the calling program. |
+| `Cancelled` | 1 | The program that asked ended. |
 | `Cancelled` | 6 | You interrupted the command. |
 | `DeadlineExceeded` | 6 | The timeout expired. |
 

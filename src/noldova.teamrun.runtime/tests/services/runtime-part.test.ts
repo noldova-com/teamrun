@@ -297,6 +297,7 @@ export class RuntimePartTests {
       Assert.areEqual(0, request.sharedServers.length);
       Assert.areEqual(0, request.extraDirectories.length);
       Assert.areEqual(0, request.attachments.length);
+      Assert.isTrue(request.requiresCompleteAnswer);
       Assert.isTrue(request.prompt.endsWith(text));
       Assert.isFalse(request.prompt.includes("Private role"));
       Assert.areEqual("First paragraph.\n\nSecond paragraph.", result.readString("text"));

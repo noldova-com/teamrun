@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -13,6 +17,7 @@ import { CliCommandException, UsageException } from "@noldova/desktop.cli";
 import { CliPart } from "@noldova/teamrun.cli";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
+import { TemporaryDataDirectory } from "../fixtures/temporary-data-directory.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
 
 @TestClass
@@ -131,6 +136,93 @@ export class AskCommandTests {
   }
 
   @TestMethod
+  public async keepsTheDirectCallerWithoutALauncher(): Promise<void> {
+    const environment = { SystemRoot: process.env["SystemRoot"], ELECTRON_RUN_AS_NODE: "1" };
+    const context = (await RecordingCliContext.activateAsync(environment, "Question", process.platform))
+      .answer("teamrun.teammateList", () => [SampleData.alice.toJson()])
+      .answer("teamrun.teammateAsk", () => ({ text: "Answer" }));
+
+    const result = await context.runAsync("teamrun.ask", { teammate: "Alice", text: "-" });
+
+    Assert.areEqual("Answer", result.text);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async refusesTheQuestionIfWindowsCannotIdentifyTheLauncher(hasRoot: boolean): Promise<void> {
+    using root = new TemporaryDataDirectory();
+    const context = await RecordingCliContext.activateAsync({ SystemRoot: hasRoot ? root.path : undefined, ELECTRON_RUN_AS_NODE: "1" },
+      "Question", "win32");
+    const failure = await Assert.throwsAsync(() => context.runAsync("teamrun.ask", { teammate: "Alice", text: "-" }), CliCommandException);
+
+    Assert.areEqual("CallerUnavailable", failure.code);
+    Assert.areEqual(0, context.requests.length);
+  }
+
+  @TestMethod
+  @TestData("23")
+  @TestData("")
+  public async checksTheWindowsLauncherWithoutGivingItTheQuestion(output: string): Promise<void> {
+    if (process.platform === "win32")
+      return;
+    using root = new TemporaryDataDirectory();
+    const folder = join(root.path, "System32", "WindowsPowerShell", "v1.0");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "powershell.exe"), `#!/bin/sh
+case "$*" in
+  *Question*) exit 1 ;;
+  *"ProcessId=${process.ppid} AND Name='cmd.exe'"*) echo "${output}" ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o700 });
+    const context = (await RecordingCliContext.activateAsync({ SystemRoot: root.path, ELECTRON_RUN_AS_NODE: "1" }, "Question", "win32"))
+      .answer("teamrun.teammateList", () => []);
+
+    await Assert.throwsAsync(() => context.runAsync("teamrun.ask", { teammate: "Alice", text: "-" }), Error);
+    Assert.areEqual(1, context.requests.length);
+  }
+
+  @TestMethod
+  public async watchesTheCallerBehindTheWindowsScriptOrAppImageRelay(): Promise<void> {
+    if (process.platform !== "win32" && process.platform !== "linux")
+      return;
+    const relay = process.platform === "win32"
+      ? spawn(process.env["ComSpec"] ?? "cmd.exe", ["/d", "/c", "set /p waiting="], { windowsHide: true })
+      : spawn(process.execPath, ["-e", "process.stdin.resume()"]);
+    try {
+      await once(relay, "spawn");
+      const ppid = relay.pid;
+      Assert.isDefined(ppid);
+      const input = new PassThrough();
+      const context = new RecordingCliContext();
+      const probes: number[] = [];
+      await new CliPart({ SystemRoot: process.env["SystemRoot"], APPIMAGE: "/tmp/TeamRun.AppImage", ELECTRON_RUN_AS_NODE: "1" }, input, process.platform, {
+        ppid,
+        kill: pid => {
+          probes.push(pid);
+          if (pid === process.pid)
+            throw Object.assign(new Error("Caller ended"), { code: "ESRCH" });
+          return true;
+        }
+      }).activateAsync(context);
+
+      const failure = await Assert.throwsAsync(() => context.runAsync("teamrun.ask", { teammate: "Alice", text: "-" },
+        AbortSignal.timeout(15000)), CliCommandException);
+      Assert.areEqual("Cancelled", failure.code);
+      Assert.isTrue(probes.includes(process.pid));
+      Assert.isNull(relay.exitCode);
+      Assert.isTrue(input.destroyed);
+      Assert.areEqual(0, context.requests.length);
+    }
+    finally {
+      relay.stdin.end();
+      if (Object.isNull(relay.exitCode))
+        await once(relay, "exit");
+    }
+  }
+
+  @TestMethod
   public async stopsReadingWhenTheCallerExitsButNotWhenTheProbeIsDenied(): Promise<void> {
     const input = new PassThrough();
     const context = new RecordingCliContext();
@@ -157,7 +249,13 @@ export class AskCommandTests {
     const context = await RecordingCliContext.activateAsync({}, input);
     const controller = new AbortController();
 
+    const readingStarted = Promise.withResolvers<void>();
+    input.on("newListener", event => {
+      if (event === "readable")
+        readingStarted.resolve();
+    });
     const reading = context.runAsync("teamrun.ask", { teammate: "Alice", text: "-" }, controller.signal);
+    await readingStarted.promise;
     controller.abort();
     await Assert.throwsAsync(() => reading, Error);
 

@@ -15,6 +15,7 @@ import { MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import { AnswerSchema } from "./answer-schema.js";
+import type { CommandCaller } from "./command-caller.js";
 import { CommandInput } from "./command-input.js";
 import type { CommandValues } from "./command-values.js";
 import { RuntimeClient } from "./runtime-client.js";
@@ -24,18 +25,21 @@ export class AskCommand extends TeamRunCommand {
   public readonly name: string = Resources.askCommand;
   private readonly input: Readable;
   private readonly host: Pick<NodeJS.Process, "ppid" | "kill">;
+  private readonly caller: CommandCaller;
 
-  public constructor(client: RuntimeClient, input: Readable, host: Pick<NodeJS.Process, "ppid" | "kill">) {
+  public constructor(client: RuntimeClient, input: Readable, host: Pick<NodeJS.Process, "ppid" | "kill">, caller: CommandCaller) {
     super(client);
     this.input = input;
     this.host = host;
+    this.caller = caller;
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const parent = this.host.ppid;
+    const caller = await this.caller.findAsync(parent, signal);
     const gone = new AbortController();
     const timer = setInterval(() => {
-      if (this.host.ppid !== parent || !this.running(parent))
+      if (this.host.ppid !== parent || !this.running(parent) || (caller !== parent && !this.running(caller)))
         gone.abort();
     }, Resources.callerCheckMilliseconds);
     try {
