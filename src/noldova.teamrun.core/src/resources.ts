@@ -3064,7 +3064,7 @@ export class Resources {
   }
 
   public static formatAccountsFull(names: readonly string[]): string {
-    const last = names.at(-1) ?? String.empty;
+    const last = names.slice(-1).join();
     return names.length < 2 ? `${last} is full.` : `${names.slice(0, -1).join(Resources.listSeparator)} and ${last} are full.`;
   }
 
