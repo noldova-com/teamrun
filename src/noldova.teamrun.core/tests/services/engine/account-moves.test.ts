@@ -189,6 +189,7 @@ export class AccountMovesTests {
 
     Assert.areEqual(spare.id, result?.worksOn?.providerId);
     Assert.areEqual([bob.providerId, spare.id, spare.id].join(), AccountMovesTests.accountsOf(host));
+    Assert.areEqual(spare.id, (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.worksOn?.providerId);
   }
 
   @TestMethod
