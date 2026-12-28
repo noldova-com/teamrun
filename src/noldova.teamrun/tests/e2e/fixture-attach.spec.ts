@@ -194,6 +194,8 @@ test("says that a window which still answers draws nothing, and whether it is vi
   };
 
   const shown = await readAsync();
+  const shot = await page.screenshot();
+  page.screenshot = (): Promise<Buffer> => Promise.resolve(shot);
   await window.evaluate(t => t.hide());
   await page.evaluate(() => {
     globalThis.requestAnimationFrame = (): number => 0;
