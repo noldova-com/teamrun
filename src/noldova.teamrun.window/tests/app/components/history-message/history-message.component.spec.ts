@@ -227,7 +227,9 @@ describe("HistoryMessageComponent", () => {
   };
   const frames = async (done: () => boolean): Promise<void> => {
     const end = performance.now() + FrameWait.hangGuard;
-    for (let frame = 0; (frame < 600 || performance.now() < end) && !done(); frame++) {
+    for (let frame = 0; !done(); frame++) {
+      if (frame >= 600 && performance.now() >= end)
+        throw new Error(`Still waiting after ${frame} frames for ${done}, with the step title "${textOf(".activity-step-title")}".`);
       await new Promise(resolve => requestAnimationFrame(resolve));
       fixture.detectChanges();
     }
