@@ -7,6 +7,7 @@
  */
 
 import type {} from "@vitest/browser-playwright";
+import type { TestContext } from "vitest";
 import { cdp } from "vitest/browser";
 
 import "@noldova/context.core";
@@ -32,20 +33,27 @@ export class RestyledElements {
     performance.mark(`start-${id}`);
     await runAsync();
     performance.mark(`end-${id}`);
-    this.enter("the next work");
+    this.enter("what follows the work");
   }
 
-  public async countAsync(runAsync: () => Promise<void>): Promise<ReadonlyMap<string, number>> {
-    let events: readonly unknown[] = [];
+  public async countAsync({ onTestFailed, onTestFinished }: TestContext, runAsync: () => Promise<void>): Promise<ReadonlyMap<string, number>> {
+    onTestFailed(() => console.error(`Counting the restyled elements: ${this.progress}.`));
     this.enter("the trace's start");
-    await cdp().send("Tracing.start", { categories: RestyledElements.categories, transferMode: "ReportEvents" });
-    this.enter("the first work");
+    const started = cdp().send("Tracing.start", { categories: RestyledElements.categories, transferMode: "ReportEvents" });
+    let ended: Promise<readonly unknown[]> | null = null;
+    const endOnceAsync = (): Promise<readonly unknown[]> => ended ??= started.then(() => this.endAsync());
+    onTestFinished(async () => {
+      await endOnceAsync();
+    });
+    await started;
+    this.enter("the work's preparation");
     try {
       await runAsync();
     }
     finally {
-      events = await this.endAsync();
+      await endOnceAsync();
     }
+    const events = await endOnceAsync();
     return new Map([...this.works].map(([name, id]) => [name, this.restyledIn(events, id)]));
   }
 

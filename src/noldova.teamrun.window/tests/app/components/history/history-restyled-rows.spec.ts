@@ -15,6 +15,9 @@ import { Required } from "../../../fixtures/required.fixture";
 import { RestyledElements } from "../../../fixtures/restyled-elements.fixture";
 
 describe("HistoryComponent restyling the rows it draws", () => {
+  const opening = "the chat's opening";
+  const more = "more rows";
+
   const showChatAsync = async (messages: number, { signal, onTestFinished }: TestContext, runAsync: (feed: OtherChatsFeed) => Promise<void>): Promise<void> => {
     signal.throwIfAborted();
     const feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]);
@@ -39,38 +42,42 @@ describe("HistoryComponent restyling the rows it draws", () => {
     }
   };
 
-  it("restyles what it draws once while a chat opens, not again for every page of rows, and then only the rows that come", async context => {
+  const expectDrawnOnce = (restyled: number | undefined, drawn: number): void => {
+    expect.soft(restyled).toBeGreaterThan(drawn / 2);
+    expect.soft(restyled).toBeLessThan(drawn * 2);
+  };
+
+  it("restyles what it draws once while a chat of 60 messages opens, and then only the rows that come", async context => {
     const trace = new RestyledElements();
-    context.onTestFailed(() => console.error(`Counting the restyled elements: ${trace.progress}.`));
-    const sizes = [60, 240];
     const drawn = new Map<string, number>();
-    const more = "more rows";
 
-    const restyled = await trace.countAsync(async () => {
-      for (const size of sizes) {
-        await showChatAsync(size, context, async feed => {
-          await trace.workAsync(`${size} messages`, () => feed.openAsync());
-          drawn.set(`${size} messages`, feed.view.element().querySelectorAll("*").length);
-        });
-      }
-      await showChatAsync(60, context, async feed => {
-        await feed.openAsync();
-        const slot = Required.of(feed.all(".nol-virtual-list-slot").at(-1));
-        const added = document.importNode(slot, true);
-        await trace.workAsync(more, () => {
-          slot.after(added);
-          added.getBoundingClientRect();
-          return Promise.resolve();
-        });
-        drawn.set(more, added.querySelectorAll("*").length);
+    const restyled = await trace.countAsync(context, () => showChatAsync(60, context, async feed => {
+      await trace.workAsync(opening, () => feed.openAsync());
+      drawn.set(opening, feed.view.element().querySelectorAll("*").length);
+      const slot = Required.of(feed.all(".nol-virtual-list-slot").at(-1));
+      const added = document.importNode(slot, true);
+      await trace.workAsync(more, () => {
+        slot.after(added);
+        added.getBoundingClientRect();
+        return Promise.resolve();
       });
-    });
+      drawn.set(more, added.querySelectorAll("*").length);
+    }));
 
-    for (const name of sizes.map(t => `${t} messages`)) {
-      expect.soft(restyled.get(name), name).toBeGreaterThan(Required.of(drawn.get(name)) / 2);
-      expect.soft(restyled.get(name), name).toBeLessThan(Required.of(drawn.get(name)) * 2);
-    }
+    expectDrawnOnce(restyled.get(opening), Required.of(drawn.get(opening)));
     expect.soft(restyled.get(more), more).toBeGreaterThan(0);
     expect.soft(restyled.get(more), more).toBeLessThan(Required.of(drawn.get(more)) * 2);
+  });
+
+  it("restyles what it draws once while a chat of 240 messages opens, not again for every page of rows", async context => {
+    const trace = new RestyledElements();
+    let drawn = 0;
+
+    const restyled = await trace.countAsync(context, () => showChatAsync(240, context, async feed => {
+      await trace.workAsync(opening, () => feed.openAsync());
+      drawn = feed.view.element().querySelectorAll("*").length;
+    }));
+
+    expectDrawnOnce(restyled.get(opening), drawn);
   });
 });
