@@ -6156,8 +6156,19 @@ export declare class Resources {
   public static readonly selectSameMessage: string;
   /** The module with `StoredValues`, beside `WorkerMessagePreparer`. */
   public static readonly storedValuesModule: string;
-  /** The program of the worker that makes a message's short form: it loads `workerData.module` and answers with what `prepare` returns. */
+  /**
+   * The program of the worker that makes a message's short form: it loads `workerData.module` and, unless `workerData.state` says that it was stopped
+   * before, answers with what `prepare` returns.
+   */
   public static readonly storedValuesWorkerScript: string;
+  /** The state of a worker that hasn't begun to prepare its message: it can still be ended at once. */
+  public static readonly workerWaiting: number;
+  /** The state of a worker that prepares its message or has done so: it ends by itself. */
+  public static readonly workerPreparing: number;
+  /** The state of a worker that was stopped before it began: it prepares nothing. */
+  public static readonly workerStopped: number;
+  /** The longest wait, in milliseconds, for the end of a worker that has begun to prepare its message. */
+  public static readonly workerEndLimit: number;
   /** A prepared message's field with how long the whole message is, in the worker's answer. */
   public static readonly storedLengthField: string;
   /** A prepared message's field with the values it leaves out, in the worker's answer. */
@@ -13025,7 +13036,8 @@ export interface IMessagePreparer {
   /**
    * Does the work of `StoredValues.prepare`.
    * @param json The message's whole JSON.
-   * @param signal Ends the wait at once.
+   * @param signal Stops the work: at once while it hasn't begun. Work that has begun may be waited for first, no longer than the preparer's own
+   *   limit, and is not returned even when it ends well.
    * @returns A promise of what to store; it rejects when the work fails or is stopped.
    */
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
@@ -13216,12 +13228,16 @@ export declare class DamagedSteps {
   public static isSame(damaged: JsonValue, whole: JsonValue): boolean;
 }
 
-/** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
+/**
+ * Prepares each message on a worker thread of its own, which ends with its answer. A stop ends a worker that hasn't begun yet, and waits for one that has,
+ * but no longer than its limit: Node.js can end the whole process when a thread is ended while it compresses or unpacks.
+ */
 export declare class WorkerMessagePreparer implements IMessagePreparer {
   /**
    * @param threshold The fewest characters a value needs to be stored.
+   * @param endLimit The longest wait, in milliseconds, for the end of a worker that has begun; `Resources.workerEndLimit` when left out.
    */
-  public constructor(threshold: number);
+  public constructor(threshold: number, endLimit?: number);
   /**
    * @throws {MessageWorkerException} As the rejection of the promise, when the worker ended without an answer.
    * @throws {JsonException} As the rejection of the promise, when its answer isn't a prepared message.
@@ -13268,7 +13284,10 @@ export declare class MessageShortening implements AsyncDisposable {
   /** Waits for the run to end; it never rejects. */
   public whenEndedAsync(): Promise<void>;
 
-  /** Stops the run without waiting for the worker, and waits only for a swap that has begun. */
+  /**
+   * Stops the run, so it begins no new swap. It ends a worker that hasn't begun its message yet at once, and waits for one that has, no longer than
+   * the preparer's limit, `Resources.workerEndLimit` by default. A swap that has begun is waited for to its end.
+   */
   public [Symbol.asyncDispose](): Promise<void>;
 }
 
@@ -14752,7 +14771,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public whenReclaimedAsync(): Promise<void>;
 
   /**
-   * Stops `messageShortening` without waiting for its worker and a running reclaim after its current step, waits for it, then closes the connection.
+   * Stops `messageShortening`, waiting for its worker up to `Resources.workerEndLimit` when that prepares a message, and a running reclaim after its
+   * current step, waits for it, then closes the connection.
    * @returns A promise that resolves once the connection is closed.
    */
   public override [Symbol.asyncDispose](): Promise<void>;
