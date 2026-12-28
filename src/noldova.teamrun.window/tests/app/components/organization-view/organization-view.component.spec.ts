@@ -2767,7 +2767,7 @@ describe("OrganizationViewComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("draws the view, its borderless canvas and its messages on the panel's colour, the canvas's half-pixel dots a rem apart, the messages behind a 1px line in the border colour, in light and dark", async () => {
+    it("paints nothing behind itself, over the card the window draws, its borderless canvas on the panel's colour, the canvas's half-pixel dots a rem apart, the messages behind a 1px line in the border colour, in light and dark", async () => {
       await create();
       await Wait.until(() => {
         const messages = one("aside.messages");
@@ -2785,7 +2785,7 @@ describe("OrganizationViewComponent", () => {
         const rem = getComputedStyle(document.documentElement).fontSize;
 
         expect([getComputedStyle(element()).backgroundColor, getComputedStyle(one(".chart > nol-canvas")).backgroundColor, style.borderLeftColor, style.borderLeftStyle,
-          style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual([...expected.slice(0, 1), ...expected, "solid", "1px", "0px", "0px", "0px"]);
+          style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual(["rgba(0, 0, 0, 0)", ...expected, "solid", "1px", "0px", "0px", "0px"]);
         expect([canvas.backgroundImage, canvas.backgroundSize, canvas.borderTopWidth, canvas.borderLeftWidth, canvas.borderTopLeftRadius])
           .toEqual([`radial-gradient(${dot} 0.5px, rgba(0, 0, 0, 0) 0.5px)`, `${rem} ${rem}`, "0px", "0px", "0px"]);
       });
