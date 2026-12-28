@@ -56,6 +56,12 @@ A change to the app's dependencies, or to the TeamRun packages' own dependencies
 `@noldova/desktop.build` hashes `app/package-lock.json` into the app's build inputs, so the build id it writes changes with the app's registry packages, but not with TeamRun's code.
 TeamRun's packages come from the checkout's build, never from a release, so the app always runs the code beside it, and `npm run install:app` and `npm run lock:app` refuse an `app/package.json` that pins `@noldova/teamrun` at anything but the root `package.json`'s version.
 `npm run build:app` builds the app with `npm run build` in `app/`.
+`npm run bundle:app` then puts the code of the app's installed `@noldova/` packages into a few files per package with Noldova Desktop's `bundle`, as a packaged app has it, so the app starts sooner; CI does it for the end-to-end specs on Windows.
+It runs once for an install.
+`npm run install:app` and `npm run build:app` bring the separate files back, and the install removes `app/source-stacks.mjs`, which Noldova Desktop writes for the bundled code's error stacks and takes as the sign of an earlier bundling.
+`desktop.unbundledPackages` in `app/package.json` names the packages that stay as they are.
+The script fails when another package can't be bundled, and when the list names one that can; Noldova Desktop's output gives each package's reason, so a package's new version can need a change to the list.
+Afterwards it puts back the Browser package's own files, which some specs' fixtures read by path; the app doesn't load them.
 `npm run package:app` packages the built app with `npm run package` in `app/`, and `npm run package:smoke` installs, starts and quits that package with `npm run package:smoke` there, so the Flake proof can repeat the smoke: on Linux it needs a display, as the proof's `display` input gives it.
 CI's package job runs the same two scripts of `app/` there through Noldova Desktop's package workflow, which also removes libfuse2 on Linux and runs the smoke a second time with the AppImage's extract-and-run; these scripts do neither.
 `npm run seed:stress` installs the app the same way and writes a synthetic chat of 10,000 messages into its development data folder, as the app's [README](app/README.md#a-chat-at-size) says.
@@ -716,6 +722,7 @@ It uses the shared Flake proof workflow, with `display` on Linux alone, so Windo
 GitHub doesn't start that workflow for any other pull request, so it can't be a required check; read its result beside the others before merging.
 `end-to-end-targets` takes the same list as `targets` through the YAML anchor `targets`, so a target added there is tested end to end too.
 It builds the packages as a target's job does, then runs `npm run install:app && npm run build:app`, which the `end-to-end-prepare` input names; `build:app` downloads Electron's binary.
+On Windows it also runs `npm run bundle:app`, since reading thousands of small files is most of an app's start there; a package that can't be bundled fails the job, and Linux and macOS test the separate files.
 It then runs `npm run test:e2e`, on Linux under Xvfb with a session bus of its own, an unlocked keyring and a tray host, and on Windows and macOS in the runner's own desktop session, and stops the test three minutes before the job's 55 minutes run out, so its report is still kept.
 On Linux the tray host owns `org.kde.StatusNotifierWatcher` and `org.freedesktop.Notifications` on that bus, as a Linux desktop with a tray does, so the app keeps running in the tray when its window closes; the tray test in `browser-restore.spec.ts` runs there rather than skips, and fails when the app finds no tray host.
 `npm run test:e2e` runs `scripts/end-to-end-test.ts`, which first type-checks the specs and fixtures in `src/noldova.teamrun/tests/e2e/` with its own `tsconfig.json`, as strict as the app's code, then runs the specs with Playwright's test runner, from the Angular project's `playwright`, and writes its report to `_build/e2e/`, which a failed job keeps as the artifact `end-to-end-report-<target>-<attempt>`, such as `end-to-end-report-windows-x64-1`, for the days `versions.yml` keeps a run's artifacts.
@@ -835,6 +842,8 @@ An end-to-end spec runs as the end-to-end job runs it: `npm run build`, then `in
 ```bash
 gh workflow run flake-proof.yml --ref <branch> -f script=test:e2e -f "prepare=install:app build:app" -f display=true -f "filter=<file>.spec.ts:<line>" -f runs=10 -f targets=linux-x64
 ```
+
+On Windows the end-to-end job also bundles the app, so a proof there takes `-f "prepare=install:app build:app bundle:app"`, and leaves `display` off.
 
 | Input | What it takes | Default |
 |---|---|---|

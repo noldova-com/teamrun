@@ -6,19 +6,26 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 import "@noldova/context.core";
 
 export class FilterListAddresses {
-  private static readonly RESOURCES: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..",
-    "app", "node_modules", "@noldova", "browser", "src", "resources.js");
+  private static readonly PACKAGE: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..", "app", "node_modules", "@noldova", "browser");
+  private static readonly CODE_EXTENSION: string = ".js";
   private static readonly LIST: RegExp = /filterSources\s*=\s*\[(?<entries>[^\]]*)\]/u;
   private static readonly ENTRY: RegExp = /new FilterSource\(\s*"[^"]+",\s*"(?<address>https:[^"]+)"(?:,\s*(?:true|false))*\s*\)/gu;
 
   public static read(): readonly string[] {
-    return FilterListAddresses.addressesIn(readFileSync(FilterListAddresses.RESOURCES, "utf8"));
+    const holding = readdirSync(FilterListAddresses.PACKAGE, { recursive: true, encoding: "utf8" })
+      .filter(t => t.endsWith(FilterListAddresses.CODE_EXTENSION))
+      .map(t => readFileSync(path.join(FilterListAddresses.PACKAGE, t), "utf8"))
+      .filter(t => FilterListAddresses.LIST.test(t));
+    const [source] = holding;
+    if (Object.isUndefined(source) || holding.length > 1)
+      throw new Error(`Browser's filter lists are in ${holding.length} of its code files, not in one.`);
+    return FilterListAddresses.addressesIn(source);
   }
 
   public static addressesIn(source: string): readonly string[] {
