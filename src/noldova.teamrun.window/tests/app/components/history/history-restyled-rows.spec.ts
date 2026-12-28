@@ -33,9 +33,13 @@ describe("HistoryComponent restyling the rows it draws", () => {
     return [feed, restyled];
   };
 
-  const watchOpeningAsync = async (messages: number, drawing: number, context: TestContext): Promise<[HTMLElement[], RestyledElements]> => {
+  const inside = (parts: readonly HTMLElement[], selector: string): HTMLElement[] => parts.flatMap(t => [...t.querySelectorAll<HTMLElement>(selector)]);
+
+  const watchOpeningAsync = async (messages: number, drawing: number, selector: string,
+    context: TestContext): Promise<[number, HTMLElement[], RestyledElements]> => {
     const [feed, restyled] = prepare(messages, "2000px", context);
     let rows: HTMLElement[] = [];
+    let elements: HTMLElement[] = [];
     let drawings = 0;
     const observer = new MutationObserver(() => {
       const drawn = feed.all(".nol-virtual-list-slot");
@@ -43,8 +47,10 @@ describe("HistoryComponent restyling the rows it draws", () => {
         return;
       rows = drawn;
       drawings++;
-      if (drawings === drawing)
-        restyled.watch();
+      if (drawings < drawing)
+        return;
+      elements = inside(rows, selector);
+      restyled.watch();
     });
     context.onTestFinished(() => observer.disconnect());
     observer.observe(feed.view.element(), { childList: true, subtree: true });
@@ -54,34 +60,36 @@ describe("HistoryComponent restyling the rows it draws", () => {
     expect(drawings).toBe(drawing);
     expect(feed.all(".nol-virtual-list-slot").length).toBeGreaterThan(rows.length);
     expect(rows.every(t => t.isConnected)).toBe(true);
-    return [rows, restyled];
+    return [rows.length, elements, restyled];
   };
 
   const countRows = (feed: OtherChatsFeed): number => feed.all("nol-teamrun-history-message").length;
 
-  const inside = (parts: readonly HTMLElement[], selector: string): HTMLElement[] => parts.flatMap(t => [...t.querySelectorAll<HTMLElement>(selector)]);
+  const countReplaced = (elements: readonly HTMLElement[]): number => elements.filter(t => !t.isConnected).length;
 
   const countRestyled = (restyled: RestyledElements, elements: readonly HTMLElement[]): number => {
-    const changed = Required.of(elements[0]);
+    const changed = Required.of(elements.find(t => t.isConnected));
     changed.style.order = "1";
     const found = new Set(restyled.found());
     expect(found.has(changed)).toBe(true);
     return elements.filter(t => t !== changed && found.has(t)).length;
   };
 
-  it.for([60, 240])("restyles at most one element in each text of its first rows while a chat of %s messages opens", async (messages, context) => {
-    const [rows, restyled] = await watchOpeningAsync(messages, 1, context);
+  it.for([60, 240])("renews at most as many elements in its first texts as there are texts while a chat of %s messages opens", async (messages, context) => {
+    const [rows, inTexts, restyled] = await watchOpeningAsync(messages, 1, ".nol-message-content *", context);
 
-    expect(countRestyled(restyled, inside(rows, ".nol-message-content *"))).toBeLessThanOrEqual(rows.length);
+    expect(countReplaced(inTexts)).toBeLessThanOrEqual(rows);
+    expect(countRestyled(restyled, inTexts)).toBeLessThanOrEqual(rows);
   });
 
-  it.for([60, 240])("leaves the rows of its first two drawings as they are while a chat of %s messages opens", async (messages, context) => {
-    const [rows, restyled] = await watchOpeningAsync(messages, 2, context);
+  it.for([60, 240])("restyles fewer elements in its first two drawings than they have rows while a chat of %s messages opens", async (messages, context) => {
+    const [rows, inRows, restyled] = await watchOpeningAsync(messages, 2, "*", context);
 
-    expect(countRestyled(restyled, inside(rows, "*"))).toBeLessThan(rows.length);
+    expect(countReplaced(inRows)).toBe(0);
+    expect(countRestyled(restyled, inRows)).toBeLessThan(rows);
   });
 
-  it.for([60, 240])("leaves the texts it has drawn as they are while a chat of %s messages draws more rows", async (messages, context) => {
+  it.for([60, 240])("restyles fewer elements in its drawn texts than there are texts while a chat of %s messages draws more", async (messages, context) => {
     const [feed, restyled] = await watchAsync(messages, "600px", context);
     const texts = feed.all(".nol-message-content");
     const inTexts = inside(texts, "*");
@@ -93,7 +101,7 @@ describe("HistoryComponent restyling the rows it draws", () => {
     context.signal.throwIfAborted();
 
     expect(countRows(feed)).toBeGreaterThan(40);
-    expect(inTexts.every(t => t.isConnected)).toBe(true);
+    expect(countReplaced(inTexts)).toBe(0);
     expect(countRestyled(restyled, inTexts)).toBeLessThan(texts.length);
   });
 
