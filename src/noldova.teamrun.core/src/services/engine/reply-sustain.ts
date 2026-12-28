@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { AuthStatus, type ChatMember, ChatMemberParams, Event, EventName, type Message, MessageAuthor, type Provider,
+import { AuthStatus, type ChatMember, ChatMemberParams, ChatMemberSettings, Event, EventName, type Message, MessageAuthor, type Provider,
   RequestedSettings, type Teammate, TeammateFallback, type WrittenTime } from "@noldova/teamrun.protocol";
 
 import { SessionCarry } from "../../enums/session-carry.js";
@@ -28,7 +28,7 @@ import { MovedSettings } from "../../models/moved-settings.js";
 import { NextSettings } from "../../models/next-settings.js";
 import { PlacedReply } from "../../models/placed-reply.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SustainChoice } from "../../models/sustain-choice.js";
+import type { SustainChoice } from "../../models/sustain-choice.js";
 import { SustainedSettings } from "../../models/sustained-settings.js";
 import { TimedText } from "../../models/timed-text.js";
 import { Resources } from "../../resources.js";
@@ -46,6 +46,7 @@ import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import { EarlyNotes } from "./early-notes.js";
 import type { EngineServices } from "./engine-services.js";
+import type { ReplyAccounts } from "./reply-accounts.js";
 import type { KeptSessions } from "./kept-sessions.js";
 import { ParticipantContext } from "./participant-context.js";
 import { ReplyOrigins } from "./reply-origins.js";
@@ -70,6 +71,7 @@ export class ReplySustain {
   private readonly attempts: SustainAttempts;
   private readonly summaries: HandoverSummaries;
   private readonly sustain: SustainRouter;
+  private readonly accounts: ReplyAccounts;
   private readonly keptSessions: KeptSessions;
   private readonly wakes: ChatWakes;
   private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
@@ -81,8 +83,8 @@ export class ReplySustain {
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
 
   public constructor(services: EngineServices, state: TurnState, timer: ITimer, planUsage: IPlanUsageService | null, limits: AccountLimits,
-    attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, keptSessions: KeptSessions, wakes: ChatWakes,
-    callbacks: IEngineCallbacks) {
+    attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, accounts: ReplyAccounts,
+    keptSessions: KeptSessions, wakes: ChatWakes, callbacks: IEngineCallbacks) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -99,6 +101,7 @@ export class ReplySustain {
     this.attempts = attempts;
     this.summaries = summaries;
     this.sustain = sustain;
+    this.accounts = accounts;
     this.keptSessions = keptSessions;
     this.wakes = wakes;
     this.startedRequestedAsync = callbacks.startedRequestedAsync;
@@ -141,13 +144,12 @@ export class ReplySustain {
 
   private async choiceOfAsync(chosen: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
     tried: Iterable<string>): Promise<SustainChoice> {
-    const teammate = await this.chats.teammateInAsync(chosen, chatId);
-    const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
-    const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id));
-    const current = await this.sustain.currentOfAsync(teammate, member);
-    const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, outside)]);
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, undefined,
-      await this.sustain.pinnedOfAsync(teammate, member)));
+    return this.accounts.choiceInAsync(chosen, chatId, outside, new ChatMemberSettings(prepared.model, prepared.effort), tried);
+  }
+
+  public async canStartAsync(item: ReplyWork): Promise<boolean> {
+    const choice = await this.chosenAsync(item);
+    return !Object.isNull(choice) && (await this.accounts.accountOfAsync(choice)).canReply;
   }
 
   private async fallbackSettingsAsync(teammate: Teammate, entry: TeammateFallback, kind: string, chatId: string, outside: boolean): Promise<RequestedSettings> {

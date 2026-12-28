@@ -45,8 +45,7 @@ export class SustainRouter {
     const entries: SustainEntry[] = [];
     for (const entry of teammate.takeOvers)
       entries.push(await this.entryOfAsync(entry, tried, await this.usableAsync(entry.providerId, transaction), transaction));
-    const isAway = !Object.isNull(current) && entries.some(t => t.isOn(current));
-    const first = await this.entryOfAsync(own, tried, !isAway || await this.usableAsync(own.providerId, transaction), transaction);
+    const first = await this.entryOfAsync(own, tried, await this.usableAsync(own.providerId, transaction), transaction);
     return new SustainOrder(first, entries, teammate.ownEntry, teammate.resetsSoonestFirst).leftFrom(current, pinned)[0]?.entry ?? null;
   }
 

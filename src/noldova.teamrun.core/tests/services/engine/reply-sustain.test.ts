@@ -1005,9 +1005,9 @@ export class ReplySustainTests {
   }
 
   @TestMethod
-  public async startsNoContinuationWhenTheTeammatesOwnAccountCanNoLongerReply(): Promise<void> {
+  public async continuesOnTheNextEntryWhenTheTeammatesOwnAccountCanNoLongerReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     host.adapter.limits.set(work.id, new UsageLimit(null));
     host.adapter.afterDetails = async (): Promise<void> => {
       await host.providers.setEnabledAsync(new ProviderEnabledParams(work.id, false));
@@ -1015,8 +1015,8 @@ export class ReplySustainTests {
 
     await ReplySustainTests.ask(host, chat, bob, "one");
 
-    Assert.areEqual(work.id, host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual(1, (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === bob.id).length);
+    Assert.areEqual([work.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(`${MessageStatus.Moved},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
   }
 
   @TestMethod

@@ -359,7 +359,7 @@ export class ReplyTurns {
     const provenance = item.provenance;
     const provider = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind)
       : await this.providers.findAsync(provenance.providerId);
-    const reason = provider?.enabled === false ? Resources.formatProviderDisabled(provider.label)
+    const reason = provider?.enabled === false && !await this.replySustain.canStartAsync(item) ? Resources.formatProviderDisabled(provider.label)
       : state === FolderState.Present ? null
         : state === FolderState.Missing
           ? isAttached ? Resources.formatAttachedFolderMissing(folder.path) : Resources.formatWorkFolderMissing(folder.path)

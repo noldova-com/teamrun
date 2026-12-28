@@ -1,0 +1,53 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { SqlTransaction } from "@noldova/context.data.sql";
+import { type ChatMemberSettings, ChatMemberParams, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+
+import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import { NextAccount } from "../../models/next-account.js";
+import { SustainChoice } from "../../models/sustain-choice.js";
+import type { SustainRouter } from "../sustain/sustain-router.js";
+import type { EngineServices } from "./engine-services.js";
+
+export class ReplyAccounts {
+  private readonly services: EngineServices;
+  private readonly sustain: SustainRouter;
+  private readonly canReply: IEngineCallbacks["canReply"];
+  private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
+
+  public constructor(services: EngineServices, sustain: SustainRouter, callbacks: IEngineCallbacks) {
+    this.services = services;
+    this.sustain = sustain;
+    this.canReply = callbacks.canReply;
+    this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
+  }
+
+  public async nextInAsync(called: Teammate, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<NextAccount> {
+    return this.accountOfAsync(await this.choiceInAsync(called, chatId, outside, null, [], transaction), transaction);
+  }
+
+  public async accountOfAsync({ own, entry }: SustainChoice, transaction?: SqlTransaction): Promise<NextAccount> {
+    const { providers, registry } = this.services;
+    const home = await providers.findAsync(own.providerId, transaction);
+    const provider = await providers.findAsync(entry.providerId, transaction);
+    return new NextAccount(provider, !Object.isNull(home) && registry.has(home.kind) && this.canReply(provider));
+  }
+
+  public async choiceInAsync(called: Teammate, chatId: string, outside: boolean, prepared: ChatMemberSettings | null, tried: Iterable<string>,
+    transaction?: SqlTransaction): Promise<SustainChoice> {
+    const member = await this.services.chats.findMemberAsync(new ChatMemberParams(chatId, called.id), transaction);
+    const teammate = called.inChat(member?.settings ?? null);
+    const { model, effort } = prepared ?? teammate.settingsWith(member?.settings ?? null);
+    const own = new TeammateFallback(teammate.providerId, model, effort);
+    const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, outside, transaction)]);
+    const current = await this.sustain.currentOfAsync(teammate, member, transaction);
+    const pinned = await this.sustain.pinnedOfAsync(teammate, member, transaction);
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, transaction, pinned));
+  }
+}

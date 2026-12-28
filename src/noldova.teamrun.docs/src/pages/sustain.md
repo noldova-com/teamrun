@@ -77,6 +77,10 @@ With Sustain off, or with no entry after the first, nothing takes over there eit
 
 To choose any other entry yourself, use [Move to provider](#moving-a-teammate-yourself).
 
+An entry that is turned off or signed out is passed over, the teammate's own too.
+So a teammate goes on where it works now when you turn its own account off, and one that was on its own account goes on with the next entry.
+It can't answer only when no entry in its list can, and nothing asks you to sign in while another entry works.
+
 A turn never changes entry while it runs.
 Each reply shows which account, model and effort answered it.
 
