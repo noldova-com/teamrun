@@ -91,7 +91,7 @@ When no entry has usage left at a turn's start, the turn runs on the first entry
 - **In one chat:** open that chat's row menu instead.
   Each teammate in the chat that has the account in its own list moves, in that chat only; the menu says who stays.
 
-Each entry shows what is left of its usage and when it resets, and the one in use is marked.
+Each entry shows how much usage it has left and when it resets, when the provider gives those details, and the one in use is marked.
 One that is used up, turned off or signed out can't be chosen, and says so.
 **Move to provider** isn't shown for a teammate with Sustain off or with no entry after the first.
 

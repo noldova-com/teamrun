@@ -24,9 +24,10 @@ That pull request also adds the release's notes for people who use the app to th
 
 ### Changed
 
-- **A teammate stays on an account until it is used up:** with **Continue elsewhere when a limit is hit** on, a teammate that went on with another account now stays there, in all its chats, until that one is used up too, and no longer goes back as soon as its own account resets (#3124).
+- **A teammate stays on an account until it is used up:** with **Continue elsewhere when a limit is hit** on, a teammate that went on with another account now stays there until that one is used up too, and no longer goes back as soon as its own account resets (#3124).
+  That holds in all its chats but those where you chose its provider yourself.
   Then it goes on with the account whose usage resets soonest, its own included, or with the next one in your list when you turned that option off.
-  From another kind of provider, such as Codex for a Claude Code teammate, it still comes back as soon as one of its own kind's accounts has usage.
+  If TeamRun switched it to another kind of provider by itself, such as from Claude Code to Codex, it still comes back as soon as one of its own kind's accounts has usage.
   Choose another account yourself, and the next reply runs there.
   The teammate's dialog marks the account in use.
 - **Going on with another account is one quiet line:** when a teammate's account is full and it goes on with another one, the chat shows one reply with a line such as "6:36 PM · Monday is full, Builder goes on with Tuesday", in place of a failed reply, the provider's limit text and a notification (#3097).
@@ -39,7 +40,7 @@ That pull request also adds the release's notes for people who use the app to th
 - **Background results and reminders reach a teammate that moved to another account:** when a command, a sub-agent or a reminder from before the move wakes it, it goes on by itself on the account it uses now, with the whole result (#3095).
   It also knows which of its commands still run after the move.
 - **The status bar shows the account a teammate works on now:** when a teammate goes on with another account at a usage limit, the status bar shows that account's usage and no longer the full one's (#3096).
-  With more than one account of a provider, the account's name stands before the numbers, such as "Work · Week 77%", and the tooltip lists every account the teammate may use, a line each, with its usage and reset.
+  With more than one account of a provider, the account's name stands before the numbers, such as "Work · Week 77%", and the tooltip lists every account the teammate may use, a line each, with its usage and reset when the provider gives them.
   A member's tooltip names the account and model it goes on with.
   That tooltip and the message box say Used up only when no account is left, and the context gauge stays when the teammate changes accounts.
 - **A crash while TeamRun closes:** closing TeamRun now gives a worker that shortens a long message up to five seconds to finish.

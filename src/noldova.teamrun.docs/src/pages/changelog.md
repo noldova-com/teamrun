@@ -13,13 +13,15 @@ You can move a teammate or a chat to another provider yourself, a teammate stays
 
 - **Move to provider.**
   Choose it in the menu of a teammate or of a chat in the Explorer, and the teammate goes on with another provider of its Sustain list, such as to spend a week's usage before it resets.
-  Each entry shows what is left of its usage and when it resets.
+  The menu shows how much usage each one has left and when it resets, when the provider gives those details.
   A reply that is running ends where it started, and the next one runs on the new provider until that one is used up.
   Teammates can move each other too, after you allow it.
 - **A teammate stays on an account until it is used up.**
-  With **Continue elsewhere when a limit is hit** on, a teammate that went on with another account stays there in all its chats, and no longer goes back as soon as its own account resets.
+  With **Continue elsewhere when a limit is hit** on, a teammate that went on with another account stays there, and no longer goes back as soon as its own account resets.
+  That holds in all its chats but those where you chose its provider yourself.
   Then it goes on with the account whose usage resets soonest, or with the next one in your list.
-  From another kind of provider it still comes back as soon as an account of its own kind has usage.
+  If TeamRun switched it to another kind of provider by itself, it still comes back as soon as an account of its own kind has usage.
+  Where you moved it by hand, it stays until that provider is used up.
 - **Pop-up windows of websites.**
   A window that a site opens, such as one for signing in, shows its page again; it could stay empty.
 - **Going on with another account is one quiet line.**
