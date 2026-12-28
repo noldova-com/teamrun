@@ -117,9 +117,13 @@ describe("HistoryComponent's gap after a reply's end", () => {
 
   const partGap = (size: number): number => 20 * size / 13;
 
-  const chat = (width: string, size: number, isLastTextOnly: boolean): OtherChatsFeed => {
-    feed = new OtherChatsFeed(width).set(Resources.showLastTextOnlySetting, isLastTextOnly);
-    SizedChat.paint(TextSizeCase.default.withMessage(size));
+  const resize = (to: GapCase): void => {
+    feed.view.element().style.width = to.width;
+    SizedChat.paint(TextSizeCase.default.withMessage(to.size));
+  };
+  const chat = (isLastTextOnly: boolean, first: GapCase = Required.of(GapCase.sizes[0])): OtherChatsFeed => {
+    feed = new OtherChatsFeed(first.width).set(Resources.showLastTextOnlySetting, isLastTextOnly);
+    resize(first);
     feed.view.element().style.height = "18000px";
     feed.context.answerModule(SamplePages.list, () => [page.toJson()]);
     feed.context.answer(MethodName.ProviderList, () => [SampleData.provider.withCheck(AuthStatus.Expired, null, "1.0", SampleData.timestamp, null).toJson()]);
@@ -151,23 +155,39 @@ describe("HistoryComponent's gap after a reply's end", () => {
       await Wait.until(() => expect([id, end.name, endsOf(id, end).length > 0]).toEqual([id, end.name, true]), MarkdownWait.coldImport);
     await feed.view.settleAsync();
   };
+  const atEachSizeAsync = async (measure: (at: GapCase) => void): Promise<void> => {
+    for (const at of GapCase.sizes) {
+      resize(at);
+      await feed.view.settleAsync();
+      measure(at);
+    }
+  };
+  const unevenAsync = async (id: string, end: ReplyEnd, moment: string): Promise<readonly string[]> => {
+    const uneven: string[] = [];
+    await atEachSizeAsync(at => {
+      const gap = gapAfter(id, end);
+      if (!(Math.abs(gap - partGap(at.size)) <= rounding))
+        uneven.push(`${moment} at ${at.name}: ${gap.toFixed(1)}`);
+    });
+    return uneven;
+  };
   const add = (end: ReplyEnd, minute: number): string => {
     feed.own("Go.", minute).replyWith(end.details, minute, end.status);
     return `m${feed.count() - 1}`;
   };
   const gapsOf = (ends: ReadonlyMap<string, ReplyEnd>): readonly string[] => [...ends].map(([id, end]) => `${end.name}: ${gapAfter(id, end).toFixed(1)}`);
-  const expectEven = (ends: ReadonlyMap<string, ReplyEnd>, gap: number): void => {
+  const expectEven = (ends: ReadonlyMap<string, ReplyEnd>, gap: number, at: GapCase): void => {
     const uneven = [...ends].filter(([id, end]) => !(Math.abs(gapAfter(id, end) - gap) <= rounding));
 
     expect(gap).toBeGreaterThan(12);
-    expect({ gap: gap.toFixed(1), uneven: gapsOf(new Map(uneven)) }).toEqual({ gap: gap.toFixed(1), uneven: [] });
+    expect({ at: at.name, gap: gap.toFixed(1), uneven: gapsOf(new Map(uneven)) }).toEqual({ at: at.name, gap: gap.toFixed(1), uneven: [] });
   };
 
   for (const [part, partEnds] of parts)
-    it.each([...followers.keys()].flatMap(t => GapCase.all.map(u => u.before(t))))(
-      `is the same after ${part} as after a text, before $follower, at $width and $size px, with only the last text shown: $isLastTextOnly`,
-      async ({ follower, width, size, isLastTextOnly }) => {
-        chat(width, size, isLastTextOnly);
+    it.each([...followers.keys()].flatMap(follower => [true, false].map(isLastTextOnly => ({ follower, isLastTextOnly }))))(
+      `is the same after ${part} as after a text, before $follower, at each width and text size, with only the last text shown: $isLastTextOnly`,
+      async ({ follower, isLastTextOnly }) => {
+        chat(isLastTextOnly);
         const ends = new Map<string, ReplyEnd>();
         const joins = follower === "a reply to a command that ended" || isLastTextOnly && follower === "the line of work with a reply under it";
         for (const end of [text, ...partEnds.filter(t => !joins || t.edge !== "nol-teamrun-edited-files")]) {
@@ -177,37 +197,39 @@ describe("HistoryComponent's gap after a reply's end", () => {
         await feed.own("Go.", 20).openAsync();
         await readyAsync(ends);
 
-        const gap = gapAfter("m1", text);
         ends.delete("m1");
-        expectEven(new Map([...ends].filter(([, end]) => textsAfterPictures.includes(end))), gap);
-        expectEven(new Map([...ends].filter(([, end]) => !textsAfterPictures.includes(end))), follower === "a note" ? partGap(size) : gap);
+        await atEachSizeAsync(at => {
+          const gap = gapAfter("m1", text);
+          expectEven(new Map([...ends].filter(([, end]) => textsAfterPictures.includes(end))), gap, at);
+          expectEven(new Map([...ends].filter(([, end]) => !textsAfterPictures.includes(end))), follower === "a note" ? partGap(at.size) : gap, at);
+        });
       });
 
   for (const end of [text, ...cards, ...others])
-    it.each(GapCase.all)(
-      `is the same after ${end.name} before the line of a reply that waits, starts and works, and doesn't move as the line opens, at $width and $size px, with only the last text shown: $isLastTextOnly`,
-      async ({ width, size, isLastTextOnly }) => {
-        chat(width, size, isLastTextOnly);
+    it.each([true, false])(
+      `is the same after ${end.name} before the line of a reply that waits, starts and works, and as the line opens, at each width and text size, with only the last text shown: %s`,
+      async isLastTextOnly => {
+        chat(isLastTextOnly);
         const id = add(end, 1);
         feed.from("Bob", "Hello.", 2);
         await feed.openAsync();
         await readyAsync(new Map([[id, end]]));
-        const gaps = [gapAfter(id, end)];
+        const uneven = [...await unevenAsync(id, end, "sent")];
         for (const moment of running(`m${feed.count() - 1}`)) {
           await feed.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 2);
-          gaps.push(gapAfter(id, end));
+          uneven.push(...await unevenAsync(id, end, moment.name));
         }
         await feed.clickAsync("nol-teamrun-work-line .work-open[aria-expanded=false]");
-        gaps.push(gapAfter(id, end));
+        uneven.push(...await unevenAsync(id, end, "opened"));
 
-        expect(gaps.filter(t => !(Math.abs(t - partGap(size)) <= rounding))).toEqual([]);
+        expect(uneven).toEqual([]);
       });
 
   for (const [part, partEnds] of parts)
-    it.each(GapCase.all)(
-      `is the same after ${part} before a message sent into the reply, at $width and $size px, with only the last text shown: $isLastTextOnly`,
-      async ({ width, size, isLastTextOnly }) => {
-        chat(width, size, isLastTextOnly);
+    it.each([true, false])(
+      `is the same after ${part} before a message sent into the reply, at each width and text size, with only the last text shown: %s`,
+      async isLastTextOnly => {
+        chat(isLastTextOnly);
         const [plain, ends] = [add(text, 1), new Map<string, ReplyEnd>()];
         for (const end of [text, ...partEnds]) {
           const id = add(end, ends.size + 2);
@@ -217,12 +239,12 @@ describe("HistoryComponent's gap after a reply's end", () => {
         await feed.own("Go.", 40).openAsync();
         await readyAsync(new Map(ends).set(plain, text));
 
-        expectEven(ends, gapAfter(plain, text));
+        await atEachSizeAsync(at => expectEven(ends, gapAfter(plain, text), at));
       });
 
   for (const end of [text, ...cards])
-    it.each(GapCase.sizes)(`keeps the line's place after ${end.name} as its running reply finishes, at $width and $size px`, async ({ width, size }) => {
-      chat(width, size, false);
+    it.each(GapCase.sizes)(`keeps the line's place after ${end.name} as its running reply finishes, at $width and $size px`, async at => {
+      chat(false, at);
       const id = add(end, 1);
       feed.from("Bob", "Hello.", 2);
       const steps = LineSteps.timed(LineSteps.all, 2);
@@ -235,19 +257,19 @@ describe("HistoryComponent's gap after a reply's end", () => {
     });
 
   for (const end of [...cards, ...shownInPlace, ...picturesInText, asking])
-    it.each(GapCase.sizes)(`is the same between ${end.name} and its reply's own line of steps, at $width and $size px`, async ({ width, size }) => {
-      chat(width, size, false);
+    it(`is the same between ${end.name} and its reply's own line of steps, at each width and text size`, async () => {
+      chat(false);
       feed.context.answer(MethodName.ApprovalList, () => end !== asking ? [] : [new Approval("ap1", "m1", ApprovalKind.Command, "exec", "run tests", null, SampleData.approval.options,
         ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
       const id = add(end.before(ownSteps, end === asking ? end.status : picturesInText.includes(end) ? MessageStatus.Completed : MessageStatus.Running), 1);
       await feed.openAsync();
       await readyAsync(new Map([[id, end]]));
 
-      expect(Math.abs(gapAfter(id, end) - partGap(size))).toBeLessThanOrEqual(rounding);
+      expect(await unevenAsync(id, end, "drawn")).toEqual([]);
     });
 
-  it.each(GapCase.sizes)("keeps a text's own gap to the reply's line of steps though a picture stands higher in the text, at $width and $size px", async ({ width, size }) => {
-    chat(width, size, false);
+  it.each(GapCase.sizes)("keeps a text's own gap to the reply's line of steps though a picture stands higher in the text, at $width and $size px", async at => {
+    chat(false, at);
     const ends = new Map([text, ...textsAfterPictures].map((t, index) => [add(t.before(ownSteps, MessageStatus.Completed), index + 1), t]));
     await feed.openAsync();
     await readyAsync(ends);
@@ -256,12 +278,12 @@ describe("HistoryComponent's gap after a reply's end", () => {
     expect(gaps).toEqual(gaps.map(() => expect.closeTo(Required.of(gaps[0]), 0)));
   });
 
-  it.each(GapCase.sizes.filter(t => t.width === "900px").map(t => new GapCase("360px", t.size)))("keeps one space between two rows of written pictures, with names or not readable, at $size px", async ({ width, size }) => {
+  it.each(GapCase.sizes.filter(t => t.width === "900px").map(t => new GapCase("360px", t.size)))("keeps one space between two rows of written pictures, with names or not readable, at $size px", async at => {
     const named = ["D:\\repo\\out\\wide-1.png", "D:\\repo\\out\\wide-2.png"];
     const gone = ["D:\\repo\\out\\gone-visitors-per-month-and-country-1.png", "D:\\repo\\out\\gone-visitors-per-month-and-country-2.png"];
     const edges = "figcaption, .nol-teamrun-image-failed";
     const rows = [named, [Required.of(gone[0]), Required.of(named[1])], [Required.of(named[0]), Required.of(gone[1])], gone];
-    chat(width, size, false);
+    chat(false, at);
     const ids = rows.map((paths, index) => add(new ReplyEnd("two written pictures", edges, [new MessageDetail(0, DetailKind.FileChange, "Wrote two charts",
       { changes: paths.map(path => ({ path, kind: "add" })) }, SampleData.timestamp), said(1, "Done.")]), index + 1));
     await feed.openAsync();
@@ -280,7 +302,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
   });
 
   it.each([text, ...cards, ...others])("is the same under $name whose reply stands under an opened line of work", async end => {
-    chat("900px", 13, true);
+    chat(true);
     feed.own("Go.", 0).reply("First.", 0).from("Bob", "Hello.", 1).put(3, "m2", [...LineSteps.timed(LineSteps.ran, 1).map((t, index) =>
       new MessageDetail(index, t.kind, t.text, t.payload, t.createdAt)), ...end.details.map(t => new MessageDetail(t.sequence + 5, t.kind, t.text, t.payload, t.createdAt))],
     end.status, 1).from("Bob", "One more.", 2);

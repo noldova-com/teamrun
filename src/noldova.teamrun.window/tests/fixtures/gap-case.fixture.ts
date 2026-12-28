@@ -7,27 +7,16 @@
  */
 
 export class GapCase {
+  public static readonly sizes: readonly GapCase[] = [new GapCase("900px", 13), new GapCase("360px", 13), new GapCase("900px", 18)];
   public readonly width: string;
   public readonly size: number;
-  public readonly isLastTextOnly: boolean;
-  public readonly follower: string;
 
-  public constructor(width: string, size: number, isLastTextOnly: boolean = false, follower: string = String.empty) {
+  public constructor(width: string, size: number) {
     this.width = width;
     this.size = size;
-    this.isLastTextOnly = isLastTextOnly;
-    this.follower = follower;
   }
 
-  public static get sizes(): readonly GapCase[] {
-    return [new GapCase("900px", 13), new GapCase("360px", 13), new GapCase("900px", 18)];
-  }
-
-  public static get all(): readonly GapCase[] {
-    return GapCase.sizes.flatMap(t => [true, false].map(isLastTextOnly => new GapCase(t.width, t.size, isLastTextOnly)));
-  }
-
-  public before(follower: string): GapCase {
-    return new GapCase(this.width, this.size, this.isLastTextOnly, follower);
+  public get name(): string {
+    return `${this.width} and ${this.size} px`;
   }
 }
