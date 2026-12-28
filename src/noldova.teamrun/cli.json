@@ -337,7 +337,7 @@
     {
       "name": "teamrun.moveTeammates",
       "summary": "Moves teammates to another provider of their own Sustain lists.",
-      "description": "Moves the teammates in all their chats, also those moved on their own before, except those where the person chose another provider, or only in the chat given with --chat, where naming no teammate moves everyone in it. Prints for each teammate where it works now or why it wasn't moved: Sustain is off, the provider isn't in its list, or it is used up, turned off or signed out. A running reply ends where it started, and the teammate stays on the new provider until that is used up.",
+      "description": "Does what Move to account does in the window's menus: moves the teammates in all their chats, also those moved on their own before, except those where the person chose another provider, or only in the chat given with --chat, where naming no teammate moves everyone in it. Prints for each teammate where it works now or why it wasn't moved: Sustain is off, the provider isn't in its list, or it is used up, turned off or signed out. A running reply ends where it started, and the teammate stays on the new provider until that is used up.",
       "arguments": [
         { "name": "providerId", "description": "The id of the provider to move them to." },
         { "name": "teammateIds", "description": "The ids of the teammates; everyone in the chat of --chat when left out.", "required": false, "variadic": true }

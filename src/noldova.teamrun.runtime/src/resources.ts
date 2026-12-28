@@ -552,8 +552,8 @@ export class Resources {
   public static readonly cancelRepliesDescription: string = "Stops a chat's working replies and the helpers that work on after an ended one; another chat's only after the person allows it. "
     + "Answers with the id and the teammate of each reply it stopped, and in helpersStopped of each ended reply whose helpers it stopped, without their steps.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";
-  public static readonly moveTeammatesDescription: string = "Moves teammates to another account of their own Sustain list, after the person allows it, "
-    + "and answers for each where it works now or why it wasn't moved. With teammate_ids alone, each moves in all its chats, also those moved on their own "
+  public static readonly moveTeammatesDescription: string = "Moves teammates to another account of their own Sustain list, as Move to account does "
+    + "in the window's menus, after the person allows it, and answers for each where it works now or why it wasn't moved. With teammate_ids alone, each moves in all its chats, also those moved on their own "
     + "before, except those where the person chose another provider; with chat_id, only in that chat, and without teammate_ids, everyone in it. "
     + "It takes no account outside a teammate's list and none that is used up, turned off or signed out. "
     + "A running reply ends where it started, the next one starts on the new account, and the teammate stays there until that account is used up. "
