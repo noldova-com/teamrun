@@ -372,14 +372,16 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
 
       it("says that there are more replies than TeamRun reads at once, and counts and copies only the first ones", async () => {
         const count = Resources.historyHeldRows + 200;
-        await jumpAsync(count, all => all.tallRows());
+        await jumpAsync(count, all => all.tallRows().fillLaterReads());
         await openStatsAsync();
         await Wait.until(() => expect(notes()).toContain(Resources.tooManyRepliesNote));
+        const counted = document.querySelectorAll("nol-teamrun-reply-stats .stats-replies .stats-row").length;
         Required.of(buttonOf(copy)).click();
         await Wait.until(() => expect(clipboard().texts).toHaveLength(1));
         const copied = clipboard().texts.join().split("\n\n");
 
         expect(copied).toEqual(textsOf(copied.length));
+        expect(counted).toBe(copied.length);
         expect(copied.length).toBeGreaterThanOrEqual(Resources.joinedRepliesReach);
         expect(copied.length).toBeLessThan(count);
       });
