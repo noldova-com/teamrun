@@ -1,0 +1,46 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div #view class="nol-teamrun-settings-view">
+  <nol-configuration-table [heading]="resources.archivedChatsTitle" [explanation]="resources.archivedChatsHint">
+    @if (isLong()) {
+      <input nol-text-field class="search" type="search" name="search" [attr.aria-label]="resources.archivedChatsSearchLabel"
+        [placeholder]="resources.archivedChatsSearchLabel" [value]="query()" (input)="search($event)">
+    }
+    <div class="list" role="table" [attr.aria-label]="resources.archivedChatsTitle">
+      <div class="row names" role="row">
+        <span role="columnheader">{{ resources.archivedChatColumn }}</span>
+        <span role="columnheader">{{ resources.archivedProjectColumn }}</span>
+        <span role="columnheader">{{ resources.archivedAtColumn }}</span>
+        <span role="columnheader" [attr.aria-label]="resources.actionsColumn"></span>
+      </div>
+      @for (chat of shown(); track chat.id) {
+        <div class="row chat" role="row" [class.unread]="chat.archive?.hasNews">
+          <span class="cell" role="cell">
+            <button #title type="button" class="title" [attr.aria-label]="labelOf(chat)" [nolTooltip]="chat.title" [nolTooltipTruncated]="true"
+              (click)="open(chat)">{{ chat.title }}</button>
+          </span>
+          <span class="cell" role="cell">{{ projectOf(chat) }}</span>
+          <span class="cell" role="cell">{{ archivedAt(chat) }}</span>
+          <span class="actions" role="cell">
+            <button type="button" nol-icon-button class="unarchive" [icon]="resources.unarchiveIcon" [nolTooltip]="resources.unarchiveLabel"
+              [label]="resources.formatRowAction(resources.unarchiveLabel, chat.title)" (click)="unarchiveAsync(chat)"></button>
+            <button type="button" nol-icon-button class="delete" [icon]="resources.forgetIcon" [nolTooltip]="resources.deleteConversationLabel"
+              [label]="resources.formatRowAction(resources.deleteConversationLabel, chat.title)" (click)="removeAsync(chat)"></button>
+          </span>
+        </div>
+      }
+      @if (found().length > shown().length) {
+        <button type="button" class="row more" (click)="showMore()">{{ resources.formatShowMore(found().length - shown().length) }}</button>
+      }
+    </div>
+    @if (found().length === 0) {
+      <p class="none" role="status">{{ chats().length === 0 ? resources.noArchivedChats : resources.noArchivedChatsFound }}</p>
+    }
+  </nol-configuration-table>
+</div>

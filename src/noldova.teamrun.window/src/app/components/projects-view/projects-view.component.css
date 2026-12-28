@@ -103,6 +103,22 @@
   content: "";
 }
 
+.nol-teamrun-archive {
+  margin-block-start: var(--nol-space-3);
+}
+
+.nol-teamrun-archive-count {
+  flex: none;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+}
+
+.nol-teamrun-archive-news,
+.nol-teamrun-archive-news .nol-teamrun-archive-count {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
 .nol-teamrun-drop-list .nol-teamrun-row,
 .nol-teamrun-organization-list .nol-teamrun-row,
 .nol-teamrun-projects > p.nol-teamrun-row {

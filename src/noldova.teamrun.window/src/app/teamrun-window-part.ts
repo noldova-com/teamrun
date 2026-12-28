@@ -124,6 +124,8 @@ export class TeamRunWindowPart implements IWindowPart {
       ChatStoreService.of(context).openProviders();
       return Promise.resolve(null);
     }));
+    context.registerCommand(TeamRunWindowPart.opening(context, Resources.showArchivedChatsCommand, Resources.showArchivedChatsTitle, Resources.archivedChatsIcon,
+      Resources.archivedChatsDocumentName, Resources.archivedChatsDocumentInstance, Resources.archivedChatsTitle));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showMcpServersCommand, Resources.showMcpServersTitle, Resources.mcpServersViewIcon,
       Resources.mcpServersDocumentName, Resources.mcpServersDocumentInstance, Resources.mcpServersTitle));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showComputerUseGrantsCommand, Resources.showComputerUseGrantsTitle,
@@ -155,6 +157,8 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/computer-use-grants-view/computer-use-grants-view.component").then(t => t.ComputerUseGrantsViewComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.outsideDocumentName,
       () => import("./components/outside-connection-view/outside-connection-view.component").then(t => t.OutsideConnectionViewComponent), ContentPadding.None));
+    context.registerDocument(new DocumentContribution(Resources.archivedChatsDocumentName,
+      () => import("./components/archived-chats-view/archived-chats-view.component").then(t => t.ArchivedChatsViewComponent), ContentPadding.None));
     PageDocuments.register(context);
     context.registerPlaceholder(new PlaceholderContribution(Resources.noChatPlaceholderName,
       () => import("./components/conversation-placeholder/conversation-placeholder.component").then(t => t.ConversationPlaceholderComponent), ContentPadding.None));

@@ -26,6 +26,8 @@ export enum ChatAction {
   RenameChat = "RenameChat",
   SetResponder = "SetResponder",
   DeleteChat = "DeleteChat",
+  ArchiveChat = "ArchiveChat",
+  UnarchiveChat = "UnarchiveChat",
   SaveDraft = "SaveDraft",
   DiscardDraft = "DiscardDraft",
   StopReply = "StopReply",

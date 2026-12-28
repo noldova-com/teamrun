@@ -133,7 +133,7 @@ export class TeamRunCommands {
   }
 
   private static openChat(context: IWindowPartContext, store: ChatStoreService, conversationId: string | null): void {
-    if (Object.isNull(conversationId) || store.isDeleted(conversationId))
+    if (Object.isNull(conversationId))
       return;
     const conversation = store.conversation(conversationId);
     if (Object.isNull(conversation))
