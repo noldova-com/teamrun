@@ -91,7 +91,7 @@ describe("AccountMoves", () => {
     expect(rows.slice(1).map(t => t.description)).toEqual(["A2 is turned off", "A3 is signed out"]);
   });
 
-  it("moves in a chat each teammate that lists the account and names those that stay", async () => {
+  it("moves in a chat each teammate that lists the account and names those that stay on another one", async () => {
     const alice = teammate("Alice", "a1", on("a2"));
     const bob = teammate("Bob", "a1", on("a3"));
     await create([alice, bob, teammate("Cleo", "a2", [])]);
@@ -100,7 +100,7 @@ describe("AccountMoves", () => {
 
     expect(rows.map(t => [t.label, ...t.teammateIds])).toEqual([["A1", "alice", "bob"], ["A2", "alice"], ["A3", "bob"]]);
     expect(rows.map(t => t.description.split(Resources.titleSeparator).at(-1)))
-      .toEqual([Resources.formatStaysThere(["Cleo"]), Resources.formatStaysThere(["Bob", "Cleo"]), Resources.formatStaysThere(["Alice", "Cleo"])]);
+      .toEqual([Resources.formatStaysThere(["Cleo"]), Resources.formatStaysThere(["Bob"]), Resources.formatStaysThere(["Alice", "Cleo"])]);
     expect(marked(rows)).toEqual(["A1 in use", "A2", "A3"]);
   });
 

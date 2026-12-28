@@ -41,8 +41,9 @@ export class AccountMoves {
       return [];
     return distinct.map(t => {
       const movable = teammates.filter(u => accounts.get(u)?.some(v => v.account === t.account) === true);
-      const isInUse = movable.every(u => this.inUseOf(u, memberOf(u))?.account === t.account);
-      const staying = teammates.filter(u => !movable.includes(u)).map(u => u.name);
+      const elsewhere = teammates.filter(u => this.inUseOf(u, memberOf(u))?.account !== t.account);
+      const isInUse = !movable.some(u => elsewhere.includes(u));
+      const staying = elsewhere.filter(u => !movable.includes(u)).map(u => u.name);
       const stop = this.store.providerStopReason(t.provider.id);
       const label = this.labelOf(t, distinct);
       const state = Object.isNull(stop) ? this.usage.accountState(t.usage) : Resources.formatStopReason(stop, t.provider.label);
