@@ -211,14 +211,15 @@ export class ProviderRemovalsTests {
   @TestData("fake", "Next", "fake-small", "high")
   @TestData("cloud", "Next", "fake-small", "high")
   @TestData("fake", "Work", "model-b", "low")
-  public async runsAWaitingReplyWithTheSettingsOfTheEntryItGoesOnWithOrAsPreparedWithNone(kind: string, label: string, model: string, effort: string): Promise<void> {
+  public async runsAWaitingReplyWithItsNextEntrysSettingsOrAsPreparedWithNone(kind: string, label: string, model: string, effort: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const cloud = ProviderRemovalsTests.cloudOf(host);
     const [work, , third] = await ProviderRemovalsTests.providersAsync(host);
     const next = await host.createProviderAsync(kind, "Next");
     const alice = await ProviderRemovalsTests.teammateAsync(host, "Alice", third, []);
     const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, []);
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: label === work.label ? [] : [new TeammateFallback(next.id, model, effort)] }));
+    const fallbacks = label === work.label ? [] : [new TeammateFallback(next.id, model, effort)];
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks }));
     const chat = await host.createChatAsync();
     const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     host.adapter.holdTurn = async () => {
