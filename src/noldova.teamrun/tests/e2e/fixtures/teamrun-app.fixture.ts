@@ -28,6 +28,7 @@ import { BoundedCommand } from "./bounded-command.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
 import { CrashDump } from "./crash-dump.ts";
+import { DrawnFrames } from "./drawn-frames.ts";
 import { HangingStart } from "./hanging-start.ts";
 import { HiddenPage } from "./hidden-page.ts";
 import type { HolderListing } from "./holder-listing.ts";
@@ -781,6 +782,11 @@ export class TeamRunApp {
     process.stdout.write(`${name}:\n${tree}\nconsole:\n${this.console.join("\n")}\n${this.readStoredMessages()}\n`);
   }
 
+  private static readFramesAsync(application: ElectronApplication, window: Page): Promise<string> {
+    return TeamRunApp.withinAsync(DrawnFrames.readAsync(application, window).catch((error: unknown) => String(error)), TeamRunApp.SNAPSHOT_TIMEOUT,
+      `counting them took over ${TeamRunApp.SNAPSHOT_TIMEOUT} ms`);
+  }
+
   public async attachAsync(testInfo: TestInfo, failed: boolean): Promise<void> {
     const application = this.application;
     for (const [index, window] of (application?.windows() ?? []).entries()) {
@@ -788,6 +794,7 @@ export class TeamRunApp {
         continue;
       if (!Object.isNull(application))
         await TeamRunApp.endRefusedNavigationAsync(application, window.url());
+      const drawnBefore = failed && !Object.isNull(application) ? await TeamRunApp.readFramesAsync(application, window) : null;
       const isHidden = !Object.isNull(application)
         && await TeamRunApp.withinAsync(HiddenPage.isHiddenAsync(application, window).catch(() => false), TeamRunApp.SNAPSHOT_TIMEOUT, false);
       const shot = isHidden ? null : await window.screenshot({ timeout: TeamRunApp.SNAPSHOT_TIMEOUT }).catch(() => null);
@@ -797,6 +804,11 @@ export class TeamRunApp {
       await testInfo.attach(`window-${index}.txt`, { body: `${window.url()}${isHidden ? ` ${HiddenPage.NOTE}` : ""}\n${tree}`, contentType: "text/plain" });
       if (failed)
         process.stdout.write(`window ${index}, ${window.url()}:\n${tree}\n`);
+      if (!Object.isNull(drawnBefore) && !Object.isNull(application)) {
+        const frames = `before its picture: ${drawnBefore}\nafter its picture: ${await TeamRunApp.readFramesAsync(application, window)}`;
+        await testInfo.attach(`frames-${index}.txt`, { body: frames, contentType: "text/plain" });
+        process.stdout.write(`drawn frames of window ${index}:\n${frames}\n`);
+      }
       if (!failed)
         continue;
       const composer = await TeamRunApp.withinAsync(TeamRunApp.readComposersAsync(window), TeamRunApp.SNAPSHOT_TIMEOUT,

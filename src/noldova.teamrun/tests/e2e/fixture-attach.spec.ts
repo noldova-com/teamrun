@@ -155,6 +155,27 @@ test("attaches each composer's draft, whether it may send, and the stored messag
   expect([read("messages.txt").startsWith("chats: 0 "), read("messages.txt").includes("First message.")]).toEqual([true, true]);
 });
 
+test("attaches the frames the window drew before and after its picture for a test that failed, and says when it drew none", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  const window = await app.electronApp.browserWindow(page);
+  const framesAsync = async (): Promise<readonly boolean[]> => {
+    await app.attachAsync(testInfo, true);
+    const body = String(testInfo.attachments.filter(t => t.name === "frames-0.txt").at(-1)?.body ?? "");
+    return [...body.matchAll(/^(?:before|after) its picture: .*"frames":(\d+).*"isVisible":(true|false)/gm)].flatMap(t => [Number(t[1]) > 0, t[2] === "true"]);
+  };
+
+  await app.attachAsync(testInfo, false);
+  const passed = testInfo.attachments.some(t => t.name === "frames-0.txt");
+  const shown = await framesAsync();
+  await window.evaluate(t => t.hide());
+  await page.evaluate(() => {
+    globalThis.requestAnimationFrame = (): number => 0;
+  });
+  const stopped = await framesAsync();
+
+  expect([passed, shown, stopped]).toEqual([false, [true, true, true, true], [false, false, false, false]]);
+});
+
 test("attaches the split Send button's state for a test that failed while a reply runs", async ({ app }, testInfo) => {
   const page = await app.openChatAsync();
   const working = "Renaming the parser's methods across the project.";
