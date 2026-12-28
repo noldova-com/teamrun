@@ -26,6 +26,7 @@ export class ChatMember {
   public readonly sessionProviderId: string | null;
   public readonly forkedSession: ForkedSession | null;
   public readonly keptSessions: readonly KeptSession[];
+  public readonly unfitProviderIds: readonly string[];
 
   public constructor(
     chatId: string,
@@ -37,7 +38,8 @@ export class ChatMember {
     settings: ChatMemberSettings | null = null,
     sessionProviderId: string | null = null,
     forkedSession: ForkedSession | null = null,
-    keptSessions: readonly KeptSession[] = []) {
+    keptSessions: readonly KeptSession[] = [],
+    unfitProviderIds: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(teammateId, Resources.teammateIdField);
     ArgumentException.throwIfNullOrWhitespace(joinedAt, Resources.joinedAtField);
@@ -62,6 +64,7 @@ export class ChatMember {
     this.sessionProviderId = sessionProviderId;
     this.forkedSession = forkedSession;
     this.keptSessions = ChatMember.onePerProvider(keptSessions, nativeSessionId, sessionProviderId);
+    this.unfitProviderIds = [...unfitProviderIds];
   }
 
   public static fromJson(value: unknown, path?: string): ChatMember {
@@ -76,7 +79,8 @@ export class ChatMember {
       ChatMember.readSettings(reader),
       reader.hasField(Resources.sessionProviderIdField) ? reader.readNullableString(Resources.sessionProviderIdField) : null,
       ChatMember.readFork(reader),
-      reader.hasField(Resources.keptSessionsField) ? reader.readObjectArray(Resources.keptSessionsField).map(t => KeptSession.fromReader(t)) : []);
+      reader.hasField(Resources.keptSessionsField) ? reader.readObjectArray(Resources.keptSessionsField).map(t => KeptSession.fromReader(t)) : [],
+      reader.hasField(Resources.unfitProviderIdsField) ? reader.readStringArray(Resources.unfitProviderIdsField) : []);
   }
 
   public toJson(): JsonObject {
@@ -90,7 +94,8 @@ export class ChatMember {
       [Resources.settingsField]: this.settings?.toJson() ?? null,
       [Resources.sessionProviderIdField]: this.sessionProviderId,
       ...Object.isNull(this.forkedSession) ? {} : { [Resources.forkedSessionField]: this.forkedSession.toJson() },
-      ...this.keptSessions.length === 0 ? {} : { [Resources.keptSessionsField]: this.keptSessions.map(t => t.toJson()) }
+      ...this.keptSessions.length === 0 ? {} : { [Resources.keptSessionsField]: this.keptSessions.map(t => t.toJson()) },
+      ...this.unfitProviderIds.length === 0 ? {} : { [Resources.unfitProviderIdsField]: [...this.unfitProviderIds] }
     };
   }
 
@@ -140,6 +145,11 @@ export class ChatMember {
   public withSettings(settings: ChatMemberSettings | null): ChatMember {
     return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, this.mode, settings,
       this.sessionProviderId, this.forkedSession, this.keptSessions);
+  }
+
+  public withUnfitProviders(ids: Iterable<string>): ChatMember {
+    return new ChatMember(this.chatId, this.teammateId, this.joinedAt, this.nativeSessionId, this.resumedNativeSession, this.mode, this.settings,
+      this.sessionProviderId, this.forkedSession, this.keptSessions, [...ids]);
   }
 
   private get allSessions(): readonly KeptSession[] {

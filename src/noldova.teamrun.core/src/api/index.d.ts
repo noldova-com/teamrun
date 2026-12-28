@@ -4431,6 +4431,12 @@ export interface IChatEngine {
   runningReplyOf(senderToken: string): Message;
 
   /**
+   * Lists a chat's teammates in join order, each with the providers of its Sustain list whose modes can't keep to its mode in this chat.
+   * @param params The chat.
+   */
+  listMembersAsync(params: ChatIdParams): Promise<readonly ChatMember[]>;
+
+  /**
    * Lists what the next reply of each teammate in each chat of a project will use, taken as a new reply takes it, a limit's fallback included.
    * @param params The project, or null for the chats without one.
    * @param models The providers' models.
@@ -20403,6 +20409,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.runningReplyOf}.
    */
   public runningReplyOf(senderToken: string): Message;
+
+  /**
+   * See {@link IChatEngine.listMembersAsync}.
+   */
+  public listMembersAsync(params: ChatIdParams): Promise<readonly ChatMember[]>;
 
   /**
    * See {@link IChatEngine.listReplySettingsAsync}.
