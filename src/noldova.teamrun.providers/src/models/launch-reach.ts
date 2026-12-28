@@ -54,6 +54,10 @@ export class LaunchReach {
     return !Object.isNull(reach) && launched.exceeds(reach) ? CoreResources.wakeExceedsLaunch : null;
   }
 
+  public static checkOf(launched: LaunchReach | undefined): (reach: WakeReach) => boolean {
+    return t => !Object.isUndefined(launched) && launched.exceeds(t);
+  }
+
   public exceeds(reach: WakeReach): boolean {
     const provider = reach.provider;
     if (reach.readOnly && (this.sharedServers.length > 0 || this.ownServers))

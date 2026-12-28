@@ -90,6 +90,7 @@ export class ReplyTurns {
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
   private readonly track: IEngineCallbacks["track"];
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
+  private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
   private readonly waitAgainAsync: IReplyTurnsCallbacks["waitAgainAsync"];
 
@@ -128,6 +129,7 @@ export class ReplyTurns {
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
     this.track = callbacks.track;
     this.isIdleAsync = callbacks.isIdleAsync;
+    this.runningTasksAsync = callbacks.runningTasksAsync;
     this.releaseAdopted = turns.releaseAdopted;
     this.waitAgainAsync = turns.waitAgainAsync;
   }
@@ -209,8 +211,11 @@ export class ReplyTurns {
         const scratch = this.context.chatScratch.prepare(reply.chatId);
         const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
         const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
+        const hasLeft = !Object.isNullOrUndefined(member?.nativeSessionId) && member.nativeSessionId !== resume;
+        const running = hasLeft && !compacts && Object.isNull(slashCommand) ? await this.runningCommandsAsync(reply, resume) : [];
         const told = (text: string): string => {
-          const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;
+          const known = running.length === 0 ? text : `${Resources.formatRunningCommands(running)}${Resources.transcriptSeparator}${text}`;
+          const asked = awaited ? `${known}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : known;
           return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped, edits)}${Resources.transcriptSeparator}${asked}`;
         };
         run.guardLaunch(new PlanFirstGate(reply.chatId, reply.teammateId, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync,
@@ -259,6 +264,16 @@ export class ReplyTurns {
   public async endWakeAsync(item: ReplyWork, run: ReplyRun, work: ReplyWork[]): Promise<void> {
     await this.noteRefusalAsync(item, run);
     await this.goOnAsync(item, run, work);
+  }
+
+  private async runningCommandsAsync(reply: Message, resume: string | null): Promise<readonly string[]> {
+    const names: string[] = [];
+    for (const task of (await this.runningTasksAsync(reply.chatId)).filter(t => Object.isNull(t.subAgentId))) {
+      const owner = await this.messages.findAsync(task.messageId);
+      if (owner?.teammateId === reply.teammateId && (Object.isNull(resume) || owner.provenance?.nativeSessionId !== resume))
+        names.push(Resources.formatWakeName(task.description, task.command));
+    }
+    return names;
   }
 
   private async noteRefusalAsync(item: ReplyWork, run: ReplyRun): Promise<void> {

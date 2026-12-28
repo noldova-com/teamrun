@@ -3186,6 +3186,14 @@ export interface IBackgroundTasksService {
   ownersOf(chatId: string, taskIds: readonly string[]): readonly string[];
 
   /**
+   * Reads a task that ended, with its output, for the message that brings its result to another session.
+   * @param chatId The conversation.
+   * @param taskId The provider's id of the task.
+   * @returns The task, or `null` when it still runs or isn't known.
+   */
+  endedOfAsync(chatId: string, taskId: string): Promise<BackgroundTask | null>;
+
+  /**
    * Forgets every task of deleted conversations, leaving them to their providers.
    * @param chatIds The deleted conversations.
    */
@@ -8550,6 +8558,8 @@ export declare class Resources {
   public static readonly sessionFirstReason: string;
   /** How a background task ended whose session the chat left in a rewind, as its message says. */
   public static readonly leftTaskEnding: string;
+  /** How a background task ended that nothing more is known of, once the chat's next reply may no longer use the session that ran it. */
+  public static readonly movedTaskEnding: string;
   /**
    * Why a rewind with Restore files puts back the whole folder: a later removed reply took no checkpoint, or a removed reply's changed files aren't all known.
    */
@@ -9222,6 +9232,28 @@ export declare class Resources {
    * A background command's last lines for its wake, cut to their last 2,000 characters, or `null` when it wrote none.
    */
   public static formatCommandQuote(lastLines: string): string | null;
+  /**
+   * How a provider's own background command ended, in words for its wake: its exit code, else why it was ended, else its status.
+   */
+  public static formatTaskEnding(task: BackgroundTask): string;
+  /**
+   * The text of the message that brings an ended background command to a chat, with how it ended and its last lines, or `null` for none.
+   */
+  public static formatEndedCommandWake(name: string, taskId: string, ending: string, quote: string | null, edits: ReadonlyMap<string, string>): string;
+  /**
+   * The text of the message that brings an ended sub-agent to a chat, with how it ended and its whole result, or `null` for none.
+   */
+  public static formatEndedSubAgentWake(name: string, taskId: string, ending: string, result: string | null, edits: ReadonlyMap<string, string>): string;
+  /** The log's line for a woken turn whose reach couldn't be read before its reply was stored. */
+  public static formatWakeLaunchUnread(chatId: string, reason: string): string;
+  /**
+   * Tells a teammate that starts a new session which of its background commands still run in an earlier one.
+   */
+  public static formatRunningCommands(names: readonly string[]): string;
+  /**
+   * The last lines of a command's output for its wake, without the blank ones at its end.
+   */
+  public static lastLinesOf(output: string): string;
   /**
    * The note at the top of a reply that a sub-agent's or background command's wake started.
    */
@@ -14034,10 +14066,19 @@ export declare class TurnWake {
    * Whether only sub-agents ended to start this turn.
    */
   public readonly isSubAgent: boolean;
+  /**
+   * Whether the provider's session, as it was launched, reaches an account or a server that a fresh launch wouldn't. Its turn then doesn't run there:
+   * what woke it goes to the chat as a message, which the teammate answers in the session of its next reply.
+   */
+  public readonly exceeds: (reach: WakeReach) => boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
     waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, endedSubAgentIds?: readonly string[],
-    endedTaskNames?: ReadonlyMap<string, string | null>);
+    endedTaskNames?: ReadonlyMap<string, string | null>, exceeds?: (reach: WakeReach) => boolean);
+  /**
+   * The same turn with how its session was launched.
+   */
+  public launchedWith(exceeds: (reach: WakeReach) => boolean): TurnWake;
   /**
    * Starts a turn for a provider sub-agent that ended.
    */
@@ -16538,6 +16579,11 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
   /**
    * @inheritdoc
    */
+  public endedOfAsync(chatId: string, taskId: string): Promise<BackgroundTask | null>;
+
+  /**
+   * @inheritdoc
+   */
   public forget(chatIds: readonly string[]): void;
 
   /**
@@ -18881,6 +18927,28 @@ export declare class TitleModel {
    * @returns Whether both name the same provider and model.
    */
   public isSameAs(other: TitleModel): boolean;
+}
+
+/**
+ * A background command or sub-agent that ended in a session its teammate no longer uses, as the chat's message tells of it.
+ */
+export declare class EndedWork {
+  /** What the work was for, else its command. */
+  public readonly name: string;
+  public readonly isSubAgent: boolean;
+  /** How it ended, in words that follow its name. */
+  public readonly ending: string;
+  /** The whole text the teammate gets. */
+  public readonly text: string;
+  /** The last lines or the result the chat shows, cut to 2,000 characters, or `null` for none. */
+  public readonly quote: string | null;
+  private constructor();
+  /** Work TeamRun knows no more of than its name and the given ending. */
+  public static unread(name: string, taskId: string, isSubAgent: boolean, ending: string, edits: ReadonlyMap<string, string>): EndedWork;
+  /** A command, with its exit code or status and its last lines. */
+  public static command(name: string, taskId: string, task: BackgroundTask, edits: ReadonlyMap<string, string>): EndedWork;
+  /** A sub-agent, with the last text it wrote in the reply that started it, else its summary. */
+  public static subAgent(name: string, taskId: string, task: BackgroundTask, owner: Message | null, edits: ReadonlyMap<string, string>): EndedWork;
 }
 
 /**

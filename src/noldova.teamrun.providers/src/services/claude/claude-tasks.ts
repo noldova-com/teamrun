@@ -118,7 +118,9 @@ export class ClaudeTasks {
     task.listener.onWakeOwed?.(message.task_id);
     const status = Resources.claudeTaskStatuses[message.status];
     const reason = status === BackgroundTaskStatus.Stopped ? this.reasonOf(task) : null;
-    await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Object.isNull(reason) ? status : BackgroundTaskStatus.Ended, null, reason));
+    const code = Resources.claudeExitCodePattern.exec(message.summary)?.[1];
+    await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Object.isNull(reason) ? status : BackgroundTaskStatus.Ended,
+      Object.isUndefined(code) ? null : Number(code), reason));
     return new TurnWake(message.task_id, task.command, false, task.description);
   }
 

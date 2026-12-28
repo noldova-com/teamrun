@@ -2250,6 +2250,34 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async givesAWakeTheCheckOfItsSessionsLaunchAndRunsNothingOfOneTheEngineTakesElsewhere(isLate: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider("acc-1");
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-else", "none", null, []),
+      SdkMessages.taskStarted("s-else", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-else", "Started")),
+      SdkMessages.taskNotification("s-else", "server", "completed", host.directory.resolve("missing.output")),
+      ...isLate ? [] : [SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5")],
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+
+    await adapter.runTurn(host.createRequest("Start", provider), listener, new AbortController().signal);
+    await Wait.until(() => listener.wakes.length === 1, "The task's end woke nothing.");
+    const [wake] = listener.wakes;
+    const checked = [provider, host.createProvider("acc-2")].map(t => wake?.exceeds(new WakeReach(false, t, [])));
+    await adapter.shutdown();
+
+    Assert.areEqual("false,true", checked.join(","));
+    Assert.isFalse(listener.texts.includes("The server stopped"));
+  }
+
+  @TestMethod
   public async stopsAWakeWithANoteAndRetiresItsSessionWhenTheWakeMovedToAnotherAccountThanTheSessionLaunchedWith(): Promise<void> {
     using host = new ClaudeTestHost();
     const log = new RecordingLog();

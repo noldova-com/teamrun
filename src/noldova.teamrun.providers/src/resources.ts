@@ -3104,6 +3104,7 @@ export class Resources {
   public static readonly subAgentField: string = "subAgent";
   public static readonly maximumTaskOutputBytes: number = 65536;
   public static readonly leadingReplacementPattern: RegExp = /^\uFFFD+/u;
+  public static readonly claudeExitCodePattern: RegExp = /\bexit code (\d{1,9})\)?\.?$/u;
   public static readonly claudeTaskOutputPattern: RegExp = /Output is being written to: (.+?\.output)(?=\.?(?:\s|$))/u;
   public static readonly taskOutputFollowInterval: number = 250;
   public static readonly followedTaskOutputFactor: number = 4;
