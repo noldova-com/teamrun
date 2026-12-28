@@ -339,6 +339,21 @@ describe("TeammateAccountReader", () => {
     expect(reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings))).toMatchObject({ model: "gpt-other", effort: "low" });
   });
 
+  it("tells an account's limits apart by the models before any usage of it is read", async () => {
+    const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+    const chosen = new ChatMemberSettings("gpt-5", "high");
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
+    await create(teammate([new TeammateFallback("a2", "gpt-other", "low"), new TeammateFallback("a2", "gpt-5", "low")]),
+      [plan("a1", 100, null, "rest"), plan("a1", 10, null, "other")], null, undefined, chosen);
+    const alice = Required.of(store.teammateIn("c1", "alice"));
+    const reader = new TeammateAccountReader(store);
+    const settings = alice.settingsWith(chosen);
+    const read = reader.read("c1", alice, settings);
+
+    expect(read?.all.map(t => [t.provider.id, t.pool, t.usage?.pool])).toEqual([["a2", "other", undefined], ["a2", "rest", undefined], ["a1", "rest", "rest"]]);
+    expect(reader.nextSettings("c1", alice, settings, read)).toMatchObject({ model: "gpt-other", effort: "low", providerId: "a2" });
+  });
+
   it("knows no accounts when the teammate's own provider is gone", async () => {
     await create(teammate(["a2"], true, true, "gone"), [plan("a2", 10)]);
 

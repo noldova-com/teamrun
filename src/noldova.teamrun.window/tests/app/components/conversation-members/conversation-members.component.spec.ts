@@ -15,7 +15,9 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { HostAccount, HostSignIn } from "@noldova/git.hosting.protocol";
 import {
   AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, ChatResponderParams, DataFolder, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName,
-  ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, PullRequestsMatch, RequestedSettings, Teammate,
+  ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName,
+  Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderListModelsParams,
+  ProviderModel, ProviderSpeed, PullRequestsMatch, RequestedSettings, Teammate,
   TeammateFallback, TeammateIssueList, TeammatePullRequestList
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
@@ -285,6 +287,31 @@ describe("ConversationMembersComponent", () => {
     await Wait.until(() => expect(document.activeElement?.matches(".nol-teamrun-fallback-model button")).toBe(true));
     [...document.querySelectorAll<HTMLButtonElement>("nol-teamrun-teammate-dialog button")].find(t => t.textContent?.trim() === Resources.cancelLabel)?.click();
     await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
+  });
+
+  it("offers in a member's menu the next account's own models, and keeps the entry's effort when the speed changes", async () => {
+    await parkPointerAsync();
+    const spare = new Provider("a2", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+    await create(t => {
+      data.teammates = data.teammates.map(u => u.id !== "alice" ? u : new Teammate(u.id, u.name, u.role, u.providerId, u.harness, "gpt-5", "high", "t", "t",
+        null, null, null, [], true, [new TeammateFallback("a2", "gpt-spare", "low")]));
+      data.members = data.members.map(u => u.teammateId !== "alice" ? u : u.withSettings(new ChatMemberSettings("gpt-5", null, null, null, true)));
+      t.answer(MethodName.ProviderModelCatalog, u => SampleData.catalog([ProviderListModelsParams.fromJson(u).providerId === "a2"
+        ? new ProviderModel("gpt-spare", "GPT Spare", "", ["low", "medium"], true, null, true, "medium", {}, [new ProviderSpeed("fast", "Fast")])
+        : new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], true, null, true, "high")]));
+      t.answer(MethodName.ProviderList, () => [SampleData.provider, spare].map(u => u.toJson()));
+      t.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)],
+        "2026-10-22T09:00:00.000Z", null, true).toJson()]);
+    });
+    await Wait.until(async () => expect(await aliceTooltip()).toBe("Alice · Codex · Personal · GPT Spare · Low"));
+
+    await ChatSettingsMenu.openAsync("Alice", member, settle);
+    const labels = ChatSettingsMenu.shownRowsOf(labelOf).map(t => t.label);
+    menuItem("Fast").click();
+    await settle();
+
+    expect(["GPT Spare", "Low", "Medium", "GPT-5", "High"].map(t => labels.includes(t))).toEqual([true, true, true, false, false]);
+    expect(ChatSettingsMenu.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice gpt-spare low fast`]);
   });
 
   it("keeps a running reply's model and effort in the member's tooltip when they change for the next one, until it ends", async () => {

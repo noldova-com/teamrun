@@ -2211,6 +2211,13 @@ export interface IChatsService extends IGitHubAccountAnswers {
   followTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 
   /**
+   * Lets each chat of a teammate that works on an edited fallback entry go on with the entry as it is now.
+   * @param params The teammate's update, whose `fallbackEdits` name the entries.
+   * @param transaction The transaction to write in.
+   */
+  followFallbackEditsAsync(params: TeammateUpdateParams, transaction: SqlTransaction): Promise<void>;
+
+  /**
    * Moves a teammate to another provider in one chat, or back to its own, and keeps the session it leaves for when it comes back.
    * @param params The chat, the teammate and the chat's own settings for it, or `null` to follow the teammate's own.
    * @param mode The permission mode it gets in the chat, or `null` for the provider's default, or the teammate's own on its own provider.
@@ -15842,6 +15849,13 @@ export declare class ChatsService implements IChatsService {
    * @param transaction The transaction to write in.
    */
   public followTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Lets each chat of a teammate that works on an edited fallback entry go on with the entry as it is now.
+   * @param params The teammate's update, whose `fallbackEdits` name the entries.
+   * @param transaction The transaction to write in.
+   */
+  public followFallbackEditsAsync(params: TeammateUpdateParams, transaction: SqlTransaction): Promise<void>;
 
   /**
    * Moves a teammate to another provider in one chat, or back to its own, and keeps the session it leaves for when it comes back.

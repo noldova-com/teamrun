@@ -4942,6 +4942,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   The menu of a chat names an account and its limit by one entry's model, and `AccountMoves` gives each teammate its own entry there, whatever that one's model.
   A choice holds while its account has usage, can reply and is in the teammate's list (`SustainRouter.holdsChoiceAsync`), also where one chat's mode doesn't fit it.
   Once it doesn't, the next turn drops it: a chat's `worksOn` goes and the chat goes on as any other, and `Teammate.worksOn` becomes the entry that turn runs on, without `worksOnChosen`, also when that is the same account's other limit.
+  An entry changed in the dialog stays the one in use: `TeammateUpdateParams.fallbackEdits` names each changed entry as it was and as it is now, and `Teammate.worksOn` and the `worksOn` of each chat that name the first take the second in the update's own transaction (`followed`, `ChatsService.followFallbackEditsAsync`), so a model that counts against another limit doesn't end the choice.
   A running turn isn't touched, since its entry was chosen as it started; the next one takes the new account and shows its one quiet line.
   A move made while a reply is starting stays: the reply doesn't store its own entry over it.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.
@@ -4955,6 +4956,8 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   On an entry of another kind the entry's model and effort run, and the chat keeps its choice for the way back.
   A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.
   In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.
+  With it on another account of the same kind, both menus list that account's models and defaults, and every choice there starts from the settings shown, not from the chat's saved ones.
+  An account and its limit are told apart by the provider's `limitPools` and the entry's model (`ChatStoreService.limitPoolOf`), never by a usage reading, which may not be there yet.
 
 ### The mode on another kind
 

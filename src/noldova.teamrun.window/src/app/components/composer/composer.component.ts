@@ -311,6 +311,7 @@ export class ComposerComponent {
   private readonly isStepClosed: WritableSignal<boolean> = linkedSignal({ source: () => this.conversationId(), computation: () => false });
   protected readonly memberSettings: Signal<ChatMemberSettings | null>;
   private readonly responderSettings: Signal<ChatMemberSettings | null>;
+  private readonly shownSettings: Signal<ChatMemberSettings | null>;
   protected readonly awayKind: Signal<string | null>;
   private readonly awayNames: Signal<readonly string[]>;
   protected readonly memberTeammates: Signal<readonly Teammate[]>;
@@ -318,6 +319,7 @@ export class ComposerComponent {
   protected readonly chosenKind: Signal<string | null>;
   protected readonly chosenDescriptor: Signal<ProviderKind | undefined>;
   protected readonly chosenProvider: Signal<string | null>;
+  private readonly catalogProvider: Signal<string | null>;
   private readonly chosenStatus: Signal<AuthStatus | null>;
   private readonly isSignedOut: Signal<boolean>;
   private readonly isElsewhere: Signal<boolean>;
@@ -410,7 +412,7 @@ export class ComposerComponent {
       if (Object.isNull(this.leaveWait()) || !this.sendHolds().includes(SendHold.ReadsModels))
         return null;
       const waits = store.modelListWaits();
-      const chosen = this.chosenProvider();
+      const chosen = this.catalogProvider();
       const read = this.unreadRecipients().map(t => new ModelListSource(t.providerId, null));
       if (this.modelsLoading() && !Object.isNull(chosen))
         read.push(new ModelListSource(chosen, this.catalogFolder()));
@@ -482,7 +484,7 @@ export class ComposerComponent {
       return [this.formatter.modelName(entry.model, provider.kind, store.kinds(), catalog, catalog?.defaultModelName ?? null),
         ...Object.isNull(effort) ? [] : [ModelCatalog.effortNameIn(catalog, entry.model, effort)]];
     });
-    const shownSettings = computed(() => {
+    this.shownSettings = computed(() => {
       const responder = this.responder();
       const settings = this.responderSettings();
       return Object.isNull(responder) || Object.isNull(settings) || !Object.isNull(away()) ? settings
@@ -506,11 +508,15 @@ export class ComposerComponent {
     this.chosenKind = computed(() => this.responderProvider()?.kind ?? null);
     this.chosenDescriptor = computed(() => store.kinds().find(t => t.id === this.chosenKind()));
     this.chosenProvider = computed(() => this.responder()?.providerId ?? null);
+    this.catalogProvider = computed(() => {
+      const next = this.accounts()?.next ?? null;
+      return Object.isNull(next) || !Object.isNull(away()) ? this.chosenProvider() : next.provider.id;
+    });
     this.chosenStatus = computed(() => store.providers().find(t => t.id === this.chosenProvider())?.authStatus ?? null);
     this.isSignedOut = computed(() => !this.several() && this.chosenStatus() === AuthStatus.LoggedOut && this.catalog().saysSignedOut);
-    this.chosenModel = computed(() => shownSettings()?.model ?? null);
-    this.chosenEffort = computed(() => shownSettings()?.effort ?? null);
-    this.thread = computed(() => this.threadOf(this.chosenKind(), this.chosenProvider(), this.responder()?.id ?? null, this.chosenModel(),
+    this.chosenModel = computed(() => this.shownSettings()?.model ?? null);
+    this.chosenEffort = computed(() => this.shownSettings()?.effort ?? null);
+    this.thread = computed(() => this.threadOf(this.chosenKind(), this.catalogProvider(), this.responder()?.id ?? null, this.chosenModel(),
       this.chosenEffort()));
     this.catalogFolder = computed(() => this.chosenDescriptor()?.followsOwnConfig === true || this.chosenStatus() === AuthStatus.LoggedOut ? store.folderOf(this.conversationId()) : null);
     this.selectedModel = computed(() => ProviderModel.findIn(this.catalog().models, this.chosenModel()));
@@ -639,7 +645,7 @@ export class ComposerComponent {
     this.speeds = computed(() => this.catalog().speedsOf(this.chosenModel()));
     this.effortRefusal = computed(() => AbilityRefusal.of(this.chosenDescriptor(), ProviderAbility.ChooseEffort, Resources.changeEffortAction));
     this.speedRefusal = computed(() => AbilityRefusal.of(this.chosenDescriptor(), ProviderAbility.ChooseSpeed, Resources.changeSpeedAction));
-    this.chosenSpeed = computed(() => shownSettings()?.speed ?? null);
+    this.chosenSpeed = computed(() => this.shownSettings()?.speed ?? null);
     this.defaultSpeed = computed(() => this.catalog().defaultSpeedOf(this.thread()?.model ?? this.chosenModel()));
     this.speedNote = computed(() => {
       const speed = this.store.chatSpeedOf(this.conversationId(), String(this.responder()?.id));
@@ -740,7 +746,7 @@ export class ComposerComponent {
 
     effect(() => {
       this.chosenKind();
-      this.chosenProvider();
+      this.catalogProvider();
       this.catalogFolder();
       this.stopReason();
       untracked(() => this.loadModels());
@@ -778,7 +784,8 @@ export class ComposerComponent {
       if (!Object.isNull(offer) && !this.restoring() && !this.preparing() && offer.conversationId === this.conversationId())
         untracked(() => this.receive(offer));
     });
-    const doubted = computed(() => this.chosenStatus() === AuthStatus.LoggedOut || this.catalog().signedIn === false ? this.chosenProvider() : null);
+    const doubted = computed(() => this.chosenStatus() === AuthStatus.LoggedOut ? this.chosenProvider()
+      : this.catalog().signedIn === false ? this.catalogProvider() : null);
     effect(() => {
       const id = doubted();
       if (!Object.isNull(id))
@@ -802,7 +809,8 @@ export class ComposerComponent {
     };
     globalThis.addEventListener("focus", refocused);
     const unwatchReplies = store.onReplyEnded(t => {
-      if ((this.catalog().awaitsTurn || this.chosenDescriptor()?.followsOwnConfig === true) && t.provenance?.requested.kind === this.chosenKind() && t.provenance.providerId === this.chosenProvider())
+      if ((this.catalog().awaitsTurn || this.chosenDescriptor()?.followsOwnConfig === true) && t.provenance?.requested.kind === this.chosenKind()
+        && t.provenance.providerId === this.catalogProvider())
         this.loadModels(true, true);
     });
     const unwatchResync = EngineResync.on(this.context, () => {
@@ -1139,7 +1147,8 @@ export class ComposerComponent {
   }
 
   protected usedUpOf(providerId: string): string | null {
-    return this.usage.usedUpLabel(this.store.planUsageOfProvider(providerId, providerId === this.chosenProvider() ? this.chosenModel() : null));
+    const model = providerId === this.chosenProvider() ? this.responderSettings()?.model ?? null : null;
+    return this.usage.usedUpLabel(this.store.planUsageOfProvider(providerId, model));
   }
 
   protected editResponder(teammate: Teammate, initialFocus: string = ".nol-teamrun-teammate-name"): void {
@@ -1277,11 +1286,11 @@ export class ComposerComponent {
   }
 
   protected selectEffort(teammate: Teammate, effort: string | null): void {
-    void this.chooseForChat(teammate, this.chosenModel(), effort, this.chosenSpeed(), false, this.responderSettings()?.usesDefaultSpeed === true);
+    void this.chooseForChat(teammate, this.chosenModel(), effort, this.chosenSpeed(), false, this.shownSettings()?.usesDefaultSpeed === true);
   }
 
   protected selectSpeed(teammate: Teammate, speed: string | null): void {
-    void this.chooseForChat(teammate, this.chosenModel(), this.chosenEffort(), speed, this.responderSettings()?.usesDefaultEffort === true,
+    void this.chooseForChat(teammate, this.chosenModel(), this.chosenEffort(), speed, this.shownSettings()?.usesDefaultEffort === true,
       Object.isNull(speed) && !Object.isNull(teammate.speed) && !this.isElsewhere());
   }
 
@@ -1355,7 +1364,7 @@ export class ComposerComponent {
   protected loadModels(refresh: boolean = false, quiet: boolean = false): void {
     this.chosenCatalogRead.release();
     const kind = this.chosenKind();
-    const provider = this.chosenProvider();
+    const provider = this.catalogProvider();
     if (!refresh)
       this.catalog.set(ComposerComponent.emptyCatalog());
     if (Object.isNull(kind) || !Object.isNull(this.stopReason())) {
@@ -1389,10 +1398,10 @@ export class ComposerComponent {
   }
 
   private accountNameOf(account: AccountUse, accounts: TeammateAccounts): string {
-    const { provider, usage } = account;
+    const { provider } = account;
     const isOneKind = accounts.all.every(t => t.provider.kind === provider.kind);
     const name = isOneKind ? provider.label : ProviderChoice.ofProvider(provider, this.store.kinds()).menuLabel;
-    const pool = accounts.all.filter(t => t.provider.id === provider.id).length > 1 ? this.store.limitPoolNameOf(provider.kind, usage?.pool ?? null) : null;
+    const pool = accounts.all.filter(t => t.provider.id === provider.id).length > 1 ? this.store.limitPoolNameOf(provider.kind, account.pool) : null;
     const label = Object.isNull(pool) ? name : Resources.formatProviderChoice(name, pool);
     return provider.enabled ? label : Resources.formatDisabledProviderOption(label);
   }
@@ -1896,7 +1905,7 @@ export class ComposerComponent {
 
   private failedLists(): readonly (string | null)[] {
     const isReading = this.modelsLoading();
-    const failed = this.addressed().filter(t => this.catalogOf(t)?.failed === true && !(isReading && t.providerId === this.chosenProvider())).map(t => t.id);
+    const failed = this.addressed().filter(t => this.catalogOf(t)?.failed === true && !(isReading && t.providerId === this.catalogProvider())).map(t => t.id);
     return this.catalog().failed && !isReading ? [null, ...failed] : failed;
   }
 

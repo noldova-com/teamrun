@@ -163,10 +163,10 @@ export class ConversationMembersComponent {
       resynced();
       const active = this.members().map(t =>
         t.inChat(this.activeSettingsOf(t, this.accountsOf(t))));
-      const wanted = [...new Set([...this.members(), ...active, ...this.others()])].flatMap(t => {
-        const provider = this.store.providers().find(u => u.id === t.providerId);
-        return Object.isUndefined(provider) || !Object.isNull(this.store.providerStopReason(t.providerId)) ? []
-          : [new CatalogSource(provider.kind, t.providerId)];
+      const ids = new Set([...[...this.members(), ...active, ...this.others()].map(t => t.providerId), ...this.members().map(t => this.catalogProviderOf(t))]);
+      const wanted = [...ids].flatMap(t => {
+        const provider = this.store.providers().find(u => u.id === t);
+        return Object.isUndefined(provider) || !Object.isNull(this.store.providerStopReason(t)) ? [] : [new CatalogSource(provider.kind, t)];
       });
       untracked(() => {
         for (const source of wanted) {
@@ -316,8 +316,14 @@ export class ConversationMembersComponent {
     return new ChatMemberSettings(entry.model, entry.effort, null, entry.providerId);
   }
 
+  private catalogProviderOf(teammate: Teammate): string {
+    const next = this.accountsOf(teammate)?.next ?? null;
+    return Object.isNull(next) || this.accounts.isOfAnotherKind(teammate, next) ? teammate.providerId : next.provider.id;
+  }
+
   protected catalogOf(teammate: Teammate): ModelCatalog | null {
-    const provider = this.store.providers().find(t => t.id === teammate.providerId);
+    const id = this.catalogProviderOf(teammate);
+    const provider = this.store.providers().find(t => t.id === id);
     const catalog = Object.isUndefined(provider) ? undefined : this.catalogs().get(ConversationMembersComponent.catalogKey(provider.kind, provider.id));
     return Object.isUndefined(catalog) || !catalog.knowsModels ? null : catalog;
   }

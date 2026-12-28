@@ -236,6 +236,22 @@ describe("TeammateDialogComponent", () => {
       await Wait.until(() => expect(ways().filter(t => t?.includes(Resources.sustainInUse))).toEqual([]));
     });
 
+    it("saves which entry a changed one was, so the teammate goes on with it, and none for an added or unchanged one", async () => {
+      await create(sustained.withWorksOn(new TeammateFallback("a3", "gpt-5-mini")), withSustain);
+
+      entrySelect(2, "model").valueChange.emit("gpt-5");
+      await settle();
+      field<HTMLButtonElement>(".nol-teamrun-add-fallback").click();
+      await settle();
+      const marked = rows().map(t => t.textContent?.includes(Resources.sustainInUse));
+      await submit();
+
+      expect(marked).toEqual([false, true, false, false]);
+      expect(TeammateUpdateParams.fromJson(context.parametersOf(MethodName.TeammateUpdate)).fallbackEdits.map(t => t.toJson()))
+        .toEqual([{ from: { providerId: "a3", model: "gpt-5-mini", effort: null }, to: { providerId: "a3", model: "gpt-5", effort: null } }]);
+      expect(stored().worksOn?.model).toBe("gpt-5");
+    });
+
     it("shows the group after Effort and before Role, with the teammate's own choice as entry 1 and each entry's way of moving there", async () => {
       await create(sustained, withSustain);
       const group = field(".nol-teamrun-sustain");

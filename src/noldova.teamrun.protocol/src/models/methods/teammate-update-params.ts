@@ -16,13 +16,15 @@ import type { ITeammateChanges } from "../../interfaces/i-teammate-changes.js";
 import { ProviderContextWindows } from "../provider-context-windows.js";
 import { Teammate } from "../teammate.js";
 import { TeammateFallback } from "../teammate-fallback.js";
+import { TeammateFallbackEdit } from "../teammate-fallback-edit.js";
 import { TeammateName } from "../../services/teammate-name.js";
 import { UsageHandOffs } from "../../services/usage-hand-offs.js";
 
 export class TeammateUpdateParams {
   private static readonly FIELDS: readonly string[] = [Resources.teammateIdField, Resources.nameField, Resources.roleField, Resources.providerIdField,
     Resources.harnessField, Resources.modelField, Resources.effortField, Resources.speedField, Resources.modeField, Resources.expectedProviderIdField,
-    Resources.contextWindowField, Resources.usageHandOffsField, Resources.sustainField, Resources.fallbacksField, Resources.resetsSoonestFirstField];
+    Resources.contextWindowField, Resources.usageHandOffsField, Resources.sustainField, Resources.fallbacksField, Resources.resetsSoonestFirstField,
+    Resources.fallbackEditsField];
 
   public readonly teammateId: string;
   public readonly name: string | undefined;
@@ -39,6 +41,7 @@ export class TeammateUpdateParams {
   public readonly sustain: boolean | undefined;
   public readonly fallbacks: readonly TeammateFallback[] | undefined;
   public readonly resetsSoonestFirst: boolean | undefined;
+  public readonly fallbackEdits: readonly TeammateFallbackEdit[];
 
   public constructor(
     teammateId: string,
@@ -55,7 +58,8 @@ export class TeammateUpdateParams {
     usageHandOffs?: readonly string[],
     sustain?: boolean,
     fallbacks?: readonly TeammateFallback[],
-    resetsSoonestFirst?: boolean) {
+    resetsSoonestFirst?: boolean,
+    fallbackEdits: readonly TeammateFallbackEdit[] = []) {
     ArgumentException.throwIfNullOrWhitespace(teammateId, Resources.teammateIdField);
     if ([name, role, providerId, harness, model, effort, speed, mode, contextWindow, usageHandOffs, sustain, fallbacks, resetsSoonestFirst].every(t => Object.isUndefined(t)))
       throw new ArgumentException(Resources.emptyTeammateUpdate, Resources.teammateIdField);
@@ -99,20 +103,23 @@ export class TeammateUpdateParams {
     this.sustain = sustain;
     this.fallbacks = Object.isUndefined(fallbacks) ? undefined : [...fallbacks];
     this.resetsSoonestFirst = resetsSoonestFirst;
+    this.fallbackEdits = [...fallbackEdits];
   }
 
   public static of(teammateId: string, changes: ITeammateChanges, expectedProviderId?: string): TeammateUpdateParams {
     return new TeammateUpdateParams(teammateId, changes.name, changes.role, changes.providerId, changes.harness, changes.model, changes.effort, changes.speed,
-      changes.mode, expectedProviderId, changes.contextWindow, changes.usageHandOffs, changes.sustain, changes.fallbacks, changes.resetsSoonestFirst);
+      changes.mode, expectedProviderId, changes.contextWindow, changes.usageHandOffs, changes.sustain, changes.fallbacks, changes.resetsSoonestFirst,
+      changes.fallbackEdits);
   }
 
   public static changing(teammate: Teammate, wanted: ITeammateChanges, readProviderId: string = teammate.providerId): TeammateUpdateParams | null {
-    const { usageHandOffs, fallbacks, ...fields } = wanted;
+    const { usageHandOffs, fallbacks, fallbackEdits, ...fields } = wanted;
     const isMoved = !Object.isUndefined(fields.providerId) && fields.providerId !== teammate.providerId;
-    const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== teammate[key as keyof ITeammateChanges]
+    const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== teammate[key as keyof typeof fields]
       || (isMoved && key === Resources.modeField))) as ITeammateChanges;
     const handOffs = Object.isUndefined(usageHandOffs) || UsageHandOffs.same(usageHandOffs, teammate.usageHandOffs) ? {} : { usageHandOffs };
-    const entries = Object.isUndefined(fallbacks) || TeammateUpdateParams.sameFallbacks(fallbacks, teammate.fallbacks) ? {} : { fallbacks };
+    const entries = Object.isUndefined(fallbacks) || TeammateUpdateParams.sameFallbacks(fallbacks, teammate.fallbacks) ? {}
+      : { fallbacks, fallbackEdits: fallbackEdits ?? [] };
     const changes: ITeammateChanges = { ...changed, ...handOffs, ...entries };
     if (Object.keys(changes).length === 0)
       return null;
@@ -141,20 +148,25 @@ export class TeammateUpdateParams {
       reader.hasField(Resources.usageHandOffsField) ? reader.readStringArray(Resources.usageHandOffsField) : undefined,
       reader.hasField(Resources.sustainField) ? reader.readBoolean(Resources.sustainField) : undefined,
       reader.hasField(Resources.fallbacksField) ? TeammateFallback.readList(reader) : undefined,
-      reader.hasField(Resources.resetsSoonestFirstField) ? reader.readBoolean(Resources.resetsSoonestFirstField) : undefined);
+      reader.hasField(Resources.resetsSoonestFirstField) ? reader.readBoolean(Resources.resetsSoonestFirstField) : undefined,
+      reader.hasField(Resources.fallbackEditsField) ? TeammateFallbackEdit.readList(reader) : []);
   }
 
   public applyTo(teammate: Teammate, updatedAt: string): Teammate {
     const kept = <T>(value: T | undefined, own: T): T => Object.isUndefined(value) ? own : value;
     const providerId = kept(this.providerId, teammate.providerId);
     const [model, effort, sustain] = [kept(this.model, teammate.model), kept(this.effort, teammate.effort), kept(this.sustain, teammate.sustain)];
-    const worksOn = !sustain ? null : Object.isUndefined(this.providerId) ? teammate.worksOn : new TeammateFallback(providerId, model, effort);
+    const worksOn = !sustain ? null : Object.isUndefined(this.providerId) ? this.followed(teammate.worksOn) : new TeammateFallback(providerId, model, effort);
     return new Teammate(teammate.id, kept(this.name, teammate.name), kept(this.role, teammate.role), providerId,
       kept(this.harness, teammate.harness), model, effort, teammate.createdAt, updatedAt,
       kept(this.speed, teammate.speed), kept(this.mode, teammate.mode), kept(this.contextWindow, teammate.contextWindow),
       kept(this.usageHandOffs, teammate.usageHandOffs), sustain, kept(this.fallbacks, teammate.fallbacks),
       kept(this.resetsSoonestFirst, teammate.resetsSoonestFirst), null, teammate.temporary, worksOn,
       Object.isUndefined(this.providerId) && teammate.worksOnChosen);
+  }
+
+  public followed(entry: TeammateFallback | null): TeammateFallback | null {
+    return Object.isNull(entry) ? null : this.fallbackEdits.find(t => t.from.equals(entry))?.to ?? entry;
   }
 
   public toJson(): JsonObject {
@@ -172,7 +184,8 @@ export class TeammateUpdateParams {
       [Resources.usageHandOffsField, Object.isUndefined(this.usageHandOffs) ? undefined : [...this.usageHandOffs]],
       [Resources.sustainField, this.sustain],
       [Resources.fallbacksField, this.fallbacks?.map(t => t.toJson())],
-      [Resources.resetsSoonestFirstField, this.resetsSoonestFirst]
+      [Resources.resetsSoonestFirstField, this.resetsSoonestFirst],
+      [Resources.fallbackEditsField, this.fallbackEdits.length === 0 ? undefined : this.fallbackEdits.map(t => t.toJson())]
     ];
     const named = fields.flatMap(([field, value]): [string, JsonValue][] => Object.isUndefined(value) ? [] : [[field, value]]);
     return { [Resources.teammateIdField]: this.teammateId, ...Object.fromEntries(named) };

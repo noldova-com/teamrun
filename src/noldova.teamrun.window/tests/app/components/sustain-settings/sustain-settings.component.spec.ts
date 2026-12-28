@@ -111,6 +111,27 @@ describe("SustainSettingsComponent", () => {
     expect(before).toEqual([2]);
   });
 
+  it("keeps the mark on the edited one of several entries of the account in use, also once moved, and on the one left once that is removed", async () => {
+    part = await SustainSettingsPart.createAsync();
+    const saved = [new TeammateFallback("a5", "gpt-5"), new TeammateFallback("a5", "gpt-5", "high")];
+    part.host.worksOn.set(new TeammateFallback("a5", "gpt-5", "high"));
+    part.host.fallbacks.set(saved);
+    await part.turnOnAsync();
+    const marked = (): readonly number[] => part.rows.flatMap((t, index) => t.textContent?.includes(Resources.sustainInUse) ? [index] : []);
+    const before = marked();
+
+    await SelectChoice.chooseAsync(part.choice(2, ".nol-teamrun-fallback-model"), "gpt-5-mini");
+    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-model"), "gpt-5-mini");
+    await Wait.until(() => expect(part.host.fallbacks().map(t => t.model)).toEqual(["gpt-5-mini", "gpt-5-mini"]));
+    const edited = [marked(), part.host.fallbacks().map(t => part.host.origins().get(t))];
+    part.button(2, ".nol-teamrun-fallback-up").click();
+    await Wait.until(() => expect(marked()).toEqual([1]));
+    part.button(1, ".nol-teamrun-fallback-remove").click();
+    await Wait.until(() => expect(part.rows).toHaveLength(2));
+
+    expect([before, edited, marked()]).toEqual([[2], [[2], saved], [1]]);
+  });
+
   it("shows the teammate's own model by its catalog name with its effort, or by its id when the catalog doesn't list it", async () => {
     part = await SustainSettingsPart.createAsync(true, t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5", "GPT-5", "Fixture", ["medium", "high"], true, null, true),

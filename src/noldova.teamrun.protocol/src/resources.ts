@@ -147,6 +147,7 @@ export class Resources {
   public static readonly usageHandOffsField: string = "usageHandOffs";
   public static readonly sustainField: string = "sustain";
   public static readonly fallbacksField: string = "fallbacks";
+  public static readonly fallbackEditsField: string = "fallbackEdits";
   public static readonly resetsSoonestFirstField: string = "resetsSoonestFirst";
   public static readonly temporaryField: string = "temporary";
   public static readonly worksOnField: string = "worksOn";
@@ -832,6 +833,7 @@ export class Resources {
   public static readonly endReasonField: string = "endReason";
   public static readonly leftField: string = "left";
   public static readonly fromField: string = "from";
+  public static readonly toField: string = "to";
   public static readonly fromPersonField: string = "fromPerson";
   public static readonly fromOthersField: string = "fromOthers";
   public static readonly afterTaskIdField: string = "afterTaskId";

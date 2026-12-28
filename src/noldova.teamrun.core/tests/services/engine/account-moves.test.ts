@@ -13,7 +13,8 @@ import { ChatEngine, Resources, SignInCheck, TurnDetail, UsageLimit } from "@nol
 import {
   AuthStatus, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, ErrorCode,
   EventName, Harness, MessageListParams, MessageSendParams, MethodName, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams, ProviderIdParams,
-  ProviderKind, Request, type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveRefusal, type TeammateMoveResult, TeammateMoveToParams, TeammateUpdateParams
+  ProviderKind, Request, type Teammate, TeammateCreateParams, TeammateFallback, TeammateFallbackEdit, TeammateMoveRefusal, type TeammateMoveResult,
+  TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -381,6 +382,39 @@ export class AccountMovesTests {
     Assert.areEqual(["null null", "gemini-neon null", `undefined ${TeammateMoveRefusal.NotListed}`].join(),
       named.map(t => `${t.worksOn?.model} ${t.reason}`).join());
     Assert.areEqual("claude-opus", first?.worksOn?.model);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async staysOnTheChosenEntryOnceItIsEditedToAModelOfTheAccountsOtherLimit(isInOneChat: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    AccountMovesTests.splitLimits(host);
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), reportsLimits: true });
+    host.adapter.models = ["claude-opus", "claude-sonnet", "gemini-neon"];
+    const [opus, sonnet, neon] = [new TeammateFallback(spare.id, "claude-opus", "low"), new TeammateFallback(spare.id, "claude-sonnet", "low"),
+      new TeammateFallback(spare.id, "gemini-neon", "low")];
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [opus, sonnet] }));
+    await AccountMovesTests.askAsync(host, chat, "zero");
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], isInOneChat ? chat.id : null, spare.id, "claude-opus"));
+    await AccountMovesTests.askAsync(host, chat, "one");
+
+    const answer = await host.dispatcher.dispatch(new Request("r1", MethodName.TeammateUpdate,
+      TeammateUpdateParams.of(bob.id, { fallbacks: [neon, sonnet], fallbackEdits: [new TeammateFallbackEdit(opus, neon)] }).toJson()));
+    const saved = isInOneChat ? (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.worksOn
+      : (await host.teammates.findAsync(bob.id))?.worksOn;
+    await host.engine.shutdown();
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
+      host.events, null, undefined, null, undefined, host.tasks, null, null, null, null, null, null, undefined, undefined, host.timer);
+    await engine.sendAsync(new MessageSendParams(chat.id, "@Bob two", null, null, [], [bob.id]));
+    await engine.waitForIdle();
+    await engine.shutdown();
+
+    Assert.areEqual(String.empty, answer.info?.message ?? String.empty);
+    Assert.areEqual("gemini-neon low", `${saved?.model} ${saved?.effort}`);
+    Assert.areEqual([`${work.id} model-b`, `${spare.id} claude-opus`, `${spare.id} gemini-neon`].join(),
+      host.adapter.requests.map(t => `${t.provider?.id} ${t.requested.model}`).join());
   }
 
   @TestMethod

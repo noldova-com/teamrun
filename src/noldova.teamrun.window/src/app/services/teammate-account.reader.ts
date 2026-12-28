@@ -43,15 +43,14 @@ export class TeammateAccountReader {
     const next = accounts?.next ?? null;
     if (Object.isNull(next))
       return settings;
-    const { provider, usage, entry } = next;
+    const { provider, pool, entry } = next;
     const listed = new ChatMemberSettings(entry.model, entry.effort, null, provider.id);
     const chosen = this.memberOf(conversationId, teammate)?.settings ?? null;
     if (Object.isNull(chosen) || this.isOfAnotherKind(teammate, next))
       return listed;
     const wanted = Object.isNull(chosen.model) ? chosen.filledFrom(listed) : settings;
-    const pool = this.store.planUsageOf(provider.kind, provider.id, wanted.model)?.pool ?? null;
     const catalog = this.store.modelCatalogs.loadedOf(provider.kind, provider.id);
-    const held = pool !== (usage?.pool ?? null) ? null : Object.isUndefined(catalog) ? wanted : catalog.offeredOf(wanted);
+    const held = this.store.limitPoolOf(provider.kind, wanted.model) !== pool ? null : Object.isUndefined(catalog) ? wanted : catalog.offeredOf(wanted);
     return Object.isNull(held) ? listed
       : new ChatMemberSettings(held.model, held.effort, held.speed, provider.id, held.usesDefaultEffort, held.usesDefaultSpeed);
   }
@@ -76,7 +75,7 @@ export class TeammateAccountReader {
 
   private usesOf(entry: TeammateFallback): readonly AccountUse[] {
     return this.store.providers().filter(t => t.id === entry.providerId)
-      .map(t => new AccountUse(t, this.store.planUsageOf(t.kind, t.id, entry.model), entry));
+      .map(t => new AccountUse(t, this.store.planUsageOf(t.kind, t.id, entry.model), entry, this.store.limitPoolOf(t.kind, entry.model)));
   }
 
   private runningOf(conversationId: string, teammateId: string): readonly AccountUse[] {

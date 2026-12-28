@@ -40,6 +40,7 @@ import {
   type TeammateChatSettings,
   TeammateCreateParams,
   type TeammateFallback,
+  TeammateFallbackEdit,
   TeammateName,
   TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
@@ -100,6 +101,7 @@ export class TeammateDialogComponent {
   protected readonly sustainRefusal: Signal<string | null> = computed(() => this.refusedSustain() && this.readsLimits() ? this.error() : null);
   protected readonly handOffsRefusal: Signal<string | null> = computed(() => this.refusedHandOffs() && this.readsLimits() ? this.error() : null);
   protected readonly fallbacks: WritableSignal<readonly TeammateFallback[]> = linkedSignal(() => this.teammate()?.fallbacks ?? []);
+  protected readonly fallbackOrigins: WritableSignal<ReadonlyMap<TeammateFallback, TeammateFallback>> = signal(new Map<TeammateFallback, TeammateFallback>());
   protected readonly resetsSoonestFirst: WritableSignal<boolean> = linkedSignal(() => this.teammate()?.resetsSoonestFirst ?? true);
   protected readonly usageHandOffs: WritableSignal<readonly string[]> = linkedSignal(() => this.teammate()?.usageHandOffs ?? []);
   protected readonly savedHandOffs: Signal<readonly string[]> = computed(() => this.readsLimits() ? this.usageHandOffs() : []);
@@ -450,7 +452,7 @@ export class TeammateDialogComponent {
       this.finish(await store.updateTeammate(original.id, TeammateUpdateParams.changing(original, {
         name, role, providerId: this.providerId(), harness: Harness.Provider, model: this.model(), effort: this.savedEffort(), speed: this.savedSpeed(), mode: this.mode(),
         contextWindow: this.savedWindow(), usageHandOffs: this.savedHandOffs(), sustain: this.sustain(), fallbacks: this.fallbacks(),
-        resetsSoonestFirst: this.resetsSoonestFirst()
+        fallbackEdits: this.fallbackEdits(), resetsSoonestFirst: this.resetsSoonestFirst()
       }), this.report));
       return;
     }
@@ -459,6 +461,14 @@ export class TeammateDialogComponent {
     if (!Object.isNull(teammate))
       this.created.emit(teammate);
     this.finish(!Object.isNull(teammate));
+  }
+
+  private fallbackEdits(): readonly TeammateFallbackEdit[] {
+    const origins = this.fallbackOrigins();
+    return this.fallbacks().flatMap(t => {
+      const origin = origins.get(t) ?? t;
+      return origin.equals(t) ? [] : [new TeammateFallbackEdit(origin, t)];
+    });
   }
 
   private setWindow(tokens: number | null): void {

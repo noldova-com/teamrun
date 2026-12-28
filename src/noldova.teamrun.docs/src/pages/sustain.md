@@ -17,6 +17,9 @@ It is off for a new teammate.
 3. Choose **Add** for each entry after it, and pick its account, model and effort.
    Entries can be moved up and down, and removed.
    A saved entry's model and effort can be changed in place; for another account, remove the entry and add a new one.
+   When you change the entry in use, the teammate goes on with the changed entry.
+
+![The fallback order of a teammate, with the model and effort of the entry in use changed in its own fields](/screenshots/sustain-edit-entry.png)
 
 Your list stays when you turn Sustain off, so turning it back on needs nothing else.
 
@@ -85,6 +88,8 @@ On another provider the entry's model and effort are used, since your choice was
 
 The message box always shows what the next reply uses.
 While a teammate works on another provider, its menu there offers no models; choose **Change in the teammate** to open its list.
+
+![The menu under the message box while a teammate works on another provider, saying where its settings come from, with Change in the teammate](/screenshots/sustain-change-in-teammate.png)
 
 A turn never changes entry while it runs.
 Each reply shows which account, model and effort answered it.

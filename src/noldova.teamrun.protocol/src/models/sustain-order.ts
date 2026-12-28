@@ -26,7 +26,8 @@ export class SustainOrder {
 
   public leftFrom(current: string | null, pinned: readonly string[] = []): readonly SustainEntry[] {
     const at = this.entries.findIndex(t => t.isOn(current));
-    const after = [...this.entries.slice(at + 1), ...this.entries.slice(0, at + 1)].filter(t => t.isLeft);
+    const start = Math.max(at, 0);
+    const after = [...this.entries.slice(start), ...this.entries.slice(0, start)].filter(t => t.isLeft);
     const ordered = this.resetsSoonestFirst ? after.toSorted((a, b) => SustainEntry.compareResets(a, b)) : after;
     const isAway = at < 0 || this.entries.slice(at, at + 1).some(t => !this.isHome(t));
     const sorted = ordered.toSorted((a, b) => this.rankOf(a, current, isAway) - this.rankOf(b, current, isAway));

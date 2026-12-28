@@ -75,6 +75,7 @@ export interface ITeammateChanges {
   readonly usageHandOffs?: readonly string[];
   readonly sustain?: boolean;
   readonly fallbacks?: readonly TeammateFallback[];
+  readonly fallbackEdits?: readonly TeammateFallbackEdit[];
   readonly resetsSoonestFirst?: boolean;
 }
 
@@ -4112,6 +4113,10 @@ export declare class Resources {
    * Name of a teammate's Sustain entries after its own: `fallbacks`.
    */
   public static readonly fallbacksField: string;
+  /** Name of the field with the fallback entries a teammate's update changed in place: `fallbackEdits`. */
+  public static readonly fallbackEditsField: string;
+  /** Name of the field with what something changed to: `to`. */
+  public static readonly toField: string;
   /**
    * Name of a teammate's option that the entry whose usage resets soonest goes first: `resetsSoonestFirst`.
    */
@@ -18613,6 +18618,20 @@ export declare class TeammateFallback {
   public toJson(): JsonObject;
 }
 
+/** One fallback entry the person changed: as it was saved and as it is now. */
+export declare class TeammateFallbackEdit {
+  /** The entry as it was saved. */
+  public readonly from: TeammateFallback;
+  /** The entry as it is now. */
+  public readonly to: TeammateFallback;
+  /** Creates an immutable value. */
+  public constructor(from: TeammateFallback, to: TeammateFallback);
+  /** Reads the `fallbackEdits` array of `reader`'s object, each entry reported at its own path. */
+  public static readList(reader: JsonReader): readonly TeammateFallbackEdit[];
+  /** Returns the wire representation, with `from` and `to`. */
+  public toJson(): JsonObject;
+}
+
 /** Parameters for teammate create. */
 export declare class TeammateCreateParams {
   /** The name at this record's creation or update. */
@@ -18703,6 +18722,8 @@ export declare class TeammateUpdateParams {
   public readonly fallbacks: readonly TeammateFallback[] | undefined;
   /** Whether the entry whose usage resets soonest goes first after the teammate's own, or `undefined` to keep it. */
   public readonly resetsSoonestFirst: boolean | undefined;
+  /** The saved entries that `fallbacks` holds changed, so that a teammate or a chat working on one stays on it; empty when none is. */
+  public readonly fallbackEdits: readonly TeammateFallbackEdit[];
   /**
    * Creates a validated immutable value; `undefined` leaves a field out.
    * @throws ArgumentException When it changes no field, sets the model, effort, speed, mode or context window with neither `providerId` nor
@@ -18723,7 +18744,8 @@ export declare class TeammateUpdateParams {
     usageHandOffs?: readonly string[],
     sustain?: boolean,
     fallbacks?: readonly TeammateFallback[],
-    resetsSoonestFirst?: boolean);
+    resetsSoonestFirst?: boolean,
+    fallbackEdits?: readonly TeammateFallbackEdit[]);
   /** An update that changes only the fields `changes` names, read on `expectedProviderId` when given. */
   public static of(teammateId: string, changes: ITeammateChanges, expectedProviderId?: string): TeammateUpdateParams;
   /**
@@ -18736,6 +18758,8 @@ export declare class TeammateUpdateParams {
   public static fromJson(value: unknown, path?: string): TeammateUpdateParams;
   /** Returns `teammate` with each field the update names changed, every other field kept, and `updatedAt` as its update time. */
   public applyTo(teammate: Teammate, updatedAt: string): Teammate;
+  /** Returns the entry a teammate or a chat working on `entry` works on after `fallbackEdits`: the changed entry, or `entry` itself when none changed it. */
+  public followed(entry: TeammateFallback | null): TeammateFallback | null;
   /** Returns the wire representation, with only the fields the update names. */
   public toJson(): JsonObject;
 }

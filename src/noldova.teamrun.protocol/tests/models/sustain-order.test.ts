@@ -23,6 +23,17 @@ export class SustainOrderTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public staysOnTheFirstEntryOfTheAccountInUseWhereTheListNamesThatAccountTwice(resetsSoonestFirst: boolean): void {
+    const [first, second] = [SustainOrderTests.entry("a2", 3), SustainOrderTests.entry("a2", 3)];
+    const left = new SustainOrder(SustainOrderTests.entry("a1", 2), [first, second], null, resetsSoonestFirst).leftFrom("a2");
+
+    Assert.areEqual("a2,a2,a1", SustainOrderTests.idsOf(left));
+    Assert.isTrue(left[0] === first);
+  }
+
+  @TestMethod
   public goesOnWithTheEntryThatResetsSoonestOfAllOnceTheOneInUseIsUsedUpTheOwnOneIncluded(): void {
     const order = (own: number, spare: number): string => SustainOrderTests.idsOf(new SustainOrder(SustainOrderTests.entry("a1", own),
       [SustainOrderTests.entry("a2", 1, false), SustainOrderTests.entry("a3", spare)], null, true).leftFrom("a2"));

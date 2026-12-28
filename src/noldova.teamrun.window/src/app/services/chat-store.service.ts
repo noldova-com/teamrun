@@ -1314,8 +1314,12 @@ export class ChatStoreService {
       .toSorted((a, b) => pools.indexOf(String(a.pool)) - pools.indexOf(String(b.pool)));
   }
 
+  public limitPoolOf(kind: string, model: string | null): string | null {
+    return this.kinds().find(t => t.id === kind)?.limitPoolOf(model) ?? null;
+  }
+
   public planUsageOf(kind: string, providerId: string | null, model: string | null): PlanUsage | null {
-    const pool = this.kinds().find(t => t.id === kind)?.limitPoolOf(model) ?? null;
+    const pool = this.limitPoolOf(kind, model);
     return this.planUsagesSignal().find(t => t.kind === kind && t.providerId === providerId && t.pool === pool) ?? null;
   }
 
