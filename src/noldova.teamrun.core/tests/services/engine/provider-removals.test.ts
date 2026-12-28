@@ -410,18 +410,17 @@ export class ProviderRemovalsTests {
     const away = await host.teammates.findAsync(bob.id);
     host.adapter.limits.clear();
     host.timer.jump(hour + 1);
-    const answered = host.adapter.requests.length + cloud.requests.length;
+    const adapters = [host.adapter, cloud];
+    const answered = adapters.map(t => t.requests.length);
 
     const left = removed === work.label ? work : third;
     const asked = await ProviderRemovalsTests.previewAsync(host, left);
     await host.engine.deleteProviderAsync(new ProviderIdParams(left.id));
     await ProviderRemovalsTests.askAsync(host, chat, bob);
 
-    const requests = [...host.adapter.requests, ...cloud.requests];
     Assert.areEqual([far.id, isChosen].join(), [away?.worksOn?.providerId, away?.worksOnChosen].join());
     Assert.areEqual(["Bob", use, next].join(" "), asked);
-    Assert.areEqual(answered + 1, requests.length);
-    Assert.areEqual(next, (isChosen ? cloud : host.adapter).requests.at(-1)?.provider?.label);
+    Assert.areEqual(next, adapters.flatMap((t, i) => t.requests.slice(answered[i])).map(t => t.provider?.label).join());
   }
 
   @TestMethod
