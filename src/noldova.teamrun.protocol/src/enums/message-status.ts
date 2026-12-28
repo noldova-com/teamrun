@@ -12,6 +12,7 @@ export enum MessageStatus {
   AwaitingApproval = "AwaitingApproval",
   Completed = "Completed",
   Failed = "Failed",
+  Moved = "Moved",
   Cancelled = "Cancelled",
   Interrupted = "Interrupted"
 }

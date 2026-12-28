@@ -112,17 +112,59 @@ export class ChatCommandTests {
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Running, [ChatCommandTests.text(1, "May I?\n")])],
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Completed, [clipped])]
     ], [
-      [ChatCommandTests.UPDATED, ChatCommandTests.reply("m4", MessageStatus.Cancelled, [], null)]
-    ]], [["m2", "m3"], ["m4"]]);
+      [ChatCommandTests.UPDATED, ChatCommandTests.reply("m4", MessageStatus.Moved, [], null)],
+      [ChatCommandTests.UPDATED, ChatCommandTests.reply("m5", MessageStatus.Cancelled, [], null)]
+    ]], [["m2", "m3"], ["m4", "m5"]]);
 
     const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
 
     Assert.areEqual([
       "Note one", "Chat GPT:", "[The reply is waiting for an approval in the app.]", "May I?", "start of a long text",
       "[The reply's text is cut to its start; it has 400,000 characters. Read them with teamrun teamrun read-content m2 '$.\"text\"' --detail 1.]",
-      "Chat GPT:", "[The reply ended as Failed.]", "Note one", "Provider:", "[The reply ended as Cancelled.]"
+      "Chat GPT:", "[The reply ended as Failed.]", "Note one", "Provider:", "Provider:", "[The reply ended as Cancelled.]"
     ].join("|"), console.lines.join("|"));
     Assert.areEqual("Chat ended after 2 messages.", result.text);
+  }
+
+  @TestMethod
+  public async printsTheRepliesThatGoOnWithOtherAccountsAsOneAnswer(): Promise<void> {
+    const reply = (id: string, sequence: number, status: MessageStatus, text: string, teammate = SampleData.chat): Message =>
+      SampleData.reply(id, "c1", sequence, status, [ChatCommandTests.text(0, text)], teammate);
+    const console = new ScriptedConsole(["Go", ""]);
+    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
+      [ChatCommandTests.UPDATED, reply("m2", 1, MessageStatus.Running, "I look")],
+      [ChatCommandTests.CREATED, reply("m5", 2, MessageStatus.Completed, "Not asked.", SampleData.alice)],
+      [ChatCommandTests.CREATED, reply("m3", 3, MessageStatus.Pending, "")],
+      [ChatCommandTests.UPDATED, reply("m2", 1, MessageStatus.Moved, "I look at it.")],
+      [ChatCommandTests.CREATED, reply("m4", 4, MessageStatus.Pending, "")],
+      [ChatCommandTests.UPDATED, reply("m3", 3, MessageStatus.Moved, "Half of it is done.")],
+      [ChatCommandTests.UPDATED, reply("m4", 4, MessageStatus.Running, "All done.\nThe")],
+      [ChatCommandTests.UPDATED, reply("m4", 4, MessageStatus.Completed, "All done.\nThe end")]
+    ]]);
+
+    const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
+
+    Assert.areEqual("Note one|Chat GPT:|I look at it.|Half of it is done.|All done.|The end", console.lines.join("|"));
+    const [sent] = (result.value as JsonValue[]).map(t => MessageSendResult.fromJson(t));
+    Assert.areEqual("m2 Moved,m3 Moved,m4 Completed", sent?.replies.map(t => `${t.id} ${t.status}`).join());
+  }
+
+  @TestMethod
+  public async printsTheRepliesThatGoOnInTheChatsOrderWhenSeveralAreThereAlready(): Promise<void> {
+    const reply = (id: string, sequence: number, status: MessageStatus, text: string): Message =>
+      SampleData.reply(id, "c1", sequence, status, [ChatCommandTests.text(0, text)], SampleData.chat);
+    const console = new ScriptedConsole(["Go", ""]);
+    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
+      [ChatCommandTests.UPDATED, reply("m4", 4, MessageStatus.Completed, "Third.")],
+      [ChatCommandTests.UPDATED, reply("m3", 3, MessageStatus.Moved, "Second.")],
+      [ChatCommandTests.UPDATED, reply("m2", 1, MessageStatus.Moved, "First.")]
+    ]]);
+
+    const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
+
+    Assert.areEqual("Note one|Chat GPT:|First.|Second.|Third.", console.lines.join("|"));
+    const [sent] = (result.value as JsonValue[]).map(t => MessageSendResult.fromJson(t));
+    Assert.areEqual("m2 Moved,m3 Moved,m4 Completed", sent?.replies.map(t => `${t.id} ${t.status}`).join());
   }
 
   @TestMethod

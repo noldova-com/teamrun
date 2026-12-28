@@ -117,19 +117,19 @@ export class ChatWake {
     return this.watchedIds.includes(replyId) || this.continued.some(t => t.from === replyId);
   }
 
-  public continuedBy(replyId: string, continuationId: string): ChatWake {
+  public continuedBy(replyId: string, continuationId: string, isMove: boolean = false): ChatWake {
     const current = this.currentOf(replyId);
     if (current === continuationId)
       return this;
     const watchedIds = [...new Set(this.watchedIds.map(t => t === current ? continuationId : t))];
     return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, watchedIds,
-      this.state, this.text, this.hop, this.createdAt, this.view, this.turns, [...this.continued, new WakeLink(current, continuationId)],
+      this.state, this.text, this.hop, this.createdAt, this.view, this.turns, [...this.continued, new WakeLink(current, continuationId, isMove)],
       this.place, this.rank, this.isQuiet, this.recipientId, this.askedId);
   }
 
   public takenOver(replyId: string, standInId: string, askedId: string | null = null): ChatWake {
     return this.watching(this.id, this.watchedIds.map(t => t === replyId ? standInId : t),
-      this.continued.map(t => t.to === replyId ? new WakeLink(t.from, standInId) : t), askedId ?? this.askedId);
+      this.continued.map(t => t.to === replyId ? new WakeLink(t.from, standInId, t.isMove) : t), askedId ?? this.askedId);
   }
 
   public only(replyIds: readonly string[], id: string = this.id): ChatWake {

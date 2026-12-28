@@ -881,6 +881,7 @@ export class Resources {
     [MessageStatus.AwaitingApproval]: Resources.awaitingApprovalLabel,
     [MessageStatus.Completed]: null,
     [MessageStatus.Failed]: "Failed",
+    [MessageStatus.Moved]: null,
     [MessageStatus.Cancelled]: "Cancelled",
     [MessageStatus.Interrupted]: "Interrupted"
   };
@@ -1204,6 +1205,7 @@ export class Resources {
     [MessageStatus.AwaitingApproval]: Resources.awaitingApprovalLabel,
     [MessageStatus.Completed]: "Replied",
     [MessageStatus.Failed]: "Failed",
+    [MessageStatus.Moved]: "Replying",
     [MessageStatus.Cancelled]: "Stopped",
     [MessageStatus.Interrupted]: "Interrupted"
   };
@@ -1786,6 +1788,12 @@ export class Resources {
   public static readonly sustainStoppedField: string = "stopped";
   public static readonly sustainCarriedField: string = "carried";
   public static readonly sustainReadsField: string = "reads";
+  public static readonly sustainSessionField: string = "session";
+  public static readonly sustainFullField: string = "full";
+  public static readonly sustainResetsAtField: string = "resetsAt";
+  public static readonly sustainMoveLabel: string = "About this move";
+  public static readonly sustainShowMove: string = "Show details";
+  public static readonly sustainHideMove: string = "Hide details";
   public static readonly sustainHandoverLabel: string = "What the handover carried";
   public static readonly sustainHandoverHeading: string = "The handover, the new session's first prompt";
   public static readonly sustainShowHandover: string = "Show handover";
@@ -3481,6 +3489,14 @@ export class Resources {
 
   public static formatSustainUnavailable(kind: string): string {
     return `TeamRun can't read ${kind}'s usage limits yet, so neither Sustain nor a hand-off can start for this teammate.`;
+  }
+
+  public static formatSustainNote(time: string, text: string): string {
+    return `${time} ${Resources.timeJoint}${text}`;
+  }
+
+  public static formatSustainReset(name: string, time: string): string {
+    return `${name} resets ${time}.`;
   }
 
   public static formatSustainEntry(position: number, provider: string): string {

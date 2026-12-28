@@ -89,6 +89,7 @@ describe("ReplyReasons", () => {
       .withFiles([new FileChangeSummary("D:\\other\\notes.md", "update", 1, 1, true)])),
     new ChangedReplyCase("ended with an answer another chat waits for", t => t.withAwaited().withDetail(SampleData.detail(2, DetailKind.Text, "Both know."))),
     new ChangedReplyCase("was stopped", t => SampleData.withStatus(t, MessageStatus.Cancelled)),
+    new ChangedReplyCase("went on with another account", t => SampleData.withStatus(t, MessageStatus.Moved)),
     new ChangedReplyCase("was stopped before another chat had its answer", t => SampleData.withStatus(t, MessageStatus.Cancelled).withAwaited()),
     new ChangedReplyCase("answers another chat and changed a file", t => t.withAwaited().withDetail(new MessageDetail(2, DetailKind.FileChange, "Edit: a.ts",
       { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, at))),

@@ -207,7 +207,7 @@ export class Resources {
   public static readonly stopMilliseconds: number = 4_000;
   public static readonly replyAwaitsApproval: string = "[The reply is waiting for an approval in the app.]";
   public static readonly liveCheckEndStatuses: readonly MessageStatus[] = [MessageStatus.AwaitingApproval, MessageStatus.Completed, MessageStatus.Failed,
-    MessageStatus.Cancelled, MessageStatus.Interrupted];
+    MessageStatus.Moved, MessageStatus.Cancelled, MessageStatus.Interrupted];
   public static readonly promptField: string = "prompt";
   public static readonly statusField: string = "status";
   public static readonly textField: string = "text";

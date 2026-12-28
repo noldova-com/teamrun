@@ -50,7 +50,7 @@ export class MessageHeaders {
 
   public startsName(before: Message, message: Message): boolean {
     return message.status === MessageStatus.Failed || !Object.isNull(this.statusLabelOf(message)) || message.sender?.outside === true
-      || !this.isSameAuthor(before, message) || !MessageHeaders.isSameRun(before, message);
+      || !this.isSameAuthor(before, message) || before.status !== MessageStatus.Moved && !MessageHeaders.isSameRun(before, message);
   }
 
   public isSameAuthor(before: Message, message: Message): boolean {

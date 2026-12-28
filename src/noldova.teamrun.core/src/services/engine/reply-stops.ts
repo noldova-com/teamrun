@@ -194,7 +194,7 @@ export class ReplyStops {
 
   private isWorking(item: ReplyWork): boolean {
     const run = this.state.replyRuns.get(item);
-    return !item.run.signal.aborted && (Object.isUndefined(run) || run.isTurnOpen);
+    return item.run.isHeld || !item.run.signal.aborted && (Object.isUndefined(run) || run.isTurnOpen);
   }
 
   private async waitForEndAsync(item: ReplyWork): Promise<void> {

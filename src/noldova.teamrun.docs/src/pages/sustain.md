@@ -98,20 +98,20 @@ Send the message again to run in a mode that fits.
 
 ## When a turn stops at a limit
 
-A turn that reaches a limit keeps what it wrote and ends with a line such as "Stopped: Claude Code · Work reached its usage limit", then "It resets at 6:00 PM" when the provider says when.
+A turn that reaches a limit keeps what it wrote, and the teammate goes on at once, before any reply already waiting, on the next entry with usage left.
+It goes on from what it wrote, and the chat shows it as one reply, with [one quiet line](#what-the-chat-shows) where it moved: no error and no notification, since nothing went wrong.
+A message you sent meanwhile gets its own reply after that one.
 
-A continuation then runs at once, before any reply already waiting, on the next entry with usage left.
-It answers the same message and goes on from what the stopped reply wrote.
-A message you sent while the stopped turn ran gets its own reply after the continuation.
-
-- **Stop** on the stopped reply, or cancelling the chat's replies, starts no continuation.
+- **Stop** ends the whole reply, also while TeamRun looks for the next entry.
 - Each entry is tried once for the same piece of work, so a teammate never goes round the list twice.
-- Quitting TeamRun ends a continuation that hasn't started yet, like any reply still waiting.
+- Quitting TeamRun ends the reply when the next entry hasn't started yet, like any reply still waiting.
 
 What the teammate started before the move isn't lost.
 When a background command or a sub-agent of the earlier account ends, or a reminder set there is due, the teammate answers it on the entry it uses now.
 
-When every entry has been tried or is out, nothing more starts, and the stopped line says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
+When every entry has been tried or is out, nothing more starts.
+The reply ends with a line such as "Stopped: Claude Code · Work reached its usage limit", which says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
+One notification tells you for every teammate that stops for the same full accounts, such as "All Claude Code accounts are full.", and, when a provider says so, when the first is back, such as "The first one is back on Dec 28, 6:00 AM."
 An entry passed over for its mode says so on that line, such as "Claude Code · Work has no mode that stays within Reviewer's own".
 
 ## Same session or a handover
@@ -149,17 +149,18 @@ No memories are copied, either way.
 
 ## What the chat shows
 
-The reply that moves starts with a muted note, such as:
+The reply shows a quiet line where the teammate moved, with its time, such as:
 
-- "Moved to Codex, Team, gpt-5.5 because Personal reached its usage limit; same session"
-- "Moved to Codex, Team, gpt-5.5 because Personal reached its usage limit; new session with a handover"
-- "…; new session with a handover, since the session was still running a task"
-- "Moved to Codex, Team, gpt-5.5 because Personal is turned off; new session with a handover", or "is signed out", when that account can't reply.
-- "…; its earlier session there, with what was said since"
-- "Moved to Codex, Work, gpt-5.5 because its usage reset", for a return to the first entry.
+- "6:36 PM · Monday is full, Builder goes on with Tuesday"
+- "9:00 AM · Monday has usage again, Builder goes back to it", for a return to the first entry
+- "9:00 AM · Monday is turned off, Builder goes on with Tuesday", or "is signed out", when that account can't reply
 
-A note with a handover ends with **Show handover**, which opens what the new session was sent and what was left out.
-**Hide handover** folds it again.
+![A reply that worked on after its account was full, with the line where it moved opened to when that account resets and how the session went on](/screenshots/sustain-moved.png)
+
+**Show details** opens the line.
+It says when the full account resets, if the provider says so, and whether the same session went on or a new one started.
+If the new session was sent a handover, it also lists what the handover held and what was left out.
+**Hide details** folds it again.
 
 ## Handing off to another teammate
 

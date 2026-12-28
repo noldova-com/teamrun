@@ -6164,8 +6164,19 @@ export declare class Resources {
   public static readonly selectSameMessage: string;
   /** The module with `StoredValues`, beside `WorkerMessagePreparer`. */
   public static readonly storedValuesModule: string;
-  /** The program of the worker that makes a message's short form: it loads `workerData.module` and answers with what `prepare` returns. */
+  /**
+   * The program of the worker that makes a message's short form: it loads `workerData.module` and, unless `workerData.state` says that it was stopped
+   * before, answers with what `prepare` returns.
+   */
   public static readonly storedValuesWorkerScript: string;
+  /** The state of a worker that hasn't begun to prepare its message: it can still be ended at once. */
+  public static readonly workerWaiting: number;
+  /** The state of a worker that prepares its message or has done so: it ends by itself. */
+  public static readonly workerPreparing: number;
+  /** The state of a worker that was stopped before it began: it prepares nothing. */
+  public static readonly workerStopped: number;
+  /** The longest wait, in milliseconds, for the end of a worker that has begun to prepare its message. */
+  public static readonly workerEndLimit: number;
   /** A prepared message's field with how long the whole message is, in the worker's answer. */
   public static readonly storedLengthField: string;
   /** A prepared message's field with the values it leaves out, in the worker's answer. */
@@ -8162,7 +8173,7 @@ export declare class Resources {
    */
   public static readonly sustainSource: string;
   /**
-   * Why a move note says Sustain left an account: "reached its usage limit".
+   * Why a move note says Sustain left an account: "is full".
    */
   public static readonly sustainLimitReached: string;
   /**
@@ -8202,6 +8213,54 @@ export declare class Resources {
    * The payload field of a Sustain note whose handover left messages out: the line saying the new session reads them with `list-messages`.
    */
   public static readonly sustainReadsField: string;
+  /**
+   * The payload field of a reply's error that names the full accounts it stopped for, as `FullAccounts` writes them.
+   */
+  public static readonly accountsFullField: string;
+  /**
+   * The field of `accountsFullField` that tells one set of full accounts from another.
+   */
+  public static readonly accountsFullKeyField: string;
+  /**
+   * The field of `accountsFullField` that says which accounts are full.
+   */
+  public static readonly accountsFullTitleField: string;
+  /**
+   * The payload field of a Sustain note that says how the teammate's session goes on there: one of the `sustainSession` texts.
+   */
+  public static readonly sustainSessionField: string;
+  /**
+   * The payload field of a Sustain note that names the full account, as the note does; it comes with `sustainResetsAtField`.
+   */
+  public static readonly sustainFullField: string;
+  /**
+   * The payload field of a Sustain note that says when the full account resets; left out when its provider doesn't say.
+   */
+  public static readonly sustainResetsAtField: string;
+  /**
+   * How a session goes on after a move to another account of the same provider that resumes it.
+   */
+  public static readonly sustainSessionKept: string;
+  /**
+   * The part of the `sustainSession` texts that says a new session was sent a handover.
+   */
+  public static readonly sustainWithHandover: string;
+  /**
+   * How a session goes on after a move that starts a new one.
+   */
+  public static readonly sustainSessionNew: string;
+  /**
+   * How a session goes on after a move that starts a new one, since the provider still ran a task in the earlier one.
+   */
+  public static readonly sustainSessionHeld: string;
+  /**
+   * How a session goes on after a move that would have kept it, when the provider couldn't open it and started a new one.
+   */
+  public static readonly sustainSessionLost: string;
+  /**
+   * How a session goes on after a move to an account where the teammate has an earlier session in the chat.
+   */
+  public static readonly sustainSessionResumed: string;
   /**
    * The `source` of the note at the top of a reply the provider started on its own, which marks what started it; with `taskId` when a task's end did.
    */
@@ -8259,6 +8318,10 @@ export declare class Resources {
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
   public static readonly idleCompactionNote: string;
+  /**
+   * What the note says instead once the compaction stopped at the account's usage limit.
+   */
+  public static readonly idleCompactionLimitNote: string;
   public static readonly addKind: string;
   public static readonly updateKind: string;
   public static readonly deleteKind: string;
@@ -9704,44 +9767,36 @@ export declare class Resources {
   public static formatSustainEntryModelUnlisted(model: string, kind: string): string;
 
   /**
-   * The note on a reply that Sustain moved off an account: the entry it moved to as `formatSustainTarget` names it, the label of the account it
-   * left and why, `sustainLimitReached` by default or `sustainTurnedOff`, `sustainSignedOut` or `sustainKindMissing`; the move starts a new session
-   * with a handover.
+   * Which accounts are full, by their names.
    */
-  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string, why?: string): string;
+  public static formatAccountsFull(names: readonly string[]): string;
 
   /**
-   * The note on a reply that Sustain moved to another account of the same provider, which resumes the same session there: as `formatSustainMoved`,
-   * ending "same session".
+   * That every account of a provider kind is full.
    */
-  public static formatSustainKept(kind: string, label: string, model: string | null, from: string, why?: string): string;
+  public static formatAllAccountsFull(kind: string): string;
 
   /**
-   * The note on a reply that Sustain moved to another account of the same provider while the provider still ran a task in the session, so the move
-   * starts a new session with a handover: `formatSustainMoved`, then why the session wasn't kept.
+   * When the full accounts are back.
    */
-  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string, why?: string): string;
+  public static formatAccountsBack(isOnlyOne: boolean, time: string): string;
 
   /**
-   * The note on a reply that Sustain moved to an account where the teammate has an earlier session in the chat, which goes on there and is told
-   * what was said since: as `formatSustainMoved`, with that ending.
+   * The note on a reply that Sustain moved off an account: the account it left and why, `sustainLimitReached` by default or `sustainTurnedOff`,
+   * `sustainSignedOut` or `sustainKindMissing`, then the teammate and the account it goes on with. An account is named by its label, and by
+   * `formatStoppedAccount` when the two are of different providers.
    */
-  public static formatSustainResumed(kind: string, label: string, model: string | null, from: string, why?: string): string;
+  public static formatSustainMoved(from: string, to: string, teammate: string, why?: string): string;
 
   /**
-   * The entry a Sustain note names: the account as `formatSustainAccount` names it, and the model when the entry has one.
+   * One of the `sustainSession` texts for a new session that was sent no handover.
    */
-  public static formatSustainTarget(kind: string, label: string, model: string | null): string;
+  public static formatSustainWithoutHandover(session: string): string;
 
   /**
-   * An account as every Sustain note names it: the provider's name, then the account's label, even when the two are the same.
+   * The note on a reply that Sustain moved back to the teammate's own account once its usage reset.
    */
-  public static formatSustainAccount(kind: string, label: string): string;
-
-  /**
-   * The note on a reply that Sustain moved back to the teammate's own account once its usage reset: the entry as `formatSustainTarget` names it.
-   */
-  public static formatSustainReturned(kind: string, label: string, model: string | null): string;
+  public static formatSustainReturned(account: string, teammate: string): string;
   public static formatUsageHandedOff(from: string, to: string): string;
   public static formatUsageNoOneLeft(name: string): string;
   public static formatUsageChainStopped(name: string, limit: number): string;
@@ -11455,6 +11510,21 @@ export declare class ActiveRun {
   public passStopTo(next: ActiveRun): void;
 
   /**
+   * True while the reply's turn has stopped at a usage limit and the engine looks for another account, so the reply is still at work.
+   */
+  public get isHeld(): boolean;
+
+  /**
+   * Keeps the reply at work after its turn stopped at a usage limit, until {@link letGo}.
+   */
+  public hold(): void;
+
+  /**
+   * Ends what {@link hold} began, once the reply has its end.
+   */
+  public letGo(): void;
+
+  /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
    */
   public get isStoppedAfterTurn(): boolean;
@@ -13038,7 +13108,8 @@ export interface IMessagePreparer {
   /**
    * Does the work of `StoredValues.prepare`.
    * @param json The message's whole JSON.
-   * @param signal Ends the wait at once.
+   * @param signal Stops the work: at once while it hasn't begun. Work that has begun may be waited for first, no longer than the preparer's own
+   *   limit, and is not returned even when it ends well.
    * @returns A promise of what to store; it rejects when the work fails or is stopped.
    */
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
@@ -13229,12 +13300,16 @@ export declare class DamagedSteps {
   public static isSame(damaged: JsonValue, whole: JsonValue): boolean;
 }
 
-/** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
+/**
+ * Prepares each message on a worker thread of its own, which ends with its answer. A stop ends a worker that hasn't begun yet, and waits for one that has,
+ * but no longer than its limit: Node.js can end the whole process when a thread is ended while it compresses or unpacks.
+ */
 export declare class WorkerMessagePreparer implements IMessagePreparer {
   /**
    * @param threshold The fewest characters a value needs to be stored.
+   * @param endLimit The longest wait, in milliseconds, for the end of a worker that has begun; `Resources.workerEndLimit` when left out.
    */
-  public constructor(threshold: number);
+  public constructor(threshold: number, endLimit?: number);
   /**
    * @throws {MessageWorkerException} As the rejection of the promise, when the worker ended without an answer.
    * @throws {JsonException} As the rejection of the promise, when its answer isn't a prepared message.
@@ -13281,7 +13356,10 @@ export declare class MessageShortening implements AsyncDisposable {
   /** Waits for the run to end; it never rejects. */
   public whenEndedAsync(): Promise<void>;
 
-  /** Stops the run without waiting for the worker, and waits only for a swap that has begun. */
+  /**
+   * Stops the run, so it begins no new swap. It ends a worker that hasn't begun its message yet at once, and waits for one that has, no longer than
+   * the preparer's limit, `Resources.workerEndLimit` by default. A swap that has begun is waited for to its end.
+   */
   public [Symbol.asyncDispose](): Promise<void>;
 }
 
@@ -14774,7 +14852,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public whenReclaimedAsync(): Promise<void>;
 
   /**
-   * Stops `messageShortening` without waiting for its worker and a running reclaim after its current step, waits for it, then closes the connection.
+   * Stops `messageShortening`, waiting for its worker up to `Resources.workerEndLimit` when that prepares a message, and a running reclaim after its
+   * current step, waits for it, then closes the connection.
    * @returns A promise that resolves once the connection is closed.
    */
   public override [Symbol.asyncDispose](): Promise<void>;
@@ -17118,6 +17197,86 @@ export declare class HandoverPrompt {
 }
 
 /**
+ * The accounts a teammate may use, all full, so its reply stopped; every reply that stops for the same accounts names them alike.
+ */
+export declare class FullAccounts {
+  /**
+   * The accounts and pools as one text, the same whatever order they are given in and whatever the title says.
+   */
+  public readonly key: string;
+  /**
+   * Which accounts are full: "All Claude Code accounts are full.", or their names when the kind has another account.
+   */
+  public readonly title: string;
+  /**
+   * When the first of them is back, or null when no provider says.
+   */
+  public readonly back: TimedText | null;
+
+  public constructor(key: string, title: string, back: TimedText | null);
+
+  /**
+   * Names the accounts.
+   * @param accounts The full accounts' names, as `Resources.formatStoppedAccount` writes them, by `LimitedAccount.key`.
+   * @param kind The provider kind's display name when they are all of its accounts, or null.
+   * @param resetsAt The first reset, or null when none is known.
+   * @param now The time the text is written.
+   */
+  public static of(accounts: ReadonlyMap<string, string>, kind: string | null, resetsAt: string | null, now: Date): FullAccounts;
+
+  /**
+   * Reads the accounts from an error's payload, or null when it names none.
+   */
+  public static ofPayload(payload: JsonValue): FullAccounts | null;
+
+  /**
+   * The first reset, or null when none is known.
+   */
+  public get backAt(): string | null;
+
+  /**
+   * The value of an error's `accountsFullField`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The note of a reply that Sustain moved to another account.
+ */
+export declare class MoveNote {
+  /**
+   * The line the chat shows, as `Resources.formatSustainMoved` or `formatSustainReturned` writes it.
+   */
+  public readonly text: string;
+  /**
+   * How the teammate's session is meant to go on there: one of `Resources`' `sustainSession` texts.
+   */
+  public readonly session: string;
+  /**
+   * The account the teammate left, as `text` names it, or null for a return to its own.
+   */
+  public readonly full: string | null;
+  /**
+   * When that account resets, or null when it isn't full or its provider doesn't say.
+   */
+  public readonly resetsAt: string | null;
+
+  public constructor(text: string, session: string, full: string | null, resetsAt: string | null);
+
+  /**
+   * The note's payload once the turn has started: which session really goes on, and the handover when a new one was sent it.
+   * @param isResumed Whether the provider went on with the session it was given.
+   * @param handover What a new session was sent, or null when that was no handover.
+   */
+  public startedJson(isResumed: boolean, handover: HandoverNote | null): JsonObject;
+
+  /**
+   * The note's payload before the turn starts, or when none does: it names no session.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * What a Sustain note keeps of the handover its new session was sent.
  */
 export declare class HandoverNote {
@@ -19331,11 +19490,31 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get workLevel(): number;
 
   /**
-   * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
+   * Keeps the Sustain entries that are out for {@link endHeldAsync}, whose stopped line ends with them in place of the account's reset.
    * @param entries The entries, as `Resources.formatSustainAllOut` gives them, with their resets' times.
-   * @returns A promise that settles once the stopped line is stored.
+   * @param full The accounts, when each entry is out for its usage, or null when one is left out for another reason.
    */
-  public noteAllOutAsync(entries: TimedText): Promise<void>;
+  public noteAllOut(entries: TimedText, full: FullAccounts | null): void;
+
+  /**
+   * Ends a reply whose turn stopped at a usage limit when no other account goes on with it: failed with the stopped line, cancelled after a stop, or interrupted by an
+   * update. An idle compaction ends complete with one note that says why it didn't run. Does nothing for a reply that isn't held.
+   * @returns A promise that settles once the end is stored.
+   */
+  public endHeldAsync(): Promise<void>;
+
+  /**
+   * Stores the reply as moved, in the transaction that stores the reply that goes on; {@link tellMoved} follows once that is committed.
+   * @param stored The reply as the transaction reads it; a late step that waits behind the transaction is saved on top of the moved reply.
+   * @param transaction The transaction.
+   * @returns A promise that settles once the reply is stored.
+   */
+  public endMovedAsync(stored: Message, transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Publishes the end {@link endMovedAsync} stored.
+   */
+  public tellMoved(): void;
 
   /**
    * Whether its launch gate refused the start, so no provider turn ran.
@@ -19393,11 +19572,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param request What to run.
    * @param notes Notes the reply shows before the provider's own details, such as a shared MCP server left out of the session; none by default.
    * @param moved The Sustain note of a turn that moved to another account, shown before the notes; none by default.
-   * @param handover The first prompt the moved turn's new session was sent and what it carried, kept in the Sustain note's payload; none when the turn resumed a session.
+   * @param handover The first prompt the moved turn's new session was sent and what it carried, kept in the Sustain note's payload once a new session started; none when there is no handover.
    * @param posted Whether the engine already posted the Sustain note as the reply's last detail, before TeamRun's own summary ran; it then takes the
    * final text and payload in place, rather than a second note.
    */
-  public executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes?: readonly string[], moved?: string | null, handover?: HandoverNote | null,
+  public executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes?: readonly string[], moved?: MoveNote | null, handover?: HandoverNote | null,
     posted?: boolean): Promise<void>;
 
   /**

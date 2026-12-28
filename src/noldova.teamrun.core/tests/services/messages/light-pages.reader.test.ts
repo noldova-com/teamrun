@@ -32,7 +32,8 @@ export class LightPagesReaderTests {
     const answered = LightReply.ran("Done.", LightReply.answer);
     const picture = new MessageAttachment("picture.png", "image/png", 10, "picture.png").toJson();
 
-    await LightPagesReaderTests.areShownAsync("1,2+ 1,2+ 1,2+ 1,2+ 1,2,3+", [new LightReply(answered, started), new LightReply(LightReply.ran("Done."), awaited),
+    await LightPagesReaderTests.areShownAsync("1,2+ 1,2+ 1,2+ 1,2+ 1,2+ 1,2,3+", [new LightReply(answered, started), new LightReply(LightReply.ran("Done."), awaited),
+      new LightReply(LightReply.ran("Done."), awaited, MessageStatus.Moved),
       new LightReply(LightReply.ran(" "), started), new LightReply([...LightReply.ran("Done.").slice(0, 2), LightReply.step(2, DetailKind.Command)], started),
       new LightReply([...answered, LightReply.step(3, DetailKind.Plan, { steps: [], explanation: null, text: null })], started)]);
     await LightPagesReaderTests.areShownAsync("0,1,2 0,1,2 0,1,2 0,1,2 0,1,2 0,1,2,3 0,1,2,3", [new LightReply(LightReply.ran("Done."), started),

@@ -167,6 +167,17 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     await expectSameAsync();
   });
 
+  it.each([true, false])("says a reply that went on with another account as one, with its line closed and opened, with only the last text shown: %s", async lastOnly => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, lastOnly).own("Go.", 0).replyWith([said(0, "Before.")], 1, MessageStatus.Moved)
+      .replyWith([noted(0, "Monday is full, Lead goes on with Tuesday", { source: "sustain", full: "Monday", resetsAt: SampleData.timestamp,
+        session: "A new session started there.", handover: "The chat so far", carried: ["The first message"],
+        reads: "Claude reads the rest." }), said(1, "After.")], 2).own("Then?", 3)
+      .replyWith([noted(0, "Monday has usage again, Lead goes back to it", { source: "sustain", session: "The same session goes on there." }),
+        said(1, "Done.")], 4).own("Good.", 5);
+
+    await expectSameAsync();
+  });
+
   it("says messages a reply sent, to a chat that is there and to one that is gone", async () => {
     const gone = [SendSteps.call(3, "teamrun_send_message", { chat_id: "c9", text: "Is **anybody** there?" }),
       SendSteps.answer(4, 3, JSON.stringify(SendSteps.result("c9", [], ["Eve"]).toJson()))];

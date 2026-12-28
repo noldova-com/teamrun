@@ -56,6 +56,12 @@ A change to the app's dependencies, or to the TeamRun packages' own dependencies
 `@noldova/desktop.build` hashes `app/package-lock.json` into the app's build inputs, so the build id it writes changes with the app's registry packages, but not with TeamRun's code.
 TeamRun's packages come from the checkout's build, never from a release, so the app always runs the code beside it, and `npm run install:app` and `npm run lock:app` refuse an `app/package.json` that pins `@noldova/teamrun` at anything but the root `package.json`'s version.
 `npm run build:app` builds the app with `npm run build` in `app/`.
+`npm run bundle:app` then puts the code of the app's installed `@noldova/` packages into a few files per package with Noldova Desktop's `bundle`, as a packaged app has it, so the app starts sooner; CI does it for the end-to-end specs on Windows.
+It runs once for an install.
+`npm run install:app` and `npm run build:app` bring the separate files back, and the install removes `app/source-stacks.mjs`, which Noldova Desktop writes for the bundled code's error stacks and takes as the sign of an earlier bundling.
+`desktop.unbundledPackages` in `app/package.json` names the packages that stay as they are.
+The script fails when another package can't be bundled, and when the list names one that can; Noldova Desktop's output gives each package's reason, so a package's new version can need a change to the list.
+Afterwards it puts back the Browser package's own files, which some specs' fixtures read by path; the app doesn't load them.
 `npm run package:app` packages the built app with `npm run package` in `app/`, and `npm run package:smoke` installs, starts and quits that package with `npm run package:smoke` there, so the Flake proof can repeat the smoke: on Linux it needs a display, as the proof's `display` input gives it.
 CI's package job runs the same two scripts of `app/` there through Noldova Desktop's package workflow, which also removes libfuse2 on Linux and runs the smoke a second time with the AppImage's extract-and-run; these scripts do neither.
 `npm run seed:stress` installs the app the same way and writes a synthetic chat of 10,000 messages into its development data folder, as the app's [README](app/README.md#a-chat-at-size) says.
@@ -716,6 +722,7 @@ It uses the shared Flake proof workflow, with `display` on Linux alone, so Windo
 GitHub doesn't start that workflow for any other pull request, so it can't be a required check; read its result beside the others before merging.
 `end-to-end-targets` takes the same list as `targets` through the YAML anchor `targets`, so a target added there is tested end to end too.
 It builds the packages as a target's job does, then runs `npm run install:app && npm run build:app`, which the `end-to-end-prepare` input names; `build:app` downloads Electron's binary.
+On Windows it also runs `npm run bundle:app`, since reading thousands of small files is most of an app's start there; a package that can't be bundled fails the job, and Linux and macOS test the separate files.
 It then runs `npm run test:e2e`, on Linux under Xvfb with a session bus of its own, an unlocked keyring and a tray host, and on Windows and macOS in the runner's own desktop session, and stops the test three minutes before the job's 55 minutes run out, so its report is still kept.
 On Linux the tray host owns `org.kde.StatusNotifierWatcher` and `org.freedesktop.Notifications` on that bus, as a Linux desktop with a tray does, so the app keeps running in the tray when its window closes; the tray test in `browser-restore.spec.ts` runs there rather than skips, and fails when the app finds no tray host.
 `npm run test:e2e` runs `scripts/end-to-end-test.ts`, which first type-checks the specs and fixtures in `src/noldova.teamrun/tests/e2e/` with its own `tsconfig.json`, as strict as the app's code, then runs the specs with Playwright's test runner, from the Angular project's `playwright`, and writes its report to `_build/e2e/`, which a failed job keeps as the artifact `end-to-end-report-<target>-<attempt>`, such as `end-to-end-report-windows-x64-1`, for the days `versions.yml` keeps a run's artifacts.
@@ -836,6 +843,8 @@ An end-to-end spec runs as the end-to-end job runs it: `npm run build`, then `in
 gh workflow run flake-proof.yml --ref <branch> -f script=test:e2e -f "prepare=install:app build:app" -f display=true -f "filter=<file>.spec.ts:<line>" -f runs=10 -f targets=linux-x64
 ```
 
+On Windows the end-to-end job also bundles the app, so a proof there takes `-f "prepare=install:app build:app bundle:app"`, and leaves `display` off.
+
 | Input | What it takes | Default |
 |---|---|---|
 | `ref` | The branch, tag or commit to test. | The branch the run starts on. |
@@ -902,7 +911,7 @@ Only the maintainer accepts a unit test file over 1 second; these are the accept
 | `src/noldova.teamrun.core/tests/services/engine/wake-turns.test.ts` | 2.2 s | Its 90 tests run replies through the engine, and each reply stores its progress in the SQLite database on disk. One takes over 0.1 s: 0.1 s. |
 | `src/noldova.teamrun.core/tests/services/long-texts.test.ts` | 1.1 s in 1 run on a Linux x64 test machine; 1.4 s on macOS x64 and 2.3 s on Windows, one run each | The maintainer accepted it. Its one test starts a Node program that loads the core package and searches three texts of 4.5 million characters each with pattern optimization off, as V8 leaves it in a process with much compiled code. |
 | `src/noldova.teamrun.core/tests/services/message-compaction.test.ts` | 1.8 s | Its 18 tests open a database with the app's own settings, where every commit waits for the disk, and five store 24 messages, which the compaction takes in several steps. 6 take over 0.1 s, the slowest 0.5 s. |
-| `src/noldova.teamrun.core/tests/services/messages/message-shortening.test.ts` | 2.5 s, the median of 3 runs on `ubuntu-24.04`; 3.4 s on macOS | Accepted for now. Each of its 15 cases opens a new SQLite database, some a second one to stand for the next start, and that takes most of its time, as every commit waits for the disk; two cases also start a real worker thread, 0.4-0.5 s each. |
+| `src/noldova.teamrun.core/tests/services/messages/message-shortening.test.ts` | 2.5 s, the median of 3 runs on `ubuntu-24.04`; 3.4 s on macOS | Accepted for now. Each of its cases opens a new SQLite database, some a second one to stand for the next start, and that takes most of its time, as every commit waits for the disk; those that start a real worker thread take 0.4-0.5 s more each. |
 | `src/noldova.teamrun.core/tests/services/messages/messages.service.test.ts` | 4.0 s | Its 110 tests store chats and messages in the SQLite database on disk and read them; the slowest reads replies past the real limit of 128 MiB, and others read values longer than one range. 7 take over 0.1 s, the slowest 1.0 s. |
 | `src/noldova.teamrun.core/tests/services/messages/missing-values-repair.test.ts` | 3.9 s in 1 run on a Linux x64 test machine | Awaiting the maintainer's acceptance. Each of its 13 cases stores replies in the SQLite database on disk, removes their values and brings them back. All take over 0.1 s, the slowest 0.8 s. |
 | `src/noldova.teamrun.core/tests/services/messages/stored-values.test.ts` | 1.4 s | Its 64 tests store, reclaim and read messages in the SQLite database on disk, one of them 60 replies. 3 take over 0.1 s, the slowest 0.3 s. |
@@ -1062,6 +1071,7 @@ These parameters take the operation that sets a timing no product boundary contr
 |---|---|
 | `ProcessTree`'s `contextTree`, in `src/noldova.teamrun.providers/src/services/process/process-tree.ts` | Whether context's process lister is ready in time, and whether a tree outlasts the end's limit, depend on how fast the machine starts and lists processes. context offers no way to make a read or an end fail, so `process-tree.test.ts` passes one whose read and ends throw, to show that each failure is logged and the kill falls back. |
 | `MessageShortening`'s `createPreparer`, in `src/noldova.teamrun.core/src/services/messages/message-shortening.ts` | When a worker thread answers, and whether it fails, depend on the machine: the database shows only what the swap left. `message-shortening.test.ts` passes one that answers, fails or waits when the test says so; the app keeps the worker. |
+| `WorkerMessagePreparer`'s `endLimit`, in `src/noldova.teamrun.core/src/services/messages/worker-message-preparer.ts` | How long a worker that has begun takes to end depends on the message and the machine. A real one can outlast the wait's limit, `Resources.workerEndLimit`, 5 seconds by default, but no message does so reliably on every machine. `worker-message-preparer.test.ts` passes 1 ms with a worker whose end is never told, to show that closing goes on without it. |
 | `RuntimePart`'s `databaseTimer`, in `src/noldova.teamrun.runtime/src/services/runtime-part.ts` | The module's database shows what the clean-up and the search index have done, but can't shorten the pauses `StepPace` makes between their steps. `runtime-part.test.ts` passes a timer without pauses; the app keeps Node's timer. |
 
 ### Global mocks

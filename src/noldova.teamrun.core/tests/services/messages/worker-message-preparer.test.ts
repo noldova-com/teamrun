@@ -13,6 +13,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MessageWorkerException, Resources, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
 
 import { FailingWorkerStart } from "../../fixtures/failing-worker-start.fixture.js";
+import { HeldPreparation } from "../../fixtures/held-preparation.fixture.js";
 import { LongReply } from "../../fixtures/long-reply.fixture.js";
 import { WorkerWatch } from "../../fixtures/worker-watch.fixture.js";
 
@@ -57,6 +58,86 @@ export class WorkerMessagePreparerTests {
 
     Assert.areEqual("AbortError", (await prepared).name);
     Assert.areEqual("AbortError", (await Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), stop.signal), Error)).name);
+  }
+
+  @TestMethod
+  public async neverEndsAWorkerThatHasBegunAndWaitsForItsEnd(): Promise<void> {
+    const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
+    for (const isStopped of [false, true]) {
+      const stop = new AbortController();
+      const exits: number[] = [];
+      let ends = 0;
+      using _ = new WorkerWatch(t => {
+        const end = t.terminate.bind(t);
+        t.terminate = () => {
+          ends += 1;
+          return end();
+        };
+        t.once("exit", code => exits.push(code));
+        if (isStopped)
+          t.prependOnceListener("message", () => stop.abort());
+      });
+
+      const outcome = await preparer.prepareAsync(LongReply.jsonOf("m1"), stop.signal).then(t => String(t.contents.length), (error: Error) => error.name);
+
+      Assert.areEqual(isStopped ? "AbortError" : "1", outcome);
+      Assert.areEqual(0, ends);
+      Assert.areEqual("0", exits.join());
+    }
+  }
+
+  @TestMethod
+  public async neverEndsAWorkerInTheMiddleOfItsPreparation(): Promise<void> {
+    const stop = new AbortController();
+    using held = new HeldPreparation();
+    const { outcome } = await held.startAsync(new WorkerMessagePreparer(Resources.storedValueLength), stop.signal);
+    await held.loadAsync();
+    await held.whenEnteredAsync();
+
+    stop.abort();
+    held.release();
+
+    Assert.areEqual("AbortError", await outcome);
+    Assert.areEqual(Resources.workerPreparing, held.stateAtEntry);
+    Assert.areEqual(0, held.ends);
+    Assert.areEqual(0, await held.whenExitedAsync());
+  }
+
+  @TestMethod
+  public async preparesNothingOnceItWasStoppedBeforeTheWorkerBegan(): Promise<void> {
+    const stop = new AbortController();
+    using held = new HeldPreparation();
+    const { outcome } = await held.startAsync(new WorkerMessagePreparer(Resources.storedValueLength), stop.signal);
+
+    stop.abort();
+    const stopped = await outcome;
+    held.release();
+    await held.loadAsync();
+    const code = await held.whenExitedAsync();
+
+    Assert.areEqual("AbortError", stopped);
+    Assert.areEqual(1, held.ends);
+    Assert.areEqual(0, code);
+    Assert.isFalse(held.isEntered);
+  }
+
+  @TestMethod
+  public async goesOnWithoutAWorkerThatNeverEnds(): Promise<void> {
+    const preparer = new WorkerMessagePreparer(Resources.storedValueLength, 1);
+    let releases = 0;
+    using _ = new WorkerWatch(t => {
+      const release = t.unref.bind(t);
+      t.unref = () => {
+        releases += 1;
+        release();
+      };
+      t.prependOnceListener("message", () => t.removeAllListeners("exit"));
+    });
+
+    const prepared = await preparer.prepareAsync(LongReply.jsonOf("m1"), new AbortController().signal);
+
+    Assert.areEqual(1, prepared.contents.length);
+    Assert.areEqual(1, releases);
   }
 
   @TestMethod

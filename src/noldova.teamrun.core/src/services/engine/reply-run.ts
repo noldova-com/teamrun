@@ -10,6 +10,7 @@ import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { type ChatMember,
@@ -78,10 +79,13 @@ import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { ModeGateItem } from "../../models/mode-gate-item.js";
 import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import type { MovableCommand } from "../../models/movable-command.js";
+import type { MoveNote } from "../../models/move-note.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
 import type { ReminderReport } from "../../models/reminder-report.js";
 import type { EvidenceDetail } from "../../models/evidence-detail.js";
+import { FullAccounts } from "../../models/full-accounts.js";
+import { LimitedAccount } from "../../models/limited-account.js";
 import { OwedComparison } from "../../models/owed-comparison.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
@@ -128,6 +132,7 @@ import type { OwedWakes } from "./owed-wakes.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import type { ModeGate } from "./mode-gate.js";
 import { RunningTools } from "./running-tools.js";
+import { ReplyOrigins } from "./reply-origins.js";
 import { ShownReply } from "./shown-reply.js";
 import { ToolPaths } from "./tool-paths.js";
 import { ToolWindows } from "./tool-windows.js";
@@ -187,6 +192,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
   private heldFor: SteerHold | null = null;
   private failedTurn: TurnResult | null = null;
+  private movedAt: string | null = null;
   private failedAgain: boolean = false;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
@@ -203,6 +209,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private unconfirmedNote: string = String.empty;
   private unconfirmed: string | null = null;
   private allOut: TimedText | null = null;
+  private fullAccounts: FullAccounts | null = null;
+  private moved: MoveNote | null = null;
+  private movedAtSequence: number | null = null;
+  private movedHandover: HandoverNote | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
   private memberBefore: ChatMember | null | undefined = undefined;
   private followed: Promise<void> = Promise.resolve();
@@ -334,9 +344,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.failedTurn?.action === ReplyAction.SignIn;
   }
 
-  public async noteAllOutAsync(entries: TimedText): Promise<void> {
+  public noteAllOut(entries: TimedText, full: FullAccounts | null): void {
     this.allOut = entries;
-    await this.restateFailureAsync();
+    this.fullAccounts = full;
   }
 
   public get requested(): RequestedSettings {
@@ -374,15 +384,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.toolStarted = started;
   }
 
-  public async executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes: readonly string[] = [], moved: string | null = null,
+  public async executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes: readonly string[] = [], moved: MoveNote | null = null,
     handover: HandoverNote | null = null, early: number | null = null): Promise<void> {
     this.extraFolders = request.extraDirectories;
     try {
       await this.startAsync();
       this.writes = this.startWrites();
-      await this.noteMovedAsync(moved, Object.isNull(handover) ? { source: Resources.sustainSource }
-        : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
-          ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, early);
+      await this.noteMovedAsync(moved, early);
+      this.movedHandover = handover;
       await this.noteServersAsync(notes);
       await this.enterUseAsync(adapter);
       const checkpoint = await this.captureAsync();
@@ -707,10 +716,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.finished = true;
   }
 
-  public async answerAsync(note: string, moved: string | null = null, early: number | null = null, payload: JsonValue = null): Promise<void> {
+  public async answerAsync(note: string, moved: MoveNote | null = null, early: number | null = null, payload: JsonValue = null): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
-    await this.noteMovedAsync(moved, { source: Resources.sustainSource }, early);
+    await this.noteMovedAsync(moved, early);
     await this.appendDetailAsync(DetailKind.Note, note, payload);
     await this.updateStatusAsync(MessageStatus.Completed, ReplyRun.now());
     this.finished = true;
@@ -724,6 +733,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.provenance = this.provenance.withNativeSession(start.nativeSessionId, start.resumedNativeSession).withRoleApplied(start.roleApplied);
     await this.saveMemberSessionAsync();
     await this.updateProvenanceAsync(false);
+    await this.noteMovedSessionAsync(start.resumedNativeSession);
     const gate = this.startGate;
     if (Object.isNull(gate) || Object.isNull(start.nativeSessionId))
       return;
@@ -1594,9 +1604,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.failedAgain = await this.isFailedAgainAsync(result);
       if (!Object.isNull(result.limit) && !Object.isNull(this.pool) && !this.leftItsAccount)
         this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
-      const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
-      const failure = this.failureText(result);
-      await this.failAsync(failure.text, kind, this.failurePayload(result, failure));
+      if (Object.isNull(result.limit)) {
+        await this.failTurnAsync(result);
+        return;
+      }
+      this.run.hold();
+      await this.updateProvenanceAsync(false);
       return;
     }
     const interrupted = this.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Interrupted;
@@ -1605,10 +1618,55 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.notePlanFromAnswerAsync();
     if (status === MessageStatus.Cancelled && this.run.isStoppedByUpdate && await this.yieldToUpdateAsync(Resources.stoppedTurnKind))
       return;
+    if (status === MessageStatus.Cancelled)
+      await this.endCancelledAsync();
+    else
+      await this.updateStatusAsync(status, ReplyRun.now());
+  }
+
+  private async endCancelledAsync(): Promise<void> {
     const stopNote = this.run.stopNote;
-    if (status === MessageStatus.Cancelled && !Object.isNull(stopNote))
+    if (!Object.isNull(stopNote))
       await this.appendDetailAsync(DetailKind.Note, stopNote, null);
-    await this.updateStatusAsync(status, ReplyRun.now());
+    await this.updateStatusAsync(MessageStatus.Cancelled, ReplyRun.now());
+  }
+
+  private async failTurnAsync(result: TurnResult): Promise<void> {
+    const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
+    const failure = this.failureText(result);
+    await this.failAsync(failure.text, kind, this.failurePayload(result, failure));
+  }
+
+  public async endHeldAsync(): Promise<void> {
+    if (!this.run.isHeld || Object.isNull(this.failedTurn))
+      return;
+    this.run.letGo();
+    if (this.run.isStoppedByUpdate)
+      await this.interruptForUpdateAsync();
+    else if (this.run.isCancelled)
+      await this.endCancelledAsync();
+    else if (ReplyOrigins.isCompaction(this.message))
+      await this.endUncompactedAsync();
+    else
+      await this.failTurnAsync(this.failedTurn);
+  }
+
+  private async endUncompactedAsync(): Promise<void> {
+    for (const note of this.message.details.filter(t => t.text === Resources.idleCompactionNote))
+      await this.replaceDetailAsync(note, new TurnDetail(note.kind, Resources.idleCompactionLimitNote, note.payload, null));
+    await this.updateStatusAsync(MessageStatus.Completed, ReplyRun.now());
+  }
+
+  public async endMovedAsync(stored: Message, transaction: SqlTransaction): Promise<void> {
+    this.movedAt = ReplyRun.now();
+    await this.messages.updateAsync(stored.withStatus(MessageStatus.Moved, this.movedAt), transaction);
+  }
+
+  public tellMoved(): void {
+    this.run.letGo();
+    const endedAt = this.movedAt;
+    this.message = this.message.withStatus(MessageStatus.Moved, endedAt);
+    this.events.publish(new Event(EventName.MessageUpdated, this.shown.show(this.shown.note(t => t.withStatus(MessageStatus.Moved, endedAt)), true).toJson()));
   }
 
   private async yieldToUpdateAsync(kind: string): Promise<boolean> {
@@ -1623,9 +1681,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return true;
     }
     this.log?.write(Resources.formatReplyEndedByUpdate(this.provenance.requested.kind, kind));
+    await this.interruptForUpdateAsync();
+    return true;
+  }
+
+  private async interruptForUpdateAsync(): Promise<void> {
     await this.appendDetailAsync(DetailKind.Note, Resources.replyInterruptedByUpdate, null);
     await this.updateStatusAsync(MessageStatus.Interrupted, ReplyRun.now());
-    return true;
   }
 
   private usedUp(): PlanUsage | undefined {
@@ -1657,12 +1719,22 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return new TimedText(String(result.error));
     if (Object.isNull(result.limit) || Object.isNull(account))
       return new TimedText(Resources.formatTurnFailed(String(result.error)));
-    const held = this.usedUp()?.usedUpUntil ?? null;
-    const resetsAt = Object.isNull(this.pool) ? result.limit.resetsAt ?? held : held;
+    const resetsAt = this.resetsAtOf(result.limit);
     const after = this.allOut ?? (Object.isNull(resetsAt) ? null : ReplyRun.resetOf(resetsAt));
     const line = Resources.formatUsageLimitStopped(account, after?.text ?? null);
     const stopped = Object.isNull(after) ? new TimedText(line) : after.within(line);
     return stopped.followedBy(Resources.formatUsageLimitStoppedSaying(line, String(result.error)));
+  }
+
+  private resetsAtOf(limit: UsageLimit): string | null {
+    const held = this.usedUp()?.usedUpUntil ?? null;
+    return Object.isNull(this.pool) ? limit.resetsAt ?? held : held;
+  }
+
+  private fullOf(limit: UsageLimit | null): FullAccounts | null {
+    const providerId = this.provenance.providerId;
+    return !Object.isNull(this.allOut) || Object.isNull(limit) || Object.isNull(this.account) || Object.isNull(providerId) ? this.fullAccounts
+      : FullAccounts.of(new Map([[new LimitedAccount(providerId, this.pool).key, this.account]]), null, this.resetsAtOf(limit), new Date());
   }
 
   private static resetOf(resetsAt: string): TimedText {
@@ -1673,6 +1745,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private failurePayload(result: TurnResult, failure: TimedText): JsonObject | null {
     const usage = this.usedUp();
     const stopped = !Object.isNull(result.limit) && !Object.isNull(this.account);
+    const full = this.fullOf(result.limit);
     const fresh = this.offersNewSession();
     const action = fresh ? ReplyAction.NewSession : result.action;
     const payload: JsonObject = {
@@ -1680,6 +1753,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       ...(fresh || result.isSessionUnopened ? { [ProtocolResources.nativeSessionIdField]: this.failedSessionOf(result) } : {}),
       ...(Object.isUndefined(usage) ? {} : { [ProtocolResources.usedUpField]: true, [ProtocolResources.usedUpUntilField]: usage.usedUpUntil }),
       ...(stopped ? { [Resources.sustainStoppedField]: true } : {}),
+      ...(Object.isNull(full) ? {} : { [Resources.accountsFullField]: full.toJson() }),
       ...(failure.times.length === 0 ? {} : { [ProtocolResources.timesField]: failure.times.map(t => t.toJson()) })
     };
     return Object.keys(payload).length === 0 ? null : payload;
@@ -2367,17 +2441,27 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return detail;
   }
 
-  private async noteMovedAsync(moved: string | null, payload: JsonValue, sequence: number | null): Promise<void> {
+  private async noteMovedAsync(moved: MoveNote | null, sequence: number | null): Promise<void> {
     await this.untilNotedAsync();
     const early = Object.isNull(sequence) ? undefined : this.message.details.find(t => t.sequence === sequence);
     if (Object.isNull(moved)) {
       if (!Object.isUndefined(early))
         await this.updateAsync(message => message.withDetails(message.details.filter(t => t !== early)));
+      return;
     }
-    else if (Object.isUndefined(early))
-      await this.appendDetailAsync(DetailKind.Note, moved, payload);
-    else
-      await this.replaceDetailAsync(early, new TurnDetail(DetailKind.Note, moved, payload, null));
+    this.moved = moved;
+    if (Object.isUndefined(early))
+      this.movedAtSequence = (await this.appendDetailAsync(DetailKind.Note, moved.text, moved.toJson())).sequence;
+    else {
+      this.movedAtSequence = early.sequence;
+      await this.replaceDetailAsync(early, new TurnDetail(DetailKind.Note, moved.text, moved.toJson(), null));
+    }
+  }
+
+  private async noteMovedSessionAsync(isResumed: boolean): Promise<void> {
+    const note = this.message.details.find(t => t.sequence === this.movedAtSequence);
+    if (!Object.isNull(this.moved) && !Object.isUndefined(note))
+      await this.replaceDetailAsync(note, new TurnDetail(DetailKind.Note, this.moved.text, this.moved.startedJson(isResumed, this.movedHandover), null));
   }
 
   private async replaceDetailAsync(previous: MessageDetail, detail: TurnDetail, isStreamed: boolean = false): Promise<void> {
@@ -2422,7 +2506,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async saveStepAsync(held: Message, isStreamed: boolean): Promise<boolean> {
-    if (!MessageFacts.isOpenStatus(held.status))
+    if (this.run.isHeld || !MessageFacts.isOpenStatus(held.status))
       return await this.messages.updateHeldAsync(this.message, held, isStreamed) || !await this.isStoredAsync();
     await this.saveAsync(this.message, isStreamed);
     return true;

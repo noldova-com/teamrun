@@ -1162,7 +1162,13 @@ export class Resources {
   public static readonly selectSameMessage: string = "SELECT id FROM messages WHERE id = ? AND json = ?";
   public static readonly storedValuesModule: string = "./stored-values.js";
   public static readonly storedValuesWorkerScript: string = "const { parentPort, workerData } = require('node:worker_threads'); "
-    + "import(workerData.module).then(t => parentPort.postMessage(new t.StoredValues(workerData.threshold).prepare(workerData.json)));";
+    + "import(workerData.module).then(t => { "
+    + "if (Atomics.compareExchange(workerData.state, 0, workerData.waiting, workerData.preparing) === workerData.waiting) "
+    + "parentPort.postMessage(new t.StoredValues(workerData.threshold).prepare(workerData.json)); });";
+  public static readonly workerWaiting: number = 0;
+  public static readonly workerPreparing: number = 1;
+  public static readonly workerStopped: number = 2;
+  public static readonly workerEndLimit: number = 5_000;
   public static readonly storedLengthField: string = "storedLength";
   public static readonly contentsField: string = "contents";
   public static readonly workerEndedUnanswered: string = "The worker that prepares a message ended without an answer.";
@@ -1282,7 +1288,7 @@ export class Resources {
   public static readonly deleteSharedMcpServer: string = "DELETE FROM sharedMcpServers WHERE id = ?";
   public static readonly sharedMcpServersSource: string = "sharedMcpServers";
   public static readonly sustainSource: string = "sustain";
-  public static readonly sustainLimitReached: string = "reached its usage limit";
+  public static readonly sustainLimitReached: string = "is full";
   public static readonly sustainTurnedOff: string = "is turned off";
   public static readonly sustainSignedOut: string = "is signed out";
   public static readonly sustainKindMissing: string = "is of a kind TeamRun doesn't have";
@@ -1292,6 +1298,19 @@ export class Resources {
   public static readonly sustainHandoverField: string = "handover";
   public static readonly sustainCarriedField: string = "carried";
   public static readonly sustainReadsField: string = "reads";
+  public static readonly accountsFullField: string = "accountsFull";
+  public static readonly accountsFullKeyField: string = "key";
+  public static readonly accountsFullTitleField: string = "title";
+  public static readonly sustainSessionField: string = "session";
+  public static readonly sustainFullField: string = "full";
+  public static readonly sustainResetsAtField: string = "resetsAt";
+  public static readonly sustainSessionKept: string = "The same session goes on there.";
+  public static readonly sustainWithHandover: string = ", with a handover of the chat";
+  public static readonly sustainSessionNew: string = "A new session started there, with a handover of the chat.";
+  public static readonly sustainSessionHeld: string =
+    "A new session started there, with a handover of the chat, since the earlier one was still running a task.";
+  public static readonly sustainSessionLost: string = "Its session couldn't go on there, so a new one started, with a handover of the chat.";
+  public static readonly sustainSessionResumed: string = "Its earlier session there goes on, with what was said since.";
   public static readonly sharedMcpServerReservedPrefix: string = "teamrun_";
   public static readonly sharedMcpServerNameReserved: string = "A shared MCP server's name can't start with teamrun_, as TeamRun's own tools do.";
   public static readonly sharedMcpSignInReferencePrefix: string = "teamrun.mcpSignIn";
@@ -2414,6 +2433,7 @@ export class Resources {
     + "account, and the session still reached servers or an account it may no longer use. The next message starts the teammate again without them.";
   public static readonly wakeReachUnread: string = "Stopped before it ran: TeamRun couldn't read what this session may still reach, so it stopped the session "
     + "rather than risk a server or an account the chat may no longer allow. The next message starts the teammate again.";
+  public static readonly idleCompactionLimitNote: string = "Not compacted while idle, since the account reached its usage limit.";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
   public static readonly wakeIdField: string = "wakeId";
   public static readonly quietField: string = "quiet";
@@ -2434,6 +2454,7 @@ export class Resources {
   public static readonly rankField: string = "rank";
   public static readonly fromField: string = "from";
   public static readonly toField: string = "to";
+  public static readonly isMoveField: string = "isMove";
   public static readonly viewField: string = "view";
   public static readonly taskWakeReceived: string = "Woken when a sub-agent or background command of this chat ended.";
   public static readonly createdAtField: string = "createdAt";
@@ -2925,32 +2946,16 @@ export class Resources {
     return `The computer-use grant "${grantId}" does not exist or was already revoked.`;
   }
 
-  public static formatSustainMoved(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; new session with a handover`;
+  public static formatSustainMoved(from: string, to: string, teammate: string, why: string = Resources.sustainLimitReached): string {
+    return `${from} ${why}, ${teammate} goes on with ${to}`;
   }
 
-  public static formatSustainKept(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; same session`;
+  public static formatSustainWithoutHandover(session: string): string {
+    return session.replace(Resources.sustainWithHandover, "");
   }
 
-  public static formatSustainResumed(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because ${from} ${why}; its earlier session there, with what was said since`;
-  }
-
-  public static formatSustainHeld(kind: string, label: string, model: string | null, from: string, why: string = Resources.sustainLimitReached): string {
-    return `${Resources.formatSustainMoved(kind, label, model, from, why)}, since the session was still running a task`;
-  }
-
-  public static formatSustainTarget(kind: string, label: string, model: string | null): string {
-    return [Resources.formatSustainAccount(kind, label), ...Object.isNull(model) ? [] : [model]].join(", ");
-  }
-
-  public static formatSustainAccount(kind: string, label: string): string {
-    return `${kind}, ${label}`;
-  }
-
-  public static formatSustainReturned(kind: string, label: string, model: string | null): string {
-    return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because its usage reset`;
+  public static formatSustainReturned(account: string, teammate: string): string {
+    return `${account} has usage again, ${teammate} goes back to it`;
   }
 
   public static formatSustainWoken(note: string): string {
@@ -3063,6 +3068,19 @@ export class Resources {
 
   public static formatSustainAllOut(entries: readonly string[]): string {
     return `Every Sustain entry is out: ${entries.join(", ")}.`;
+  }
+
+  public static formatAccountsFull(names: readonly string[]): string {
+    const last = names.slice(-1).join();
+    return names.length < 2 ? `${last} is full.` : `${names.slice(0, -1).join(Resources.listSeparator)} and ${last} are full.`;
+  }
+
+  public static formatAllAccountsFull(kind: string): string {
+    return `All ${kind} accounts are full.`;
+  }
+
+  public static formatAccountsBack(isOnlyOne: boolean, time: string): string {
+    return `${isOnlyOne ? "It" : "The first one"} is back ${time}.`;
   }
 
   public static formatStoppedPool(account: string, pool: string): string {

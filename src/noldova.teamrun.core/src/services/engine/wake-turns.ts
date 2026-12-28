@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { type Chat, ChatMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
-  ObservedSettings, Provenance, RequestedSettings, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
+  ObservedSettings, Provenance, RequestedSettings, Resources as ProtocolResources, SenderEnvironment, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -36,6 +36,7 @@ import type { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import type { SustainRouter } from "../sustain/sustain-router.js";
 import { ChatWakes } from "./chat-wakes.js";
 import type { ChildRuns } from "./child-runs.js";
 import type { EngineServices } from "./engine-services.js";
@@ -75,6 +76,7 @@ export class WakeTurns {
   private readonly owedWakes: OwedWakes;
   private readonly reminders: SessionReminders;
   private readonly timer: ITimer;
+  private readonly sustain: SustainRouter;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
@@ -103,7 +105,8 @@ export class WakeTurns {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<ReplyRun>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
-    readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes, reminders: SessionReminders, timer: ITimer) {
+    readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes, reminders: SessionReminders, timer: ITimer,
+    sustain: SustainRouter) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -125,6 +128,7 @@ export class WakeTurns {
     this.owedWakes = owedWakes;
     this.reminders = reminders;
     this.timer = timer;
+    this.sustain = sustain;
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
@@ -204,6 +208,8 @@ export class WakeTurns {
         await this.reminders.updateAsync(reminder.missed());
       return null;
     }
+    if (wake.compaction && !Object.isNull(provider) && await this.sustain.isEntryOutAsync(new TeammateFallback(provider.id, provenance.requested.model)))
+      return null;
     const now = new Date().toISOString();
     const payload = {
       source: Resources.wakeSource,

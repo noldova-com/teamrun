@@ -8,11 +8,13 @@
 
 import type { RequestedSettings } from "@noldova/teamrun.protocol";
 
+import type { MoveNote } from "./move-note.js";
+
 export class SustainedSettings {
   public readonly requested: RequestedSettings;
-  public readonly note: string | null;
+  public readonly note: MoveNote | null;
 
-  public constructor(requested: RequestedSettings, note: string | null) {
+  public constructor(requested: RequestedSettings, note: MoveNote | null) {
     this.requested = requested;
     this.note = note;
   }

@@ -47,6 +47,7 @@ export class OtherChatsFeed {
   private readonly earlier: DeferredResponse = new DeferredResponse();
   private readonly reads: EarlierRead[] = [];
   private longReadRows: number = Number.POSITIVE_INFINITY;
+  private fillsLaterReads: boolean = false;
   private fixture: ComponentFixture<unknown>;
 
   public readonly context: FakeWindowPartContext;
@@ -295,6 +296,11 @@ export class OtherChatsFeed {
 
   public shortenLongReads(rows: number): this {
     this.longReadRows = rows;
+    return this;
+  }
+
+  public fillLaterReads(): this {
+    this.fillsLaterReads = true;
     return this;
   }
 
@@ -626,7 +632,9 @@ export class OtherChatsFeed {
     const read = MessagePageParams.fromJson(parameters);
     this.reads.push(...OtherChatsFeed.readOf(parameters));
     const limit = read.limit > Resources.messagePageSize ? Math.min(read.limit, this.longReadRows) : read.limit;
-    return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit, read.shortensSteps, read.foldsReplies).toJson());
+    const isFilled = this.fillsLaterReads && Object.isNull(read.beforeSequence) && !Object.isNull(read.afterSequence);
+    return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit, read.shortensSteps,
+      read.foldsReplies && !isFilled).toJson());
   }
 
   private outlineOf(row: HTMLElement): string {

@@ -845,7 +845,7 @@ export class KeptRepliesTests {
     }];
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]));
     await host.until("the reply that goes on", async () =>
-      (await KeptRepliesTests.chatAsync(host, chat)).slice(1).map(t => t.status).join() === "Failed,Pending");
+      (await KeptRepliesTests.chatAsync(host, chat)).slice(1).map(t => t.status).join() === "Moved,Pending");
 
     await host.engine.shutdown();
     await KeptRepliesTests.restartAsync(host);

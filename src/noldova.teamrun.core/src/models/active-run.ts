@@ -31,6 +31,7 @@ export class ActiveRun {
   private stoppedBy: ReplyStop | null = null;
   private updated: boolean = false;
   private missedText: string | null = null;
+  private held: boolean = false;
 
   public readonly messageId: string;
 
@@ -110,6 +111,18 @@ export class ActiveRun {
       next.stopForUpdate();
     else if (this.cancelled)
       next.cancel();
+  }
+
+  public get isHeld(): boolean {
+    return this.held;
+  }
+
+  public hold(): void {
+    this.held = true;
+  }
+
+  public letGo(): void {
+    this.held = false;
   }
 
   public get isOpen(): boolean {
