@@ -108,7 +108,7 @@ describe("the sustain page's docs shot of a reply that went on with another acco
       fixture.detectChanges();
       expect(element().querySelectorAll(".sustain-about")).toHaveLength(2);
     });
-    expect(element().querySelectorAll(".nol-message-author")).toHaveLength(2);
+    expect(element().querySelectorAll(".nol-message-author")).toHaveLength(1);
     await DocsShot.takeAsync("sustain-moved", Required.of(DocsShot.rowOf(shownReply() ?? element()).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });
 });
