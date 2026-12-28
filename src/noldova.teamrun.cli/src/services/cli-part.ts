@@ -25,6 +25,7 @@ import { LiveCheckCommand } from "./live-check-command.js";
 import { MessagesCommand } from "./messages-command.js";
 import { ModelsCommand } from "./models-command.js";
 import { MoveChatCommand } from "./move-chat-command.js";
+import { MoveTeammatesCommand } from "./move-teammates-command.js";
 import { NewChatCommand } from "./new-chat-command.js";
 import { OpenFolderCommand } from "./open-folder-command.js";
 import { ProjectsCommand } from "./projects-command.js";
@@ -83,6 +84,7 @@ export class CliPart implements ICliPart {
       new ModelsCommand(client),
       new LiveCheckCommand(client),
       new TeammatesCommand(client),
+      new MoveTeammatesCommand(client),
       new FlagForPersonCommand(client, token),
       new RemoveFlagCommand(client, token),
       new OwnSettingsCommand(client, token)

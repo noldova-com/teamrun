@@ -75,10 +75,31 @@ Once that is used up, the teammate's own entry comes next and then the rest of t
 The chat keeps your choice, and what the teammate does there doesn't change the entry it uses in its other chats.
 With Sustain off, or with no entry after the first, nothing takes over there either.
 
+To choose any other entry yourself, use [Move to provider](#moving-a-teammate-yourself).
+
 A turn never changes entry while it runs.
 Each reply shows which account, model and effort answered it.
 
 When no entry has usage left at a turn's start, the turn runs on the first entry and its limit shows as an error.
+
+### Moving a teammate yourself
+
+**Move to provider** sends a teammate on to another entry of its list before the one in use is used up.
+
+- **In all its chats:** in the Explorer, under **Organizations**, open the teammate's row menu, choose **Move to provider** and the entry.
+  Chats you moved with **Move to provider** before come along; only a chat where you chose its provider under the message box stays as it is.
+- **In one chat:** open that chat's row menu instead.
+  Each teammate in the chat that has the account in its own list moves, in that chat only; the menu says who stays.
+
+Each entry shows what is left of its usage and when it resets, and the one in use is marked.
+One that is used up, turned off or signed out can't be chosen, and says so.
+**Move to provider** isn't shown for a teammate with Sustain off or with no entry after the first.
+
+A reply that is running ends on the account it started on; the next one runs on the entry you chose.
+There the teammate stays until that one is used up, also on another kind of provider, and then goes on as its list says.
+It also goes on when that entry is taken off its list or its provider is removed, turned off or signed out, and doesn't return by itself when that entry is back.
+Its own account, its list, its model and effort in each entry, and its permission mode don't change.
+When its mode in a chat fits none of that provider's modes, it doesn't move, and TeamRun says why.
 
 ### The mode on another provider
 

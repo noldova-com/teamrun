@@ -124,7 +124,8 @@ export class ReplySustain {
     const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id));
     const current = await this.sustain.currentOfAsync(teammate, member);
     const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, outside)]);
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current));
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, undefined,
+      await this.sustain.pinnedOfAsync(teammate, member)));
   }
 
   private async fallbackSettingsAsync(teammate: Teammate, entry: TeammateFallback, kind: string, chatId: string, outside: boolean): Promise<RequestedSettings> {
@@ -165,15 +166,16 @@ export class ReplySustain {
     const isAllOut = entry === own && await this.sustain.isOutAsync(teammate,
       await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply)));
     return new SustainedSettings(requested, from === entry.providerId || Object.isNull(left) || isAllOut ? null
-      : await this.changeNoteAsync(teammate, left, await this.leftModelAsync(reply, left, own), provider, entry, session));
+      : await this.changeNoteAsync(teammate, member, left, await this.leftModelAsync(reply, left, own), provider, entry, session));
   }
 
-  private async changeNoteAsync(teammate: Teammate, left: Provider, model: string | null, provider: Provider, entry: TeammateFallback,
-    session: string): Promise<MoveNote> {
+  private async changeNoteAsync(teammate: Teammate, member: ChatMember | null, left: Provider, model: string | null, provider: Provider,
+    entry: TeammateFallback, session: string): Promise<MoveNote> {
     const account = this.accountBeside(provider, left);
     const why = this.leftWhyOf(left);
     const isLimit = why === Resources.sustainLimitReached;
-    if (isLimit && left.kind !== provider.kind && provider.kind === (await this.providers.findAsync(teammate.providerId))?.kind)
+    const isPinned = (await this.sustain.pinnedOfAsync(teammate, member)).includes((await this.sustain.accountOfAsync(entry)).key);
+    if (isLimit && !isPinned && left.kind !== provider.kind && provider.kind === (await this.providers.findAsync(teammate.providerId))?.kind)
       return new MoveNote(Resources.formatSustainReturned(account, teammate.name), session, null, null);
     return isLimit && !await this.sustain.isEntryOutAsync(new TeammateFallback(left.id, model))
       ? new MoveNote(Resources.formatSustainFollowed(account, teammate.name), session, null, null)
@@ -187,8 +189,20 @@ export class ReplySustain {
   public async keepWorksOnAsync(item: ReplyWork, worksOn: TeammateFallback | null, requested: RequestedSettings): Promise<void> {
     const teammate = await this.teammates.findAsync(item.message.teammateId);
     const provider = item.provider;
-    if (Object.isNull(teammate) || Object.isNull(provider) || !teammate.sustain || teammate.fallbacks.length === 0
-      || !teammate.isWorkingOn(worksOn) || !Object.isNull((await this.chats.teammateInAsync(teammate, item.message.chatId)).ownEntry))
+    if (Object.isNull(teammate) || Object.isNull(provider) || !teammate.sustain)
+      return;
+    const place = new ChatMemberParams(item.message.chatId, teammate.id);
+    const called = await this.chats.teammateInAsync(teammate, item.message.chatId);
+    const pinned = (await this.chats.findMemberAsync(place))?.worksOn ?? null;
+    if (!Object.isNull(pinned)) {
+      if (await this.sustain.holdsChoiceAsync(called, pinned))
+        return;
+      await this.chats.setMemberWorksOnAsync(place, null);
+      this.events.publish(new Event(EventName.StateInvalidated, null));
+    }
+    if (!teammate.isWorkingOn(worksOn) || !Object.isNull(called.ownEntry) || teammate.fallbacks.length === 0 && !teammate.worksOnChosen)
+      return;
+    if (teammate.worksOnChosen && !Object.isNull(teammate.worksOn) && await this.sustain.holdsChoiceAsync(teammate, teammate.worksOn))
       return;
     const entry = teammate.fallbacks.find(t => t.providerId === provider.id && t.model === requested.model)
       ?? new TeammateFallback(teammate.providerId, teammate.model, teammate.effort);
@@ -301,7 +315,9 @@ export class ReplySustain {
     const summary = await context.compactedAsync(failed, failed)
       ? await this.compactionOfAsync(await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id)), run.secretWait) : null;
     const { key: current } = await this.sustain.accountOfAsync(teammate.worksOn ?? ran);
-    for (let entry = await this.sustain.nextAsync(teammate, own, tried, current); ; entry = await this.sustain.nextAsync(teammate, own, tried, current)) {
+    const pinned = await this.sustain.pinnedOfAsync(teammate, await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id)));
+    for (;;) {
+      const entry = await this.sustain.nextAsync(teammate, own, tried, current, undefined, pinned);
       if (Object.isNull(entry)) {
         await this.noteAllOutAsync(run, teammate, own, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom), unkept);
         return null;

@@ -8,6 +8,7 @@
 
 import { type IPermissionDetail, PermissionDetailKind, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MethodName } from "@noldova/teamrun.protocol";
 import { type ChangeSubjects, type ChangeView, Resources, RuntimePartException, type TeamRunChange, TeamRunChanges } from "@noldova/teamrun.runtime";
@@ -137,6 +138,30 @@ export class ChangeSubjectsTests {
   }
 
   @TestMethod
+  public async showsWhoMovesToWhichAccountAndNothingForAnUnknownTeammateChatOrProvider(): Promise<void> {
+    const subjects = new ChangeServices().createSubjects();
+
+    const both = await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.teammateIdsArgument]: ["t1", "t2"], [Resources.providerIdArgument]: "v2" });
+    const everyone = await ChangeSubjectsTests.moveViewOfAsync(subjects,
+      { [Resources.chatIdArgument]: "c1", [Resources.providerIdArgument]: "v3", [Resources.modelArgument]: "m2" });
+    const missing = [
+      await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.teammateIdsArgument]: ["t1", "t9"], [Resources.providerIdArgument]: "v2" }),
+      await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.chatIdArgument]: "c9", [Resources.providerIdArgument]: "v2" }),
+      await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.teammateIdsArgument]: ["t1"], [Resources.providerIdArgument]: "v9" })];
+    const nobody = await Assert.throwsAsync(
+      () => ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.providerIdArgument]: "v2" }), ToolFailureException);
+
+    Assert.areEqual("Move 2 teammates to Codex", both?.title);
+    Assert.areEqual(JSON.stringify([[Resources.teammatesLabel, "Ada, Bo"], [Resources.providerLabel, "Codex"]]),
+      JSON.stringify(ChangeSubjectsTests.pairsOf(both)));
+    Assert.areEqual("Move Ada to Ollama", everyone?.title);
+    Assert.areEqual(JSON.stringify([[Resources.teammateLabel, "Ada"], [Resources.chatLabel, "Release"], [Resources.providerLabel, "Ollama"],
+      [Resources.serverLabel, "http://192.168.1.20:11434"], [Resources.modelLabel, "m2"]]), JSON.stringify(ChangeSubjectsTests.pairsOf(everyone)));
+    Assert.isTrue(missing.every(t => Object.isNull(t)));
+    Assert.areEqual(ToolFailureCode.Refused, nobody.failure.code);
+  }
+
+  @TestMethod
   public async clearsWhatAProviderOrModelChangeLeavesBehindAndNothingForAnyOtherChange(): Promise<void> {
     const subjects = new ChangeServices().createSubjects();
     const update = ChangeSubjectsTests.changeOf(MethodName.TeammateUpdate);
@@ -173,6 +198,11 @@ export class ChangeSubjectsTests {
     const view = await subjects.viewOfAsync(update, update.payloadOf(input, await subjects.clearedOfAsync(update, input)));
     Assert.isNotNull(view);
     return view.details.filter(t => t.label === Resources.modeLabel);
+  }
+
+  private static moveViewOfAsync(subjects: ChangeSubjects, input: JsonObject): Promise<ChangeView | null> {
+    const move = ChangeSubjectsTests.changeOf(MethodName.TeammateMoveTo);
+    return subjects.viewOfAsync(move, move.payloadOf(input));
   }
 
   private static changeOf(method: MethodName): TeamRunChange {

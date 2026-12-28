@@ -161,7 +161,10 @@ import {
   Teammate,
   TeammateChatSettings,
   type TeammateCreateParams,
+  TeammateFallback,
   TeammateIdParams,
+  TeammateMoveResult,
+  TeammateMoveToParams,
   TeammateUpdateParams,
   TeammateUsage,
   WaitingListParams,
@@ -1705,6 +1708,17 @@ export class ChatStoreService {
     });
   }
 
+  public isWorkingElsewhere(conversationId: string, teammate: Teammate, held: ChatMemberSettings | null): boolean {
+    const place = this.placeIn(conversationId, teammate.id);
+    if (teammate.isOnAnotherProvider(held))
+      return teammate.sustain && !Object.isNull(place) && place.providerId !== teammate.inChat(held).providerId;
+    if (!teammate.sustain)
+      return false;
+    const here = place ?? teammate.worksOn;
+    const providerId = Object.isNull(here) ? this.sessionProviderOf(conversationId, teammate.id) : here.providerId;
+    return !Object.isNull(providerId) && providerId !== teammate.providerId;
+  }
+
   public async moveMember(conversationId: string, teammateId: string, choice: ProviderChoice): Promise<boolean> {
     const key = Resources.formatNoticeKey(conversationId, teammateId);
     this.memberMovesSignal.update(t => new Map(t).set(key, choice));
@@ -1714,8 +1728,7 @@ export class ChatStoreService {
         if (this.memberMovesSignal().get(key) !== choice)
           return false;
         if (own.inChat(held).providerId === choice.providerId)
-          return !own.isWorkingElsewhere(held)
-            || await this.updateTeammate(teammateId, TeammateUpdateParams.of(teammateId, { providerId: own.providerId }, own.providerId));
+          return !this.isWorkingElsewhere(conversationId, own, held) || await this.bringBack(conversationId, own, held);
         const settings = own.providerId === choice.providerId ? null : ChatStoreService.movedSettings(own.settingsWith(held), choice.providerId, catalog);
         return await this.saveMoved(conversationId, teammateId, settings);
       });
@@ -1724,6 +1737,39 @@ export class ChatStoreService {
       if (this.memberMovesSignal().get(key) === choice)
         this.memberMovesSignal.update(t => ChatStoreService.without(t, key));
     }
+  }
+
+  private bringBack(conversationId: string, own: Teammate, held: ChatMemberSettings | null): Promise<boolean> {
+    const { providerId, model, effort } = own.inChat(held);
+    return Object.isNull(this.placeIn(conversationId, own.id))
+      ? this.updateTeammate(own.id, TeammateUpdateParams.of(own.id, { providerId: own.providerId }, own.providerId))
+      : this.moveToAccount([own.id], new TeammateFallback(providerId, model, effort), conversationId);
+  }
+
+  private placeIn(conversationId: string, teammateId: string): TeammateFallback | null {
+    return this.membersOf(conversationId).find(t => t.teammateId === teammateId)?.worksOn ?? null;
+  }
+
+  public async readChatMembers(conversationId: string): Promise<readonly ChatMember[]> {
+    try {
+      return ChatStoreService.readArray(await this.request(MethodName.ChatListMembers, new ChatIdParams(conversationId).toJson()), ChatMember.fromJson);
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+      return [];
+    }
+  }
+
+  public moveToAccount(teammateIds: readonly string[], entry: TeammateFallback, conversationId: string | null): Promise<boolean> {
+    const target = Resources.formatNoticeKey(conversationId ?? String.empty, teammateIds.join());
+    const report = this.actionFailed(ChatAction.MoveToAccount, target, conversationId);
+    return this.perform(async () => {
+      const params = new TeammateMoveToParams(teammateIds, conversationId, entry.providerId, entry.model);
+      const results = ChatStoreService.readArray(await this.request(MethodName.TeammateMoveTo, params.toJson()), TeammateMoveResult.fromJson);
+      const refused = results.filter(t => !Object.isNull(t.reason)).map(t => t.message);
+      if (refused.length > 0)
+        report(refused.join(Resources.lineBreak));
+    }, report, conversationId);
   }
 
   public makeDefault(conversationId: string, teammateId: string): Promise<boolean> {

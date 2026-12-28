@@ -64,6 +64,7 @@ Open a chat's **More** (⋯) menu, or right-click it:
 - **Move to a folder…**, at the end of **Move to project…**'s list, opens a folder you choose as a project and moves the chat into it
 - **Attach a folder…**, **Replace the folder…** and **Detach the folder**, for a chat without a project
 - **Add an extra folder…**, to let the chat's teammates work in another folder too
+- **Move to provider**, to send its teammates on to another provider of their [Sustain lists](sustain.md#moving-a-teammate-yourself)
 - **Delete**
 
 A project's menu has **New chat** and **Forget project**.

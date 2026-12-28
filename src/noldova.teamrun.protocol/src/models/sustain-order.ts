@@ -24,12 +24,14 @@ export class SustainOrder {
     this.resetsSoonestFirst = resetsSoonestFirst;
   }
 
-  public leftFrom(current: string | null): readonly SustainEntry[] {
+  public leftFrom(current: string | null, pinned: readonly string[] = []): readonly SustainEntry[] {
     const at = this.entries.findIndex(t => t.isOn(current));
     const after = [...this.entries.slice(at + 1), ...this.entries.slice(0, at + 1)].filter(t => t.isLeft);
     const ordered = this.resetsSoonestFirst ? after.toSorted((a, b) => SustainEntry.compareResets(a, b)) : after;
     const isAway = at < 0 || this.entries.slice(at, at + 1).some(t => !this.isHome(t));
-    return ordered.toSorted((a, b) => this.rankOf(a, current, isAway) - this.rankOf(b, current, isAway));
+    const sorted = ordered.toSorted((a, b) => this.rankOf(a, current, isAway) - this.rankOf(b, current, isAway));
+    const first = pinned.map(t => sorted.find(u => u.isOn(t))).find(t => !Object.isUndefined(t));
+    return Object.isUndefined(first) ? sorted : [first, ...sorted.filter(t => t !== first)];
   }
 
   private rankOf(entry: SustainEntry, current: string | null, isAway: boolean): number {

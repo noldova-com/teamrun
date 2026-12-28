@@ -44,6 +44,10 @@ export class CommandValues {
     return this.reader.readStringArray(name).join(Resources.wordSeparator);
   }
 
+  public readList(name: string): readonly string[] {
+    return this.isSet(name) ? this.reader.readStringArray(name) : [];
+  }
+
   public readInteger(name: string): number {
     const value = this.values[name];
     if (!Number.isSafeInteger(value))

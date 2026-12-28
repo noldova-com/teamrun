@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatMember, ChatMemberSettings, ForkedSession, KeptSession } from "@noldova/teamrun.protocol";
+import { ChatMember, ChatMemberSettings, ForkedSession, KeptSession, TeammateFallback } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ChatMemberTests {
@@ -41,6 +41,21 @@ export class ChatMemberTests {
     Assert.isNull(new ChatMember("chat-1", "teammate-1", "2026-10-25T00:00:00Z", null, false).mode);
     Assert.areEqual("$.mode", Assert.throws(() => ChatMember.fromJson({ ...stored, mode: 3 }), JsonException).path);
     Assert.areEqual("mode", Assert.throws(() => value.withMode(" "), ArgumentException).parameterName);
+  }
+
+  @TestMethod
+  public keepsTheAccountChosenByHandForTheChatThroughEveryOtherChangeAndReadsOneStoredWithoutAsNone(): void {
+    const value = new ChatMember("chat-1", "teammate-1", "2026-12-28T00:00:00Z", "native-1", true).withWorksOn(new TeammateFallback("a2", "model-b", "low"));
+    const changed = value.withSession("native-2", false, "a1").withMode("plan").withSettings(new ChatMemberSettings(null, "high"))
+      .withSessionPutAside().withUnfitProviders(["a3"]);
+    const { worksOn: _worksOn, ...stored } = value.toJson();
+
+    Assert.areEqual("a2 model-b low", [changed.worksOn?.providerId, changed.worksOn?.model, changed.worksOn?.effort].join(" "));
+    Assert.areEqual("a2", ChatMember.fromJson(value.toJson()).worksOn?.providerId);
+    Assert.isNull(value.withWorksOn(null).worksOn);
+    Assert.isNull(ChatMember.fromJson(stored).worksOn);
+    Assert.isNull(ChatMember.fromJson({ ...stored, worksOn: null }).worksOn);
+    Assert.areEqual("$.worksOn", Assert.throws(() => ChatMember.fromJson({ ...stored, worksOn: 3 }), JsonException).path);
   }
 
   @TestMethod

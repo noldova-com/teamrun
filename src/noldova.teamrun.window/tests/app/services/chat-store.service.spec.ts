@@ -129,6 +129,9 @@ import {
   SignInLinkPayload,
   Teammate,
   TeammateCreateParams, TeammateFallback,
+  TeammateMoveRefusal,
+  TeammateMoveResult,
+  TeammateMoveToParams,
   TeammateUpdateParams,
   TeammateUsage,
   WaitingListParams,
@@ -324,6 +327,43 @@ describe("ChatStoreService", () => {
     await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
       "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
       "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
+  });
+
+  it("moves teammates to an entry of their list, everywhere or in one chat, and says who was refused and why", async () => {
+    const results = [new TeammateMoveResult("alice", new TeammateFallback("a2", "gpt-5"), null, null, "Alice goes on with Spare"),
+      new TeammateMoveResult("bob", null, TeammateMoveRefusal.UsedUp, null, "Bob stays: Spare is used up"),
+      new TeammateMoveResult("cleo", null, TeammateMoveRefusal.NotListed, null, "Cleo stays: Spare isn't in the list")];
+    let answered = results.slice(0, 1);
+    const sent: TeammateMoveToParams[] = [];
+    context.answer(MethodName.TeammateMoveTo, t => {
+      sent.push(TeammateMoveToParams.fromJson(t));
+      return answered.map(u => u.toJson());
+    });
+    await store.initialize();
+    const all = ["alice", "bob", "cleo"];
+    const entry = new TeammateFallback("a2", "gpt-5");
+
+    const moved = await store.moveToAccount(all, entry, null);
+    const quiet = context.noticeText();
+    answered = results;
+    await store.moveToAccount(all, entry, "c1");
+
+    expect([moved, quiet]).toEqual([true, null]);
+    expect(sent.map(t => [t.teammateIds.join(), t.chatId, t.providerId, t.model]))
+      .toEqual([null, "c1"].map(t => ["alice,bob,cleo", t, "a2", "gpt-5"]));
+    expect(context.noticeText()).toBe("Bob stays: Spare is used up\nCleo stays: Spare isn't in the list");
+  });
+
+  it("reads another chat's members without keeping them, and none when they can't be read", async () => {
+    context.answer(MethodName.ChatListMembers, t => SampleData.membersOf(ChatIdParams.fromJson(t).chatId));
+    await store.initialize();
+
+    const read = await store.readChatMembers("c9");
+    context.fail(MethodName.ChatListMembers, "Gone.");
+    const failed = await store.readChatMembers("c9");
+
+    expect(read.map(t => [t.chatId, t.teammateId])).toEqual([["c9", "alice"]]);
+    expect([failed, store.membersOf("c9"), context.noticeText()]).toEqual([[], [], null]);
   });
 
   it("turns a chat's Plan first on and off, keeping the chat the runtime part sends back", async () => {
@@ -613,6 +653,74 @@ describe("ChatStoreService", () => {
 
       expect([before, context.allParametersOf(MethodName.TeammateUpdate), store.teammate("alice")?.worksOn?.providerId, chosen()])
         .toEqual([0, [{ teammateId: "alice", providerId: "a1", expectedProviderId: "a1" }], "a1", []]);
+    });
+
+    it("takes a teammate back to its own account, or to the chat's own choice, from the one its session is on or the chat was moved to", async () => {
+      const alice = new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a3")]);
+      const there = (chosen: ChatMemberSettings | null, session: string | null): ChatMember =>
+        new ChatMember("c1", "alice", "t", "s1", false, null, chosen, session);
+      const home = alice.withWorksOn(new TeammateFallback("a1"));
+      const picked = new ChatMemberSettings("gpt-5", "high", null, "a3");
+      const cases = [[alice, there(null, "a3")], [home, there(null, "a1").withWorksOn(new TeammateFallback("a3"))], [alice, there(null, null)],
+        [home, there(null, "a3")], [alice, there(picked, "a3")], [alice, there(picked, "a3").withWorksOn(new TeammateFallback("a1"))],
+        [alice, there(picked, "a3").withWorksOn(new TeammateFallback("a3"))]] as const;
+      const elsewhere: boolean[] = [];
+      for (const [teammate, member] of cases) {
+        ChatStoreService.release(context);
+        data.teammates = [teammate];
+        data.members = [member];
+        store = ChatStoreService.of(context);
+        await store.initialize();
+        await store.selectConversation("c1");
+        elsewhere.push(store.isWorkingElsewhere("c1", teammate, member.settings));
+      }
+
+      expect(elsewhere).toEqual([true, true, false, false, false, true, false]);
+    });
+
+    it("brings a chat moved by itself back to the provider chosen in it", async () => {
+      const sent: unknown[] = [];
+      context.answer(MethodName.TeammateMoveTo, t => {
+        const params = TeammateMoveToParams.fromJson(t);
+        sent.push([params.teammateIds.join(), params.chatId, params.providerId, params.model]);
+        return [new TeammateMoveResult("alice", new TeammateFallback("a3", "gpt-mini", "low"), null, null, "Alice goes on with Personal").toJson()];
+      });
+      ChatStoreService.release(context);
+      data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a1", "gpt-other")])];
+      data.members = [new ChatMember("c1", "alice", "t", "s1", false, null, new ChatMemberSettings("gpt-mini", "low", null, "a3"), "a1")
+        .withWorksOn(new TeammateFallback("a1", "gpt-5", "high"))];
+      store = ChatStoreService.of(context);
+      await store.initialize();
+      await store.selectConversation("c1");
+
+      expect(await store.moveMember("c1", "alice", personal)).toBe(true);
+      expect([sent, chosen()]).toEqual([[["alice", "c1", "a3", "gpt-mini"]], []]);
+    });
+
+    it("brings back only the chat that was moved by itself, and the teammate in all its chats otherwise", async () => {
+      const sent: unknown[] = [];
+      context.answer(MethodName.TeammateMoveTo, t => {
+        const params = TeammateMoveToParams.fromJson(t);
+        sent.push([params.teammateIds.join(), params.chatId, params.providerId, params.model]);
+        data.members = data.members.map(u => u.withWorksOn(new TeammateFallback("a1", "gpt-5", "high")));
+        return [new TeammateMoveResult("alice", new TeammateFallback("a1", "gpt-5", "high"), null, null, "Alice goes on with Work").toJson()];
+      });
+      data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a3")]).withWorksOn(new TeammateFallback("a3"))];
+      const updates: number[] = [];
+      for (const place of [new TeammateFallback("a3"), null]) {
+        ChatStoreService.release(context);
+        data.members = [new ChatMember("c1", "alice", "t", "s1", false, null, null, "a3").withWorksOn(place)];
+        store = ChatStoreService.of(context);
+        await store.initialize();
+        await store.selectConversation("c1");
+        await store.moveMember("c1", "alice", work);
+        updates.push(context.count(MethodName.TeammateUpdate));
+      }
+
+      expect([sent, updates]).toEqual([[["alice", "c1", "a1", "gpt-5"]], [0, 1]]);
     });
 
     it("goes back to the teammate's own settings after a move that still saves, and saves nothing once the chat has none", async () => {
@@ -7742,6 +7850,9 @@ describe("ChatStoreService", () => {
         t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.ChatSetPlanFirst, async t => expect(await t.setPlanFirst("c1", true)).toBe(false),
         t => expect(t.conversation("c1")?.planFirst).toBe(false)),
+      new FailureCase(MethodName.TeammateMoveTo,
+        async t => expect(await t.moveToAccount(["alice"], new TeammateFallback("a2"), "c1")).toBe(false),
+        t => expect(t.teammates()[0]?.worksOn).toBeNull()),
       new FailureCase(MethodName.ChatSessionReset, async t => expect(await t.resetSession("c1", "bob")).toBe(false), t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.TeammateCreate, t => t.saveTeammate(new TeammateCreateParams("Carol", null, "a1", Harness.Provider, null, null)),
         t => expect(t.teammates().map(u => u.name)).toEqual(["Alice"])),

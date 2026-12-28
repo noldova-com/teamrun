@@ -36,6 +36,7 @@ export class Teammate {
   public readonly ownEntry: TeammateFallback | null;
   public readonly temporary: boolean;
   public readonly worksOn: TeammateFallback | null;
+  public readonly worksOnChosen: boolean;
   public readonly createdAt: string;
   public readonly updatedAt: string;
 
@@ -58,7 +59,8 @@ export class Teammate {
     resetsSoonestFirst: boolean = true,
     ownEntry: TeammateFallback | null = null,
     temporary: boolean = false,
-    worksOn: TeammateFallback | null = null) {
+    worksOn: TeammateFallback | null = null,
+    worksOnChosen: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     TeammateName.validate(name);
     if (!Object.isNull(role))
@@ -98,6 +100,7 @@ export class Teammate {
     this.ownEntry = ownEntry;
     this.temporary = temporary;
     this.worksOn = worksOn;
+    this.worksOnChosen = worksOnChosen && !Object.isNull(worksOn);
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
   }
@@ -127,7 +130,8 @@ export class Teammate {
       !reader.hasField(Resources.resetsSoonestFirstField) || reader.readBoolean(Resources.resetsSoonestFirstField),
       null,
       reader.hasField(Resources.temporaryField) && reader.readBoolean(Resources.temporaryField),
-      Teammate.readWorksOn(reader));
+      Teammate.readWorksOn(reader),
+      reader.hasField(Resources.worksOnChosenField) && reader.readBoolean(Resources.worksOnChosenField));
   }
 
   private static readWorksOn(reader: JsonReader): TeammateFallback | null {
@@ -135,9 +139,10 @@ export class Teammate {
     return Object.isNull(entry) ? null : TeammateFallback.fromReader(entry);
   }
 
-  public withWorksOn(entry: TeammateFallback): Teammate {
+  public withWorksOn(entry: TeammateFallback, isChosen: boolean = false): Teammate {
     return new Teammate(this.id, this.name, this.role, this.providerId, this.harness, this.model, this.effort, this.createdAt, this.updatedAt, this.speed,
-      this.mode, this.contextWindow, this.usageHandOffs, this.sustain, this.fallbacks, this.resetsSoonestFirst, this.ownEntry, this.temporary, entry);
+      this.mode, this.contextWindow, this.usageHandOffs, this.sustain, this.fallbacks, this.resetsSoonestFirst, this.ownEntry, this.temporary, entry,
+      isChosen);
   }
 
   public static sustainJson(sustain: boolean, fallbacks: readonly TeammateFallback[], resetsSoonestFirst: boolean): JsonObject {
@@ -165,10 +170,6 @@ export class Teammate {
     return Object.isNull(this.worksOn) || Object.isNull(entry) ? this.worksOn === entry : this.worksOn.equals(entry);
   }
 
-  public isWorkingElsewhere(chosen: ChatMemberSettings | null): boolean {
-    return this.sustain && !this.isOnAnotherProvider(chosen) && !Object.isNull(this.worksOn) && this.worksOn.providerId !== this.providerId;
-  }
-
   public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings {
     if (!Object.isNull(chosen) && this.isOnAnotherProvider(chosen))
       return chosen;
@@ -193,7 +194,8 @@ export class Teammate {
       ...this.usageHandOffs.length === 0 ? {} : { [Resources.usageHandOffsField]: [...this.usageHandOffs] },
       ...Teammate.sustainJson(this.sustain, this.fallbacks, this.resetsSoonestFirst),
       ...this.temporary ? { [Resources.temporaryField]: true } : {},
-      ...Object.isNull(this.worksOn) ? {} : { [Resources.worksOnField]: this.worksOn.toJson() }
+      ...Object.isNull(this.worksOn) ? {} : { [Resources.worksOnField]: this.worksOn.toJson() },
+      ...this.worksOnChosen ? { [Resources.worksOnChosenField]: true } : {}
     };
   }
 }

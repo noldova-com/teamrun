@@ -47,9 +47,10 @@ describe("TeammateAccountReader", () => {
     new Message(`n${sequence}`, "c1", sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed, [SessionResets.note(SessionResets.payload({
       teammateId: "alice", teammateName: "Alice" }))], null, SampleData.timestamp, null, SampleData.timestamp);
   const create = async (alice: Teammate, plans: readonly PlanUsage[], sessionOn: string | null = null,
-    providers: readonly Provider[] = ["a1", "a2", "a3"].map(t => provider(t)), chosen: ChatMemberSettings | null = null): Promise<void> => {
+    providers: readonly Provider[] = ["a1", "a2", "a3"].map(t => provider(t)), chosen: ChatMemberSettings | null = null,
+    movedTo: TeammateFallback | null = null): Promise<void> => {
     people.teammates = [alice];
-    people.members = [new ChatMember("c1", "alice", "t", Object.isNull(sessionOn) ? null : "s0", false, null, chosen, sessionOn)];
+    people.members = [new ChatMember("c1", "alice", "t", Object.isNull(sessionOn) ? null : "s0", false, null, chosen, sessionOn).withWorksOn(movedTo)];
     context.answer(MethodName.ProviderList, () => providers.map(t => t.toJson())).answer(MethodName.PlanUsageList, () => plans.map(t => t.toJson()));
     store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
@@ -96,6 +97,27 @@ describe("TeammateAccountReader", () => {
     await create(away, [plan("a1", 100), plan("a2", 50), usage], null, providers);
 
     expect([before, order()?.at(0)]).toEqual(["c1", "a2"]);
+  });
+
+  it("stays on another kind of provider the person moved the teammate to, and in a chat on the one moved to there", async () => {
+    const claude = new Provider("c1", "claude", "C1", "D:/c1", AuthStatus.LoggedIn, null, null, null, null, "t");
+    const away = teammate(["c1", "a2"]).withWorksOn(new TeammateFallback("c1"), true);
+    const plans = [plan("a1", 20), plan("a2", 50), new PlanUsage("claude", "c1", [new PlanWindow(PlanWindowName.Weekly, 10, null)], readAt)];
+    const providers = [provider("a1"), provider("a2"), claude];
+    await create(away, plans, null, providers);
+    const everywhere = order()?.at(0);
+    ChatStoreService.release(context);
+    await create(away, plans, null, providers, null, new TeammateFallback("a2"));
+
+    expect([everywhere, order()?.at(0)]).toEqual(["c1", "a2"]);
+  });
+
+  it("goes on from the account the teammate works on once the one the chat was moved to is used up", async () => {
+    await create(teammate(["a2", "a3", "a4"]).withWorksOn(new TeammateFallback("a2")),
+      [plan("a1", 100), plan("a2", 20), plan("a3", 100), plan("a4", 5, "2026-10-23T09:00:00.000Z")], "a3",
+      ["a1", "a2", "a3", "a4"].map(t => provider(t)), null, new TeammateFallback("a3"));
+
+    expect(order()?.slice(0, 2)).toEqual(["a2", "a4"]);
   });
 
   it("goes by the chat's session where the account the teammate works on is gone", async () => {

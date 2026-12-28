@@ -819,6 +819,21 @@ describe("ComposerComponent", () => {
     expect([context.count(MethodName.TeammateUpdate), chatSettings()]).toEqual([1, []]);
   });
 
+  it("takes a teammate back to its own account when the chat's session is on another one, before a reply has stored where it works", async () => {
+    const data = new TeammateFixture(context);
+    data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+      [new TeammateFallback("a3")])];
+    data.members = [new ChatMember("c1", "alice", "t", "s1", false, null, null, "a3")];
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
+    const store = await prepare();
+    await render();
+
+    await chooseProvider("Work · This computer");
+    await Wait.until(() => expect(store.teammate("alice")?.worksOn?.providerId).toBe("a1"));
+
+    expect([context.count(MethodName.TeammateUpdate), chatSettings()]).toEqual([1, []]);
+  });
+
   it("keeps a named teammate on its provider and says why when Core refuses the move while the chat has an open reply", async () => {
     new TeammateFixture(context);
     const refusal = "The chat \"c1\" already has a reply in progress.";
