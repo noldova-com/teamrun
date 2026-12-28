@@ -441,7 +441,8 @@ export class ClaudeTurn {
       await this.handleNestedAsync(message);
       return;
     }
-    if (message.error === Resources.rateLimitAssistantError && !Object.isNull(this.rejected))
+    const isAtLimit = message.error === Resources.rateLimitAssistantError && !Object.isNull(this.rejected);
+    if (isAtLimit)
       this.limit = this.rejected;
     if (message.error === Resources.authenticationFailedError)
       this.refuse();
@@ -449,7 +450,8 @@ export class ClaudeTurn {
     for (const [index, block] of message.message.content.entries()) {
       const position = this.deliveredBlocks + index;
       const streamed = this.streamBlockIds.get(position);
-      await this.handleBlockAsync(block, streamed ?? `${message.uuid}${Resources.requestIdSeparator}${index}`, message.uuid);
+      if (!isAtLimit || message.message.model !== Resources.claudeNoticeModel)
+        await this.handleBlockAsync(block, streamed ?? `${message.uuid}${Resources.requestIdSeparator}${index}`, message.uuid);
       if (!Object.isUndefined(streamed)) {
         this.stream.forget(streamed);
         this.streamBlockIds.delete(position);

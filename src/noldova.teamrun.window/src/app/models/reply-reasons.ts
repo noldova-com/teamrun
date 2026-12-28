@@ -22,7 +22,7 @@ import { SentMessage } from "./sent-message";
 
 export class ReplyReasons {
   private static readonly quietStatuses: ReadonlySet<MessageStatus> =
-    new Set([MessageStatus.Pending, MessageStatus.Running, MessageStatus.Completed, MessageStatus.Cancelled]);
+    new Set([MessageStatus.Pending, MessageStatus.Running, MessageStatus.Completed, MessageStatus.Cancelled, MessageStatus.Moved]);
   private static readonly changes: FileChangeReader = new FileChangeReader();
   private readonly held: WeakMap<Message, ReplyFacts> = new WeakMap();
 

@@ -19,7 +19,7 @@ import { ReplyCalls } from "./reply-calls.js";
 
 export class LightRow {
   private static readonly STEP_KINDS: readonly DetailKind[] = [DetailKind.Command, DetailKind.FileChange, DetailKind.SubAgent];
-  private static readonly QUIET_STATUSES: readonly MessageStatus[] = [MessageStatus.Completed, MessageStatus.Cancelled];
+  private static readonly QUIET_STATUSES: readonly MessageStatus[] = [MessageStatus.Completed, MessageStatus.Moved, MessageStatus.Cancelled];
   private static readonly WAKE_SOURCES: readonly string[] = [ProtocolResources.wakeSource, ProtocolResources.wakeReceivedSource];
   private static readonly changes: FileChangeReader = new FileChangeReader();
 

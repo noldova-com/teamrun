@@ -189,6 +189,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
   private heldFor: SteerHold | null = null;
   private failedTurn: TurnResult | null = null;
+  private movedAt: string | null = null;
   private failedAgain: boolean = false;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
@@ -1632,7 +1633,6 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!this.run.isHeld || Object.isNull(this.failedTurn))
       return;
     this.run.letGo();
-    this.message = this.message.withStatus(MessageStatus.Running, null);
     if (this.run.isStoppedByUpdate)
       await this.interruptForUpdateAsync();
     else if (this.run.isCancelled)
@@ -1649,15 +1649,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.updateStatusAsync(MessageStatus.Completed, ReplyRun.now());
   }
 
-  public async endMovedAsync(transaction: SqlTransaction): Promise<void> {
-    this.message = this.message.withStatus(MessageStatus.Moved, ReplyRun.now());
-    await this.messages.updateAsync(this.message, transaction);
+  public async endMovedAsync(stored: Message, transaction: SqlTransaction): Promise<void> {
+    this.movedAt = ReplyRun.now();
+    await this.messages.updateAsync(stored.withStatus(MessageStatus.Moved, this.movedAt), transaction);
   }
 
   public tellMoved(): void {
     this.run.letGo();
-    const { status, endedAt } = this.message;
-    this.events.publish(new Event(EventName.MessageUpdated, this.shown.show(this.shown.note(t => t.withStatus(status, endedAt)), true).toJson()));
+    const endedAt = this.movedAt;
+    this.message = this.message.withStatus(MessageStatus.Moved, endedAt);
+    this.events.publish(new Event(EventName.MessageUpdated, this.shown.show(this.shown.note(t => t.withStatus(MessageStatus.Moved, endedAt)), true).toJson()));
   }
 
   private async yieldToUpdateAsync(kind: string): Promise<boolean> {
@@ -2475,7 +2476,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async saveStepAsync(held: Message, isStreamed: boolean): Promise<boolean> {
-    if (!MessageFacts.isOpenStatus(held.status))
+    if (this.run.isHeld || !MessageFacts.isOpenStatus(held.status))
       return await this.messages.updateHeldAsync(this.message, held, isStreamed) || !await this.isStoredAsync();
     await this.saveAsync(this.message, isStreamed);
     return true;

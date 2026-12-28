@@ -127,6 +127,29 @@ export class ChatCommandTests {
   }
 
   @TestMethod
+  public async printsTheRepliesThatGoOnWithOtherAccountsAsOneAnswer(): Promise<void> {
+    const reply = (id: string, sequence: number, status: MessageStatus, text: string, teammate = SampleData.chat): Message =>
+      SampleData.reply(id, "c1", sequence, status, [ChatCommandTests.text(0, text)], teammate);
+    const console = new ScriptedConsole(["Go", ""]);
+    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
+      [ChatCommandTests.UPDATED, reply("m2", 1, MessageStatus.Running, "I look")],
+      [ChatCommandTests.CREATED, reply("m5", 2, MessageStatus.Completed, "Not asked.", SampleData.alice)],
+      [ChatCommandTests.CREATED, reply("m3", 3, MessageStatus.Pending, "")],
+      [ChatCommandTests.UPDATED, reply("m2", 1, MessageStatus.Moved, "I look at it.")],
+      [ChatCommandTests.CREATED, reply("m4", 4, MessageStatus.Pending, "")],
+      [ChatCommandTests.UPDATED, reply("m3", 3, MessageStatus.Moved, "Half of it is done.")],
+      [ChatCommandTests.UPDATED, reply("m4", 4, MessageStatus.Running, "All done.\nThe")],
+      [ChatCommandTests.UPDATED, reply("m4", 4, MessageStatus.Completed, "All done.\nThe end")]
+    ]]);
+
+    const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
+
+    Assert.areEqual("Note one|Chat GPT:|I look at it.|Half of it is done.|All done.|The end", console.lines.join("|"));
+    const [sent] = (result.value as JsonValue[]).map(t => MessageSendResult.fromJson(t));
+    Assert.areEqual("m2 Moved,m3 Moved,m4 Completed", sent?.replies.map(t => `${t.id} ${t.status}`).join());
+  }
+
+  @TestMethod
   public async readsTheEarlierDetailsAnEndedReplyLeftOutBeforePrintingThem(): Promise<void> {
     const console = new ScriptedConsole(["Go"]);
     const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[

@@ -19296,10 +19296,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /**
    * Stores the reply as moved, in the transaction that stores the reply that goes on; {@link tellMoved} follows once that is committed.
+   * @param stored The reply as the transaction reads it; a late step that waits behind the transaction is saved on top of the moved reply.
    * @param transaction The transaction.
    * @returns A promise that settles once the reply is stored.
    */
-  public endMovedAsync(transaction: SqlTransaction): Promise<void>;
+  public endMovedAsync(stored: Message, transaction: SqlTransaction): Promise<void>;
 
   /**
    * Publishes the end {@link endMovedAsync} stored.

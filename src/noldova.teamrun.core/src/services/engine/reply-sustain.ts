@@ -267,12 +267,13 @@ export class ReplySustain {
       const place = await this.places.beforeWaitingAsync(reply.chatId, transaction);
       const continued = await this.prepareTeammateReplyAsync(teammate, asked, place.sequence,
         new Date().toISOString(), item.hop, item.turns, item.chain, stopped, transaction);
-      if (Object.isNull(continued) || item.run.isCancelled)
+      const held = await this.messages.findAsync(reply.id, transaction);
+      if (Object.isNull(continued) || Object.isNull(held) || item.run.isCancelled)
         return null;
       const moved = await this.places.makeRoomAsync(place, 1, transaction);
       await this.messages.insertAsync(continued.message, transaction);
       await this.wakes.continueAsync(reply.id, continued.message.id, transaction);
-      await run.endMovedAsync(transaction);
+      await run.endMovedAsync(held, transaction);
       return new PlacedReply(continued, moved);
     });
     if (Object.isNull(placed))

@@ -2672,9 +2672,10 @@ export class ChatWakesTests {
   }
 
   @TestMethod
-  @TestData(false, "")
-  @TestData(true, "false,true")
-  public async tellsTheSenderOfAReplyThatMovedToAnotherAccountOnlyHowItEndedThere(wakes: boolean, told: string): Promise<void> {
+  @TestData(false, false, "")
+  @TestData(true, false, "false,true")
+  @TestData(true, true, "false,true")
+  public async tellsTheSenderOfAReplyThatMovedToAnotherAccountOnlyHowItEndedThere(wakes: boolean, asksBack: boolean, told: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const spare = await host.createProviderAsync("fake", "Spare");
     const gate = Promise.withResolvers<void>();
@@ -2682,8 +2683,12 @@ export class ChatWakesTests {
     const sent = await ChatWakesTests.sendToBobAsync(host, ["@Bob one"], wakes, async request => {
       turns += 1;
       host.adapter.limits.clear();
-      if (turns > 1)
-        return gate.promise;
+      if (turns > 1) {
+        await gate.promise;
+        if (asksBack)
+          await host.engine.sendAsync(ChatWakesTests.from(request, sent.first.id, "@Alice half of it is done", [sent.alice], false));
+        return;
+      }
       const [bob] = (await host.teammates.listAsync()).filter(t => t.name === "Bob");
       await host.teammates.updateAsync(TeammateUpdateParams.of(String(bob?.id), { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null)] }));
       host.adapter.limits.set(String(request.provider?.id), new UsageLimit(null));
