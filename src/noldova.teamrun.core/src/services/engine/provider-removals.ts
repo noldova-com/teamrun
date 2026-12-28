@@ -131,12 +131,10 @@ export class ProviderRemovals {
   }
 
   private async unfitAsync(teammate: Teammate, members: readonly ChatMember[], transaction: SqlTransaction): Promise<Set<string>> {
-    let unfit: ReadonlySet<string> | null = null;
-    for (const member of members.filter(t => ProviderRemovals.isFollowing(t))) {
-      const unkept = await this.unkeptFallbacksAsync(teammate, member.chatId, false, transaction);
-      unfit = Object.isNull(unfit) ? unkept : new Set([...unfit].filter(t => unkept.has(t)));
-    }
-    return new Set(unfit ?? []);
+    const unkept: ReadonlySet<string>[] = [];
+    for (const member of members.filter(t => ProviderRemovals.isFollowing(t)))
+      unkept.push(await this.unkeptFallbacksAsync(teammate, member.chatId, false, transaction));
+    return new Set([...unkept[0] ?? []].filter(t => unkept.every(u => u.has(t))));
   }
 
   private async answeringAsync(entry: TeammateFallback, transaction: SqlTransaction): Promise<TeammateFallback | null> {
