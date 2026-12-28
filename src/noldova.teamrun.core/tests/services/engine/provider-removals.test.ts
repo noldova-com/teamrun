@@ -11,8 +11,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, ErrorCode, Harness, MessageListParams,
-  MessageSendParams, MessageStatus, MethodName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderRemovalEffect, ProviderUse, Request,
-  type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
+  MessageSendParams, MessageStatus, MethodName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderKind, ProviderRemovalEffect, ProviderUse,
+  Request, type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -243,6 +243,34 @@ export class ProviderRemovalsTests {
   }
 
   @TestMethod
+  public async judgesTheUsageLeftForAWaitingReplyByItsNextEntrysModel(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), limitPools: [
+      { id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }] });
+    const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
+    const alice = await ProviderRemovalsTests.teammateAsync(host, "Alice", third, []);
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, [spare, third]);
+    const carol = await ProviderRemovalsTests.teammateAsync(host, "Carol", spare, []);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { model: "gemini-neon" }));
+    host.adapter.limits.set(spare.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
+    const chat = await host.createChatAsync();
+    await ProviderRemovalsTests.askAsync(host, chat, carol);
+    const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = async () => {
+      started.resolve();
+      await gate.promise;
+    };
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice and @Bob go on", null, null, [], [alice.id, bob.id]));
+    await started.promise;
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+    gate.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Spare,Third,Third", ProviderRemovalsTests.accountsOf(host));
+  }
+
+  @TestMethod
   public async namesTheAccountAChatMovedByHandGoesOnWith(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
@@ -278,9 +306,10 @@ export class ProviderRemovalsTests {
     await host.engine.deleteProviderAsync(new ProviderIdParams(spare.id));
     await ProviderRemovalsTests.askAsync(host, strict, bob);
 
-    Assert.isTrue((await ProviderRemovalsTests.notesAsync(host, strict)).endsWith("Spare was removed, so Bob goes on with Third."));
-    Assert.isTrue((await ProviderRemovalsTests.notesAsync(host, other)).endsWith("Spare was removed, so Bob goes on with Far."));
-    Assert.isTrue(ProviderRemovalsTests.accountsOf(host).endsWith("Third"));
+    const [there, elsewhere] = [await ProviderRemovalsTests.notesAsync(host, strict), await ProviderRemovalsTests.notesAsync(host, other)];
+    Assert.areEqual("Spare was removed, so Bob goes on with Third.", there.split("|").at(-1));
+    Assert.areEqual("Spare was removed, so Bob goes on with Far.", elsewhere.split("|").at(-1));
+    Assert.areEqual("Work,Spare,Spare,Third", ProviderRemovalsTests.accountsOf(host));
   }
 
   @TestMethod
