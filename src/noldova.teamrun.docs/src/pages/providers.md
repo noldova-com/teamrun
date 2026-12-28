@@ -110,7 +110,8 @@ The **⋯** at a row's end has only what applies:
 - **Check again**;
 - **Show profile folder**;
 - **Disable**: TeamRun stops checking it and reading its usage, and its teammates can't reply until you **Enable** it again;
-- **Remove…**: asks first, and names the teammates who use it.
+- **Remove…**: asks first, names each teammate that uses the provider, and says where each one goes on or that they will stop answering.
+  A teammate with [Sustain](sustain.md) on goes on with the next provider in their list, as [Removing a provider](sustain.md#removing-a-provider) says.
   Its folder and sign-in stay on your computer.
 
 A different profile folder clears the last sign-in check.

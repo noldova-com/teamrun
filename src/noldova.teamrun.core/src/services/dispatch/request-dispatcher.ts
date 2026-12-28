@@ -598,6 +598,8 @@ export class RequestDispatcher {
         return (await this.providers.discoverAsync(ProviderProfileDiscoverParams.fromJson(payload))).toJson();
       case MethodName.ProviderOwnMcpServerList:
         return (await this.providers.listOwnMcpServersAsync(ProviderIdParams.fromJson(payload))).toJson();
+      case MethodName.ProviderRemovalPreview:
+        return (await this.engine.previewProviderRemovalAsync(ProviderIdParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ProviderDelete:
         await this.engine.deleteProviderAsync(ProviderIdParams.fromJson(payload));
         return null;
