@@ -558,7 +558,7 @@ export class Resources {
     + "where the person chose another provider; with chat_id, only in that chat, and without teammate_ids, everyone in it. "
     + "It takes no provider outside a teammate's list and none that is used up, turned off or signed out. "
     + "A running reply ends where it started, the next one starts on the new provider, and the teammate stays there until that provider is used up. "
-    + "Its permission mode, provider and list stay as they are.";
+    + "Its permission mode, own provider and list stay as they are.";
   public static readonly moveTeammatesTeammateIdsDescription: string = "The ids of the teammates, as teamrun_list_teammates gives them. "
     + "Leave it out with chat_id to move everyone in that chat.";
   public static readonly moveTeammatesTeammateIdDescription: string = "The id of a teammate.";
