@@ -5130,7 +5130,7 @@ The maintainer decided on Nov 1 that second accounts exist for Claude and Codex 
 - The first entry is used again at the first turn after its reset; a limit kept across a restart still keeps its entry out; a usage read that began before the limit doesn't end it.
 - An entry on a provider whose limits TeamRun can't read is refused.
 - A limit reported in the middle of a turn ends that turn as moved, and the continuation runs next, ahead of a message the person sent meanwhile, whose reply follows and isn't in the continuation's prompt.
-- A Stop on the failed reply, and a cancel of the chat's replies, start no continuation.
+- A Stop on the reply, or a cancel of the chat's replies, while the engine looks for the next entry ends the whole reply and starts no continuation.
 - Limits in a row go down the list, each entry once in one chain, a wake reply's chain too, and across a restart; the last limit's error shows when the list runs out.
 - A session still held by its provider, or a copy that doesn't read back, moves by a handover; a move back replaces the older copy.
 - A provider whose `carriesSessions` is off moves between its own accounts by a handover.
