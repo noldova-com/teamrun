@@ -316,8 +316,14 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   private keepAnswers(gone: readonly Message[], landed: readonly Message[]): void {
     const left = new Set(gone.map(t => t.sequence));
+    const added = new Map<string | null, number[]>();
+    for (const { inReplyTo, sequence } of landed) {
+      const places = added.get(inReplyTo) ?? [];
+      places.push(sequence);
+      added.set(inReplyTo, places);
+    }
     for (const asked of new Set([...gone, ...landed].flatMap(t => Object.isNull(t.inReplyTo) ? [] : [t.inReplyTo]))) {
-      const places = (this.answersHeld.get(asked) ?? []).filter(t => !left.has(t)).concat(landed.filter(t => t.inReplyTo === asked).map(t => t.sequence));
+      const places = (this.answersHeld.get(asked) ?? []).filter(t => !left.has(t)).concat(added.get(asked) ?? []);
       if (places.length > 0)
         this.answersHeld.set(asked, places.toSorted((a, b) => a - b));
       else

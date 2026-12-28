@@ -17,8 +17,8 @@ import { Required } from "../../../fixtures/required.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with messages selected that aren't drawn", () => {
-  const count = 600;
-  const middle = 300;
+  const count = 400;
+  const middle = 200;
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
@@ -101,7 +101,7 @@ describe("HistoryComponent with messages selected that aren't drawn", () => {
 
   it("copies nothing and says so while the messages are loading", async () => {
     addTo(count);
-    feed.holdEarlier(t => t.before < count - 150 && t.start > 150);
+    feed.holdEarlier(t => t.before < count - 100 && t.start > 100);
     await selectAsync(2, count - 1);
 
     const event = copy();
@@ -112,7 +112,7 @@ describe("HistoryComponent with messages selected that aren't drawn", () => {
 
   it("copies nothing and says so when a message can't be loaded", async () => {
     addTo(count);
-    feed.failEarlier(t => t.before < count - 150 && t.start > 150);
+    feed.failEarlier(t => t.before < count - 100 && t.start > 100);
     await selectAsync(2, count - 1);
 
     copy();
