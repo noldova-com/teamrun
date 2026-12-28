@@ -108,7 +108,7 @@ A message you sent meanwhile gets its own reply after that one.
 
 When every entry has been tried or is out, nothing more starts.
 The reply ends with a line such as "Stopped: Claude Code · Work reached its usage limit", which says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
-One notification tells you for every teammate that stops for the same full accounts, such as "All Claude Code accounts are full." with "The first one is back on Dec 28, 6:00 AM."
+One notification tells you for every teammate that stops for the same full accounts, such as "All Claude Code accounts are full.", and, when a provider says so, when the first is back, such as "The first one is back on Dec 28, 6:00 AM."
 An entry passed over for its mode says so on that line, such as "Claude Code · Work has no mode that stays within Reviewer's own".
 
 ## Same session or a handover
