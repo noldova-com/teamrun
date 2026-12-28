@@ -227,11 +227,13 @@ describe("TeammateDialogComponent", () => {
   });
 
   describe("when usage runs out", () => {
-    it("marks the entry the teammate works on now", async () => {
+    it("marks the entry the teammate works on now, and none once another provider is chosen", async () => {
       const ways = (): (string | undefined)[] => rows().map(t => cells(t)[4]);
       await create(sustained.withWorksOn(new TeammateFallback("a3", "gpt-5-mini")), withSustain);
 
       expect(ways()).toEqual([Resources.sustainOwnChoiceWay, `${Resources.sustainSameSessionWay} · In use now`, Resources.sustainNewSessionWay]);
+      await choose("provider", "a2");
+      await Wait.until(() => expect(ways().filter(t => t?.includes(Resources.sustainInUse))).toEqual([]));
     });
 
     it("shows the group after Effort and before Role, with the teammate's own choice as entry 1 and each entry's way of moving there", async () => {
@@ -248,7 +250,8 @@ describe("TeammateDialogComponent", () => {
         ["1", "Codex · Work · This computer", "gpt-5", "High", Resources.sustainOwnChoiceWay],
         ["2", "Codex · Team · This computer", "gpt-5-mini", Resources.modelDefaultEffort, Resources.sustainSameSessionWay],
         ["3", "Claude Code · Home · This computer", Resources.formatDefaultModel("Other model"), Resources.modelDefaultEffort, Resources.sustainNewSessionWay]]);
-      expect(element().querySelectorAll("tr.nol-teamrun-fallback nol-select")).toHaveLength(0);
+      expect(element().querySelectorAll("tr.nol-teamrun-fallback nol-select")).toHaveLength(4);
+      expect(element().querySelector("nol-select.nol-teamrun-fallback-connection")).toBeNull();
       expect(field(".nol-teamrun-add-fallback").classList).toContain("nol-button-secondary");
       field<HTMLButtonElement>(".nol-teamrun-add-fallback").click();
       await settle();
@@ -2525,7 +2528,7 @@ describe("TeammateDialogComponent", () => {
       field<HTMLButtonElement>(".nol-teamrun-add-fallback").click();
       await settle();
       await AccessibilityFixture.expectVisibleForcedAsync(element());
-      expect(element().querySelectorAll(".nol-teamrun-fallback nol-select")).toHaveLength(3);
+      expect(element().querySelectorAll(".nol-teamrun-fallback nol-select")).toHaveLength(7);
     });
 
     it("neither cuts, crosses nor loses a control of a sustained teammate's Sustain group at 200% zoom, with an entry just added", async () => {

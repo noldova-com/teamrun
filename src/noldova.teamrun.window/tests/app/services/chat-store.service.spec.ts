@@ -761,6 +761,12 @@ describe("ChatStoreService", () => {
       expect(chosen()).toEqual([settings("medium", null), { chatId: "c1", teammateId: "alice", settings: null }]);
     });
 
+    it("saves a choice like the teammate's own while it must hold on another provider", async () => {
+      expect(await store.chooseInChat("c1", "alice", new ChatMemberSettings("gpt-5", "high", null), true)).toBe(true);
+
+      expect(chosen()).toEqual([settings("high", null)]);
+    });
+
     it("saves the next choice after one that Core refused", async () => {
       context.fail(MethodName.ChatSetMemberSettings, "Busy");
       expect(await store.moveMember("c1", "alice", personal)).toBe(false);

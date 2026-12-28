@@ -17563,6 +17563,14 @@ export declare class SustainRouter {
   public accountOfAsync(entry: TeammateFallback, transaction?: SqlTransaction): Promise<LimitedAccount>;
 
   /**
+   * Tells whether two entries use up the same limit: the same account, or the same limit pool of it.
+   * @param entry The entry.
+   * @param other The entry to compare it with.
+   * @returns Whether they do.
+   */
+  public sharesLimitsAsync(entry: TeammateFallback, other: TeammateFallback): Promise<boolean>;
+
+  /**
    * Tells whether a set of `LimitedAccount` keys holds an entry's account or limit pool.
    * @param entry The entry.
    * @param tried The keys.

@@ -246,6 +246,47 @@ describe("ConversationMembersComponent", () => {
     expect(await aliceTooltip()).toBe("Alice · Codex · Work · gpt-5 · High");
   });
 
+  it("names and offers in a member's tooltip and menu what its next reply uses on another account", async () => {
+    await parkPointerAsync();
+    const others = [new Provider("a2", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t"),
+      new Provider("a4", "claude", "Tuesday", "D:/tuesday", AuthStatus.LoggedIn, null, null, null, null, "t")];
+    const show = async (entry: TeammateFallback): Promise<string | undefined> => {
+      await create(t => {
+        data.teammates = data.teammates.map(u => u.id !== "alice" ? u : new Teammate(u.id, u.name, u.role, u.providerId, u.harness, "gpt-5", "high", "t", "t",
+          null, null, null, [], true, [entry]));
+        data.members = data.members.map(u => u.teammateId !== "alice" ? u : u.withSettings(new ChatMemberSettings("gpt-5-mini", "low")));
+        ChatSettingsMenu.answerModelsOn(t);
+        t.answer(MethodName.ProviderKindList, () => [SampleData.codex, SampleData.claude].map(u => ({ ...u.toJson(), reportsLimits: true })));
+        t.answer(MethodName.ProviderList, () => [SampleData.provider, ...others].map(u => u.toJson()));
+        t.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)],
+          "2026-10-22T09:00:00.000Z", null, true).toJson()]);
+      });
+      const tooltip = await aliceTooltip();
+      member("Alice").click();
+      await settle();
+      menuItem(Resources.chatSettingsLabel).click();
+      await settle();
+      return tooltip;
+    };
+
+    expect(await show(new TeammateFallback("a2", "gpt-spare", "low"))).toBe("Alice · Codex · Personal · GPT-5 mini · Low");
+    expect(ChatSettingsMenu.shownRowsOf(labelOf).filter(t => t.checked === "true").map(t => t.label)).toEqual(["GPT-5 mini", "Low"]);
+    menuItem("GPT-5").click();
+    await settle();
+    expect(store.membersOf(SampleData.conversation.id).find(t => t.teammateId === "alice")?.settings?.model).toBe("gpt-5");
+    fixture.destroy();
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+
+    expect(await show(new TeammateFallback("a4", "opus", "max"))).toBe("Alice · Claude Code · Tuesday · opus · Max");
+    expect(document.querySelector(".nol-teamrun-member-away")?.textContent?.trim()).toBe(Resources.formatSettingsFromSustain("Claude Code"));
+    expect(ChatSettingsMenu.groupLabels()).toEqual([]);
+    menuItem(Resources.changeInTeammateLabel).click();
+    await Wait.until(() => expect(document.activeElement?.matches(".nol-teamrun-fallback-model button")).toBe(true));
+    [...document.querySelectorAll<HTMLButtonElement>("nol-teamrun-teammate-dialog button")].find(t => t.textContent?.trim() === Resources.cancelLabel)?.click();
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
+  });
+
   it("keeps a running reply's model and effort in the member's tooltip when they change for the next one, until it ends", async () => {
     await parkPointerAsync();
     await create();

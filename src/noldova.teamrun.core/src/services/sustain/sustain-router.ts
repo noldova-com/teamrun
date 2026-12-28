@@ -78,6 +78,10 @@ export class SustainRouter {
     return new LimitedAccount(entry.providerId, await this.poolOfAsync(entry.providerId, entry.model, transaction));
   }
 
+  public async sharesLimitsAsync(entry: TeammateFallback, other: TeammateFallback): Promise<boolean> {
+    return (await this.accountOfAsync(entry)).key === (await this.accountOfAsync(other)).key;
+  }
+
   public async isTriedAsync(entry: TeammateFallback, tried: ReadonlySet<string>, transaction?: SqlTransaction): Promise<boolean> {
     return (await this.accountOfAsync(entry, transaction)).isIn(tried);
   }

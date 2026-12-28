@@ -1722,6 +1722,21 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async usesTheEntrysModelWhenTheChatsOwnOneCountsAgainstTheLimitThatIsUsedUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.models = ["gemini-neon", "claude-opus"];
+    host.adapter.effortLevels = ["low", "high"];
+    const { chat, work, gemini } = await ReplySustainTests.arrangePoolsAsync(host);
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, gemini.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, gemini.id, new ChatMemberSettings("gemini-neon", "high")));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, gemini, "one");
+
+    Assert.areEqual("gemini-neon high|claude-opus low", host.adapter.requests.map(t => `${String(t.requested.model)} ${String(t.requested.effort)}`).join("|"));
+  }
+
+  @TestMethod
   public async startsNoContinuationWhenTheChatIsStoppedWhileItsHandoverIsBuilt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);

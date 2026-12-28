@@ -13,7 +13,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import {
   AuthStatus, ChatMember, ChatMemberSettings, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName, PlanUsage, PlanWindow,
-  PlanWindowName, Provenance, Provider, RequestedSettings, Teammate, TeammateFallback, TeammateUpdateParams
+  PlanWindowName, Provenance, Provider, ProviderModel, ProviderSpeed, RequestedSettings, Teammate, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import type { TeammateAccounts } from "../../../src/app/models/teammate-accounts";
@@ -297,6 +297,46 @@ describe("TeammateAccountReader", () => {
       [plan("a1", 100, null, "rest"), plan("a1", 30, null, "other")], "a1");
 
     expect(accounts("gpt-5")?.all.map(t => t.usage?.pool)).toEqual(["other", "rest"]);
+  });
+
+  it("holds the chat's choice on another account of the same kind that offers it, and takes the entry's settings elsewhere", async () => {
+    const claude = new Provider("c1", "claude", "C1", "D:/c1", AuthStatus.LoggedIn, null, null, null, null, "t");
+    const next = async (entry: TeammateFallback, chosen: ChatMemberSettings | null, models: readonly ProviderModel[] | null,
+      full: number = 100): Promise<unknown> => {
+      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models ?? []));
+      await create(teammate([entry]), [plan("a1", full)], null, [provider("a1"), provider("a2"), claude], chosen);
+      if (!Object.isNull(models))
+        await store.modelCatalogs.load("codex", "a2");
+      const alice = Required.of(store.teammateIn("c1", "alice"));
+      const reader = new TeammateAccountReader(store);
+      const settings = alice.settingsWith(chosen);
+      const { model, effort, speed, providerId } = reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings));
+      ChatStoreService.release(context);
+      return [model, effort, speed, providerId];
+    };
+    const spare = new TeammateFallback("a2", "spare", "low");
+    const large = new ProviderModel("large", "Large", "", ["low", "high"], true, null, true, null, {}, [new ProviderSpeed("fast")]);
+    const chosen = new ChatMemberSettings("large", "high", "fast");
+
+    expect([await next(spare, null, [large]), await next(spare, chosen, [large]), await next(spare, chosen, null),
+      await next(spare, new ChatMemberSettings(null, "high"), null),
+      await next(spare, chosen, [new ProviderModel("spare", "Spare", "", ["low"], true, null, true)]),
+      await next(new TeammateFallback("c1", "opus", "max"), chosen, null), await next(spare, chosen, [large], 10)])
+      .toEqual([["spare", "low", null, "a2"], ["large", "high", "fast", "a2"], ["large", "high", "fast", "a2"], ["spare", "high", null, "a2"],
+        ["spare", "low", null, "a2"], ["opus", "max", null, "c1"], ["large", "high", "fast", null]]);
+  });
+
+  it("takes the entry's settings when the chat's model counts against another limit of that account", async () => {
+    const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+    const chosen = new ChatMemberSettings("gpt-5", "high");
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
+    const plans = [plan("a1", 100, null, "rest"), plan("a1", 30, null, "other")];
+    await create(teammate([new TeammateFallback("a1", "gpt-other", "low")]), plans, null, undefined, chosen);
+    const alice = Required.of(store.teammateIn("c1", "alice"));
+    const reader = new TeammateAccountReader(store);
+    const settings = alice.settingsWith(chosen);
+
+    expect(reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings))).toMatchObject({ model: "gpt-other", effort: "low" });
   });
 
   it("knows no accounts when the teammate's own provider is gone", async () => {

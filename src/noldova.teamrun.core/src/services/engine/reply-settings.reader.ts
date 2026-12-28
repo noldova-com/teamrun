@@ -118,7 +118,7 @@ export class ReplySettingsReader {
     const prepared = await this.preparedAsync(member, teammate, provider);
     const fallback = await this.replySustain.nextFallbackAsync(teammate, prepared, member.chatId);
     const next = fallback ?? new NextSettings(provider.id, prepared);
-    return this.settingsOfAsync(member.chatId, teammate.id, next, ReplySettingsReader.chosenOf(member, next.requested, Object.isNull(fallback)), models);
+    return this.settingsOfAsync(member.chatId, teammate.id, next, ReplySettingsReader.chosenOf(member, next, Object.isNull(fallback)), models);
   }
 
   private async preparedAsync(member: ChatMember, teammate: Teammate, provider: Provider): Promise<RequestedSettings> {
@@ -126,18 +126,18 @@ export class ReplySettingsReader {
       .withPlanFirst(await this.plansFirstAsync(member.chatId, provider.kind, teammate.id));
   }
 
-  private static chosenOf(member: ChatMember, next: RequestedSettings, isOwn: boolean): readonly string[] {
-    const settings = isOwn ? member.settings : null;
+  private static chosenOf(member: ChatMember, next: NextSettings, isOwn: boolean): readonly string[] {
+    const settings = isOwn || next.holdsChosen ? member.settings : null;
     const chosen: string[] = [];
-    if (!Object.isNullOrUndefined(settings?.providerId))
+    if (isOwn && !Object.isNullOrUndefined(settings?.providerId))
       chosen.push(ProtocolResources.providerField);
     if (!Object.isNullOrUndefined(settings?.model))
       chosen.push(ProtocolResources.modelField);
     if (!Object.isNullOrUndefined(settings?.effort) || settings?.usesDefaultEffort === true)
       chosen.push(ProtocolResources.effortField);
-    if (!Object.isNullOrUndefined(settings?.speed) || settings?.usesDefaultSpeed === true)
+    if (!Object.isNullOrUndefined(settings?.speed) && settings.speed === next.requested.speed || settings?.usesDefaultSpeed === true)
       chosen.push(ProtocolResources.speedField);
-    if (!Object.isNull(member.mode) && member.mode === next.mode)
+    if (!Object.isNull(member.mode) && member.mode === next.requested.mode)
       chosen.push(ProtocolResources.modeField);
     return chosen;
   }

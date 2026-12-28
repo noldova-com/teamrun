@@ -132,6 +132,10 @@ export class TeammateDialogComponent {
 
   protected readonly title: Signal<string> = computed(() => this.first() ? Resources.firstTeammateTitle
     : Object.isNull(this.teammate()) ? Resources.addTeammateLabel : Resources.editTeammateLabel);
+  protected readonly worksOn: Signal<TeammateFallback | null> = computed(() => {
+    const teammate = this.teammate();
+    return Object.isNull(teammate) || teammate.providerId !== this.providerId() ? null : teammate.worksOn;
+  });
   protected readonly provider: Signal<Provider | undefined> = computed(() => this.store().providers().find(t => t.id === this.providerId()));
   protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => ProviderModel.findIn(this.catalog()?.models ?? [], this.model()));
   protected readonly descriptor: Signal<ProviderKind | undefined> = computed(() => this.store().kinds().find(t => t.id === this.provider()?.kind));

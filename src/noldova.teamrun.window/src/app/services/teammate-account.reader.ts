@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type ChatMember, type ChatMemberSettings, MessageStatus, SustainOrder, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import { type ChatMember, ChatMemberSettings, MessageStatus, SustainOrder, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import { AccountUse } from "../models/account-use";
 import { TeammateAccounts } from "../models/teammate-accounts";
@@ -34,8 +34,30 @@ export class TeammateAccountReader {
     const order = new SustainOrder(own.sustainEntry, takeOvers.map(t => t.sustainEntry), teammate.ownEntry, teammate.resetsSoonestFirst);
     const next = order.leftFrom(current, pinned).flatMap(t => uses.filter(u => u.entry === t.entry));
     const listed = [...Object.isUndefined(running) ? [] : [running], ...next, ...uses].filter((t, index, all) => all.findIndex(u => u.isSameAs(t)) === index);
-    const inUse = running ?? next.at(0) ?? own;
-    return new TeammateAccounts(inUse, listed.filter(t => !t.isSameAs(inUse)));
+    const first = next.at(0) ?? own;
+    const inUse = running ?? first;
+    return new TeammateAccounts(inUse, listed.filter(t => !t.isSameAs(inUse)), first === own ? null : first);
+  }
+
+  public nextSettings(conversationId: string, teammate: Teammate, settings: ChatMemberSettings, accounts: TeammateAccounts | null): ChatMemberSettings {
+    const next = accounts?.next ?? null;
+    if (Object.isNull(next))
+      return settings;
+    const { provider, usage, entry } = next;
+    const listed = new ChatMemberSettings(entry.model, entry.effort, null, provider.id);
+    const chosen = this.memberOf(conversationId, teammate)?.settings ?? null;
+    if (Object.isNull(chosen) || this.isOfAnotherKind(teammate, next))
+      return listed;
+    const wanted = Object.isNull(chosen.model) ? chosen.filledFrom(listed) : settings;
+    const pool = this.store.planUsageOf(provider.kind, provider.id, wanted.model)?.pool ?? null;
+    const catalog = this.store.modelCatalogs.loadedOf(provider.kind, provider.id);
+    const held = pool !== (usage?.pool ?? null) ? null : Object.isUndefined(catalog) ? wanted : catalog.offeredOf(wanted);
+    return Object.isNull(held) ? listed
+      : new ChatMemberSettings(held.model, held.effort, held.speed, provider.id, held.usesDefaultEffort, held.usesDefaultSpeed);
+  }
+
+  public isOfAnotherKind(teammate: Teammate, use: AccountUse): boolean {
+    return this.store.providers().find(t => t.id === teammate.providerId)?.kind !== use.provider.kind;
   }
 
   private takeOversOf(conversationId: string, teammate: Teammate): readonly AccountUse[] {

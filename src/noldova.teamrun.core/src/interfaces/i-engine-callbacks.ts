@@ -7,7 +7,7 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { BackgroundTask, Chat, ChatMember, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provenance,
+import type { BackgroundTask, Chat, ChatMember, ChatMemberSettings, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provenance,
   Provider, ProviderMode, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
 import type { ModeGatePath } from "../enums/mode-gate-path.js";
@@ -69,6 +69,7 @@ export interface IEngineCallbacks {
   modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath): Promise<string | null>;
   answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean>;
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
+  offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null>;
   prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
   teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<RequestedSettings>;

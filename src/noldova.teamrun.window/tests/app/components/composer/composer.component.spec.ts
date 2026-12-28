@@ -7200,6 +7200,70 @@ describe("ComposerComponent", () => {
       .toEqual(["Work · Claude Code", "claude-1", 0, true]);
   });
 
+  describe("while the teammate goes on with another account", () => {
+    const claude = new Provider("a4", "claude", "Tuesday", "D:/tuesday", AuthStatus.LoggedIn, null, null, null, null, "t");
+    const arrange = async (entry: TeammateFallback, settings: ChatMemberSettings | null = null): Promise<ChatStoreService> => {
+      people.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true, [entry])];
+      people.members = [new ChatMember("c1", "alice", "t", null, false, null, settings)];
+      context.answer(MethodName.ProviderKindList, () => [SampleData.codex, SampleData.claude].map(t => ({ ...t.toJson(), reportsLimits: true })))
+        .answer(MethodName.ProviderList, () => [SampleData.provider, personal, claude].map(t => t.toJson()))
+        .answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.Weekly, 100, null)],
+          "2026-10-22T09:00:00.000Z", null, true).toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog(ProviderListModelsParams.fromJson(t).kind === "claude"
+          ? [new ProviderModel("opus", "Opus", "", ["low", "max"], true, null, true, "max")]
+          : [new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], true, null, true),
+            new ProviderModel("gpt-mini", "GPT Mini", "", ["low", "high"], false, null, true)]));
+      const store = await prepare();
+      await render();
+      await ready();
+      return store;
+    };
+
+    it("shows and changes the model and effort the next reply uses on an account of the same provider", async () => {
+      await arrange(new TeammateFallback("a3", "gpt-mini", "low"));
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT Mini · Low"));
+
+      await choose();
+      const checked = items().filter(t => t.getAttribute("aria-checked") === "true").map(t => labelOf(t));
+      await click(item("GPT-5"));
+
+      expect(checked).toEqual(["GPT Mini", "Low"]);
+      expect(chatSettings()).toEqual([{ chatId: "c1", teammateId: "alice", settings: { model: "gpt-5", effort: "high", speed: null } }]);
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT-5 · High"));
+    });
+
+    it("shows another provider's model and effort, and offers the teammate's list instead of choices that wouldn't count", async () => {
+      await arrange(new TeammateFallback("a4", "opus", "max"), new ChatMemberSettings("gpt-mini", "low"));
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · Opus · Max"));
+
+      expect(summary()).toContain("Alice · Opus · Max · Claude Code · Tuesday");
+      await choose();
+      expect(document.querySelector(".nol-teamrun-composer-away")?.textContent?.trim()).toBe(Resources.formatSettingsFromSustain("Claude Code"));
+      expect(document.querySelector(".nol-teamrun-composer-columns, .nol-teamrun-make-default, .nol-teamrun-use-own-settings")).toBeNull();
+      await click(item(Resources.changeInTeammateLabel));
+
+      await Wait.until(() => expect(document.activeElement?.matches(".nol-teamrun-fallback-model button")).toBe(true));
+      expect(document.querySelector<HTMLInputElement>(".nol-teamrun-teammate-name input, input.nol-teamrun-teammate-name")?.value).toBe("Alice");
+      expect(chatSettings()).toEqual([]);
+    });
+
+    it("names the default model and effort of another provider whose entry sets none", async () => {
+      await arrange(new TeammateFallback("a4"));
+
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · Opus · Max"));
+    });
+
+    it("shows the chat's own choice again once the teammate's own account has usage", async () => {
+      await arrange(new TeammateFallback("a4", "opus", "max"), new ChatMemberSettings("gpt-mini", "low"));
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · Opus · Max"));
+
+      context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.Weekly, 10, null)],
+        "2026-10-22T10:00:00.000Z").toJson());
+
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT Mini · Low"));
+    });
+  });
+
   it("offers a teammate the providers of other kinds too", async () => {
     new TeammateFixture(context);
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()]);

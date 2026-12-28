@@ -459,6 +459,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       modeCeilingRefusalAsync: (reply, requested, path) => this.modeGate.passAsync(new ModeGateItem(path, reply, requested.kind, requested.mode,
         requested.planFirst)),
       answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
+      offeredOnAsync: (provider, settings) => this.offeredOnAsync(provider, settings),
       plansFirstAsync: (chatId, kind, teammateId, transaction) => this.plansFirstAsync(chatId, kind, teammateId, transaction),
       prepareTeammateReplyAsync: (teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction) =>
         this.teammateReplies.prepareTeammateReplyAsync(teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction),
@@ -1620,6 +1621,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
     return new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId,
       settings.usesDefaultEffort, settings.usesDefaultSpeed), teammate.model, new ModelNames(list.models));
+  }
+
+  private async offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null> {
+    const list = await this.listModelsAsync(provider).catch(() => null);
+    if (Object.isNull(list) || list.partial)
+      return settings;
+    const withoutSpeed = new ChatMemberSettings(settings.model, settings.effort);
+    const offered = [settings, withoutSpeed].find(t => Object.isNull(OfferedSettings.refusalOf(provider.label, list, null, t)));
+    return Object.isUndefined(offered) ? null
+      : new ChatMemberSettings(ProviderModel.exactIdIn(list.models, offered.model), offered.effort, offered.speed);
   }
 
   private canReply(provider: Provider | null): boolean {

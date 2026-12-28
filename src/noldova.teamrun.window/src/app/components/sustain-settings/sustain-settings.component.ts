@@ -75,7 +75,12 @@ export class SustainSettingsComponent {
   });
   protected readonly inUse: Signal<number> = computed(() => {
     const worksOn = this.worksOn();
-    return Object.isNull(worksOn) ? -1 : this.fallbacks().findIndex(t => t.equals(worksOn));
+    if (Object.isNull(worksOn))
+      return -1;
+    const entries = this.fallbacks();
+    const listed = entries.findIndex(t => t.equals(worksOn));
+    const isOnce = worksOn.providerId !== this.providerId() && entries.filter(t => t.providerId === worksOn.providerId).length === 1;
+    return listed < 0 && isOnce ? entries.findIndex(t => t.providerId === worksOn.providerId) : listed;
   });
   protected readonly isOwnInUse: Signal<boolean> = computed(() => this.inUse() < 0 && this.worksOn()?.providerId === this.providerId());
   protected readonly unavailable: Signal<string | null> = computed(() => {
@@ -119,6 +124,10 @@ export class SustainSettingsComponent {
   protected toggleSustain(): void {
     if (!this.disabled() && Object.isNull(this.unavailable()))
       this.sustain.set(!this.sustain());
+  }
+
+  protected canChange(entry: TeammateFallback): boolean {
+    return this.listedProviders().some(t => t.id === entry.providerId);
   }
 
   protected providerOptions(entry: TeammateFallback): readonly (SelectOption | SelectGroup)[] {
@@ -194,8 +203,10 @@ export class SustainSettingsComponent {
   }
 
   private replace(index: number, change: (entry: TeammateFallback) => TeammateFallback): void {
-    const entries = this.fallbacks().map((t, i) => i === index ? change(t) : t);
-    this.added.set(new Set([...this.added(), ...entries.slice(index, index + 1)]));
+    const before = this.fallbacks();
+    const entries = before.map((t, i) => i === index ? change(t) : t);
+    if (before.slice(index, index + 1).some(t => this.added().has(t)))
+      this.added.set(new Set([...this.added(), ...entries.slice(index, index + 1)]));
     this.fallbacks.set(entries);
   }
 
