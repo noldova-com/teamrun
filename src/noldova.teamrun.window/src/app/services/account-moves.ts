@@ -80,8 +80,7 @@ export class AccountMoves {
   }
 
   private static sessionOf(teammate: Teammate, member: ChatMember): TeammateFallback | null {
-    return Object.isNull(member.nativeSessionId) ? null
-      : [AccountMoves.ownOf(teammate), ...teammate.takeOvers].find(t => t.providerId === member.sessionProviderId) ?? null;
+    return [AccountMoves.ownOf(teammate), ...teammate.takeOvers].find(t => t.providerId === member.sessionProviderId) ?? null;
   }
 
   private static ownOf(teammate: Teammate): TeammateFallback {

@@ -118,9 +118,9 @@ describe("AccountMoves", () => {
   it("marks the account of the chat's session for a teammate without a stored one, whose own account can be chosen then", async () => {
     const alice = teammate("Alice", "a1", on("a2", "a3"));
     await create([alice]);
-    const session = (id: string | null, native: string | null = "s1"): ChatMember => new ChatMember("c1", "alice", "t", native, false, null, null, id);
+    const session = (id: string | null): ChatMember => new ChatMember("c1", "alice", "t", "s1", false, null, null, id);
 
-    const inUse = [session("a2"), session(null), session("gone"), session("a2", null)]
+    const inUse = [session("a2"), session(null), session("gone"), member("alice")]
       .map(t => [moves.rowsIn([t]), moves.rowsOf(alice, [t])].map(rows => marked(rows).join()));
 
     expect(inUse).toEqual([["A1,A2 in use,A3", "A1,A2 in use,A3"], ...[1, 2, 3].map(() => ["A1 in use,A2,A3", "A1 in use,A2,A3"])]);
