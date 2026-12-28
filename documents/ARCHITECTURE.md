@@ -4939,7 +4939,9 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   A move of the whole teammate sets `Teammate.worksOn` and marks it with `worksOnChosen`; a move in one chat sets `ChatMember.worksOn`, which counts before the teammate's, also in a chat where the person chose another provider.
   `SustainRouter.pinnedOfAsync` gives both to `SustainOrder.leftFrom`, which puts them first while they have usage, on another kind of provider too, so a moved teammate comes back to its own kind only once that account is used up.
   The latest move wins: moving the whole teammate, choosing its provider in its dialog or turning Sustain off clears the `worksOn` of its chats (`TeammatesService.updateAsync` and `AccountMoves` ask `ChatsService.followTeammateAsync` for it in their own transaction), except in one where the person chose another provider, and choosing a provider in a chat clears that chat's.
-  A chat's `worksOn` also goes once its account is used up, and the chat then goes on as any other.
+  The menu of a chat names an account and its limit by one entry's model, and `AccountMoves` gives each teammate its own entry there, whatever that one's model.
+  A choice holds while its account has usage, can reply and is in the teammate's list (`SustainRouter.holdsChoiceAsync`), also where one chat's mode doesn't fit it.
+  Once it doesn't, the next turn drops it: a chat's `worksOn` goes and the chat goes on as any other, and `Teammate.worksOn` becomes the entry that turn runs on, without `worksOnChosen`, also when that is the same account's other limit.
   A running turn isn't touched, since its entry was chosen as it started; the next one takes the new account and shows its one quiet line.
   A move made while a reply is starting stays: the reply doesn't store its own entry over it.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.

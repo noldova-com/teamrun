@@ -16,9 +16,9 @@ export class TeammateMoveToParams {
   public readonly teammateIds: readonly string[];
   public readonly chatId: string | null;
   public readonly providerId: string;
-  public readonly model: string | null;
+  public readonly model: string | null | undefined;
 
-  public constructor(teammateIds: readonly string[], chatId: string | null, providerId: string, model: string | null = null) {
+  public constructor(teammateIds: readonly string[], chatId: string | null, providerId: string, model?: string | null) {
     for (const id of teammateIds)
       ArgumentException.throwIfNullOrWhitespace(id, Resources.teammateIdsField);
     if (!Object.isNull(chatId))
@@ -26,7 +26,7 @@ export class TeammateMoveToParams {
     if (Object.isNull(chatId) && teammateIds.length === 0)
       throw new ArgumentException(Resources.teammateMoveUnnamed, Resources.teammateIdsField);
     ArgumentException.throwIfNullOrWhitespace(providerId, Resources.providerIdField);
-    if (!Object.isNull(model))
+    if (!Object.isNullOrUndefined(model))
       ArgumentException.throwIfNullOrWhitespace(model, Resources.modelField);
 
     this.teammateIds = [...new Set(teammateIds)];
@@ -39,7 +39,8 @@ export class TeammateMoveToParams {
     const reader = JsonReader.fromValue(value, path);
     return new TeammateMoveToParams(reader.hasField(Resources.teammateIdsField) ? reader.readStringArray(Resources.teammateIdsField) : [],
       reader.hasField(Resources.chatIdField) ? reader.readNullableString(Resources.chatIdField) : null,
-      reader.readNonBlankString(Resources.providerIdField), reader.hasField(Resources.modelField) ? reader.readNullableString(Resources.modelField) : null);
+      reader.readNonBlankString(Resources.providerIdField),
+      reader.hasField(Resources.modelField) ? reader.readNullableString(Resources.modelField) : undefined);
   }
 
   public toJson(): JsonObject {
@@ -47,7 +48,7 @@ export class TeammateMoveToParams {
       [Resources.teammateIdsField]: [...this.teammateIds],
       [Resources.chatIdField]: this.chatId,
       [Resources.providerIdField]: this.providerId,
-      [Resources.modelField]: this.model
+      ...Object.isUndefined(this.model) ? {} : { [Resources.modelField]: this.model }
     };
   }
 }

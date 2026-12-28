@@ -37,7 +37,7 @@ export class MoveTeammatesCommandTests {
     await context.runAsync("teamrun.moveTeammates", { providerId: "a1", chat: "c1" });
     await Assert.throwsAsync(() => context.runAsync("teamrun.moveTeammates", { providerId: "a1" }), UsageException);
 
-    Assert.areEqual(JSON.stringify([{ teammateIds: [], chatId: "c1", providerId: "a1", model: null }]),
+    Assert.areEqual(JSON.stringify([{ teammateIds: [], chatId: "c1", providerId: "a1" }]),
       JSON.stringify(context.payloadsOf("teamrun.teammateMoveTo")));
   }
 }

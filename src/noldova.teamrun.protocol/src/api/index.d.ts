@@ -18510,14 +18510,17 @@ export declare class TeammateMoveToParams {
   public readonly chatId: string | null;
   /** The account to move them to. */
   public readonly providerId: string;
-  /** The model that tells two entries on that account apart, or `null` for the first one. */
-  public readonly model: string | null;
   /**
-   * Creates validated parameters; the model is `null` by default.
+   * The model whose limit on that account is meant, `null` for the default one; each teammate moves to its own entry there, whatever that one's model.
+   * `undefined` for each one's first entry on the account.
+   */
+  public readonly model: string | null | undefined;
+  /**
+   * Creates validated parameters; the model is `undefined` by default.
    * @throws ArgumentException when an id or the model is blank, or neither a teammate nor a chat is named.
    */
   public constructor(teammateIds: readonly string[], chatId: string | null, providerId: string, model?: string | null);
-  /** Reads a wire value, one without `teammateIds`, `chatId` or `model` as none, and reports malformed fields at their JSON path. */
+  /** Reads a wire value, one without `teammateIds` or `chatId` as none and one without `model` as `undefined`, and reports malformed fields at their path. */
   public static fromJson(value: unknown, path?: string): TeammateMoveToParams;
   /** Returns the wire representation. */
   public toJson(): JsonObject;

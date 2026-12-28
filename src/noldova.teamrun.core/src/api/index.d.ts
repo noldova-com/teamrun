@@ -17540,6 +17540,13 @@ export declare class SustainRouter {
   public pinnedOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<readonly string[]>;
 
   /**
+   * Tells whether an account chosen by hand still counts: it can take a turn, has usage left and is the teammate's own or in its list, by account and limit.
+   * @param teammate The teammate as it answers where the choice was made.
+   * @param chosen The chosen entry.
+   */
+  public holdsChoiceAsync(teammate: Teammate, chosen: TeammateFallback): Promise<boolean>;
+
+  /**
    * Tells whether an entry has no usage left now: the kept limit of its account, or of its model's limit pool, hasn't ended, or that plan is used up.
    * @param entry The entry.
    * @param transaction The transaction to read in; none by default.
@@ -21403,8 +21410,8 @@ export interface ITeammatesService {
    * Sustain off.
    * @param entry The entry.
    * @param transaction The transaction to write in; one of its own by default.
-   * @param isChosen Whether the person chose the account by hand, so the teammate stays on it, also on another kind of provider, until it is used up;
-   * `false` by default, which keeps an earlier choice of the same account. A choice counts whatever the teammate works on since.
+   * @param isChosen Whether the person chose the account by hand, so the teammate stays on it, also on another kind of provider, while
+   * `SustainRouter.holdsChoiceAsync` holds; `false` by default, which ends an earlier choice. A choice counts whatever the teammate works on since.
    * @returns Whether it changed.
    */
   setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;

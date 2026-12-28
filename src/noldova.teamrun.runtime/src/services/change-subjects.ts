@@ -418,7 +418,7 @@ export class ChangeSubjects {
       ...ChangeSubjects.optional(Resources.chatLabel, chat?.title ?? null, PermissionDetailKind.Text),
       ChangeSubjects.detail(Resources.providerLabel, provider.label),
       ...ChangeSubjects.optional(Resources.serverLabel, provider.serverAddress, PermissionDetailKind.Code),
-      ...ChangeSubjects.optional(Resources.modelLabel, params.model, PermissionDetailKind.AgentText)
+      ...ChangeSubjects.optional(Resources.modelLabel, params.model ?? null, PermissionDetailKind.AgentText)
     ], JSON.stringify([teammates.map(t => ChangeSubjects.stateOf(t)), chat?.title ?? null, provider.label, provider.serverAddress]));
   }
 

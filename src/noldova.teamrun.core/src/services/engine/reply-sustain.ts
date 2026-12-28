@@ -189,29 +189,25 @@ export class ReplySustain {
   public async keepWorksOnAsync(item: ReplyWork, worksOn: TeammateFallback | null, requested: RequestedSettings): Promise<void> {
     const teammate = await this.teammates.findAsync(item.message.teammateId);
     const provider = item.provider;
-    if (Object.isNull(teammate) || Object.isNull(provider) || !teammate.sustain || teammate.fallbacks.length === 0)
+    if (Object.isNull(teammate) || Object.isNull(provider) || !teammate.sustain)
       return;
     const place = new ChatMemberParams(item.message.chatId, teammate.id);
+    const called = await this.chats.teammateInAsync(teammate, item.message.chatId);
     const pinned = (await this.chats.findMemberAsync(place))?.worksOn ?? null;
     if (!Object.isNull(pinned)) {
-      if (!await this.sustain.isEntryOutAsync(pinned))
+      if (await this.sustain.holdsChoiceAsync(called, pinned))
         return;
       await this.chats.setMemberWorksOnAsync(place, null);
       this.events.publish(new Event(EventName.StateInvalidated, null));
     }
-    if (!teammate.isWorkingOn(worksOn) || !Object.isNull((await this.chats.teammateInAsync(teammate, item.message.chatId)).ownEntry))
+    if (!teammate.isWorkingOn(worksOn) || !Object.isNull(called.ownEntry) || teammate.fallbacks.length === 0 && !teammate.worksOnChosen)
+      return;
+    if (teammate.worksOnChosen && !Object.isNull(teammate.worksOn) && await this.sustain.holdsChoiceAsync(teammate, teammate.worksOn))
       return;
     const entry = teammate.fallbacks.find(t => t.providerId === provider.id && t.model === requested.model)
       ?? new TeammateFallback(teammate.providerId, teammate.model, teammate.effort);
-    if (await this.isPassedOverAsync(teammate, (await this.sustain.accountOfAsync(entry)).key))
-      return;
     if (!await this.sustain.isEntryOutAsync(entry) && await this.teammates.setWorksOnAsync(teammate, entry))
       this.events.publish(new Event(EventName.StateInvalidated, null));
-  }
-
-  private async isPassedOverAsync(teammate: Teammate, key: string): Promise<boolean> {
-    const { worksOn, worksOnChosen } = teammate;
-    return worksOnChosen && !Object.isNull(worksOn) && (await this.sustain.accountOfAsync(worksOn)).key !== key && !await this.sustain.isEntryOutAsync(worksOn);
   }
 
   private async leftModelAsync(reply: Message, left: Provider, own: TeammateFallback): Promise<string | null> {

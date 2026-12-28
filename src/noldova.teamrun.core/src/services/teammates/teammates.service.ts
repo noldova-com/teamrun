@@ -142,10 +142,9 @@ export class TeammatesService implements ITeammatesService {
     if (Object.isNull(current) || !current.sustain || current.providerId !== teammate.providerId
       || !isChosen && (!current.isWorkingOn(teammate.worksOn) || current.worksOnChosen !== teammate.worksOnChosen))
       return false;
-    const next = current.withWorksOn(entry, isChosen || current.worksOnChosen && current.worksOn?.providerId === entry.providerId);
-    if (current.isWorkingOn(entry) && current.worksOnChosen === next.worksOnChosen)
+    if (current.isWorkingOn(entry) && current.worksOnChosen === isChosen)
       return false;
-    await this.saveAsync(next, transaction);
+    await this.saveAsync(current.withWorksOn(entry, isChosen), transaction);
     return true;
   }
 

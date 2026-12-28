@@ -64,6 +64,16 @@ export class SustainRouter {
     return pinned;
   }
 
+  public async holdsChoiceAsync(teammate: Teammate, chosen: TeammateFallback): Promise<boolean> {
+    if (!await this.usableAsync(chosen.providerId) || await this.isEntryOutAsync(chosen))
+      return false;
+    const { key } = await this.accountOfAsync(chosen);
+    for (const entry of [new TeammateFallback(teammate.providerId, teammate.model), ...teammate.takeOvers])
+      if ((await this.accountOfAsync(entry)).key === key)
+        return true;
+    return false;
+  }
+
   public async accountOfAsync(entry: TeammateFallback, transaction?: SqlTransaction): Promise<LimitedAccount> {
     return new LimitedAccount(entry.providerId, await this.poolOfAsync(entry.providerId, entry.model, transaction));
   }

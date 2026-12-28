@@ -75,7 +75,7 @@ export class AccountMoves {
   private async weighAsync(teammate: Teammate, provider: Provider, params: TeammateMoveToParams): Promise<AccountMove> {
     const called = Object.isNull(params.chatId) ? teammate : await this.services.chats.teammateInAsync(teammate, params.chatId);
     const entries = [new TeammateFallback(called.providerId, called.model, called.effort), ...called.takeOvers];
-    const entry = entries.find(t => t.providerId === provider.id && (Object.isNull(params.model) || t.model === params.model)) ?? null;
+    const entry = await this.entryOfAsync(entries.filter(t => t.providerId === provider.id), params.model);
     if (!teammate.sustain)
       return new AccountMove(teammate, entry, TeammateMoveRefusal.SustainOff);
     if (Object.isNull(entry))
@@ -85,6 +85,18 @@ export class AccountMoves {
     if (await this.sustain.isEntryOutAsync(entry))
       return new AccountMove(teammate, entry, TeammateMoveRefusal.UsedUp);
     return new AccountMove(teammate, entry, await this.isUnfitAsync(teammate, called, provider, params.chatId) ? TeammateMoveRefusal.ModeUnfit : null);
+  }
+
+  private async entryOfAsync(entries: readonly TeammateFallback[], model: string | null | undefined): Promise<TeammateFallback | null> {
+    if (Object.isUndefined(model))
+      return entries[0] ?? null;
+    const exact = entries.find(t => t.model === model);
+    if (!Object.isUndefined(exact))
+      return exact;
+    for (const entry of entries)
+      if ((await this.sustain.accountOfAsync(entry)).key === (await this.sustain.accountOfAsync(new TeammateFallback(entry.providerId, model))).key)
+        return entry;
+    return null;
   }
 
   private async isUnfitAsync(teammate: Teammate, called: Teammate, provider: Provider, chatId: string | null): Promise<boolean> {

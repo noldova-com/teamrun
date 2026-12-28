@@ -97,6 +97,7 @@ One that is used up, turned off or signed out can't be chosen, and says so.
 
 A reply that is running ends on the account it started on; the next one runs on the entry you chose.
 There the teammate stays until that one is used up, also on another kind of provider, and then goes on as its list says.
+It also goes on when that entry is taken off its list or its provider is removed, turned off or signed out, and doesn't return by itself when that entry is back.
 Its own account, its list, its model and effort in each entry, and its permission mode don't change.
 When its mode in a chat fits none of that provider's modes, it doesn't move, and TeamRun says why.
 

@@ -16,12 +16,15 @@ export class TeammateMoveToParamsTests {
   public namesEachTeammateOnceAndTakesWhatIsLeftOutAsEveryoneInTheChat(): void {
     const named = new TeammateMoveToParams(["t1", "t2", "t1"], null, "a1", "model-b");
     const everyone = TeammateMoveToParams.fromJson({ chatId: "c1", providerId: "a1" });
+    const onDefault = new TeammateMoveToParams([], "c1", "a1", null);
     const inAll = TeammateMoveToParams.fromJson({ teammateIds: ["t1"], providerId: "a1" });
 
     Assert.areEqual(JSON.stringify({ teammateIds: ["t1", "t2"], chatId: null, providerId: "a1", model: "model-b" }), JSON.stringify(named.toJson()));
     Assert.areEqual(JSON.stringify(named.toJson()), JSON.stringify(TeammateMoveToParams.fromJson(named.toJson()).toJson()));
-    Assert.areEqual(JSON.stringify({ teammateIds: [], chatId: "c1", providerId: "a1", model: null }), JSON.stringify(everyone.toJson()));
-    Assert.areEqual(JSON.stringify({ teammateIds: ["t1"], chatId: null, providerId: "a1", model: null }), JSON.stringify(inAll.toJson()));
+    Assert.areEqual(JSON.stringify({ teammateIds: [], chatId: "c1", providerId: "a1" }), JSON.stringify(everyone.toJson()));
+    Assert.areEqual(JSON.stringify({ teammateIds: [], chatId: "c1", providerId: "a1", model: null }),
+      JSON.stringify(TeammateMoveToParams.fromJson(onDefault.toJson()).toJson()));
+    Assert.areEqual(JSON.stringify({ teammateIds: ["t1"], chatId: null, providerId: "a1" }), JSON.stringify(inAll.toJson()));
   }
 
   @TestMethod

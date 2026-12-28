@@ -12,8 +12,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ChatEngine, Resources, SignInCheck, TurnDetail, UsageLimit } from "@noldova/teamrun.core";
 import {
   AuthStatus, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, ErrorCode,
-  EventName, Harness, MessageListParams, MessageSendParams, MethodName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderKind, Request,
-  type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveRefusal, type TeammateMoveResult, TeammateMoveToParams, TeammateUpdateParams
+  EventName, Harness, MessageListParams, MessageSendParams, MethodName, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams, ProviderIdParams,
+  ProviderKind, Request, type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveRefusal, type TeammateMoveResult, TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -333,8 +333,7 @@ export class AccountMovesTests {
   public async takesTheEntryOfTheNamedModelWhenAnAccountIsListedOncePerLimit(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, spare, bob } = await AccountMovesTests.arrangeAsync(host);
-    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), limitPools: [
-      { id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }] });
+    AccountMovesTests.splitLimits(host);
     await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { model: "gemini-neon",
       fallbacks: ["gemini-neon", "claude-opus"].map(t => new TeammateFallback(spare.id, t, "low")) }, bob.providerId));
 
@@ -342,6 +341,116 @@ export class AccountMovesTests {
     await AccountMovesTests.askAsync(host, chat, "one");
 
     Assert.areEqual([spare.id, "claude-opus"].join(), [host.adapter.requests[0]?.provider?.id, host.adapter.requests[0]?.requested.model].join());
+  }
+
+  @TestMethod
+  public async movesEachTeammateToItsOwnEntryOfTheAccountThoughTheirModelsDiffer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    const made = await host.teammates.createAsync(new TeammateCreateParams("Ann", null, work.id, Harness.Provider, "model-c", "low"));
+    const ann = await host.teammates.updateAsync(TeammateUpdateParams.of(made.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null)] }));
+    await AccountMovesTests.askAsync(host, chat, "one");
+    await AccountMovesTests.askAsync(host, chat, "one", ann);
+
+    const there = await host.engine.moveTeammatesAsync(new TeammateMoveToParams([], chat.id, spare.id, "fake-small"));
+    await AccountMovesTests.askAsync(host, chat, "two");
+    await AccountMovesTests.askAsync(host, chat, "two", ann);
+    const back = await host.engine.moveTeammatesAsync(new TeammateMoveToParams([ann.id, bob.id], null, work.id, "model-b"));
+    await AccountMovesTests.askAsync(host, chat, "three");
+    await AccountMovesTests.askAsync(host, chat, "three", ann);
+
+    Assert.areEqual("null,null,null,null", [...there, ...back].map(t => String(t.reason)).join());
+    Assert.areEqual([`${work.id} model-b`, `${work.id} model-c`, `${spare.id} fake-small`, `${spare.id} null`,
+      `${work.id} model-b`, `${work.id} model-c`].join(), host.adapter.requests.map(t => `${t.provider?.id} ${t.requested.model}`).join());
+  }
+
+  @TestMethod
+  public async takesTheDefaultModelsEntryAndLimitWhenTheDefaultModelIsNamed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    AccountMovesTests.splitLimits(host);
+    const [ann, cy] = [await host.teammates.createAsync(new TeammateCreateParams("Ann", null, bob.providerId, Harness.Provider, null, null)),
+      await host.teammates.createAsync(new TeammateCreateParams("Cy", null, bob.providerId, Harness.Provider, null, null))];
+    for (const [teammate, models] of [[bob, ["claude-opus", null]], [ann, ["claude-opus", "gemini-neon"]], [cy, ["claude-opus"]]] as const)
+      await host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { sustain: true,
+        fallbacks: models.map(t => new TeammateFallback(spare.id, t, null)) }));
+
+    const named = await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id, ann.id, cy.id], null, spare.id, null));
+    const [first] = await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], null, spare.id));
+
+    Assert.areEqual(["null null", "gemini-neon null", `undefined ${TeammateMoveRefusal.NotListed}`].join(),
+      named.map(t => `${t.worksOn?.model} ${t.reason}`).join());
+    Assert.areEqual("claude-opus", first?.worksOn?.model);
+  }
+
+  @TestMethod
+  public async countsTheOtherLimitOfAUsedUpChosenAccountAsNoChoice(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    AccountMovesTests.splitLimits(host);
+    const fallbacks = ["gemini-neon", "claude-opus"].map(t => new TeammateFallback(spare.id, t, "low"));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks }));
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], null, spare.id, "gemini-neon"));
+    await AccountMovesTests.askAsync(host, chat, "one");
+    const chosen = await host.teammates.findAsync(bob.id);
+    const reset = new Date(host.timer.now() + AccountMovesTests.hour).toISOString();
+    host.planUsage.record("fake", spare.id, [new PlanWindow(PlanWindowName.Weekly, 100, reset, null, null, false, null, "gemini")], new Date(0).toISOString());
+
+    await AccountMovesTests.askAsync(host, chat, "two");
+
+    const next = await host.teammates.findAsync(bob.id);
+    Assert.areEqual("gemini-neon true,claude-opus false", [chosen, next].map(t => `${t?.worksOn?.model} ${t?.worksOnChosen}`).join());
+    Assert.areEqual("gemini-neon,claude-opus", host.adapter.requests.map(t => t.requested.model).join());
+  }
+
+  @TestMethod
+  @TestData("unlisted", false)
+  @TestData("unlisted", true)
+  @TestData("list emptied", false)
+  @TestData("list emptied", true)
+  @TestData("deleted", false)
+  @TestData("deleted", true)
+  @TestData("turned off", false)
+  @TestData("turned off", true)
+  @TestData("signed out", false)
+  @TestData("signed out", true)
+  public async endsAChoiceThatCannotBeTakenAnyMoreAndStaysOnTheAccountItGoesOnWith(state: string, isInOneChat: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    const third = await host.createProviderAsync("fake", "Third");
+    const isEmptied = state === "list emptied";
+    const [there, next] = [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(third.id, "fake-small", "low")];
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [there, next] }));
+    await AccountMovesTests.askAsync(host, chat, "one");
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], isInOneChat ? chat.id : null, spare.id));
+    await AccountMovesTests.askAsync(host, chat, "two");
+    if (state === "unlisted" || isEmptied)
+      await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: isEmptied ? [] : [next] }));
+    else if (state === "deleted")
+      await host.engine.deleteProviderAsync(new ProviderIdParams(spare.id));
+    else if (state === "turned off")
+      await host.providers.setEnabledAsync(new ProviderEnabledParams(spare.id, false));
+    else {
+      host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
+      await host.providers.checkAsync(new ProviderIdParams(spare.id));
+    }
+    if (!isEmptied)
+      host.adapter.limits.set(work.id, new UsageLimit(new Date(host.timer.now() + AccountMovesTests.hour).toISOString()));
+
+    await AccountMovesTests.askAsync(host, chat, "three");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(AccountMovesTests.hour + 1);
+    if (isEmptied)
+      await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [there, next] }));
+    await AccountMovesTests.askAsync(host, chat, "four");
+
+    const kept = await host.teammates.findAsync(bob.id);
+    const accounts = AccountMovesTests.accountsOf(host);
+    const last = isEmptied ? work.id : third.id;
+    Assert.isTrue(accounts.startsWith([work.id, spare.id].join()), accounts);
+    Assert.isTrue(accounts.endsWith([last, last].join()), accounts);
+    Assert.areEqual([last, false].join(), [kept?.worksOn?.providerId, kept?.worksOnChosen].join());
+    Assert.isNull((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.worksOn ?? null);
   }
 
   @TestMethod
@@ -390,6 +499,11 @@ export class AccountMovesTests {
     const fallbacks = [new TeammateFallback(spare.id, "fake-small", "low")];
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks }));
     return { chat, work, spare, bob };
+  }
+
+  private static splitLimits(host: CoreHost): void {
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), limitPools: [
+      { id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }] });
   }
 
   private static async reasonsAsync(host: CoreHost, teammate: Teammate, chat: Chat, provider: Provider): Promise<string> {

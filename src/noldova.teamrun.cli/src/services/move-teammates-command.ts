@@ -27,7 +27,8 @@ export class MoveTeammatesCommand extends TeamRunCommand {
     const chatId = values.readOptionalText(Resources.chatValue);
     if (Object.isNull(chatId) && teammateIds.length === 0)
       throw new UsageException(ProtocolResources.teammateMoveUnnamed);
-    const params = new TeammateMoveToParams(teammateIds, chatId, values.readText(Resources.providerIdValue), values.readOptionalText(Resources.modelValue));
+    const model = values.readOptionalText(Resources.modelValue) ?? undefined;
+    const params = new TeammateMoveToParams(teammateIds, chatId, values.readText(Resources.providerIdValue), model);
     const moves = await this.client.listAsync(MethodName.TeammateMoveTo, params.toJson(), signal, t => TeammateMoveResult.fromJson(t));
     return new CliCommandResult(moves.map(t => t.toJson()), moves.map(t => t.message).join(Resources.lineSeparator));
   }
