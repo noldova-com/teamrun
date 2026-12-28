@@ -176,6 +176,12 @@ Opening a card reads that teammate's pull requests again when they are over a mi
 While TeamRun's window isn't in front, it reads them less often, and while the window is hidden, not until it shows again.
 The card shows five at first, and a button such as **Show 3 more pull requests** shows the rest; **Work** opens the Work view.
 
+![Three teammates above a chat: Builder has 2 open issues and 4 open pull requests, one failing, and its card is open with the failing one first and the issues last; Reviewer has 1 issue and 2 pull requests, one with checks running](/screenshots/git-teammate-pull-requests.png)
+
+A warning sign by the counts means something couldn't be read, such as a repository or, while you're signed out of GitHub, all of them; the card says what.
+
+### Approve, merge or close a pull request
+
 Point at a pull request in the card or in the Work view, or reach it with `Tab`, for its **…** button.
 Its menu has what your GitHub account may do there: **Approve**, **Request changes**, **Merge** in one of the ways the repository allows, and **Close**.
 Each of them asks first, under the pull request, with its number and the commit it is for, and nothing is sent before you confirm; **Request changes** wants a text.
@@ -190,6 +196,8 @@ It stays in the list, even when the pull request is merged or closed meanwhile, 
 Only your own click does any of this; a teammate has no tool for it.
 
 ![A pull request in the Work view with its question open: Merge #231 and skip the rules? names the failed check and the missing review the merge skips and the commit it is for, with the buttons Cancel and Merge anyway](/screenshots/git-pull-request-question.png)
+
+### Give a teammate an issue
 
 An issue is a teammate's when a message to that teammate named it, such as `#214`, and its own work names it too: a branch it pushed, the title or text of its pull request, or the message of a commit it pushed.
 You can also give a teammate an issue yourself; then it shows at once, in the Work view under **All chats** when this chat doesn't work in its repository.
@@ -208,10 +216,6 @@ TeamRun reads the messages of commits from the clone after each push, and tries 
 It keeps only the numbers of the issues they name.
 It reads only the commits that push brought, at most 100 of them and 1 MB of text, and leaves out those that are on another branch of the remote too, such as after a merge.
 TeamRun reads the messages of your earlier chats for this in the background, and asks GitHub for the issues it shows again every 5 minutes.
-
-![Three teammates above a chat: Builder has 2 open issues and 4 open pull requests, one failing, and its card is open with the failing one first and the issues last; Reviewer has 1 issue and 2 pull requests, one with checks running](/screenshots/git-teammate-pull-requests.png)
-
-A warning sign by the counts means something couldn't be read, such as a repository or, while you're signed out of GitHub, all of them; the card says what.
 
 ## What teammates can do
 
