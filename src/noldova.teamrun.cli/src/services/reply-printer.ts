@@ -46,13 +46,20 @@ export class ReplyPrinter {
     this.watched = replyIds;
     const ended: Message[] = [];
     try {
-      for (const id of replyIds) {
+      const unread = [...replyIds];
+      for (let id = unread.shift(); !Object.isUndefined(id); id = unread.shift()) {
         const found = await this.endedAsync(id, signal);
         if (Object.isNull(found))
           break;
         const message = found.hasEarlierDetails ? await this.readRestAsync(found) : found;
         this.print(message, this.keep(message), true);
         ended.push(message);
+        const next = this.nextOf(message);
+        if (Object.isUndefined(next))
+          continue;
+        this.printed.set(next.id, [-1, 0]);
+        this.watched = [...this.watched, next.id];
+        unread.unshift(next.id);
       }
     }
     finally {
@@ -73,6 +80,12 @@ export class ReplyPrinter {
       });
     }
     return null;
+  }
+
+  private nextOf(message: Message): Message | undefined {
+    return message.status !== MessageStatus.Moved ? undefined
+      : [...this.latest.values()].filter(t => t.inReplyTo === message.inReplyTo && t.teammateId === message.teammateId && t.sequence > message.sequence)
+        .sort((t, u) => t.sequence - u.sequence)[0];
   }
 
   private keep(message: Message): readonly MessageDetail[] {
@@ -109,7 +122,7 @@ export class ReplyPrinter {
     if (shows)
       this.printed.set(message.id, [sequence, length]);
     this.noteWaiting(message);
-    if (isEnded && message.status !== MessageStatus.Completed)
+    if (isEnded && message.status !== MessageStatus.Completed && message.status !== MessageStatus.Moved)
       this.console.writeLine(Resources.formatReplyEnded(message.status));
   }
 

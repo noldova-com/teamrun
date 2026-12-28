@@ -575,8 +575,10 @@ describe("ConversationComponent", () => {
           const line = waitingNames().at(-1) ?? lastOf(waiting.last);
           const gap = lastOf(".nol-teamrun-waiting-bubble .nol-message-content").getBoundingClientRect().top - MessageGlyphs.capsBottomOf(line);
 
+          viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
           viewport().scrollTop = 0;
-          await settle();
+          await AccessibilityFixture.framesAsync(2);
+          expect(viewport().scrollTop).toBe(0);
           await Wait.until(() => expect(element().querySelectorAll(".history .nol-message-bubble .nol-message-content").length).toBeGreaterThan(1));
           const reply = Required.of([...element().querySelectorAll("nol-teamrun-history-message .nol-markdown-paragraph")].find(t => t.textContent === "The notes are right."));
           const next = Required.of([...element().querySelectorAll(".history .nol-message-bubble .nol-message-content")].at(1));

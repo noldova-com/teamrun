@@ -31,6 +31,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ProviderSignInCommand);
     Assert.isDefined(api.Teammate);
     Assert.isDefined(api.TeammateUsage);
+    Assert.isDefined(api.SustainEntry);
+    Assert.isDefined(api.SustainOrder);
     Assert.isDefined(api.TeammateChatSettings);
     Assert.isDefined(api.ChatReplySettings);
     Assert.isDefined(api.ModelNames);

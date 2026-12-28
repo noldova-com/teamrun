@@ -6,7 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { PlanUsage, Provider, TeammateFallback } from "@noldova/teamrun.protocol";
+import "@noldova/context.core";
+import { type PlanUsage, type Provider, SustainEntry, type TeammateFallback } from "@noldova/teamrun.protocol";
+
+import { Resources } from "../../resources";
 
 export class AccountUse {
   public readonly provider: Provider;
@@ -27,11 +30,15 @@ export class AccountUse {
     return Math.min(...(this.usage?.windows ?? []).flatMap(t => Object.isNull(t.resetsAt) ? [] : [Date.parse(t.resetsAt)]));
   }
 
-  public isSameAs(other: AccountUse): boolean {
-    return this.provider.id === other.provider.id && this.usage === other.usage;
+  public get account(): string {
+    return [this.provider.id, this.usage?.pool ?? String.empty].join(Resources.limitPoolSeparator);
   }
 
-  public static compareResets(a: AccountUse, b: AccountUse): number {
-    return a.soonestReset === b.soonestReset ? 0 : a.soonestReset - b.soonestReset;
+  public get sustainEntry(): SustainEntry {
+    return new SustainEntry(this.entry, this.account, this.provider.kind, this.hasRoom, this.soonestReset);
+  }
+
+  public isSameAs(other: AccountUse): boolean {
+    return this.provider.id === other.provider.id && this.usage === other.usage;
   }
 }

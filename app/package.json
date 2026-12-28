@@ -41,6 +41,32 @@
         "package": "@noldova/git.azure-devops"
       }
     ],
+    "unbundledPackages": [
+      "@noldova/checkpoints.git.darwin-arm64",
+      "@noldova/checkpoints.git.darwin-x64",
+      "@noldova/checkpoints.git.linux-arm64",
+      "@noldova/checkpoints.git.linux-x64",
+      "@noldova/code.editor",
+      "@noldova/code.editor.angular",
+      "@noldova/code.editor.diff",
+      "@noldova/code.editor.diff.angular",
+      "@noldova/code.editor.merge",
+      "@noldova/code.editor.merge.angular",
+      "@noldova/code.editor.textmate",
+      "@noldova/context.collections",
+      "@noldova/context.core",
+      "@noldova/context.data",
+      "@noldova/context.data.sql",
+      "@noldova/context.data.sql.sqlite",
+      "@noldova/context.exceptions",
+      "@noldova/context.json",
+      "@noldova/context.processes",
+      "@noldova/context.text",
+      "@noldova/context.threading",
+      "@noldova/desktop.build",
+      "@noldova/diff",
+      "@noldova/ui.components.angular"
+    ],
     "product": {
       "name": "TeamRun",
       "publisher": "Noldova",
@@ -181,6 +207,7 @@
   },
   "scripts": {
     "build": "noldova-desktop-build build",
+    "bundle": "noldova-desktop-build bundle",
     "install:window": "noldova-desktop-build install",
     "package": "noldova-desktop-build package",
     "package:smoke": "noldova-desktop-build package-smoke",

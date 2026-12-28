@@ -210,6 +210,30 @@ export class MessageShorteningTests {
   }
 
   @TestMethod
+  public async aQuitBetweenTheWorkersAnswerAndItsEndBeginsNoSwap(): Promise<void> {
+    const log = new RecordingLog();
+    await using host = await MessageChangeHost.createAsync();
+    await MessageShorteningTests.saveAsync(host, "m1", 1);
+    const shortening = MessageShorteningTests.shorteningOf(host, new WorkerMessagePreparer(Resources.storedValueLength), log);
+    const quits: Promise<void>[] = [];
+    let answers = 0;
+    using _ = new WorkerWatch(t => {
+      t.once("message", () => answers += 1);
+      t.prependOnceListener("exit", () => quits.push(shortening[Symbol.asyncDispose]()));
+    });
+
+    shortening.start();
+    await shortening.whenEndedAsync();
+    await Promise.all(quits);
+
+    Assert.areEqual(1, answers);
+    Assert.areEqual(1, quits.length);
+    Assert.areEqual(LongReply.jsonOf("m1"), (await host.readMessagesAsync()).join());
+    Assert.areEqual(1, await MessageShorteningTests.countMarksAsync(host));
+    Assert.areEqual(String.empty, log.lines.join("|"));
+  }
+
+  @TestMethod
   public async aPowerLossUndoesTheWholeSwapAndLeavesTheMarkOrKeepsAllOfIt(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     await MessageShorteningTests.saveAsync(host, "m1", 1);

@@ -1714,7 +1714,8 @@ export class ChatStoreService {
         if (this.memberMovesSignal().get(key) !== choice)
           return false;
         if (own.inChat(held).providerId === choice.providerId)
-          return true;
+          return !own.isWorkingElsewhere(held)
+            || await this.updateTeammate(teammateId, TeammateUpdateParams.of(teammateId, { providerId: own.providerId }, own.providerId));
         const settings = own.providerId === choice.providerId ? null : ChatStoreService.movedSettings(own.settingsWith(held), choice.providerId, catalog);
         return await this.saveMoved(conversationId, teammateId, settings);
       });

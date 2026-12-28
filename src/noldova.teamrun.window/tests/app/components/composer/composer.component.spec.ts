@@ -804,6 +804,21 @@ describe("ComposerComponent", () => {
     });
   });
 
+  it("takes a teammate that works on another account back to its own one when that is chosen, though the menu already checks it", async () => {
+    const data = new TeammateFixture(context);
+    data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true, [new TeammateFallback("a3")])
+      .withWorksOn(new TeammateFallback("a3"))];
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
+    const store = await prepare();
+    await render();
+
+    await chooseProvider("Work · This computer");
+    await Wait.until(() => expect(store.teammate("alice")?.worksOn?.providerId).toBe("a1"));
+    await chooseProvider("Work · This computer");
+
+    expect([context.count(MethodName.TeammateUpdate), chatSettings()]).toEqual([1, []]);
+  });
+
   it("keeps a named teammate on its provider and says why when Core refuses the move while the chat has an open reply", async () => {
     new TeammateFixture(context);
     const refusal = "The chat \"c1\" already has a reply in progress.";

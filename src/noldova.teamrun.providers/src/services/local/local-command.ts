@@ -38,6 +38,7 @@ export class LocalCommand {
   private failure: string | null = null;
   private isFollowed: boolean = false;
   private isDone: boolean = false;
+  private isTold: boolean = false;
   private stopping: Promise<void> | null = null;
 
   public constructor(text: string, sources: LocalSources, environment: NodeJS.ProcessEnv, folder: string, listener: ITurnListener) {
@@ -63,6 +64,10 @@ export class LocalCommand {
 
   public get hasEnded(): boolean {
     return this.isDone;
+  }
+
+  public get isReported(): boolean {
+    return this.isTold;
   }
 
   public get isStopped(): boolean {
@@ -96,6 +101,7 @@ export class LocalCommand {
   public async reportEndAsync(): Promise<void> {
     const status = this.isStopped ? BackgroundTaskStatus.Stopped : this.code === 0 ? BackgroundTaskStatus.Completed : BackgroundTaskStatus.Failed;
     await this.listener.onTaskEndedAsync(new TaskEnd(this.taskId, status, this.code));
+    this.isTold = true;
   }
 
   public endNote(length: number): string {

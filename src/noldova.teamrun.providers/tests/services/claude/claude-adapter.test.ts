@@ -218,13 +218,15 @@ export class ClaudeAdapterTests {
       SdkMessages.rateLimit("s-limit", "rejected", 1_800_000_000, "rejected"),
       SdkMessages.limited("77777777-7777-7777-7777-777777777777", "You've hit your limit"), SdkMessages.success("s-limit", "You've hit your limit")]);
 
+    const listener = new RecordingTurnListener();
     const result = await adapter.runTurn(new TurnRequest(host.createProvider(), host.directory.path, "Hi", new RequestedSettings("claude", null, null), null),
-      new RecordingTurnListener(), new AbortController().signal);
+      listener, new AbortController().signal);
     await adapter.shutdown();
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual(Resources.formatUsageLimitReached(Resources.claudeDisplayName), result.error);
     Assert.areEqual(new Date(1_800_000_000_000).toISOString(), result.limit?.resetsAt);
+    Assert.areEqual("Working", listener.details.map(t => t.text).join("|"));
   }
 
   @TestMethod
@@ -278,7 +280,8 @@ export class ClaudeAdapterTests {
     const listener = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({ TEAMRUN_SENDER_TOKEN: "wake-token" });
     await listener.wakeTurn.useToolsAsync(ClaudeAdapterTests.toolsOf(new RecordingMcpEndpoint(tokens, "wake")));
-    const woken = listener.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    const followed = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(followed, new AbortController().signal);
 
     await adapter.runTurn(ClaudeAdapterTests.senderRequest(host, "Start", null, new RecordingMcpEndpoint(tokens, "turn"), "turn-token"), listener,
       new AbortController().signal);
@@ -288,6 +291,7 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(TurnOutcome.Failed, reply.outcome);
     Assert.areEqual(new Date(1_800_000_000_000).toISOString(), reply.limit?.resetsAt);
+    Assert.areEqual("Checking", followed.details.map(t => t.text).join("|"));
   }
 
   @TestMethod
@@ -2243,6 +2247,34 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(TurnOutcome.Completed, reply.outcome);
     Assert.areEqual(`|${Resources.defaultPermissionMode}`, `${turnModes}|${query.permissionModes.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async givesAWakeTheCheckOfItsSessionsLaunchAndRunsNothingOfOneTheEngineTakesElsewhere(isLate: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider("acc-1");
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-else", "none", null, []),
+      SdkMessages.taskStarted("s-else", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-else", "Started")),
+      SdkMessages.taskNotification("s-else", "server", "completed", host.directory.resolve("missing.output")),
+      ...isLate ? [] : [SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5")],
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+
+    await adapter.runTurn(host.createRequest("Start", provider), listener, new AbortController().signal);
+    await Wait.until(() => listener.wakes.length === 1, "The task's end woke nothing.");
+    const [wake] = listener.wakes;
+    const checked = [provider, host.createProvider("acc-2")].map(t => wake?.exceeds(new WakeReach(false, t, [])));
+    await adapter.shutdown();
+
+    Assert.areEqual("false,true", checked.join(","));
+    Assert.isFalse(listener.texts.includes("The server stopped"));
   }
 
   @TestMethod

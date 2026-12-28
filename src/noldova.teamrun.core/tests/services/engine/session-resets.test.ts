@@ -324,6 +324,7 @@ export class SessionResetsTests {
     const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id));
     host.adapter.limits.clear();
     host.timer.jump(SessionResetsTests.hour + 1);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: work.id }, work.id));
     await SessionResetsTests.askAsync(host, chat.id, "@Bob go on", bob);
     const continued = host.adapter.requests[2];
 

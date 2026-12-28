@@ -1267,6 +1267,7 @@ export class ClaudeTurnTests {
     await TurnFeed.consume(turn, new FakeClaudeQuery([
       SdkMessages.init("s-7", "none", null, []),
       SdkMessages.rateLimit("s-7", "rejected", 1_800_000_000, "rejected"),
+      { ...SdkMessages.assistant(SdkMessages.uuid("1"), [SdkMessages.text("Half an answer")], "claude-opus-5"), error: "rate_limit" },
       SdkMessages.limited("77777777-7777-7777-7777-777777777777", "You've hit your limit"),
       SdkMessages.success("s-7", "You've hit your limit")
     ]));
@@ -1275,6 +1276,7 @@ export class ClaudeTurnTests {
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual(Resources.formatUsageLimitReached(Resources.claudeDisplayName), result.error);
     Assert.areEqual(new Date(1_800_000_000_000).toISOString(), result.limit?.resetsAt);
+    Assert.areEqual("Half an answer", listener.details.map(t => t.text).join("|"));
   }
 
   @TestMethod

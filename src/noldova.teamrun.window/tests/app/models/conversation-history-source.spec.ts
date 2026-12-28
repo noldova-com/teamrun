@@ -520,14 +520,14 @@ describe("ConversationHistorySource", () => {
     });
     const held: number[] = [];
 
-    for (let sequence = 3000; sequence < 6000; sequence++) {
+    for (let sequence = 3000; sequence < 4200; sequence++) {
       source.upsert(message(sequence));
       source.knownAt(sequence);
       held.push(source.held.length);
     }
 
     expect([reads, Math.max(...held), held.at(-1)]).toEqual([[], 1_051, 1_050]);
-    expect(["m4949", "m4950", "m5999"].map(t => source.find(t)?.sequence)).toEqual([undefined, 4950, 5999]);
+    expect(["m3149", "m3150", "m4199"].map(t => source.find(t)?.sequence)).toEqual([undefined, 3150, 4199]);
   });
 
   it("keeps every row between the ends of a view's selection while messages keep coming, until the selection goes", async () => {

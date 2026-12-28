@@ -609,6 +609,10 @@ export declare enum MessageStatus {
    */
   Failed = "Failed",
   /**
+   * The provider's account reached its usage limit and the teammate goes on in the reply after it, on another account.
+   */
+  Moved = "Moved",
+  /**
    * The user stopped the reply.
    */
   Cancelled = "Cancelled",
@@ -4109,6 +4113,8 @@ export declare class Resources {
    * Name of the field that marks a teammate made for one check: `temporary`.
    */
   public static readonly temporaryField: string;
+  /** Name of a teammate's field with the entry it works on: `worksOn`. */
+  public static readonly worksOnField: string;
   public static readonly defaultModelNameField: string;
   /**
    * Name of a provider descriptor's flag that its own configuration names its defaults: `followsOwnConfig`.
@@ -18396,6 +18402,11 @@ export declare class Teammate {
    * false by default.
    */
   public readonly temporary: boolean;
+  /**
+   * With Sustain on, the entry its last turn on its own list ran on, where it stays until that account's usage is used up; `null` before its first such
+   * turn, with Sustain off, and on a copy `inChat` moved to the chat's provider.
+   */
+  public readonly worksOn: TeammateFallback | null;
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -18419,13 +18430,16 @@ export declare class Teammate {
     fallbacks?: readonly TeammateFallback[],
     resetsSoonestFirst?: boolean,
     ownEntry?: TeammateFallback | null,
-    temporary?: boolean);
+    temporary?: boolean,
+    worksOn?: TeammateFallback | null);
   /**
    * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
    * while `fallbacks` is empty.
    */
   public get takeOvers(): readonly TeammateFallback[];
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst` or `temporary` takes its default. */
+  /** Returns the teammate working on another entry, with everything else, its `updatedAt` included, as it is. */
+  public withWorksOn(entry: TeammateFallback): Teammate;
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst`, `temporary` or `worksOn` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
   /**
    * The wire fields of Sustain's settings, each only when it differs from its default: `sustain` when true, `fallbacks` when not empty and
@@ -18441,6 +18455,13 @@ export declare class Teammate {
   public inChat(chosen: ChatMemberSettings | null): Teammate;
   /** Whether the chat's settings name another provider than the teammate's own. */
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
+
+  /** Whether an entry is the one it works on, with the same provider, model and effort, or `null` where it works on none yet. */
+  public isWorkingOn(entry: TeammateFallback | null): boolean;
+  /**
+   * Whether Sustain has the teammate on another provider than its own in a chat with these settings, where the chat has no provider of its own.
+   */
+  public isWorkingElsewhere(chosen: ChatMemberSettings | null): boolean;
   /**
    * Returns the model, effort and speed the teammate's replies in a chat run with.
    * @param chosen The chat's own settings for the teammate, or `null` when it has none.
@@ -18450,6 +18471,46 @@ export declare class Teammate {
   public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings;
   /** Returns the wire representation, with Sustain's fields as `sustainJson` gives them. */
   public toJson(): JsonObject;
+}
+
+/** One entry of a teammate's list as Sustain weighs it for the next turn. */
+export declare class SustainEntry {
+  /** The account, model and effort. */
+  public readonly entry: TeammateFallback;
+  /** What its usage limit holds for: the account, or the model's limit pool within it; any text that tells one from another. */
+  public readonly account: string;
+  /** The kind of its provider. */
+  public readonly kind: string;
+  /** Whether it can take a turn: usage left, usable, and not tried yet by the reply. */
+  public readonly isLeft: boolean;
+  /** When its soonest plan window resets, in milliseconds since 1970; infinity when none is known. */
+  public readonly resetsAt: number;
+  /** Creates an immutable value. */
+  public constructor(entry: TeammateFallback, account: string, kind: string, isLeft: boolean, resetsAt: number);
+  /** Whether it runs on an account, given as its `account` or, for any of its limit pools, as its provider id. */
+  public isOn(account: string | null): boolean;
+  /** Orders the entry that resets sooner first. */
+  public static compareResets(a: SustainEntry, b: SustainEntry): number;
+}
+
+/** The order in which a teammate goes on with the entries of its list. */
+export declare class SustainOrder {
+  /**
+   * @param own The teammate's own entry, or the chat's where the person chose another account there.
+   * @param takeOvers The entries after it, in the list's order.
+   * @param ownElsewhere The teammate's own entry where the chat has another one, which goes first among the entries of another kind than the chat's; else `null`.
+   * @param resetsSoonestFirst Whether the entry whose usage resets soonest goes first, rather than the next one of the list.
+   */
+  public constructor(own: SustainEntry, takeOvers: readonly SustainEntry[], ownElsewhere: TeammateFallback | null, resetsSoonestFirst: boolean);
+  /**
+   * Orders the entries that can take a turn; the first one takes the next.
+   * Those of the own entry's kind go before the others. Within a kind, the account in use goes first, so the teammate stays there until its usage is used
+   * up, then the one that resets soonest, or the next one in the list after the account in use, the first again after the last.
+   * The own entry goes first when the teammate isn't on an account of its kind, such as before its first turn or on the way back from another provider.
+   * @param current The account in use, as `SustainEntry.isOn` takes it, or `null` when there is none.
+   * @returns The entries left, empty when none is.
+   */
+  public leftFrom(current: string | null): readonly SustainEntry[];
 }
 
 /** One of a teammate's Sustain fallback entries: an account, by its provider id, with a model and an effort. */

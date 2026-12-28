@@ -23,7 +23,6 @@ export class TurnState {
   public readonly runWaits: Map<ReplyWork, Set<() => void>> = new Map();
   public readonly groupJoins: Map<ReplyWork[], () => void> = new Map();
   public readonly passed: Set<ReplyWork[]> = new Set();
-  public readonly continuing: Set<string> = new Set();
   public readonly sessions: TurnToolSession[] = [];
   public readonly agentStops: AgentStops = new AgentStops();
   private isClosing: boolean = false;

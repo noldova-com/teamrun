@@ -53,6 +53,7 @@ export class SustainSettingsComponent {
   public readonly providerId: InputSignal<string> = input.required<string>();
   public readonly model: InputSignal<string | null> = input.required<string | null>();
   public readonly effort: InputSignal<string | null> = input.required<string | null>();
+  public readonly worksOn: InputSignal<TeammateFallback | null> = input<TeammateFallback | null>(null);
   public readonly disabled: InputSignal<boolean> = input(false);
   public readonly refusal: InputSignal<string | null> = input<string | null>(null);
   public readonly sustain: ModelSignal<boolean> = model(false);
@@ -72,6 +73,11 @@ export class SustainSettingsComponent {
     const kinds = this.store().kinds();
     return new Map(this.store().providers().flatMap(t => kinds.filter(u => u.id === t.kind).map(u => [t.id, u] as const)));
   });
+  protected readonly inUse: Signal<number> = computed(() => {
+    const worksOn = this.worksOn();
+    return Object.isNull(worksOn) ? -1 : this.fallbacks().findIndex(t => t.equals(worksOn));
+  });
+  protected readonly isOwnInUse: Signal<boolean> = computed(() => this.inUse() < 0 && this.worksOn()?.providerId === this.providerId());
   protected readonly unavailable: Signal<string | null> = computed(() => {
     const kind = this.kinds().get(this.providerId());
     const provider = this.providers().get(this.providerId());

@@ -90,6 +90,7 @@ export class ReplyTurns {
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
   private readonly track: IEngineCallbacks["track"];
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
+  private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
   private readonly waitAgainAsync: IReplyTurnsCallbacks["waitAgainAsync"];
 
@@ -128,6 +129,7 @@ export class ReplyTurns {
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
     this.track = callbacks.track;
     this.isIdleAsync = callbacks.isIdleAsync;
+    this.runningTasksAsync = callbacks.runningTasksAsync;
     this.releaseAdopted = turns.releaseAdopted;
     this.waitAgainAsync = turns.waitAgainAsync;
   }
@@ -139,6 +141,7 @@ export class ReplyTurns {
     const chat = await this.requireChatAsync(reply.chatId);
     const member = await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, String(reply.teammateId)));
     const asked = new Map<RequestedSettings, string | null>();
+    const worksOn = await this.replySustain.worksOnOfAsync(item);
     const movedTo = await this.replySustain.movedOfAsync(item, member, context, async settings => {
       const refusal = await this.handOffRefusalAsync(item, this.createRun(item, folder, settings), settings);
       asked.set(settings, refusal);
@@ -146,6 +149,7 @@ export class ReplyTurns {
     });
     const { sustained, handover, posted, noted, kept, keptPrompt } = movedTo;
     let requested = movedTo.requested;
+    await this.replySustain.keepWorksOnAsync(item, worksOn, requested);
     const fork = member?.forkedSession ?? null;
     const matches = !Object.isNull(fork) && (fork.nativeSessionId === kept || fork.matches(requested.kind, String(item.provider?.id)));
     const resume = !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
@@ -166,7 +170,6 @@ export class ReplyTurns {
     let tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
     this.state.turns.set(token, item);
     this.state.beginReply(item, run);
-    this.state.continuing.add(reply.id);
     try {
       const adapter = this.registry.get(requested.kind);
       let [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, asked.get(requested));
@@ -208,8 +211,11 @@ export class ReplyTurns {
         const scratch = this.context.chatScratch.prepare(reply.chatId);
         const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
         const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
+        const hasLeft = !Object.isNullOrUndefined(member?.nativeSessionId) && member.nativeSessionId !== resume;
+        const running = hasLeft && !compacts && Object.isNull(slashCommand) ? await this.runningCommandsAsync(reply, resume) : [];
         const told = (text: string): string => {
-          const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;
+          const known = running.length === 0 ? text : `${Resources.formatRunningCommands(running)}${Resources.transcriptSeparator}${text}`;
+          const asked = awaited ? `${known}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : known;
           return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped, edits)}${Resources.transcriptSeparator}${asked}`;
         };
         run.guardLaunch(new PlanFirstGate(reply.chatId, reply.teammateId, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync,
@@ -220,7 +226,7 @@ export class ReplyTurns {
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, memories, true, edits, signal => this.plannedServersAsync(item, folder, run, signal)), shared.notes, moved,
-          Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null, noted);
+          this.replySustain.handoverNoteOf(told(freshPrompt), handover, item.provider), noted);
         if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed) {
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
           await this.reminders.releaseAsync(reply.chatId, reply.teammateId);
@@ -249,7 +255,6 @@ export class ReplyTurns {
       }
     }
     if (run.hasYielded) {
-      this.state.continuing.delete(reply.id);
       await this.waitAgainAsync(item, work);
       return;
     }
@@ -261,6 +266,16 @@ export class ReplyTurns {
     await this.goOnAsync(item, run, work);
   }
 
+  private async runningCommandsAsync(reply: Message, resume: string | null): Promise<readonly string[]> {
+    const names: string[] = [];
+    for (const task of (await this.runningTasksAsync(reply.chatId)).filter(t => Object.isNull(t.subAgentId))) {
+      const owner = await this.messages.findAsync(task.messageId);
+      if (owner?.teammateId === reply.teammateId && (Object.isNull(resume) || owner.provenance?.nativeSessionId !== resume))
+        names.push(Resources.formatWakeName(task.description, task.command));
+    }
+    return names;
+  }
+
   private async noteRefusalAsync(item: ReplyWork, run: ReplyRun): Promise<void> {
     await this.replySustain.noteLimitAsync(item.provider, run);
     if (run.isSignInRefused && !Object.isNull(item.provider))
@@ -268,12 +283,14 @@ export class ReplyTurns {
   }
 
   private async goOnAsync(item: ReplyWork, run: ReplyRun, work: ReplyWork[]): Promise<void> {
-    const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
-    const wasContinuing = this.state.continuing.delete(item.message.id);
-    if (!Object.isNull(continuation))
-      work.splice(work.indexOf(item) + 1, 0, continuation);
-    else if (wasContinuing)
-      await this.republishFailedAsync(item.message.id);
+    try {
+      const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
+      if (!Object.isNull(continuation))
+        work.splice(work.indexOf(item) + 1, 0, continuation);
+    }
+    finally {
+      await run.endHeldAsync();
+    }
     await this.teammateHandOffs.handOffAsync(item, work);
     item.end();
   }
@@ -355,12 +372,6 @@ export class ReplyTurns {
     await this.messages.updateAsync(failed);
     this.events.publish(new Event(EventName.MessageUpdated, failed.toJson()));
     item.end();
-  }
-
-  public async republishFailedAsync(replyId: string): Promise<void> {
-    const ended = await this.messages.findAsync(replyId);
-    if (!Object.isNull(ended) && ended.status === MessageStatus.Failed)
-      this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
   }
 
   private async compactNowAsync(item: ReplyWork, run: ReplyRun, provider: Provider, requested: RequestedSettings, folder: WorkFolder, session: string,

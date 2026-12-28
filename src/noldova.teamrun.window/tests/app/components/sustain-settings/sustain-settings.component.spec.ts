@@ -76,6 +76,24 @@ describe("SustainSettingsComponent", () => {
         `${Resources.formatFallbackField(2, Resources.connectionColumn)}, ${personal}`]);
   });
 
+  it("marks the entry in use, the own one after its model changed too, and none once another provider is chosen", async () => {
+    part = await SustainSettingsPart.createAsync();
+    await part.turnOnAsync();
+    part.host.fallbacks.set([new TeammateFallback("a5"), new TeammateFallback("a1", "gpt-5-mini")]);
+    const marked = (): readonly number[] => part.rows.flatMap((t, index) => t.textContent?.includes(Resources.sustainInUse) ? [index] : []);
+    await Wait.until(() => expect(part.rows).toHaveLength(3));
+    const shown: (readonly number[])[] = [marked()];
+    for (const [entry, index] of [[new TeammateFallback("a5"), 1], [new TeammateFallback("a1", "gpt-5-mini"), 2], [new TeammateFallback("a1", "older"), 0]] as const) {
+      part.host.worksOn.set(entry);
+      await Wait.until(() => expect(marked()).toEqual([index]));
+      shown.push(marked());
+    }
+    part.host.providerId.set("a5");
+    await Wait.until(() => expect(marked()).toEqual([]));
+
+    expect(shown).toEqual([[], [1], [2], [0]]);
+  });
+
   it("shows the teammate's own model by its catalog name with its effort, or by its id when the catalog doesn't list it", async () => {
     part = await SustainSettingsPart.createAsync(true, t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5", "GPT-5", "Fixture", ["medium", "high"], true, null, true),

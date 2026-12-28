@@ -381,6 +381,8 @@ export class MemberSessionsTests {
     await MemberSessionsTests.limitedAsync(host, moved);
     if (isChosenHere)
       await MemberSessionsTests.chooseAsync(host, moved, moved.spare);
+    else
+      await MemberSessionsTests.takeBackAsync(host, moved);
 
     await host.engine.updateProviderAsync(new ProviderUpdateParams(moved.work.id, "Work", join(host.directory.path, "elsewhere")));
     await MemberSessionsTests.askAsync(host, moved, "ask two");
@@ -404,6 +406,7 @@ export class MemberSessionsTests {
       await MemberSessionsTests.askAsync(host, moved, text);
       host.adapter.limits.clear();
       host.timer.jump(hour + 1);
+      await MemberSessionsTests.takeBackAsync(host, moved);
     }
     await MemberSessionsTests.askAsync(host, moved, "ask three");
 
@@ -411,10 +414,14 @@ export class MemberSessionsTests {
     Assert.areEqual("false,false,true,true,true", MemberSessionsTests.saidIn(host, 3, "ask one", "answer one", "ask two", "part two",
       Resources.formatSustainContinued("part two")));
     Assert.areEqual("false,true,true", MemberSessionsTests.saidIn(host, 4, "ask one", "answer two", "ask three"));
-    const notes = (await MemberSessionsTests.messagesAsync(host, moved)).flatMap(t => t.details.map(d => d.text)).filter(t => t.startsWith("Moved to "));
-    Assert.areEqual([Resources.formatSustainMoved("Fake provider", "Spare", "fake-small", "Work"),
-      Resources.formatSustainReturned("Fake provider", "Work", "fake-small"), Resources.formatSustainResumed("Fake provider", "Spare", "fake-small", "Work"),
-      Resources.formatSustainReturned("Fake provider", "Work", "fake-small")].join("|"), notes.join("|"));
+    const moves = (await MemberSessionsTests.messagesAsync(host, moved)).flatMap(t => t.details)
+      .filter(t => JSON.stringify(t.payload).includes(Resources.sustainSessionField));
+    const notes = moves.map(t => t.text);
+    Assert.areEqual([Resources.formatSustainMoved("Work", "Spare", moved.alice.name),
+      Resources.formatSustainFollowed("Work", moved.alice.name), Resources.formatSustainMoved("Work", "Spare", moved.alice.name),
+      Resources.formatSustainFollowed("Work", moved.alice.name)].join("|"), notes.join("|"));
+    Assert.areEqual("0", moves.flatMap((t, index) => JSON.stringify(t.payload).includes(Resources.sustainSessionNew) ? [index] : []).join(","));
+    Assert.areEqual("1,2,3", moves.flatMap((t, index) => JSON.stringify(t.payload).includes(Resources.sustainSessionResumed) ? [index] : []).join(","));
   }
 
   @TestMethod
@@ -436,6 +443,7 @@ export class MemberSessionsTests {
       await MemberSessionsTests.askAsync(host, moved, text);
       host.adapter.limits.clear();
       host.timer.jump(hour + 1);
+      await MemberSessionsTests.takeBackAsync(host, moved);
     }
 
     Assert.areEqual(`work null,spare null,work session-1,spare ${expected}`, MemberSessionsTests.ranOn(host, moved));
@@ -496,6 +504,11 @@ export class MemberSessionsTests {
     host.adapter.limits.clear();
     host.timer.jump(hour + 1);
     return alice;
+  }
+
+  private static async takeBackAsync(host: CoreHost, moved: MovedChat): Promise<void> {
+    const own = moved.alice.providerId;
+    await host.teammates.updateAsync(TeammateUpdateParams.of(moved.alice.id, { providerId: own }, own));
   }
 
   private static async rewindAsync(host: CoreHost, moved: MovedChat, text: string): Promise<void> {

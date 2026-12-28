@@ -25,7 +25,7 @@ import { Wait } from "./wait.fixture";
   imports: [SustainSettingsComponent],
   template: `
     <div style="inline-size: 50rem">
-      <nol-teamrun-sustain-settings [store]="store" [providerId]="providerId()" [model]="model()" [effort]="effort()" [disabled]="disabled()" [refusal]="refusal()"
+      <nol-teamrun-sustain-settings [store]="store" [providerId]="providerId()" [model]="model()" [effort]="effort()" [disabled]="disabled()" [refusal]="refusal()" [worksOn]="worksOn()"
         [(sustain)]="sustain" [(fallbacks)]="fallbacks" [(resetsSoonestFirst)]="soonest"><span class="nol-test-projected">Extra</span></nol-teamrun-sustain-settings>
     </div>
   `
@@ -36,6 +36,7 @@ export class SustainSettingsHost {
   public readonly providerId: WritableSignal<string> = signal("a1");
   public readonly model: WritableSignal<string | null> = signal(null);
   public readonly effort: WritableSignal<string | null> = signal(null);
+  public readonly worksOn: WritableSignal<TeammateFallback | null> = signal(null);
   public readonly disabled: WritableSignal<boolean> = signal(false);
   public readonly refusal: WritableSignal<string | null> = signal(null);
   public readonly sustain: WritableSignal<boolean> = signal(false);

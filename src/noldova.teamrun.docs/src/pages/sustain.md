@@ -1,8 +1,8 @@
 # When usage runs out
 
 Sustain keeps a teammate's work going when its account reaches a usage limit.
-The work moves on to the next account, model and effort you listed for that teammate, and comes back to the teammate's own choice once its usage resets.
-It also comes back when you sign that provider in with another account, or when its check shows another plan.
+The work moves on to another account, model and effort you listed for that teammate, and stays there until that one is used up too.
+An account has usage again once it resets, and also when you sign its provider in with another account, or when its check shows another plan.
 When your bigger plan has the same name as the old one, sign that provider out and in again.
 When Codex has given your account a [free reset](providers.md#using-a-free-reset), you can use that to get its limits back.
 
@@ -27,10 +27,9 @@ Each entry after the first says what a move to it does:
 
 ### The entry whose usage resets soonest
 
-**After the teammate's own choice, use the entry whose usage resets soonest first** is on by default.
-With it on, once the teammate's own entry is out, TeamRun takes the entry whose plan resets earliest, so usage that would reset unused is spent first.
-With it off, the list's order holds.
-Either way, a teammate that already moved stays on that account while it has usage left, so its session goes on there.
+**Go on with the entry whose usage resets soonest, not the next one in the list** is on by default.
+With it on, once the entry in use is used up, TeamRun takes the one of the others whose plan resets earliest, the teammate's own entry included, so usage that would reset unused is spent first.
+With it off, it takes the next one in the list, and after the last one the first again.
 
 ## Which providers it works with
 
@@ -60,11 +59,20 @@ An entry whose sign-in has expired is still used; its turns fail with the sign-i
 
 ## Which entry a turn uses
 
-At the start of each turn, the teammate's turn runs on the first entry that has usage left.
-So once the teammate's own entry has usage again, its next turn goes back to it by itself.
+A teammate stays on one entry until its usage runs out, in all its chats, also after TeamRun restarts.
+Its own entry having usage again, or another one resetting sooner, doesn't move it.
+The teammate's dialog marks that entry **In use now**.
 
-In a chat where you chose another provider for the teammate, that provider comes first, then the teammate's own entry, and then the rest of the list.
-The chat keeps your choice, so the teammate answers on that provider again once it has usage.
+Entries on the teammate's own kind of provider go before the others.
+So when a Claude Code teammate had to go on with Codex, it comes back as soon as one of its Claude Code accounts has usage, to its own account first.
+The same holds for another model of the same account with limits of its own: an Antigravity teammate that went from Gemini to Claude there comes back once its Gemini model has usage again.
+
+Your own choice counts at once: choose another account in the teammate's dialog, and its next reply runs there.
+To take a teammate back to its own account while that has usage, choose that account in the chat's provider menu.
+
+In a chat where you chose another provider for the teammate, it starts on that provider.
+Once that is used up, the teammate's own entry comes next and then the rest of the list, those on that same kind of provider before the others, and there too it stays until the one in use is used up.
+The chat keeps your choice, and what the teammate does there doesn't change the entry it uses in its other chats.
 With Sustain off, or with no entry after the first, nothing takes over there either.
 
 A turn never changes entry while it runs.
@@ -98,17 +106,20 @@ Send the message again to run in a mode that fits.
 
 ## When a turn stops at a limit
 
-A turn that reaches a limit keeps what it wrote and ends with a line such as "Stopped: Claude Code · Work reached its usage limit", then "It resets at 6:00 PM" when the provider says when.
+A turn that reaches a limit keeps what it wrote, and the teammate goes on at once, before any reply already waiting, on the next entry with usage left.
+It goes on from what it wrote, and the chat shows it as one reply, with [one quiet line](#what-the-chat-shows) where it moved: no error and no notification, since nothing went wrong.
+A message you sent meanwhile gets its own reply after that one.
 
-A continuation then runs at once, before any reply already waiting, on the next entry with usage left.
-It answers the same message and goes on from what the stopped reply wrote.
-A message you sent while the stopped turn ran gets its own reply after the continuation.
-
-- **Stop** on the stopped reply, or cancelling the chat's replies, starts no continuation.
+- **Stop** ends the whole reply, also while TeamRun looks for the next entry.
 - Each entry is tried once for the same piece of work, so a teammate never goes round the list twice.
-- Quitting TeamRun ends a continuation that hasn't started yet, like any reply still waiting.
+- Quitting TeamRun ends the reply when the next entry hasn't started yet, like any reply still waiting.
 
-When every entry has been tried or is out, nothing more starts, and the stopped line says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
+What the teammate started before the move isn't lost.
+When a background command or a sub-agent of the earlier account ends, or a reminder set there is due, the teammate answers it on the entry it uses now.
+
+When every entry has been tried or is out, nothing more starts.
+The reply ends with a line such as "Stopped: Claude Code · Work reached its usage limit", which says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
+One notification tells you for every teammate that stops for the same full accounts, such as "All Claude Code accounts are full.", and, when a provider says so, when the first is back, such as "The first one is back on Dec 28, 6:00 AM."
 An entry passed over for its mode says so on that line, such as "Claude Code · Work has no mode that stays within Reviewer's own".
 
 ## Same session or a handover
@@ -146,17 +157,19 @@ No memories are copied, either way.
 
 ## What the chat shows
 
-The reply that moves starts with a muted note, such as:
+The reply shows a quiet line where the teammate moved, with its time, such as:
 
-- "Moved to Codex, Team, gpt-5.5 because Personal reached its usage limit; same session"
-- "Moved to Codex, Team, gpt-5.5 because Personal reached its usage limit; new session with a handover"
-- "…; new session with a handover, since the session was still running a task"
-- "Moved to Codex, Team, gpt-5.5 because Personal is turned off; new session with a handover", or "is signed out", when that account can't reply.
-- "…; its earlier session there, with what was said since"
-- "Moved to Codex, Work, gpt-5.5 because its usage reset", for a return to the first entry.
+- "6:36 PM · Monday is full, Builder goes on with Tuesday"
+- "9:00 AM · Monday has usage again, Builder goes back to it", for a return from another kind of provider
+- "9:00 AM · Builder goes on with Tuesday", when it moved in another chat or you chose another account
+- "9:00 AM · Monday is turned off, Builder goes on with Tuesday", or "is signed out", when that account can't reply
 
-A note with a handover ends with **Show handover**, which opens what the new session was sent and what was left out.
-**Hide handover** folds it again.
+![A reply that worked on after its account was full, with the line where it moved opened to when that account resets and how the session went on](/screenshots/sustain-moved.png)
+
+**Show details** opens the line.
+It says when the full account resets, if the provider says so, and whether the same session went on or a new one started.
+If the new session was sent a handover, it also lists what the handover held and what was left out.
+**Hide details** folds it again.
 
 ## Handing off to another teammate
 

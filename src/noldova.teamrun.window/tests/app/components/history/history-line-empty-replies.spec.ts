@@ -176,13 +176,14 @@ describe("HistoryComponent with the empty replies of a line", () => {
           .filter(t => t.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map(t => t.className);
         const loose = (): readonly string[] => feed.all("*").filter(t => t.childElementCount === 0 && t.textContent.trim() === ".").map(t => t.className);
         const found: string[] = [];
+        const missed: string[] = [];
         const pointAsync = async (places: string): Promise<void> => {
           for (const [index, place] of feed.all(places).entries()) {
             place.dataset["testid"] = `pointed-${String(index)}`;
-            await userEvent.hover(place);
+            await userEvent.hover(place, { force: true });
             await feed.view.settleAsync();
+            missed.push(...place.matches(":hover") ? [] : [place.className]);
             found.push(...seen(), ...loose());
-            await userEvent.unhover(place);
           }
         };
         const replies: ReadonlyMap<string, readonly MessageDetail[]> = new Map([["a text of the setting", [SampleData.detail(0, DetailKind.Text, ".")]],
@@ -197,7 +198,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
         const rows = feed.all(".work-entry").length;
         await pointAsync(`${line}, .work-entry`);
 
-        expect([found, rows >= (kind === "all of them" ? 6 : kind === "a text of the setting" ? 1 : 2)]).toEqual([[], true]);
+        expect([found, missed, rows >= (kind === "all of them" ? 6 : kind === "a text of the setting" ? 1 : 2)]).toEqual([[], [], true]);
         if (!isUnderReply)
           return;
         await userEvent.hover(Required.of(feed.all("[data-message-id=m1]")[0]));

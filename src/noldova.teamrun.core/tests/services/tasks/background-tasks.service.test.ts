@@ -892,6 +892,21 @@ export class BackgroundTasksServiceTests {
     Assert.isNull((await restarted.readAsync(params)).output);
   }
 
+  @TestMethod
+  public async readsATaskOfAChatByItsProvidersIdOnlyOnceItEnded(): Promise<void> {
+    const { service } = BackgroundTasksServiceTests.create();
+    await BackgroundTasksServiceTests.startAsync(service, "conv-1", "item-1", "npm test");
+    const running = await service.endedOfAsync("conv-1", "item-1");
+    service.write("m1", "item-1", "passed");
+    await service.endAsync("m1", new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
+
+    const ended = await service.endedOfAsync("conv-1", "item-1");
+
+    Assert.areEqual("null passed 0", `${running} ${ended?.output} ${ended?.exitCode}`);
+    Assert.areEqual("null null", `${await service.endedOfAsync("conv-1", "item-2")} ${await service.endedOfAsync("conv-2", "item-1")}`);
+    await service.closeAsync();
+  }
+
   private static create(outputInterval: number = 0, stopWait: number = 1000): RecordedTasksService {
     const events = new EventHub();
     const listener = new RecordingEventListener();

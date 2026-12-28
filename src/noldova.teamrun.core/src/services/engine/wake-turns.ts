@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { type Chat, ChatMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
-  ObservedSettings, Provenance, RequestedSettings, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
+  ObservedSettings, Provenance, RequestedSettings, Resources as ProtocolResources, SenderEnvironment, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -23,10 +23,12 @@ import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { ChatWake } from "../../models/chat-wake.js";
+import { EndedWork } from "../../models/ended-work.js";
 import { Guid } from "../../models/guid.js";
 import { PlacedMessage } from "../../models/placed-message.js";
 import type { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
+import type { SessionReminder } from "../../models/session-reminder.js";
 import type { TurnWake } from "../../models/turn-wake.js";
 import { WakeTurn } from "../../models/wake-turn.js";
 import { WakeLink } from "../../models/wake-link.js";
@@ -34,6 +36,7 @@ import type { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import type { SustainRouter } from "../sustain/sustain-router.js";
 import { ChatWakes } from "./chat-wakes.js";
 import type { ChildRuns } from "./child-runs.js";
 import type { EngineServices } from "./engine-services.js";
@@ -43,6 +46,7 @@ import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
 import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
+import { ReminderClock } from "./reminder-clock.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
@@ -72,6 +76,7 @@ export class WakeTurns {
   private readonly owedWakes: OwedWakes;
   private readonly reminders: SessionReminders;
   private readonly timer: ITimer;
+  private readonly sustain: SustainRouter;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
@@ -90,6 +95,7 @@ export class WakeTurns {
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly sendWakesAsync: IEngineCallbacks["sendWakesAsync"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
+  private readonly endedTaskAsync: IEngineCallbacks["endedTaskAsync"];
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
   private readonly taskOwnersOf: IEngineCallbacks["taskOwnersOf"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
@@ -99,7 +105,8 @@ export class WakeTurns {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<ReplyRun>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
-    readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes, reminders: SessionReminders, timer: ITimer) {
+    readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes, reminders: SessionReminders, timer: ITimer,
+    sustain: SustainRouter) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -121,6 +128,7 @@ export class WakeTurns {
     this.owedWakes = owedWakes;
     this.reminders = reminders;
     this.timer = timer;
+    this.sustain = sustain;
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
@@ -139,6 +147,7 @@ export class WakeTurns {
     this.isIdleAsync = callbacks.isIdleAsync;
     this.sendWakesAsync = callbacks.sendWakesAsync;
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
+    this.endedTaskAsync = callbacks.endedTaskAsync;
     this.runningTasksAsync = callbacks.runningTasksAsync;
     this.taskOwnersOf = callbacks.taskOwnersOf;
     this.sharedOfAsync = callbacks.sharedOfAsync;
@@ -189,12 +198,18 @@ export class WakeTurns {
     const member = await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id));
     if (Object.isNull(member) || (wake.compaction && Object.isNull(member.nativeSessionId)))
       return null;
+    if ((!Object.isNull(reminder) || !WakeTurns.isUnexplained(wake)) && await this.hasOutlivedLaunchAsync(source, provenance, wake)) {
+      await (Object.isNull(reminder) ? this.keepForLaterAsync(source, wake, stoppedTaskIds, null) : this.deliverAsync(source, reminder));
+      return null;
+    }
     const provider = await this.findProviderAsync(provenance.providerId);
     if (provider?.enabled === false) {
       if (!Object.isNull(reminder))
         await this.reminders.updateAsync(reminder.missed());
       return null;
     }
+    if (wake.compaction && !Object.isNull(provider) && await this.sustain.isEntryOutAsync(new TeammateFallback(provider.id, provenance.requested.model)))
+      return null;
     const now = new Date().toISOString();
     const payload = {
       source: Resources.wakeSource,
@@ -371,22 +386,64 @@ export class WakeTurns {
     return this.state.agentStops.isUpdating ? Resources.updatedTaskEnding : Resources.stoppedTaskEnding;
   }
 
-  private async keepForLaterAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>, ending: string): Promise<void> {
+  private async hasOutlivedLaunchAsync(source: Message, provenance: Provenance, wake: TurnWake): Promise<boolean> {
+    try {
+      const reach = await this.wakeReachAsync(source, provenance);
+      const hasMoved = !Object.isNull(reach.provider) && !Object.isNull(provenance.providerId) && reach.provider.id !== provenance.providerId;
+      return hasMoved || wake.exceeds(reach);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatWakeLaunchUnread(source.chatId, Resources.formatFailureKind(error)));
+      return false;
+    }
+  }
+
+  private async deliverAsync(source: Message, reminder: SessionReminder): Promise<void> {
+    await this.settleSafelyAsync(source.chatId, async () => {
+      const now = this.timer.now();
+      const waiting = ReminderClock.wakeOf(reminder, source.id, null, now);
+      const isDelivered = await this.context.database.connection.runInTransactionAsync(async transaction => {
+        if (!await this.reminders.isUnchangedAsync(reminder, transaction))
+          return false;
+        await this.reminders.moveOnAsync(reminder, now, transaction);
+        await this.wakes.addAsync(waiting, transaction);
+        await this.wakes.updateAsync(waiting.settled(ChatWakeState.Ready, ReminderClock.textOf(reminder, null, now), reminder.hop, reminder.turns), transaction);
+        return true;
+      });
+      if (!isDelivered)
+        return;
+      await this.reminders.tellAsync(source.chatId);
+      await this.sendWakesAsync(source.chatId);
+    });
+  }
+
+  private async endedOfAsync(source: Message, wake: TurnWake, taskId: string, ending: string | null, edits: ReadonlyMap<string, string>): Promise<EndedWork> {
+    const name = Resources.formatWakeName(wake.endedTaskNames.get(taskId) ?? wake.description, wake.command);
+    const isSubAgent = wake.endedSubAgentIds.includes(taskId);
+    const task = Object.isNull(ending) ? await this.endedTaskAsync(source.chatId, taskId) : null;
+    if (Object.isNull(task))
+      return EndedWork.unread(name, taskId, isSubAgent, ending ?? Resources.movedTaskEnding, edits);
+    return isSubAgent ? EndedWork.subAgent(name, taskId, task, await this.messages.findAsync(task.messageId), edits)
+      : EndedWork.command(name, taskId, task, edits);
+  }
+
+  private async keepForLaterAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>, ending: string | null): Promise<void> {
     const step = this.replyHops.get(source.chatId)?.get(source.id);
     const taskIds = wake.endedTaskIds.length === 0 ? [Guid.createVersion7().toString()] : wake.endedTaskIds.filter(t => !stoppedTaskIds.has(t));
     if (wake.compaction || taskIds.length === 0 || this.state.closing || Object.isUndefined(step))
       return;
     await this.settleSafelyAsync(source.chatId, async () => {
       const edits = await this.context.instructionEdits.readTextsAsync();
+      const ended = new Map<string, EndedWork>();
+      for (const taskId of taskIds)
+        ended.set(taskId, await this.endedOfAsync(source, wake, taskId, ending, edits));
       await this.context.database.connection.runInTransactionAsync(async transaction => {
-        for (const taskId of taskIds) {
-          const name = Resources.formatWakeName(wake.endedTaskNames.get(taskId) ?? wake.description, wake.command);
-          const isSubAgent = wake.endedSubAgentIds.includes(taskId);
-          const kept = new ChatWake(Guid.createVersion7().toString(), isSubAgent ? ChatWakeKind.SubAgent : ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
+        for (const [taskId, work] of ended) {
+          const kept = new ChatWake(Guid.createVersion7().toString(), work.isSubAgent ? ChatWakeKind.SubAgent : ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
             ChatWakeState.Waiting, null, step.hop, new Date().toISOString());
           await this.wakes.addAsync(kept, transaction);
-          await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, Resources.formatStoppedTaskWake(name, taskId, edits, ending), step.hop, step.turns,
-            { ...ChatWakes.taskViewOf(isSubAgent ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask, name, ending, null),
+          await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, work.text, step.hop, step.turns,
+            { ...ChatWakes.taskViewOf(work.isSubAgent ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask, work.name, work.ending, work.quote),
               ...ChatWakes.startedByOf(source.id, this.taskOwnersOf(source.chatId, [taskId])) }), transaction);
         }
       });
