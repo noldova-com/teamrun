@@ -9,7 +9,10 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { EndedWork, Resources } from "@noldova/teamrun.core";
-import { BackgroundTask, BackgroundTaskStatus, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
+import {
+  BackgroundTask, BackgroundTaskStatus, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings,
+  SubAgent, SubAgentStatus
+} from "@noldova/teamrun.protocol";
 
 @TestClass
 export class EndedWorkTests {
@@ -32,8 +35,10 @@ export class EndedWorkTests {
   @TestData(true, true, "Done")
   public tellsOfASubAgentsResultOnlyOnceItsRowIsFound(hasOwner: boolean, isOwn: boolean, said: string | null): void {
     const row = new SubAgent(isOwn ? "call-1" : "call-2", null, "Review", null, SubAgentStatus.Completed, true).with({ summary: "Done" });
-    const owner = new Message("m-1", "c-1", 1, MessageAuthor.Provider, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.SubAgent, "Review", row.toJson(), EndedWorkTests.now)], null, EndedWorkTests.now, null, EndedWorkTests.now);
+    const owner = new Message("m-1", "c-1", 1, MessageAuthor.Provider, "m-0", MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.SubAgent, "Review", row.toJson(), EndedWorkTests.now)],
+      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false),
+      EndedWorkTests.now, EndedWorkTests.now, EndedWorkTests.now);
 
     const work = EndedWork.subAgent("Review", "item-1", EndedWorkTests.task(null, "call-1"), hasOwner ? owner : null, Resources.noInstructionEdits);
 
