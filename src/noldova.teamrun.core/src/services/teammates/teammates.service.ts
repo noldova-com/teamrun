@@ -98,6 +98,8 @@ export class TeammatesService implements ITeammatesService {
         await this.chats.resetTeammateSessionsAsync(current.id, moved.chatModes, transaction);
       }
       const saved = await this.saveAsync(next, transaction);
+      if (!Object.isUndefined(params.providerId) || !saved.sustain)
+        await this.chats.followTeammateAsync(saved.id, transaction);
       if (saved.name !== current.name)
         await this.retitleOrganizationChatsAsync(saved, transaction);
       return saved;

@@ -910,8 +910,6 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         if (hasAnswered && Object.isNullOrUndefined(member.settings?.providerId))
           lines.push(await this.insertLineAsync(member.chatId, line, transaction));
       }
-      if (!Object.isUndefined(params.providerId) || !next.sustain)
-        await this.chats.followTeammateAsync(current.id, transaction);
       return moved;
     });
     for (const line of lines)

@@ -970,7 +970,7 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly updateTeammateTool: string;
   /** The tool that moves teammates to another account of their Sustain list. */
-  public static readonly moveToAccountTool: string;
+  public static readonly moveTeammatesTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly deleteTeammateTool: string;
   /** A tool's name, as `module.json` declares it. */
@@ -1041,8 +1041,8 @@ export declare class Resources {
   public static readonly createTeammateTitle: string;
   /** A tool's title. */
   public static readonly updateTeammateTitle: string;
-  /** The title of `teamrun_move_to_account`. */
-  public static readonly moveToAccountTitle: string;
+  /** The title of `teamrun_move_teammates`. */
+  public static readonly moveTeammatesTitle: string;
   /** A tool's title. */
   public static readonly deleteTeammateTitle: string;
   /** A tool's title. */
@@ -1247,18 +1247,18 @@ export declare class Resources {
   public static readonly createTeammateDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly updateTeammateDescription: string;
-  /** The description of `teamrun_move_to_account`. */
-  public static readonly moveToAccountDescription: string;
-  /** The description of `teamrun_move_to_account`'s `teammate_ids`. */
-  public static readonly moveToAccountTeammateIdsDescription: string;
-  /** The description of one of `teamrun_move_to_account`'s `teammate_ids`. */
-  public static readonly moveToAccountTeammateIdDescription: string;
-  /** The description of `teamrun_move_to_account`'s `chat_id`. */
-  public static readonly moveToAccountChatIdDescription: string;
-  /** The description of `teamrun_move_to_account`'s `provider_id`. */
-  public static readonly moveToAccountProviderIdDescription: string;
-  /** The description of `teamrun_move_to_account`'s `model`. */
-  public static readonly moveToAccountModelDescription: string;
+  /** The description of `teamrun_move_teammates`. */
+  public static readonly moveTeammatesDescription: string;
+  /** The description of `teamrun_move_teammates`'s `teammate_ids`. */
+  public static readonly moveTeammatesTeammateIdsDescription: string;
+  /** The description of one of `teamrun_move_teammates`'s `teammate_ids`. */
+  public static readonly moveTeammatesTeammateIdDescription: string;
+  /** The description of `teamrun_move_teammates`'s `chat_id`. */
+  public static readonly moveTeammatesChatIdDescription: string;
+  /** The description of `teamrun_move_teammates`'s `provider_id`. */
+  public static readonly moveTeammatesProviderIdDescription: string;
+  /** The description of `teamrun_move_teammates`'s `model`. */
+  public static readonly moveTeammatesModelDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly deleteTeammateDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -2210,7 +2210,7 @@ export declare class Resources {
    */
   public static formatUpdateTeammateRequest(name: string): string;
   /** The question before teammates move to another account: the one teammate's name, or how many. */
-  public static formatMoveToAccountRequest(names: readonly string[], account: string): string;
+  public static formatMoveTeammatesRequest(names: readonly string[], account: string): string;
 
   /**
    * A context window as a permission request shows it.
@@ -2697,7 +2697,7 @@ export declare class TeamRunChange {
 
 /**
  * TeamRun's change tools, which teammates reach over MCP: each marks the point it sends, has a deadline of 30 seconds and at most 120,
- * and offers the person only Allow once and Deny. `teamrun_forget_project`, `teamrun_delete_chat`, `teamrun_delete_teammate`, `teamrun_move_to_account`,
+ * and offers the person only Allow once and Deny. `teamrun_forget_project`, `teamrun_delete_chat`, `teamrun_delete_teammate`, `teamrun_move_teammates`,
  * `teamrun_delete_organization`, `teamrun_delete_unit_type` and `teamrun_delete_unit` are high risk, `teamrun_remove_teammate_from_chat`, `teamrun_cancel_replies`,
  * `teamrun_attach_chat_folder`, `teamrun_add_chat_folder`, `teamrun_remove_chat_folder`, `teamrun_create_teammate`, `teamrun_update_teammate` and the other organization tools medium, and the rest low; the medium and high ones ask
  * the person first, `teamrun_cancel_replies` only for another chat than the caller's.

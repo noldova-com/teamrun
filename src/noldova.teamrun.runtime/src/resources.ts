@@ -464,7 +464,7 @@ export class Resources {
   public static readonly cancelRepliesTool: string = "teamrun_cancel_replies";
   public static readonly createTeammateTool: string = "teamrun_create_teammate";
   public static readonly updateTeammateTool: string = "teamrun_update_teammate";
-  public static readonly moveToAccountTool: string = "teamrun_move_to_account";
+  public static readonly moveTeammatesTool: string = "teamrun_move_teammates";
   public static readonly deleteTeammateTool: string = "teamrun_delete_teammate";
   public static readonly organizationPlaceTool: string = "teamrun_organization_place";
   public static readonly messageReportTool: string = "teamrun_message_report";
@@ -500,7 +500,7 @@ export class Resources {
   public static readonly cancelRepliesTitle: string = "Stop a chat's replies";
   public static readonly createTeammateTitle: string = "Create a teammate";
   public static readonly updateTeammateTitle: string = "Change a teammate";
-  public static readonly moveToAccountTitle: string = "Move teammates to another account";
+  public static readonly moveTeammatesTitle: string = "Move teammates to another account";
   public static readonly deleteTeammateTitle: string = "Delete a teammate";
   public static readonly organizationPlaceTitle: string = "See your place in your organizations";
   public static readonly messageReportTitle: string = "Message a report";
@@ -552,18 +552,18 @@ export class Resources {
   public static readonly cancelRepliesDescription: string = "Stops a chat's working replies and the helpers that work on after an ended one; another chat's only after the person allows it. "
     + "Answers with the id and the teammate of each reply it stopped, and in helpersStopped of each ended reply whose helpers it stopped, without their steps.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";
-  public static readonly moveToAccountDescription: string = "Moves teammates to another account of their own Sustain list, after the person allows it, "
+  public static readonly moveTeammatesDescription: string = "Moves teammates to another account of their own Sustain list, after the person allows it, "
     + "and answers for each where it works now or why it wasn't moved. With teammate_ids alone, each moves in all its chats, also those moved on their own "
     + "before, except those where the person chose another provider; with chat_id, only in that chat, and without teammate_ids, everyone in it. "
     + "It takes no account outside a teammate's list and none that is used up, turned off or signed out. "
     + "A running reply ends where it started, the next one starts on the new account, and the teammate stays there until that account is used up. "
     + "Its permission mode, provider and list stay as they are.";
-  public static readonly moveToAccountTeammateIdsDescription: string = "The ids of the teammates, as teamrun_list_teammates gives them. "
+  public static readonly moveTeammatesTeammateIdsDescription: string = "The ids of the teammates, as teamrun_list_teammates gives them. "
     + "Leave it out with chat_id to move everyone in that chat.";
-  public static readonly moveToAccountTeammateIdDescription: string = "The id of a teammate.";
-  public static readonly moveToAccountChatIdDescription: string = "The id of the chat to move them in; all their chats when left out.";
-  public static readonly moveToAccountProviderIdDescription: string = "The id of the account's provider, as teamrun_list_providers gives it.";
-  public static readonly moveToAccountModelDescription: string = "The entry's model, only when a list has the account more than once with different models.";
+  public static readonly moveTeammatesTeammateIdDescription: string = "The id of a teammate.";
+  public static readonly moveTeammatesChatIdDescription: string = "The id of the chat to move them in; all their chats when left out.";
+  public static readonly moveTeammatesProviderIdDescription: string = "The id of the account's provider, as teamrun_list_providers gives it.";
+  public static readonly moveTeammatesModelDescription: string = "The entry's model, only when a list has the account more than once with different models.";
   public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
     + "what is left out stays.";
   public static readonly deleteTeammateDescription: string = "Deletes a teammate, after the person allows it.";
@@ -1123,7 +1123,7 @@ export class Resources {
     return `Change the teammate ${name}`;
   }
 
-  public static formatMoveToAccountRequest(names: readonly string[], account: string): string {
+  public static formatMoveTeammatesRequest(names: readonly string[], account: string): string {
     return `Move ${names.length === 1 ? names[0] : `${names.length} teammates`} to ${account}`;
   }
 

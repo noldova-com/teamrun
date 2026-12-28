@@ -55,7 +55,7 @@ The next reply uses them, and the chat's history says who set what.
 
 ### Moving teammates to another account
 
-With `teamrun_move_to_account`, a teammate moves one or more teammates, or everyone in a chat, to another account, as you do with **Move to**: see [Sustain](sustain.md).
+With `teamrun_move_teammates`, a teammate moves one or more teammates, or everyone in a chat, to another account, as you do with **Move to**: see [Sustain](sustain.md).
 You're asked once for the whole move, in every permission mode.
 Only accounts in a teammate's own Sustain list count, and an account that is used up, turned off or signed out is refused.
 The answer says for each teammate where it works now, or why it wasn't moved.

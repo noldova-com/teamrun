@@ -413,7 +413,7 @@ export class ChangeSubjects {
       teammates.push(teammate);
     }
     const names = teammates.map(t => t.name);
-    return new ChangeView(named.join(Resources.nameSeparator), Resources.formatMoveToAccountRequest(names, provider.label), [
+    return new ChangeView(named.join(Resources.nameSeparator), Resources.formatMoveTeammatesRequest(names, provider.label), [
       ChangeSubjects.detail(names.length === 1 ? Resources.teammateLabel : Resources.teammatesLabel, names.join(Resources.listSeparator)),
       ...ChangeSubjects.optional(Resources.chatLabel, chat?.title ?? null, PermissionDetailKind.Text),
       ChangeSubjects.detail(Resources.providerLabel, provider.label),

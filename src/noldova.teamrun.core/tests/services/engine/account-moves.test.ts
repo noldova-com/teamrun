@@ -76,7 +76,8 @@ export class AccountMovesTests {
   @TestData(true)
   public async staysOnTheChosenAccountUntilItIsUsedUpAndDoesNotGoBackAtItsReset(isInOneChat: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const { chat, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    await AccountMovesTests.askAsync(host, chat, "zero");
     await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], isInOneChat ? chat.id : null, spare.id));
     await AccountMovesTests.askAsync(host, chat, "one");
     const before = AccountMovesTests.accountsOf(host);
@@ -88,8 +89,8 @@ export class AccountMovesTests {
     await AccountMovesTests.askAsync(host, chat, "three");
 
     const accounts = host.adapter.requests.map(t => t.provider?.id === spare.id);
-    Assert.areEqual(spare.id, before);
-    Assert.areEqual("true,true,false,false", accounts.join());
+    Assert.areEqual([work.id, spare.id].join(), before);
+    Assert.areEqual("false,true,true,false,false", accounts.join());
     Assert.isFalse((await host.teammates.findAsync(bob.id))?.worksOnChosen ?? true);
     Assert.isNull((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.worksOn ?? null);
   }
@@ -145,28 +146,35 @@ export class AccountMovesTests {
     const [result] = await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], chat.id, spare.id));
     await AccountMovesTests.askAsync(host, chat, "two");
 
-    Assert.areEqual(spare.id, result?.worksOn?.providerId);
-    Assert.areEqual(spare.id, host.adapter.requests.at(-1)?.provider?.id);
     Assert.areNotEqual(spare.id, (await host.teammates.findAsync(bob.id))?.worksOn?.providerId);
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], null, bob.providerId));
+    await AccountMovesTests.askAsync(host, chat, "three");
+
+    Assert.areEqual(spare.id, result?.worksOn?.providerId);
+    Assert.areEqual([bob.providerId, spare.id, spare.id].join(), AccountMovesTests.accountsOf(host));
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async dropsAChatsAccountOnceAnotherOneIsChosenInTheDialogOrTheChat(isDialog: boolean): Promise<void> {
+  @TestData("chat")
+  @TestData("dialog")
+  @TestData("sustain")
+  public async dropsAChatsAccountOnceAnotherOneIsChosenInTheDialogOrTheChatOrSustainGoesOff(place: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
     const far = await host.createProviderAsync("fake", "Far");
     await AccountMovesTests.askAsync(host, chat, "one");
     await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], chat.id, spare.id));
 
-    if (isDialog)
-      await host.engine.updateTeammateAsync(TeammateUpdateParams.of(bob.id, { providerId: work.id }), bob);
+    if (place === "dialog")
+      await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: work.id }));
+    else if (place === "sustain")
+      for (const sustain of [false, true])
+        await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { sustain }));
     else
       await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings(null, null, null, far.id)));
     await AccountMovesTests.askAsync(host, chat, "two");
 
-    Assert.areEqual([work.id, isDialog ? work.id : far.id].join(), AccountMovesTests.accountsOf(host));
+    Assert.areEqual([work.id, place === "chat" ? far.id : work.id].join(), AccountMovesTests.accountsOf(host));
   }
 
   @TestMethod
@@ -175,6 +183,7 @@ export class AccountMovesTests {
   @TestData(TeammateMoveRefusal.CannotReply, "turned off", "Spare is turned off")
   @TestData(TeammateMoveRefusal.CannotReply, "signed out", "Spare is signed out")
   @TestData(TeammateMoveRefusal.UsedUp, "used up", "Spare is used up and resets")
+  @TestData(TeammateMoveRefusal.UsedUp, "used up with no reset", "Spare is used up.")
   public async refusesAnAccountThatCannotTakeTheTeammateSaysWhyAndChangesNothing(reason: TeammateMoveRefusal, state: string, why: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await AccountMovesTests.arrangeAsync(host);
@@ -191,7 +200,7 @@ export class AccountMovesTests {
     }
     else {
       const ann = await host.teammates.createAsync(new TeammateCreateParams("Ann", "Review", spare.id, Harness.Provider, "fake-small", "low"));
-      host.adapter.limits.set(spare.id, new UsageLimit(new Date(AccountMovesTests.hour).toISOString()));
+      host.adapter.limits.set(spare.id, new UsageLimit(state === "used up" ? new Date(AccountMovesTests.hour).toISOString() : null));
       await AccountMovesTests.askAsync(host, chat, "one", ann);
     }
     const before = JSON.stringify((await host.teammates.findAsync(bob.id))?.toJson());
@@ -259,7 +268,7 @@ export class AccountMovesTests {
     Assert.isNull(result?.reason ?? null);
     Assert.areEqual("2,3", [other.requests.length, host.adapter.requests.length].join());
     Assert.areEqual([spare.id, true].join(), [kept?.worksOn?.providerId, kept?.worksOnChosen].join());
-    Assert.areEqual("Bob goes on with Spare", await AccountMovesTests.notesAsync(host, chat));
+    Assert.areEqual("Bob goes on with Fake provider · Spare", await AccountMovesTests.notesAsync(host, chat));
   }
 
   @TestMethod
@@ -269,7 +278,7 @@ export class AccountMovesTests {
     host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), limitPools: [
       { id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }] });
     await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { model: "gemini-neon",
-      fallbacks: ["gemini-neon", "claude-opus"].map(t => new TeammateFallback(spare.id, t, "low")) }));
+      fallbacks: ["gemini-neon", "claude-opus"].map(t => new TeammateFallback(spare.id, t, "low")) }, bob.providerId));
 
     await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], null, spare.id, "claude-opus"));
     await AccountMovesTests.askAsync(host, chat, "one");

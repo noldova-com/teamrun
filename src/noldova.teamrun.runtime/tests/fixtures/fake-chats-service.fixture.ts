@@ -12,7 +12,7 @@ import { type Chat, type ChatIdParams, type ChatListParams, type ChatMember, typ
 import type { ChangeServices } from "./change-services.fixture.js";
 
 export class FakeChatsService implements IChatsService {
-  private static readonly UNUSED: string = "The fake finds and lists chats, finds members, counts folder files and checks an attach, and does nothing else.";
+  private static readonly UNUSED: string = "The fake finds and lists chats, finds and lists members, counts folder files and checks an attach, and does nothing else.";
   private readonly services: ChangeServices;
 
   public constructor(services: ChangeServices) {
@@ -43,8 +43,8 @@ export class FakeChatsService implements IChatsService {
     return Promise.resolve(this.services.members.find(t => t.chatId === params.chatId && t.teammateId === params.teammateId) ?? null);
   }
 
-  public listMembersAsync(): Promise<never> {
-    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  public listMembersAsync(params: ChatIdParams): Promise<readonly ChatMember[]> {
+    return Promise.resolve(this.services.members.filter(t => t.chatId === params.chatId));
   }
 
   public listTeammateSettingsAsync(): Promise<never> {

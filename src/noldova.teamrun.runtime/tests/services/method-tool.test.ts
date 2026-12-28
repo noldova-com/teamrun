@@ -110,7 +110,7 @@ export class MethodToolTests {
     }];
     const handler = new RecordingMethod(() => Promise.resolve(answers));
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
-    const tool = MethodToolTests.toolOf("teamrun_move_to_account", new ChangeServices(), handler);
+    const tool = MethodToolTests.toolOf("teamrun_move_teammates", new ChangeServices(), handler);
 
     const moved = await tool.handleAsync(MethodToolTests.callOf("c1/t1", { teammate_ids: ["t1", "t2"], provider_id: "v2" }, permissions));
     await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c2", provider_id: "v2", model: "gpt" }, permissions));
