@@ -388,6 +388,47 @@ test("the browser page's shots of the person's own tab: the list under the addre
   }
 });
 
+test("the browser page's shots of a page's zoom panel and of the More menu with the developer tools", async ({ app }) => {
+  const server = await Trails.serveAsync();
+  try {
+    await StoredFilters.writeAsync(app.dataFolder, News.RULES);
+    const page = await app.openChatAsync({}, [], DocsScene.SHOT_SWITCHES);
+    await app.nameLocalSitesAsync(Trails.ORIGIN);
+    await ChatDocks.collapseDockAsync(page, "Left");
+    await ChatDocks.collapseDockAsync(page, "Right");
+    await Trails.openAsync(page, `${Trails.ORIGIN}/news`, Trails.NEWS);
+    const pane = page.locator("nol-browser-page:visible");
+    await DocsWindow.fitColumnAsync(app, pane);
+
+    const panel = pane.getByRole("group", { name: "Zoom", exact: true });
+    for (const zoom of ["110%", "125%"]) {
+      await app.electronApp.evaluate(({ webContents }, { shown, modifier }) => {
+        const view = webContents.getAllWebContents().find(t => t.getURL() === shown);
+        for (const type of ["keyDown", "keyUp"] as const)
+          view?.sendInputEvent({ type, keyCode: "=", modifiers: [modifier] });
+      }, { shown: `${Trails.ORIGIN}/news`, modifier: process.platform === "darwin" ? "meta" as const : "control" as const });
+      await expect(panel).toContainText(zoom, { timeout: 30_000 });
+    }
+    // The panel stays while the pointer is on it, here on the zoom, so no button is drawn as pointed at.
+    await panel.getByText("125%", { exact: true }).hover();
+    await DocsShot.takeDownToAsync(app, "browser-zoom-panel", pane, panel);
+    await panel.getByRole("button", { name: "Reset", exact: true }).click();
+    await page.mouse.move(0, 0);
+    await expect(panel).toBeHidden();
+
+    await pane.getByRole("button", { name: "More", exact: true }).click();
+    const menu = page.getByRole("menu").filter({ has: page.getByRole("menuitem", { name: "Developer tools" }) });
+    await menu.getByRole("menuitem", { name: "Developer tools" }).hover();
+    await DocsShot.takeDownToAsync(app, "browser-developer-tools", pane, menu);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    expect(app.unexpectedFailures).toEqual([]);
+  }
+  finally {
+    await LocalServer.closeAsync(server);
+  }
+});
+
 test("the browser page's shot of a site that asks for the camera, in a tab of the person's own", async ({ app }) => {
   const server = await Trails.serveAsync();
   try {
