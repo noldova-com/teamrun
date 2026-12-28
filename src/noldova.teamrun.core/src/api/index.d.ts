@@ -8223,6 +8223,10 @@ export declare class Resources {
    */
   public static readonly sustainSessionKept: string;
   /**
+   * The part of the `sustainSession` texts that says a new session was sent a handover.
+   */
+  public static readonly sustainWithHandover: string;
+  /**
    * How a session goes on after a move that starts a new one.
    */
   public static readonly sustainSessionNew: string;
@@ -9740,6 +9744,11 @@ export declare class Resources {
    * `formatStoppedAccount` when the two are of different providers.
    */
   public static formatSustainMoved(from: string, to: string, teammate: string, why?: string): string;
+
+  /**
+   * One of the `sustainSession` texts for a new session that was sent no handover.
+   */
+  public static formatSustainWithoutHandover(session: string): string;
 
   /**
    * The note on a reply that Sustain moved back to the teammate's own account once its usage reset.
@@ -17189,7 +17198,7 @@ export declare class MoveNote {
   public constructor(text: string, session: string, full: string | null, resetsAt: string | null);
 
   /**
-   * The note's payload once the turn has started: which session really goes on, and the handover when a new one began.
+   * The note's payload once the turn has started: which session really goes on, and the handover when a new one was sent it.
    * @param isResumed Whether the provider went on with the session it was given.
    * @param handover What a new session was sent, or null when that was no handover.
    */

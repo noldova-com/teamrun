@@ -27,7 +27,9 @@ export class MoveNote {
 
   public startedJson(isResumed: boolean, handover: HandoverNote | null): JsonObject {
     const isLost = !isResumed && [Resources.sustainSessionKept, Resources.sustainSessionResumed].includes(this.session);
-    return { ...this.toJson(), [Resources.sustainSessionField]: isLost ? Resources.sustainSessionLost : this.session,
+    const session = isLost ? Resources.sustainSessionLost : this.session;
+    const isAlone = !isResumed && Object.isNull(handover);
+    return { ...this.toJson(), [Resources.sustainSessionField]: isAlone ? Resources.formatSustainWithoutHandover(session) : session,
       ...isResumed || Object.isNull(handover) ? {}
         : { [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
           ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } } };

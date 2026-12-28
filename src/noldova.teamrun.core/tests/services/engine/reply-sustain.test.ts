@@ -351,7 +351,8 @@ export class ReplySustainTests {
     const last = host.adapter.requests.at(-1);
     const [note] = (await ReplySustainTests.sustainDetailsAsync(host, chat)).slice(-1).map(t => ReplySustainTests.objectOf(t.payload));
     Assert.areEqual("session-1", last?.resumeNativeSessionId);
-    Assert.areEqual(Resources.sustainSessionLost, note?.[Resources.sustainSessionField]);
+    Assert.areEqual(isCarried ? "Its session couldn't go on there, so a new one started."
+      : "Its session couldn't go on there, so a new one started, with a handover of the chat.", note?.[Resources.sustainSessionField]);
     Assert.areEqual(isCarried ? undefined : last?.freshPrompt, note?.[Resources.sustainHandoverField]);
   }
 

@@ -5044,6 +5044,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - Its payload holds how the session goes on, as `session`, `null` until the turn starts and when none does, such as a `/compact` TeamRun answers itself, and the full account with its reset, as `full` and `resetsAt`, when a provider says one.
   The session texts are "The same session goes on there.", "A new session started there, with a handover of the chat.", the same with "since the earlier one was still running a task", and "Its earlier session there goes on, with what was said since."
   When the provider can't open the session that was to go on, it is "Its session couldn't go on there, so a new one started, with a handover of the chat."
+  A new session that was sent no handover, such as one a provider started in place of a session carried over, says none: ", with a handover of the chat" is left out.
 - A return to the first entry reads "Monday has usage again, Builder goes back to it", with the session's text and no reset.
 - The window puts the note's time before it, "6:36 PM · …", and its "Show details" opens the reset, the session's text and what the handover carried.
   `list-messages`, the command line and a copied chat give the same words; a note stored before this keeps its own, "Moved to …", and opens only its handover.

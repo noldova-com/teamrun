@@ -1299,6 +1299,7 @@ export class Resources {
   public static readonly sustainFullField: string = "full";
   public static readonly sustainResetsAtField: string = "resetsAt";
   public static readonly sustainSessionKept: string = "The same session goes on there.";
+  public static readonly sustainWithHandover: string = ", with a handover of the chat";
   public static readonly sustainSessionNew: string = "A new session started there, with a handover of the chat.";
   public static readonly sustainSessionHeld: string =
     "A new session started there, with a handover of the chat, since the earlier one was still running a task.";
@@ -2940,6 +2941,10 @@ export class Resources {
 
   public static formatSustainMoved(from: string, to: string, teammate: string, why: string = Resources.sustainLimitReached): string {
     return `${from} ${why}, ${teammate} goes on with ${to}`;
+  }
+
+  public static formatSustainWithoutHandover(session: string): string {
+    return session.replace(Resources.sustainWithHandover, "");
   }
 
   public static formatSustainReturned(account: string, teammate: string): string {

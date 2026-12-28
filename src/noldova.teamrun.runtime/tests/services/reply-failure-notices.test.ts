@@ -50,8 +50,8 @@ class ShownWindows implements IShownChats {
 
 @TestClass
 export class ReplyFailureNoticesTests {
-  private static readonly time: string = "2026-10-24T08:00:00.000Z";
-  private static readonly back: string = new Date(new Date(ReplyFailureNoticesTests.time).setHours(18, 0, 0, 0)).toISOString();
+  private static readonly time: string = new Date(2026, 9, 24, 8).toISOString();
+  private static readonly back: string = new Date(2026, 9, 24, 18).toISOString();
 
   @TestMethod
   public postsAReplyThatFailedWhileNoWindowShowsItsChatAndDismissesItOnceAWindowShowsIt(): void {
@@ -106,9 +106,9 @@ export class ReplyFailureNoticesTests {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
     using notices = new ReplyFailureNotices(context, new ShownWindows(), new WrittenTimes(new DeclaredSettings()));
-    const reset = new Date(new Date(ReplyFailureNoticesTests.time).setHours(18, 0, 0, 0)).toISOString();
+    const { time, back } = ReplyFailureNoticesTests;
     const failed = ReplyFailureNoticesTests.message("m1", "c1", MessageAuthor.Provider, MessageStatus.Failed, "Alice", null)
-      .withDetail(new MessageDetail(0, DetailKind.Error, "It resets at 18:00.", { times: [{ start: 10, text: "at 18:00", at: reset }] }, ReplyFailureNoticesTests.time));
+      .withDetail(new MessageDetail(0, DetailKind.Error, "It resets at 18:00.", { times: [{ start: 10, text: "at 18:00", at: back }] }, time));
 
     notices.onEvent(new Event(EventName.MessageUpdated, failed.toJson()));
 

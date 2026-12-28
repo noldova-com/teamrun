@@ -24,20 +24,21 @@ export class MoveNoteTests {
   }
 
   @TestMethod
-  public saysOnceTheTurnStartedWhichSessionGoesOnAndKeepsTheHandoverOnlyOfANewOne(): void {
+  public saysOnceTheTurnStartedWhichSessionGoesOnAndTellsAHandoverOnlyWhenANewOneWasSentIt(): void {
     const handovers = [new HandoverNote("The chat", ["Message 1"], null), new HandoverNote("The chat", ["Message 1"], "Codex reads the rest"), null];
     const told = (session: string, isResumed: boolean): string => handovers
       .map(t => JSON.stringify(new MoveNote("moved", session, null, null).startedJson(isResumed, t))).join("|");
     const carried = '"handover":"The chat","carried":["Message 1"]';
-    const said = (session: string): string => [carried, `${carried},"reads":"Codex reads the rest"`, ""]
-      .map(t => `{${[`"source":"sustain","session":${JSON.stringify(session)}`, t].filter(u => u.length > 0).join(",")}}`).join("|");
+    const said = (session: string, alone: string): string => [`${JSON.stringify(session)},${carried}`,
+      `${JSON.stringify(session)},${carried},"reads":"Codex reads the rest"`, JSON.stringify(alone)].map(t => `{"source":"sustain","session":${t}}`).join("|");
 
     for (const planned of [Resources.sustainSessionKept, Resources.sustainSessionResumed]) {
       const plain = `{"source":"sustain","session":${JSON.stringify(planned)}}`;
       Assert.areEqual([plain, plain, plain].join("|"), told(planned, true));
-      Assert.areEqual(said(Resources.sustainSessionLost), told(planned, false));
+      Assert.areEqual(said(Resources.sustainSessionLost, "Its session couldn't go on there, so a new one started."), told(planned, false));
     }
-    for (const planned of [Resources.sustainSessionNew, Resources.sustainSessionHeld])
-      Assert.areEqual(said(planned), told(planned, false));
+    Assert.areEqual(said(Resources.sustainSessionNew, "A new session started there."), told(Resources.sustainSessionNew, false));
+    Assert.areEqual(said(Resources.sustainSessionHeld, "A new session started there, since the earlier one was still running a task."),
+      told(Resources.sustainSessionHeld, false));
   }
 }
