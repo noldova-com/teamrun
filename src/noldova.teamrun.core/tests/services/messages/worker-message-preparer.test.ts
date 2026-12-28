@@ -111,6 +111,7 @@ export class WorkerMessagePreparerTests {
 
     stop.abort();
     const stopped = await outcome;
+    held.release();
     await held.loadAsync();
     const code = await held.whenExitedAsync();
 

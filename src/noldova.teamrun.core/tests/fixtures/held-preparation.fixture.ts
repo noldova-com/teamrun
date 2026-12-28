@@ -17,9 +17,9 @@ export class HeldPreparation implements Disposable {
   private static readonly module: string = "import { parentPort, workerData } from 'node:worker_threads'; "
     + "const { gate, port } = await new Promise(resolve => parentPort.once('message', resolve)); "
     + "export class StoredValues { prepare() { "
-    + "gate[1] = Atomics.load(workerData.state, 0); Atomics.store(gate, 0, 1); port.postMessage(0); port.close(); Atomics.wait(gate, 0, 1); "
+    + "gate[1] = Atomics.load(workerData.state, 0); Atomics.store(gate, 2, 1); port.postMessage(0); port.close(); Atomics.wait(gate, 0, 0); "
     + "return { json: '{}', storedLength: null, contents: [] }; } }";
-  private readonly gate: Int32Array<SharedArrayBuffer> = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
+  private readonly gate: Int32Array<SharedArrayBuffer> = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
   private readonly channel: MessageChannel = new MessageChannel();
   private readonly started: PromiseWithResolvers<Worker> = Promise.withResolvers<Worker>();
   private readonly exited: PromiseWithResolvers<number> = Promise.withResolvers<number>();
@@ -35,7 +35,7 @@ export class HeldPreparation implements Disposable {
   }
 
   public get isEntered(): boolean {
-    return Atomics.load(this.gate, 0) > 0;
+    return Atomics.load(this.gate, 2) > 0;
   }
 
   public get stateAtEntry(): number | undefined {
@@ -48,7 +48,7 @@ export class HeldPreparation implements Disposable {
     const prepared = preparer.prepareAsync("{}", signal);
     Reflect.set(Resources, "storedValuesModule", module);
     const outcome = prepared.then(t => t.json, (error: Error) => error.name);
-    await this.started.promise;
+    await Promise.race([this.started.promise, prepared]);
     return { outcome };
   }
 
@@ -58,7 +58,10 @@ export class HeldPreparation implements Disposable {
   }
 
   public async whenEnteredAsync(): Promise<void> {
-    await once(this.channel.port1, "message");
+    const ended = this.exited.promise.then(code => {
+      throw new Error(`The worker ended with ${code} before it began to prepare.`);
+    });
+    await Promise.race([once(this.channel.port1, "message"), ended]);
   }
 
   public async whenExitedAsync(): Promise<number> {
@@ -66,7 +69,7 @@ export class HeldPreparation implements Disposable {
   }
 
   public release(): void {
-    Atomics.store(this.gate, 0, 2);
+    Atomics.store(this.gate, 0, 1);
     Atomics.notify(this.gate, 0);
   }
 
