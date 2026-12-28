@@ -31,7 +31,7 @@ export class AccountMoves {
 
   public rowsIn(members: readonly ChatMember[]): readonly AccountMoveRow[] {
     return this.rows(new Map(members.flatMap(t => this.store.teammates().filter(u => u.id === t.teammateId)
-      .map(u => [u, AccountMoves.placeIn(u, t)] as const))));
+      .map(u => u.inChat(t.settings)).map(u => [u, AccountMoves.placeIn(u, t)] as const))));
   }
 
   private rows(places: ReadonlyMap<Teammate, TeammateFallback>): readonly AccountMoveRow[] {
@@ -56,9 +56,9 @@ export class AccountMoves {
   }
 
   private accountsOf(teammate: Teammate): readonly AccountUse[] {
-    if (!teammate.sustain || teammate.fallbacks.length === 0)
+    if (!teammate.sustain || teammate.takeOvers.length === 0)
       return [];
-    return [AccountMoves.ownOf(teammate), ...teammate.fallbacks].flatMap(t => this.useOf(t));
+    return [AccountMoves.ownOf(teammate), ...teammate.takeOvers].flatMap(t => this.useOf(t));
   }
 
   private useOf(entry: TeammateFallback): readonly AccountUse[] {
@@ -75,8 +75,7 @@ export class AccountMoves {
   }
 
   private static placeIn(teammate: Teammate, member: ChatMember): TeammateFallback {
-    const chosen = teammate.inChat(member.settings);
-    return member.worksOn ?? chosen.worksOn ?? AccountMoves.sessionOf(chosen, member) ?? AccountMoves.ownOf(chosen);
+    return member.worksOn ?? teammate.worksOn ?? AccountMoves.sessionOf(teammate, member) ?? AccountMoves.ownOf(teammate);
   }
 
   private static sessionOf(teammate: Teammate, member: ChatMember): TeammateFallback | null {
