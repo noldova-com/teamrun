@@ -409,7 +409,6 @@ test("the browser page's shots of a page's zoom panel and of the More menu with 
       }, { shown: `${Trails.ORIGIN}/news`, modifier: process.platform === "darwin" ? "meta" as const : "control" as const });
       await expect(panel).toContainText(zoom, { timeout: 30_000 });
     }
-    // The panel stays while the pointer is on it, here on the zoom, so no button is drawn as pointed at.
     await panel.getByText("125%", { exact: true }).hover();
     await DocsShot.takeDownToAsync(app, "browser-zoom-panel", pane, panel);
     await panel.getByRole("button", { name: "Reset", exact: true }).click();
