@@ -49,7 +49,7 @@ export class AccountMoves {
       const staying = elsewhere.filter(u => !movable.includes(u)).map(u => u.name);
       const stop = this.store.providerStopReason(t.provider.id);
       const label = this.labelOf(t, distinct);
-      const state = Object.isNull(stop) ? Resources.formatSentenceStart(this.usage.accountState(t.usage)) : Resources.formatStopReason(stop, t.provider.label);
+      const state = Object.isNull(stop) ? Resources.formatSentenceStart(this.usage.leftState(t.usage)) : Resources.formatStopReason(stop, t.provider.label);
       const description = staying.length === 0 ? state : [state, Resources.formatStaysThere(staying)].join(Resources.titleSeparator);
       return new AccountMoveRow(t.entry, movable.map(u => u.id), label, description, isInUse, Object.isNull(stop) && t.hasRoom);
     });

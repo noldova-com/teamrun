@@ -398,6 +398,20 @@ describe("UsageFormatterService", () => {
     ]);
   });
 
+  it("says what is left of an account's limits, with the figures of the Providers page, or that it is full", () => {
+    const usage = formatter();
+    const five = new PlanWindow(PlanWindowName.FiveHour, 34, at(22, 11, 0));
+    const windows = [five, new PlanWindow(PlanWindowName.Weekly, 77, at(27, 9, 0))];
+    const premium = new PlanWindow(PlanWindowName.MonthlyPremiumRequests, null, at(27, 9, 0), 90, 120);
+
+    expect([usage.leftState(plan(...windows)), usage.leftState(plan(five, premium)), usage.leftState(plan()), usage.leftState(null),
+      usage.leftState(new PlanUsage("claude", "a1", windows, "2026-10-22T09:00:00.000Z", null, true, at(28, 6, 0)))])
+      .toEqual(["5-hour 66% left, week 23% left, resets Oct 27", "5-hour 66% left, premium 30 of 120 left, resets Oct 27",
+        "no usage reported", "no usage reported", "full until Oct 28, 6:00 AM"]);
+    for (const shown of [[windows, ["66% left", "23% left"]], [[five, premium], ["66% left", "30 of 120 left"]]] as const)
+      expect(usage.limitsOf(plan(...shown[0])).map(t => t.text.split(Resources.titleSeparator).at(0))).toEqual(shown[1]);
+  });
+
   it("swaps the status bar icon for a warning and says so first near the limit, from 75%", () => {
     const usage = formatter();
     const stateOf = (percent: number): readonly unknown[] => {
