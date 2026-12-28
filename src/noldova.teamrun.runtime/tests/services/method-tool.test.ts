@@ -193,6 +193,7 @@ export class MethodToolTests {
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
     const cases: readonly ToolCase[] = [
       new ToolCase("teamrun_forget_project", { project_id: "p2" }),
+      new ToolCase("teamrun_archive_chat", { chat_id: "c3", anyway: true }),
       new ToolCase("teamrun_delete_chat", { chat_id: "c3" }),
       new ToolCase("teamrun_remove_teammate_from_chat", { chat_id: "c2", teammate_id: "t2" }),
       new ToolCase("teamrun_cancel_replies", { chat_id: "c2" }),
@@ -209,6 +210,7 @@ export class MethodToolTests {
     Assert.areEqual(JSON.stringify([
       ["teamrun.forgetProject", "p2", "Forget the project \"Docs\" and delete its chat", "High", ["AllowOnce", "Deny"],
         [["Project", "Text", "Docs"], ["Folder", "Code", "/work/docs"], ["Chats", "Text", "1"]]],
+      ["teamrun.archiveChat", "c3", "Archive the chat \"Guide\"", "Medium", ["AllowOnce", "Deny"], [["Chat", "Text", "Guide"], ["Project", "Text", "Docs"]]],
       ["teamrun.deleteChat", "c3", "Delete the chat \"Guide\"", "High", ["AllowOnce", "Deny"], [["Chat", "Text", "Guide"], ["Project", "Text", "Docs"]]],
       ["teamrun.removeTeammateFromChat", "c2.t2", "Remove Bo from the chat \"Bugs\"", "Medium", ["AllowOnce", "Deny"],
         [["Teammate", "Text", "Bo"], ["Chat", "Text", "Bugs"]]],

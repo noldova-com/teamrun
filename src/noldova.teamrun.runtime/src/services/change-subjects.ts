@@ -52,6 +52,7 @@ export class ChangeSubjects {
       [MethodName.ProjectOpen, (t, chatId) => this.openedProjectOfAsync(t, chatId)],
       [MethodName.ChatMove, t => this.movedChatOfAsync(t)],
       [MethodName.ChatDelete, t => this.chatOfAsync(t, Resources.formatDeleteChatRequest, true)],
+      [MethodName.ChatArchive, t => this.chatOfAsync(t, Resources.formatArchiveChatRequest, false)],
       [MethodName.ChatCancel, t => this.chatOfAsync(t, Resources.formatCancelRepliesRequest, false)],
       [MethodName.ChatRemoveMember, t => this.memberOfAsync(t)],
       [MethodName.ChatFolderAttach, (t, chatId) => this.folderOfAsync(t, (chat, folder) => this.attachedFolderOfAsync(chat, folder, chatId))],

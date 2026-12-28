@@ -948,6 +948,10 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly moveChatTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly archiveChatTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly unarchiveChatTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly deleteChatTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly giveIssueTool: string;
@@ -1021,6 +1025,10 @@ export declare class Resources {
   public static readonly renameChatTitle: string;
   /** A tool's title. */
   public static readonly moveChatTitle: string;
+  /** A tool's title. */
+  public static readonly archiveChatTitle: string;
+  /** A tool's title. */
+  public static readonly unarchiveChatTitle: string;
   /** A tool's title. */
   public static readonly deleteChatTitle: string;
   /** A tool's title. */
@@ -1227,6 +1235,16 @@ export declare class Resources {
   public static readonly renameChatDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly moveChatDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly archiveChatDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly unarchiveChatDescription: string;
+  /** What `anyway` of the tool that archives a chat does, which the teammate reads. */
+  public static readonly anywayDescription: string;
+  /** The archive tool's argument for a chat in which something still goes on. */
+  public static readonly anywayArgument: string;
+  /** The field of `ChatArchiveParams` that argument fills. */
+  public static readonly anywayField: string;
   /** A tool's description, which the teammate reads. */
   public static readonly deleteChatDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -2079,6 +2097,12 @@ export declare class Resources {
    * @returns The title.
    */
   public static formatForgetProjectRequest(name: string, chats: number): string;
+
+  /**
+   * Titles the ask for archiving a chat.
+   * @param title The chat's title.
+   */
+  public static formatArchiveChatRequest(title: string): string;
 
   /**
    * The title of the request to delete a chat, naming the files a chat without a project holds.

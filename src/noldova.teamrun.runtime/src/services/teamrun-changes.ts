@@ -74,6 +74,16 @@ export class TeamRunChanges {
     }, [Resources.chatIdArgument, Resources.projectIdArgument], ToolRisk.Medium), MethodName.ChatMove, new Map([
       [Resources.chatIdArgument, Resources.chatIdField], [Resources.projectIdArgument, Resources.projectIdField]
     ]), true, ChangeGuard.ChatFiles),
+    new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.archiveChatTool, Resources.archiveChatTitle,
+      Resources.archiveChatDescription, {
+      [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription),
+      [Resources.anywayArgument]: { type: "boolean", description: Resources.anywayDescription }
+    }, [Resources.chatIdArgument], ToolRisk.Medium), MethodName.ChatArchive, new Map([
+      [Resources.chatIdArgument, Resources.chatIdField], [Resources.anywayArgument, Resources.anywayField]
+    ]), true),
+    new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.unarchiveChatTool, Resources.unarchiveChatTitle,
+      Resources.unarchiveChatDescription, { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument]),
+    MethodName.ChatUnarchive, TeamRunChanges.CHAT),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.deleteChatTool, Resources.deleteChatTitle, Resources.deleteChatDescription,
       { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument], ToolRisk.High),
     MethodName.ChatDelete, TeamRunChanges.CHAT, true, ChangeGuard.OwnChat),

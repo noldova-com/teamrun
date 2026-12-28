@@ -69,6 +69,25 @@
       ]
     },
     {
+      "name": "teamrun.archiveChat",
+      "summary": "Archives a chat.",
+      "description": "Takes the chat out of the list of chats and deletes nothing of it. A message to it, or a question a teammate asks in it, brings it back. While a reply, a question, a background task or a reminder is open in it, the command refuses and says which, unless --anyway is given; that then goes on.",
+      "arguments": [
+        { "name": "chatId", "description": "The id of the chat." }
+      ],
+      "options": [
+        { "name": "anyway", "description": "Archives the chat also while something still goes on in it.", "type": "Boolean" }
+      ]
+    },
+    {
+      "name": "teamrun.unarchiveChat",
+      "summary": "Takes a chat back from the archive.",
+      "arguments": [
+        { "name": "chatId", "description": "The id of the chat." }
+      ],
+      "options": []
+    },
+    {
       "name": "teamrun.deleteChat",
       "summary": "Deletes a chat and its messages.",
       "arguments": [

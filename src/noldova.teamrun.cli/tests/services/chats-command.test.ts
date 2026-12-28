@@ -95,6 +95,16 @@ export class ChatsCommandTests {
   }
 
   @TestMethod
+  public async marksAnArchivedChat(): Promise<void> {
+    const away = new Chat("c6", "p9", "Lost", SampleData.time, SampleData.time).withArchivedAt(SampleData.time);
+    const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync()).answer("teamrun.chatList", () => [away.toJson()]);
+
+    const result = await context.runAsync("teamrun.listChats", { project: "p9" });
+
+    Assert.areEqual("c6  Lost  no teammates  idle  archived  no main folder", result.text);
+  }
+
+  @TestMethod
   public async namesEachChatsMainFolderAndExtraFoldersInItsTextAndItsJson(): Promise<void> {
     const attached = new Chat("c5", null, "Plans", SampleData.time, SampleData.time, false, null, null, false, "/work/plans", false, [], false, false,
       "/work/plans", null, null, ["/work/site", "/work/docs"]);

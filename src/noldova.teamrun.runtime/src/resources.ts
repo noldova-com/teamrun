@@ -454,6 +454,8 @@ export class Resources {
   public static readonly createChatTool: string = "teamrun_create_chat";
   public static readonly renameChatTool: string = "teamrun_rename_chat";
   public static readonly moveChatTool: string = "teamrun_move_chat";
+  public static readonly archiveChatTool: string = "teamrun_archive_chat";
+  public static readonly unarchiveChatTool: string = "teamrun_unarchive_chat";
   public static readonly deleteChatTool: string = "teamrun_delete_chat";
   public static readonly addTeammateToChatTool: string = "teamrun_add_teammate_to_chat";
   public static readonly removeTeammateFromChatTool: string = "teamrun_remove_teammate_from_chat";
@@ -490,6 +492,8 @@ export class Resources {
   public static readonly createChatTitle: string = "Create a chat";
   public static readonly renameChatTitle: string = "Rename a chat";
   public static readonly moveChatTitle: string = "Move a chat";
+  public static readonly archiveChatTitle: string = "Archive a chat";
+  public static readonly unarchiveChatTitle: string = "Take a chat back from the archive";
   public static readonly deleteChatTitle: string = "Delete a chat";
   public static readonly addTeammateToChatTitle: string = "Add a teammate to a chat";
   public static readonly removeTeammateFromChatTitle: string = "Remove a teammate from a chat";
@@ -535,6 +539,13 @@ export class Resources {
     + "and end your turn, since a new turn always brings the replies' last text once they end.";
   public static readonly renameChatDescription: string = "Renames a chat.";
   public static readonly moveChatDescription: string = "Moves a chat to another project.";
+  public static readonly archiveChatDescription: string = "Archives a chat, after the person allows it: it leaves the person's list of chats, "
+    + "and nothing of it is deleted. A message to it, or a question in it, brings it back.";
+  public static readonly unarchiveChatDescription: string = "Takes a chat back from the archive into the person's list of chats.";
+  public static readonly anywayDescription: string = "Archives the chat also while a reply, a question, a background task or a reminder is open in it, "
+    + "which then goes on; without it, such a chat is refused.";
+  public static readonly anywayArgument: string = "anyway";
+  public static readonly anywayField: string = "anyway";
   public static readonly deleteChatDescription: string = "Deletes a chat and its messages, after the person allows it.";
   public static readonly addTeammateToChatDescription: string = "Adds a teammate to a chat.";
   public static readonly removeTeammateFromChatDescription: string = "Removes a teammate from a chat, after the person allows it.";
@@ -1050,6 +1061,10 @@ export class Resources {
 
   public static formatForgetProjectRequest(name: string, chats: number): string {
     return `Forget the project "${name}" and delete its ${chats === 1 ? "chat" : `${chats} chats`}`;
+  }
+
+  public static formatArchiveChatRequest(title: string): string {
+    return `Archive the chat "${title}"`;
   }
 
   public static formatDeleteChatRequest(title: string, files: number): string {
