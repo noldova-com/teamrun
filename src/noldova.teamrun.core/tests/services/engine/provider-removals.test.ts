@@ -356,6 +356,41 @@ export class ProviderRemovalsTests {
   }
 
   @TestMethod
+  @TestData("Work", false, "Own", "Spare")
+  @TestData("Work", true, "Own", "Far")
+  @TestData("Third", false, "Listed", "Work")
+  @TestData("Third", true, "Listed", "Far")
+  public async namesTheAccountTheNextReplyTakesOnceUsageIsBack(removed: string, isChosen: boolean, use: string, next: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = ProviderRemovalsTests.cloudOf(host);
+    const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
+    const far = await host.createProviderAsync("cloud", "Far");
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, [spare, third, far], "ask");
+    const chat = await host.createChatAsync();
+    const hour = 3_600_000;
+    for (const { id } of [work, spare, third])
+      host.adapter.limits.set(id, new UsageLimit(new Date(hour).toISOString()));
+    if (isChosen)
+      await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], null, far.id));
+    await ProviderRemovalsTests.askAsync(host, chat, bob);
+    const away = await host.teammates.findAsync(bob.id);
+    host.adapter.limits.clear();
+    host.timer.jump(hour + 1);
+    const answered = host.adapter.requests.length + cloud.requests.length;
+
+    const left = removed === work.label ? work : third;
+    const asked = await ProviderRemovalsTests.previewAsync(host, left);
+    await host.engine.deleteProviderAsync(new ProviderIdParams(left.id));
+    await ProviderRemovalsTests.askAsync(host, chat, bob);
+
+    const requests = [...host.adapter.requests, ...cloud.requests];
+    Assert.areEqual([far.id, isChosen].join(), [away?.worksOn?.providerId, away?.worksOnChosen].join());
+    Assert.areEqual(["Bob", use, next].join(" "), asked);
+    Assert.areEqual(answered + 1, requests.length);
+    Assert.areEqual(next, (isChosen ? cloud : host.adapter).requests.at(-1)?.provider?.label);
+  }
+
+  @TestMethod
   public async passesOverAnEntryWithoutAModeAsStrictAndNeverLoosensAnyChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const cloud = ProviderRemovalsTests.cloudOf(host);
