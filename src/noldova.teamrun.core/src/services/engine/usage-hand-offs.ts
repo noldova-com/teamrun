@@ -13,7 +13,6 @@ import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
-import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { AnswerLimit } from "../../models/answer-limit.js";
 import type { ReplyWork } from "../../models/reply-work.js";
@@ -23,6 +22,7 @@ import type { DatabaseContext } from "../database-context.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
+import type { ReplyAccounts } from "./reply-accounts.js";
 import type { ReplyPlaces } from "./reply-places.js";
 import type { TurnState } from "./turn-state.js";
 
@@ -30,7 +30,6 @@ export class UsageHandOffs {
   private readonly context: DatabaseContext;
   private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
-  private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
   private readonly events: IEventSink;
   private readonly places: ReplyPlaces;
@@ -39,18 +38,17 @@ export class UsageHandOffs {
   private readonly wakes: ChatWakes;
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
-  private readonly canReply: IEngineCallbacks["canReply"];
+  private readonly accounts: ReplyAccounts;
   private readonly cancelPendingAsync: IEngineCallbacks["cancelPendingAsync"];
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
   private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
 
-  public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, callbacks: IEngineCallbacks, wakes: ChatWakes,
+  public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, accounts: ReplyAccounts, callbacks: IEngineCallbacks, wakes: ChatWakes,
     readHopLimit: () => number, readTurnLimit: () => number) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
-    this.providers = services.providers;
     this.teammates = services.teammates;
     this.events = services.events;
     this.places = services.places;
@@ -59,7 +57,7 @@ export class UsageHandOffs {
     this.wakes = wakes;
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
-    this.canReply = callbacks.canReply;
+    this.accounts = accounts;
     this.cancelPendingAsync = callbacks.cancelPendingAsync;
     this.prepareTeammateReplyAsync = callbacks.prepareTeammateReplyAsync;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
@@ -76,7 +74,7 @@ export class UsageHandOffs {
     const order = teammate.usageHandOffs;
     const candidates: Teammate[] = [];
     for (const candidate of await this.teammates.listAsync())
-      if (order.includes(candidate.id) && this.canReply(await this.providers.findAsync((await this.chats.teammateInAsync(candidate, reply.chatId)).providerId))
+      if (order.includes(candidate.id) && (await this.accounts.nextInAsync(candidate, reply.chatId, answerLimit)).canReply
         && !await this.isOutAsync(candidate, reply.chatId, answerLimit))
         candidates.push(candidate);
     if (item.run.isStoppedByPerson) {

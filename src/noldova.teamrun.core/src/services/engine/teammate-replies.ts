@@ -20,6 +20,7 @@ import { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { EngineServices } from "./engine-services.js";
+import type { ReplyAccounts } from "./reply-accounts.js";
 
 export class TeammateReplies {
   private static readonly starts: ReplyStartReader = new ReplyStartReader();
@@ -27,17 +28,17 @@ export class TeammateReplies {
   private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly registry: ProviderKindRegistry;
-  private readonly canReply: IEngineCallbacks["canReply"];
+  private readonly accounts: ReplyAccounts;
   private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
 
-  public constructor(services: EngineServices, callbacks: IEngineCallbacks) {
+  public constructor(services: EngineServices, accounts: ReplyAccounts, callbacks: IEngineCallbacks) {
     this.providers = services.providers;
     this.chats = services.chats;
     this.messages = services.messages;
     this.registry = services.registry;
-    this.canReply = callbacks.canReply;
+    this.accounts = accounts;
     this.answerLimitAsync = callbacks.answerLimitAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
@@ -47,10 +48,12 @@ export class TeammateReplies {
     continued: Message | null, transaction?: SqlTransaction, mayAnswer: boolean = false): Promise<ReplyWork | null> {
     const teammate = await this.chats.teammateInAsync(called, trigger.chatId, transaction);
     const provider = await this.providers.findAsync(teammate.providerId, transaction);
-    if (Object.isNull(provider) || !(this.canReply(provider) || (mayAnswer && provider.enabled && this.registry.has(provider.kind)))
+    const limit = await this.answerLimitAsync(trigger, transaction);
+    const { canReply } = await this.accounts.nextInAsync(called, trigger.chatId, limit, transaction);
+    if (Object.isNull(provider) || !(canReply || (mayAnswer && provider.enabled && this.registry.has(provider.kind)))
       || await this.waitsForModeAsync(called, trigger.chatId, transaction))
       return null;
-    const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, await this.answerLimitAsync(trigger, transaction), transaction);
+    const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, limit, transaction);
     return this.replyOfAsync(teammate, provider, chosen, trigger, sequence, createdAt, hop, turns, chain, continued, transaction);
   }
 

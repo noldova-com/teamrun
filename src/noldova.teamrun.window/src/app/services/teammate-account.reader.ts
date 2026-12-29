@@ -26,14 +26,15 @@ export class TeammateAccountReader {
     if (Object.isUndefined(own))
       return null;
     const running = this.runningOf(conversationId, teammate.id).at(0);
-    const takeOvers = teammate.sustain ? this.takeOversOf(conversationId, teammate) : [];
+    const takeOvers = this.store.takeOversOf(teammate, conversationId).flatMap(t => this.usesOf(t));
     const chosen = this.memberOf(conversationId, teammate)?.worksOn ?? null;
     const here = this.accountOf(chosen);
     const everywhere = this.accountOf(teammate.worksOn);
     const pinned = [here, teammate.worksOnChosen ? everywhere : null].filter(t => !Object.isNull(t));
     const current = running?.account ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
     const uses = [own, ...takeOvers];
-    const order = new SustainOrder(own.sustainEntry, takeOvers.map(t => t.sustainEntry), teammate.ownEntry, teammate.resetsSoonestFirst);
+    const order = new SustainOrder(own.sustainEntry(Object.isNull(this.store.providerStopReason(teammate.providerId))),
+      takeOvers.map(t => t.sustainEntry(true)), teammate.ownEntry, teammate.resetsSoonestFirst);
     const worksOn = [chosen, teammate.worksOn].filter(t => !Object.isNull(t));
     const next = order.leftFrom(current, pinned, worksOn).flatMap(t => uses.filter(u => u.entry === t.entry));
     const listed = [...Object.isUndefined(running) ? [] : [running], ...next, ...uses].filter((t, index, all) => all.findIndex(u => u.isSameAs(t)) === index);
@@ -69,12 +70,6 @@ export class TeammateAccountReader {
 
   public isOfAnotherKind(teammate: Teammate, use: AccountUse): boolean {
     return this.store.providers().find(t => t.id === teammate.providerId)?.kind !== use.provider.kind;
-  }
-
-  private takeOversOf(conversationId: string, teammate: Teammate): readonly AccountUse[] {
-    const unfit = this.memberOf(conversationId, teammate)?.unfitProviderIds ?? [];
-    return teammate.takeOvers.filter(t => Object.isNull(this.store.providerStopReason(t.providerId)) && !unfit.includes(t.providerId))
-      .flatMap(t => this.usesOf(t));
   }
 
   private memberOf(conversationId: string, teammate: Teammate): ChatMember | undefined {

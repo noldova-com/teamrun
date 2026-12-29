@@ -74,6 +74,7 @@ export interface IEngineCallbacks {
   answerLimitAsync(reply: Message, transaction?: SqlTransaction): Promise<AnswerLimit>;
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
   offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null>;
+  windowOnAsync(teammate: Teammate, provider: Provider, model: string | null): Promise<number | null>;
   prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
   teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, limit: AnswerLimit): Promise<RequestedSettings>;

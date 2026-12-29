@@ -7,11 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AutomationSend, Resources, TaskStart, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatMemberModeParams, ChatMemberParams, CommandStartParams, ErrorCode, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type MessageSendResult, MessageStatus, ProviderKind, SenderAutomation, SenderEnvironment, SubAgentStartParams, type Teammate,
+  MessageSendParams, type MessageSendResult, MessageStatus, ProviderEnabledParams, ProviderKind, SenderAutomation, SenderEnvironment, SubAgentStartParams, type Teammate,
   TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -140,7 +140,9 @@ export class AutomationRunsTests {
   }
 
   @TestMethod
-  public async keepsTheAccountThatTakesOverWithinTheSameMode(): Promise<void> {
+  @TestData("full")
+  @TestData("off")
+  public async keepsTheAccountThatTakesOverWithinTheSameMode(why: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "all");
     const other = new FakeProviderAdapter("other");
@@ -148,7 +150,10 @@ export class AutomationRunsTests {
     host.registry.register(other);
     const spare = await host.createProviderAsync("other", "Spare");
     await host.teammates.updateAsync(TeammateUpdateParams.of(ada.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
-    host.adapter.limits.set(ada.providerId, new UsageLimit(new Date(Date.now() + 3_600_000).toISOString()));
+    if (why === "full")
+      host.adapter.limits.set(ada.providerId, new UsageLimit(new Date(Date.now() + 3_600_000).toISOString()));
+    else
+      await host.providers.setEnabledAsync(new ProviderEnabledParams(ada.providerId, false));
 
     await AutomationRunsTests.runAsync(host, chat, ada, Resources.handOffAsksLevel);
 

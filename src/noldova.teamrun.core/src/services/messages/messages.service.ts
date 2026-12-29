@@ -373,8 +373,18 @@ export class MessagesService implements IMessagesService {
   }
 
   public async findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null> {
+    const kind = await this.findProviderKindAsync(providerId);
+    return Object.isNull(kind) ? null : this.table.windows.findAsync(kind, model);
+  }
+
+  public async findOwnWindowTokensAsync(providerId: string, model: string | null): Promise<number | null> {
+    const kind = await this.findProviderKindAsync(providerId);
+    return Object.isNull(kind) ? null : this.table.windows.findOwnAsync(kind, model);
+  }
+
+  private async findProviderKindAsync(providerId: string): Promise<string | null> {
     const [provider] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectProviderKind, [providerId]));
-    return Object.isUndefined(provider) ? null : this.table.windows.findAsync(provider.readString(Resources.kindColumn), model);
+    return Object.isUndefined(provider) ? null : provider.readString(Resources.kindColumn);
   }
 
   public async findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null> {
