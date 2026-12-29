@@ -102,6 +102,9 @@ export class Resources {
   public static readonly automationOnePlace: string = "It writes into an existing chat or has its own chat in a project, never both.";
   public static readonly automationOneTrigger: string = "It starts either at a time or on an event, never both or neither.";
   public static readonly millisecondsInHour: number = 3_600_000;
+  public static readonly zoneClockLocale: string = "en-US";
+  public static readonly millisecondsInDay: number = 86_400_000;
+  public static readonly millisecondsInSecond: number = 1_000;
   public static readonly daysInWeek: number = 7;
   public static readonly outsideField: string = "outside";
   public static readonly commandLineField: string = "commandLine";

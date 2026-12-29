@@ -7,5 +7,5 @@
  */
 
 export interface IComputerZone {
-  read(): string;
+  readAsync(): Promise<string>;
 }

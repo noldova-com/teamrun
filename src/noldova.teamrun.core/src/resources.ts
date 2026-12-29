@@ -151,7 +151,12 @@ export class Resources {
     "teamrun send, from a command line or a teammate's command without a sender token, so no one checked who sent it";
   public static readonly idField: string = "id";
   public static readonly zoneField: string = "zone";
-  public static readonly zoneVariable: string = "TZ";
+  public static readonly zoneScript: string = "Intl.DateTimeFormat().resolvedOptions().timeZone";
+  public static readonly printArgument: string = "--print";
+  public static readonly zoneTimeout: number = 10_000;
+  public static readonly zoneReadInterval: number = 300_000;
+  public static readonly electronRunAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
+  public static readonly enabledValue: string = "1";
   public static readonly ruleField: string = "rule";
   public static readonly modeLevelField: string = "modeLevel";
   public static readonly modeNameField: string = "modeName";
@@ -4126,6 +4131,10 @@ export class Resources {
 
   public static formatAutomationSkipped(id: string, kind: string): string {
     return `The ${ProtocolResources.automationWord} ${id} can't be read and is skipped: ${kind}`;
+  }
+
+  public static formatZoneNotRead(kind: string): string {
+    return `The computer's time zone couldn't be read: ${kind}`;
   }
 
   public static formatAutomationsNotChecked(kind: string): string {

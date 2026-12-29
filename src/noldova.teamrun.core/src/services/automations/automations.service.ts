@@ -48,6 +48,7 @@ export class AutomationsService implements IAutomationsService {
   private holding: AbortController = new AbortController();
   private waking: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private running: Promise<void> | null = null;
+  private zoneReadAt: number = Number.NEGATIVE_INFINITY;
 
   public constructor(context: DatabaseContext, engine: IAutomationEngine, chats: IChatsService, messages: IMessagesService, projects: IProjectsService,
     teammates: ITeammatesService, zone: IComputerZone, events: IEventSink, timer: ITimer, log: ILog | null) {
@@ -86,8 +87,8 @@ export class AutomationsService implements IAutomationsService {
         throw new ServiceException(ErrorCode.Conflict, Resources.automationsFull, []);
       const mode = await this.engine.automationModeAsync(rule.teammateId, rule.chatId, rule.mode);
       const kept = new AutomationRule(rule.name, rule.teammateId, rule.projectId, rule.chatId, rule.text, mode.id, rule.time, rule.watch);
-      const zone = this.zone.read();
-      const dueAt = this.requireNext(rule);
+      const zone = await this.zone.readAsync();
+      const dueAt = this.requireNext(rule, zone);
       if (Object.isNull(old)) {
         await this.store.putAsync(StoredAutomation.create(Guid.createVersion7().toString(), kept, mode, dueAt, zone));
         return;
@@ -109,8 +110,8 @@ export class AutomationsService implements IAutomationsService {
   public switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload> {
     return this.changeAsync(async () => {
       const automation = await this.requireAsync(params.automationId);
-      const zone = this.zone.read();
-      const dueAt = params.isOn ? this.requireNext(automation.rule) : null;
+      const zone = await this.zone.readAsync();
+      const dueAt = params.isOn ? this.requireNext(automation.rule, zone) : null;
       await this.store.putAsync(automation.with({ isOn: params.isOn, dueAt, zone, failures: 0, note: null }));
     });
   }
@@ -216,13 +217,17 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async moveToZoneAsync(): Promise<boolean> {
-    const zone = this.zone.read();
     const now = this.timer.now();
-    const moved = (await this.store.listAsync()).filter(t => t.zone !== zone);
+    const timed = (await this.store.listAsync()).filter(t => t.isOn && !Object.isNull(t.rule.time) && Object.isNull(t.rule.time.hours));
+    if (timed.length === 0 || now < this.zoneReadAt + Resources.zoneReadInterval && !timed.some(t => !Object.isNull(t.dueAt) && t.dueAt <= now))
+      return false;
+    const zone = await this.zone.readAsync();
+    this.zoneReadAt = now;
+    const moved = timed.filter(t => t.zone !== zone);
     for (const automation of moved) {
       const { rule: { time }, dueAt } = automation;
-      const isKept = Object.isNull(time) || !Object.isNull(time.hours) || Object.isNull(dueAt) || dueAt <= now;
-      await this.store.putAsync(automation.with({ zone, dueAt: isKept ? dueAt : time.nextAfter(now) ?? now }));
+      const isKept = Object.isNull(time) || Object.isNull(dueAt) || dueAt <= now;
+      await this.store.putAsync(automation.with({ zone, dueAt: isKept ? dueAt : time.nextAfter(now, zone) ?? now }));
     }
     return moved.length > 0;
   }
@@ -306,7 +311,7 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async launchDueAsync(automation: StoredAutomation, dueAt: number, now: number): Promise<void> {
-    const times = AutomationsService.timesUntil(automation.rule, dueAt, now);
+    const times = AutomationsService.timesUntil(automation, dueAt, now);
     const last = times.at(-1) ?? dueAt;
     if (times.length > 0)
       await this.store.putRunAsync(AutomationsService.unstarted(automation, AutomationRunState.Missed, dueAt, Resources.formatAutomationMissed(times.length)));
@@ -343,23 +348,23 @@ export class AutomationsService implements IAutomationsService {
     }
   }
 
-  private requireNext(rule: AutomationRule): number | null {
-    const next = rule.time?.nextAfter(this.timer.now()) ?? null;
+  private requireNext(rule: AutomationRule, zone: string): number | null {
+    const next = rule.time?.nextAfter(this.timer.now(), zone) ?? null;
     if (!Object.isNull(rule.time) && Object.isNull(next))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.automationTimePassed, []);
     return next;
   }
 
-  private static timesUntil(rule: AutomationRule, dueAt: number, now: number): readonly number[] {
+  private static timesUntil({ rule, zone }: StoredAutomation, dueAt: number, now: number): readonly number[] {
     const times: number[] = [];
-    for (let next = rule.time?.nextAfter(dueAt) ?? null; !Object.isNull(next) && next <= now; next = rule.time?.nextAfter(next) ?? null)
+    for (let next = rule.time?.nextAfter(dueAt, zone) ?? null; !Object.isNull(next) && next <= now; next = rule.time?.nextAfter(next, zone) ?? null)
       times.push(next);
     return times;
   }
 
   private static movedOn(automation: StoredAutomation, last: number, now: number): StoredAutomation {
     const { time } = automation.rule;
-    const dueAt = time?.nextAfter(Object.isNull(time.hours) ? now : last) ?? null;
+    const dueAt = time?.nextAfter(Object.isNull(time.hours) ? now : last, automation.zone) ?? null;
     return automation.with({ dueAt, isOn: automation.isOn && !Object.isNull(dueAt) });
   }
 

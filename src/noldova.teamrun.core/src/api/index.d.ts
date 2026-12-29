@@ -5053,6 +5053,8 @@ export declare class Resources {
   public static readonly automationRunsKept: number;
   /** How long the clock waits for the next check at most, in milliseconds. */
   public static readonly automationCheckInterval: number;
+  /** How long the time zone it read counts, in milliseconds, while no automation is due. */
+  public static readonly zoneReadInterval: number;
   /** How long it waits while a run works, in milliseconds. */
   public static readonly automationFollowInterval: number;
   /** Why a run started after its time. */
@@ -20625,14 +20627,22 @@ export declare class AutomationsMigration extends SqlMigration {
 
 /** The time zone the computer has now. */
 export interface IComputerZone {
-  /** Its IANA name, such as `Europe/Berlin`. After it, `Date` works in the same zone. */
-  read(): string;
+  /** Its IANA name, such as `Europe/Berlin`. */
+  readAsync(): Promise<string>;
 }
 
-/** Reads the computer's time zone fresh each time; a `TZ` in the environment stays the one that counts. */
+/**
+ * Reads the computer's time zone from a new process each time, since a running one may keep the zone it started with; a `TZ` in the environment
+ * stays the one that counts. It changes nothing in this process, so the programs it starts keep the environment they had.
+ */
 export declare class ComputerZone implements IComputerZone {
-  /** @inheritdoc */
-  public read(): string;
+  /**
+   * @param log Says when the zone couldn't be read; `null` for none.
+   * @param program The program that runs as Node; this process's own by default.
+   */
+  public constructor(log?: ILog | null, program?: string);
+  /** The zone it reads, or the last one it read, first this process's own, when it can't read it. */
+  public readAsync(): Promise<string>;
 }
 
 /** What the automations need of the engine. */

@@ -6147,10 +6147,12 @@ export declare class AutomationTime {
   /**
    * The first start after a time, or `null` when none is left.
    * @param time A time in milliseconds. `Hours` has no time of day of its own and counts from this time, so pass its last start, or now for its first one.
+   * @param zone The IANA name of the time zone the time of day and the days are in. A time of day the clocks skip starts as much later, and one that
+   * comes twice starts the first time.
    * @returns The start in milliseconds. For `Hours` it is the time plus the hours and can have passed, such as after a sleep: ask again with the
    * result until it is still ahead. For the other repeats, pass now to get the first start still ahead.
    */
-  public nextAfter(time: number): number | null;
+  public nextAfter(time: number, zone: string): number | null;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }

@@ -501,7 +501,7 @@ export class RuntimePart implements IRuntimePart {
     const grants = Object.isNull(this.answerer) ? null
       : new ComputerUseGrantsService(new RuntimeRememberedAppGrants(context.permissions), chats, teammates, apps,
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
-    const automations = new AutomationsService(database, engine, chats, messages, projects, teammates, new ComputerZone(), events, new NodeTimer(), context.log);
+    const automations = new AutomationsService(database, engine, chats, messages, projects, teammates, new ComputerZone(context.log), events, new NodeTimer(), context.log);
     this.automations = automations;
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,

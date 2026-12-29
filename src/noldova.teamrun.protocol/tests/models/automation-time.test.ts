@@ -6,10 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type SpawnSyncReturns, spawnSync } from "node:child_process";
-import process from "node:process";
-import { fileURLToPath } from "node:url";
-
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader } from "@noldova/context.json";
@@ -18,6 +14,7 @@ import { AutomationRepeat, AutomationTime } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class AutomationTimeTests {
+  private static readonly zone: string = Intl.DateTimeFormat().resolvedOptions().timeZone;
   private static readonly daily: AutomationTime = new AutomationTime(AutomationRepeat.Daily, "09:00", null, [], null);
   private static readonly workDays: AutomationTime = new AutomationTime(AutomationRepeat.Weekdays, "09:00", null, [5, 1, 3], null);
 
@@ -49,33 +46,39 @@ export class AutomationTimeTests {
 
   @TestMethod
   public startsEachDayAlsoOverTheEndOfAMonthAndAYear(): void {
-    Assert.areEqual(AutomationTimeTests.at(2026, 12, 28, 9), AutomationTimeTests.daily.nextAfter(AutomationTimeTests.at(2026, 12, 28, 8, 59)));
-    Assert.areEqual(AutomationTimeTests.at(2026, 12, 29, 9), AutomationTimeTests.daily.nextAfter(AutomationTimeTests.at(2026, 12, 28, 9)));
-    Assert.areEqual(AutomationTimeTests.at(2027, 1, 1, 9), AutomationTimeTests.daily.nextAfter(AutomationTimeTests.at(2026, 12, 31, 9)));
-    Assert.areEqual(AutomationTimeTests.at(2028, 2, 29, 9), AutomationTimeTests.daily.nextAfter(AutomationTimeTests.at(2028, 2, 28, 9)));
+    Assert.areEqual(AutomationTimeTests.at(2026, 12, 28, 9),
+      AutomationTimeTests.daily.nextAfter(AutomationTimeTests.at(2026, 12, 28, 8, 59), AutomationTimeTests.zone));
+    Assert.areEqual(AutomationTimeTests.at(2026, 12, 29, 9),
+      AutomationTimeTests.daily.nextAfter(AutomationTimeTests.at(2026, 12, 28, 9), AutomationTimeTests.zone));
+    Assert.areEqual(AutomationTimeTests.at(2027, 1, 1, 9),
+      AutomationTimeTests.daily.nextAfter(AutomationTimeTests.at(2026, 12, 31, 9), AutomationTimeTests.zone));
+    Assert.areEqual(AutomationTimeTests.at(2028, 2, 29, 9),
+      AutomationTimeTests.daily.nextAfter(AutomationTimeTests.at(2028, 2, 28, 9), AutomationTimeTests.zone));
   }
 
   @TestMethod
   public startsOnItsWeekdaysOnlyAndAWeekLaterWhenThereIsOne(): void {
-    Assert.areEqual(AutomationTimeTests.at(2026, 12, 30, 9), AutomationTimeTests.workDays.nextAfter(AutomationTimeTests.at(2026, 12, 28, 9)));
-    Assert.areEqual(AutomationTimeTests.at(2027, 1, 4, 9), AutomationTimeTests.workDays.nextAfter(AutomationTimeTests.at(2027, 1, 1, 9)));
+    Assert.areEqual(AutomationTimeTests.at(2026, 12, 30, 9),
+      AutomationTimeTests.workDays.nextAfter(AutomationTimeTests.at(2026, 12, 28, 9), AutomationTimeTests.zone));
+    Assert.areEqual(AutomationTimeTests.at(2027, 1, 4, 9),
+      AutomationTimeTests.workDays.nextAfter(AutomationTimeTests.at(2027, 1, 1, 9), AutomationTimeTests.zone));
     const mondays = new AutomationTime(AutomationRepeat.Weekdays, "09:00", null, [1], null);
-    Assert.areEqual(AutomationTimeTests.at(2027, 1, 4, 9), mondays.nextAfter(AutomationTimeTests.at(2026, 12, 28, 9)));
+    Assert.areEqual(AutomationTimeTests.at(2027, 1, 4, 9), mondays.nextAfter(AutomationTimeTests.at(2026, 12, 28, 9), AutomationTimeTests.zone));
   }
 
   @TestMethod
   public startsOnceAndNeverAgain(): void {
     const once = new AutomationTime(AutomationRepeat.Once, "18:30", "2026-12-31", [], null);
 
-    Assert.areEqual(AutomationTimeTests.at(2026, 12, 31, 18, 30), once.nextAfter(AutomationTimeTests.at(2026, 12, 28, 9)));
-    Assert.isNull(once.nextAfter(AutomationTimeTests.at(2026, 12, 31, 18, 30)));
+    Assert.areEqual(AutomationTimeTests.at(2026, 12, 31, 18, 30), once.nextAfter(AutomationTimeTests.at(2026, 12, 28, 9), AutomationTimeTests.zone));
+    Assert.isNull(once.nextAfter(AutomationTimeTests.at(2026, 12, 31, 18, 30), AutomationTimeTests.zone));
   }
 
   @TestMethod
   public startsEverySoManyHoursAfterTheLastTime(): void {
     const start = AutomationTimeTests.at(2026, 12, 31, 22);
 
-    Assert.areEqual(start + 4 * 3_600_000, new AutomationTime(AutomationRepeat.Hours, null, null, [], 4).nextAfter(start));
+    Assert.areEqual(start + 4 * 3_600_000, new AutomationTime(AutomationRepeat.Hours, null, null, [], 4).nextAfter(start, AutomationTimeTests.zone));
   }
 
   @TestMethod
@@ -84,57 +87,55 @@ export class AutomationTimeTests {
     const lastStart = AutomationTimeTests.at(2026, 12, 28, 9);
     const [wokenAfterOne, wokenAfterSeveral] = [AutomationTimeTests.at(2026, 12, 28, 14), AutomationTimeTests.at(2026, 12, 31, 22)];
 
-    Assert.areEqual(AutomationTimeTests.at(2026, 12, 28, 13), hourly.nextAfter(lastStart));
+    Assert.areEqual(AutomationTimeTests.at(2026, 12, 28, 13), hourly.nextAfter(lastStart, AutomationTimeTests.zone));
     Assert.areEqual(AutomationTimeTests.at(2026, 12, 28, 17), AutomationTimeTests.aheadOf(hourly, lastStart, wokenAfterOne));
     Assert.areEqual(AutomationTimeTests.at(2027, 1, 1, 1), AutomationTimeTests.aheadOf(hourly, lastStart, wokenAfterSeveral));
-    Assert.areEqual(AutomationTimeTests.at(2026, 12, 29, 9), AutomationTimeTests.daily.nextAfter(wokenAfterOne));
-    Assert.areEqual(AutomationTimeTests.at(2027, 1, 1, 9), AutomationTimeTests.daily.nextAfter(wokenAfterSeveral));
+    Assert.areEqual(AutomationTimeTests.at(2026, 12, 29, 9), AutomationTimeTests.daily.nextAfter(wokenAfterOne, AutomationTimeTests.zone));
+    Assert.areEqual(AutomationTimeTests.at(2027, 1, 1, 9), AutomationTimeTests.daily.nextAfter(wokenAfterSeveral, AutomationTimeTests.zone));
   }
 
   @TestMethod
   public startsOnTheChosenWeekdayWhenTheClocksChangePastMidnight(): void {
-    const script = `import { AutomationRepeat, AutomationTime } from "@noldova/teamrun.protocol";
-      const startsOf = (day, from) => {
-        const time = new AutomationTime(AutomationRepeat.Weekdays, "23:30", null, [day], null);
-        const first = time.nextAfter(Date.parse(from));
-        return [first, time.nextAfter(first)].map(t => new Date(t).toISOString()).join();
-      };
-      process.stdout.write([startsOf(6, "2027-03-22T12:00:00Z"), startsOf(6, "2027-03-28T01:10:00Z"), startsOf(0, "2027-03-22T12:00:00Z")].join("|"));`;
+    const startsOf = (day: number, from: string): string =>
+      AutomationTimeTests.startsOf(new AutomationTime(AutomationRepeat.Weekdays, "23:30", null, [day], null), from, 2, "America/Nuuk");
 
-    const run = AutomationTimeTests.runIn("America/Nuuk", script);
-
-    Assert.areEqual(["2027-03-28T01:30:00.000Z,2027-04-04T00:30:00.000Z", "2027-03-28T01:30:00.000Z,2027-04-04T00:30:00.000Z",
-      "2027-03-29T00:30:00.000Z,2027-04-05T00:30:00.000Z"].join("|"), run.stdout, run.stderr);
+    Assert.areEqual("2027-03-28T01:30:00.000Z,2027-04-04T00:30:00.000Z", startsOf(6, "2027-03-22T12:00:00Z"));
+    Assert.areEqual("2027-03-28T01:30:00.000Z,2027-04-04T00:30:00.000Z", startsOf(6, "2027-03-28T01:10:00Z"));
+    Assert.areEqual("2027-03-29T00:30:00.000Z,2027-04-05T00:30:00.000Z", startsOf(0, "2027-03-22T12:00:00Z"));
   }
 
   @TestMethod
   public keepsTheTimeOfDayWhenTheClocksChangeAndStartsOnceInTheHourThatIsSkippedOrComesTwice(): void {
-    const script = `import { AutomationRepeat, AutomationTime } from "@noldova/teamrun.protocol";
-      const startsOf = (clock, from) => {
-        const time = new AutomationTime(AutomationRepeat.Daily, clock, null, [], null);
-        const first = time.nextAfter(Date.parse(from));
-        const second = time.nextAfter(first);
-        return [first, second, time.nextAfter(second)].map(t => new Date(t).toISOString()).join();
-      };
-      process.stdout.write([startsOf("09:00", "2026-03-07T12:00:00Z"), startsOf("02:30", "2026-03-07T06:00:00Z"), startsOf("01:30", "2026-10-31T04:00:00Z")].join("|"));`;
+    const startsOf = (clock: string, from: string, zone: string = "America/New_York"): string =>
+      AutomationTimeTests.startsOf(new AutomationTime(AutomationRepeat.Daily, clock, null, [], null), from, 3, zone);
 
-    const run = AutomationTimeTests.runIn("America/New_York", script);
+    Assert.areEqual("2026-03-07T14:00:00.000Z,2026-03-08T13:00:00.000Z,2026-03-09T13:00:00.000Z", startsOf("09:00", "2026-03-07T12:00:00Z"));
+    Assert.areEqual("2026-03-07T07:30:00.000Z,2026-03-08T07:30:00.000Z,2026-03-09T06:30:00.000Z", startsOf("02:30", "2026-03-07T06:00:00Z"));
+    Assert.areEqual("2026-10-31T05:30:00.000Z,2026-11-01T05:30:00.000Z,2026-11-02T06:30:00.000Z", startsOf("01:30", "2026-10-31T04:00:00Z"));
+    Assert.areEqual("2026-10-23T23:30:00.000Z,2026-10-24T23:30:00.000Z,2026-10-26T00:30:00.000Z", startsOf("01:30", "2026-10-23T12:00:00Z", "Europe/Berlin"));
+  }
 
-    Assert.areEqual(["2026-03-07T14:00:00.000Z,2026-03-08T13:00:00.000Z,2026-03-09T13:00:00.000Z",
-      "2026-03-07T07:30:00.000Z,2026-03-08T07:30:00.000Z,2026-03-09T06:30:00.000Z",
-      "2026-10-31T05:30:00.000Z,2026-11-01T05:30:00.000Z,2026-11-02T06:30:00.000Z"].join("|"), run.stdout, run.stderr);
+  @TestMethod
+  public startsAtItsTimeInTheZoneItGetsWhateverThisProcessUses(): void {
+    const once = new AutomationTime(AutomationRepeat.Once, "18:30", "2026-12-31", [], null);
+    const from = Date.parse("2026-12-28T12:00:00Z");
+
+    Assert.areEqual(["2026-12-31T09:30:00.000Z", "2026-12-31T18:30:00.000Z", "2027-01-01T02:30:00.000Z", "2026-12-31T12:45:00.000Z"].join(),
+      ["Asia/Tokyo", "UTC", "America/Los_Angeles", "Asia/Kathmandu"].map(t => new Date(once.nextAfter(from, t) ?? 0).toISOString()).join());
   }
 
   private static aheadOf(time: AutomationTime, lastStart: number, now: number): number | null {
-    let next = time.nextAfter(lastStart);
+    let next = time.nextAfter(lastStart, AutomationTimeTests.zone);
     while (!Object.isNull(next) && next <= now)
-      next = time.nextAfter(next);
+      next = time.nextAfter(next, AutomationTimeTests.zone);
     return next;
   }
 
-  private static runIn(timeZone: string, script: string): SpawnSyncReturns<string> {
-    return spawnSync(process.execPath, ["--input-type=module", "--eval", script],
-      { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8", env: { ...process.env, TZ: timeZone } });
+  private static startsOf(time: AutomationTime, from: string, count: number, zone: string): string {
+    const starts = [Date.parse(from)];
+    for (let index = 0; index < count; index++)
+      starts.push(time.nextAfter(starts.at(-1) ?? 0, zone) ?? 0);
+    return starts.slice(1).map(t => new Date(t).toISOString()).join();
   }
 
   private static at(year: number, month: number, day: number, hour: number, minute: number = 0): number {

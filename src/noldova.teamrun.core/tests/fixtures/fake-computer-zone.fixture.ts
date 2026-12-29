@@ -11,7 +11,10 @@ import type { IComputerZone } from "@noldova/teamrun.core";
 export class FakeComputerZone implements IComputerZone {
   public zone: string = "UTC";
 
-  public read(): string {
-    return this.zone;
+  public reads: number = 0;
+
+  public readAsync(): Promise<string> {
+    this.reads++;
+    return Promise.resolve(this.zone);
   }
 }

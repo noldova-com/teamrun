@@ -305,6 +305,25 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async readsTheZoneEveryFiveMinutesAndBeforeAStartAndNeverWithoutATimeOfDay(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    await AutomationsServiceTests.saveAsync(host, teammate);
+    const readsAsync = async (after: number): Promise<number> => {
+      const before = host.zone.reads;
+      host.timer.advance(after);
+      await host.automations.checkAsync();
+      return host.zone.reads - before;
+    };
+    const withoutOne = await readsAsync(Resources.zoneReadInterval);
+    await AutomationsServiceTests.saveAsync(host, teammate, { name: "Daily", time: new AutomationTime(AutomationRepeat.Daily, "00:07", null, [], null) });
+
+    Assert.areEqual("0,1,0,1", [withoutOne, await readsAsync(0), await readsAsync(Resources.automationCheckInterval),
+      await readsAsync(2 * 60_000)].join());
+    Assert.areEqual("0,1", [await readsAsync(Resources.automationCheckInterval), await readsAsync(Resources.zoneReadInterval)].join());
+  }
+
+  @TestMethod
   public async runsATimeThatHasPassedInTheNewZoneOnceAtOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"),
@@ -520,13 +539,11 @@ export class AutomationsServiceTests {
 
     host.automations.start();
     host.automations.start();
-    await host.until("the clock's wait", () => host.timer.pending > 0);
-    host.timer.advance(AutomationsServiceTests.HOUR);
-    await host.until("the run", async () => (await host.automations.listAsync()).runs.length === 1);
-    await host.until("its end", async () => {
-      host.timer.advance(Resources.automationFollowInterval);
-      return (await host.automations.listAsync()).runs[0]?.state === AutomationRunState.Done;
-    });
+    await AutomationsServiceTests.waitsAgainAsync(host, 0);
+    await AutomationsServiceTests.tickAsync(host, AutomationsServiceTests.HOUR);
+    await host.engine.waitForIdle();
+    await AutomationsServiceTests.tickAsync(host, Resources.automationCheckInterval);
+    Assert.areEqual("Done: -", await AutomationsServiceTests.runsAsync(host));
     await host.automations.stopClockAsync();
     await AutomationsServiceTests.nextRunAsync(host);
 
@@ -538,14 +555,16 @@ export class AutomationsServiceTests {
     await using host = await CoreHost.createAsync();
     let reads = 0;
     const automations = new AutomationsService(host.context, host.engine, host.chats, host.messages, host.projects, host.teammates,
-      { read: (): string => { reads++; throw new Error("No zone"); } }, host.events, host.timer, host.log);
+      { readAsync: () => { reads++; return Promise.reject(new Error("No zone")); } }, host.events, host.timer, host.log);
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"),
+      { time: new AutomationTime(AutomationRepeat.Daily, "09:00", null, [], null) });
 
     automations.start();
-    await host.until("the clock's wait", () => host.timer.pending > 0);
-    host.timer.advance(Resources.automationCheckInterval);
-    await host.until("another check", () => reads > 1);
+    await AutomationsServiceTests.waitsAgainAsync(host, 0);
+    await AutomationsServiceTests.tickAsync(host, Resources.automationCheckInterval);
     await automations.stopClockAsync();
 
+    Assert.areEqual(2, reads);
     Assert.isTrue(host.log.lines.some(t => t.startsWith("The automations couldn't be checked: ")));
   }
 
@@ -617,6 +636,17 @@ export class AutomationsServiceTests {
   private static async movedZoneAsync(host: CoreHost, id: string, dueAt: number): Promise<void> {
     await host.context.database.connection.executeAsync(new SqlQuery(
       "UPDATE automations SET json = json_set(json, '$.zone', 'Asia/Tokyo', '$.dueAt', ?) WHERE id = ?", [dueAt, id]));
+  }
+
+  private static async waitsAgainAsync(host: CoreHost, begun: number): Promise<void> {
+    while (host.timer.begun === begun)
+      await host.timer.delayed;
+  }
+
+  private static async tickAsync(host: CoreHost, milliseconds: number): Promise<void> {
+    const { begun } = host.timer;
+    host.timer.advance(milliseconds);
+    await AutomationsServiceTests.waitsAgainAsync(host, begun);
   }
 
   private static async nextRunAsync(host: CoreHost): Promise<void> {
