@@ -112,7 +112,7 @@ export class ArchivedChatsTests {
     await host.approvals.insertAsync(new Approval("a1", "reply", ApprovalKind.Tool, "Bash", "Run", null,
       [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null));
 
-    Assert.isTrue(ended?.archive?.hasNews);
+    Assert.isTrue(ended?.archive?.hasNews ?? false);
     Assert.isNull((await host.chats.findAsync(chat.id))?.archive ?? null);
   }
 
