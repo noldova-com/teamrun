@@ -538,8 +538,8 @@ export class ChatStoreService {
   public readonly screenConversation: Signal<Chat | null> = computed(() => this.findConversation(this.screenConversationId()));
   public readonly recentConversations: Signal<readonly Chat[]> = computed(() =>
     ChatStoreService.newestFirst([...this.conversationsByProjectSignal().values()].flat().filter(t => !t.isArchived)).slice(0, Resources.recentCount));
-  public readonly archivedConversations: Signal<readonly Chat[]> = computed(() => [...this.conversationsByProjectSignal().values()].flat()
-    .filter(t => t.isArchived).toSorted((a, b) => (b.archive?.at ?? String.empty).localeCompare(a.archive?.at ?? String.empty)));
+  public readonly archivedConversations: Signal<readonly Chat[]> = computed(() =>
+    ChatStoreService.lastArchivedFirst([...this.conversationsByProjectSignal().values()].flat()));
   public readonly pendingApprovals: Signal<readonly Approval[]> = computed(() => this.approvalsSignal().filter(t => t.status === ApprovalStatus.Pending));
   public readonly waitingTeammates: Signal<ReadonlySet<string>> = computed(() => {
     const teammates = this.replyTeammatesSignal();
@@ -3608,6 +3608,10 @@ export class ChatStoreService {
   private chatsOutside(listed: ReadonlyMap<string | null, readonly Chat[]>): readonly Chat[] {
     const ids = new Set([...listed.values()].flat().map(t => t.id));
     return [...this.conversationsByProjectSignal().values()].flat().filter(t => !ids.has(t.id));
+  }
+
+  private static lastArchivedFirst(chats: readonly Chat[]): readonly Chat[] {
+    return chats.flatMap(t => Object.isNull(t.archive) ? [] : [[t.archive.at, t] as const]).toSorted(([a], [b]) => b.localeCompare(a)).map(([, t]) => t);
   }
 
   private static withChats(listed: ReadonlyMap<string | null, readonly Chat[]>, added: readonly Chat[]): ReadonlyMap<string | null, readonly Chat[]> {
