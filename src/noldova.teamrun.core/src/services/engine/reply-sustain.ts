@@ -268,8 +268,8 @@ export class ReplySustain {
       return new SustainedSettings(requested, Object.isNull(left) ? null
         : await this.orderNoteAsync(teammate, member, left, ran.requested.model, provider, session)
           ?? await this.moveNoteAsync(teammate, left, ran.requested.model, provider, entry, session, Resources.sustainLimitReached), listed);
-    const isAllOut = entry === own && await this.sustain.isOutAsync(teammate,
-      await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply)));
+    const isAllOut = await this.sustain.isOutAsync(teammate,
+      await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply)), this.sustain.pinnedOf(teammate, member));
     return new SustainedSettings(requested, from === entry.providerId || Object.isNull(left) || isAllOut ? null
       : await this.changeNoteAsync(teammate, member, left, await this.leftModelAsync(reply, left, own), provider, entry, session), listed);
   }
@@ -351,15 +351,19 @@ export class ReplySustain {
         this.events.publish(new Event(EventName.StateInvalidated, null));
       current = teammate.withWorksOn(null);
     }
-    await this.keepOwnListAsync(current, called, called.ownListEntry(listed));
+    const isSkipping = !Object.isNull(order.inUse) && called.passedOver.includes(order.inUse);
+    const isOnAnother = isSkipping && order.inUse !== provider.id && order.accounts.includes(provider.id);
+    const held = called.ownListEntry(listed) ?? (isOnAnother ? new TeammateFallback(provider.id, teammate.model, teammate.effort) : null);
+    await this.keepEntryAsync(current, held, called.ownListEntry(current.worksOn) ?? (isSkipping ? current.worksOn : null));
     const isLeft = !Object.isNull(order.inUse) && await this.sustain.hasRoomAsync(new TeammateFallback(order.inUse, model));
     if (order.inUse !== provider.id && !isLeft && !called.passedOver.includes(provider.id)
       && await this.orders.moveOnAsync(order.kind, order.inUse, provider.id))
       this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 
-  private async keepOwnListAsync(teammate: Teammate, called: Teammate, entry: TeammateFallback | null): Promise<void> {
-    if (entry === called.ownListEntry(teammate.worksOn) || !Object.isNull(entry) && await this.sustain.isEntryOutAsync(entry))
+  private async keepEntryAsync(teammate: Teammate, entry: TeammateFallback | null, kept: TeammateFallback | null): Promise<void> {
+    const isKept = Object.isNull(entry) || Object.isNull(kept) ? entry === kept : entry.equals(kept);
+    if (isKept || !Object.isNull(entry) && await this.sustain.isEntryOutAsync(entry))
       return;
     if (await this.teammates.setWorksOnAsync(teammate, entry))
       this.events.publish(new Event(EventName.StateInvalidated, null));

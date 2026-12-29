@@ -335,10 +335,10 @@ export class AccountOrdersTests {
   }
 
   @TestMethod
-  @TestData("Spare", "Work,Third", "Third", "Moved,Completed|All Fake provider teammates moved to Third because Work reached its usage limit")
-  @TestData("Spare,Third", "Work", "Work", "Failed")
+  @TestData("Spare", "Work,Third", "Third", "Moved,Completed|All Fake provider teammates moved to Third because Work reached its usage limit", "")
+  @TestData("Spare,Third", "Work", "Work", "Failed", "Work")
   public async skipsAnAccountThatDoesNotOfferTheTeammatesModelAndStaysWhereNoneDoes(lacking: string, used: string, inUse: string,
-    shown: string): Promise<void> {
+    shown: string, stopped: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const accounts = await AccountOrdersTests.providersAsync(host);
     for (const account of accounts.filter(t => lacking.split(",").includes(t.label)))
@@ -353,6 +353,57 @@ export class AccountOrdersTests {
     Assert.areEqual(used, AccountOrdersTests.accountsOf(host));
     Assert.areEqual(inUse, await AccountOrdersTests.inUseAsync(host));
     Assert.areEqual(shown, await AccountOrdersTests.shownAsync(host, chat));
+    Assert.areEqual(stopped, await AccountOrdersTests.stoppedAsync(host, chat));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async staysOnTheAccountItWentOnWithWhileItSkipsTheOneInUse(soonest: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    host.adapter.accountModels.set(spare.id, ["fake-small"]);
+    AccountOrdersTests.reset(host, work, 5);
+    AccountOrdersTests.reset(host, third, 2);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third], [], soonest);
+    await host.engine.useAccountAsync(new ProviderIdParams(spare.id));
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const chat = await host.createChatAsync();
+
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    AccountOrdersTests.reset(host, third, 9);
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    host.adapter.limits.set(third.id, new UsageLimit(null));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    host.timer.advance(1_000);
+    host.adapter.limits.delete(third.id);
+    AccountOrdersTests.reset(host, third, 1);
+    await AccountOrdersTests.askAsync(host, chat, bob);
+
+    Assert.areEqual("Third,Third,Third,Work,Work", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Spare", await AccountOrdersTests.inUseAsync(host));
+    Assert.areEqual(work.id, (await host.teammates.findAsync(bob.id))?.worksOn?.providerId);
+  }
+
+  @TestMethod
+  public async saysNoMoveBackToTheOrderWhenEveryAccountIsUsedUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third], [third]);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work, [third]);
+    const chat = await host.createChatAsync();
+    for (const account of [work, spare])
+      host.adapter.limits.set(account.id, new UsageLimit(null));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    host.adapter.limits.set(third.id, new UsageLimit(null));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    const before = await AccountOrdersTests.movesAsync(host, chat);
+
+    await AccountOrdersTests.askAsync(host, chat, bob);
+
+    Assert.areEqual("Spare", await AccountOrdersTests.inUseAsync(host));
+    Assert.areEqual("Spare", host.adapter.requests.at(-1)?.provider?.label);
+    Assert.areEqual(before, await AccountOrdersTests.movesAsync(host, chat));
   }
 
   @TestMethod
@@ -386,12 +437,14 @@ export class AccountOrdersTests {
 
     await AccountOrdersTests.askAsync(host, chat, bob);
     const stopped = await AccountOrdersTests.inUseAsync(host);
+    const named = await AccountOrdersTests.stoppedAsync(host, chat);
     await host.engine.useAccountAsync(new ProviderIdParams(server.id));
     await AccountOrdersTests.askAsync(host, chat, bob);
     await AccountOrdersTests.orderAsync(host, [work, server, third], [server]);
 
     Assert.areEqual("Work,Third,Server", AccountOrdersTests.accountsOf(host));
     Assert.areEqual("Third", stopped);
+    Assert.areEqual("Work,Third", named);
     Assert.areEqual("Third", await AccountOrdersTests.inUseAsync(host));
   }
 
@@ -447,6 +500,17 @@ export class AccountOrdersTests {
   private static async inUseAsync(host: CoreHost): Promise<string | null> {
     const [order] = await host.engine.listAccountOrdersAsync();
     return (await host.providers.listAsync()).find(t => t.id === order?.inUse)?.label ?? null;
+  }
+
+  private static async stoppedAsync(host: CoreHost, chat: Chat): Promise<string> {
+    const replies = await host.messages.listAsync(new MessageListParams(chat.id, null));
+    const line = replies.flatMap(t => t.details).map(t => t.text).find(t => t.includes("Every Sustain entry is out")) ?? "";
+    return ["Work", "Spare", "Third", "Server"].filter(t => line.includes(`${t} hasn't said when it resets`) || line.includes(`${t} can't reply now`)).join();
+  }
+
+  private static async movesAsync(host: CoreHost, chat: Chat): Promise<number> {
+    const replies = await host.messages.listAsync(new MessageListParams(chat.id, null));
+    return replies.flatMap(t => t.details).filter(t => t.kind === DetailKind.Note).length;
   }
 
   private static async shownAsync(host: CoreHost, chat: Chat): Promise<string> {

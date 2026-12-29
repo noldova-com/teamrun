@@ -5052,6 +5052,7 @@ A person with two or more accounts of one provider can put them in an order, and
   `ReplySustain.keepWorksOnAsync` moves the order on as a reply starts on another of its accounts, and `AccountOrders.moveOnAsync` does so only from the account the reply left, so several replies that stop at once move it once.
 - An account that doesn't offer the teammate's model is skipped; when none of the accounts left offers it, the teammate stays where it is, and its stopped line says why as always.
   When that account is the one in use, only that teammate takes the next one, and the order stays.
+  `ReplySustain` stores the account the teammate went on with as its `worksOn`, and `AccountOrder.placeOf` keeps the teammate on it while it has usage and the one in use is still skipped.
   A list of models that can't be read or is partial refuses nothing.
 - The order never moves by itself to an account whose limits TeamRun can't read, on a server address of its own or of a kind with `reportsLimits` off, as such an account is often paid per use; a teammate's Sustain list refuses it too.
   The person can still switch to it by hand, and the order then stays there.
