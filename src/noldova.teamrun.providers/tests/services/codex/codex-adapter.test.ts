@@ -582,6 +582,23 @@ export class CodexAdapterTests {
     Assert.areEqual(0, listener.asks.length);
   }
 
+  @TestMethod
+  public async sendsNothingToACheckThatEndedWhileItWasBeingConfirmed(): Promise<void> {
+    await using host = new CodexTestHost();
+    const directory = host.directory.path;
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_EARLY_REQUEST: directory });
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.askIsolated(CodexAdapterTests.answering(host, "echo", async () => {
+      writeFileSync(join(directory, "confirming"), "");
+      await Wait.until(() => existsSync(join(directory, "answered")), "Codex got no answer to its early request.");
+    }), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${TurnOutcome.Failed} false ${Resources.codexUsedTool}`, `${String(result?.outcome)} ${String(result?.isSent)} ${String(result?.error)}`);
+    Assert.areEqual("true false 0", `${existsSync(join(directory, "answered"))} ${existsSync(join(directory, "turn-started"))} ${listener.texts.length}`);
+  }
+
   private static answering(host: CodexTestHost, prompt: string, confirm: () => Promise<void>): TurnRequest {
     return TurnRequest.answering(null, host.directory.path, prompt, new RequestedSettings("codex", null, null), confirm);
   }

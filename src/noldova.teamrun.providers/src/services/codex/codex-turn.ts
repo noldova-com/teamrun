@@ -200,13 +200,13 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
     switch (method) {
       case Resources.itemStartedNotification:
-        this.refuseTool(params.readObject(Resources.itemField).readNonBlankString(Resources.typeField));
-        await this.handleStartedAsync(params.readObject(Resources.itemField));
+        await this.handleItemAsync(params, t => this.handleStartedAsync(t));
         break;
       case Resources.itemCompletedNotification:
-        this.refuseTool(params.readObject(Resources.itemField).readNonBlankString(Resources.typeField));
-        await this.flushAsync();
-        await this.handleCompletedItemAsync(params.readObject(Resources.itemField));
+        await this.handleItemAsync(params, async t => {
+          await this.flushAsync();
+          await this.handleCompletedItemAsync(t);
+        });
         break;
       case Resources.agentMessageDeltaNotification:
         this.stream.append(params.readNonBlankString(Resources.itemIdField), DetailKind.Text, params.readString(Resources.deltaField));
@@ -221,7 +221,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
         await this.handleErrorAsync(params);
         break;
       case Resources.turnPlanUpdatedNotification:
-        this.refuseTool(method);
+        this.refuse(Resources.codexUsedTool);
         await this.flushAsync();
         await this.handlePlanAsync(params);
         break;
@@ -242,7 +242,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   public async handleServerRequest(method: string, params: JsonReader, signal: AbortSignal): Promise<JsonValue> {
     if (this.isTextOnly) {
-      this.refuseTool(method);
+      this.refuse(Resources.codexUsedTool);
       throw new UnsupportedServerRequestException(method);
     }
     this.countAsks(1);
@@ -291,11 +291,24 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     }
   }
 
-  private refuseTool(used: string): void {
-    if (!this.isTextOnly || Resources.codexTextItemTypes.includes(used))
+  private async handleItemAsync(params: JsonReader, handle: (item: JsonReader) => Promise<void>): Promise<void> {
+    try {
+      const item = params.readObject(Resources.itemField);
+      if (!Resources.codexTextItemTypes.includes(item.readNonBlankString(Resources.typeField)))
+        this.refuse(Resources.codexUsedTool);
+      await handle(item);
+    }
+    catch (error) {
+      this.refuse(Resources.codexItemUnreadable);
+      throw error;
+    }
+  }
+
+  private refuse(error: string): void {
+    if (!this.isTextOnly)
       return;
     this.stopping = true;
-    this.settle(TurnOutcome.Failed, Resources.codexUsedTool);
+    this.settle(TurnOutcome.Failed, error);
   }
 
   private countAsks(change: number): void {

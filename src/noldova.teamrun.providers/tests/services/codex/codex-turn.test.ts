@@ -697,14 +697,54 @@ export class CodexTurnTests {
       tool: "t", arguments: {}, query: "q", path: "/w/a.png", receiverThreadIds: [], agentsStates: {} };
     for (const method of ["item/started", "item/completed"]) {
       const listener = new RecordingTurnListener();
-      const turn = new CodexTurn("t-1", listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new CodexItemReader(), new DeltaStream(listener, 1),
-        null, null, null, null, true);
+      const turn = CodexTurnTests.createTextOnlyTurn(listener);
 
       await turn.handleNotificationAsync(method, JsonReader.fromValue({ threadId: "t-1", item }));
 
       Assert.areEqual(`${type} ${method} ${isText ? "null null" : `${TurnOutcome.Failed} ${Resources.codexUsedTool}`}`,
         `${type} ${method} ${String(turn.outcome)} ${String(turn.error)}`);
     }
+  }
+
+  @TestMethod
+  @TestData("no item", {})
+  @TestData("no type", { item: { id: "i1", text: "Done." } })
+  @TestData("a blank type", { item: { id: "i1", type: " ", text: "Done." } })
+  @TestData("a type that is no text", { item: { id: "i1", type: 7, text: "Done." } })
+  public async endsATextOnlyTurnAtAnItemItCannotRead(name: string, part: JsonObject): Promise<void> {
+    for (const method of ["item/started", "item/completed"]) {
+      const turn = CodexTurnTests.createTextOnlyTurn(new RecordingTurnListener());
+
+      await Assert.throwsAsync(() => turn.handleNotificationAsync(method, JsonReader.fromValue({ threadId: "t-1", ...part })), Error);
+      await CodexTurnTests.answerAsync(turn);
+
+      Assert.areEqual(`${name} ${method} ${TurnOutcome.Failed} ${Resources.codexItemUnreadable} true`,
+        `${name} ${method} ${String(turn.outcome)} ${String(turn.error)} ${turn.stopsCodex}`);
+    }
+  }
+
+  @TestMethod
+  @TestData("item/commandExecution/requestApproval")
+  @TestData("agentMessage")
+  @TestData("reasoning")
+  public async endsATextOnlyTurnAtAnyRequestWhateverItsName(method: string): Promise<void> {
+    const turn = CodexTurnTests.createTextOnlyTurn(new RecordingTurnListener());
+
+    await Assert.throwsAsync(() => turn.handleServerRequest(method, JsonReader.fromValue({ threadId: "t-1" }), new AbortController().signal),
+      UnsupportedServerRequestException);
+    await CodexTurnTests.answerAsync(turn);
+
+    Assert.areEqual(`${TurnOutcome.Failed} ${Resources.codexUsedTool} true`, `${String(turn.outcome)} ${String(turn.error)} ${turn.stopsCodex}`);
+  }
+
+  private static async answerAsync(turn: CodexTurn): Promise<void> {
+    await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1", item: { id: "a1", type: "agentMessage", text: "Done." } }));
+    await turn.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-1", turn: { id: "turn-1", status: "completed" } }));
+  }
+
+  private static createTextOnlyTurn(listener: RecordingTurnListener): CodexTurn {
+    return new CodexTurn("t-1", listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new CodexItemReader(), new DeltaStream(listener, 1),
+      null, null, null, null, true);
   }
 
   private static createTurn(listener: RecordingTurnListener, threadId: string = "t-1", keyLabel: string | null = null, serverAddress: string | null = null,

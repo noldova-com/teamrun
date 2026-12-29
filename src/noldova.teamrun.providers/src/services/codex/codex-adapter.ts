@@ -1171,7 +1171,7 @@ export class CodexAdapter implements IProviderAdapter {
         else
           turn.interrupt();
       }
-      else if (!Object.isNull(confirm) && !await CodexAdapter.isConfirmedAsync(confirm, failures, signal)) {
+      else if (!Object.isNull(confirm) && !await CodexAdapter.isConfirmedAsync(confirm, turn, failures, signal)) {
         isSent = false;
         turn.interrupt();
       }
@@ -1353,9 +1353,9 @@ export class CodexAdapter implements IProviderAdapter {
     return Object.isNull(collaboration) ? {} : { [Resources.codexCollaborationModeField]: collaboration };
   }
 
-  private static async isConfirmedAsync(confirm: () => Promise<void>, failures: unknown[], signal: AbortSignal): Promise<boolean> {
+  private static async isConfirmedAsync(confirm: () => Promise<void>, turn: CodexTurn, failures: unknown[], signal: AbortSignal): Promise<boolean> {
     failures.push(...await CodexAdapter.failuresOfAsync(confirm));
-    return failures.length === 0 && !signal.aborted;
+    return failures.length === 0 && !signal.aborted && !turn.isComplete;
   }
 
   private static async failuresOfAsync(step: () => Promise<void>): Promise<readonly unknown[]> {

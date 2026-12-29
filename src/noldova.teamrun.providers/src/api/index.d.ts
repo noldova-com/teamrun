@@ -3712,6 +3712,10 @@ export declare class Resources {
    */
   public static readonly codexUsedTool: string;
   /**
+   * Why a turn that only reads its text ended when Codex sent a part of its answer that TeamRun can't read.
+   */
+  public static readonly codexItemUnreadable: string;
+  /**
    * The items a turn that only reads its text may have: its question, thinking, text and a compaction.
    */
   public static readonly codexTextItemTypes: readonly string[];

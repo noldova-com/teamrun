@@ -356,6 +356,8 @@ export class FakeCodexAppServer {
           this.fail(id, -32602, "cannot unarchive");
         break;
       case "turn/start":
+        if (process.env["TEAMRUN_FAKE_CODEX_EARLY_REQUEST"] !== undefined)
+          writeFileSync(join(process.env["TEAMRUN_FAKE_CODEX_EARLY_REQUEST"], "turn-started"), "");
         this.handleTurnStart(id, params);
         break;
       case "thread/compact/start":
@@ -644,6 +646,19 @@ export class FakeCodexAppServer {
     this.storedSettings.set(`thread-${this.threadCounter}`, stored);
     this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider(),
       ...FakeCodexAppServer.isolationOf(params) });
+    const early = process.env["TEAMRUN_FAKE_CODEX_EARLY_REQUEST"];
+    if (early !== undefined)
+      this.askBeforeTheTurn(early, `thread-${this.threadCounter}`);
+  }
+
+  private askBeforeTheTurn(directory: string, threadId: string): void {
+    const polling = setInterval(() => {
+      if (!existsSync(join(directory, "confirming")))
+        return;
+      clearInterval(polling);
+      void this.ask("item/commandExecution/requestApproval", { threadId, turnId: "turn-early", itemId: "cmd-early", command: "ls" })
+        .then(() => writeFileSync(join(directory, "answered"), ""));
+    }, 20);
   }
 
   private static isolationOf(params: Json): Json {

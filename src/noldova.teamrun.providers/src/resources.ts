@@ -673,6 +673,7 @@ export class Resources {
   };
   public static readonly codexNotIsolated: string = "Codex didn't start in its isolated mode, so TeamRun sent it nothing.";
   public static readonly codexUsedTool: string = "Codex started a tool in a turn that only reads the text it gets, so TeamRun ended the turn.";
+  public static readonly codexItemUnreadable: string = "Codex sent a part of its answer that TeamRun can't read, so TeamRun ended the turn.";
   public static readonly codexNoToolsConfig: JsonObject = {
     plugins: {},
     notify: [],
