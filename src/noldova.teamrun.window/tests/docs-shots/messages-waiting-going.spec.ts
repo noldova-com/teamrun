@@ -39,12 +39,15 @@ describe("the messages page's docs shot of a waiting message that is being sent"
     list.root.style.boxSizing = "border-box";
     list.root.style.width = "736px";
     list.root.style.zoom = "2";
-    list.root.style.padding = "12px";
+    list.root.style.padding = "12px 100px 12px 12px";
     list.root.style.backgroundColor = "var(--nol-panel)";
     await list.listAsync("c1", WaitingMessagesFixture.waiting("w1", "Leave out the archived notes, since nobody reads them any more. Check the rest.").withGoing());
 
-    expect(WaitingMessagesFixture.present(list.rows[0]?.querySelector<HTMLButtonElement>(".nol-teamrun-waiting-menu")).disabled).toBe(true);
-    await userEvent.hover(WaitingMessagesFixture.present(list.states[0]));
+    const menu = WaitingMessagesFixture.present(list.rows[0]?.querySelector<HTMLButtonElement>(".nol-teamrun-waiting-menu"));
+    expect(menu.disabled).toBe(true);
+    await userEvent.tab();
+    WaitingMessagesFixture.present(list.states[0]).focus();
+    expect(document.activeElement).toBe(list.states[0]);
     await Wait.until(() => expect(WaitingMessagesFixture.tooltip ?? "").toBe("This message is being sent."));
     const tip = WaitingMessagesFixture.present(document.querySelector<HTMLElement>(".cdk-overlay-container nol-tooltip"));
     tip.style.transformOrigin = "bottom right";
@@ -54,6 +57,9 @@ describe("the messages page's docs shot of a waiting message that is being sent"
     expect(shown.bottom).toBeLessThanOrEqual(WaitingMessagesFixture.box(list.states[0]).top);
     expect(shown.left).toBeGreaterThanOrEqual(root.left);
     expect(shown.right).toBeLessThanOrEqual(root.right);
-    await DocsShot.takeAsync("messages-waiting-going", list.root);
+    await DocsShot.takeAsync("messages-waiting-going", list.root, false, async () => {
+      await Wait.until(() => expect(menu.checkVisibility({ opacityProperty: true, visibilityProperty: true })).toBe(true));
+      expect(WaitingMessagesFixture.tooltip).toBe("This message is being sent.");
+    });
   });
 });
