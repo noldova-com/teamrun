@@ -223,6 +223,33 @@ describe("WaitingMessagesComponent", () => {
     expect(Waiting.action("edit").getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("offers nothing for a message that is being sent, also in a menu that was open, says so in Waiting's tooltip, and moves nothing in its row", async () => {
+    PointedRow.applyLook();
+    await list.renderAsync();
+    const first = Waiting.waiting("w1", "look again", MessageDelivery.Steer);
+    await list.listAsync("c1", first, Waiting.waiting("w2", "then the docs"));
+    await Wait.until(() => expect(list.bubbles.map(t => t.querySelector(".nol-message-content")?.textContent?.trim())).toEqual(["look again", "then the docs"]),
+      MarkdownWait.coldImport);
+    const actions = (): boolean[] => ["edit", "send-now", "remove"].map(t => Waiting.action(t).getAttribute("aria-disabled") === "true");
+    const menus = (): boolean[] => list.rows.map(t => Waiting.present(t.querySelector<HTMLButtonElement>(".nol-teamrun-waiting-menu")).disabled);
+    const places = (): string[] => [...list.root.querySelectorAll(".nol-teamrun-waiting-row, .nol-teamrun-waiting-row *")]
+      .map(t => JSON.stringify(Waiting.box(t)));
+    await list.menuOfAsync(0);
+    const before = [actions(), menus(), places()];
+
+    await list.listAsync("c1", first.withGoing(), Waiting.waiting("w2", "then the docs"));
+    const open = actions();
+    await list.clickAsync(Waiting.action("remove"));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.hover(Waiting.present(list.states[0]));
+    await Wait.until(() => expect(Waiting.tooltip).toBe(Resources.waitingGoingNote));
+
+    expect(before.slice(0, 2)).toEqual([[false, false, false], [false, false]]);
+    expect([open, menus()]).toEqual([[true, true, true], [true, false]]);
+    expect(places()).toEqual(before[2]);
+    expect(context.count(MethodName.WaitingMessageRemove)).toBe(0);
+  });
+
   it("offers no Edit for a message whose text the runtime clipped, since saving its preview would lose the rest, but still Send now and Remove", async () => {
     await list.renderAsync();
     const clipped = WaitingMessage.fromJson({ ...Waiting.waiting("w1", "x".repeat(4_096)).toJson(),

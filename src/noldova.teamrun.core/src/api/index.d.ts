@@ -3258,7 +3258,7 @@ export interface IBackgroundTasksService {
    * Finds the replies that started some of a conversation's tasks, for a turn that their ends start.
    * @param chatId The conversation.
    * @param taskIds The provider's ids of the tasks.
-   * @returns The ids of those replies, each once; none for a task that isn't known since TeamRun started, or that was cleared.
+   * @returns The ids of those replies, each once; none for a task that isn't known since TeamRun started. A cleared task's reply stays known.
    */
   ownersOf(chatId: string, taskIds: readonly string[]): readonly string[];
 
@@ -6622,6 +6622,8 @@ export declare class Resources {
   public static readonly heldField: string;
   public static readonly cancelledField: string;
   public static readonly leftField: string;
+  public static readonly endedAtField: string;
+  public static readonly startedAtField: string;
   public static readonly reminderCutLength: number;
   public static readonly reminderCheckInterval: number;
   public static readonly reminderLead: number;
@@ -19684,10 +19686,12 @@ export declare class SessionReminder {
    * @param isHeld Whether the person stopped the teammate's reply, and the teammate hasn't run since.
    * @param isCancelled Whether the person cancelled it while its session keeps it; `false` by default.
    * @param isLeft Whether a rewind took the chat out of its session, so TeamRun starts its turn; `false` by default.
+   * @param endedAt When its last run started or its session stopped listing it, or `null`, the default, while it waits. An ended one only stays known.
+   * @param startedAt When TeamRun started its latest run itself, or `null`, the default, when the session did or it hasn't run.
    */
   public constructor(id: string, chatId: string, teammateId: string | null, kind: string, sessionId: string, sourceMessageId: string, setByMessageId: string,
     hop: number, turns: number, createdAt: number, reportedAt: number, reminder: TurnReminder, isMissed?: boolean, isHeld?: boolean, isCancelled?: boolean,
-    isLeft?: boolean);
+    isLeft?: boolean, endedAt?: number | null, startedAt?: number | null);
 
   /** Reads a stored reminder. */
   public static fromJson(value: unknown): SessionReminder;
@@ -19708,6 +19712,8 @@ export declare class SessionReminder {
   public readonly isHeld: boolean;
   public readonly isCancelled: boolean;
   public readonly isLeft: boolean;
+  public readonly endedAt: number | null;
+  public readonly startedAt: number | null;
 
   public get dueAt(): number;
 
@@ -19767,6 +19773,41 @@ export declare class SessionReminder {
   public asks(prompt: string): boolean;
 
   /**
+   * The reminder after its last run, or once its session stopped listing it: it waits no more, and stays known since a provider may still run it.
+   * @param now The time in milliseconds since 1970.
+   */
+  public ended(now: number): SessionReminder;
+
+  /**
+   * The reminder after a run.
+   * @param startedAt When TeamRun started that run itself, or `null` when the session did.
+   */
+  public startedBySelf(startedAt: number | null): SessionReminder;
+
+  /**
+   * Tells whether TeamRun started its latest run itself, so recently that its session may still start the same run.
+   * @param since The earliest time whose run may still start, as `BusyTimes.idleSince` tells.
+   */
+  public wasStartedBySelf(since: number): boolean;
+
+  /**
+   * Tells whether a turn that TeamRun didn't start ended it after TeamRun started another one's run. The provider names no reminder, so that turn may
+   * have been another reminder's.
+   */
+  public endedInTurnAfter(other: SessionReminder): boolean;
+
+  /** Tells whether its next run may start now: from two minutes before its time. */
+  public isDueAt(now: number): boolean;
+
+  /**
+   * Tells whether a provider may run the reminder now: from two minutes before its time, a repeating one also while its last time, and an ended one
+   * while its end or its time, isn't before `since`.
+   * @param now The time in milliseconds since 1970.
+   * @param since The earliest time whose run may still start, as `BusyTimes.idleSince` tells.
+   */
+  public mayRunAt(now: number, since: number): boolean;
+
+  /**
    * This reminder at the run its open session can start next, or `null` when that session starts none: a run whose time passed before the session was
    * opened doesn't start in it, except a repeating reminder's, for which the session has two minutes.
    * @param openedAt When its session was opened, or `null` when that isn't known, which leaves the reminder as it is.
@@ -19784,6 +19825,23 @@ export declare class SessionReminder {
 }
 
 /**
+ * Knows when each teammate's turns ran in each chat since TeamRun started: a session starts a due reminder only between two turns, so the time of a turn
+ * doesn't count against the reminder.
+ */
+export declare class BusyTimes {
+  public constructor(timer: ITimer);
+
+  /** Notes that a teammate's turn in a chat began; one noted already changes nothing. */
+  public begin(chatId: string, teammateId: string | null, turn: object): void;
+
+  /** Notes that it ended. */
+  public end(chatId: string, teammateId: string | null, turn: object): void;
+
+  /** The time from which on the teammate was without a turn in the chat for 35 minutes in all until `now`. */
+  public idleSince(chatId: string, teammateId: string | null, now: number): number;
+}
+
+/**
  * Stores the reminders that wait in the chats' sessions.
  */
 export declare class SessionReminders {
@@ -19793,11 +19851,13 @@ export declare class SessionReminders {
    * @param messages The messages, whose dividers tell whether a session was reset.
    * @param log Where a reminder that can't be read is noted once.
    * @param changed Called after reminders were reported.
+   * @param busyTimes When each teammate's turns ran, since a due reminder waits for them.
    * @param events Where `RemindersChanged` is published, or `null`, the default, for nowhere.
    */
-  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void, events?: IEventSink | null);
+  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void, busyTimes: BusyTimes,
+    events?: IEventSink | null);
 
-  /** Lists all stored reminders, also those the person cancelled. */
+  /** Lists all waiting reminders, also those the person cancelled, without the ended ones. */
   public listAsync(transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
 
   /** Lists the stored reminders the person didn't cancel. */
@@ -19827,7 +19887,8 @@ export declare class SessionReminders {
   /**
    * Tells whether the turn that a session is about to start with a text is a cancelled reminder's. Of reminders with one of these texts, the one that is
    * due first decides, without the runs whose time passed before the session was opened. A repeating one moves to its next run, where it's refused
-   * again.
+   * again. The turn of a reminder whose run TeamRun started itself is refused too, unless another run with such a text is due, or a later turn that
+   * may have been another reminder's ended one with such a text.
    */
   public refusesAsync(source: Message, prompts: readonly string[], now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean>;
 
@@ -19835,12 +19896,19 @@ export declare class SessionReminders {
   public isUnchangedAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
 
-  /** Finds the reminder whose turn a provider starts now in the session of a reply: the one that is due first, up to two minutes early. */
-  public firedAsync(source: Message, now: number): Promise<SessionReminder | null>;
+  /** Lists the reminders whose turn a provider may start now in the session of a reply, up to two minutes early, the one that is due first at the start. */
+  public dueAsync(source: Message, now: number): Promise<readonly SessionReminder[]>;
 
   /**
-   * Stores a report: new reminders are added, known ones updated, and cancelled ones and those its session kept and no longer lists removed. One
-   * whose time passed while the session was starting stays, as missed.
+   * Lists the replies that set a reminder whose turn a provider may start now, since it doesn't name the one it starts: also of repeating ones that
+   * moved to their next run, of cancelled ones and of ended ones, for 35 minutes in which the teammate had no turn there.
+   */
+  public possibleOwnerIdsAsync(source: Message, now: number): Promise<readonly string[]>;
+
+  /**
+   * Stores a report: new reminders are added, known ones updated, and cancelled ones and those its session kept and no longer lists removed, or ended
+   * where they may have run. One whose time passed while the session was starting stays, as missed. An ended one that the session still lists waits
+   * again under the reply that set it, unless TeamRun started its run itself.
    */
   public keepAsync(source: Message, kind: string, hop: number, turns: number, report: ReminderReport): Promise<void>;
 
@@ -19859,8 +19927,14 @@ export declare class SessionReminders {
   public leaveAsync(chatId: string, sessions: ReadonlySet<string>, transaction: SqlTransaction): Promise<void>;
   public updateAsync(reminder: SessionReminder, transaction?: SqlTransaction): Promise<void>;
 
-  /** Moves a repeating reminder to its next run, and removes a one-time one, as it's stored now. One that is due at another time by now stays. */
-  public moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Moves a repeating reminder to its next run, and ends a one-time one, as it's stored now. One that is due at another time by now stays.
+   * @param reminder The reminder as it was read.
+   * @param now The time in milliseconds since 1970.
+   * @param transaction The transaction.
+   * @param isStartedBySelf Whether TeamRun starts the run itself, so that the session's own is refused; `false` by default.
+   */
+  public moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction, isStartedBySelf?: boolean): Promise<void>;
 
   /** Moves a reminder on without starting a reply, unless it was cancelled, held, released or moved since it was read. */
   public passOverAsync(reminder: SessionReminder, now: number): Promise<void>;
@@ -25077,8 +25151,12 @@ export declare class PushRecorder implements IEventListener {
 /** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. The run looks at the
  * clones at most once a minute and reads a log again only when its file has changed. */
 export declare class EarlierPushes {
-  /** @param lookInterval How long, in milliseconds, the run goes on with what it saw of the clones and their log files; a minute by default. */
-  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer, lookInterval?: number);
+  /**
+   * @param background Reads the saved messages; the connection by default, which holds the app's other work until a read ends.
+   * @param lookInterval How long, in milliseconds, the run goes on with what it saw of the clones and their log files; a minute by default.
+   */
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, background?: IBackgroundReader, timer?: ITimer,
+    lookInterval?: number);
   /** Reads until every saved reply is read or the signal stops it. A reply that can't be recorded is left to `OwedPushes`. */
   public runAsync(signal: AbortSignal): Promise<void>;
 }
@@ -25278,7 +25356,8 @@ export declare class CommitTextReader implements IEventListener {
 
 /** Records which issues messages name to teammates: a reply's question when the reply starts, and a message that goes into a running reply. */
 export declare class IssueRecorder implements IEventListener {
-  public constructor(context: DatabaseContext, messages: MessagesService, events: IEventSink, log: ILog, timer?: ITimer);
+  /** @param background Reads the messages saved before; the connection by default, which holds the app's other work until a read ends. */
+  public constructor(context: DatabaseContext, messages: MessagesService, events: IEventSink, log: ILog, background?: IBackgroundReader, timer?: ITimer);
   public onEvent(event: Event): void;
   /** Settles when what was heard so far is recorded. */
   public whenIdleAsync(): Promise<void>;
@@ -26604,6 +26683,10 @@ export declare class ModeGateItem {
    * The handed teammate whose own Plan first a helper's ask is checked against, or `null` for the reply's own.
    */
   public readonly planner: HelperPlanner | null;
+  /**
+   * The replies that set the reminder or started the work a turn starts from, whose limits count instead of the reply's; empty where the reply's own count.
+   */
+  public readonly ownerIds: readonly string[];
 
   /**
    * Creates the item.
@@ -26614,9 +26697,10 @@ export declare class ModeGateItem {
    * @param planning Whether the reply plans first.
    * @param leftPlan Whether the reply planned first and has left its plan mode since the person approved the plan.
    * @param planner The handed teammate whose own Plan first the check reads for a helper's ask, or `null` (the default) for the reply's.
+   * @param ownerIds The replies that set the reminder or started the work a turn starts from, whose limits count instead of the reply's; none by default.
    */
   public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan?: boolean,
-    planner?: HelperPlanner | null);
+    planner?: HelperPlanner | null, ownerIds?: readonly string[]);
 }
 
 /**

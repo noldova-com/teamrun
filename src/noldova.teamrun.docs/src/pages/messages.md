@@ -461,6 +461,16 @@ Each one's menu, which shows when you point at the message, and always when the 
 - **Send now:** stop the replies and send it at once.
 - **Remove:** take it back.
 
+While TeamRun is sending a waiting message, its menu is gray and Up doesn't open it.
+Point at **Waiting** to read "This message is being sent."
+If the reply can't take the message, it waits again and you can change it as before.
+
+![A waiting message whose menu is gray, with the tip of its Waiting open: This message is being sent](/screenshots/messages-waiting-going.png)
+
+If the message goes out while you're editing it, the edit closes and the message stands in the chat as it was sent.
+Text you had changed stays in the message box, below a draft that was already there, and you can send it as a new message.
+Text you hadn't changed isn't kept a second time.
+
 If TeamRun shows only a preview of a long waiting message, you can send the whole message or remove it.
 **Edit** is unavailable so the preview can't replace the full text.
 
@@ -475,7 +485,8 @@ A reminder that came due while TeamRun was closed or the computer slept starts i
 **Background tasks** lists the reminders that wait, and you can [cancel one](approving.md#reminders-that-wait) there.
 You can also ask the teammate to cancel one: it finds all its reminders in the chat, also those it set before its session was renewed.
 
-When you stopped the teammate's last reply or turned its provider off, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
+When a provider is turned off, its teammate's reminders start on the next provider of the teammate's [Sustain](sustain.md) list.
+When you stopped the teammate's last reply, or no provider it has can reply, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
 A repeating reminder ends by itself, 7 or 30 days after it was set, depending on the version of Claude Code that set it.
 
 ![A reply that says 1 reminder on the line under the teammate's name, and a row that says Reminder for 12:08 PM and that its provider is turned off](/screenshots/messages-reminders-closed.png)

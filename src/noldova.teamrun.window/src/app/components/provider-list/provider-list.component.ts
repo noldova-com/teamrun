@@ -36,6 +36,7 @@ export class ProviderListComponent {
   public readonly between: InputSignal<TemplateRef<unknown> | null> = input<TemplateRef<unknown> | null>(null);
   public readonly empty: InputSignal<string> = input.required<string>();
   public readonly rowStep: InputSignal<TemplateRef<{ $implicit: ProviderRow }> | null> = input<TemplateRef<{ $implicit: ProviderRow }> | null>(null);
+  public readonly rowTools: InputSignal<TemplateRef<{ $implicit: ProviderRow }> | null> = input<TemplateRef<{ $implicit: ProviderRow }> | null>(null);
   public readonly rowActions: InputSignal<TemplateRef<{ $implicit: ProviderRow }> | null> = input<TemplateRef<{ $implicit: ProviderRow }> | null>(null);
   public readonly asking: InputSignal<string | null> = input<string | null>(null);
   public readonly question: InputSignal<string> = input<string>("");
@@ -43,6 +44,7 @@ export class ProviderListComponent {
   public readonly resetAction: InputSignal<TemplateRef<{ $implicit: ResetChoice }> | null> = input<TemplateRef<{ $implicit: ResetChoice }> | null>(null);
   public readonly resetNotes: InputSignal<ReadonlyMap<string, ResetNote>> = input<ReadonlyMap<string, ResetNote>>(new Map<string, ResetNote>());
   public readonly kindActions: InputSignal<TemplateRef<{ $implicit: ProviderListGroup }> | null> = input<TemplateRef<{ $implicit: ProviderListGroup }> | null>(null);
+  public readonly kindFooter: InputSignal<TemplateRef<{ $implicit: ProviderListGroup }> | null> = input<TemplateRef<{ $implicit: ProviderListGroup }> | null>(null);
   public readonly foundActions: InputSignal<TemplateRef<{ $implicit: ProviderFoundRow }> | null> = input<TemplateRef<{ $implicit: ProviderFoundRow }> | null>(null);
 
   protected readonly resources: typeof Resources = Resources;

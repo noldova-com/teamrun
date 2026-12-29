@@ -142,7 +142,8 @@ The **⋯** at a row's end has only what applies:
 - **Edit…** lets you rename the provider, choose another profile folder or select an [API key](settings.md#api-keys) for [Claude Code](#claude-code), [Codex](#codex) or [Pi](#pi).
 - **Check again**;
 - **Show profile folder**;
-- **Disable**: TeamRun stops checking it and reading its usage, and its teammates can't reply until you **Enable** it again;
+- **Disable**: TeamRun stops checking it and reading its usage until you **Enable** it again.
+  Until then, its teammates reply only with another provider, such as the next one in their [Sustain](sustain.md) list;
 - **Remove…**: asks first, names each teammate that uses the provider, and says where each one goes on or that they will stop answering.
   A teammate with [Sustain](sustain.md) on goes on with the next provider in their list, as [Removing a provider](sustain.md#removing-a-provider) says.
   Its folder and sign-in stay on your computer.
@@ -179,6 +180,38 @@ Some take one provider only:
 - **An added ACP agent:** one provider per agent.
 
 A teammate can carry on with another account when one runs out: see [When usage runs out](sustain.md).
+
+### One account at a time
+
+With two or more accounts of Claude Code or Codex, all teammates on them can work on the same account until it's used up, and then go on together with the next one.
+It's off until you turn it on.
+
+1. In **Your providers**, turn on **One account at a time** beside the provider's name.
+2. Put the accounts in your order with the arrows of each row.
+
+![Three Claude Code accounts in one order: the one in use, the next one, when each resets, the arrows and Use now](/screenshots/providers-order.png)
+
+- **In use** marks the account every teammate works on now, and **Next** the one they go on with.
+  Under each account stands when its usage resets.
+- **Use now** puts all teammates on that account with their next reply.
+  An account that is used up can't be chosen.
+- An account that doesn't offer a teammate's model is skipped by that teammate, and its row says which model is missing.
+  When none of the accounts left offers it, the teammate stays where it is.
+- The teammates never go by themselves to an account whose limits TeamRun can't read, such as one on your own server address, since it's often paid per use.
+  **Use now** still puts them there.
+- **Leave out of the order**, in a row's menu, keeps an account for other work; **Include** takes it in again.
+  Two accounts that are turned on always stay in the order, and one you add later starts left out.
+  When fewer than two are left, such as after you remove one, each teammate uses its own account until the order has two again.
+- **Go on with the account whose usage resets soonest, not the next in the list** is on at first.
+  With it off, the next one in your order comes, and after the last one the first again.
+
+The teammates stay on an account until it's used up, also when an earlier one has usage again.
+The chat goes on in the same session as with [Sustain](sustain.md), and a line in it says which account all teammates moved to, and why.
+
+It counts for each teammate whose own account is in the order.
+A teammate keeps an account you chose with [Move to provider](sustain.md#moving-a-teammate-yourself), for all its chats or for one, until that one is used up.
+In a chat where you chose another account in the menu under the message box, it stays on that one.
+A teammate's own Sustain list comes after the order, once all its accounts are used up.
 
 ## Updates
 

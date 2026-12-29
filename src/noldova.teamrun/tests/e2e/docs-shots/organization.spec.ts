@@ -15,7 +15,7 @@ import { DocsStatusBar } from "../fixtures/docs-status-bar.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
 import { test } from "../fixtures/teamrun-app.fixture.ts";
 
-test("the organization pages' shots: the tree, the Explorer, the canvas controls, Cards show, a card's details, a team message, one teammate and editing",
+test("the organization pages' shots: the tree, the canvas controls, Cards show, a card's details, a team message, one teammate and editing",
   async ({ app }) => {
     const scene = new DocsScene();
     const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
@@ -27,10 +27,6 @@ test("the organization pages' shots: the tree, the Explorer, the canvas controls
     await page.getByRole("menuitem", { name: "Open organization", exact: true }).click();
     const view = page.locator("nol-teamrun-organization-view");
     await expect(view.getByRole("group", { name: DocsTeam.TESTER, exact: true })).toBeVisible({ timeout: 60_000 });
-    if (await row.getAttribute("aria-expanded") === "false")
-      await row.locator(".nol-teamrun-twistie").click();
-    await expect(explorer.getByRole("treeitem", { name: "App", exact: true })).toBeVisible();
-    await DocsShot.takeAsync(page, "organization-explorer", explorer);
     await ChatDocks.collapseDockAsync(page, "Left");
     await ChatDocks.collapseDockAsync(page, "Right");
     await view.locator(".nol-canvas-fit").click();

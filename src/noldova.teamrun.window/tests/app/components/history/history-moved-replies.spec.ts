@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { TestBed } from "@angular/core/testing";
+
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
@@ -52,6 +54,42 @@ describe("HistoryComponent with a reply that went on with another account", () =
     expect(feed.all(".nol-message-author")).toHaveLength(1);
     expect(line.top).toBeGreaterThanOrEqual(name.bottom);
     expect(line.top - name.bottom).toBeLessThan(AppearanceFixture.measureLook("space-4") * 2);
+  });
+
+  it("leaves the limit's message out while the reply goes on by itself, and shows it when no account could take over", async () => {
+    const limit = new MessageDetail(0, DetailKind.Error, "You've hit your usage limit.", null, OtherChatsFeed.at(1));
+    await movedAsync(false, [limit]);
+    const alone = [feed.shownTexts(".nol-message-author").length, feed.view.element().textContent?.includes(limit.text)];
+    feed.release();
+    TestBed.resetTestingModule();
+    await movedAsync(false, [step(0, 1), new MessageDetail(1, DetailKind.Error, limit.text, null, OtherChatsFeed.at(2))]);
+    const after = [feed.shownTexts(".nol-message-author").length, feed.view.element().textContent?.includes(limit.text)];
+    feed.release();
+    TestBed.resetTestingModule();
+    feed = new OtherChatsFeed().own("Check the release.", 0).replyWith([limit], 1, MessageStatus.Failed);
+    await feed.openAsync();
+    await feed.view.settleAsync();
+
+    expect([alone, after, feed.view.element().textContent?.includes(limit.text)]).toEqual([[1, false], [1, false], true]);
+  });
+
+  it.each([["keeps back the last error of a running reply", false, MessageStatus.Running, false], ["shows an error that a running reply worked on after", true, MessageStatus.Running, true],
+    ["shows an error that a reply worked on after before it moved", true, MessageStatus.Moved, true],
+    ["shows the last error of a failed reply", false, MessageStatus.Failed, true]])("%s", async (_name, worksOn, status, isShown) => {
+    const error = new MessageDetail(0, DetailKind.Error, "You've hit your usage limit.", null, OtherChatsFeed.at(1));
+    feed = new OtherChatsFeed().own("Check the release.", 0).replyWith(worksOn ? [error, step(1, 2)] : [error], 1, status);
+    await feed.openAsync();
+    await feed.view.settleAsync();
+
+    expect(feed.view.element().textContent?.includes(error.text)).toBe(isShown);
+  });
+
+  it("leaves out only the errors that ended a moved reply, not one it worked on after", async () => {
+    const lost = new MessageDetail(0, DetailKind.Error, "The connection was lost.", null, OtherChatsFeed.at(1));
+    const ends = ["You've hit your usage limit.", "The turn failed."].map((t, index) => new MessageDetail(index + 2, DetailKind.Error, t, null, OtherChatsFeed.at(3)));
+    await movedAsync(false, [lost, step(1, 2), ...ends]);
+
+    expect([lost, ...ends].map(t => feed.view.element().textContent?.includes(t.text))).toEqual([true, false, false]);
   });
 
   it("opens the line to when the full account resets and how the session went on, one under the other", async () => {

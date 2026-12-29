@@ -113,6 +113,8 @@ export class WaitingMessagesComponent {
   }
 
   protected noteOf(waiting: WaitingMessage): string {
+    if (waiting.isGoing)
+      return Resources.waitingGoingNote;
     if (!Object.isNull(waiting.hold))
       return Resources.formatSteerHeld(waiting.hold, this.steerer());
     const refusal = this.steerRefusal();

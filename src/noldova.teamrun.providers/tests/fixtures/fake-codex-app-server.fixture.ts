@@ -65,6 +65,7 @@ export class FakeCodexAppServer {
   private afterInterrupted: (() => void) | null = null;
   private streamsOnInterrupt: Json | null = null;
   private streamsDuringFlush: boolean = false;
+  private terminateRefused: boolean = false;
   private unarchiveRefused: boolean = false;
   private busyTries: number = 0;
   private forkTries: number = 0;
@@ -278,7 +279,7 @@ export class FakeCodexAppServer {
           this.fail(id, -32600, `session ${String(params["threadId"])} is archived. Run \`codex unarchive\` to unarchive it first.`);
         else if (params["threadId"] === "resumable" || (params["threadId"] === "archived" && this.unarchived.has("archived")))
           this.respond(id, { thread: { id: String(params["threadId"]) }, model: "gpt-5.6-sol", reasoningEffort: null,
-            modelProvider: FakeCodexAppServer.threadProvider() });
+            modelProvider: FakeCodexAppServer.threadProvider(), ...FakeCodexAppServer.isolationOf(params) });
         else if (params["threadId"] === "archived" || params["threadId"] === "stuck")
           this.fail(id, -32600, `session ${String(params["threadId"])} is archived. Run \`codex unarchive\` to unarchive it first.`);
         else if (params["threadId"] === "flaky" && (this.busyTries += 1) < 2)
@@ -356,6 +357,8 @@ export class FakeCodexAppServer {
           this.fail(id, -32602, "cannot unarchive");
         break;
       case "turn/start":
+        if (process.env["TEAMRUN_FAKE_CODEX_EARLY_REQUEST"] !== undefined)
+          writeFileSync(join(process.env["TEAMRUN_FAKE_CODEX_EARLY_REQUEST"], "turn-started"), "");
         this.handleTurnStart(id, params);
         break;
       case "thread/compact/start":
@@ -642,7 +645,25 @@ export class FakeCodexAppServer {
     const stored = { model: params["model"] ?? configured["model"] ?? "gpt-5.6-sol", reasoningEffort: config["model_reasoning_effort"] ?? configured["model_reasoning_effort"] ?? null,
       ...FakeCodexAppServer.tierOf(params) };
     this.storedSettings.set(`thread-${this.threadCounter}`, stored);
-    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider() });
+    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider(),
+      ...FakeCodexAppServer.isolationOf(params) });
+    const early = process.env["TEAMRUN_FAKE_CODEX_EARLY_REQUEST"];
+    if (early !== undefined)
+      this.askBeforeTheTurn(early, `thread-${this.threadCounter}`);
+  }
+
+  private askBeforeTheTurn(directory: string, threadId: string): void {
+    const polling = setInterval(() => {
+      if (!existsSync(join(directory, "confirming")))
+        return;
+      clearInterval(polling);
+      void this.ask("item/commandExecution/requestApproval", { threadId, turnId: "turn-early", itemId: "cmd-early", command: "ls" })
+        .then(() => writeFileSync(join(directory, "answered"), ""));
+    }, 20);
+  }
+
+  private static isolationOf(params: Json): Json {
+    return params["isolatedDynamicTools"] === true && process.env["TEAMRUN_FAKE_CODEX_ISOLATED"] !== "ignored" ? { isolatedDynamicTools: true } : {};
   }
 
   private resumeLoaded(id: number | string, params: Json): void {
@@ -854,7 +875,18 @@ export class FakeCodexAppServer {
       this.terminals.set(threadId, [...listed, { itemId: "tests", processId: "p-2", command: "npm test" }]);
       return;
     }
-    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "held" && !this.hasHeldList) {
+    const listing = process.env["TEAMRUN_FAKE_CODEX_LIST"];
+    if (listing === "oneCommand") {
+      if (!this.terminals.has(threadId))
+        this.terminals.set(threadId, [{ itemId: "server", processId: "p-1", command: "npm run dev" }]);
+      this.respond(id, { data: this.terminals.get(threadId) });
+      return;
+    }
+    if (listing === "holdRepeat" && this.hasHeldList) {
+      FakeCodexAppServer.mark("repeat-list", threadId);
+      return;
+    }
+    if ((listing === "held" || listing === "holdRepeat") && !this.hasHeldList) {
       this.hasHeldList = true;
       FakeCodexAppServer.holdUntilReleased("list", threadId, () => this.respond(id, { data: this.terminals.get(threadId) ?? [] }));
       return;
@@ -916,7 +948,8 @@ export class FakeCodexAppServer {
       }, 10);
       return;
     }
-    if (mode === "fail") {
+    if (mode === "fail" || (mode === "failOnce" && !this.terminateRefused)) {
+      this.terminateRefused = true;
       this.fail(id, -32000, "terminate refused");
       return;
     }

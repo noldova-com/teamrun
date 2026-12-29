@@ -21,6 +21,8 @@ It is off for a new teammate.
 
 ![The fallback order of a teammate, with the model and effort of the entry in use changed in its own fields](/screenshots/sustain-edit-entry.png)
 
+To put all teammates on one of your accounts at a time, without a list for each, see [One account at a time](providers.md#one-account-at-a-time).
+
 Your list stays when you turn Sustain off, so turning it back on needs nothing else.
 
 Each entry after the first says what a move to it does:
@@ -111,11 +113,11 @@ When no entry has usage left at a turn's start, the turn runs on the first entry
 - **In all its chats:** in the Explorer, under **Organizations**, open the teammate's row menu, choose **Move to provider** and the entry.
   Chats you moved with **Move to provider** before come along; only a chat where you chose its provider under the message box stays as it is.
 - **In one chat:** open that chat's row menu instead.
-  Each teammate in the chat that has the account in its own list moves, in that chat only; the menu says who stays.
+  Each teammate in the chat that has the account in its own list, or in its provider's [order](providers.md#one-account-at-a-time), moves, in that chat only; the menu says who stays.
 
 Each entry shows how much usage it has left and when it resets, when the provider gives those details, and the one in use is marked.
 One that is used up, turned off or signed out can't be chosen, and says so.
-**Move to provider** isn't shown for a teammate with Sustain off or with no entry after the first.
+**Move to provider** isn't shown for a teammate with Sustain off or with no entry after the first, unless its provider's accounts are in an [order](providers.md#one-account-at-a-time) that is on.
 
 A reply that is running ends on the account it started on; the next one runs on the entry you chose.
 There the teammate stays until that one is used up, also on another kind of provider, and then goes on as its list says.
@@ -176,6 +178,8 @@ A message you sent meanwhile gets its own reply after that one.
 
 What the teammate started before the move isn't lost.
 When a background command or a sub-agent of the earlier account ends, or a reminder set there is due, the teammate answers it on the entry it uses now.
+The same goes for an account you turn off meanwhile.
+When no entry can reply, the chat shows the command's or sub-agent's result and says why no reply started.
 
 When every entry has been tried or is out, nothing more starts.
 The reply ends with a line such as "Stopped: Claude Code · Work reached its usage limit", which says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".

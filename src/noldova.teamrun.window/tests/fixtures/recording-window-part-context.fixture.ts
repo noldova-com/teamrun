@@ -441,8 +441,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     const posted = new PostedNotice(replaced.at(0)?.id ?? String(this.notifications.length + 1), post, true);
     this.notifications.push(posted);
     const handle = new NotificationHandle(posted.id, () => {
-      for (const notice of this.notifications.filter(t => t.id === posted.id))
-        notice.isShown = false;
+      posted.isShown = false;
     });
     return Object.isNull(this.notificationHold) ? Promise.resolve(handle) : this.notificationHold.then(() => handle);
   }

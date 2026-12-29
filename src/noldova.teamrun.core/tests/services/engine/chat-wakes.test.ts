@@ -1767,6 +1767,37 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async startsTheNoticesOfEndedWorkInTheModeOfTheRepliesThatStartedItAndTheLowestWhereOneTurnTellsOfAll(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const chat = await host.createChatAsync();
+    const alice = Listed.at(await ChatWakesTests.teamAsync(host, "Alice"), 0);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { mode: "bypass" }, alice.providerId));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice hello", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    await host.engine.sendOutsideAsync(alice.id, "Look at this, please", "Codex", chat.id);
+    await host.engine.waitForIdle();
+    const [asked, outside] = await ChatWakesTests.repliesAsync(host, chat.id);
+    Assert.isDefined(asked);
+    Assert.isDefined(outside);
+    const byOutside = { startedByIds: [asked.id, outside.id], ownerIds: [outside.id] };
+    await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1);
+    await ChatWakesTests.insertEndedAsync(host, "w2", "Command", asked, 2, 1, asked.id, byOutside);
+    await ChatWakesTests.insertEndedAsync(host, "w3", "Command", asked, 3, 1, asked.id, byOutside);
+    await ChatWakesTests.insertEndedAsync(host, "w4", "Command", asked, 4, 1, asked.id, {}, alice.id);
+    await ChatWakesTests.insertEndedAsync(host, "w5", "Command", outside, 5, 1, outside.id, {}, alice.id);
+
+    await host.engine.reconcileAsync();
+    await host.adapter.requested(5);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["w1 ended.", "w2 ended.\n\nw3 ended.", "w4 ended.\n\nw5 ended."]),
+      JSON.stringify(await ChatWakesTests.wakeTextsAsync(host, chat.id)));
+    Assert.areEqual("bypass,ask,bypass,ask,ask", host.adapter.requests.map(t => String(t.requested.mode)).join());
+  }
+
+  @TestMethod
   public async keepsTheNoticesOfAnotherTeammatesReplyAndOfAReplyThatIsGoneApart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -3549,10 +3580,10 @@ export class ChatWakesTests {
   }
 
   private static async insertEndedAsync(host: CoreHost, id: string, kind: "Command" | "SubAgent", source: Message, place: number, turns: number = 1,
-    sourceId: string = source.id): Promise<JsonObject> {
-    const view = { kind: kind === "Command" ? "command" : "subAgent", name: id, ending: "exited with code 0", text: `${id} passed` };
+    sourceId: string = source.id, starters: JsonObject = {}, recipientId: string | null = null): Promise<JsonObject> {
+    const view = { kind: kind === "Command" ? "command" : "subAgent", name: id, ending: "exited with code 0", text: `${id} passed`, ...starters };
     const json = { id, kind, chatId: source.chatId, sourceMessageId: sourceId, watchedChatId: source.chatId, watchedIds: [`run-${id}`], state: "Ready",
-      text: `${id} ended.`, hop: 1, createdAt: "t", turns, place, view };
+      text: `${id} ended.`, hop: 1, createdAt: "t", turns, place, view, recipientId };
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, 'Ready', ?, 't')",
       [id, source.chatId, JSON.stringify(json)]));
     return view;

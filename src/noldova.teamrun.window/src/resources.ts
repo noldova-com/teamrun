@@ -11,8 +11,9 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, MergeMethod, type MergeRule, MergeRuleKind, PullRequestAction, PullRequestBlock, ReferenceState,
   ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, type ChatWork, DetailKind, type FilesNotPutBack,
-  MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
+import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, type ChatWork,
+  DetailKind, type FilesNotPutBack, MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames,
+  type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
   SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -227,6 +228,7 @@ export class Resources {
   public static readonly keptDraftTextField: string = "text";
   public static readonly keptDraftFilesField: string = "files";
   public static readonly keptMessageChatField: string = "chat";
+  public static readonly keptMessageFlagsField: string = "flags";
   public static readonly keptMessageHeldField: string = "held";
   public static readonly keptMessageRevisionField: string = "revision";
   public static readonly keptMessageWriteField: string = "write";
@@ -879,6 +881,14 @@ export class Resources {
   public static readonly moveToFolderLabel: string = "Move to a folder…";
   public static readonly moveTitle: string = "Move chat to a project";
   public static readonly moveConfirmLabel: string = "Move";
+  public static readonly moveToUnitLabel: string = "Move to unit";
+  public static readonly moveToUnitIcon: IconName = "account_tree";
+  public static readonly organizationListSelector: string = ".nol-teamrun-organization-list";
+  public static readonly rowDropAttribute: string = "data-nol-teamrun-drop";
+  public static readonly dragPreviewSelector: string = ".cdk-drag-preview";
+  public static readonly droppedPreviewClass: string = "nol-teamrun-dropped";
+  public static readonly teammateDropEdge: number = 0.5;
+  public static readonly unitDropEdge: number = 0.25;
   public static readonly moveToProjectIcon: IconName = "drive_file_move";
   public static readonly attachFolderLabel: string = "Attach a folder…";
   public static readonly replaceFolderLabel: string = "Replace the folder…";
@@ -1410,6 +1420,7 @@ export class Resources {
   public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingTurnWord: string = "Waiting";
+  public static readonly waitingGoingNote: string = "This message is being sent.";
   public static readonly waitingNoticeIcon: IconName = "pause_circle";
   public static readonly waitingNoticesLabel: string = "Waiting for Resume";
   public static readonly waitingNoticeState: string = " · Waits for Resume";
@@ -2675,7 +2686,9 @@ export class Resources {
   public static readonly textAreaTag: "textarea" = "textarea";
   public static readonly scopeAttributePrefix: string = "_ngcontent";
   public static readonly codeProbeName: string = "end";
-  public static readonly historyInputTypes: readonly string[] = ["historyUndo", "historyRedo"];
+  public static readonly answeredHistoryLength: number = 1_000_000;
+  public static readonly historyRedoInputType: string = "historyRedo";
+  public static readonly historyInputTypes: readonly string[] = ["historyUndo", Resources.historyRedoInputType];
   public static readonly showFlagLabel: string = "Show what's for you";
   public static readonly showFlagIcon: IconName = "chat";
   public static readonly imageRole: string = "img";
@@ -3017,7 +3030,8 @@ export class Resources {
   public static readonly unsupportedProviderLabel: string = "Unavailable";
   public static readonly unsupportedProviderHint: string = "TeamRun no longer supports this kind of provider. Remove this provider.";
   public static readonly disabledProviderLabel: string = "Disabled";
-  public static readonly disabledProviderHint: string = "TeamRun doesn't check its sign-in or read its usage, and its teammates can't reply until you enable it.";
+  public static readonly disabledProviderHint: string =
+    "TeamRun doesn't check its sign-in or read its usage, and its teammates reply only with another provider until you enable it.";
   public static readonly providerDisabledLabel: string = "Provider disabled";
   public static readonly disableProviderLabel: string = "Disable";
   public static readonly enableProviderLabel: string = "Enable";
@@ -3143,6 +3157,18 @@ export class Resources {
   public static readonly sustainSameSessionWay: string = "Same session";
   public static readonly sustainSameSessionUncheckedWay: string = "Same session, not yet checked";
   public static readonly sustainNewSessionWay: string = "New session with handover";
+  public static readonly oneAccountLabel: string = "One account at a time";
+  public static readonly accountInUseLabel: string = "In use";
+  public static readonly accountNextLabel: string = "Next";
+  public static readonly accountLeftOutLabel: string = "Left out";
+  public static readonly useAccountLabel: string = "Use now";
+  public static readonly includeAccountLabel: string = "Include";
+  public static readonly leaveAccountOutLabel: string = "Leave out of the order";
+  public static readonly accountsResetSoonestLabel: string = "Go on with the account whose usage resets soonest, not the next in the list";
+  public static readonly accountLimitsUnreadNote: string = "TeamRun can't read its limits, so teammates come here only with Use now.";
+  public static readonly accountUsedUpHint: string = "Its usage is used up";
+  public static readonly accountUpGlyph: IconName = "arrow_upward";
+  public static readonly accountDownGlyph: IconName = "arrow_downward";
   public static readonly resetsSoonestFirstLabel: string = "Go on with the entry whose usage resets soonest, not the next one in the list";
   public static readonly usageHandOffsTitle: string = "Hand off to";
   public static readonly usageHandOffsHint: string = "When every entry is out as a turn starts, the first teammate here with usage left takes the turn.";
@@ -3580,7 +3606,7 @@ export class Resources {
     return `Move ${entry} down`;
   }
 
-  public static formatFlagQuote(flag: PersonFlag): string {
+  public static formatFlagQuote(flag: AnsweredFlag | PersonFlag): string {
     return `${Resources.flagQuoteStart}${flag.line}`;
   }
 
@@ -5030,6 +5056,10 @@ export class Resources {
     return `Moved ${label} to position ${position} of ${count}`;
   }
 
+  public static formatRowMovedInto(label: string, parent: string): string {
+    return `Moved ${label} into ${parent}`;
+  }
+
   public static formatRowMoveRefused(label: string, isUp: boolean): string {
     return isUp ? `${label} is first, so it can't move up` : `${label} is last, so it can't move down`;
   }
@@ -5658,6 +5688,34 @@ export class Resources {
 
   public static formatInstructionMarkdownLabel(name: string): string {
     return `${name}, Markdown`;
+  }
+
+  public static formatOneAccount(kind: string): string {
+    return `${Resources.oneAccountLabel}: ${kind}`;
+  }
+
+  public static formatAccountOrder(kind: string, now: string | null, next: string | null): string {
+    if (Object.isNull(now))
+      return `No ${kind} account in the order can be used now.`;
+    const then = Object.isNull(next) ? "No other account in the order can take over now." : `When its usage runs out, they go on with ${next}.`;
+    return `All teammates on ${kind} use ${now}. ${then}`;
+  }
+
+  public static formatShortAccountOrder(kind: string): string {
+    return `The order needs two ${kind} accounts. Until then, each teammate uses its own.`;
+  }
+
+  public static formatModelsNotOffered(models: readonly string[]): string {
+    const named = new Intl.ListFormat("en-US", { type: "disjunction" }).format(models);
+    return `Doesn't offer ${named}, so teammates on ${models.length === 1 ? "that model" : "those models"} skip it.`;
+  }
+
+  public static formatAccountResets(resets: readonly string[]): string {
+    return `Resets ${resets.join(", ")}`;
+  }
+
+  public static formatPeriodReset(period: string, time: string): string {
+    return `${period.toLowerCase()} ${time}`;
   }
 
   public static formatRowAction(action: string, name: string): string {
