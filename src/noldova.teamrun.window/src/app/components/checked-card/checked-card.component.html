@@ -73,9 +73,11 @@ LICENSE file in the root directory of this source tree.
       <button type="button" nol-button [variant]="secondary" (click)="stopped.emit()">Stop the check</button>
       <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>
     } @else {
-      <button type="button" nol-button [variant]="isClean() ? primary : secondary" (click)="accepted.emit()">
-        {{ isClean() ? "Accept" : "Accept as it is" }}
-      </button>
+      @if (isDone()) {
+        <button type="button" nol-button [variant]="isClean() ? primary : secondary" (click)="accepted.emit()">
+          {{ isClean() ? "Accept" : "Accept as it is" }}
+        </button>
+      }
       <button type="button" nol-button [variant]="secondary" (click)="isSending.set(true)">Send back</button>
       <ng-content select="[nolCheckedAgain]" />
       <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>

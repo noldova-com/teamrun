@@ -95,15 +95,19 @@ describe("CheckedCardComponent", () => {
     expect(text()).toContain("Changed after the check: a.ts");
   });
 
-  it("offers Stop while it runs, a plain Accept only for work without anything open, and says each press", async () => {
+  it("offers Stop while it runs, a plain Accept only for work without anything open and none for an unfinished check, and says each press", async () => {
     await showAsync(base.with({ state: WorkCheckState.Running }));
     expect([buttons(), element().querySelector(".rows")?.getAttribute("aria-live")]).toEqual([["Stop the check", "Show the change"], "polite"]);
     await press("Stop the check");
 
-    for (const work of [full, base.with({ changedSince: ["a.ts"] }), base.with({ state: WorkCheckState.Stopped }),
+    for (const work of [full, base.with({ changedSince: ["a.ts"] }),
       base.with({ runs: [new CheckedRun("The tests failed.", CheckedRunState.Failed, "")] })]) {
       await showAsync(work);
       expect(buttons()[0]).toBe("Accept as it is");
+    }
+    for (const state of [WorkCheckState.Stopped, WorkCheckState.Failed]) {
+      await showAsync(base.with({ state }));
+      expect(buttons()).toEqual(["Send back", "Show the change"]);
     }
     await showAsync(base);
     expect([buttons(), element().querySelector(".rows")?.hasAttribute("aria-live")]).toEqual([["Accept", "Send back", "Show the change"], false]);
