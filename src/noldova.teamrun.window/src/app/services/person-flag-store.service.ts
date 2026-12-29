@@ -26,11 +26,12 @@ export class PersonFlagStoreService {
   private readonly releases: readonly (() => void)[];
   private readonly notedTabs: Map<string, () => void> = new Map();
   private readonly answered: Map<string, readonly PersonFlag[]> = new Map();
-  private readonly unread: Map<string, readonly PersonFlag[]> = new Map();
+  private readonly unverified: Map<string, readonly string[]> = new Map();
   private readonly takenOut: Map<string, readonly TakenOutFlag[]> = new Map();
   private readonly texts: Map<string, string> = new Map();
   private version: number = 0;
-  private reading: boolean = false;
+  private reading: Promise<void> | null = null;
+  private isListed: boolean = false;
   private released: boolean = false;
 
   public readonly firstRead: Promise<void>;
@@ -92,38 +93,39 @@ export class PersonFlagStoreService {
   }
 
   public restoreAnswered(chatId: string, ids: readonly string[], text: string): void {
-    this.linkQuoted(chatId, this.ofChat(chatId).filter(t => ids.includes(t.id)), text);
-    if (this.linkedIn(chatId).length > 0)
+    const open = this.ofChat(chatId).filter(t => ids.includes(t.id));
+    const unverified = this.isListed ? [] : ids.filter(t => !open.some(u => u.id === t));
+    this.answered.delete(chatId);
+    this.unverified.delete(chatId);
+    if (unverified.length > 0)
+      this.unverified.set(chatId, unverified);
+    this.linkQuoted(chatId, open, text);
+    if (unverified.length > 0 || this.linkedIn(chatId).length > 0)
       this.texts.set(chatId, text);
+  }
+
+  public isUnverified(chatId: string): boolean {
+    return this.unverified.has(chatId);
+  }
+
+  public verify(): Promise<void> {
+    return this.read();
   }
 
   public answeredIn(chatId: string, text: string): readonly PersonFlag[] {
     return PersonFlagStoreService.quotedIn(this.linkedIn(chatId), text);
   }
 
-  public isReading(chatId: string): boolean {
-    return this.unread.has(chatId);
-  }
-
-  public startReading(chatId: string): void {
-    if (this.unread.has(chatId))
-      return;
-    this.unread.set(chatId, this.linkedIn(chatId));
-    this.answered.delete(chatId);
-  }
-
-  public endReading(chatId: string, text: string): void {
-    const shown = this.linkedIn(chatId);
-    const unread = this.unread.get(chatId) ?? [];
-    this.unread.delete(chatId);
-    this.keep(chatId, [...unread.filter(t => !shown.some(u => u.id === t.id)), ...shown]);
-    this.keep(chatId, this.answeredIn(chatId, text));
+  public answeredIdsIn(chatId: string, text: string): readonly string[] {
+    return [...this.answeredIn(chatId, text).map(t => t.id), ...this.unverified.get(chatId) ?? []];
   }
 
   public dropRemoved(chatId: string, before: string, after: string): void {
     const linked = this.linkedIn(chatId);
     const takenOut = this.takenOut.get(chatId) ?? [];
-    if (linked.length === 0 && takenOut.length === 0)
+    if (String.isNullOrWhitespace(after))
+      this.unverified.delete(chatId);
+    if (linked.length === 0 && takenOut.length === 0 && !this.unverified.has(chatId))
       return;
     const left = this.answeredIn(chatId, after);
     const removed = this.answeredIn(chatId, before).filter(t => !left.includes(t));
@@ -151,7 +153,7 @@ export class PersonFlagStoreService {
 
   public forgetAnswered(chatId: string): void {
     this.answered.delete(chatId);
-    this.unread.delete(chatId);
+    this.unverified.delete(chatId);
     this.takenOut.delete(chatId);
     this.texts.delete(chatId);
   }
@@ -159,7 +161,7 @@ export class PersonFlagStoreService {
   public async endAsync(flag: PersonFlag): Promise<void> {
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagDone), new PersonFlagIdParams(flag.id).toJson());
     this.version++;
-    this.show(this.flags().filter(t => t.id !== flag.id));
+    this.show(this.flags().filter(t => t.id !== flag.id), []);
   }
 
   private static quotedIn(flags: readonly PersonFlag[], text: string): readonly PersonFlag[] {
@@ -200,15 +202,23 @@ export class PersonFlagStoreService {
     this.version++;
     const shown = this.flags();
     this.show([...shown.flatMap(t => t.chatId === payload.chatId ? payload.flags.filter(u => u.id === t.id) : [t]),
-      ...payload.flags.filter(t => !shown.some(u => u.id === t.id))]);
+      ...payload.flags.filter(t => !shown.some(u => u.id === t.id))], [payload.chatId]);
   }
 
-  private show(flags: readonly PersonFlag[]): void {
+  private settle(chatId: string): void {
+    const ids = this.unverified.get(chatId) ?? [];
+    this.unverified.delete(chatId);
+    this.linkQuoted(chatId, this.ofChat(chatId).filter(t => ids.includes(t.id)), this.texts.get(chatId) ?? String.empty);
+  }
+
+  private show(flags: readonly PersonFlag[], verified: readonly string[]): void {
     if (this.released)
       return;
     this.flagsSignal.set(flags.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)));
     this.noteTabs(new Set(flags.map(t => t.chatId)));
-    for (const chatId of [...this.texts.keys()].filter(t => !flags.some(u => u.chatId === t)))
+    for (const chatId of verified)
+      this.settle(chatId);
+    for (const chatId of [...this.texts.keys()].filter(t => !this.unverified.has(t) && !flags.some(u => u.chatId === t)))
       this.forgetAnswered(chatId);
   }
 
@@ -223,21 +233,23 @@ export class PersonFlagStoreService {
 
   private read(): Promise<void> {
     this.version++;
-    return this.reading ? Promise.resolve() : this.readAsync();
+    this.reading ??= this.readAsync();
+    return this.reading;
   }
 
   private async readAsync(): Promise<void> {
-    this.reading = true;
     try {
       for (let read = -1; read !== this.version;) {
         read = this.version;
         const flags = await this.listAsync();
-        if (read === this.version && !Object.isNull(flags))
-          this.show(flags);
+        if (read !== this.version || Object.isNull(flags))
+          continue;
+        this.isListed = true;
+        this.show(flags, [...this.unverified.keys()]);
       }
     }
     finally {
-      this.reading = false;
+      this.reading = null;
     }
   }
 

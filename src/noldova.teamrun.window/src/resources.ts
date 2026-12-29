@@ -2320,6 +2320,8 @@ export class Resources {
     "TeamRun couldn't send the message because of a fault of its own. Your text is still in the message box.";
   public static readonly heldMessageLeft: string = "You left the chat before the message went out, so it's still in its message box.";
   public static readonly heldMessageStopped: string = "A reply was stopped before the message went out, so it's back in the message box.";
+  public static readonly answeredFlagsUnread: string =
+    "TeamRun couldn't read the questions this message answers, so it's still in the message box. Send it again to try once more.";
   public static readonly heldMessageTeammatesUnread: string =
     "TeamRun couldn't read the chat's teammates, so the message is back in the message box. Send it again to try once more.";
   public static readonly heldMessageModelsUnread: string =

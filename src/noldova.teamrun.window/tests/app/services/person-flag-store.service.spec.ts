@@ -97,7 +97,7 @@ describe("PersonFlagStoreService", () => {
     store.restoreAnswered("c1", ["f1", "f4", "f3", "gone"], quote);
     const one = ids(store.answeredIn("c1", quote));
     store.restoreAnswered("c1", ["f1"], "no quote");
-    store.restoreAnswered("c1", ["f4"], `${quote}\n${quote}`);
+    store.restoreAnswered("c1", ["f1", "f4"], `${quote}\n${quote}`);
     const both = ids(store.answeredIn("c1", `${quote}\n${quote}`));
     store.restoreAnswered("c2", ["f3"], "no quote");
 
@@ -113,26 +113,56 @@ describe("PersonFlagStoreService", () => {
     expect(store.flags()).toEqual([]);
   });
 
-  it("keeps the flags of a draft still read apart from those answered meanwhile, and joins them once it's read, each once", async () => {
+  it("answers with a shown draft only the flags that draft names, not those it answered here before, though the quote is the same", async () => {
     const same = SampleFlags.of("f4", branch.line, "bob");
     const quote = `> ${branch.line}`;
     const store = await listen(branch, same);
-    store.answer(branch, "");
+    const shown = (ids: readonly string[]): readonly string[] => {
+      store.restoreAnswered("c1", ids, quote);
+      return store.answeredIdsIn("c1", quote);
+    };
 
-    store.startReading("c1");
-    const during = [ids(store.answeredIn("c1", quote)), store.answer(same, ""), store.answer(branch, quote)];
-    store.startReading("c1");
-    store.dropRemoved("c1", `${quote}\n${quote}`, "");
-    store.endReading("c1", quote);
-    const cut = ids(store.answeredIn("c1", quote));
-    store.startReading("c1");
-    store.answer(same, "");
-    store.answer(branch, quote);
-    const reading = store.isReading("c1");
-    store.endReading("c1", `${quote}\n${quote}`);
+    expect([shown(["f1"]), shown([]), shown(["f4"]), shown(["f1"])]).toEqual([["f1"], [], ["f4"], ["f1"]]);
+  });
 
-    expect([during, cut, ids(store.answeredIn("c1", `${quote}\n${quote}`)), reading, store.isReading("c1")])
-      .toEqual([[[], true, true], ["f1"], ["f4", "f1"], true, false]);
+  it("keeps the flags a draft names while none could be read, and once a read succeeds takes up those whose quotes the text still holds", async () => {
+    const [quote, kept] = [`> ${branch.line}`, `> ${price.line}`];
+    const both = `${quote}\n${kept}`;
+    const after = async (recover: (store: PersonFlagStoreService) => Promise<void>, ...texts: readonly string[]): Promise<readonly unknown[]> => {
+      PersonFlagStoreService.release(context);
+      context.fail(MethodName.PersonFlagList, "Busy.");
+      const store = PersonFlagStoreService.of(context);
+      await store.firstRead;
+      store.restoreAnswered("c1", ["f1", "f2"], both);
+      for (const [index, text] of texts.entries())
+        store.dropRemoved("c1", texts[index - 1] ?? both, text);
+      const before = [store.isUnverified("c1"), store.answeredIdsIn("c1", texts.at(-1) ?? both)];
+      SampleFlags.listIn(context, branch, price, other);
+      await recover(store);
+      return [...before, store.isUnverified("c1"), store.answeredIdsIn("c1", both)];
+    };
+    const read = (store: PersonFlagStoreService): Promise<void> => store.verify();
+    const tell = async (): Promise<void> => SampleFlags.emitIn(context, "c1", branch, price);
+
+    expect(await after(read)).toEqual([true, ["f1", "f2"], false, ["f1", "f2"]]);
+    expect(await after(tell)).toEqual([true, ["f1", "f2"], false, ["f1", "f2"]]);
+    expect(await after(read, kept)).toEqual([true, ["f1", "f2"], false, ["f2"]]);
+    expect(await after(read, "", both)).toEqual([false, [], false, []]);
+    expect(await after(async () => SampleFlags.emitIn(context, "c2", other))).toEqual([true, ["f1", "f2"], true, ["f1", "f2"]]);
+  });
+
+  it("takes up a draft's flag it was told of while the list can't be read, and keeps its other one until it is known", async () => {
+    const both = `> ${branch.line}\n> ${price.line}`;
+    context.fail(MethodName.PersonFlagList, "Busy.");
+    const store = PersonFlagStoreService.of(context);
+    await store.firstRead;
+    SampleFlags.emitIn(context, "c1", branch);
+
+    store.restoreAnswered("c1", ["f1", "f2"], both);
+    const told = [ids(store.answeredIn("c1", both)), store.answeredIdsIn("c1", both), store.isUnverified("c1")];
+    SampleFlags.emitIn(context, "c1", branch, price);
+
+    expect([told, ids(store.answeredIn("c1", both)), store.isUnverified("c1")]).toEqual([[["f1"], ["f1", "f2"], true], ["f1", "f2"], false]);
   });
 
   it("drops only the answered flags whose quotes an edit took out of its own text", async () => {
@@ -158,9 +188,9 @@ describe("PersonFlagStoreService", () => {
     store.answer(second, quote);
     store.answer(other, "");
 
-    store.endReading("c1", `${quote}\n${kept}`);
+    edit(store, "c1", `${quote}\n${kept}`);
     const whole = ids(store.answeredIn("c1", `${quote}\n${kept}`));
-    store.endReading("c1", kept);
+    edit(store, "c1", kept);
 
     expect([whole, ids(store.answeredIn("c1", `${quote}\n${kept}`)), ids(store.answeredIn("c2", `> ${other.line}`))])
       .toEqual([["f1", "f5"], ["f5"], ["f3"]]);

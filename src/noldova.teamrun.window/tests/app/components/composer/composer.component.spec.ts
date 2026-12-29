@@ -2011,6 +2011,84 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(answering()).toEqual([""]));
     });
 
+    it.each([
+      { flag: "no flag", ids: [] },
+      { flag: "another flag with the same line", ids: ["f4"] }
+    ])("answers $flag once another window saved the same text for it while the chat was closed here", async ({ ids }) => {
+      listFlags(branch, SampleFlags.of("f4", branch.line, "bob"));
+      const stored = new StoredDrafts(context);
+      stored.store("c1", `> ${branch.line}\n\n@Alice\n\nFrom main.`, [], ["f1"]);
+      await prepare();
+      await render();
+      await Wait.until(() => expect(box().value).toContain(branch.line));
+      const text = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      stored.store("c1", text, [], ids);
+      fixture.componentRef.setInput("conversationId", "c1");
+      await Wait.until(() => expect(box().value).toBe(text));
+      await fixture.whenStable();
+
+      await type(`${text} Today.`);
+      await Promise.all([...context.saves].map(t => t()));
+      const saved = [stored.textOf("c1"), stored.flagsOf("c1")];
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual([ids.join(",")]));
+      expect(saved).toEqual([`${text} Today.`, ids]);
+    });
+
+    it.each([
+      { when: "with both quotes", takesOut: false, ids: ["f1", "f2"] },
+      { when: "with one quote taken out meanwhile", takesOut: true, ids: ["f2"] }
+    ])("keeps which flags an unsent message answers while they can't be read, and sends it $when only once they are", async ({ takesOut, ids }) => {
+      const quotes = [`> ${branch.line}`, `> ${price.line}`];
+      const stored = new StoredDrafts(context);
+      stored.store("c1", `${quotes.join("\n\n")}\n\n@Alice @Bob\n\nFrom main.`, [], ["f1", "f2"]);
+      context.fail(MethodName.PersonFlagList, "Busy.");
+      await prepare();
+      await render();
+      await Wait.until(() => expect(box().value).toContain(price.line));
+      await type(`${takesOut ? box().value.replace(`${quotes[0]}\n\n`, "") : box().value} Today.`);
+      await Promise.all([...context.saves].map(t => t()));
+      const saved = stored.flagsOf("c1");
+      const text = box().value;
+
+      await send();
+      await Wait.until(() => expect(root().textContent).toContain(Resources.answeredFlagsUnread));
+      const early = [answering(), box().value];
+      SampleFlags.listIn(context, branch, price);
+      await send();
+
+      await Wait.until(() => expect(answering().map(t => t.split(",").sort())).toEqual([ids]));
+      expect([saved, early]).toEqual([["f1", "f2"], [[], text]]);
+      expect(root().textContent).not.toContain(Resources.answeredFlagsUnread);
+    });
+
+    it("sends no message whose flags it still checked when another chat was shown", async () => {
+      const flags = new DeferredResponse();
+      const stored = new StoredDrafts(context);
+      stored.store("c1", `> ${branch.line}\n\n@Alice\n\nFrom main.`, [], ["f1"]);
+      stored.store("c2", "Another message");
+      context.fail(MethodName.PersonFlagList, "Busy.");
+      await prepare();
+      await render();
+      await Wait.until(() => expect(box().value).toContain(branch.line));
+      const count = context.count(MethodName.PersonFlagList);
+      context.answer(MethodName.PersonFlagList, () => flags.promise);
+
+      const sending = send();
+      await Wait.until(() => expect(context.count(MethodName.PersonFlagList)).toBe(count + 1));
+      fixture.componentRef.setInput("conversationId", "c2");
+      await Wait.until(() => expect([box().value, sendButton()?.disabled]).toEqual(["Another message", false]));
+      flags.resolve(new PersonFlagList([branch]).toJson());
+      await sending;
+      await fixture.whenStable();
+      await send();
+
+      await Wait.until(() => expect(sent().map(t => [t.chatId, t.text])).toEqual([["c2", "Another message"]]));
+    });
+
     it("sends the unsent answer to a flag only once the chat's flags are read, though its text was read before", async () => {
       const flags = new DeferredResponse();
       new StoredDrafts(context).store("c1", `> ${branch.line}\n\n@Alice\n\nFrom main.`, [], ["f1"]);
