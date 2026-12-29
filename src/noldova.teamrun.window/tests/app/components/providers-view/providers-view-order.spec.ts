@@ -1,0 +1,281 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+
+import "@noldova/context.core";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import {
+  AccountOrder, AuthStatus, MethodName, PlanUsage, PlanUsageParams, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderIdParams
+} from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { page, userEvent } from "vitest/browser";
+
+import { ProvidersViewComponent } from "../../../../src/app/components/providers-view/providers-view.component";
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ClockService } from "../../../../src/app/services/clock.service";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
+import { Resources } from "../../../../src/resources";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+
+describe("ProvidersViewComponent with one order for a provider's accounts", () => {
+  const now = Date.parse(SampleData.timestamp);
+  const hour = 3_600_000;
+  const times = new TimeFormatService();
+  let context: FakeWindowPartContext;
+  let fixture: ComponentFixture<ProvidersViewComponent>;
+  let order: AccountOrder | null;
+  let used: Map<string, number>;
+  let providers: Provider[];
+
+  const provider = (id: string, label: string, enabled: boolean = true): Provider =>
+    new Provider(id, "claude", label, `/profiles/${id}`, AuthStatus.LoggedIn, new ProviderIdentity(`${id}@example.com`, "max"), "1.0", SampleData.timestamp, null,
+      SampleData.timestamp, enabled);
+  const at = (hours: number): string => new Date(now + hours * hour).toISOString();
+  const plan = (id: string): PlanUsage => {
+    const percent = used.get(id) ?? 0;
+    const hours = providers.findIndex(t => t.id === id) + 1;
+    return new PlanUsage("claude", id, [new PlanWindow(PlanWindowName.FiveHour, percent, at(hours)), new PlanWindow(PlanWindowName.Weekly, 20, at(hours * 24))],
+      SampleData.timestamp, null, percent === 100, percent === 100 ? at(hours) : null);
+  };
+  const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const part = <T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = element()): T => Required.of(root.querySelector<T>(selector));
+  const rows = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".nol-teamrun-your-providers .nol-teamrun-item")];
+  const row = (label: string): HTMLElement => Required.of(rows().find(t => part(".nol-teamrun-item-name", t).textContent?.trim() === label));
+  const labels = (): (string | undefined)[] => rows().map(t => part(".nol-teamrun-item-name", t).textContent?.trim());
+  const chips = (): (string | undefined)[] => rows().map(t => t.querySelector(".nol-teamrun-order-chip")?.textContent?.trim());
+  const line = (): string | undefined => element().querySelector(".nol-teamrun-order-line")?.textContent?.trim();
+  const saved = (): AccountOrder[] => context.requests.filter(t => t.method === MethodName.AccountOrderSet.toString()).map(t => AccountOrder.fromJson(t.parameters));
+  const settle = async (): Promise<void> => {
+    await fixture.whenStable();
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    await fixture.whenStable();
+  };
+  const click = async (target: HTMLElement): Promise<void> => {
+    target.click();
+    await settle();
+  };
+  const create = async (reportsLimits: boolean = true): Promise<void> => {
+    context = SampleData.createContext()
+      .answer(MethodName.ProviderKindList, () => [{ ...SampleData.claude.toJson(), reportsLimits }])
+      .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
+      .answer(MethodName.ProviderToolList, () => [])
+      .answer(MethodName.AccountOrderList, () => Object.isNull(order) ? [] : [order.toJson()])
+      .answer(MethodName.AccountOrderSet, t => {
+        order = AccountOrder.fromJson(t).fittedTo(providers.map(u => u.id));
+        return order.toJson();
+      })
+      .answer(MethodName.AccountOrderUse, t => {
+        order = Required.of(order).with({ inUse: ProviderIdParams.fromJson(t).providerId });
+        return order.toJson();
+      })
+      .answer(MethodName.PlanUsageRead, t => plan(String(PlanUsageParams.fromJson(t).providerId)).toJson())
+      .answer(MethodName.ProviderCheck, t => Required.of(providers.find(u => u.id === ProviderIdParams.fromJson(t).providerId)).toJson());
+    TestBed.configureTestingModule({
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: new FakeClock(now) }]
+    });
+    fixture = TestBed.createComponent(ProvidersViewComponent);
+    fixture.autoDetectChanges();
+    element().style.width = "60rem";
+    await Wait.until(() => expect(rows()).toHaveLength(providers.filter(t => t.enabled).length));
+    if (reportsLimits)
+      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-your-providers .nol-teamrun-limit")).toHaveLength(rows().length * 2));
+    await settle();
+  };
+
+  beforeEach(() => {
+    order = new AccountOrder("claude", true, ["p1", "p2", "p3"], [], false, "p1");
+    used = new Map([["p1", 30]]);
+    providers = [provider("p1", "Studio"), provider("p2", "Home"), provider("p3", "Main")];
+  });
+
+  afterEach(() => {
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+  });
+
+  it("shows nothing of it to a person with one enabled account, or on a provider whose limits TeamRun can't read", async () => {
+    order = null;
+    providers = [provider("p1", "Studio"), provider("p2", "Home", false)];
+    await create();
+    const one = element().querySelectorAll(".nol-teamrun-one-account, .nol-teamrun-order-arrows, .nol-teamrun-order-chip, .nol-teamrun-order-soonest").length;
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+    providers = [provider("p1", "Studio"), provider("p2", "Home")];
+    await create(false);
+
+    expect([one, element().querySelector(".nol-teamrun-one-account")]).toEqual([0, null]);
+  });
+
+  it("offers one switch, off, with two accounts, and turns the order on by the names, saying what is in use and next and when each resets", async () => {
+    order = null;
+    await create();
+    const toggle = part<HTMLInputElement>(".nol-teamrun-one-account input");
+    const before = [toggle.checked, labels(), chips(), line(), element().querySelectorAll(".nol-teamrun-order-arrows, .nol-teamrun-order-resets").length];
+
+    await click(toggle);
+
+    expect(before).toEqual([false, ["Home", "Main", "Studio"], [undefined, undefined, undefined], undefined, 0]);
+    expect(saved().map(t => [t.enabled, t.providerIds, t.leftOut])).toEqual([[true, ["p2", "p3", "p1"], []]]);
+    expect([labels(), chips()]).toEqual([["Home", "Main", "Studio"], ["In use", undefined, "Next"]]);
+    expect(line()).toBe("All teammates on Claude Code use Home. When its usage runs out, they go on with Studio.");
+    const [five, week] = [now + 2 * hour, now + 48 * hour];
+    const fiveText = new Date(five).toDateString() === new Date(now).toDateString() ? times.time(five) : times.weekdayTime(five);
+    expect(part(".nol-teamrun-order-resets", row("Home")).textContent?.trim()).toBe(`Resets 5h ${fiveText}, week ${times.weekdayTime(week)}`);
+    expect(toggle.checked).toBe(true);
+
+    await click(toggle);
+    expect([Required.of(saved().at(-1)).enabled, chips(), line()]).toEqual([false, [undefined, undefined, undefined], undefined]);
+  });
+
+  it("goes by the list, or by the account that resets soonest once its box is on", async () => {
+    await create();
+    const byList = chips();
+
+    await click(part(".nol-teamrun-order-soonest input"));
+
+    expect(byList).toEqual(["In use", "Next", undefined]);
+    expect(Required.of(saved().at(-1)).resetsSoonestFirst).toBe(true);
+    used = new Map([["p1", 100]]);
+    order = Required.of(order).with({ providerIds: ["p1", "p3", "p2"] });
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+    await create();
+    expect([labels(), chips()]).toEqual([["Studio", "Main", "Home"], [undefined, "Next", "In use"]]);
+  });
+
+  it("moves an account up and down by its arrows and keeps the focus on them, with none past the ends", async () => {
+    await create();
+    const arrows = (label: string): HTMLButtonElement[] => [...row(label).querySelectorAll<HTMLButtonElement>(".nol-teamrun-order-arrows button")];
+    const ends = [arrows("Studio").map(t => t.disabled), arrows("Home").map(t => t.disabled), arrows("Main").map(t => t.disabled)];
+
+    await click(Required.of(arrows("Main")[0]));
+    const kept = document.activeElement === arrows("Main")[0];
+    await click(Required.of(arrows("Main")[0]));
+
+    expect(ends).toEqual([[true, false], [false, false], [false, true]]);
+    expect(arrows("Main").map(t => t.getAttribute("aria-label"))).toEqual([`${Resources.moveUpLabel} Main`, `${Resources.moveDownLabel} Main`]);
+    expect(saved().map(t => t.providerIds.join())).toEqual(["p1,p3,p2", "p3,p1,p2"]);
+    expect([labels(), kept]).toEqual([["Main", "Studio", "Home"], true]);
+    await Wait.until(() => expect(document.activeElement).toBe(arrows("Main")[1]));
+    await click(Required.of(arrows("Main")[1]));
+    expect(labels()).toEqual(["Studio", "Main", "Home"]);
+  });
+
+  it("puts all teammates on an account with Use now, which a used-up account doesn't take", async () => {
+    used = new Map([["p3", 100]]);
+    await create();
+    const [home, main] = ["Home", "Main"].map(t => part<HTMLButtonElement>(".nol-teamrun-use-account", row(t)));
+
+    expect(row("Studio").querySelector(".nol-teamrun-use-account")).toBeNull();
+    expect([home?.disabled, main?.disabled, home?.getAttribute("aria-label")]).toEqual([false, true, "Use now Home"]);
+    expect(row("Main").querySelector(".nol-teamrun-order-resets")).toBeNull();
+    await click(Required.of(home));
+
+    expect(context.requests.filter(t => t.method === MethodName.AccountOrderUse.toString()).map(t => t.parameters)).toEqual([new ProviderIdParams("p2").toJson()]);
+    expect(chips()).toEqual(["Next", "In use", undefined]);
+  });
+
+  it("leaves an account out from its menu and takes it in again from its row, while two others stay", async () => {
+    await create();
+    await click(part(".nol-teamrun-row-menu", row("Home")));
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container .nol-teamrun-leave-out")).not.toBeNull());
+    await click(part(".cdk-overlay-container .nol-teamrun-leave-out", document));
+    const left = [Required.of(saved().at(-1)).leftOut, chips()];
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-menu")).toBeNull());
+    await click(part(".nol-teamrun-row-menu", row("Main")));
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-menu")).not.toBeNull());
+    const offered = document.querySelector(".cdk-overlay-container .nol-teamrun-leave-out");
+    await userEvent.keyboard("{Escape}");
+
+    await click(part(".nol-teamrun-include-account", row("Home")));
+
+    expect([left, offered]).toEqual([[["p2"], ["In use", "Left out", "Next"]], null]);
+    expect([Required.of(saved().at(-1)).leftOut, chips()]).toEqual([[], ["In use", "Next", undefined]]);
+  });
+
+  it("says when no other account, or none at all, has usage left", async () => {
+    used = new Map([["p2", 100], ["p3", 100]]);
+    await create();
+    const one = [line(), chips()];
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+    used = new Map([["p1", 100], ["p2", 100], ["p3", 100]]);
+    await create();
+
+    expect(one).toEqual(["All teammates on Claude Code use Studio. No other account has usage left now.", ["In use", undefined, undefined]]);
+    expect([line(), chips()]).toEqual(["No Claude Code account in the order has usage left now.", [undefined, undefined, undefined]]);
+  });
+
+  it("says why the order wasn't saved and shows it as it was", async () => {
+    await create();
+    context.fail(MethodName.AccountOrderSet, "The runtime is restarting.");
+
+    await click(part(".nol-teamrun-account-down", row("Studio")));
+
+    await Wait.until(() => expect(element().querySelector(".nol-teamrun-error-text")?.textContent).toContain("The runtime is restarting."));
+    expect(labels()).toEqual(["Studio", "Home", "Main"]);
+  });
+
+  it("offers nothing of the order in a row that asks before its removal", async () => {
+    await create();
+    await click(part(".nol-teamrun-row-menu", row("Home")));
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container .nol-teamrun-remove")).not.toBeNull());
+    await click(part(".cdk-overlay-container .nol-teamrun-remove", document));
+
+    await Wait.until(() => expect(row("Home").querySelector(".nol-teamrun-keep")).not.toBeNull());
+    expect(row("Home").querySelector(".nol-teamrun-order-arrows, .nol-teamrun-use-account")).toBeNull();
+  });
+
+  it.each([["60rem", 1400], ["22rem", 700]])("keeps each reset line inside its own column, with nothing over anything else, at %s", async (width, view) => {
+    await page.viewport(view, 1000);
+    await create();
+    element().style.width = width;
+    await settle();
+
+    for (const item of rows()) {
+      const bounds = item.getBoundingClientRect();
+      const text = part(".nol-teamrun-order-resets .nol-teamrun-resets-text", item);
+      const words = document.createRange();
+      words.selectNodeContents(text);
+      const said = [...words.getClientRects()];
+      const others = [...item.querySelectorAll(".nol-teamrun-limit, button, .nol-teamrun-order-chip")].map(t => t.getBoundingClientRect()).filter(t => t.width > 0);
+      expect(said.length).toBeGreaterThan(0);
+      expect(said.filter(t => t.left < bounds.left || t.right > bounds.right + 0.5)).toEqual([]);
+      expect(others.filter(t => t.left < bounds.left || t.right > bounds.right + 0.5)).toEqual([]);
+      expect(said.filter(t => others.some(u => t.left < u.right - 0.5 && t.right > u.left + 0.5 && t.top < u.bottom - 0.5 && t.bottom > u.top + 0.5))).toEqual([]);
+    }
+  });
+
+  it("moves and hides nothing in a row while the pointer is on it", async () => {
+    await create();
+    for (const item of rows()) {
+      item.scrollIntoView({ block: "nearest" });
+      const boxesOf = (): readonly (readonly [string, string, number, number, number, number])[] => [item, ...item.querySelectorAll<HTMLElement>("*")].map(t => {
+        const { left, top, width, height } = t.getBoundingClientRect();
+        return [`${getComputedStyle(t).visibility} ${getComputedStyle(t).opacity}`, t.tagName, left, top, width, height];
+      });
+      const still = boxesOf();
+      await userEvent.hover(part(".nol-teamrun-item-name", item));
+      expect(boxesOf()).toEqual(still);
+      await userEvent.unhover(item);
+    }
+  });
+
+  it("ends every row's arrows on one edge, whatever else the row offers", async () => {
+    order = new AccountOrder("claude", true, ["p1", "p2", "p3"], ["p3"], false, "p1");
+    await create();
+    const [first, ...others] = rows().map(t => part(".nol-teamrun-order-arrows", t).getBoundingClientRect().right);
+
+    others.forEach(t => AppearanceFixture.expectPixels(t, Required.of(first)));
+  });
+});

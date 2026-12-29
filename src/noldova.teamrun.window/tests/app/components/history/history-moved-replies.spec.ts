@@ -54,6 +54,21 @@ describe("HistoryComponent with a reply that went on with another account", () =
     expect(line.top - name.bottom).toBeLessThan(AppearanceFixture.measureLook("space-4") * 2);
   });
 
+  it("leaves the limit's message out while the reply goes on by itself, and shows it when no account could take over", async () => {
+    const limit = new MessageDetail(0, DetailKind.Error, "You've hit your usage limit.", null, OtherChatsFeed.at(1));
+    await movedAsync(false, [limit]);
+    const alone = [feed.shownTexts(".nol-message-author").length, feed.view.element().textContent?.includes(limit.text)];
+    feed.release();
+    await movedAsync(false, [step(0, 1), new MessageDetail(1, DetailKind.Error, limit.text, null, OtherChatsFeed.at(2))]);
+    const after = [feed.shownTexts(".nol-message-author").length, feed.view.element().textContent?.includes(limit.text)];
+    feed.release();
+    feed = new OtherChatsFeed().own("Check the release.", 0).replyWith([limit], 1, MessageStatus.Failed);
+    await feed.openAsync();
+    await feed.view.settleAsync();
+
+    expect([alone, after, feed.view.element().textContent?.includes(limit.text)]).toEqual([[1, false], [1, false], true]);
+  });
+
   it("opens the line to when the full account resets and how the session went on, one under the other", async () => {
     await movedAsync(false, [step(0, 1)]);
     await feed.clickAsync(".sustain-handover-toggle");

@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import {
-  AuthStatus, ChatMember, ChatMemberSettings, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName, PlanUsage, PlanWindow,
+  AccountOrder, AuthStatus, ChatMember, ChatMemberSettings, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName, PlanUsage, PlanWindow,
   PlanWindowName, Provenance, Provider, ProviderModel, ProviderSpeed, RequestedSettings, Teammate, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
@@ -446,6 +446,21 @@ describe("TeammateAccountReader", () => {
 
     expect(read?.all.map(t => [t.provider.id, t.pool, t.usage?.pool])).toEqual([["a2", "other", undefined], ["a2", "rest", undefined], ["a1", "rest", "rest"]]);
     expect(reader.nextSettings("c1", alice, settings, read)).toMatchObject({ model: "gpt-other", effort: "low", providerId: "a2" });
+  });
+
+  it("goes by the order of the accounts with Sustain off, and by the teammate's own list only once every account of the order is used up", async () => {
+    const orders = [new AccountOrder("codex", true, ["a1", "a2", "a3"], ["a3"], true, "a2")];
+    context.answer(MethodName.AccountOrderList, () => orders.map(t => t.toJson()));
+    const soon = "2026-10-22T10:00:00.000Z";
+    await create(teammate([], false), [plan("a1", 20), plan("a2", 60)]);
+    const off = [order(), accounts()?.next?.provider.id];
+    ChatStoreService.release(context);
+    await create(teammate(["a3", "a1"]), [plan("a1", 20), plan("a2", 100), plan("a3", 5, soon)]);
+    const [left] = order() ?? [];
+    ChatStoreService.release(context);
+    await create(teammate(["a3", "a1"]), [plan("a1", 100), plan("a2", 100), plan("a3", 5, soon)]);
+
+    expect([off, left, order()?.at(0)]).toEqual([[["a2", "a1"], "a2"], "a1", "a3"]);
   });
 
   it("knows no accounts when the teammate's own provider is gone", async () => {

@@ -11,7 +11,7 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AuthStatus, ChatMember, ChatMemberSettings, Harness, LimitPool, MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, Teammate, TeammateFallback
+  AccountOrder, AuthStatus, ChatMember, ChatMemberSettings, Harness, LimitPool, MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, Teammate, TeammateFallback
 } from "@noldova/teamrun.protocol";
 
 import type { AccountMoveRow } from "../../../src/app/models/account-move-row";
@@ -69,6 +69,14 @@ describe("AccountMoves", () => {
     expect(marked(moved)).toEqual(["A1 closed", "A2 in use", "A3"]);
     expect(own.map(t => t.description)).toEqual(["Full", "Week 60% left", "No usage reported"]);
     expect(own.map(t => t.teammateIds)).toEqual([["alice"], ["alice"], ["alice"]]);
+  });
+
+  it("lists the accounts of the order for a teammate that follows it, with the one in use marked, in a chat too", async () => {
+    const alice = teammate("Alice", "a1", [], false);
+    context.answer(MethodName.AccountOrderList, () => [new AccountOrder("codex", true, ["a1", "a2", "a3"], ["a3"], true, "a2").toJson()]);
+    await create([alice]);
+
+    expect([marked(moves.rowsOf(alice)), marked(moves.rowsIn([member("alice")]))]).toEqual([["A1", "A2 in use"], ["A1", "A2 in use"]]);
   });
 
   it("lists nothing without Sustain, without a list or when the listed account is gone", async () => {
