@@ -194,7 +194,7 @@ describe("WorkCheckComponent", () => {
 
     context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done.with({ state: WorkCheckState.Accepted })], true).toJson());
     await Wait.until(() => expect(element().querySelectorAll("button")).toHaveLength(0));
-    expect(element().querySelector(".line span")?.textContent).toBe(`${checker.name} checked it, and you accepted it.`);
+    expect(element().querySelector(".line > span")?.textContent).toBe(`${checker.name} checked it, and you accepted it.`);
   });
 
   it.each([ThemeMode.Light, ThemeMode.Dark])("cuts nothing at 15 rem in the %s theme, in the list and the card", async mode => {
