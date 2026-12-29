@@ -554,10 +554,10 @@ export class MemberProviderTests {
     await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM accountLimits"));
     await MemberProviderTests.askAsync(host, chat, alice);
 
-    Assert.areEqual(`${spare.id} fake-large null,${work.id} fake-small medium`, first);
-    Assert.areEqual(`${first},${work.id} fake-small medium,${third.id} fake-small high`, second);
+    Assert.areEqual(`${spare.id} fake-large null,${work.id} fake-large null`, first);
+    Assert.areEqual(`${first},${work.id} fake-large null,${third.id} fake-large null`, second);
     Assert.areEqual(2, String(notes.at(-1)).split("Spare").length);
-    Assert.areEqual(`${third.id} fake-small high`, MemberProviderTests.ranOn(host).split(",").at(-1));
+    Assert.areEqual(`${third.id} fake-large null`, MemberProviderTests.ranOn(host).split(",").at(-1));
     Assert.areEqual(JSON.stringify(chosen.settings?.toJson()),
       JSON.stringify((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings?.toJson()));
   }

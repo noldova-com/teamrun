@@ -761,6 +761,12 @@ describe("ChatStoreService", () => {
       expect(chosen()).toEqual([settings("medium", null), { chatId: "c1", teammateId: "alice", settings: null }]);
     });
 
+    it("saves a choice like the teammate's own while it must hold on another provider", async () => {
+      expect(await store.chooseInChat("c1", "alice", new ChatMemberSettings("gpt-5", "high", null), true)).toBe(true);
+
+      expect(chosen()).toEqual([settings("high", null)]);
+    });
+
     it("saves the next choice after one that Core refused", async () => {
       context.fail(MethodName.ChatSetMemberSettings, "Busy");
       expect(await store.moveMember("c1", "alice", personal)).toBe(false);
@@ -8038,6 +8044,22 @@ describe("ChatStoreService", () => {
       context.emit(EventName.PlanUsageUpdated, plan(85, "2026-10-22T10:00:00.000Z").toJson());
       context.emit(EventName.PlanUsageUpdated, plan(5, "2026-10-22T10:00:00.000Z", null).toJson());
       expect([store.planUsageOf("claude", "a1", null)?.windows[0]?.usedPercent, store.planUsageOf("claude", null, null)?.windows[0]?.usedPercent]).toEqual([85, 5]);
+    });
+
+    it("clears the default sign-in's plan alone, and counts a changed account only for the provider whose plan was cleared", async () => {
+      await store.initialize();
+      const percents = (): readonly (number | null | undefined)[] => ["a1", null].map(t => store.planUsageOf("claude", t, null)?.windows[0]?.usedPercent);
+      context.emit(EventName.PlanUsageUpdated, plan(30, "2026-10-22T09:00:00.000Z").toJson());
+      context.emit(EventName.PlanUsageUpdated, plan(5, "2026-10-22T09:00:00.000Z", null).toJson());
+      expect(percents()).toEqual([30, 5]);
+
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams("claude", null).toJson());
+      expect(percents()).toEqual([30, undefined]);
+      expect(store.plans.accountOf("a1")).toBe(0);
+
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams("claude", "a1").toJson());
+      expect(percents()).toEqual([undefined, undefined]);
+      expect(store.plans.accountOf("a1")).toBe(1);
     });
 
     it("keeps the window working when Core can't list usage", async () => {

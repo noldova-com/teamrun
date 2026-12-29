@@ -32,6 +32,10 @@ export class ProviderChoice {
   }
 
   public static ofProvider(provider: Provider, kinds: readonly ProviderKind[]): ProviderChoice {
-    return new ProviderChoice(provider.kind, provider.id, provider.label, kinds.find(t => t.id === provider.kind)?.displayName ?? provider.kind);
+    return new ProviderChoice(provider.kind, provider.id, provider.label, ProviderChoice.kindNameOf(provider, kinds));
+  }
+
+  public static kindNameOf(provider: Provider, kinds: readonly ProviderKind[]): string {
+    return kinds.find(t => t.id === provider.kind)?.displayName ?? provider.kind;
   }
 }

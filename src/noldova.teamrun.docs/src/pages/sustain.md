@@ -16,6 +16,10 @@ It is off for a new teammate.
    Change it in the teammate's own fields above.
 3. Choose **Add** for each entry after it, and pick its account, model and effort.
    Entries can be moved up and down, and removed.
+   A saved entry's model and effort can be changed in place; for another account, remove the entry and add a new one.
+   When you change the entry in use, the teammate goes on with the changed entry.
+
+![The fallback order of a teammate, with the model and effort of the entry in use changed in its own fields](/screenshots/sustain-edit-entry.png)
 
 Your list stays when you turn Sustain off, so turning it back on needs nothing else.
 
@@ -78,6 +82,23 @@ With Sustain off, or with no entry after the first, nothing takes over there eit
 
 To choose any other entry yourself, use [Move to provider](#moving-a-teammate-yourself).
 
+An entry that is turned off or signed out is passed over, the teammate's own too.
+So a teammate goes on where it works now when you turn its own account off, and one that was on its own account goes on with the next entry.
+It can't answer only when no entry in its list can, and nothing asks you to sign in while another entry works.
+
+A model, effort or speed you chose [for one chat](messages.md) holds on every account of the same provider that offers it, turn after turn.
+Where the account doesn't offer that model or effort, or the model counts against another limit of the account than the entry's own, the entry's model and effort are used.
+A speed the account doesn't offer is left out.
+On another provider the entry's model and effort are used, since your choice was made for the first one; it counts again once the teammate is back.
+
+The [context window](messages.md#context-window) you chose for the teammate goes along to every entry; on another model it only makes the window smaller, never larger than that model's own, and it's the largest one the model offers up to your choice.
+A model you picked for one chat runs with its own window instead.
+
+The message box always shows what the next reply uses.
+While a teammate works on another provider, its menu there offers no models; choose **Change in the teammate** to open its list.
+
+![The menu under the message box while a teammate works on another provider, saying where its settings come from, with Change in the teammate](/screenshots/sustain-change-in-teammate.png)
+
 A turn never changes entry while it runs.
 Each reply shows which account, model and effort answered it.
 
@@ -107,7 +128,7 @@ When its mode in a chat fits none of that provider's modes, it doesn't move, and
 When you [remove a provider](providers.md#the-rows-menu), its teammates move to the next provider in their Sustain list, as they do when its usage is spent.
 
 - **It was the teammate's own:** the first entry left that can answer becomes their own provider, with that entry's model and effort, and leaves the list.
-  A teammate that already worked on another entry stays there.
+  A teammate that already worked on another entry goes on there, and returns to a provider of its own kind once one has usage again, unless you moved it there yourself.
 - **The teammate worked on it now:** they go on with the entry Sustain would take next.
 - **It was only in the list:** the entry goes, and nothing else changes.
 
@@ -158,6 +179,7 @@ When a background command or a sub-agent of the earlier account ends, or a remin
 
 When every entry has been tried or is out, nothing more starts.
 The reply ends with a line such as "Stopped: Claude Code · Work reached its usage limit", which says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
+Once one of them has room again, send a message, and the teammate goes on from where it stopped.
 One notification tells you for every teammate that stops for the same full accounts, such as "All Claude Code accounts are full.", and, when a provider says so, when the first is back, such as "The first one is back on Dec 28, 6:00 AM."
 An entry passed over for its mode says so on that line, such as "Claude Code · Work has no mode that stays within Reviewer's own".
 
@@ -180,12 +202,16 @@ It holds:
 
 - the chat's first message, your original request;
 - a summary of the earlier chat, when the session had compacted its context: the provider's own summary where TeamRun can read it, Claude's for example, or else a summary TeamRun asks the new account for, which costs that account one request;
-- the newest messages, as many as fit;
-- the message being answered, and what the stopped reply wrote, always whole.
+- every message since that summary, or since the chat began, with long tool results cut to their start and end;
+- the message being answered, always whole, and what the stopped reply wrote.
 
-Long tool results are cut to their start and end.
-What doesn't fit is named by message number at the end of the handover, and the teammate reads those messages from the chat when it needs them.
-An entry with no room even for that is skipped, and the next one is tried.
+A new account's model has only so much room, so a very long chat or reply may not fit whole.
+TeamRun then first shortens the older steps of the stopped reply to what was run and how it ended; its texts and its newest steps stay whole.
+If that isn't enough, it leaves out the oldest messages, and the oldest part of the stopped reply last.
+The handover says what was shortened or left out, and the teammate reads it from the chat when it needs it.
+Only an entry with no room for the message being answered and the teammate's instructions is skipped, and the next one is tried.
+
+A long handover makes the first turn on the new account use more of its usage, since the model reads all of it once.
 
 **An earlier session.**
 Back on a provider it used in this chat before, the teammate goes on in its session there and is told what was said since.
@@ -199,7 +225,7 @@ No memories are copied, either way.
 The reply shows a quiet line where the teammate moved, with its time, such as:
 
 - "6:36 PM · Monday is full, Builder goes on with Tuesday"
-- "9:00 AM · Monday has usage again, Builder goes back to it", for a return from another kind of provider
+- "9:00 AM · Monday can be used again, Builder goes back to it", for a return from another kind of provider
 - "9:00 AM · Builder goes on with Tuesday", when it moved in another chat or you chose another account
 - "9:00 AM · Monday is turned off, Builder goes on with Tuesday", or "is signed out", when that account can't reply
 
@@ -207,7 +233,7 @@ The reply shows a quiet line where the teammate moved, with its time, such as:
 
 **Show details** opens the line.
 It says when the full account resets, if the provider says so, and whether the same session went on or a new one started.
-If the new session was sent a handover, it also lists what the handover held and what was left out.
+If the new session was sent a handover, it also lists what the handover held and what was shortened or left out.
 **Hide details** folds it again.
 
 ## Handing off to another teammate

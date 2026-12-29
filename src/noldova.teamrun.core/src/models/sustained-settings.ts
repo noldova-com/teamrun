@@ -6,16 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { RequestedSettings } from "@noldova/teamrun.protocol";
+import type { RequestedSettings, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import type { MoveNote } from "./move-note.js";
 
 export class SustainedSettings {
   public readonly requested: RequestedSettings;
   public readonly note: MoveNote | null;
+  public readonly entry: TeammateFallback | null;
 
-  public constructor(requested: RequestedSettings, note: MoveNote | null) {
+  public constructor(requested: RequestedSettings, note: MoveNote | null, entry: TeammateFallback | null) {
     this.requested = requested;
     this.note = note;
+    this.entry = entry;
   }
 }

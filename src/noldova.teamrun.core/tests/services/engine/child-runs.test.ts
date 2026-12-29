@@ -52,6 +52,8 @@ import {
   ChatIdParams,
   ChatMemberModeParams,
   ChatMemberParams,
+  ChatMemberSettings,
+  ChatMemberSettingsParams,
   ChatPlanFirstParams,
   ChatRewindParams,
   type ChatStoppedReply,
@@ -1910,6 +1912,26 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify(["Dana", "default", null, SubAgentStatus.Completed]),
       JSON.stringify(ChildRunsTests.rowFields(await ChildRunsTests.rowOfAsync(host, reply))));
     Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async runsATeammateOnItsOwnModelWhereItsOwnAccountDoesNotOfferTheChatsChoice(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    const chat = await host.createChatAsync();
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", null);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(dana.id, { sustain: true }));
+    await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, dana.id, new ChatMemberSettings("spare-only", "high")));
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the tests", "Run the tests.", "Dana"));
+      await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+    };
+
+    await ChildRunsTests.sendAsync(host, chat, "fake-small");
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("other-small null", other.requests.map(t => `${t.requested.model} ${t.requested.effort}`).join());
   }
 
   @TestMethod

@@ -135,7 +135,9 @@ LICENSE file in the root directory of this source tree.
       </div>
     }
     <nol-teamrun-sustain-settings [store]="store()" [providerId]="providerId()" [model]="model()" [effort]="savedEffort()" [disabled]="saving()"
-      [worksOn]="teammate()?.worksOn ?? null" [refusal]="sustainRefusal()" [sustain]="sustain()" (sustainChange)="chosenSustain.set($event)" [(fallbacks)]="fallbacks" [(resetsSoonestFirst)]="resetsSoonestFirst">
+      [worksOn]="worksOn()" [refusal]="sustainRefusal()" [sustain]="sustain()" (sustainChange)="chosenSustain.set($event)" [(fallbacks)]="fallbacks"
+      [(origins)]="fallbackOrigins"
+      [(resetsSoonestFirst)]="resetsSoonestFirst">
       <nol-teamrun-usage-hand-offs [store]="store()" [teammateId]="teammate()?.id ?? null" [disabled]="saving()" [(handOffs)]="usageHandOffs" [refusal]="handOffsRefusal()"
         [unavailableReasonId]="readsLimits() ? null : resources.sustainReasonId" />
     </nol-teamrun-sustain-settings>

@@ -1321,8 +1321,12 @@ export class ChatStoreService {
       .toSorted((a, b) => pools.indexOf(String(a.pool)) - pools.indexOf(String(b.pool)));
   }
 
+  public limitPoolOf(kind: string, model: string | null): string | null {
+    return this.kinds().find(t => t.id === kind)?.limitPoolOf(model) ?? null;
+  }
+
   public planUsageOf(kind: string, providerId: string | null, model: string | null): PlanUsage | null {
-    const pool = this.kinds().find(t => t.id === kind)?.limitPoolOf(model) ?? null;
+    const pool = this.limitPoolOf(kind, model);
     return this.planUsagesSignal().find(t => t.kind === kind && t.providerId === providerId && t.pool === pool) ?? null;
   }
 
@@ -1553,17 +1557,30 @@ export class ChatStoreService {
   }
 
   public teammateStopReason(id: string, conversationId: string | null = null): TeammateStopReason | null {
-    return this.providerStopReason(this.teammateIn(conversationId, id)?.providerId ?? null);
+    const teammate = this.teammateIn(conversationId, id);
+    return Object.isNull(teammate) ? TeammateStopReason.ProviderDeleted : this.stopReasonOf(teammate, conversationId);
+  }
+
+  public stopReasonOf(teammate: Teammate, conversationId: string | null = null): TeammateStopReason | null {
+    const reason = this.providerStopReason(teammate.providerId);
+    const isPassedOver = reason === TeammateStopReason.ProviderTurnedOff || reason === TeammateStopReason.SignedOut;
+    const goesOn = isPassedOver && this.takeOversOf(teammate, conversationId).some(t => this.planUsageOfProvider(t.providerId, t.model)?.usedUp !== true);
+    return goesOn ? null : reason;
+  }
+
+  public takeOversOf(teammate: Teammate, conversationId: string | null): readonly TeammateFallback[] {
+    const unfit = this.membersOf(conversationId).find(t => t.teammateId === teammate.id)?.unfitProviderIds ?? [];
+    return teammate.sustain ? teammate.takeOvers.filter(t => Object.isNull(this.providerStopReason(t.providerId)) && !unfit.includes(t.providerId)) : [];
   }
 
   public providerStopReason(providerId: string | null): TeammateStopReason | null {
     const provider = this.providers().find(t => t.id === providerId);
     if (Object.isUndefined(provider))
       return TeammateStopReason.ProviderDeleted;
-    if (!provider.enabled)
-      return TeammateStopReason.ProviderTurnedOff;
     if (this.isRetiredKind(provider.kind))
       return TeammateStopReason.KindMissing;
+    if (!provider.enabled)
+      return TeammateStopReason.ProviderTurnedOff;
     return provider.authStatus === AuthStatus.LoggedOut ? TeammateStopReason.SignedOut : null;
   }
 
@@ -1574,12 +1591,12 @@ export class ChatStoreService {
     return provider;
   }
 
-  public isTeammateProviderDisabled(teammate: Teammate): boolean {
-    return this.providerStopReason(teammate.providerId) === TeammateStopReason.ProviderTurnedOff;
+  public isTeammateProviderDisabled(teammate: Teammate, conversationId: string | null = null): boolean {
+    return this.stopReasonOf(teammate, conversationId) === TeammateStopReason.ProviderTurnedOff;
   }
 
-  public disabledMarkedName(teammate: Teammate): string {
-    return this.isTeammateProviderDisabled(teammate) ? Resources.formatProviderDisabled(teammate.name) : teammate.name;
+  public disabledMarkedName(teammate: Teammate, conversationId: string | null = null): string {
+    return this.isTeammateProviderDisabled(teammate, conversationId) ? Resources.formatProviderDisabled(teammate.name) : teammate.name;
   }
 
   public listedName(teammate: Teammate): string {
@@ -1702,14 +1719,14 @@ export class ChatStoreService {
     }, this.actionFailed(ChatAction.SetMemberSettings, Resources.formatNoticeKey(conversationId, teammateId), conversationId));
   }
 
-  public chooseInChat(conversationId: string, teammateId: string, chosen: ChatMemberSettings): Promise<boolean> {
+  public chooseInChat(conversationId: string, teammateId: string, chosen: ChatMemberSettings, keepsOwn: boolean = false): Promise<boolean> {
     return this.chainMemberSave(conversationId, teammateId, async (own, held) => {
       const there = own.inChat(held);
       const isMoved = there.providerId !== (chosen.providerId ?? own.providerId);
       const placed = isMoved
         ? ChatStoreService.movedSettings(chosen, there.providerId, await this.modelCatalogs.load(this.providerOf(there).kind, there.providerId))
         : chosen;
-      const isOwn = !own.isOnAnotherProvider(placed) && own.model === placed.model && own.effort === placed.effort && own.speed === placed.speed;
+      const isOwn = !keepsOwn && !own.isOnAnotherProvider(placed) && own.model === placed.model && own.effort === placed.effort && own.speed === placed.speed;
       const settings = isOwn ? null : placed;
       return JSON.stringify(settings) === JSON.stringify(held) || await this.setMemberSettings(conversationId, teammateId, settings);
     });
@@ -3128,6 +3145,8 @@ export class ChatStoreService {
       case EventName.PlanUsageCleared: {
         const { kind, providerId } = PlanUsageParams.fromJson(event.payload);
         this.planReads.delete(ChatStoreService.planReadKey(kind, providerId));
+        if (!Object.isNull(providerId))
+          this.plans.changeAccount(providerId);
         this.planUsagesSignal.update(t => t.filter(u => u.kind !== kind || u.providerId !== providerId));
         break;
       }

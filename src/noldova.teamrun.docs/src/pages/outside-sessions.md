@@ -32,6 +32,7 @@ Nothing is sent to it unasked: it reads replies when it asks for them.
 - An outside message starts the teammate without asking you; what the teammate then does still asks as its mode in that chat says.
 - The outside chat starts in the provider's default mode, never an unrestricted one.
   If an outside message goes to another chat in an unrestricted mode, that reply runs in the provider's default mode; in the outside chat itself, a mode you chose for it is used as it is.
+  An [ACP agent](acp-agents.md) you added runs such a reply in its default mode, whichever mode the other chat has.
 - While a chat is busy, it turns the next outside message away.
 
 ## Reset the token

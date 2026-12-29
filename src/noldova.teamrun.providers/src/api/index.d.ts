@@ -6124,6 +6124,8 @@ export declare class Resources {
   public static readonly codexFullAccessModeDescription: string;
   /** The id of Codex's Plan mode, also its collaboration mode: the read-only sandbox, asking on request, with turns sent in collaboration mode `plan`. */
   public static readonly codexPlanMode: string;
+  /** The most a handover to Codex takes, in UTF-8 bytes: its app-server refuses a turn whose text is over 1,048,576 characters. */
+  public static readonly codexPromptMaximumBytes: number;
   /** The name of `codexPlanMode`: Plan. */
   public static readonly codexPlanModeName: string;
   /** What `codexPlanMode` allows. */
@@ -12405,6 +12407,8 @@ export declare class CodexAdapter implements IProviderAdapter {
   public readonly takesTeamRunTools: boolean;
   /** `true`: a running turn takes the note that messages wait. */
   public readonly takesNotes: boolean;
+  /** The most a prompt TeamRun builds for it takes: `Resources.codexPromptMaximumBytes`. */
+  public readonly promptMaximumBytes: number;
   /**
    * The `codex` provider.
    */
