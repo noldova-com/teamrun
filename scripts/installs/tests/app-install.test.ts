@@ -16,6 +16,18 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { ProcessException } from "../../processes/process.exception.ts";
 import { AppInstall } from "../app-install.ts";
 
+class PlannedRun {
+  public readonly exitCode: number;
+  public readonly log: readonly string[];
+  public readonly isInstalling: boolean;
+
+  public constructor(exitCode: number, log: readonly string[] = [], isInstalling: boolean = false) {
+    this.exitCode = exitCode;
+    this.log = log;
+    this.isInstalling = isInstalling;
+  }
+}
+
 class AppInstallScene {
   public static readonly ARGUMENTS: readonly string[] = ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
   public static readonly REQUEST: string = "7 http fetch GET 200 https://registry.npmjs.org/tool/-/tool-1.0.0.tgz 12ms (cache miss)";
@@ -53,11 +65,11 @@ class AppInstallScene {
       "const path = require(\"node:path\");",
       `const record = ${JSON.stringify(this.record)};`,
       "const calls = fs.existsSync(record) ? JSON.parse(fs.readFileSync(record, \"utf8\")) : [];",
-      "const [exitCode, log, installs] = JSON.parse(process.env.FAKE_NPM_RUNS)[calls.length];",
+      "const { exitCode, log, isInstalling } = JSON.parse(process.env.FAKE_NPM_RUNS)[calls.length];",
       "calls.push([process.cwd(), ...process.argv.slice(2)]);",
       "fs.writeFileSync(record, JSON.stringify(calls));",
       "fs.writeFileSync(path.join(process.env.npm_config_logs_dir, \"debug-0.log\"), log.join(\"\\n\"));",
-      `if (installs) { fs.mkdirSync(${JSON.stringify(AppInstallScene.PROGRAM)}, { recursive: true }); fs.writeFileSync(${JSON.stringify(`${AppInstallScene.PROGRAM}/package.json`)}, "{}"); }`,
+      `if (isInstalling) { fs.mkdirSync(${JSON.stringify(AppInstallScene.PROGRAM)}, { recursive: true }); fs.writeFileSync(${JSON.stringify(`${AppInstallScene.PROGRAM}/package.json`)}, "{}"); }`,
       "process.exitCode = exitCode;"
     ].join("\n"));
   }
@@ -66,7 +78,7 @@ class AppInstallScene {
     return existsSync(this.record) ? JSON.parse(readFileSync(this.record, "utf8")) : [];
   }
 
-  public installAsync(runs: readonly (readonly [number, readonly string[], boolean])[], runTime: number = 0): Promise<number> {
+  public installAsync(runs: readonly PlannedRun[], runTime: number = 0): Promise<number> {
     const output = new Writable({ write: (chunk, _encoding, done): void => { this.text += String(chunk); done(); } });
     const environment = { ...process.env, npm_execpath: this.npm, FAKE_NPM_RUNS: JSON.stringify(runs) };
     let isStarted = false;
@@ -96,7 +108,7 @@ describe("AppInstall", () => {
   afterEach(() => scene.remove());
 
   it("runs npm ci in the app's folder with install scripts off, says nothing and takes away the sign of an earlier bundling", async () => {
-    assert.equal(await scene.installAsync([[0, [], true]]), 0);
+    assert.equal(await scene.installAsync([new PlannedRun(0, [], true)]), 0);
 
     assert.deepEqual(scene.readCalls().map(([directory, ...values]) => [realpathSync(directory ?? ""), ...values]), [[realpathSync(scene.app), ...AppInstallScene.ARGUMENTS]]);
     assert.deepEqual([scene.text, scene.waits, existsSync(scene.bundled)], ["", [], false]);
@@ -104,7 +116,7 @@ describe("AppInstall", () => {
 
   for (const [name, log] of [["a connection was reset", RESET], ["a read stalled", STALLED], ["a connection went idle", IDLE]] as const)
     it(`runs npm ci again after 5 seconds when ${name}, and says so with npm's last requests`, async () => {
-      assert.equal(await scene.installAsync([[152, log, false], [0, [], true]]), 0);
+      assert.equal(await scene.installAsync([new PlannedRun(152, log), new PlannedRun(0, [], true)]), 0);
 
       assert.deepEqual(scene.readCalls().map(t => t.slice(1)), [AppInstallScene.ARGUMENTS, AppInstallScene.ARGUMENTS]);
       assert.deepEqual(scene.waits, [5000]);
@@ -113,20 +125,20 @@ describe("AppInstall", () => {
     });
 
   it("fails with the fourth try's exit code, after pauses of 5, 30 and 60 seconds, and keeps the sign of an earlier bundling", async () => {
-    assert.equal(await scene.installAsync([[1, RESET, false], [1, STALLED, false], [1, IDLE, false], [152, RESET, false], [0, [], true]]), 152);
+    assert.equal(await scene.installAsync([new PlannedRun(1, RESET), new PlannedRun(1, STALLED), new PlannedRun(1, IDLE), new PlannedRun(152, RESET), new PlannedRun(0, [], true)]), 152);
 
     assert.deepEqual([scene.readCalls().length, scene.waits, existsSync(scene.bundled)], [4, [5000, 30000, 60000], true]);
   });
 
   it("stops with a reason once the next try would start more than 10 minutes after the first", async () => {
-    assert.equal(await scene.installAsync([[152, RESET, false], [0, [], true]], 600_000), 152);
+    assert.equal(await scene.installAsync([new PlannedRun(152, RESET), new PlannedRun(0, [], true)], 600_000), 152);
 
     assert.deepEqual([scene.readCalls().length, scene.waits], [1, []]);
     assert.equal(scene.text, "npm ci in app/ stopped on a read that stalled, a connection that was reset or one that went idle, and another run would start more than 10 minutes after the first, so the install fails.\n");
   });
 
   it("fails at once with npm ci's exit code on anything but the network", async () => {
-    assert.equal(await scene.installAsync([[3, OTHER, false], [0, [], true]]), 3);
+    assert.equal(await scene.installAsync([new PlannedRun(3, OTHER), new PlannedRun(0, [], true)]), 3);
 
     assert.deepEqual([scene.readCalls().length, scene.waits, scene.text], [1, [], ""]);
   });
@@ -134,14 +146,14 @@ describe("AppInstall", () => {
   it("runs npm ci once more when it left out an optional package for this system, and fails, naming it, when that run leaves it out too", async () => {
     const leftOut = "npm ci in app/ ended without an error, but left out @example/tool-here@1.2.3, which app/package-lock.json locks for this system: ";
 
-    assert.equal(await scene.installAsync([[0, [], false], [0, [], false], [0, [], true]]), 1);
+    assert.equal(await scene.installAsync([new PlannedRun(0), new PlannedRun(0), new PlannedRun(0, [], true)]), 1);
 
     assert.deepEqual([scene.readCalls().length, scene.waits], [2, [5000]]);
     assert.deepEqual(scene.text.split("\n").filter(t => t.startsWith(leftOut)).map(t => /(It runs again in 5 seconds|So the install fails)\./u.exec(t)?.[1]), ["It runs again in 5 seconds", "So the install fails"]);
   });
 
   it("takes away the sign of an earlier bundling when a run installed, though a later one failed", async () => {
-    assert.equal(await scene.installAsync([[0, [], false], [3, OTHER, false]]), 3);
+    assert.equal(await scene.installAsync([new PlannedRun(0), new PlannedRun(3, OTHER)]), 3);
 
     assert.equal(existsSync(scene.bundled), false);
   });
