@@ -37,9 +37,16 @@ export class ChatWakes {
     return { [ProtocolResources.kindField]: kind, [ProtocolResources.nameField]: name, [ProtocolResources.endingField]: ending, [ProtocolResources.textField]: text };
   }
 
-  public static startedByOf(sourceId: string, starterIds: readonly string[]): JsonObject {
-    const ids = [...new Set([sourceId, ...starterIds])];
-    return ids.length === 1 ? {} : { [Resources.startedByIdsField]: ids };
+  public static startedByOf(sourceId: string, starterIds: readonly string[], ownerIds: readonly string[] = starterIds): JsonObject {
+    const ids = new Set([sourceId, ...starterIds]);
+    const owners = new Set(ownerIds);
+    const ownsAll = owners.size === 0 || ids.symmetricDifference(owners).size === 0;
+    return { ...ids.size > 1 ? { [Resources.startedByIdsField]: [...ids] } : {}, ...ownsAll ? {} : { [Resources.ownerIdsField]: [...owners] } };
+  }
+
+  public static ownerIdsOf(payload: JsonObject): readonly string[] {
+    const ids = payload[Resources.ownerIdsField] ?? payload[Resources.startedByIdsField];
+    return Array.isArray(ids) ? ids.filter(t => Object.isString(t)) : [];
   }
 
   public async addAsync(wake: ChatWake, transaction?: SqlTransaction): Promise<void> {
