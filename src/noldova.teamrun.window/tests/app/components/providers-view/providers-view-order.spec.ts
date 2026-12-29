@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -257,6 +258,22 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
 
     expect(one).toEqual(["All teammates on Claude Code use Studio. No other account has usage left now.", ["In use", undefined, undefined]]);
     expect([line(), chips()]).toEqual(["No Claude Code account in the order has usage left now.", [undefined, undefined, undefined]]);
+  });
+
+  it("says that no account has usage left when every account is left out", async () => {
+    order = new AccountOrder("claude", true, ["p1", "p2", "p3"], ["p1", "p2", "p3"], false, null);
+    await create();
+
+    expect([line(), chips()]).toEqual(["No Claude Code account in the order has usage left now.", ["Left out", "Left out", "Left out"]]);
+  });
+
+  it("saves nothing for an arrow that already points past the list's end", async () => {
+    await create();
+
+    fixture.debugElement.query(By.css(".nol-teamrun-account-up")).triggerEventHandler("click", null);
+    await settle();
+
+    expect([saved(), labels()]).toEqual([[], ["Studio", "Home", "Main"]]);
   });
 
   it("says why the order wasn't saved and shows it as it was", async () => {

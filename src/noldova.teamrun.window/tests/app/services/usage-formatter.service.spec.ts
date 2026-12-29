@@ -599,6 +599,15 @@ describe("UsageFormatterService", () => {
     expect(places[5]).toBe(windows.length === 0 ? "-" : "80% left");
   });
 
+  it("names only the resets still ahead for an account of the order, and nothing when none is known", () => {
+    const usage = formatter();
+    const week = at(24, 8, 0);
+
+    expect(usage.resetTimes(plan(new PlanWindow(PlanWindowName.FiveHour, 10, at(22, 9, 30)), new PlanWindow(PlanWindowName.Weekly, 20, week))))
+      .toBe(`Resets week ${new TimeFormatService().weekdayTime(Date.parse(week))}`);
+    expect(usage.resetTimes(plan(new PlanWindow(PlanWindowName.FiveHour, 10, null), new PlanWindow(PlanWindowName.Weekly, 20, at(21, 8, 0))))).toBeNull();
+  });
+
   it("lists the windows the Limits column doesn't show, in the fixed order, for the account's details", () => {
     const usage = formatter();
 
