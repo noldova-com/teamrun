@@ -1462,7 +1462,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each change goes through `PrivateFolderWriter`, which reads the list again under its lock: a whole drive is refused with `InvalidParams`, and a list that can't be read, or a path on it or in a question that can't be followed then, leaves the list as it is.
   The entries that lead to one real place are one row of the page, a `PrivateFolder`; names that differ only in letter case or Unicode form stay apart unless the disk says they are one.
   Remove takes off exactly the entries of its row, and is refused with `Conflict` when they, or the place they lead to, changed since the page read them.
-  "Keep private" and "No longer private" are bound to their question the same way: to all of its entries and their place. An answer that was given already changes nothing.
+  "Keep private" and "No longer private" are bound to their question the same way: to all of its entries and their place.
+  An answer that was given already changes nothing.
   TeamRun remembers each entry with its real place, so a link that leads elsewhere later leaves a question about the folder it led to.
   A start names the provider and the model its checker was shown with, and Accept and Send back name the time of the check they were pressed on; when either differs, the answer is `Conflict` and nothing goes out.
   The commands run only as the person last agreed to them for that folder, in `trustedCommands` by their key, and have 30 minutes together, `Resources.workCheckRunLimit`; then `CheckRunner` stops them with every program they started.
