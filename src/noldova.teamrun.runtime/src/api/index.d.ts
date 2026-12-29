@@ -62,6 +62,7 @@ import type {
   IScratchTrash,
   ScratchTrashOutcome,
   IApprovalsService,
+  IChatEngine,
   IChatsService,
   IEventListener,
   IEventSink,
@@ -115,6 +116,7 @@ import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession, SqlT
 import type {
   AttachmentInput,
   Chat,
+  ChatWork,
   CreatedPullRequest,
   Event,
   IMcpTransport,
