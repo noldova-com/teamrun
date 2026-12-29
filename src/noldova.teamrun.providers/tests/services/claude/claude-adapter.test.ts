@@ -19,7 +19,7 @@ import type {
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import {
-  Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
+  CheckerReach, Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
   SummaryTurn, TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, BackgroundTaskStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
@@ -78,21 +78,52 @@ export class ClaudeAdapterTests {
   private static readonly TIPS: Settings["spinnerTipsOverride"] = { excludeDefault: true, tips: ["TeamRun"] };
 
   @TestMethod
-  public async keepsSecretFilesClosedOnlyForATurnThatLeavesThem(): Promise<void> {
+  public async readsTheFolderWithThreeToolsAndTheFileRulesOnlyForACheckersTurn(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
-    const plain = host.createRequest("Read", host.createProvider());
-    const rules: string[] = [];
+    const provider = host.createProvider().withOwnMcpServers(true);
+    mkdirSync(provider.profileDir, { recursive: true });
+    writeFileSync(join(provider.profileDir, ".claude.json"), "{}");
+    const plain = host.createRequest("Read", provider);
+    const seen: (Options | null)[] = [];
     for (const request of [TurnRequest.reading(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, null, "Read"), plain]) {
       host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-read", "none", null, []), SdkMessages.success("s-read", "done")]);
       await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
-      rules.push((host.factory.lastOptions?.disallowedTools ?? []).filter(t => t.startsWith("Read(")).join());
+      seen.push(host.factory.lastOptions);
     }
     await adapter.shutdown();
+    const rules = seen.map(t => (t?.disallowedTools ?? []).filter(u => u.startsWith("Read(")).join());
 
     Assert.areEqual(Resources.claudeSecretFileRules.join(), rules[0]);
     Assert.isTrue(["Read(**/*.env)", "Read(//**/*.env)", "Read(**/.ssh/**)"].every(t => Resources.claudeSecretFileRules.includes(t)));
     Assert.areEqual("", rules[1]);
+    Assert.areEqual('[["Read","Glob","Grep"],null]', JSON.stringify(seen.map(t => t?.tools ?? null)));
+    Assert.areEqual("true false", seen.map(t => t?.extraArgs?.["restricted"] === null).join(" "));
+    Assert.areEqual("true false", seen.map(t => t?.strictMcpConfig).join(" "));
+    Assert.areEqual("true false", seen.map(t => t?.settingSources?.length === 0).join(" "));
+    Assert.areEqual("true false", seen.map(t => t?.env?.["CLAUDE_CODE_DISABLE_ATTACHMENTS"] === "1").join(" "));
+  }
+
+  @TestMethod
+  @TestData("2.1.357 (Claude Code)", CheckerReach.None)
+  @TestData("2.1.358 (Claude Code)", CheckerReach.Folder)
+  @TestData("2.2.0 (Claude Code)", CheckerReach.Folder)
+  @TestData("unknown", CheckerReach.None)
+  public async checksOnlyWithAVersionThatKeepsTheFileRules(version: string, reach: CheckerReach): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CLAUDE_VERSION: version });
+
+    Assert.areEqual(`${version} ${reach}`, `${version} ${await adapter.checkerReachAsync()}`);
+    await adapter.shutdown();
+  }
+
+  @TestMethod
+  public async checksNothingWhereItIsNotInstalled(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(host.environment, null);
+
+    Assert.areEqual(CheckerReach.None, await adapter.checkerReachAsync());
+    await adapter.shutdown();
   }
 
   @TestMethod

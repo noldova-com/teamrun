@@ -1064,6 +1064,12 @@ export interface IProviderAdapter {
   askIsolated?(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
 
   /**
+   * Says what a check may give the provider's installed version; absent for a provider that can't check. Asked for the choice and before each question.
+   * With {@link CheckerReach.Folder} it reads in `explorerMode`; with {@link CheckerReach.Material} it answers through `askIsolated`.
+   */
+  checkerReachAsync?(): Promise<CheckerReach>;
+
+  /**
    * Tells the provider that the member of these sessions plans first again, so any query it keeps open for them, such as one whose background
    * task may still start a turn of its own, goes back to its plan mode now; absent for a provider that can't switch a running session. The engine stops
    * the reply of each session it returns, and of every session when it is absent or rejects, and starts that member's next turn in a new session.
@@ -12839,6 +12845,15 @@ export declare class TurnRequest {
    */
   public static reading(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings, resumeNativeSessionId: string | null,
     freshPrompt: string): TurnRequest;
+
+  /**
+   * Makes the request of a turn that only answers from its question, with no tools, no shared servers and nothing to resume.
+   * @param provider The provider, or `null`.
+   * @param workingDirectory An empty folder of TeamRun's own; must not be blank.
+   * @param prompt The question; must not be blank.
+   * @param requested The settings.
+   */
+  public static answering(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings): TurnRequest;
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -27262,6 +27277,16 @@ export declare class WorkChecksMigration extends SqlMigration {
   public constructor();
   /** Creates the tables. */
   public override apply(builder: MigrationBuilder): void;
+}
+
+/** What of a change a provider's checker gets. */
+export declare enum CheckerReach {
+  /** Nothing: it can't check. */
+  None = "None",
+  /** Only the change in its question, with no folder and no tools. */
+  Material = "Material",
+  /** The change, and the folder to read. */
+  Folder = "Folder"
 }
 
 /** How a folder stands to the list of private folders. */

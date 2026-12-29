@@ -64,7 +64,8 @@ import type {
   TurnWake,
   UsageLimit,
   WakeReach,
-  WakeTurn
+  WakeTurn,
+  CheckerReach
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
@@ -10371,6 +10372,9 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   /** @inheritdoc */
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
 
+  /** @inheritdoc */
+  public checkerReachAsync(): Promise<CheckerReach>;
+
   /**
    * Runs one turn. Fails without starting when the executable is missing or the effort is not
    * one Claude Code accepts. An abort interrupts the session and, after the abort grace, aborts
@@ -16256,6 +16260,9 @@ export declare class LocalAdapter implements IProviderAdapter {
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
   public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+
+  /** @inheritdoc */
+  public checkerReachAsync(): Promise<CheckerReach>;
   /**
    * Waits for a turn running on the session, then rewrites its file: the system message, the summary as one user message,
    * and the latest whole turns that fit the budget, counting four characters a token.

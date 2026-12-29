@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
+import { CheckerReach, ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import {
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatRewindParams, DetailKind, Harness, type Message, MessageIdParams, MessageSendParams, PlanWindow,
   PlanWindowName, PrivateFoldersParams, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
@@ -140,28 +140,109 @@ export class WorkChecksTests {
   }
 
   @TestMethod
-  public async offersOnlyTeammatesThatCanBeHeldToReadingAndOtherProvidersFirst(): Promise<void> {
+  public async offersOnlyTeammatesWhoseProviderCanCheckAndOtherProvidersFirst(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
-    host.adapter.explorerMode = "explore";
     const reply = await work.replyAsync();
     const providerId = (await host.providers.listAsync()).find(t => t.kind === "fake")?.id ?? "";
     await host.teammates.createAsync(new TeammateCreateParams("Cy", null, providerId, Harness.Provider, null, null));
 
-    const options = await work.readAsync(reply);
-    work.other.readOnlyModes = [];
+    const folderOnly = await work.readAsync(reply);
+    host.adapter.checksWith(CheckerReach.Material);
+    const both = await work.readAsync(reply);
+    work.other.checksWith(CheckerReach.None);
     const fewer = await work.readAsync(reply);
-    work.other.readOnlyModes = ["read"];
-    work.other.planMode = "read";
-    const planned = await work.readAsync(reply);
+    const kept = await Assert.throwsAsync(() => work.startAsync(reply), ServiceException);
     host.registry.unregister("other");
     const without = await work.readAsync(reply);
     const refused = await Assert.throwsAsync(() => work.startAsync(reply), ServiceException);
 
-    Assert.areEqual("Bob false,Cy true", options.candidates.map(t => `${t.name} ${t.isSameProvider}`).join());
-    Assert.areEqual(work.other.descriptor.displayName, options.candidates[0]?.provider);
-    Assert.areEqual("Cy|Cy|Cy", [fewer, planned, without].map(t => t.candidates.map(u => u.name).join()).join("|"));
+    Assert.areEqual("Bob false|Bob false,Cy true|Cy true|Cy true",
+      [folderOnly, both, fewer, without].map(t => t.candidates.map(u => `${u.name} ${u.isSameProvider}`).join()).join("|"));
+    Assert.areEqual(work.other.descriptor.displayName, both.candidates[0]?.provider);
+    Assert.areEqual(`TeamRun can't keep ${work.other.descriptor.displayName} from reading private files, so it can't check this work.`, kept.message);
     Assert.areEqual("This teammate can't check the work now.", refused.message);
+    Assert.areEqual(0, work.other.requests.length);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async saysInOneSentenceThatNobodyCanCheck(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    const reply = await work.replyAsync();
+
+    work.other.checksWith(CheckerReach.None);
+    const none = await work.readAsync(reply);
+    host.registry.unregister("other");
+    const nobody = await work.readAsync(reply);
+
+    Assert.areEqual("TeamRun can't keep the providers of your other teammates from reading private files, so none of them can check this work.", none.refusal);
+    Assert.areEqual("Checking needs another teammate who can answer now.", nobody.refusal);
+    Assert.areEqual(0, none.candidates.length + nobody.candidates.length);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async givesACheckerWithoutTheFolderTheWholeChangeEachTime(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.other.checksWith(CheckerReach.Material);
+    work.other.runsIsolated();
+    work.other.turnTexts = [["Looks good."], [CheckedChat.answerOf([CheckedChat.fault])], [CheckedChat.answerOf([])]];
+    const reply = await work.replyAsync();
+    work.edit({ "src/cart.ts": "one\ntwo\nthree\n" });
+
+    const check = await work.checkAsync(reply);
+    const { requests } = work.other;
+
+    Assert.areEqual("Done 3", `${check.state} ${requests.length}`);
+    Assert.isTrue(requests.every(t => t.isolated && t.leavesSecretFiles && Object.isNull(t.tools) && Object.isNull(t.resumeNativeSessionId)
+      && Object.isNull(t.requested.mode) && t.sharedServers.length + t.extraDirectories.length === 0));
+    Assert.isTrue(requests.every(t => t.workingDirectory !== work.folder && existsSync(t.workingDirectory) && readdirSync(t.workingDirectory).length === 0));
+    Assert.areEqual("true true true", requests.map(t => t.prompt.includes("+two")).join(" "));
+    Assert.isTrue(requests[2]?.prompt.includes("+three") === true);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("the first reading", "asked again", 1)
+  @TestData("the first reading", "waiting for its provider", 0)
+  @TestData("the second reading", "asked again", 2)
+  @TestData("the second reading", "waiting for its provider", 1)
+  public async asksNothingMoreOnceTheProviderCantCheckMeanwhile(step: string, when: string, turns: number): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    const isSecond = step === "the second reading";
+    work.other.turnTexts = [...isSecond ? [[CheckedChat.answerOf([CheckedChat.fault])]] : [], ["Looks good."], [CheckedChat.answerOf([])]];
+    const reply = await work.replyAsync();
+    const usingAsync = host.registry.usingAsync.bind(host.registry);
+    if (when === "asked again")
+      work.other.holdTurn = () => Promise.resolve(work.other.requests.length === turns ? work.other.checksWith(CheckerReach.None) : undefined);
+    else
+      host.registry.usingAsync = (adapter, ask, signal) => usingAsync(adapter, () => {
+        if (adapter === work.other && work.other.requests.length === turns)
+          work.other.checksWith(CheckerReach.None);
+        return ask();
+      }, signal);
+
+    const check = await work.checkAsync(reply);
+
+    Assert.areEqual(`${step}, ${when}: Failed TeamRun can't keep ${check.provider} from reading private files, so it can't check this work. ${turns}`,
+      `${step}, ${when}: ${check.state} ${check.step} ${work.other.requests.length}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async endsWhenTheProviderRunsNoTurnWithoutTheFolder(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.other.checksWith(CheckerReach.Material);
+
+    const check = await work.checkAsync(await work.replyAsync());
+
+    Assert.areEqual(`Failed TeamRun can't keep ${check.provider} from reading private files, so it can't check this work.`, `${check.state} ${check.step}`);
+    Assert.areEqual(0, work.other.requests.length);
     await host.engine.shutdown();
   }
 
@@ -454,6 +535,8 @@ export class WorkChecksTests {
     third.descriptor = ProviderKind.fromJson({ ...third.descriptor.toJson(), displayName: "Third provider" });
     third.modeIds = ["read"];
     third.readOnlyModes = ["read"];
+    third.explorerMode = "read";
+    third.checksWith(CheckerReach.Folder);
     host.registry.register(third);
     const { id } = await host.createProviderAsync("third", "Third");
     const moveAsync = (): Promise<unknown> => host.teammates.updateAsync(
@@ -691,7 +774,6 @@ export class WorkChecksTests {
   @TestData("the checker's program breaks", "Something went wrong in TeamRun, so the check ended.")
   @TestData("the checker is gone", "Bob can't answer now.")
   @TestData("the checker's provider is gone", "Bob can't answer now.")
-  @TestData("the checker can't be held to reading", "Bob can't answer now.")
   public async saysWhyACheckCouldntGoOn(what: string, step: string): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
@@ -712,8 +794,6 @@ export class WorkChecksTests {
         host.teammates.findAsync = () => Promise.resolve(null);
       if (what === "the checker's provider is gone")
         host.providers.findAsync = () => Promise.resolve(null);
-      if (what === "the checker can't be held to reading")
-        work.other.readOnlyModes = [];
       await Promise.resolve();
     }];
 

@@ -9,6 +9,7 @@
 import type { ForkedSession, InstructionKey, OwnMcpServer, Provider, ProviderKind, ProviderMode, ProviderModelList, ProviderSignInCommand, SharedMcpServerDefinition, UsageResetAnswer } from "@noldova/teamrun.protocol";
 
 import type { SessionCarry } from "../enums/session-carry.js";
+import type { CheckerReach } from "../enums/checker-reach.js";
 import type { ForkRequest } from "../models/fork-request.js";
 import type { PlanReading } from "../models/plan-reading.js";
 import type { ProfileSearch } from "../models/profile-search.js";
@@ -53,6 +54,7 @@ export interface IProviderAdapter {
   readPlanUsage?(provider: Provider | null): Promise<PlanReading | null>;
   useUsageResetAsync?(provider: Provider, resetId: string | null, attemptKey: string): Promise<UsageResetAnswer>;
   askIsolated?(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+  checkerReachAsync?(): Promise<CheckerReach>;
   plansFirst?(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
   sharedServerUnavailable?(server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null): SharedMcpRefusal | null;
   sharedServerNamespaceOf?(name: string): string;

@@ -509,6 +509,7 @@ export { CheckCommandReader } from "../services/checks/check-command.reader.js";
 export { CheckQuestions } from "../services/checks/check-questions.js";
 export { FileMarks } from "../services/checks/file-marks.js";
 export { WorkChecksMigration } from "../models/migrations/work-checks-migration.js";
+export { CheckerReach } from "../enums/checker-reach.js";
 export { PrivateStandingState } from "../enums/private-standing-state.js";
 export { FreedFolder } from "../models/freed-folder.js";
 export { PrivateStanding } from "../models/private-standing.js";

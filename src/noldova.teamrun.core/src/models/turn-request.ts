@@ -129,6 +129,11 @@ export class TurnRequest {
       undefined, undefined, null, false, null, false, null, [], null, false, undefined, undefined, null, false, true);
   }
 
+  public static answering(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings): TurnRequest {
+    return new TurnRequest(provider, workingDirectory, prompt, requested, null, [], null, null, undefined, false, null, [], null, undefined, undefined, null,
+      true, null, false, null, [], null, false, undefined, undefined, null, true, true);
+  }
+
   public adoptSender(token: string): boolean {
     return this.senderAdopter(token);
   }
