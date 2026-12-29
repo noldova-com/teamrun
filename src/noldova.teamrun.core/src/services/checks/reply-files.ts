@@ -70,7 +70,8 @@ export class ReplyFiles {
 
   public keyOf(path: string): string {
     const place = this.placeOf(path);
-    return this.letterCase.isIgnored(dirname(place)) ? place.toLowerCase() : place;
+    const isIgnored = this.letterCase.isIgnored(dirname(place));
+    return [place.toLowerCase(), ...[place].filter(() => !isIgnored)].join(Resources.nullSeparator);
   }
 
   public editedBeside(shown: readonly string[]): readonly string[] {
