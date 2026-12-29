@@ -220,11 +220,11 @@ export class WorkChecks {
       const { writer } = running.check;
       this.show(running, { step: Resources.formatWorkCheckAuthorLooks(found.length, writer) });
       const before = change.marks;
-      const answer = await new AuthorRound(this.callbacks, this.timer, running, reply).askAsync(found);
-      change = await reader.readAsync(folder, checkpoint, [reply, answer], running.signal);
+      const answers = await new AuthorRound(this.callbacks, this.timer, running, reply).askAsync(found);
+      change = await reader.readAsync(folder, checkpoint, [reply, ...answers], running.signal);
       this.showChange(running, change);
       this.show(running, { step: Resources.workCheckLooksAgain });
-      const text = WorkChecks.textOf(answer);
+      const text = answers.map(t => WorkChecks.textOf(t)).join(Resources.workCheckPartSeparator);
       const told = WorkChecks.isSame(before, change.marks) ? `${text}${Resources.workCheckPartSeparator}${Resources.workCheckNoFileChanged}` : text;
       await this.requireOpenAsync(folder.path);
       reading = await session.askAsync(CheckQuestions.confirming(writer, found, told, change));

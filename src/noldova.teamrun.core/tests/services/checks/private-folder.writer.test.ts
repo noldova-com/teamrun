@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { type JsonObject, JsonReader } from "@noldova/context.json";
@@ -97,10 +97,7 @@ export class PrivateFolderWriterTests {
     writeFileSync(lock, "another app");
     const change = writer.addAsync([data.home]);
     const refusal = Assert.throwsAsync(() => change, ServiceException);
-    for (let step = 0; step < 40; step++) {
-      await timer.delayed;
-      timer.advance(50);
-    }
+    await PrivateFolderWriterTests.passTwoSecondsAsync(timer);
 
     const refused = await refusal;
 
@@ -146,6 +143,33 @@ export class PrivateFolderWriterTests {
   }
 
   @TestMethod
+  public async savesNothingOnceItsLockIsGone(): Promise<void> {
+    using data = new TemporaryDataDirectory("teamrun", "modules", "teamrun");
+    const reader = new PrivateFolderReader(data.path);
+    const readAsync = reader.readAsync.bind(reader);
+    reader.readAsync = () => {
+      rmSync(`${reader.file}.lock`);
+      return readAsync();
+    };
+
+    const refused = await Assert.throwsAsync(() => new PrivateFolderWriter(reader, new ManualTimer()).addAsync([data.home]), ServiceException);
+
+    Assert.areEqual("Another app is changing the list of private folders. Please try again.", refused.message);
+    Assert.areEqual(0, readdirSync(data.home).filter(t => t.startsWith("private-folders")).length);
+  }
+
+  @TestMethod
+  public async givesUpWhereItCanMakeNoLock(): Promise<void> {
+    using data = new TemporaryDataDirectory("teamrun", "modules", "teamrun");
+    const timer = new ManualTimer();
+    const writer = new PrivateFolderWriter(new PrivateFolderReader(join(data.home, "gone", "teamrun", "modules", "teamrun")), timer);
+    const refusal = Assert.throwsAsync(() => writer.addAsync([data.home]), ServiceException);
+    await PrivateFolderWriterTests.passTwoSecondsAsync(timer);
+
+    Assert.areEqual("Another app is changing the list of private folders. Please try again.", (await refusal).message);
+  }
+
+  @TestMethod
   public async saysWhenTheListCantBeSaved(): Promise<void> {
     using data = new TemporaryDataDirectory("teamrun", "modules", "teamrun");
     const reader = new PrivateFolderReader(data.path);
@@ -160,6 +184,13 @@ export class PrivateFolderWriterTests {
 
     Assert.areEqual("The list of private folders couldn't be saved. Please try again.", refused.message);
     Assert.areEqual("private-folders.json", readdirSync(data.home).filter(t => t.startsWith("private-folders")).join());
+  }
+
+  private static async passTwoSecondsAsync(timer: ManualTimer): Promise<void> {
+    for (let step = 0; step < 40; step++) {
+      await timer.delayed;
+      timer.advance(50);
+    }
   }
 
   private static folders(data: TemporaryDataDirectory): readonly [string, string] {

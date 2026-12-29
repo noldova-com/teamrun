@@ -72,9 +72,9 @@ export class PrivateFolderWriter {
       throw FileSystemErrors.isFileSystemError(error) ? new ServiceException(ErrorCode.Unavailable, Resources.privateFoldersNotSaved, []) : error;
     }
     finally {
-      await rm(partial, { force: true }).catch(() => undefined);
+      await Promise.allSettled([rm(partial, { force: true })]);
       if (await this.holdsLockAsync(token))
-        await rm(this.lock, { force: true }).catch(() => undefined);
+        await Promise.allSettled([rm(this.lock, { force: true })]);
     }
   }
 

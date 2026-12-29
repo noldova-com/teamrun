@@ -30,17 +30,15 @@ export class AuthorRound {
     this.reply = reply;
   }
 
-  public async askAsync(faults: readonly CheckerFault[]): Promise<Message> {
+  public async askAsync(faults: readonly CheckerFault[]): Promise<readonly Message[]> {
     const { signal, check: { writer } } = this.running;
-    const [answer] = (await this.sendAsync(faults)).replies;
-    if (Object.isUndefined(answer))
-      throw new WorkCheckException(Resources.formatWorkCheckGone(writer));
+    const ids = (await this.sendAsync(faults)).replies.map(t => t.id);
     try {
       for (;;) {
-        const now = await this.callbacks.requireMessageAsync(answer.id);
-        if (now.status === MessageStatus.Completed)
-          return now;
-        if (!Object.isNull(now.endedAt))
+        const answers = await Promise.all(ids.map(t => this.callbacks.requireMessageAsync(t)));
+        if (answers.every(t => t.status === MessageStatus.Completed))
+          return answers;
+        if (answers.some(t => t.status !== MessageStatus.Completed && !Object.isNull(t.endedAt)))
           throw new WorkCheckException(Resources.formatWorkCheckRoundBroken(writer));
         signal.throwIfAborted();
         await this.timer.delayAsync(Resources.workCheckWait, signal);
@@ -48,7 +46,7 @@ export class AuthorRound {
     }
     finally {
       if (signal.aborted)
-        await this.callbacks.cancelAsync(new MessageIdParams(answer.id)).catch(() => undefined);
+        await Promise.allSettled(ids.map(t => this.callbacks.cancelAsync(new MessageIdParams(t))));
     }
   }
 
