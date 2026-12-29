@@ -11,5 +11,6 @@ export enum ProjectsGroup {
   Projects = "Projects",
   Chats = "Chats",
   Organizations = "Organizations",
-  FoundProviders = "FoundProviders"
+  FoundProviders = "FoundProviders",
+  OpenDisabledProviders = "OpenDisabledProviders"
 }

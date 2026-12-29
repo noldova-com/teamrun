@@ -9,6 +9,7 @@
 import { DetailKind, MessageDetail, type Provider, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import type { LoweredMode } from "./lowered-mode.js";
 
 export class SessionChangedLine {
   private readonly teammate: Teammate;
@@ -33,6 +34,10 @@ export class SessionChangedLine {
 
   public static ofTakeOver(teammate: Teammate, goesOn: boolean): SessionChangedLine {
     return new SessionChangedLine(teammate, Resources.formatSessionTakenOver(teammate.name, goesOn));
+  }
+
+  public static ofLoweredMode(teammate: Teammate, lowered: LoweredMode): SessionChangedLine {
+    return new SessionChangedLine(teammate, lowered.lineOf(teammate.name));
   }
 
   public toDetail(createdAt: string): MessageDetail {

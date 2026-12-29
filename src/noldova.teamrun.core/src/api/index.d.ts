@@ -934,6 +934,8 @@ export interface IProviderAdapter {
    * `Resources.takeWaitingTool` too. Absent or `false` for a provider that takes nothing in, or that may answer the note with a turn of its own.
    */
   readonly takesNotes?: boolean;
+  /** The most a prompt TeamRun builds for the provider takes, in UTF-8 bytes; absent where only the model's window limits it. */
+  readonly promptMaximumBytes?: number;
 
   /**
    * Whether a summary TeamRun has the provider's model write for a compaction may take as long as it needs, since a slow model writes it, such as one
@@ -2215,6 +2217,13 @@ export interface IChatsService extends IGitHubAccountAnswers {
   followTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 
   /**
+   * Lets each chat of a teammate that works on an edited fallback entry go on with the entry as it is now.
+   * @param params The teammate's update, whose `fallbackEdits` name the entries.
+   * @param transaction The transaction to write in.
+   */
+  followFallbackEditsAsync(params: TeammateUpdateParams, transaction: SqlTransaction): Promise<void>;
+
+  /**
    * Moves a teammate to another provider in one chat, or back to its own, and keeps the session it leaves for when it comes back.
    * @param params The chat, the teammate and the chat's own settings for it, or `null` to follow the teammate's own.
    * @param mode The permission mode it gets in the chat, or `null` for the provider's default, or the teammate's own on its own provider.
@@ -2899,6 +2908,15 @@ export interface IMessagesService {
   findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
 
   /**
+   * Finds a model's own context window: what the newest reply on a provider's kind and model reported that began a session with no window chosen.
+   * @param providerId The provider identifier, whose kind is matched.
+   * @param model The requested model, or null for the provider's default.
+   * @returns The window in tokens, or null when no such reply reported its context use.
+   * @remarks Answers from `ReportedWindows`, as `findWindowTokensAsync` does.
+   */
+  findOwnWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
+
+  /**
    * Finds an attachment that one of a conversation's messages holds.
    * @param chatId The conversation to search.
    * @param path The attachment's saved path.
@@ -3025,9 +3043,12 @@ export interface IMessagesService {
    * @param startedIds Replies that have started though they may still be stored as `Pending`; they and what they answer stay where they are.
    * @param startingId A waiting reply that starts now, which then counts as the last one that doesn't wait, or null.
    * @param transaction The transaction to read in.
+   * @param asideIds Started replies that stand aside, as `ReplyWork.standsAside` tells; each counts as waiting, without the message it answers. None
+   *   by default.
    * @returns The place; the chat's end when nothing waits.
    */
-  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds?: readonly string[]): Promise<WaitingPlace>;
 
   /**
    * Moves a chat's waiting replies behind everything else, with room for new messages before them. Each moved message takes its new
@@ -4367,11 +4388,11 @@ export interface IChatEngine {
    * chat stays there the same way.
    * @param params The changes.
    * @param checked The teammate as its settings were checked.
-   * @returns The saved teammate.
+   * @returns The saved teammate, with what the same transaction lowered.
    * @throws ServiceException as `ITeammatesService.updateAsync` does, and `InvalidParams`, with nothing changed, when the new provider has no mode that
    * allows as little as the teammate's own or the one in a chat.
    */
-  updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
+  updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
 
   /**
    * Moves teammates, or one chat's teammates, to another account of their own Sustain lists, as `MethodName.TeammateMoveTo` describes it.
@@ -4633,6 +4654,8 @@ export declare class Resources {
   public static formatWaitsForUpdate(name: string): string;
   /** How long a reply waits for a saved secret before it says so, in milliseconds. */
   public static readonly secretWaitDelay: number;
+  /** How long the engine waits after a read of a provider's models that failed or was partial before it reads them again, one minute. */
+  public static readonly modelsRetryInterval: number;
   /** The note of a reply that waits for a saved secret on a Mac. */
   public static readonly keychainWaiting: string;
   /** The note of a reply that waits for a saved secret on Linux. */
@@ -6729,6 +6752,13 @@ export declare class Resources {
   public static readonly saveMessageFacts: string;
   /** The id of {@link WrittenFoldersMigration}. */
   public static readonly writtenFoldersMigrationId: string;
+  /** The id of {@link HeldRepliesMigration}. */
+  public static readonly heldRepliesMigrationId: string;
+  /**
+   * Moves each ended reply, completed or not, whose first step came after a background task's reply below it had ended, to below that reply and the
+   * messages it took in.
+   */
+  public static readonly moveHeldReplies: readonly string[];
   /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
   public static readonly addWrittenFolders: string;
   /** The column of `messageFacts` with the folders a message's steps wrote in, as `WrittenFolders.formatOf` gives them, or null while they aren't known. */
@@ -8649,6 +8679,8 @@ export declare class Resources {
   public static readonly sessionProviderResetReason: string;
   /** Why a session ended, in the log: the teammate's own provider changed. */
   public static readonly sessionTeammateChangedReason: string;
+  /** What stands for a mode TeamRun can't name, the default of a provider that hasn't listed its modes yet: "its provider's default". */
+  public static readonly unlistedDefaultMode: string;
   /** Why a session began, in the log: the teammate's last one runs on another provider. */
   public static readonly sessionProviderChangedReason: string;
   /** Why a session ended, in the log: the teammate left the chat. */
@@ -9962,7 +9994,7 @@ export declare class Resources {
   public static formatAccountModeUnfit(account: string): string;
 
   /**
-   * The note on a reply that Sustain moved back from another provider once an account of the teammate's own provider had usage again.
+   * The note on a reply that Sustain moved back from another provider once an account of the teammate's own provider could be used again.
    */
   public static formatSustainReturned(account: string, teammate: string): string;
   public static formatUsageHandedOff(from: string, to: string): string;
@@ -10017,9 +10049,19 @@ export declare class Resources {
   public static readonly handoverFileTokens: number;
 
   /**
-   * The most a handover's history takes, in UTF-8 bytes.
+   * The UTF-8 bytes a handover counts as one token, fewer than most texts have, so it stays within the window.
    */
-  public static readonly handoverMaximumBytes: number;
+  public static readonly handoverBytesPerToken: number;
+
+  /**
+   * The share of a stopped reply's room, one part in this many, whose newest steps are shortened only after all the others.
+   */
+  public static readonly handoverNewestShare: number;
+
+  /**
+   * The most a shortened step keeps of its result's last line, in UTF-8 bytes.
+   */
+  public static readonly handoverEndingBytes: number;
 
   /**
    * The longest tool result a handover keeps whole, in UTF-8 bytes; a longer one keeps half of this from each end.
@@ -10055,6 +10097,12 @@ export declare class Resources {
    * What a handover carried: the messages it left out, by sequence ranges.
    */
   public static formatHandoverCarriedLeftOut(ranges: readonly HandoverRange[]): string;
+
+  /**
+   * What a handover carried: the messages whose tool calls it shortened to what was run and how it ended, by sequence ranges.
+   */
+  public static formatHandoverCarriedShort(ranges: readonly HandoverRange[]): string;
+
   /**
    * What a handover carried: the summary, by the provider kind that wrote it, whether it is the session's last compaction summary or one written
    * for the handover, and the messages it covers.
@@ -10062,9 +10110,10 @@ export declare class Resources {
   public static formatHandoverCarriedSummary(author: string, isCompaction: boolean, from: number, to: number): string;
 
   /**
-   * What a handover carried: the message it answers and, for a continuation, what the stopped reply wrote; null when it carries neither.
+   * What a handover carried: the message it answers and, for a continuation, what the stopped reply wrote, with how many of its steps were
+   * shortened and how many of its parts left out; null when it carries neither.
    */
-  public static formatHandoverCarriedAnswer(asked: boolean, continued: boolean): string | null;
+  public static formatHandoverCarriedAnswer(asked: boolean, continued: boolean, shortened?: number, leftOut?: number): string | null;
 
   /**
    * The line after what a handover carried when it left messages out: the target's kind reads them with `list-messages`.
@@ -10075,6 +10124,11 @@ export declare class Resources {
    * The line in place of the middle of a tool result a handover cut.
    */
   public static formatHandoverCut(left: number, sequence: number, edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * The line before a reply a handover shortened, naming its message and how the teammate reads it whole.
+   */
+  public static formatHandoverReplyCut(sequence: number, chatId: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The compaction summary in a handover, under a line saying it is the session's own summary of the chat before the messages after it.
@@ -10123,7 +10177,8 @@ export declare class Resources {
 
   /**
    * The end of a reply's stopped line when no Sustain entry is left: why each entry was passed over, in the list's order, such as
-   * "Every Sustain entry is out: Claude · Work resets at 18:00, Codex · Team on Nov 14 at 09:00."
+   * "Every Sustain entry is out: Claude · Work resets at 18:00, Codex · Team on Nov 14 at 09:00.", and that a message sent once one has room
+   * again goes on with the work.
    */
   public static formatSustainAllOut(entries: readonly string[]): string;
 
@@ -10251,6 +10306,10 @@ export declare class Resources {
    * @param isKept Whether the chat keeps a session the teammate had on that provider.
    */
   public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string;
+  public static formatModeLoweredLine(name: string, lowered: LoweredMode): string;
+  public static formatModeLoweredAnswer(name: string, lowered: LoweredMode): string;
+  public static formatChatModeLoweredAnswer(name: string, lowered: LoweredMode): string;
+  private static formatModeLowered;
 
   /**
    * Formats the chat's line for a teammate whose session ended because its provider's profile folder or server address changed.
@@ -11653,6 +11712,13 @@ export declare class ActiveRun {
   public startOnce(now: string): string;
 
   /**
+   * Gives the reply a new start, as when a turn its provider began on its own went before it.
+   * @param now The new start, in ISO 8601.
+   * @returns The new start.
+   */
+  public startAgain(now: string): string;
+
+  /**
    * True once {@link cancel} or {@link cancelAfterTurn} was called.
    */
   public get isCancelled(): boolean;
@@ -12542,6 +12608,10 @@ export declare class TurnRequest {
    * none by default. An adapter builds the texts it adds itself, such as a wake prompt or the role wrapper, with them.
    */
   public readonly instructionEdits: ReadonlyMap<string, string>;
+  /** Whether a length limit must fail even an isolated turn. */
+  public readonly requiresCompleteAnswer: boolean;
+  /** The requested JSON form for an isolated answer, or null for plain text. */
+  public readonly answerSchema: JsonObject | null;
 
   /**
    * Initializes the request.
@@ -12570,6 +12640,8 @@ export declare class TurnRequest {
    * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
    * @param selectServers Selects the shared MCP servers for the turn once its plan is approved, until its signal ends that; none by default.
+   * @param answerSchema The JSON schema to use for a structured answer from an isolated provider.
+   * @param requiresCompleteAnswer Reject a truncated answer to a question from another program.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -12597,7 +12669,9 @@ export declare class TurnRequest {
     memory?: TurnMemory | null,
     delegates?: boolean,
     instructionEdits?: ReadonlyMap<string, string>,
-    selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>);
+    selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>,
+    answerSchema?: JsonObject | null,
+    requiresCompleteAnswer?: boolean);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -15961,6 +16035,13 @@ export declare class ChatsService implements IChatsService {
   public followTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
 
   /**
+   * Lets each chat of a teammate that works on an edited fallback entry go on with the entry as it is now.
+   * @param params The teammate's update, whose `fallbackEdits` name the entries.
+   * @param transaction The transaction to write in.
+   */
+  public followFallbackEditsAsync(params: TeammateUpdateParams, transaction: SqlTransaction): Promise<void>;
+
+  /**
    * Moves a teammate to another provider in one chat, or back to its own, and keeps the session it leaves for when it comes back.
    * @param params The chat, the teammate and the chat's own settings for it, or `null` to follow the teammate's own.
    * @param mode The permission mode it gets in the chat, or `null` for the provider's default, or the teammate's own on its own provider.
@@ -16423,6 +16504,11 @@ export declare class MessagesService implements IMessagesService {
   public findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
 
   /**
+   * @inheritdoc
+   */
+  public findOwnWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
+
+  /**
    * Finds an attachment that one of a conversation's messages holds.
    * @param chatId The conversation to search.
    * @param path The attachment's saved path.
@@ -16537,7 +16623,8 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds?: readonly string[]): Promise<WaitingPlace>;
 
   /**
    * @inheritdoc
@@ -17320,8 +17407,98 @@ export declare class HandoverTurn {
    * The sequence numbers of the messages its text shows inside it, those sent into the reply.
    */
   public readonly placed: readonly number[];
+  /**
+   * The message with its tool calls shortened to what was run and how it ended, or null when that saves nothing.
+   */
+  public readonly short: string | null;
 
-  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[]);
+  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[], short?: string | null);
+}
+
+/**
+ * How much of a tool call's result a handover writes.
+ */
+export declare enum HandoverForm {
+  /** All of it. */
+  Whole = "Whole",
+  /** Its start and end, as `Handover.cut` gives them. */
+  Cut = "Cut",
+  /** Its last line, as `Handover.endingOf` gives it. */
+  Line = "Line"
+}
+
+/**
+ * One part of a reply as a handover writes it: a text, or a tool call, its result, or both.
+ */
+export declare class HandoverStep {
+  /**
+   * The sequence number of the detail it comes from.
+   */
+  public readonly sequence: number;
+  /**
+   * What the reply said, always written whole, or null for a tool call.
+   */
+  public readonly said: string | null;
+  /**
+   * The line that says what was run, or null.
+   */
+  public readonly ran: string | null;
+  /**
+   * The tool call's result, or null.
+   */
+  public readonly result: string | null;
+
+  public constructor(sequence: number, said: string | null, ran?: string | null, result?: string | null);
+
+  /**
+   * Returns the step's text.
+   * @param form How much of its result to write.
+   * @param message The sequence number of the message that holds it whole.
+   * @param edits The person's edits of TeamRun's texts.
+   */
+  public textOf(form: HandoverForm, message: number, edits: ReadonlyMap<string, string>): string;
+}
+
+/**
+ * What a handover carries of the reply that stopped at a usage limit: every step whole until `fit` shortens it.
+ */
+export declare class HandoverReply {
+  /**
+   * @param steps The reply's steps, oldest first.
+   * @param message The reply's sequence number.
+   * @param edits The person's edits of TeamRun's texts.
+   */
+  public constructor(steps: readonly HandoverStep[], message: number, edits: ReadonlyMap<string, string>);
+
+  /**
+   * How many of its steps are shortened.
+   */
+  public get shortened(): number;
+
+  /**
+   * How many of its steps are left out.
+   */
+  public get leftOut(): number;
+
+  /**
+   * Whether any step is shortened or left out.
+   */
+  public get isCut(): boolean;
+
+  /**
+   * Returns a step's text as it is carried, empty for one left out.
+   * @param sequence The step's sequence number.
+   */
+  public textOf(sequence: number): string;
+
+  /**
+   * Shortens the oldest steps first, results cut before they are reduced to their last line, until the steps take the wanted bytes. The newest
+   * steps, within `Resources.handoverNewestShare` of the room, are shortened only when the rest doesn't fit the room, and then the oldest steps
+   * and texts are left out.
+   * @param wanted The bytes the steps should take, which leaves the chat's messages theirs.
+   * @param room The most bytes they may take.
+   */
+  public fit(wanted: number, room: number): void;
 }
 
 /**
@@ -17373,8 +17550,12 @@ export declare class HandoverHistory {
    * summary or one without an author, whose turns count as left out.
    */
   public readonly covered: ReadonlySet<number>;
+  /**
+   * The indexes of the kept turns it carries by their `short` text.
+   */
+  public readonly shortened: ReadonlySet<number>;
 
-  public constructor(text: string, kept: ReadonlySet<number>, covered?: ReadonlySet<number>);
+  public constructor(text: string, kept: ReadonlySet<number>, covered?: ReadonlySet<number>, shortened?: ReadonlySet<number>);
 }
 
 /**
@@ -17406,7 +17587,7 @@ export declare class HandoverPrompt {
    */
   public readonly carried: readonly string[];
   /**
-   * Whether it left messages out that neither its history nor its summary carries.
+   * Whether it left out or shortened messages that its summary doesn't cover, or steps of the stopped reply.
    */
   public readonly leftOut: boolean;
 
@@ -17562,18 +17743,20 @@ export declare class ChatSummary {
  */
 export declare class Handover {
   /**
-   * The bytes a handover's history may take: the window, less the provider's room and what the prompt carries besides, at most `maximum`;
+   * The bytes a handover's history may take: the window, less the provider's room and the files, at `Resources.handoverBytesPerToken` bytes a
+   * token and at most `maximumBytes`, less the prompt's other texts;
    * below zero when the prompt's other texts alone overrun the window, which `build` takes as no room.
    * @param windowTokens The target's window, or null when no reply on its provider's kind and model reported one.
    * @param reserved The prompt's other texts, such as the teammate's instructions and the message it answers.
    * @param attachments The attachments of the message it answers.
-   * @param maximum The most the history may take, `handoverMaximumBytes` for a handover; a summary's request takes the whole window.
+   * @param maximumBytes The most the prompt may take, `IProviderAdapter.promptMaximumBytes`; no limit when absent.
    */
-  public static budgetOf(windowTokens: number | null, reserved: readonly string[], attachments: readonly MessageAttachment[], maximum?: number): number;
+  public static budgetOf(windowTokens: number | null, reserved: readonly string[], attachments: readonly MessageAttachment[], maximumBytes?: number): number;
 
   /**
    * Chooses the chat's first turn, then the compaction summary, cut to its start and end when it alone doesn't fit, then turns after it from the
-   * newest back until the next older one doesn't fit, and ends with a line naming those left out, the summarized turns included.
+   * newest back, each by its `short` text when it doesn't fit whole, until the next older one doesn't fit, and ends with a line naming those left
+   * out, the summarized turns included.
    * @param chatId The chat the left-out line names.
    * @param turns The chat's turns, oldest first.
    * @param budget The bytes the history may take, its separators and the left-out line included.
@@ -17601,9 +17784,33 @@ export declare class Handover {
    * @param first The name of the first turn's author, or null when it has none.
    * @param summary The summary the history carries, or null; one without an author is not named, and the turns it covers count as left out.
    * @param covered The indexes of the turns the summary covers, as `choose` says.
+   * @param shortened The indexes of the kept turns the history carries by their `short` text, named apart.
    */
   public static carriedOf(turns: readonly HandoverTurn[], kept: ReadonlySet<number>, first: string | null, summary?: HandoverSummary | null,
-    covered?: ReadonlySet<number>): string[];
+    covered?: ReadonlySet<number>, shortened?: ReadonlySet<number>): string[];
+
+  /**
+   * The last line of a tool result, which says how it ended, its end alone when it is longer than `Resources.handoverEndingBytes`.
+   * @param result The result.
+   */
+  public static endingOf(result: string): string;
+
+  /**
+   * The bytes of the shortest history: the line that leaves every turn out.
+   * @param chatId The chat the line names.
+   * @param turns The chat's turns, oldest first.
+   * @param edits The person's edits of TeamRun's texts.
+   */
+  public static leastOf(chatId: string, turns: readonly HandoverTurn[], edits: ReadonlyMap<string, string>): number;
+
+  /**
+   * The bytes of the whole history, with nothing shortened or left out.
+   * @param chatId The chat its left-out line names, when a summary stands for turns.
+   * @param turns The chat's turns, oldest first.
+   * @param summary The summary the history carries in place of the turns it covers, or null for none.
+   * @param edits The person's edits of TeamRun's texts.
+   */
+  public static totalOf(chatId: string, turns: readonly HandoverTurn[], summary: HandoverSummary | null, edits: ReadonlyMap<string, string>): number;
 
   /**
    * Cuts a tool result longer than `handoverResultBytes` to its start and end, with a line naming its message and how much was left out.
@@ -17639,11 +17846,11 @@ export declare class SustainRouter {
    * @param tried The accounts the reply's chain already tried, which it doesn't take again, the teammate's own included; none by default.
    * @param current The account in use, as `currentOfAsync` gives it; `null` by default.
    * @param transaction The transaction to read in, such as a send's that binds the account its reply starts on; none by default.
-   * @param pinned The accounts chosen by hand, as `pinnedOfAsync` gives them, which come first while they have usage left; none by default.
+   * @param pinned The entries chosen by hand, as `pinnedOf` gives them, whose accounts come first while they have usage left; none by default.
    * @returns The entry the turn runs on, `own` itself when it stays.
    */
   public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null,
-    transaction?: SqlTransaction, pinned?: readonly string[]): Promise<TeammateFallback>;
+    transaction?: SqlTransaction, pinned?: readonly TeammateFallback[]): Promise<TeammateFallback>;
 
   /**
    * Chooses the entry as `chooseAsync` does, but tells when none is left.
@@ -17652,11 +17859,11 @@ export declare class SustainRouter {
    * @param tried The accounts the reply's chain already tried, the teammate's own included.
    * @param current The account in use, as `currentOfAsync` gives it; `null` by default.
    * @param transaction The transaction to read in; none by default.
-   * @param pinned The accounts chosen by hand, as `pinnedOfAsync` gives them, which come first while they have usage left; none by default.
+   * @param pinned The entries chosen by hand, as `pinnedOf` gives them, whose accounts come first while they have usage left; none by default.
    * @returns The entry, `own` itself when it stays, or `null` when no entry is left.
    */
   public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null,
-    transaction?: SqlTransaction, pinned?: readonly string[]): Promise<TeammateFallback | null>;
+    transaction?: SqlTransaction, pinned?: readonly TeammateFallback[]): Promise<TeammateFallback | null>;
 
   /**
    * Finds the account a teammate works on: `Teammate.worksOn`'s in all its chats, else, as where the chat has another account, its session's in the chat.
@@ -17668,13 +17875,20 @@ export declare class SustainRouter {
   public currentOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<string | null>;
 
   /**
-   * Finds the accounts chosen by hand for a teammate in a chat: the chat's own first, then the teammate's when `Teammate.worksOnChosen` says so.
+   * Finds the entries chosen by hand for a teammate in a chat: the chat's own first, then the teammate's when `Teammate.worksOnChosen` says so.
    * @param teammate The teammate as it answers in the chat.
    * @param member Its membership of the chat, or `null` when it has none.
-   * @param transaction The transaction to read in; none by default.
-   * @returns Their `LimitedAccount.key`s; none while Sustain is off.
+   * @returns The entries; none while Sustain is off.
    */
-  public pinnedOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<readonly string[]>;
+  public pinnedOf(teammate: Teammate, member: ChatMember | null): readonly TeammateFallback[];
+
+  /**
+   * Tells whether an entry's account and limit are those of an entry chosen by hand, as `pinnedOf` gives them.
+   * @param teammate The teammate as it answers in the chat.
+   * @param member Its membership of the chat, or `null` when it has none.
+   * @param entry The entry.
+   */
+  public isPinnedAsync(teammate: Teammate, member: ChatMember | null, entry: TeammateFallback): Promise<boolean>;
 
   /**
    * Tells whether an account chosen by hand still counts: it can take a turn, has usage left and is the teammate's own or in its list, by account and limit.
@@ -17698,6 +17912,14 @@ export declare class SustainRouter {
    * @returns The account.
    */
   public accountOfAsync(entry: TeammateFallback, transaction?: SqlTransaction): Promise<LimitedAccount>;
+
+  /**
+   * Tells whether two entries use up the same limit: the same account, or the same limit pool of it.
+   * @param entry The entry.
+   * @param other The entry to compare it with.
+   * @returns Whether they do.
+   */
+  public sharesLimitsAsync(entry: TeammateFallback, other: TeammateFallback): Promise<boolean>;
 
   /**
    * Tells whether a set of `LimitedAccount` keys holds an entry's account or limit pool.
@@ -18161,6 +18383,13 @@ export declare class SessionChangedLine {
    * @param goesOn Whether it goes on in another session, or starts a new one.
    */
   public static ofTakeOver(teammate: Teammate, goesOn: boolean): SessionChangedLine;
+
+  /**
+   * The line for a teammate whose mode allows less on its new provider.
+   * @param teammate The teammate, as it is after the change.
+   * @param lowered The mode it had and the one it has.
+   */
+  public static ofLoweredMode(teammate: Teammate, lowered: LoweredMode): SessionChangedLine;
 
   /**
    * The note's one detail, with the text and the payload.
@@ -19779,7 +20008,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get isTurnOpen(): boolean;
 
   /**
-   * Whether the turn offers a steer now; never after the run ends.
+   * Whether the turn takes a steer now; never after the run ends, nor while the reply waits for a turn its provider began on its own.
    */
   public get isSteerable(): boolean;
 
@@ -19795,7 +20024,37 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public watchTools(started: () => void): void;
 
   /**
-   * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends.
+   * Whether the turn has shown any work yet, a step other than a note or that it thinks.
+   */
+  public get hasWorked(): boolean;
+
+  /**
+   * Takes the reply's new sequence after a move in its chat.
+   * @param moved The move, of any chat.
+   */
+  public renumber(moved: MovedMessages): void;
+
+  /**
+   * Sets what tells whether the reply waits its turn, so its start shows no work until `startAgainAsync`.
+   * @param waits Read at each start.
+   */
+  public followWait(waits: () => boolean): void;
+
+  /**
+   * Saves and shows that the reply waits its turn again, unless it has worked by then; saves nothing once it ended.
+   */
+  public waitTurnAsync(): Promise<void>;
+
+  /**
+   * Ends the reply's wait, and saves and shows its new start, when it began its work if it has; saves nothing once it ended.
+   * @param now The time of the call, in ISO 8601.
+   * @returns The start the reply has now.
+   */
+  public startAgainAsync(now: string): Promise<string>;
+
+  /**
+   * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends and while the reply waits for a turn its
+   * provider began on its own.
    */
   public get steerHold(): SteerHold | null;
 
@@ -20366,6 +20625,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @param readMemoryFollowsTeammate Reads, as each chat or sub-agent turn starts, whether a teammate's memory follows it into its own folder in the
    * data folder, `memory/<teammate id>`, whichever account runs it, rather than staying in the provider's usual folder; `true` by default.
    * @param followReturnAsync Follows the save that returns a queued message taken back while it was going out, until it's on the disk; nobody follows it by default.
+   * @param models Knows each provider's models, for the context window a teammate keeps on another account; without it the window goes along unchecked.
    */
   public constructor(
     context: DatabaseContext,
@@ -20393,7 +20653,8 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
     timer?: ITimer,
     readTurnLimit?: () => number,
     readMemoryFollowsTeammate?: () => boolean,
-    followReturnAsync?: ((returned: Promise<void>) => Promise<void>) | null);
+    followReturnAsync?: ((returned: Promise<void>) => Promise<void>) | null,
+    models?: IKnownModels | null);
 
   /**
    * The number of active sends, including their queued replies and finalization.
@@ -20851,8 +21112,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    */
   public updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
 
-  /** Updates a teammate; when its provider changes, its mode and each chat's come along at the same level or a stricter one. */
-  public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
+  /**
+   * Updates a teammate; when its provider changes, its mode and each chat's come along at the same level or a stricter one, and each chat where the
+   * mode is stricter gets a line that says so.
+   */
+  public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
 
   /**
    * See {@link IChatEngine.moveTeammatesAsync}.
@@ -21593,6 +21857,9 @@ export interface ITeammatesService {
  * Persists participants and applies provider and name constraints.
  */
 export declare class TeammatesService implements ITeammatesService {
+  /** Keeps only the last reported usage for questions outside chats. */
+  public recordAskUsageAsync(id: string, usage: ReplyUsage): Promise<void>;
+
   /**
    * Creates the service with its database, provider and membership owners, and the organization a deleted teammate leaves.
    */
@@ -23357,6 +23624,11 @@ export declare class ReportedWindows {
    * @returns The window in tokens, or null when none did. A read that fails is started again by the next call.
    */
   public findAsync(kind: string, model: string | null): Promise<number | null>;
+  /**
+   * Finds the model's own window: what the newest reply on a kind and model reported that began a session with no window chosen.
+   * @returns The window in tokens, or null when none did. A read that fails is started again by the next call.
+   */
+  public findOwnAsync(kind: string, model: string | null): Promise<number | null>;
 }
 
 /**
@@ -24727,6 +24999,14 @@ export declare class TeammateIssuesService implements ITeammateIssuesService {
   public settleAsync(params: TeammateIssueList): Promise<void>;
 }
 
+/** Moves each reply that waited for a background task's reply below it, in the chats saved while it stood above. */
+export declare class HeldRepliesMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Moves the replies, with the numbers of the messages between, in the message facts, the reading positions and the flags for the person too. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Adds the column with when a chat was archived, and an index each for the listed and the archived chats. */
 export declare class ArchivedChatsMigration extends SqlMigration {
   public constructor();
@@ -25345,8 +25625,13 @@ export declare class SummaryTurn implements ITurnListener {
 
   /**
    * @param secretWait Waits for the saved secrets the request needs.
+   * @param recordPlan Receives usage windows from an isolated turn.
    */
-  public constructor(secretWait?: ISecretWait | null);
+  public constructor(secretWait?: ISecretWait | null, recordPlan?: ((windows: readonly PlanWindow[], readAt: string) => void) | null);
+  /** The latest version of every text item in order, separated by blank lines. */
+  public get text(): string;
+  /** The last usage the adapter reported. */
+  public get usage(): ReplyUsage | null;
 
   /**
    * Runs the request and returns its answer.
@@ -25377,8 +25662,8 @@ export declare class SummaryTurn implements ITurnListener {
 
   public onQuestionsPostedAsync(): Promise<void>;
   public onObservedAsync(): Promise<void>;
-  public onUsageAsync(): Promise<void>;
-  public onPlanUsageAsync(): Promise<void>;
+  public onUsageAsync(usage?: ReplyUsage | null): Promise<void>;
+  public onPlanUsageAsync(windows?: readonly PlanWindow[], readAt?: string): Promise<void>;
   public onPlanLeftAsync(): Promise<void>;
   public onTaskStartedAsync(): Promise<void>;
   public onTaskOutput(): void;
@@ -25619,6 +25904,44 @@ export declare class ReplyWork {
    * Whether the reply has ended: its turn ran, or it was cancelled before it started.
    */
   public get isEnded(): boolean;
+
+  /**
+   * Whether the reply stands aside: it has started, but its provider first runs a turn of its own, so its row stays behind that turn's reply.
+   */
+  public get standsAside(): boolean;
+
+  /**
+   * The ids of the replies to turns the provider began on its own that go before this one; it stands aside while there is any.
+   */
+  public get wakesAhead(): readonly string[];
+
+  /**
+   * Whether the reply's turn has ended, though the reply itself may still be settling.
+   */
+  public get hasTurnEnded(): boolean;
+
+  /**
+   * Lets a turn the provider began on its own go before this reply.
+   * @param wakeId The id of that turn's reply.
+   */
+  public standAside(wakeId: string): void;
+
+  /**
+   * Ends this reply's wait for one of the replies in `wakesAhead`.
+   * @param wakeId The id of that reply.
+   */
+  public standBack(wakeId: string): void;
+
+  /**
+   * Notes that a turn of the reply begins or has ended.
+   * @param isEnded Whether it has ended.
+   */
+  public noteTurn(isEnded: boolean): void;
+
+  /**
+   * Makes the reply's message one that waits its turn, with no start.
+   */
+  public waitTurn(): void;
 
   /**
    * Settles once the reply has ended.
@@ -26048,6 +26371,67 @@ export declare class MovedTeammate {
   public constructor(teammate: Teammate, chatModes: ReadonlyMap<string, string>);
 }
 
+/** A teammate as an update saved it, with the permission modes the same update lowered. */
+export declare class UpdatedTeammate {
+  /** The saved teammate. */
+  public readonly teammate: Teammate;
+  /** What the update lowered, each once: the teammate's own mode, and a mode in a chat where that differs, without naming the chat. */
+  public readonly loweredModes: readonly string[];
+
+  /**
+   * Creates it.
+   * @param teammate The saved teammate.
+   * @param loweredModes What the update lowered.
+   */
+  public constructor(teammate: Teammate, loweredModes: readonly string[]);
+
+  /** The teammate's JSON, with `loweredModes` only when the update lowered one. */
+  public toJson(): JsonObject;
+}
+
+/** A permission mode that allows less than the one before it, after a move to another provider. */
+export declare class LoweredMode {
+  /** The name of the mode before the move. */
+  public readonly before: string;
+  /** The name of the mode after it. */
+  public readonly after: string;
+  /** The name of the new provider's kind when TeamRun took its closest mode that allows no more, or `null` when the mode came about another way. */
+  public readonly closestOf: string | null;
+
+  private constructor(before: string, after: string, closestOf: string | null);
+
+  /**
+   * Compares two modes by what they allow.
+   * @param source The kind of the provider before the move.
+   * @param before The mode there, or `null` for its default.
+   * @param target The kind of the provider after it.
+   * @param after The mode there, or `null` for its default.
+   * @param isTranslated Whether TeamRun chose the mode after it, rather than the person.
+   * @returns The lowered mode, or `null` when it allows as much as before, or a kind doesn't list its mode. A kind that learns its modes from its
+   * sessions may not list one yet: its mode then counts as one that may allow everything, by its id.
+   */
+  public static of(source: IProviderAdapter, before: string | null, target: IProviderAdapter, after: string | null,
+    isTranslated: boolean): LoweredMode | null;
+
+  /**
+   * The words for the line in the chat, to the person.
+   * @param teammate The teammate's name.
+   */
+  public lineOf(teammate: string): string;
+
+  /**
+   * The words for a tool's answer, to the teammate that called it.
+   * @param teammate The moved teammate's name.
+   */
+  public answerOf(teammate: string): string;
+
+  /**
+   * The words for a tool's answer about a mode in a chat, which it doesn't name.
+   * @param teammate The moved teammate's name.
+   */
+  public chatAnswerOf(teammate: string): string;
+}
+
 /**
  * How far a mode lets a run go, by the levels the hand-off check uses: read-only, asks before edits, edits unasked and unrestricted.
  * It also translates a teammate's mode to another kind's mode for a Sustain fallback, by what the mode allows and never by its id.
@@ -26231,10 +26615,12 @@ export declare class ParticipantContext {
    * @param summary The summary of the chat and who wrote it, or null; what it carried names it and the messages it covers; with it, the history is the chat's first message, the summary,
    * and the messages from the last reply of the teammate's, the continued one included, that holds a compaction note of its own, not a
    * sub-agent's, on.
-   * @returns The prompt with what it carried, or null when even the handover's left-out line doesn't fit.
+   * @param maximumBytes The most the prompt may take, or no limit but the window's.
+   * @returns The prompt with what it carried, the stopped reply shortened as `HandoverReply.fit` says when it and the history don't fit, or null
+   * when even the handover's left-out line doesn't fit.
    */
   public createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
-    instructions: string | null, summary?: ChatSummary | null): Promise<HandoverPrompt | null>;
+    instructions: string | null, summary?: ChatSummary | null, maximumBytes?: number): Promise<HandoverPrompt | null>;
 
   /**
    * Builds the prompt of TeamRun's own summary of the chat a compaction covers, for a session whose provider's summary can't be read.
@@ -26242,10 +26628,12 @@ export declare class ParticipantContext {
    * @param sent The message it answers, left out of the summary.
    * @param continued The reply that stopped at a usage limit, or null.
    * @param windowTokens The window of the entry the request runs on, or null.
+   * @param maximumBytes The most the prompt may take, or no limit but the window's.
    * @returns The prompt and the last sequence number the summary covers, before the point `compactedAsync` finds, with the prompt's chat chosen as a
    * handover's history is, to the window's budget; or null without a point, or when not even the left-out line fits.
    */
-  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<SummaryPrompt | null>;
+  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null, maximumBytes?: number)
+    : Promise<SummaryPrompt | null>;
 
   /**
    * Builds the prompt of TeamRun's own summary of the teammate's session after one of its replies, for a session TeamRun compacts itself. A message

@@ -162,6 +162,7 @@ import {
   Response,
   ReplyPanel,
   TeammateFallback,
+  TeammateFallbackEdit,
   WindowFocusedParams,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
@@ -378,7 +379,9 @@ export class RequestDispatcher {
         if (isMoved || next.contextWindow !== current.contextWindow)
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs, current.fallbacks);
-        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.engine.updateTeammateAsync(params, current))).toJson();
+        const updated = await this.regatedAsync(params.teammateId, null, () => this.engine.updateTeammateAsync(params, current));
+        this.narrowedLaunches(params, updated.teammate);
+        return updated.toJson();
       }
       case MethodName.TeammateMoveTo:
         return (await this.engine.moveTeammatesAsync(TeammateMoveToParams.fromJson(payload))).map(t => t.toJson());
@@ -957,15 +960,22 @@ export class RequestDispatcher {
   private async exactUpdateAsync(params: TeammateUpdateParams, ownProviderId: string): Promise<TeammateUpdateParams> {
     const model = Object.isUndefined(params.model) ? undefined : await this.kinds.exactModelAsync(params.providerId ?? ownProviderId, params.model);
     const fallbacks = Object.isUndefined(params.fallbacks) ? undefined : await this.exactFallbacksAsync(params.fallbacks);
+    const edits: TeammateFallbackEdit[] = [];
+    for (const edit of params.fallbackEdits)
+      edits.push(new TeammateFallbackEdit(edit.from, await this.exactFallbackAsync(edit.to)));
     return new TeammateUpdateParams(params.teammateId, params.name, params.role, params.providerId, params.harness, model, params.effort, params.speed, params.mode,
-      params.expectedProviderId, params.contextWindow, params.usageHandOffs, params.sustain, fallbacks, params.resetsSoonestFirst);
+      params.expectedProviderId, params.contextWindow, params.usageHandOffs, params.sustain, fallbacks, params.resetsSoonestFirst, edits);
   }
 
   private async exactFallbacksAsync(fallbacks: readonly TeammateFallback[]): Promise<readonly TeammateFallback[]> {
     const exact: TeammateFallback[] = [];
     for (const fallback of fallbacks)
-      exact.push(new TeammateFallback(fallback.providerId, await this.kinds.exactModelAsync(fallback.providerId, fallback.model), fallback.effort));
+      exact.push(await this.exactFallbackAsync(fallback));
     return exact;
+  }
+
+  private async exactFallbackAsync(fallback: TeammateFallback): Promise<TeammateFallback> {
+    return new TeammateFallback(fallback.providerId, await this.kinds.exactModelAsync(fallback.providerId, fallback.model), fallback.effort);
   }
 
   private async requireOffered(providerId: string, ownModel: string | null, settings: ChatMemberSettings): Promise<void> {

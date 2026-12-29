@@ -389,7 +389,17 @@ export class ClaudeAdapter implements IProviderAdapter {
       : null;
   }
 
-  public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null> {
+  public async askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null> {
+    const command = this.commands.current;
+    if (!request.isolated || Object.isNull(command))
+      return null;
+    const stamp = this.versionReader.readStamp(command);
+    const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
+    const environment = ClaudeEnvironment.build(passed, this.ownFolderOf(passed, request.provider?.profileDir ?? null), this.appVersion);
+    const version = await this.versionReader.read(command, environment, signal);
+    if (Object.isNull(stamp) || this.commands.current !== command || this.versionReader.readStamp(command) !== stamp
+      || Object.isNull(version) || !ClaudeVersion.isAtLeast(version, Resources.claudeIsolatedVersion))
+      return null;
     return this.runTurn(request, listener, signal);
   }
 
@@ -1283,7 +1293,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (directories.length > 0)
       options.additionalDirectories = directories;
     if (request.isolated) {
-      options.env = { ...environment, [Resources.claudeAutoMemoryOffVariable]: Resources.enabledValue };
+      options.env = { ...environment, [Resources.claudeAutoMemoryOffVariable]: Resources.enabledValue,
+        [Resources.claudeAttachmentsOffVariable]: Resources.enabledValue };
       options.tools = [];
       options.persistSession = false;
       options.maxTurns = 1;

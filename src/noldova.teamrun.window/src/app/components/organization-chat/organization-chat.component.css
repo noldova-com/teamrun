@@ -31,6 +31,7 @@
   overflow: hidden;
   font-size: var(--nol-icon);
   line-height: 1;
+  color: var(--nol-icon-color);
 }
 
 .nol-teamrun-organization-chat-title {

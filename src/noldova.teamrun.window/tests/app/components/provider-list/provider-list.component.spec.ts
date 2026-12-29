@@ -17,6 +17,8 @@ import { ProviderListComponent } from "../../../../src/app/components/provider-l
 import { UsageLevel } from "../../../../src/app/enums/usage-level";
 import { ProviderListGroup } from "../../../../src/app/models/provider-list-group";
 import { ProviderRow } from "../../../../src/app/models/provider-row";
+import { ResetChoice } from "../../../../src/app/models/reset-choice";
+import { ResetOffer } from "../../../../src/app/models/reset-offer";
 import { UsageMeter } from "../../../../src/app/models/usage-meter";
 import { Resources } from "../../../../src/resources";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
@@ -38,7 +40,8 @@ describe("ProviderListComponent", () => {
   });
 
   it("says it is empty while it has no groups", () => {
-    expect([PartReads.text(root, ".nol-teamrun-list-empty"), root.querySelector(".nol-teamrun-provider-groups")]).toEqual(["None yet.", null]);
+    expect([PartReads.text(root, ".nol-teamrun-list-empty"), root.querySelector(".nol-teamrun-provider-list, .nol-teamrun-lower-part")])
+      .toEqual(["None yet.", null]);
   });
 
   it("heads each group with its name and count, and lists its rows labelled by the group", async () => {
@@ -46,10 +49,44 @@ describe("ProviderListComponent", () => {
       .set([ProviderListHost.group([ProviderListHost.row("a1", "Desk"), ProviderListHost.row("a2", "Home")], [ProviderListHost.found()])]);
     await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(3));
 
-    expect([PartReads.one(root, ".nol-teamrun-provider-groups").getAttribute("aria-label"), PartReads.text(root, ".nol-teamrun-group-name"),
+    expect([PartReads.one(root, ".nol-teamrun-provider-part").getAttribute("aria-label"), PartReads.text(root, ".nol-teamrun-group-name"),
       PartReads.text(root, ".nol-teamrun-group-count"), PartReads.one(root, ".nol-teamrun-provider-list").getAttribute("aria-label"),
       PartReads.texts(root, ".nol-teamrun-item-name"), PartReads.texts(root, ".test-step"), PartReads.texts(root, ".test-menu")])
       .toEqual(["Your providers", "Codex", "3", "Codex", ["Desk", "Home", "Found"], ["Sign in Desk", "Sign in Home"], ["Menu Desk", "Menu Home"]]);
+  });
+
+  it("puts its lower groups under what stands between, in the same columns, and hides them while they aren't shown", async () => {
+    fixture.componentInstance.groups.set([ProviderListHost.group([ProviderListHost.row("a1", "Desk")])]);
+    fixture.componentInstance.lowerGroups.set([ProviderListHost.group([ProviderListHost.row("a2", "A much longer name")])]);
+    await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
+    const lower = PartReads.one(root, ".nol-teamrun-lower-part");
+    const hidden = [lower.id, lower.getAttribute("aria-label"), lower.hidden, PartReads.one(lower, ".nol-teamrun-item").getClientRects().length];
+
+    fixture.componentInstance.lowerShown.set(true);
+    await Wait.until(() => expect(lower.hidden).toBe(false));
+    const [upper, under] = [PartReads.one(root, ".nol-teamrun-item"), PartReads.one(lower, ".nol-teamrun-item")];
+    const between = PartReads.one(root, ".test-between").getBoundingClientRect();
+    const starts = [upper, under].map(t => [".nol-teamrun-account", ".nol-teamrun-plan-tag", ".nol-teamrun-limit"]
+      .map(u => Math.round(PartReads.one(t, u).getBoundingClientRect().left)));
+
+    expect([hidden, upper.getBoundingClientRect().bottom <= between.top, between.bottom <= under.getBoundingClientRect().top])
+      .toEqual([["test-lower", "Disabled", true, 0], true, true]);
+    expect(starts[0]).toEqual(starts[1]);
+  });
+
+  it("puts the key a row runs on, its warning and its account on lines under its name, with the row's step before its menu and its limits in their column", async () => {
+    const usual = ProviderListHost.row("a2", "Home");
+    fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(ProviderListHost.provider("a1", "Desk"), "Sign-in expired", "nol-teamrun-status-dot",
+      "me@example.com", "", false, false, false, null, null, "Pro", usual.limits, null, "Sign-in expired", null, "Runs on the API key Team"), usual])]);
+    await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
+    const boxOf = (selector: string): DOMRect => PartReads.one(root, selector).getBoundingClientRect();
+    const lines = [".nol-teamrun-item-name", ".nol-teamrun-api-key-in-use", ".nol-teamrun-account-warning", ".nol-teamrun-account"].map(boxOf);
+    const [step, menu] = [boxOf(".test-step"), boxOf(".test-menu")];
+    const limits = [...root.querySelectorAll(".nol-teamrun-limit")].map(t => Math.round(t.getBoundingClientRect().left));
+
+    expect(lines.map(t => Math.round(t.left))).toEqual(lines.map(() => Math.round(boxOf(".nol-teamrun-item-name").left)));
+    expect(lines.slice(1).every((t, index) => t.top >= (lines[index]?.bottom ?? Infinity) - 0.5)).toBe(true);
+    expect([step.right <= menu.left, new Set(limits).size]).toEqual([true, 1]);
   });
 
   it("leaves out a group's note, notice and actions when it has none", async () => {
@@ -114,6 +151,19 @@ describe("ProviderListComponent", () => {
         getComputedStyle(PartReads.elementOf(items[0])).backgroundColor !== getComputedStyle(PartReads.elementOf(items[1])).backgroundColor,
         root.querySelectorAll(".nol-teamrun-account-warning, .nol-teamrun-account-command").length])
         .toEqual(["Signed in", "The sign-in expires soon.", "codex login", [true, false], [true, false], [true, false], true, 2]);
+    });
+
+    it("opens a row's full resets with an arrow in the icon color", async () => {
+      const provider = ProviderListHost.provider("a1", "Desk");
+      const choice = new ResetChoice(provider, "r1", "Full reset", "Use it?");
+      fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(provider, "Signed in", "nol-teamrun-status-dot", "me@example.com", "", false,
+        false, false, null, null, "Pro", [], null, null, null, null, new ResetOffer("2 full resets", choice, [choice]))])]);
+
+      await Wait.until(() => expect(PartReads.text(root, ".nol-teamrun-resets-text")).toBe("2 full resets"));
+      (await AppearanceFixture.parkPointerAsync()).remove();
+
+      expect(getComputedStyle(PartReads.one(root, ".nol-teamrun-resets-chevron")).color)
+        .toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
     });
 
     it("shows a limit with no percent without a meter, and a critical meter in its own color, its bar as wide as its percent", async () => {

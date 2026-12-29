@@ -255,6 +255,27 @@ describe("ModelCatalog", () => {
     expect(codex.effortLevelsOf("gpt-5.5")).toEqual(["medium", "high"]);
   });
 
+  it("offers settings as they are, without a speed the model lacks, or not at all, and doesn't judge a list it can't rely on", () => {
+    const models = [new ProviderModel("large", "Large", "", ["low", "max"], false, null, true, null, {}, [new ProviderSpeed("fast")]),
+      new ProviderModel("unknown", "Unknown", "", null, false, null, null)];
+    const offered = (catalog: ModelCatalog, chosen: ChatMemberSettings): unknown => {
+      const settings = catalog.offeredOf(chosen);
+      return Object.isNull(settings) ? null : [settings.model, settings.effort, settings.speed, settings.providerId,
+        settings.usesDefaultEffort, settings.usesDefaultSpeed];
+    };
+    const known = new ModelCatalog(models, 1, false);
+    const missing = new ChatMemberSettings("missing", "max", "fast", "a2");
+    const kept = ["missing", "max", "fast", "a2", false, false];
+
+    expect([new ChatMemberSettings("large", "max", "fast", "a2"), new ChatMemberSettings("large", null, "slow", null, true),
+      new ChatMemberSettings("large", "high"),
+      new ChatMemberSettings("unknown", "high", null, null, false, true), missing, new ChatMemberSettings(null, "high")].map(t => offered(known, t)))
+      .toEqual([["large", "max", "fast", "a2", false, false], ["large", null, null, null, true, false], null,
+        ["unknown", "high", null, null, false, true], null, [null, "high", null, null, false, false]]);
+    expect([new ModelCatalog(models, 1, true), new ModelCatalog([], 1, false, null, false, "Free"),
+      new ModelCatalog(models, 1, false, null, false, null, false, [], null, false, null, true)].map(t => offered(t, missing))).toEqual([kept, kept, kept]);
+  });
+
   it("keeps an effort level only when the chosen model lists it, and none for a model whose levels are unknown or a model the catalog doesn't list", () => {
     const listed = new ModelCatalog([
       new ProviderModel("small", "Small", "", ["low"], false, null, true),

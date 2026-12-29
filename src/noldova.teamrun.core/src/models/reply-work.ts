@@ -22,6 +22,7 @@ export class ReplyWork {
   private readonly stood: Message[] = [];
   private readonly sending: Message[] = [];
   private readonly taken: Message[] = [];
+  private readonly ahead: Set<string> = new Set();
   private depth: number;
   private count: number;
   private chosen: Provider | null;
@@ -30,6 +31,7 @@ export class ReplyWork {
   private asked: Message;
   private unknown: boolean = false;
   private placed: boolean = false;
+  private turnEnded: boolean = false;
   private expected: number = 0;
 
   public readonly instructions: string | null;
@@ -112,6 +114,18 @@ export class ReplyWork {
 
   public get keepsPlace(): boolean {
     return this.placed;
+  }
+
+  public get standsAside(): boolean {
+    return this.ahead.size > 0;
+  }
+
+  public get wakesAhead(): readonly string[] {
+    return [...this.ahead];
+  }
+
+  public get hasTurnEnded(): boolean {
+    return this.turnEnded;
   }
 
   public get expectsHandOff(): boolean {
@@ -203,12 +217,28 @@ export class ReplyWork {
     this.placed = true;
   }
 
+  public standAside(wakeId: string): void {
+    this.ahead.add(wakeId);
+  }
+
+  public standBack(wakeId: string): void {
+    this.ahead.delete(wakeId);
+  }
+
+  public noteTurn(isEnded: boolean): void {
+    this.turnEnded = isEnded;
+  }
+
   public start(): void {
     this.started = true;
   }
 
   public beginTurn(startedAt: string): void {
     this.current = this.current.withStart(startedAt);
+  }
+
+  public waitTurn(): void {
+    this.current = this.current.withoutStart();
   }
 
   public again(): ReplyWork {

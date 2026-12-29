@@ -180,96 +180,102 @@ LICENSE file in the root directory of this source tree.
           [icon]="accessGlyph()" [disabled]="hasNoModes()" [nolMenuTriggerFor]="permissionsMenu"></button>
         <nol-menu-separator />
       }
-      <div class="nol-teamrun-composer-columns">
-        <nol-menu-group class="nol-teamrun-composer-models" [label]="resources.modelLabel">
-          <button type="button" nol-icon-button nolMenuGroupAction class="nol-teamrun-refresh-models" [icon]="resources.refreshGlyph" [label]="resources.refreshModelsLabel"
-            [nolTooltip]="resources.refreshModelsLabel" [nolMenuOpensOn]="opensAtRefresh()" [disabled]="modelsLoading()" (triggered)="loadModels(true)"></button>
-          @if (modelsLoading()) {
-            <button type="button" nol-menu-item [label]="resources.loadingModelsLabel" [disabled]="true"></button>
-          }
-          @if (catalog().failed) {
-            <button type="button" nol-menu-item [label]="resources.modelCatalogUnavailable" [disabled]="true"></button>
-          }
-          @if (unlistedReason(); as reason) {
-            <button type="button" nol-menu-item [label]="reason" [disabled]="true"></button>
-          }
-          @if (planNote(); as note) {
-            <button type="button" nol-menu-item [label]="note" [disabled]="true"></button>
-          }
-          @if (!selectedModel() && chosenModel(); as model) {
-            <button type="button" nol-menu-item [label]="resources.formatUnlistedModel(model)" [checked]="true" [disabled]="true"></button>
-          }
-          @let defaultChoice = providerDefaultChoice();
-          @if (defaultChoice !== undefined && chosenDescriptor(); as descriptor) {
-            <button type="button" nol-menu-item [label]="resources.formatProviderDefault(descriptor.displayName, defaultModelName())"
-              [checked]="chosenModel() === null || catalog().isAlias(selectedModel())" [disabled]="modelsLoading() || settingsLocked()"
-              (triggered)="selectModel(teammate, defaultChoice)"></button>
-          }
-          @for (choice of catalog().choices; track choice.id) {
-            @if (choice.unavailableReason; as reason) {
-              <button type="button" nol-menu-item class="nol-teamrun-unavailable-model" [label]="resources.formatModelUnavailable(choice.displayName, reason)" [checked]="false" [disabled]="true"></button>
-            } @else {
-              <button type="button" nol-menu-item [label]="choice.displayName" [checked]="chosenModel() !== null && catalog().isChosen(choice, chosenModel())"
-                [disabled]="modelsLoading() || settingsLocked()"
-                [nolTooltip]="choice.id" [nolTooltipDisabled]="!choice.isFile" (triggered)="selectModel(teammate, choice.id)"></button>
+      @if (awayKind(); as kind) {
+        <p class="nol-teamrun-composer-scope nol-teamrun-composer-away">{{ resources.formatSettingsFromSustain(kind) }}</p>
+        <button type="button" nol-menu-item class="nol-teamrun-change-in-teammate" [label]="resources.changeInTeammateLabel"
+          (triggered)="editResponder(teammate, resources.sustainListSelector)"></button>
+      } @else {
+        <div class="nol-teamrun-composer-columns">
+          <nol-menu-group class="nol-teamrun-composer-models" [label]="resources.modelLabel">
+            <button type="button" nol-icon-button nolMenuGroupAction class="nol-teamrun-refresh-models" [icon]="resources.refreshGlyph" [label]="resources.refreshModelsLabel"
+              [nolTooltip]="resources.refreshModelsLabel" [nolMenuOpensOn]="opensAtRefresh()" [disabled]="modelsLoading()" (triggered)="loadModels(true)"></button>
+            @if (modelsLoading()) {
+              <button type="button" nol-menu-item [label]="resources.loadingModelsLabel" [disabled]="true"></button>
             }
-          }
-        </nol-menu-group>
-        <div class="nol-teamrun-composer-column">
-          @if (effortRefusal(); as reason) {
-            <nol-menu-group class="nol-teamrun-composer-efforts" [label]="resources.effortLabel">
-              <button type="button" nol-menu-item class="nol-teamrun-effort" [label]="reason" [disabled]="true"></button>
-            </nol-menu-group>
-          } @else if (hasEfforts()) {
-            <nol-menu-group class="nol-teamrun-composer-efforts" [label]="resources.effortLabel">
-              @if (selectedEffort(); as effort) {
-                @if (!effortLevels().includes(effort)) {
-                  <button type="button" nol-menu-item [label]="resources.formatUnlisted(selectedModel()?.effortNames[effort] ?? effort)" [checked]="true" [disabled]="true"></button>
-                }
-              }
-              @for (level of effortLevels(); track level) {
-                <button type="button" nol-menu-item [label]="catalog().effortName(chosenModel(), level)"
-                  [description]="catalog().effortNote(chosenModel(), level)"
-                  [tag]="level === recommendedEffort() ? resources.recommendedEffortTag : null" [checked]="level === selectedEffort()"
-                  [disabled]="modelsLoading() || settingsLocked()" (triggered)="selectEffort(teammate, level)"></button>
-              }
-            </nol-menu-group>
-          }
-          @if (speedRefusal(); as reason) {
-            <nol-menu-group class="nol-teamrun-composer-speeds" [label]="resources.speedLabel">
-              <button type="button" nol-menu-item class="nol-teamrun-speed" [label]="reason" [disabled]="true"></button>
-            </nol-menu-group>
-          } @else if (speeds().length > 0) {
-            <nol-menu-group class="nol-teamrun-composer-speeds" [label]="resources.speedLabel">
-              @if (chosenSpeed(); as speed) {
-                @if (!hasSpeed(speed)) {
-                  <button type="button" nol-menu-item [label]="resources.formatUnlisted(resources.formatEffort(speed))" [checked]="true" [disabled]="true"></button>
-                }
-              }
-              @if (defaultSpeed() === null) {
-                <button type="button" nol-menu-item [label]="resources.modelDefaultSpeed" [checked]="chosenSpeed() === null"
+            @if (catalog().failed) {
+              <button type="button" nol-menu-item [label]="resources.modelCatalogUnavailable" [disabled]="true"></button>
+            }
+            @if (unlistedReason(); as reason) {
+              <button type="button" nol-menu-item [label]="reason" [disabled]="true"></button>
+            }
+            @if (planNote(); as note) {
+              <button type="button" nol-menu-item [label]="note" [disabled]="true"></button>
+            }
+            @if (!selectedModel() && chosenModel(); as model) {
+              <button type="button" nol-menu-item [label]="resources.formatUnlistedModel(model)" [checked]="true" [disabled]="true"></button>
+            }
+            @let defaultChoice = providerDefaultChoice();
+            @if (defaultChoice !== undefined && chosenDescriptor(); as descriptor) {
+              <button type="button" nol-menu-item [label]="resources.formatProviderDefault(descriptor.displayName, defaultModelName())"
+                [checked]="chosenModel() === null || catalog().isAlias(selectedModel())" [disabled]="modelsLoading() || settingsLocked()"
+                (triggered)="selectModel(teammate, defaultChoice)"></button>
+            }
+            @for (choice of catalog().choices; track choice.id) {
+              @if (choice.unavailableReason; as reason) {
+                <button type="button" nol-menu-item class="nol-teamrun-unavailable-model" [label]="resources.formatModelUnavailable(choice.displayName, reason)" [checked]="false" [disabled]="true"></button>
+              } @else {
+                <button type="button" nol-menu-item [label]="choice.displayName" [checked]="chosenModel() !== null && catalog().isChosen(choice, chosenModel())"
                   [disabled]="modelsLoading() || settingsLocked()"
-                  (triggered)="selectSpeed(teammate, null)"></button>
+                  [nolTooltip]="choice.id" [nolTooltipDisabled]="!choice.isFile" (triggered)="selectModel(teammate, choice.id)"></button>
               }
-              @for (choice of speeds(); track choice.id) {
-                <button type="button" nol-menu-item [label]="choice.name ?? resources.formatEffort(choice.id)" [description]="choice.description"
-                  [checked]="choice.id === (chosenSpeed() ?? defaultSpeed())" [disabled]="modelsLoading() || settingsLocked()"
-                  (triggered)="selectSpeed(teammate, choice.id)"></button>
-              }
-              @if (speedNote(); as note) {
-                <button type="button" nol-menu-item class="nol-teamrun-speed-note" [label]="note" [disabled]="true"></button>
-              }
-            </nol-menu-group>
-          }
+            }
+          </nol-menu-group>
+          <div class="nol-teamrun-composer-column">
+            @if (effortRefusal(); as reason) {
+              <nol-menu-group class="nol-teamrun-composer-efforts" [label]="resources.effortLabel">
+                <button type="button" nol-menu-item class="nol-teamrun-effort" [label]="reason" [disabled]="true"></button>
+              </nol-menu-group>
+            } @else if (hasEfforts()) {
+              <nol-menu-group class="nol-teamrun-composer-efforts" [label]="resources.effortLabel">
+                @if (selectedEffort(); as effort) {
+                  @if (!effortLevels().includes(effort)) {
+                    <button type="button" nol-menu-item [label]="resources.formatUnlisted(selectedModel()?.effortNames[effort] ?? effort)" [checked]="true" [disabled]="true"></button>
+                  }
+                }
+                @for (level of effortLevels(); track level) {
+                  <button type="button" nol-menu-item [label]="catalog().effortName(chosenModel(), level)"
+                    [description]="catalog().effortNote(chosenModel(), level)"
+                    [tag]="level === recommendedEffort() ? resources.recommendedEffortTag : null" [checked]="level === selectedEffort()"
+                    [disabled]="modelsLoading() || settingsLocked()" (triggered)="selectEffort(teammate, level)"></button>
+                }
+              </nol-menu-group>
+            }
+            @if (speedRefusal(); as reason) {
+              <nol-menu-group class="nol-teamrun-composer-speeds" [label]="resources.speedLabel">
+                <button type="button" nol-menu-item class="nol-teamrun-speed" [label]="reason" [disabled]="true"></button>
+              </nol-menu-group>
+            } @else if (speeds().length > 0) {
+              <nol-menu-group class="nol-teamrun-composer-speeds" [label]="resources.speedLabel">
+                @if (chosenSpeed(); as speed) {
+                  @if (!hasSpeed(speed)) {
+                    <button type="button" nol-menu-item [label]="resources.formatUnlisted(resources.formatEffort(speed))" [checked]="true" [disabled]="true"></button>
+                  }
+                }
+                @if (defaultSpeed() === null) {
+                  <button type="button" nol-menu-item [label]="resources.modelDefaultSpeed" [checked]="chosenSpeed() === null"
+                    [disabled]="modelsLoading() || settingsLocked()"
+                    (triggered)="selectSpeed(teammate, null)"></button>
+                }
+                @for (choice of speeds(); track choice.id) {
+                  <button type="button" nol-menu-item [label]="choice.name ?? resources.formatEffort(choice.id)" [description]="choice.description"
+                    [checked]="choice.id === (chosenSpeed() ?? defaultSpeed())" [disabled]="modelsLoading() || settingsLocked()"
+                    (triggered)="selectSpeed(teammate, choice.id)"></button>
+                }
+                @if (speedNote(); as note) {
+                  <button type="button" nol-menu-item class="nol-teamrun-speed-note" [label]="note" [disabled]="true"></button>
+                }
+              </nol-menu-group>
+            }
+          </div>
         </div>
-      </div>
-      <nol-menu-separator />
-      <p class="nol-teamrun-composer-scope">{{ resources.formatAppliesInChat(teammate.name) }}</p>
-      <button type="button" nol-menu-item class="nol-teamrun-make-default" [label]="resources.formatMakeDefault(teammate.name)" [disabled]="memberSettings() === null || asksMode()"
-        (triggered)="makeDefault(teammate)"></button>
-      @if (memberSettings() !== null && !asksMode()) {
-        <button type="button" nol-menu-item class="nol-teamrun-use-own-settings" [label]="resources.formatUseOwnSettings(resources.formatMention(teammate.name))"
-          (triggered)="useOwnSettings(teammate)"></button>
+        <nol-menu-separator />
+        <p class="nol-teamrun-composer-scope">{{ resources.formatAppliesInChat(teammate.name) }}</p>
+        <button type="button" nol-menu-item class="nol-teamrun-make-default" [label]="resources.formatMakeDefault(teammate.name)" [disabled]="memberSettings() === null || asksMode()"
+          (triggered)="makeDefault(teammate)"></button>
+        @if (memberSettings() !== null && !asksMode()) {
+          <button type="button" nol-menu-item class="nol-teamrun-use-own-settings" [label]="resources.formatUseOwnSettings(resources.formatMention(teammate.name))"
+            (triggered)="useOwnSettings(teammate)"></button>
+        }
       }
       <nol-menu-separator />
       @if (chosenDescriptor() && responderProvider(); as provider) {

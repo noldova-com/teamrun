@@ -12,7 +12,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  ErrorCode, NameOrder, ProviderModel, type ProviderModelList, Teammate, type TeammateCreateParams,
+  ErrorCode, NameOrder, type ReplyUsage, Resources as ProtocolResources, ProviderModel, type ProviderModelList, Teammate, type TeammateCreateParams,
   type TeammateFallback, TeammateUpdateParams, type TeammateIdParams, TeammateName
 } from "@noldova/teamrun.protocol";
 
@@ -100,6 +100,8 @@ export class TeammatesService implements ITeammatesService {
       const saved = await this.saveAsync(next, transaction);
       if (!Object.isUndefined(params.providerId) || !saved.sustain)
         await this.chats.followTeammateAsync(saved.id, transaction);
+      if (params.fallbackEdits.length > 0)
+        await this.chats.followFallbackEditsAsync(params, transaction);
       if (saved.name !== current.name)
         await this.retitleOrganizationChatsAsync(saved, transaction);
       return saved;
@@ -130,7 +132,7 @@ export class TeammatesService implements ITeammatesService {
         && (unlisted(t.model, t.speed, t.mode) || windowOf(t.model, t.contextWindow) !== t.contextWindow)))
         cleared.push(await this.saveAsync(new Teammate(u.id, u.name, u.role, u.providerId, u.harness, u.model, u.effort, u.createdAt, new Date().toISOString(),
           speedOf(u.model, u.speed), modeOf(u.mode), windowOf(u.model, u.contextWindow), u.usageHandOffs, u.sustain, u.fallbacks, u.resetsSoonestFirst,
-          null, u.temporary, u.worksOn, u.worksOnChosen), transaction));
+          null, u.temporary, u.worksOn, u.worksOnChosen, u.askUsage), transaction));
       return cleared;
     });
   }
@@ -146,6 +148,14 @@ export class TeammatesService implements ITeammatesService {
       return false;
     await this.saveAsync(current.withWorksOn(entry, isChosen), transaction);
     return true;
+  }
+
+  public async recordAskUsageAsync(id: string, usage: ReplyUsage): Promise<void> {
+    await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const current = await this.findAsync(id, transaction);
+      if (!Object.isNull(current))
+        await this.saveAsync(Teammate.fromJson({ ...current.toJson(), [ProtocolResources.askUsageField]: usage.toJson() }), transaction);
+    });
   }
 
   public async replaceAsync(teammate: Teammate, transaction: SqlTransaction): Promise<void> {

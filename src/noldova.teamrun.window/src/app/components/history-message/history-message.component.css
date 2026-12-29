@@ -449,9 +449,9 @@
 
 .activity-step-glyph {
   flex: none;
-  width: var(--nol-spinner);
+  width: var(--nol-icon);
   overflow: hidden;
-  font-size: var(--nol-spinner);
+  font-size: var(--nol-icon);
   line-height: 1;
 }
 

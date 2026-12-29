@@ -30,6 +30,7 @@ import type {
   ChatResponderParams,
   ChatSearchParams,
   TeammateFallback,
+  TeammateUpdateParams,
   ChatSearchResult,
   CreatedPullRequest,
   CreatedPullRequestList,
@@ -66,6 +67,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
   setMemberWorksOnAsync(params: ChatMemberParams, entry: TeammateFallback | null, transaction?: SqlTransaction): Promise<ChatMember>;
   followTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+  followFallbackEditsAsync(params: TeammateUpdateParams, transaction: SqlTransaction): Promise<void>;
   moveMemberAsync(params: ChatMemberSettingsParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;
   listMembersOnProviderAsync(providerId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]>;
   returnMemberAsync(params: ChatMemberParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember>;

@@ -1128,6 +1128,7 @@ export class Resources {
   public static readonly timeWorkedLabel: string = "Time worked";
   public static readonly timeInBackgroundLabel: string = "Time in background";
   public static readonly quietReplyLabel: string = "No text";
+  public static readonly latestQuestionLabel: string = "Last question from another program";
   public static readonly noTokensReportedLabel: string = "No token counts";
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
   public static readonly noTokensReportedByAnyText: string = "The provider reported no token counts for these replies.";
@@ -2624,8 +2625,9 @@ export class Resources {
   public static readonly yourProvidersTitle: string = "Your providers";
   public static readonly foundProvidersTitle: string = "Found on this computer";
   public static readonly foundProvidersBodyId: string = "nol-teamrun-found-providers-body";
-  public static readonly providerKindOrder: readonly string[] = ["codex", "claude", "copilot", "cursor", "grok", "opencode", "antigravity"];
-  public static readonly checkAllLabel: string = "Check every provider again";
+  public static readonly disabledProvidersTitle: string = "Disabled";
+  public static readonly disabledProvidersBodyId: string = "nol-teamrun-disabled-providers-body";
+  public static readonly checkAllLabel: string = "Check sign-ins, usage and updates";
   public static readonly checkUpdatesLabel: string = "Check for updates";
   public static readonly toolUpdateChecksNote: string = "TeamRun checks each provider's own site for newer versions when updates are allowed.";
   public static readonly updateSitesLabel: string = "Which sites and when";
@@ -2704,6 +2706,15 @@ export class Resources {
   public static readonly firstTeammateNames: ReadonlyMap<string, string> =
     new Map([["claude", "Claude"], ["codex", "Codex"], ["copilot", "Copilot"], ["grok", "Grok"], ["opencode", "OpenCode"], ["cursor", "Cursor"], ["fx", "fx"], ["antigravity", "Antigravity"], ["pi", "Pi"], ["muse", "Muse Code"]]);
   public static readonly editProviderLabel: string = "Edit provider";
+  public static readonly kindUpdatesItself: string = "updates by itself";
+  public static readonly kindAsksToUpdate: string = "asks before it updates";
+  public static readonly kindUpdateChecksOff: string = "update checks are off";
+  public static readonly providerUpdatesSetting: string = "teamrun.providerUpdates";
+  public static readonly providerUpdatesAsk: string = "Ask";
+  public static readonly updateChecksSetting: string = "desktop.updateChecks";
+  public static readonly updateChecksOnRequest: string = "OnRequest";
+  public static readonly signInCheckMilliseconds: number = 300_000;
+  public static readonly noEnabledProviders: string = "None is enabled.";
   public static readonly noProviders: string = "None yet. Add one found below, or choose Add provider.";
   public static readonly noProvidersBesideFound: string = "None yet.";
   public static readonly namesNotice: string = "Product names and trademarks belong to their owners.";
@@ -3114,6 +3125,8 @@ export class Resources {
   public static readonly fallbackActionSlots: readonly number[] = [0, 1, 2];
   public static readonly sustainGroupLabel: string = "When usage runs out";
   public static readonly sustainSwitchLabel: string = "Continue elsewhere when a limit is hit";
+  public static readonly changeInTeammateLabel: string = "Change in the teammate";
+  public static readonly sustainListSelector: string = ".nol-teamrun-fallback-model button, .nol-teamrun-fallback-remove";
   public static readonly sustainHint: string = "Sustain: the teammate stays on an entry until its usage runs out, then goes on with another that has usage left.";
   public static readonly sustainUnreadKindsGroup: string = "Can't read usage limits yet";
   public static readonly fallbackOrderTitle: string = "Fallback order";
@@ -4764,6 +4777,10 @@ export class Resources {
     return `${Resources.permissionsAndPickerLabel}: ${mode}, ${summary}`;
   }
 
+  public static formatSettingsFromSustain(provider: string): string {
+    return `While it works on ${provider}, the model and effort come from its Sustain list.`;
+  }
+
   public static formatAppliesInChat(name: string): string {
     return `Applies to ${Resources.formatMention(name)} in this chat.`;
   }
@@ -5013,8 +5030,12 @@ export class Resources {
     return isUp ? `${label} is first, so it can't move up` : `${label} is last, so it can't move down`;
   }
 
-  public static formatProvenance(kind: string | null, model: string | null, effort: string | null): string {
-    return [kind, model, effort].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
+  public static formatChosenWindow(size: string): string {
+    return `${size} context window`;
+  }
+
+  public static formatProvenance(kind: string | null, model: string | null, effort: string | null, window: string | null = null): string {
+    return [kind, model, effort, window].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
   }
 
   public static formatContextGauge(percent: number): string {
@@ -5469,7 +5490,12 @@ export class Resources {
   }
 
   public static formatUpdatedNote(version: string, date: string): string {
-    return `updated to ${version} on ${date}`;
+    return `Updated to ${version} on ${date}`;
+  }
+
+  public static formatVersionNote(version: string | null, updates: string | null): string | null {
+    const known = Object.isNull(version) ? null : `Version ${version}`;
+    return Object.isNull(known) || Object.isNull(updates) ? known ?? updates : `${known}${Resources.titleSeparator}${updates}`;
   }
 
   public static formatKindUpdate(version: string): string {
@@ -5652,10 +5678,6 @@ export class Resources {
       return `${minutes} min ago`;
     const hours = Math.floor(minutes / Resources.hourMinutes);
     return hours < Resources.dayHours ? `${hours} h ago` : `${Math.floor(hours / Resources.dayHours)} d ago`;
-  }
-
-  public static formatChecked(ago: string): string {
-    return `Checked ${ago}`;
   }
 
   public static formatSearched(ago: string): string {

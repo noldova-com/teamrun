@@ -310,6 +310,7 @@ export { ImageHeaderReader } from "../services/image-header.reader.js";
 export { WrittenImageReader } from "../services/written-image.reader.js";
 export { Teammate } from "../models/teammate.js";
 export { TeammateFallback } from "../models/teammate-fallback.js";
+export { TeammateFallbackEdit } from "../models/teammate-fallback-edit.js";
 export { SustainEntry } from "../models/sustain-entry.js";
 export { SustainOrder } from "../models/sustain-order.js";
 export { ProviderUse } from "../enums/provider-use.js";

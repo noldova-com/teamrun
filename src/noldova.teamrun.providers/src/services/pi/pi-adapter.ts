@@ -254,7 +254,7 @@ export class PiAdapter implements IProviderAdapter {
       }
       const current = client;
       const turn = new PiTurn(listener, stream, message => current.send(message), request.tools?.approvedTools ?? [],
-        request.scratchDirectory);
+        request.scratchDirectory, undefined, request.requiresCompleteAnswer);
       const stop = (): void => {
         turn.settle(TurnOutcome.Interrupted);
         current.request(Resources.piAbortCommand, {}, this.timings.interruptTimeout).catch(() => undefined);

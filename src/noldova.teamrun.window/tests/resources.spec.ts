@@ -119,6 +119,11 @@ describe("Resources", () => {
     expect(Object.values(Resources.speedReasons).every(t => /^[A-Z].*\.$/.test(t))).toBe(true);
   });
 
+  it("says how long ago in minutes, then in whole hours, then in whole days", () => {
+    expect([0, 1, 59, 60, 23 * 60 + 59, 24 * 60, 50 * 60].map(t => Resources.formatAgo(t)))
+      .toEqual(["just now", "1 min ago", "59 min ago", "1 h ago", "23 h ago", "1 d ago", "2 d ago"]);
+  });
+
   it("names a task by its whole command up to 200 characters, and ends a longer one with one ellipsis after a whole character", () => {
     const fits = ["npm test", "x".repeat(200), "\u{1F600}".repeat(110), "\u{1F600}".repeat(200)];
     const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
@@ -322,6 +327,7 @@ describe("Resources", () => {
 
   it("words a reply's activity for one and for many", () => {
     expect(Resources.formatProvenance("codex", null, "high")).toBe("codex · high");
+    expect(Resources.formatProvenance(null, "gpt-5", null, Resources.formatChosenWindow("1M"))).toBe("gpt-5 · 1M context window");
     expect([1, 2].map(t => Resources.formatCommandCount(t))).toEqual(["ran 1 command", "ran 2 commands"]);
     expect([1, 2].map(t => Resources.formatEditCount(t))).toEqual(["edited 1 file", "edited 2 files"]);
     expect([1, 2].map(t => Resources.formatReadCount(t))).toEqual(["read 1 file", "read 2 files"]);

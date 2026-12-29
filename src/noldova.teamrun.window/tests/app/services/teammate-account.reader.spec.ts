@@ -13,12 +13,14 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import {
   AuthStatus, ChatMember, ChatMemberSettings, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName, PlanUsage, PlanWindow,
-  PlanWindowName, Provenance, Provider, RequestedSettings, Teammate, TeammateFallback, TeammateUpdateParams
+  PlanWindowName, Provenance, Provider, ProviderModel, ProviderSpeed, RequestedSettings, Teammate, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
+import { TeammateStopReason } from "../../../src/app/enums/teammate-stop-reason";
 import type { TeammateAccounts } from "../../../src/app/models/teammate-accounts";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { TeammateAccountReader } from "../../../src/app/services/teammate-account.reader";
+import { Resources } from "../../../src/resources";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -283,6 +285,35 @@ describe("TeammateAccountReader", () => {
     expect([off, [order(), accounts()?.areUsedUp]]).toEqual([[["a1"], true], [["a1"], true]]);
   });
 
+  it.each([
+    { title: "turned off", own: provider("a1", false), reason: TeammateStopReason.ProviderTurnedOff, name: Resources.formatProviderDisabled("Alice") },
+    { title: "signed out", own: provider("a1", true, AuthStatus.LoggedOut), reason: TeammateStopReason.SignedOut, name: Resources.formatUnavailable("Alice") }
+  ])("goes on with an account that can reply while the teammate's own one is $title, and stops only when none can", async ({ own, reason, name }) => {
+    const read = async (alice: Teammate, plans: readonly PlanUsage[], sessionOn: string | null = null, unfit: readonly string[] = []): Promise<readonly unknown[]> => {
+      context.answer(MethodName.ChatListMembers, () => people.members.map(t => t.withUnfitProviders(unfit).toJson()));
+      await create(alice, plans, sessionOn, [own, provider("a2"), provider("a3")]);
+      const result = [accounts()?.next?.provider.id ?? null, store.teammateStopReason("alice", "c1"), store.isTeammateUnavailable("alice", "c1"), store.listedName(alice)];
+      ChatStoreService.release(context);
+      return result;
+    };
+    const room = [plan("a1", 10), plan("a2", 20), plan("a3", 30)];
+    const usedUp = [plan("a1", 10), plan("a2", 100), plan("a3", 100)];
+
+    expect(await read(teammate(["a2", "a3"]), room)).toEqual(["a2", null, false, "Alice"]);
+    expect(await read(teammate(["a2", "a3"]), room, "a3")).toEqual(["a3", null, false, "Alice"]);
+    expect(await read(teammate(["a2", "a3"]), room, null, ["a2"])).toEqual(["a3", null, false, "Alice"]);
+    expect(await read(teammate(["a2", "a3"]), usedUp)).toEqual([null, reason, true, name]);
+    expect(await read(teammate(["a2", "a3"], false), room)).toEqual([null, reason, true, name]);
+    expect(await read(teammate(["a2", "a3"]), room, null, ["a2", "a3"])).toEqual([null, reason, true, "Alice"]);
+  });
+
+  it("stops a teammate whose own account is turned off and of a kind TeamRun doesn't have, though another account can reply", async () => {
+    const gone = new Provider("a1", "gone", "A1", "D:/a1", AuthStatus.LoggedIn, null, null, null, null, "t", false);
+    await create(teammate(["a2"]), [plan("a2", 20)], null, [gone, provider("a2")]);
+
+    expect([store.teammateStopReason("alice", "c1"), store.isTeammateUnavailable("alice", "c1")]).toEqual([TeammateStopReason.KindMissing, true]);
+  });
+
   it("puts the teammate's own account right after the provider chosen in the chat", async () => {
     await create(teammate(["a3"]), [plan("a1", 10), plan("a2", 100), plan("a3", 10, readAt)], null, undefined,
       new ChatMemberSettings(null, null, null, "a2"));
@@ -297,6 +328,124 @@ describe("TeammateAccountReader", () => {
       [plan("a1", 100, null, "rest"), plan("a1", 30, null, "other")], "a1");
 
     expect(accounts("gpt-5")?.all.map(t => t.usage?.pool)).toEqual(["other", "rest"]);
+  });
+
+  it("holds the chat's choice on another account of the same kind that offers it, and takes the entry's settings elsewhere", async () => {
+    const claude = new Provider("c1", "claude", "C1", "D:/c1", AuthStatus.LoggedIn, null, null, null, null, "t");
+    const next = async (entry: TeammateFallback, chosen: ChatMemberSettings | null, models: readonly ProviderModel[] | null,
+      full: number = 100): Promise<unknown> => {
+      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models ?? []));
+      await create(teammate([entry]), [plan("a1", full)], null, [provider("a1"), provider("a2"), claude], chosen);
+      if (!Object.isNull(models))
+        await store.modelCatalogs.load("codex", "a2");
+      const alice = Required.of(store.teammateIn("c1", "alice"));
+      const reader = new TeammateAccountReader(store);
+      const settings = alice.settingsWith(chosen);
+      const { model, effort, speed, providerId } = reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings));
+      ChatStoreService.release(context);
+      return [model, effort, speed, providerId];
+    };
+    const spare = new TeammateFallback("a2", "spare", "low");
+    const large = new ProviderModel("large", "Large", "", ["low", "high"], true, null, true, null, {}, [new ProviderSpeed("fast")]);
+    const chosen = new ChatMemberSettings("large", "high", "fast");
+
+    expect([await next(spare, null, [large]), await next(spare, chosen, [large]), await next(spare, chosen, null),
+      await next(spare, new ChatMemberSettings(null, "high"), null),
+      await next(spare, chosen, [new ProviderModel("spare", "Spare", "", ["low"], true, null, true)]),
+      await next(new TeammateFallback("c1", "opus", "max"), chosen, null), await next(spare, chosen, [large], 10)])
+      .toEqual([["spare", "low", null, "a2"], ["large", "high", "fast", "a2"], ["large", "high", "fast", "a2"], ["spare", "high", null, "a2"],
+        ["spare", "low", null, "a2"], ["opus", "max", null, "c1"], ["large", "high", "fast", null]]);
+  });
+
+  it("holds the chat's choice on the teammate's own account only as far as that one offers it", async () => {
+    const small = new ProviderModel("small", "Small", "", ["low", "medium"], true, null, true);
+    const next = async (chosen: ChatMemberSettings | null, sustain: boolean = true, models: readonly ProviderModel[] | null = [small]): Promise<unknown> => {
+      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models ?? []));
+      const own = new Teammate("alice", "Alice", null, "a1", Harness.Provider, "small", "medium", "t", "t", null, null, null, [], sustain,
+        [new TeammateFallback("a2", "spare", "low")]);
+      await create(own, [plan("a1", 10), plan("a2", 100)], null, undefined, chosen);
+      if (!Object.isNull(models))
+        await store.modelCatalogs.load("codex", "a1");
+      const alice = Required.of(store.teammateIn("c1", "alice"));
+      const reader = new TeammateAccountReader(store);
+      const settings = alice.settingsWith(chosen);
+      const read = reader.read("c1", alice, settings);
+      const { model, effort, speed } = reader.nextSettings("c1", alice, settings, read);
+      ChatStoreService.release(context);
+      return [model, effort, speed, read?.inUse.entry.model];
+    };
+
+    expect([await next(new ChatMemberSettings("spare-only", "high", "fast")), await next(new ChatMemberSettings(null, "max")),
+      await next(new ChatMemberSettings("small", "low", "fast")), await next(null)])
+      .toEqual([["small", "medium", null, "small"], ["small", "medium", null, "small"], ["small", "low", null, "small"], ["small", "medium", null, "small"]]);
+    expect([await next(new ChatMemberSettings("spare-only", "high", "fast"), false), await next(new ChatMemberSettings("spare-only", "high"), true, null)])
+      .toEqual([["small", "medium", null, "small"], ["spare-only", "high", null, "spare-only"]]);
+  });
+
+  it("shows the default model of the account the chat names where that one lacks the chat's choice", async () => {
+    const small = new ProviderModel("small", "Small", "", ["low", "medium"], true, null, true);
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([small]));
+    const next = async (chosen: ChatMemberSettings, sustain: boolean = true): Promise<unknown> => {
+      const own = new Teammate("alice", "Alice", null, "a2", Harness.Provider, "large", null, "t", "t", null, null, null, [], sustain,
+        [new TeammateFallback("a3", "small", null)]);
+      await create(own, [plan("a1", 10), plan("a2", 100), plan("a3", 100)], null, undefined, chosen);
+      await store.modelCatalogs.load("codex", "a1");
+      const alice = Required.of(store.teammateIn("c1", "alice"));
+      const reader = new TeammateAccountReader(store);
+      const settings = alice.settingsWith(chosen);
+      const { model, effort, speed, providerId } = reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings));
+      ChatStoreService.release(context);
+      return [providerId, model, effort, speed];
+    };
+
+    expect([await next(new ChatMemberSettings("spare-only", "high", "fast", "a1")), await next(new ChatMemberSettings(null, "max", null, "a1")),
+      await next(new ChatMemberSettings(null, null, "fast", "a1")), await next(new ChatMemberSettings("small", "low", "fast", "a1")),
+      await next(new ChatMemberSettings("spare-only", "high", null, "a1"), false)])
+      .toEqual([["a1", null, null, null], ["a1", null, null, null], ["a1", null, null, null], ["a1", "small", "low", null], ["a1", null, null, null]]);
+  });
+
+  it("takes the entry's settings when the chat's model counts against another limit of that account", async () => {
+    const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+    const chosen = new ChatMemberSettings("gpt-5", "high");
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
+    const plans = [plan("a1", 100, null, "rest"), plan("a1", 30, null, "other")];
+    await create(teammate([new TeammateFallback("a1", "gpt-other", "low")]), plans, null, undefined, chosen);
+    const alice = Required.of(store.teammateIn("c1", "alice"));
+    const reader = new TeammateAccountReader(store);
+    const settings = alice.settingsWith(chosen);
+
+    expect(reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings))).toMatchObject({ model: "gpt-other", effort: "low" });
+  });
+
+  it("goes on with the entry the teammate or the chat works on, though the list names another of that account before it", async () => {
+    const [first, second] = [new TeammateFallback("a2", "gpt-5", "low"), new TeammateFallback("a2", "gpt-5", "high")];
+    const plans = [plan("a1", 20), plan("a2", 50, "2026-10-23T09:00:00.000Z")];
+    const seen: (string | null | undefined)[] = [];
+    for (const soonest of [true, false])
+      for (const isInChat of [true, false]) {
+        const alice = teammate([first, second], true, soonest).withWorksOn(isInChat ? first : second, true);
+        await create(alice, plans, null, undefined, null, isInChat ? second : null);
+        seen.push(accounts()?.next?.entry.effort);
+        ChatStoreService.release(context);
+      }
+    await create(teammate([first, second]), plans, "a2");
+
+    expect([seen, accounts()?.next?.entry.effort]).toEqual([["high", "high", "high", "high"], "low"]);
+  });
+
+  it("tells an account's limits apart by the models before any usage of it is read", async () => {
+    const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+    const chosen = new ChatMemberSettings("gpt-5", "high");
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
+    await create(teammate([new TeammateFallback("a2", "gpt-other", "low"), new TeammateFallback("a2", "gpt-5", "low")]),
+      [plan("a1", 100, null, "rest"), plan("a1", 10, null, "other")], null, undefined, chosen);
+    const alice = Required.of(store.teammateIn("c1", "alice"));
+    const reader = new TeammateAccountReader(store);
+    const settings = alice.settingsWith(chosen);
+    const read = reader.read("c1", alice, settings);
+
+    expect(read?.all.map(t => [t.provider.id, t.pool, t.usage?.pool])).toEqual([["a2", "other", undefined], ["a2", "rest", undefined], ["a1", "rest", "rest"]]);
+    expect(reader.nextSettings("c1", alice, settings, read)).toMatchObject({ model: "gpt-other", effort: "low", providerId: "a2" });
   });
 
   it("knows no accounts when the teammate's own provider is gone", async () => {

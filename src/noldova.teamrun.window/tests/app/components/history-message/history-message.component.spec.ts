@@ -1470,6 +1470,25 @@ describe("HistoryMessageComponent", () => {
       expect(icon.width / rem).toBeCloseTo(1, 2);
     });
 
+    it("draws the icon at the icon's size where the spinner's is another, in a step that opens and in one that doesn't", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      const sizes = (selector: string): readonly number[] => {
+        const icon = one(`${selector} .activity-step-glyph`);
+        return [icon.getBoundingClientRect().width, Number.parseFloat(getComputedStyle(icon).fontSize)];
+      };
+      const icon = AppearanceFixture.measureLook("icon");
+      render(running(ls));
+      const opens = sizes(".step-live-toggle");
+      fixture.destroy();
+      render(running(detail(0, DetailKind.Reasoning, "Checking the build.")));
+      const plain = sizes(".step-live-words");
+
+      expect(icon).not.toBe(AppearanceFixture.measureLook("spinner"));
+      for (const size of [...opens, ...plain])
+        AppearanceFixture.expectPixels(size, icon);
+    });
+
     it("keeps a long title on one line, cut with an ellipsis inside the reply, with the whole title still in the page", async () => {
       const long = "Check the build and its dependencies ".repeat(30).trimEnd();
       render(running(detail(1, DetailKind.Command, "make", { tool: "Bash", title: long })));

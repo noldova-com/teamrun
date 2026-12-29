@@ -6124,6 +6124,8 @@ export declare class Resources {
   public static readonly codexFullAccessModeDescription: string;
   /** The id of Codex's Plan mode, also its collaboration mode: the read-only sandbox, asking on request, with turns sent in collaboration mode `plan`. */
   public static readonly codexPlanMode: string;
+  /** The most a handover to Codex takes, in UTF-8 bytes: its app-server refuses a turn whose text is over 1,048,576 characters. */
+  public static readonly codexPromptMaximumBytes: number;
   /** The name of `codexPlanMode`: Plan. */
   public static readonly codexPlanModeName: string;
   /** What `codexPlanMode` allows. */
@@ -7279,6 +7281,7 @@ export declare class Resources {
   public static readonly piAssistantRole: string;
   public static readonly piUserRole: string;
   public static readonly piErrorStopReason: string;
+  public static readonly piLengthStopReason: string;
   public static readonly piHandledDisposition: string;
   public static readonly piImageType: string;
   public static readonly piBase64Encoding: BufferEncoding;
@@ -7321,6 +7324,7 @@ export declare class Resources {
   public static readonly piChooseModel: string;
   public static readonly piSignInUnavailable: string;
   public static readonly piNoResult: string;
+  public static readonly piIncompleteAnswer: string;
   public static readonly piCompacted: string;
   public static readonly piForkCancelled: string;
   public static readonly piAlreadyStarted: string;
@@ -12403,6 +12407,8 @@ export declare class CodexAdapter implements IProviderAdapter {
   public readonly takesTeamRunTools: boolean;
   /** `true`: a running turn takes the note that messages wait. */
   public readonly takesNotes: boolean;
+  /** The most a prompt TeamRun builds for it takes: `Resources.codexPromptMaximumBytes`. */
+  public readonly promptMaximumBytes: number;
   /**
    * The `codex` provider.
    */
@@ -16622,9 +16628,10 @@ export declare class PiTurn {
    * @param scratch The chat's scratch folder, or `null`, the default; a file tool's confirm whose absolute `path` lies in it is answered
    * without asking.
    * @param timer Closes a timed dialog's card the margin before Pi gives up on it.
+   * @param requiresCompleteAnswer Fail if Pi stops at the output limit instead of finishing the answer.
    */
   public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools?: readonly string[],
-    scratch?: string | null, timer?: ITimer);
+    scratch?: string | null, timer?: ITimer, requiresCompleteAnswer?: boolean);
 
   /** How the turn ended, or `null` while it runs. */
   public get outcome(): TurnOutcome | null;

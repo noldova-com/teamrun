@@ -57,7 +57,8 @@ import {
   RunOutput,
   type Teammate,
   TeammateChatSettings,
-  type TeammateIdParams
+  type TeammateIdParams,
+  type TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
@@ -775,6 +776,14 @@ export class ChatsService implements IChatsService {
     for (const member of await this.listMembersOfTeammateAsync(teammateId, transaction))
       if (!Object.isNull(member.worksOn) && Object.isNullOrUndefined(member.settings?.providerId))
         await this.setMemberWorksOnAsync(new ChatMemberParams(member.chatId, teammateId), null, transaction);
+  }
+
+  public async followFallbackEditsAsync(params: TeammateUpdateParams, transaction: SqlTransaction): Promise<void> {
+    for (const member of await this.listMembersOfTeammateAsync(params.teammateId, transaction)) {
+      const followed = params.followed(member.worksOn);
+      if (followed !== member.worksOn)
+        await this.setMemberWorksOnAsync(new ChatMemberParams(member.chatId, member.teammateId), followed, transaction);
+    }
   }
 
   public async moveMemberAsync(params: ChatMemberSettingsParams, mode: string | null, transaction: SqlTransaction): Promise<ChatMember> {

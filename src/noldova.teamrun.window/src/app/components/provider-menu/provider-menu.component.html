@@ -41,10 +41,10 @@ LICENSE file in the root directory of this source tree.
     @if (chatStore.hasKind(item.kind)) {
       @if (item.enabled) {
         <button nol-menu-item class="nol-teamrun-disable" [label]="resources.disableProviderLabel" [disabled]="chatStore.isBusy()"
-          (triggered)="chatStore.setProviderEnabled(item.id, false, report())"></button>
+          (triggered)="setEnabled()(item, false)"></button>
       } @else {
         <button nol-menu-item class="nol-teamrun-enable" [label]="resources.enableProviderLabel" [disabled]="chatStore.isBusy()"
-          (triggered)="chatStore.setProviderEnabled(item.id, true, report())"></button>
+          (triggered)="setEnabled()(item, true)"></button>
       }
     }
     <button nol-menu-item class="nol-teamrun-remove" [label]="resources.removeProviderLabel" [disabled]="chatStore.isBusy() || chatStore.signingIn().has(item.id)"

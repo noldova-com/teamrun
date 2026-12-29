@@ -70,7 +70,7 @@ export class ModelCatalogCache {
     try {
       const list = await this.fetchModels(kind, providerId, refresh, workingDirectory);
       return new ModelCatalog(list.models, this.now(), false, list.signedIn, list.empty, list.planName, list.awaitsTurn, list.modes, list.defaultMode,
-        list.defaultTakesListedEfforts, list.planMode);
+        list.defaultTakesListedEfforts, list.planMode, list.partial);
     }
     catch {
       return ModelCatalogCache.failed(cached, this.now());

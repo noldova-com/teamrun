@@ -227,11 +227,43 @@ describe("TeammateDialogComponent", () => {
   });
 
   describe("when usage runs out", () => {
-    it("marks the entry the teammate works on now", async () => {
+    it("marks the entry the teammate works on now, and none once another provider is chosen", async () => {
       const ways = (): (string | undefined)[] => rows().map(t => cells(t)[4]);
       await create(sustained.withWorksOn(new TeammateFallback("a3", "gpt-5-mini")), withSustain);
 
       expect(ways()).toEqual([Resources.sustainOwnChoiceWay, `${Resources.sustainSameSessionWay} · In use now`, Resources.sustainNewSessionWay]);
+      await choose("provider", "a2");
+      await Wait.until(() => expect(ways().filter(t => t?.includes(Resources.sustainInUse))).toEqual([]));
+    });
+
+    it("saves two entries that were the same as one change, so the update names each saved entry once", async () => {
+      const same = [new TeammateFallback("a3", "gpt-5-mini"), new TeammateFallback("a3", "gpt-5-mini")];
+      await create(new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true, same), withSustain);
+
+      for (const row of [2, 3]) {
+        entrySelect(row, "model").valueChange.emit("gpt-5");
+        await settle();
+      }
+      await submit();
+
+      const saved = TeammateUpdateParams.fromJson(context.parametersOf(MethodName.TeammateUpdate));
+      expect([saved.fallbacks?.map(t => t.model), saved.fallbackEdits.map(t => [t.from.model, t.to.model])]).toEqual([["gpt-5", "gpt-5"], [["gpt-5-mini", "gpt-5"]]]);
+    });
+
+    it("saves which entry a changed one was, so the teammate goes on with it, and none for an added or unchanged one", async () => {
+      await create(sustained.withWorksOn(new TeammateFallback("a3", "gpt-5-mini")), withSustain);
+
+      entrySelect(2, "model").valueChange.emit("gpt-5");
+      await settle();
+      field<HTMLButtonElement>(".nol-teamrun-add-fallback").click();
+      await settle();
+      const marked = rows().map(t => t.textContent?.includes(Resources.sustainInUse));
+      await submit();
+
+      expect(marked).toEqual([false, true, false, false]);
+      expect(TeammateUpdateParams.fromJson(context.parametersOf(MethodName.TeammateUpdate)).fallbackEdits.map(t => t.toJson()))
+        .toEqual([{ from: { providerId: "a3", model: "gpt-5-mini", effort: null }, to: { providerId: "a3", model: "gpt-5", effort: null } }]);
+      expect(stored().worksOn?.model).toBe("gpt-5");
     });
 
     it("shows the group after Effort and before Role, with the teammate's own choice as entry 1 and each entry's way of moving there", async () => {
@@ -248,7 +280,8 @@ describe("TeammateDialogComponent", () => {
         ["1", "Codex · Work · This computer", "gpt-5", "High", Resources.sustainOwnChoiceWay],
         ["2", "Codex · Team · This computer", "gpt-5-mini", Resources.modelDefaultEffort, Resources.sustainSameSessionWay],
         ["3", "Claude Code · Home · This computer", Resources.formatDefaultModel("Other model"), Resources.modelDefaultEffort, Resources.sustainNewSessionWay]]);
-      expect(element().querySelectorAll("tr.nol-teamrun-fallback nol-select")).toHaveLength(0);
+      expect(element().querySelectorAll("tr.nol-teamrun-fallback nol-select")).toHaveLength(4);
+      expect(element().querySelector("nol-select.nol-teamrun-fallback-connection")).toBeNull();
       expect(field(".nol-teamrun-add-fallback").classList).toContain("nol-button-secondary");
       field<HTMLButtonElement>(".nol-teamrun-add-fallback").click();
       await settle();
@@ -2525,7 +2558,7 @@ describe("TeammateDialogComponent", () => {
       field<HTMLButtonElement>(".nol-teamrun-add-fallback").click();
       await settle();
       await AccessibilityFixture.expectVisibleForcedAsync(element());
-      expect(element().querySelectorAll(".nol-teamrun-fallback nol-select")).toHaveLength(3);
+      expect(element().querySelectorAll(".nol-teamrun-fallback nol-select")).toHaveLength(7);
     });
 
     it("neither cuts, crosses nor loses a control of a sustained teammate's Sustain group at 200% zoom, with an entry just added", async () => {

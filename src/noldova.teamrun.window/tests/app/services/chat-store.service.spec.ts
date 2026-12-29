@@ -765,6 +765,12 @@ describe("ChatStoreService", () => {
       expect(chosen()).toEqual([settings("medium", null), { chatId: "c1", teammateId: "alice", settings: null }]);
     });
 
+    it("saves a choice like the teammate's own while it must hold on another provider", async () => {
+      expect(await store.chooseInChat("c1", "alice", new ChatMemberSettings("gpt-5", "high", null), true)).toBe(true);
+
+      expect(chosen()).toEqual([settings("high", null)]);
+    });
+
     it("saves the next choice after one that Core refused", async () => {
       context.fail(MethodName.ChatSetMemberSettings, "Busy");
       expect(await store.moveMember("c1", "alice", personal)).toBe(false);
@@ -788,6 +794,17 @@ describe("ChatStoreService", () => {
       held.resolve(catalog);
       expect([await moved, chosen()]).toEqual([false, []]);
     });
+  });
+
+  it("lists the enabled providers by their kinds' names, a kind it doesn't know by its id, then by label, for every list that offers one", async () => {
+    const provider = (id: string, kind: string, label: string): Provider =>
+      new Provider(id, kind, label, `D:\\profiles\\${id}`, AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
+    context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson()])
+      .answer(MethodName.ProviderList, () => [provider("p1", "codex", "Alpha"), provider("p2", "claude", "Work"), provider("p3", "beta", "Desk"),
+        provider("p4", "claude", "home")].map(t => t.toJson()));
+    await store.initialize();
+
+    expect(store.enabledProviders().map(t => t.id)).toEqual(["p3", "p4", "p2", "p1"]);
   });
 
   it("lists providers by label and teammates by name, ignoring case with an accented name beside its letter, and keeps them sorted as they change", async () => {
@@ -6100,6 +6117,37 @@ describe("ChatStoreService", () => {
       expect(context.count(MethodName.ProviderCheck)).toBe(1);
     });
 
+    it("checks a sign-in again with the check asked for that already runs, while one asked for by hand always starts", async () => {
+      await store.initialize();
+      const answers: DeferredResponse[] = [];
+      context.answer(MethodName.ProviderCheck, () => {
+        const answer = new DeferredResponse();
+        answers.push(answer);
+        return answer.promise;
+      });
+      const known = Required.of(store.providers().find(t => t.id === "c1"));
+      const answer = (status: AuthStatus): JsonValue => known.withCheck(status, null, "1.0", SampleData.timestamp, null).toJson();
+      const first = store.recheckSignIn("c1");
+      const early = store.checkProvider("c1");
+      const asked = store.checkProvider("c1");
+      const joined = store.recheckSignIn("c1");
+      expect(answers).toHaveLength(3);
+
+      answers[0]?.resolve(answer(AuthStatus.LoggedIn));
+      answers[1]?.resolve(answer(AuthStatus.LoggedIn));
+      await Promise.all([first, early]);
+      const late = store.recheckSignIn("c1");
+      expect(answers).toHaveLength(3);
+      answers[2]?.resolve(answer(AuthStatus.Expired));
+      await Promise.all([asked, joined, late]);
+
+      expect(store.providers().find(t => t.id === "c1")?.authStatus).toBe(AuthStatus.Expired);
+      const after = store.recheckSignIn("c1");
+      expect(answers).toHaveLength(4);
+      answers[3]?.resolve(answer(AuthStatus.LoggedIn));
+      await after;
+    });
+
     it("says nothing and keeps what it knows when checking a sign-in again fails", async () => {
       await store.initialize();
       const known = store.providers();
@@ -6110,6 +6158,9 @@ describe("ChatStoreService", () => {
       expect(context.count(MethodName.ProviderCheck)).toBe(1);
       expect(store.providers()).toEqual(known);
       expect(context.noticeText()).toBeNull();
+      const said: string[] = [];
+      await store.recheckSignIn("c1", t => said.push(t));
+      expect(said).toHaveLength(1);
     });
 
     it("checks the sign-in however the terminal ends, even detached", async () => {
@@ -8092,6 +8143,22 @@ describe("ChatStoreService", () => {
       context.emit(EventName.PlanUsageUpdated, plan(85, "2026-10-22T10:00:00.000Z").toJson());
       context.emit(EventName.PlanUsageUpdated, plan(5, "2026-10-22T10:00:00.000Z", null).toJson());
       expect([store.planUsageOf("claude", "a1", null)?.windows[0]?.usedPercent, store.planUsageOf("claude", null, null)?.windows[0]?.usedPercent]).toEqual([85, 5]);
+    });
+
+    it("clears the default sign-in's plan alone, and counts a changed account only for the provider whose plan was cleared", async () => {
+      await store.initialize();
+      const percents = (): readonly (number | null | undefined)[] => ["a1", null].map(t => store.planUsageOf("claude", t, null)?.windows[0]?.usedPercent);
+      context.emit(EventName.PlanUsageUpdated, plan(30, "2026-10-22T09:00:00.000Z").toJson());
+      context.emit(EventName.PlanUsageUpdated, plan(5, "2026-10-22T09:00:00.000Z", null).toJson());
+      expect(percents()).toEqual([30, 5]);
+
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams("claude", null).toJson());
+      expect(percents()).toEqual([30, undefined]);
+      expect(store.plans.accountOf("a1")).toBe(0);
+
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams("claude", "a1").toJson());
+      expect(percents()).toEqual([undefined, undefined]);
+      expect(store.plans.accountOf("a1")).toBe(1);
     });
 
     it("keeps the window working when Core can't list usage", async () => {

@@ -15,11 +15,13 @@ export class AccountUse {
   public readonly provider: Provider;
   public readonly usage: PlanUsage | null;
   public readonly entry: TeammateFallback;
+  public readonly pool: string | null;
 
-  public constructor(provider: Provider, usage: PlanUsage | null, entry: TeammateFallback) {
+  public constructor(provider: Provider, usage: PlanUsage | null, entry: TeammateFallback, pool: string | null) {
     this.provider = provider;
     this.usage = usage;
     this.entry = entry;
+    this.pool = pool;
   }
 
   public get hasRoom(): boolean {
@@ -31,14 +33,14 @@ export class AccountUse {
   }
 
   public get account(): string {
-    return [this.provider.id, this.usage?.pool ?? String.empty].join(Resources.limitPoolSeparator);
+    return [this.provider.id, this.pool ?? String.empty].join(Resources.limitPoolSeparator);
   }
 
-  public get sustainEntry(): SustainEntry {
-    return new SustainEntry(this.entry, this.account, this.provider.kind, this.hasRoom, this.soonestReset);
+  public sustainEntry(canReply: boolean): SustainEntry {
+    return new SustainEntry(this.entry, this.account, this.provider.kind, canReply && this.hasRoom, this.soonestReset);
   }
 
   public isSameAs(other: AccountUse): boolean {
-    return this.provider.id === other.provider.id && this.usage === other.usage;
+    return this.account === other.account;
   }
 }

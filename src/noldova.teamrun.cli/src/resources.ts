@@ -46,6 +46,27 @@ export class Resources {
   public static readonly paragraphSeparator: string = "\n\n";
   public static readonly followingLimit: number = 50;
   public static readonly messagesCommand: string = "teamrun.listMessages";
+  public static readonly schemaValue: string = "schema";
+  public static readonly schemaBytes: number = 16384;
+  public static readonly schemaDepth: number = 12;
+  public static readonly schemaKeywords: readonly string[] = ["type", "description", "enum", "items", "properties", "required", "additionalProperties"];
+  public static readonly schemaTypes: readonly string[] = ["object", "array", "integer", "number", "boolean", "string", "null"];
+  public static readonly invalidSchema: string = "Give a supported answer schema of at most 16384 bytes and 12 levels.";
+  public static readonly invalidAnswerCode: string = "InvalidAnswer";
+  public static readonly invalidAnswer: string = "The answer did not match the requested form.";
+  public static readonly systemRootVariable: string = "SystemRoot";
+  public static readonly windowsPowerShell: readonly string[] = ["System32", "WindowsPowerShell", "v1.0", "powershell.exe"];
+  public static readonly callerLookupTimeout: number = 10000;
+  public static readonly callerUnavailableCode: string = "CallerUnavailable";
+  public static readonly callerUnavailable: string = "TeamRun could not identify the program that asked.";
+  public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
+  public static readonly linuxPlatform: string = "linux";
+  public static readonly processParentPattern: RegExp = /\) \S (\d+) /;
+  public static readonly callerCheckMilliseconds: number = 500;
+  public static readonly cancelledCode: string = "Cancelled";
+  public static readonly questionCancelled: string = "The program that asked the question ended.";
+  public static readonly askCommand: string = "teamrun.ask";
+  public static readonly askInput: string = "Give - and pipe the question to standard input.";
   public static readonly sendCommand: string = "teamrun.send";
   public static readonly chatCommand: string = "teamrun.chat";
   public static readonly cancelCommand: string = "teamrun.cancel";
@@ -220,6 +241,24 @@ export class Resources {
   public static readonly textField: string = "text";
   public static readonly errorField: string = "error";
   public static readonly durationField: string = "durationMilliseconds";
+
+  public static formatCallerArguments(pid: number): readonly string[] {
+    const query = `SELECT ParentProcessId, CommandLine FROM Win32_Process WHERE ProcessId=${pid} AND Name='cmd.exe'`;
+    const launcher = String.raw`^(?:"[^"]+"|\S+)(?:\s+/[dsq])*\s+/c\s+"?(?:"(?:[^"]*[\\/])?teamrun(?:\.cmd)?"|(?:[^\s"]*[\\/])?teamrun(?:\.cmd)?)(?=\s|$)`;
+    return ["-NoProfile", "-NonInteractive", "-Command",
+      "$ErrorActionPreference='Stop'; $cim=[Microsoft.Management.Infrastructure.CimSession]::Create([NullString]::Value); " +
+      `try { foreach ($p in $cim.QueryInstances('root/cimv2','WQL',"${query}")) { ` +
+      `if ($p.CimInstanceProperties['CommandLine'].Value -match '${launcher}') { $p.CimInstanceProperties['ParentProcessId'].Value } } } ` +
+      "finally { $cim.Dispose() }"];
+  }
+
+  public static formatProcessExecutable(pid: number): string {
+    return `/proc/${pid}/exe`;
+  }
+
+  public static formatProcessStat(pid: number): string {
+    return `/proc/${pid}/stat`;
+  }
 
   public static formatQualifiedName(name: string): string {
     return `${Resources.moduleId}${Resources.nameSeparator}${name.charAt(0).toLowerCase()}${name.slice(1)}`;

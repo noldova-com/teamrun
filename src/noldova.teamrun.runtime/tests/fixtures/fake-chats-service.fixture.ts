@@ -79,6 +79,10 @@ export class FakeChatsService implements IChatsService {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 
+  public followFallbackEditsAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
   public setHeirAsync(): Promise<never> {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
