@@ -46,7 +46,6 @@
   max-width: calc(100% - var(--nol-icon-button-target));
 }
 
-/* The menu's button is a little higher than the title's line, so the line below it, with the counts at its end, starts where the button ends. */
 .row:has(> .act) .place {
   margin-block-start: max(0px, (var(--nol-icon-button-target) - 1lh) / 2);
 }

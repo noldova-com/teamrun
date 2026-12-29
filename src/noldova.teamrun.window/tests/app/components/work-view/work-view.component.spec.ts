@@ -165,7 +165,14 @@ describe("WorkViewComponent", () => {
     const shown = await showAsync();
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, Issue 21", "First: Change 5, Change 6"]));
 
-    for (const row of shown.element.querySelectorAll<HTMLElement>(".head, nol-teamrun-pull-request-row, nol-teamrun-issue-row"))
+    PartReads.one(shown.element, ".add-issue");
+    for (const row of shown.element.querySelectorAll<HTMLElement>(".top, nol-teamrun-pull-request-row, nol-teamrun-issue-row"))
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
+
+    headOf(shown, "Scout").click();
+    headOf(shown, "First").click();
+    await Wait.until(() => expect(shown.element.querySelectorAll(".counts .icon")).toHaveLength(4));
+    for (const row of shown.element.querySelectorAll<HTMLElement>(".top"))
       expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 

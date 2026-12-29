@@ -72,11 +72,15 @@ describe("EditedFilesComponent", () => {
   it("moves, hides and covers nothing in a row under the pointer", async () => {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     onTestFinished(() => AppearanceFixture.reset());
-    const files = EditedFilesFixture.render([EditedFilesFixture.edit("a.ts", []), EditedFilesFixture.edit("b.ts", [])], null, new ReplyExpansion(), true);
+    const files = EditedFilesFixture.render([
+      EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Removed, "x"), new DiffLine(DiffLineKind.Added, "y")]), EditedFilesFixture.edit("b.ts", [])
+    ], null, new ReplyExpansion(), true);
     files.button("button.header").click();
     await files.fixture.whenStable();
+    const items = [files.one("button.header"), files.one("li")];
+    expect(items.map(t => [...t.querySelectorAll(".added, .removed")].map(u => u.textContent))).toEqual([["+1", "-1"], ["+1", "-1"]]);
 
-    for (const item of [files.one("button.header"), files.one("li")])
+    for (const item of items)
       expect(await PointedRow.changesAsync(item)).toEqual([]);
   });
 
