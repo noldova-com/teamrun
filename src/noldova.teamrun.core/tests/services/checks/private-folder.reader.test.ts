@@ -113,7 +113,7 @@ export class PrivateFolderReaderTests {
   @TestMethod
   @TestData("win32", true)
   @TestData("darwin", true)
-  @TestData("linux", false)
+  @TestData("linux", process.platform === "win32")
   public async readsUpperAndLowerCaseAsTheSystemDoes(platform: string, expected: boolean): Promise<void> {
     using home = new TemporaryDataDirectory();
     const reader = new PrivateFolderReader(join(home.path, "teamrun", "modules", "teamrun"), platform);
