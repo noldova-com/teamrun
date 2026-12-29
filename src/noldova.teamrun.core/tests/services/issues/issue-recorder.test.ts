@@ -9,10 +9,11 @@
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { IssueRecorder, Resources } from "@noldova/teamrun.core";
-import { type Chat, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
+import { type Chat, ChatIdParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
   ObservedSettings, Provenance, RequestedSettings, type Teammate } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 import { PushRecording } from "../../fixtures/push-recording.fixture.js";
 import { RecordedRests } from "../../fixtures/recorded-rests.fixture.js";
 import { SecondConnectionReader } from "../../fixtures/second-connection-reader.fixture.js";
@@ -122,19 +123,28 @@ export class IssueRecorderTests {
   }
 
   @TestMethod
-  public async readsTheEarlierMessagesOnlyWithTheReaderItWasGiven(): Promise<void> {
+  public async readsEachEarlierMessageOnceWithTheReaderItWasGivenWhileChatsAreDeletedAndWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createChatAsync(await host.openProjectAsync());
+    const project = await host.openProjectAsync();
+    const [deleted, kept] = [await host.createChatAsync(project), await host.createChatAsync(project)];
     const bob = await PushRecording.teammateAsync(host, "Bob");
-    for (const number of [1, 2, 3])
-      await PushRecording.askHeldAsync(host, chat, `@Bob take #${number}`, bob);
-    await using background = new SecondConnectionReader(host.directory.path);
-    const signal = new AbortController().signal;
+    for (const [index, chat] of [deleted, kept, kept, deleted].entries())
+      await PushRecording.askHeldAsync(host, chat, `@Bob take #${index + 1}`, bob);
+    const before = await PushRecording.messageIdsAsync(host);
+    const { signal } = new AbortController();
+    await using background = new SecondConnectionReader(host.directory.path, async () => {
+      if (background.counts.length > 1)
+        return;
+      await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+      await PushRecording.askHeldAsync(host, kept, "@Bob take #5", bob);
+    });
 
     await new IssueRecorder(host.context, host.messages, host.events, host.log, background, new RecordedRests()).runAsync(signal);
 
-    Assert.areEqual("Bob #1,Bob #2,Bob #3", await IssueRecorderTests.namesAsync(host, bob));
-    Assert.areEqual("5,1,0", background.counts.join());
+    const later = (await PushRecording.messageIdsAsync(host)).filter(t => t > Listed.at(before, 4));
+    Assert.areEqual("Bob #2,Bob #3,Bob #5", await IssueRecorderTests.namesAsync(host, bob));
+    Assert.areEqual("5,3,0", background.counts.join());
+    Assert.areEqual([...before.slice(0, 5), ...later].join(), background.batches.flat().map(t => t.readString("id")).join());
     Assert.isTrue(background.statements.every(t => t === Resources.selectEarlierIssueMessages) && background.signals.every(t => t === signal));
   }
 

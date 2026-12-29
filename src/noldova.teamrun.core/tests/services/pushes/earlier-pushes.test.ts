@@ -13,9 +13,11 @@ import { join } from "node:path";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { EarlierPushes, PushLogReader, Resources } from "@noldova/teamrun.core";
+import { type Chat, ChatIdParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakePushRemotes } from "../../fixtures/fake-push-remotes.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 import { PushRecording } from "../../fixtures/push-recording.fixture.js";
 import { PushedClone } from "../../fixtures/pushed-clone.fixture.js";
 import { RecordedRests } from "../../fixtures/recorded-rests.fixture.js";
@@ -66,27 +68,71 @@ export class EarlierPushesTests {
   }
 
   @TestMethod
-  @TestData(false, "noldova-com/app:b1", 0)
-  @TestData(true, "", 1)
-  public async readsTheEarlierRepliesOnlyWithTheReaderItWasGivenAndStopsThereWhenTheAppCloses(isClosing: boolean, pushes: string, owed: number): Promise<void> {
+  @TestData(1)
+  @TestData(2)
+  public async leavesItsPlaceAsItWasWhenTheAppClosesDuringAReadAndGoesOnFromThereAtTheNextStart(closingRead: number): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
     const clone = new PushedClone(join(project.rootPath, "app"));
-    await PushRecording.askAsync(host, chat, "Push b1", null, PushRecording.ended("git push origin b1", "a"),
-      () => clone.push("b1", new Date().toISOString()));
+    for (const name of ["b1", "b2", "b3"])
+      await PushRecording.askAsync(host, chat, `Push ${name}`, null, PushRecording.ended(`git push origin ${name}`, "a"),
+        () => clone.push(name, new Date().toISOString()));
+    const ids = await PushRecording.messageIdsAsync(host);
     const remotes = new FakePushRemotes();
+    const recorder = PushRecording.recorderOf(host, remotes);
     const stop = new AbortController();
-    await using background = new SecondConnectionReader(host.directory.path, () => Promise.resolve(isClosing ? stop.abort() : undefined));
+    const before: string[] = [];
+    await using closing = new SecondConnectionReader(host.directory.path, async () => {
+      before.push(await EarlierPushesTests.placeAsync(host));
+      if (before.length === closingRead)
+        stop.abort();
+    });
+    await using resumed = new SecondConnectionReader(host.directory.path);
 
-    await new EarlierPushes(host.context, PushRecording.recorderOf(host, remotes), remotes, host.log, background, new RecordedRests())
-      .runAsync(stop.signal);
+    await new EarlierPushes(host.context, recorder, remotes, host.log, closing, new RecordedRests()).runAsync(stop.signal);
+    const stopped = [await EarlierPushesTests.placeAsync(host), await PushRecording.pushesAsync(host)];
+    await new EarlierPushes(host.context, recorder, remotes, host.log, resumed, new RecordedRests()).runAsync(new AbortController().signal);
 
-    Assert.areEqual(pushes, await PushRecording.pushesAsync(host));
-    Assert.areEqual(owed, (await host.context.database.connection.queryAsync(new SqlQuery("SELECT position FROM earlierPushes"))).length);
-    Assert.areEqual(isClosing ? "2" : "2,0", background.counts.join());
-    Assert.isTrue(background.statements.every(t => t === Resources.selectEarlierReplies) && background.signals.every(t => t === stop.signal));
+    const isFirst = closingRead === 1;
+    Assert.areEqual(isFirst ? "" : Listed.at(ids, 4), Listed.at(before, -1));
+    Assert.areEqual([Listed.at(before, -1), isFirst ? "" : "noldova-com/app:b1,noldova-com/app:b2"].join("|"), stopped.join("|"));
+    Assert.areEqual((isFirst ? ids : ids.slice(5)).join(), resumed.batches.flat().map(t => t.readString("id")).join());
+    Assert.areEqual("noldova-com/app:b1,noldova-com/app:b2,noldova-com/app:b3", await PushRecording.pushesAsync(host));
+    Assert.areEqual("none", await EarlierPushesTests.placeAsync(host));
     Assert.isFalse(host.log.lines.some(t => t.startsWith("Reading the pushes of earlier replies stopped")), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async readsEachEarlierReplyOnceWithTheReaderItWasGivenWhileChatsAreDeletedAndWritten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const [deleted, kept] = [await host.createChatAsync(project), await host.createChatAsync(project)];
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    const push = async (chat: Chat, name: string): Promise<void> => {
+      await PushRecording.askAsync(host, chat, `Push ${name}`, null, PushRecording.ended(`git push origin ${name}`, "a"),
+        () => clone.push(name, new Date().toISOString()));
+    };
+    for (const [index, chat] of [deleted, kept, kept, deleted].entries())
+      await push(chat, `b${index + 1}`);
+    const before = await PushRecording.messageIdsAsync(host);
+    const remotes = new FakePushRemotes();
+    const { signal } = new AbortController();
+    await using background = new SecondConnectionReader(host.directory.path, async () => {
+      if (background.counts.length > 1)
+        return;
+      await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+      await push(kept, "b5");
+    });
+
+    await new EarlierPushes(host.context, PushRecording.recorderOf(host, remotes), remotes, host.log, background, new RecordedRests()).runAsync(signal);
+
+    const later = (await PushRecording.messageIdsAsync(host)).filter(t => t > Listed.at(before, 4));
+    Assert.areEqual("5,3,0", background.counts.join());
+    Assert.areEqual([...before.slice(0, 5), ...later].join(), background.batches.flat().map(t => t.readString("id")).join());
+    Assert.areEqual("noldova-com/app:b2,noldova-com/app:b3,noldova-com/app:b5", await PushRecording.pushesAsync(host));
+    Assert.areEqual("none", await EarlierPushesTests.placeAsync(host));
+    Assert.isTrue(background.statements.every(t => t === Resources.selectEarlierReplies) && background.signals.every(t => t === signal));
   }
 
   @TestMethod
@@ -216,5 +262,10 @@ export class EarlierPushesTests {
     Assert.isTrue(host.log.lines.some(t => t.includes("weren't recorded: Error")), host.log.lines.join("\n"));
     Assert.areEqual(reply.id, owed);
     Assert.isTrue(host.log.lines.some(t => t.startsWith("Reading the pushes of earlier replies stopped")), host.log.lines.join("\n"));
+  }
+
+  private static async placeAsync(host: CoreHost): Promise<string> {
+    const [row] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT position FROM earlierPushes"));
+    return row?.readString("position") ?? "none";
   }
 }
