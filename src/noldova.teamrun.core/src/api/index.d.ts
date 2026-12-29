@@ -20492,6 +20492,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @param readMemoryFollowsTeammate Reads, as each chat or sub-agent turn starts, whether a teammate's memory follows it into its own folder in the
    * data folder, `memory/<teammate id>`, whichever account runs it, rather than staying in the provider's usual folder; `true` by default.
    * @param followReturnAsync Follows the save that returns a queued message taken back while it was going out, until it's on the disk; nobody follows it by default.
+   * @param models Knows each provider's models, for the context window a teammate keeps on another account; without it the window goes along unchecked.
    */
   public constructor(
     context: DatabaseContext,
@@ -20519,7 +20520,8 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
     timer?: ITimer,
     readTurnLimit?: () => number,
     readMemoryFollowsTeammate?: () => boolean,
-    followReturnAsync?: ((returned: Promise<void>) => Promise<void>) | null);
+    followReturnAsync?: ((returned: Promise<void>) => Promise<void>) | null,
+    models?: IKnownModels | null);
 
   /**
    * The number of active sends, including their queued replies and finalization.

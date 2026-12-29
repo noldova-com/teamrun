@@ -88,6 +88,7 @@ A speed the account doesn't offer is left out.
 On another provider the entry's model and effort are used, since your choice was made for the first one; it counts again once the teammate is back.
 
 The [context window](messages.md#context-window) you chose for the teammate goes along to every entry, or the largest one its model offers below it.
+A model you picked for one chat runs with its own window instead.
 
 The message box always shows what the next reply uses.
 While a teammate works on another provider, its menu there offers no models; choose **Change in the teammate** to open its list.

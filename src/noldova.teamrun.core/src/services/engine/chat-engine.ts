@@ -84,6 +84,7 @@ import {
   type ProviderMode,
   ProviderModel,
   type ProviderModelList,
+  ProviderListModelsParams,
   type McpToolCallParams,
   type McpToolListParams,
   ReplyPlan,
@@ -282,6 +283,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly memories: TurnMemories;
   private readonly places: ReplyPlaces;
   private readonly completions: Map<string, Promise<void>> = new Map();
+  private readonly models: IKnownModels | null;
+  private readonly modelReads: Map<string, Promise<readonly ProviderModel[]>> = new Map();
   private readonly followed: Map<ReplyWork, Promise<ReplyRun>> = new Map();
   private readonly lastRuns: WeakMap<ReplyWork, ReplyRun> = new WeakMap();
   private readonly stoppedCommands: StoppedCommands = new StoppedCommands();
@@ -379,8 +382,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     timer: ITimer = new NodeTimer(),
     readTurnLimit: () => number = () => Resources.defaultTurnLimit,
     readMemoryFollowsTeammate: () => boolean = () => true,
-    followReturnAsync: ((returned: Promise<void>) => Promise<void>) | null = null) {
+    followReturnAsync: ((returned: Promise<void>) => Promise<void>) | null = null,
+    models: IKnownModels | null = null) {
     this.context = context;
+    this.models = models;
     this.projects = projects;
     this.chats = chats;
     this.messages = messages;
@@ -1700,9 +1705,20 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private async windowOnAsync(provider: Provider, model: string | null, contextWindow: number | null): Promise<number | null> {
     if (Object.isNull(contextWindow))
       return null;
-    const list = await this.listModelsAsync(provider).catch(() => null);
-    return Object.isNull(list) || list.partial ? contextWindow
-      : ProviderModel.findIn(list.models, model)?.contextWindows?.largestUpTo(contextWindow) ?? null;
+    const known = this.models?.knownModelsOf(provider.id) ?? [];
+    const models = known.length > 0 ? known : await this.modelsOnceAsync(provider);
+    return models.length === 0 ? contextWindow : ProviderModel.findIn(models, model)?.contextWindows?.largestUpTo(contextWindow) ?? null;
+  }
+
+  private modelsOnceAsync(provider: Provider): Promise<readonly ProviderModel[]> {
+    const read = this.modelReads.get(provider.id) ?? this.readModelsAsync(provider);
+    this.modelReads.set(provider.id, read);
+    return read;
+  }
+
+  private async readModelsAsync(provider: Provider): Promise<readonly ProviderModel[]> {
+    const list = await this.models?.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)).catch(() => null);
+    return Object.isNullOrUndefined(list) || list.partial ? [] : list.models;
   }
 
   private canReply(provider: Provider | null): boolean {

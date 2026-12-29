@@ -9,10 +9,10 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { UsageLimit } from "@noldova/teamrun.core";
+import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatListParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams,
-  ChatReplySettings, ErrorCode, Harness, MessageSendParams, MethodName, ObservedSettings, type Provider, ProviderIdParams,
+  ChatReplySettings, ErrorCode, Harness, MessageSendParams, MethodName, ObservedSettings, type Provider, ProviderContextWindows, ProviderIdParams,
   ProviderListModelsParams, Request, RequestedSettings, type Response, RunningSettingsParams, SenderEnvironment, type Teammate,
   TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
@@ -277,6 +277,58 @@ export class ReplySettingsReaderTests {
       `${[next?.providerId, next?.requested.model, next?.requested.effort, next?.requested.speed].map(String).join(" ")} [${String(next?.chosen.join(","))}]`);
     Assert.areEqual(named, saved?.providerId ?? null);
     Assert.areEqual(JSON.stringify(saved), JSON.stringify((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings ?? null));
+  }
+
+  @TestMethod
+  @TestData("listed", 1)
+  @TestData("known", 0)
+  @TestData("failing", 1)
+  public async asksAProviderAtMostOnceForTheContextWindowItsModelsOffer(way: string, expected: number): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chats = [await host.createChatAsync(), await host.createChatAsync(), await host.createChatAsync()];
+    const [main, spare] = [await host.createProviderAsync("fake", "Main"), await host.createProviderAsync("fake", "Spare")];
+    const windows = new ProviderContextWindows([], 100_000, 1_000_000, false);
+    host.adapter.contextWindows = { "fake-small": windows, "fake-large": windows };
+    const alice = await ReplySettingsReaderTests.sustainedAsync(host, main, spare);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { contextWindow: 400_000 }, main.id));
+    for (const chat of chats)
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    host.adapter.limits.set(main.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
+    if (way === "known")
+      await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", spare.id));
+    host.adapter.listModelsFailure = way === "failing" ? new Error("Signed out") : null;
+    const before = host.adapter.refreshes.length;
+
+    for (const chat of chats)
+      await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    const afterReplies = host.adapter.refreshes.length;
+    if (way !== "failing")
+      for (const chat of chats)
+        Assert.areEqual("400000", (await ReplySettingsReaderTests.listAsync(host, chat)).map(t => String(t.requested.contextWindow)).join());
+
+    Assert.areEqual(expected, afterReplies - before);
+    Assert.areEqual(expected, host.adapter.refreshes.length - before);
+    Assert.areEqual("400000,400000,400000",
+      host.adapter.requests.filter(t => t.provider?.id === spare.id).map(t => String(t.requested.contextWindow)).join());
+  }
+
+  @TestMethod
+  public async letsTheContextWindowGoAlongUncheckedInAnEngineThatKnowsNoModels(): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const [main, spare] = [await host.createProviderAsync("fake", "Main"), await host.createProviderAsync("fake", "Spare")];
+    const alice = await ReplySettingsReaderTests.sustainedAsync(host, main, spare);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { contextWindow: 400_000 }, main.id));
+    host.adapter.limits.set(main.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
+      host.events, null, undefined, null, undefined, host.tasks, null, null, null, null, null, null, undefined, undefined, host.timer);
+
+    await engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await engine.waitForIdle();
+    await engine.shutdown();
+
+    Assert.areEqual(`${main.id} 400000|${spare.id} 400000`,
+      host.adapter.requests.map(t => `${String(t.provider?.id)} ${String(t.requested.contextWindow)}`).join("|"));
   }
 
   @TestMethod
