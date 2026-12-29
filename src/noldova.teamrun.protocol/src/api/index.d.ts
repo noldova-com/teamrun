@@ -7228,6 +7228,12 @@ export declare class Message {
   public withStart(startedAt: string): Message;
 
   /**
+   * Returns a copy of a running reply that waits its turn again; the same invariants apply.
+   * @returns The copy, with status `Pending` and no start or end time.
+   */
+  public withoutStart(): Message;
+
+  /**
    * Returns a copy with another status and end time, keeping the start time; the same invariants apply.
    * @param status The new status.
    * @param endedAt The end time, `null` while the message is open.
@@ -9154,6 +9160,8 @@ export declare enum InstructionKey {
   HandoverCut = "HandoverCut",
   /** The mark where a handover cuts a tool result. */
   HandoverResultCut = "HandoverResultCut",
+  /** The mark that a handover shortened a reply. */
+  HandoverReplyCut = "HandoverReplyCut",
   /** The mark at the end of a sub-agent's result that was cut. */
   SubAgentResultCut = "SubAgentResultCut",
   /** The opening of a session after TeamRun's own compaction. */
@@ -18212,6 +18220,13 @@ export declare class ProviderContextWindows {
    * @returns Whether it is allowed.
    */
   public allows(tokens: number): boolean;
+
+  /**
+   * The largest size a teammate can choose that isn't above a size, such as one chosen for another model.
+   * @param tokens The size in tokens.
+   * @returns The size, or `null` when every size it allows is above it.
+   */
+  public largestUpTo(tokens: number): number | null;
 
   /**
    * Encodes the context windows.

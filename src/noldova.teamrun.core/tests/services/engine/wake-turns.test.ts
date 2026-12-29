@@ -520,18 +520,20 @@ export class WakeTurnsTests {
     await host.engine.waitForIdle();
     const listener = WakeTurnsTests.listenerOf(host.adapter);
     host.adapter.holdUntilAbort = true;
+    host.adapter.detailTexts = [];
     const running = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice check the logs", null, null, [], [alice.id]));
     const own = Listed.at(running.replies, 0);
     await host.until("the running reply", async () => (await host.messages.findAsync(own.id))?.status === MessageStatus.Running);
 
     const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev"));
-    const id = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 0).id;
+    const id = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence - 1), 0).id;
     const stepsAsync = async (count: number): Promise<string> => {
       await host.until(`step ${count}`, async () => (await WakeTurnsTests.messageAsync(host, id)).details.length === count + 1);
       return new Date().toISOString();
     };
     await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "cat server.log", null, "w-1"));
     const first = await stepsAsync(1);
+    const during = await host.messages.findAsync(own.id);
     await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The server stopped.", null, "w-2"));
     const second = await stepsAsync(2);
     wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
@@ -541,12 +543,12 @@ export class WakeTurnsTests {
     const nextId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, shown.sequence), 0).id;
     next.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     await host.until("the completed second wake reply", async () => (await host.messages.findAsync(nextId))?.status === MessageStatus.Completed);
-    const other = await host.messages.findAsync(own.id);
+    await host.until("the reply that waited", async () => (await host.messages.findAsync(own.id))?.status === MessageStatus.Running);
     await host.engine.cancelAsync(new MessageIdParams(own.id));
     await host.engine.waitForIdle();
 
     const times = [shown.startedAt, shown.details[1]?.createdAt, first, shown.details[2]?.createdAt, second].map(t => Date.parse(t ?? String.empty));
-    Assert.areEqual(MessageStatus.Running, other?.status);
+    Assert.areEqual(MessageStatus.Pending, during?.status);
     Assert.areEqual("cat server.log|The server stopped.", shown.details.slice(1, 3).map(t => t.text).join("|"));
     Assert.areEqual(JSON.stringify(times.toSorted((t, u) => t - u)), JSON.stringify(times));
     Assert.isTrue(Date.parse(shown.endedAt ?? String.empty) >= (times.at(-2) ?? Number.NaN));

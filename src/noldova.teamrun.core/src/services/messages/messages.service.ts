@@ -373,8 +373,18 @@ export class MessagesService implements IMessagesService {
   }
 
   public async findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null> {
+    const kind = await this.findProviderKindAsync(providerId);
+    return Object.isNull(kind) ? null : this.table.windows.findAsync(kind, model);
+  }
+
+  public async findOwnWindowTokensAsync(providerId: string, model: string | null): Promise<number | null> {
+    const kind = await this.findProviderKindAsync(providerId);
+    return Object.isNull(kind) ? null : this.table.windows.findOwnAsync(kind, model);
+  }
+
+  private async findProviderKindAsync(providerId: string): Promise<string | null> {
     const [provider] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectProviderKind, [providerId]));
-    return Object.isUndefined(provider) ? null : this.table.windows.findAsync(provider.readString(Resources.kindColumn), model);
+    return Object.isUndefined(provider) ? null : provider.readString(Resources.kindColumn);
   }
 
   public async findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null> {
@@ -545,10 +555,11 @@ export class MessagesService implements IMessagesService {
     return this.existsAsync(new MessageQuery(Resources.selectWrittenMessageExists, [chatId], MessageReach.none), transaction);
   }
 
-  public async findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace> {
+  public async findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds: readonly string[] = []): Promise<WaitingPlace> {
     const waiting = new Map<string, number>();
     const starting = new Set<string>();
-    const records = await this.table.queryAsync(new MessageQuery(Resources.selectWaitingRows, [chatId], MessageReach.none), transaction);
+    const records = await this.table.queryAsync(new MessageQuery(Resources.selectWaitingRows, [chatId, JSON.stringify(asideIds)], MessageReach.none), transaction);
     const hasStarted = (id: string): boolean => startedIds.includes(id) && id !== startingId;
     const answered = new Set(records.filter(t => hasStarted(t.readString(Resources.idColumn))).map(t => t.readNullableString(Resources.triggerIdColumn)));
     for (const record of records) {
@@ -559,7 +570,7 @@ export class MessagesService implements IMessagesService {
       waiting.set(id, record.readInteger(Resources.sequenceColumn));
       if (id === startingId)
         starting.add(id);
-      if (Object.isNull(triggerId) || answered.has(triggerId))
+      if (Object.isNull(triggerId) || answered.has(triggerId) || asideIds.includes(id))
         continue;
       waiting.set(triggerId, record.readInteger(Resources.triggerSequenceColumn));
       if (id === startingId)

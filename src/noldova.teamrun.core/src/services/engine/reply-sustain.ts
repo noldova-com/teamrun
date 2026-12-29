@@ -81,6 +81,7 @@ export class ReplySustain {
   private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly offeredOnAsync: IEngineCallbacks["offeredOnAsync"];
+  private readonly windowOnAsync: IEngineCallbacks["windowOnAsync"];
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
 
   public constructor(services: EngineServices, state: TurnState, timer: ITimer, planUsage: IPlanUsageService | null, limits: AccountLimits,
@@ -112,6 +113,7 @@ export class ReplySustain {
     this.answersOutsideAsync = callbacks.answersOutsideAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.offeredOnAsync = callbacks.offeredOnAsync;
+    this.windowOnAsync = callbacks.windowOnAsync;
     this.prepareTeammateReplyAsync = callbacks.prepareTeammateReplyAsync;
   }
 
@@ -207,8 +209,16 @@ export class ReplySustain {
     const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside);
     const held = await this.heldOnAsync(teammate, entry, provider, chatId);
     const { model, effort, speed } = held ?? new ChatMemberSettings(entry.model, entry.effort);
-    const requested = new RequestedSettings(kind, model, effort, speed, mode, false, null);
+    const chooser = await this.windowChooserAsync(teammate.id, chatId, !Object.isNull(held));
+    const window = Object.isNull(chooser) ? null : await this.windowOnAsync(chooser, provider, model);
+    const requested = new RequestedSettings(kind, model, effort, speed, mode, false, window);
     return new NextSettings(provider.id, requested.withPlanFirst(await this.plansFirstAsync(chatId, kind, teammate.id)), true, !Object.isNull(held));
+  }
+
+  private async windowChooserAsync(teammateId: string, chatId: string, isHeld: boolean): Promise<Teammate | null> {
+    const teammate = await this.teammates.findAsync(teammateId);
+    const picked = isHeld ? (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammateId)))?.settings?.model ?? null : null;
+    return Object.isNull(picked) || picked === teammate?.model ? teammate : null;
   }
 
   private async heldOnAsync(teammate: Teammate, entry: TeammateFallback, provider: Provider, chatId: string): Promise<ChatMemberSettings | null> {
@@ -365,7 +375,8 @@ export class ReplySustain {
         }) : Promise.resolve(null);
       }
       const handover = await context.createHandoverAsync(reply, item.trigger, item.continued, item.handOffs,
-        await this.messages.findWindowTokensAsync(provider.id, requested.model), item.instructions, await summary);
+        await this.windowOfAsync(provider.id, requested.model, requested.contextWindow), item.instructions, await summary,
+        await this.promptBytesOfAsync(provider.id));
       if (goesOn)
         return new MovedSettings(sustained, requested, handover, await notes.settledAsync(), noted, kept, keptPrompt);
       if (!Object.isNull(handover) || isUnmoved || await this.triedElseRecordNoRoomAsync(item, teammateId, new TeammateFallback(provider.id, requested.model)))
@@ -402,7 +413,8 @@ export class ReplySustain {
         Resources.sustainAttemptLimit, transaction);
       return this.attempts.triedAsync(item.chain, teammate.id, transaction);
     }));
-    const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply));
+    const isOutside = await this.answersOutsideAsync(reply);
+    const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, isOutside);
     for (const id of unkept)
       tried.add(id);
     const prepared = await this.preparedOfAsync(item, called);
@@ -418,8 +430,12 @@ export class ReplySustain {
         await this.noteAllOutAsync(run, teammate, own, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom), unkept);
         return null;
       }
-      const window = await this.messages.findWindowTokensAsync(entry.providerId, entry.model);
-      if (!Object.isNull(await context.createHandoverAsync(stopped, asked, stopped, item.handOffs, window, item.instructions, summary)))
+      const next = entry.equals(own) ? null : await this.providers.findAsync(entry.providerId);
+      const { model, contextWindow } = Object.isNull(next) ? prepared
+        : (await this.fallbackSettingsAsync(teammate, entry, next, reply.chatId, isOutside)).requested;
+      const window = await this.windowOfAsync(entry.providerId, model, contextWindow);
+      const most = await this.promptBytesOfAsync(entry.providerId);
+      if (!Object.isNull(await context.createHandoverAsync(stopped, asked, stopped, item.handOffs, window, item.instructions, summary, most)))
         break;
       const account = await this.sustain.accountOfAsync(entry);
       await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, account, Resources.sustainAttemptNoRoom);
@@ -555,8 +571,9 @@ export class ReplySustain {
     if (item.run.isCancelled)
       return null;
     const chatId = item.message.chatId;
-    const window = await this.messages.findWindowTokensAsync(provider.id, requested.model);
-    const asked = Object.isNull(read) ? await context.createSummaryPromptAsync(item.message, item.trigger, item.continued, window) : null;
+    const window = await this.windowOfAsync(provider.id, requested.model, requested.contextWindow);
+    const asked = Object.isNull(read)
+      ? await context.createSummaryPromptAsync(item.message, item.trigger, item.continued, window, await this.promptBytesOfAsync(provider.id)) : null;
     if (Object.isNull(asked))
       return read;
     const kept = await this.summaries.findAsync(chatId, teammateId, asked.through);
@@ -564,6 +581,16 @@ export class ReplySustain {
       return kept;
     await askingAsync();
     return await this.summaries.writeAsync(chatId, teammateId, asked.through, provider, requested, asked.text, item.run.signal, notice);
+  }
+
+  private async windowOfAsync(providerId: string, model: string | null, chosen: number | null): Promise<number | null> {
+    const reported = await this.messages.findWindowTokensAsync(providerId, model);
+    return Object.isNull(chosen) ? reported : Math.min(reported ?? Resources.handoverDefaultWindowTokens, chosen);
+  }
+
+  private async promptBytesOfAsync(providerId: string): Promise<number | undefined> {
+    const kind = (await this.providers.findAsync(providerId))?.kind;
+    return this.registry.all().find(t => t.descriptor.id === kind)?.promptMaximumBytes;
   }
 
   private async saveEarlyAsync(message: Message): Promise<void> {

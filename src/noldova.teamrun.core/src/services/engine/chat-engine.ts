@@ -83,7 +83,7 @@ import {
   ModelNames,
   type ProviderMode,
   ProviderModel,
-  type ProviderModelList,
+  ProviderModelList,
   type McpToolCallParams,
   type McpToolListParams,
   ReplyPlan,
@@ -251,6 +251,7 @@ import { GitHubAccountAsks } from "../shared-mcp-servers/github-account-asks.js"
 import { EngineServices } from "./engine-services.js";
 import { FailedSession } from "./failed-session.js";
 import { FolderLeaves } from "./folder-leaves.js";
+import { KeptModels } from "./kept-models.js";
 import { KeptReplies } from "./kept-replies.js";
 import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
@@ -283,6 +284,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly memories: TurnMemories;
   private readonly places: ReplyPlaces;
   private readonly completions: Map<string, Promise<void>> = new Map();
+  private readonly keptModels: KeptModels;
   private readonly followed: Map<ReplyWork, Promise<ReplyRun>> = new Map();
   private readonly lastRuns: WeakMap<ReplyWork, ReplyRun> = new WeakMap();
   private readonly stoppedCommands: StoppedCommands = new StoppedCommands();
@@ -381,8 +383,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     timer: ITimer = new NodeTimer(),
     readTurnLimit: () => number = () => Resources.defaultTurnLimit,
     readMemoryFollowsTeammate: () => boolean = () => true,
-    followReturnAsync: ((returned: Promise<void>) => Promise<void>) | null = null) {
+    followReturnAsync: ((returned: Promise<void>) => Promise<void>) | null = null,
+    models: IKnownModels | null = null) {
     this.context = context;
+    this.keptModels = new KeptModels(models, timer);
     this.projects = projects;
     this.chats = chats;
     this.messages = messages;
@@ -468,6 +472,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         requested.planFirst)),
       answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
       offeredOnAsync: (provider, settings) => this.offeredOnAsync(provider, settings),
+      windowOnAsync: (teammate, provider, model) => this.windowOnAsync(teammate, provider, model),
       plansFirstAsync: (chatId, kind, teammateId, transaction) => this.plansFirstAsync(chatId, kind, teammateId, transaction),
       prepareTeammateReplyAsync: (teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction) =>
         this.teammateReplies.prepareTeammateReplyAsync(teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction),
@@ -886,8 +891,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public async deleteProviderAsync(params: ProviderIdParams): Promise<void> {
     const lines: PlacedMessage[] = [];
+    const windows = await this.providerRemovals.windowsAsync(params.providerId);
     await this.providers.deleteAsync(params, async (provider, transaction) => {
-      lines.push(...await this.providerRemovals.sendOnAsync(provider, transaction));
+      lines.push(...await this.providerRemovals.sendOnAsync(provider, windows, transaction));
       for (const member of await this.chats.listMembersOnProviderAsync(provider.id, transaction)) {
         const teammate = await this.requireTeammateAsync(member.teammateId, transaction);
         const kind = await this.stricterKindAsync(teammate, member, true, transaction);
@@ -1690,13 +1696,24 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null> {
-    const list = await this.listModelsAsync(provider).catch(() => null);
-    if (Object.isNull(list) || list.partial)
+    const models = await this.keptModels.ofAsync(provider);
+    if (models.length === 0)
       return settings;
+    const list = new ProviderModelList(models, null);
     const withoutSpeed = new ChatMemberSettings(settings.model, settings.effort);
     const offered = [settings, withoutSpeed].find(t => Object.isNull(OfferedSettings.refusalOf(provider.label, list, null, t)));
     return Object.isUndefined(offered) ? null
-      : new ChatMemberSettings(ProviderModel.exactIdIn(list.models, offered.model), offered.effort, offered.speed);
+      : new ChatMemberSettings(ProviderModel.exactIdIn(models, offered.model), offered.effort, offered.speed);
+  }
+
+  private async windowOnAsync(teammate: Teammate, provider: Provider, model: string | null): Promise<number | null> {
+    const chosen = teammate.contextWindow;
+    if (Object.isNull(chosen) || model === teammate.model && (await this.providers.findAsync(teammate.providerId))?.kind === provider.kind)
+      return chosen;
+    const models = await this.keptModels.ofAsync(provider);
+    const window = models.length === 0 ? chosen : ProviderModel.findIn(models, model)?.contextWindows?.largestUpTo(chosen) ?? null;
+    const own = Object.isNull(window) ? null : await this.messages.findOwnWindowTokensAsync(provider.id, model);
+    return !Object.isNull(window) && !Object.isNull(own) && window >= own ? null : window;
   }
 
   private canReply(provider: Provider | null): boolean {
@@ -1772,7 +1789,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const adapter = this.registry.get(kind);
     const own = await this.outside.isOutsideAsync(chatId, transaction);
     const mode = ChatEngine.countsMode(adapter, chosen) ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
-    return outside && !own && adapter.modes.some(t => t.id === mode && t.unrestricted) ? adapter.defaultMode : mode;
+    const isCapped = adapter.descriptor.learnsModes ? !Object.isNull(mode) : adapter.modes.some(t => t.id === mode && t.unrestricted);
+    return outside && !own && isCapped ? adapter.defaultMode : mode;
   }
 
   private async followedModeAsync(teammate: Teammate, adapter: IProviderAdapter, chatId: string, transaction?: SqlTransaction): Promise<string | null> {
@@ -2221,6 +2239,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.keptReplies.startAsync(reply.id);
       if (!this.followed.has(item) && !item.keepsPlace)
         await this.places.startAsync(item);
+      this.places.letWakeEnd(item);
       if (!Object.isNull(item.wake)) {
         const run = await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
         this.followed.delete(item);
@@ -2230,9 +2249,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       }
       if (await this.usageHandOffs.handOffUsageAsync(item, work, work.indexOf(item)))
         return;
-      item.beginTurn(item.run.startOnce(new Date().toISOString()));
-      await this.messages.updateAsync(item.message);
-      this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
+      if (!item.standsAside) {
+        item.beginTurn(item.run.startOnce(new Date().toISOString()));
+        await this.messages.updateAsync(item.message);
+        this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
+      }
       const leaveScratch = await this.context.scratchActivity.enterAsync(reply.chatId, item.run.signal);
       try {
         await this.replyTurns.runTurnAsync(item, work, folder, context);
@@ -2348,6 +2369,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     run.guardMode(this.modeGate);
     run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
     run.watchTools(() => this.waitingNotes.offer(item));
+    run.followWait(() => item.standsAside);
     run.countUses(this.registry.uses);
     run.followUpdates(this.state.agentStops, item, this.owedComparisons);
     run.keepWith(new RunKeeper(() => this.keepAgain(item), repair => this.noteUnsaved(item, repair)));

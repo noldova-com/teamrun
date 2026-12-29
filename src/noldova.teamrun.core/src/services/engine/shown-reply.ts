@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import type { Message, MessageDetail } from "@noldova/teamrun.protocol";
 
+import type { MovedMessages } from "../../models/moved-messages.js";
 import { ReplyChange } from "../../models/reply-change.js";
 
 export class ShownReply {
@@ -33,6 +34,10 @@ export class ShownReply {
     const hidden = this.changes.findIndex(t => !t.isShown);
     this.message = this.changes.splice(0, hidden < 0 ? this.changes.length : hidden).reduce((message, t) => t.apply(message), this.message);
     return this.changes.filter(t => t.isShown).reduce((message, t) => t.apply(message), this.message);
+  }
+
+  public renumber(moved: MovedMessages): void {
+    this.message = moved.placed(this.message);
   }
 
   public renew(message: Message): void {

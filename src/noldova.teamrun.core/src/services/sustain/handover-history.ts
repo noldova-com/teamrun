@@ -12,10 +12,13 @@ export class HandoverHistory {
   public readonly text: string;
   public readonly kept: ReadonlySet<number>;
   public readonly covered: ReadonlySet<number>;
+  public readonly shortened: ReadonlySet<number>;
 
-  public constructor(text: string, kept: ReadonlySet<number>, covered: ReadonlySet<number> = new Set<number>()) {
+  public constructor(text: string, kept: ReadonlySet<number>, covered: ReadonlySet<number> = new Set<number>(),
+    shortened: ReadonlySet<number> = new Set<number>()) {
     this.text = text;
     this.kept = kept;
     this.covered = covered;
+    this.shortened = shortened;
   }
 }
