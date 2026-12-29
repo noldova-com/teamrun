@@ -13,8 +13,8 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
 import {
-  ChatIdParams, ChatRewindParams, Harness, type Message, MessageIdParams, MessageSendParams, PlanWindow, PlanWindowName, PrivateFoldersParams,
-  TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
+  ChatIdParams, ChatMemberModeParams, ChatRewindParams, Harness, type Message, MessageIdParams, MessageSendParams, PlanWindow, PlanWindowName,
+  PrivateFoldersParams, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -81,6 +81,7 @@ export class WorkChecksTests {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
     work.answer([CheckedChat.fault, { fault: "It has no name." }], [{ number: 2, fault: "It still has no name." }, { fault: "It is slower now." }]);
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(work.chat.id, work.author.id, "edit"));
     const reply = await work.replyAsync();
     work.edit({ "src/cart.ts": "one\ntwo\nthree\n" });
     host.adapter.detailTexts = ["1. Fixed: it keeps the last one\n2. Left: you decide the name"];
@@ -472,7 +473,7 @@ export class WorkChecksTests {
   @TestMethod
   @TestData("the author's reply fails", "Ada didn't finish the round.")
   @TestData("the checker's turn fails", "Bob has no room left.")
-  @TestData("the checker's turn fails without a word", "Bob didn't finish the answer.")
+  @TestData("the checker's turn is cut off", "Bob didn't finish the answer.")
   @TestData("the checker's program breaks", "Something went wrong in TeamRun, so the check ended.")
   @TestData("the checker is gone", "Bob can't answer now.")
   @TestData("the checker's provider is gone", "Bob can't answer now.")
@@ -485,8 +486,10 @@ export class WorkChecksTests {
     host.adapter.steps = [async () => {
       if (what === "the author's reply fails")
         throw new Error("Fixture failed");
-      if (what === "the checker's turn fails" || what === "the checker's turn fails without a word")
+      if (what === "the checker's turn fails")
         work.other.outcome = TurnOutcome.Failed;
+      if (what === "the checker's turn is cut off")
+        work.other.outcome = TurnOutcome.Interrupted;
       if (what === "the checker's turn fails")
         work.other.error = "Bob has no room left.";
       if (what === "the checker's program breaks")
