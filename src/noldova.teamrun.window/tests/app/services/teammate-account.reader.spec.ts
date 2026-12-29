@@ -176,7 +176,7 @@ describe("TeammateAccountReader", () => {
     show(EventName.MessageUpdated, reply(7, "a2", MessageStatus.Running));
     show(EventName.MessageCreated, awaiting(8, MessageStatus.Pending));
     show(EventName.MessageUpdated, reply(7, "a2", MessageStatus.Completed));
-    show(EventName.MessageUpdated, awaiting(8, MessageStatus.Cancelled));
+    show(EventName.MessageUpdated, SampleData.withStatus(awaiting(8, MessageStatus.Pending), MessageStatus.Cancelled));
     show(EventName.MessageCreated, awaiting(9, MessageStatus.Pending));
     show(EventName.MessageUpdated, awaiting(9, MessageStatus.Running));
     show(EventName.MessageUpdated, reply(9, "a3", MessageStatus.Running));
