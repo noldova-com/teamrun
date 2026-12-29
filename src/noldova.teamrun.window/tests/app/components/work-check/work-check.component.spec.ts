@@ -216,7 +216,12 @@ describe("WorkCheckComponent", () => {
 
     tell(done.with({ state: WorkCheckState.Running, step: "Reading" }));
     await Wait.until(() => expect(document.activeElement).toBe(Required.of(button("Show the change"))));
-    button("Stop the check")?.focus();
+    const stop = Required.of(button("Stop the check"));
+    stop.focus();
+    tell(done.with({ state: WorkCheckState.Running, step: "Looking again" }));
+    await Wait.until(() => expect(element().textContent).toContain("Looking again."));
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(stop);
     tell(done);
     await Wait.until(() => expect(document.activeElement).toBe(button("Show the change")));
     button("Accept")?.focus();
