@@ -374,7 +374,9 @@ export class RequestDispatcher {
         if (isMoved || next.contextWindow !== current.contextWindow)
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs, current.fallbacks);
-        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.engine.updateTeammateAsync(params, current))).toJson();
+        const updated = await this.regatedAsync(params.teammateId, null, () => this.engine.updateTeammateAsync(params, current));
+        this.narrowedLaunches(params, updated.teammate);
+        return updated.toJson();
       }
       case MethodName.TeammateMoveTo:
         return (await this.engine.moveTeammatesAsync(TeammateMoveToParams.fromJson(payload))).map(t => t.toJson());

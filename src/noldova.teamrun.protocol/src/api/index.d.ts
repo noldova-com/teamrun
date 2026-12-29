@@ -4094,6 +4094,11 @@ export declare class Resources {
    * Name of a provider descriptor's flag that the kind learns its modes from its sessions: `learnsModes`.
    */
   public static readonly learnsModesField: string;
+
+  /**
+   * Name of the field in a teammate update's answer for the permission modes the update lowered, each as a sentence: `loweredModes`.
+   */
+  public static readonly loweredModesField: string;
   /**
    * Name of a limit pool's field for how its models' ids start: `modelPrefix`.
    */

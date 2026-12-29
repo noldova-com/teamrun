@@ -94,7 +94,7 @@ export class ChangeSubjects {
     const changesModel = changesProvider || reader.hasField(Resources.modelArgument);
     return {
       ...changesModel ? { [Resources.speedField]: null } : {},
-      ...changesProvider ? { [Resources.modeField]: null, [Resources.contextWindowField]: null } : {},
+      ...changesProvider ? { [Resources.contextWindowField]: null } : {},
       ...Object.isNull(teammate) ? {} : { [Resources.expectedProviderIdField]: teammate.providerId }
     };
   }
@@ -379,6 +379,7 @@ export class ChangeSubjects {
       ChangeSubjects.optional(label, valueOf(field, now), kindOf(field, now));
     const window = reader.hasField(Resources.contextWindowField) ? reader.readNullableInteger(Resources.contextWindowField) : teammate.contextWindow;
     const server = Object.isNull(provider) ? null : provider.serverAddress;
+    const own = await this.providers.findAsync(teammate.providerId);
     return new ChangeView(teammate.id, Resources.formatUpdateTeammateRequest(teammate.name), [
       ChangeSubjects.detail(Resources.teammateLabel, teammate.name),
       ...shown(Resources.nameLabel, Resources.nameField, teammate.name),
@@ -387,8 +388,8 @@ export class ChangeSubjects {
       ...ChangeSubjects.optional(Resources.serverLabel, server, PermissionDetailKind.Code),
       ...shown(Resources.modelLabel, Resources.modelField, teammate.model),
       ...shown(Resources.effortLabel, Resources.effortField, teammate.effort),
-      ...reader.hasField(Resources.modeField) && Object.isNull(reader.readNullableString(Resources.modeField)) && !Object.isNull(teammate.mode)
-        ? [ChangeSubjects.detail(Resources.modeLabel, Resources.defaultModeValue, PermissionDetailKind.AgentText)] : [],
+      ...own?.kind === provider?.kind || Object.isNull(teammate.mode) ? []
+        : [ChangeSubjects.detail(Resources.modeLabel, Resources.closestModeValue, PermissionDetailKind.AgentText)],
       ...ChangeSubjects.optional(Resources.contextWindowLabel, ChangeSubjects.windowOf(window),
         window === teammate.contextWindow ? PermissionDetailKind.Text : PermissionDetailKind.AgentText)
     ], JSON.stringify([ChangeSubjects.stateOf(teammate), server]), null, null, providerId === teammate.providerId ? null : ToolRisk.High);
@@ -569,7 +570,7 @@ export class ChangeSubjects {
 
   private static stateOf(teammate: Teammate): string {
     return JSON.stringify([teammate.name, teammate.role, teammate.providerId, teammate.harness, teammate.model, teammate.effort, teammate.speed,
-      teammate.contextWindow]);
+      teammate.mode, teammate.contextWindow]);
   }
 
   private static windowOf(tokens: number | null): string | null {

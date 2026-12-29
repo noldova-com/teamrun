@@ -566,7 +566,7 @@ export class Resources {
   public static readonly moveTeammatesProviderIdDescription: string = "The id of the provider, as teamrun_list_providers gives it.";
   public static readonly moveTeammatesModelDescription: string = "The entry's model, only when a list has the provider more than once with different models.";
   public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
-    + "what is left out stays.";
+    + "what is left out stays. Its permission mode comes along to another provider, as the closest there that allows no more.";
   public static readonly deleteTeammateDescription: string = "Deletes a teammate, after the person allows it.";
   public static readonly readOrganizationDescription: string = "Gives the whole of each organization you belong to, or of organization_id: "
     + "its unit types, its units with their type, parent and lead, and its teammates with their unit and whom they report to, in the order the "
@@ -817,7 +817,7 @@ export class Resources {
   public static readonly effortLabel: string = "Effort";
   public static readonly speedLabel: string = "Speed";
   public static readonly modeLabel: string = "Permission mode";
-  public static readonly defaultModeValue: string = "back to the default";
+  public static readonly closestModeValue: string = "the closest that allows no more";
   public static readonly contextWindowLabel: string = "Context window";
   public static readonly organizationLabel: string = "Organization";
   public static readonly unitLabel: string = "Unit";
