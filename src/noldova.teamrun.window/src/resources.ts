@@ -4949,8 +4949,12 @@ export class Resources {
     return isUp ? `${label} is first, so it can't move up` : `${label} is last, so it can't move down`;
   }
 
-  public static formatProvenance(kind: string | null, model: string | null, effort: string | null): string {
-    return [kind, model, effort].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
+  public static formatChosenWindow(size: string): string {
+    return `${size} context window`;
+  }
+
+  public static formatProvenance(kind: string | null, model: string | null, effort: string | null, window: string | null = null): string {
+    return [kind, model, effort, window].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
   }
 
   public static formatContextGauge(percent: number): string {

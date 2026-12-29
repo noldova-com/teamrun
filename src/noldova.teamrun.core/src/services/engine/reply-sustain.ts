@@ -79,6 +79,7 @@ export class ReplySustain {
   private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly offeredOnAsync: IEngineCallbacks["offeredOnAsync"];
+  private readonly windowOnAsync: IEngineCallbacks["windowOnAsync"];
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
 
   public constructor(services: EngineServices, state: TurnState, timer: ITimer, planUsage: IPlanUsageService | null, limits: AccountLimits,
@@ -109,6 +110,7 @@ export class ReplySustain {
     this.answersOutsideAsync = callbacks.answersOutsideAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.offeredOnAsync = callbacks.offeredOnAsync;
+    this.windowOnAsync = callbacks.windowOnAsync;
     this.prepareTeammateReplyAsync = callbacks.prepareTeammateReplyAsync;
   }
 
@@ -200,8 +202,16 @@ export class ReplySustain {
     const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside);
     const held = await this.heldOnAsync(teammate, entry, provider, chatId);
     const { model, effort, speed } = held ?? new ChatMemberSettings(entry.model, entry.effort);
-    const requested = new RequestedSettings(kind, model, effort, speed, mode, false, null);
+    const chooser = await this.windowChooserAsync(teammate.id, chatId, !Object.isNull(held));
+    const window = Object.isNull(chooser) ? null : await this.windowOnAsync(chooser, provider, model);
+    const requested = new RequestedSettings(kind, model, effort, speed, mode, false, window);
     return new NextSettings(provider.id, requested.withPlanFirst(await this.plansFirstAsync(chatId, kind, teammate.id)), true, !Object.isNull(held));
+  }
+
+  private async windowChooserAsync(teammateId: string, chatId: string, isHeld: boolean): Promise<Teammate | null> {
+    const teammate = await this.teammates.findAsync(teammateId);
+    const picked = isHeld ? (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammateId)))?.settings?.model ?? null : null;
+    return Object.isNull(picked) || picked === teammate?.model ? teammate : null;
   }
 
   private async heldOnAsync(teammate: Teammate, entry: TeammateFallback, provider: Provider, chatId: string): Promise<ChatMemberSettings | null> {
@@ -396,7 +406,8 @@ export class ReplySustain {
         Resources.sustainAttemptLimit, transaction);
       return this.attempts.triedAsync(item.chain, teammate.id, transaction);
     }));
-    const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply));
+    const isOutside = await this.answersOutsideAsync(reply);
+    const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, isOutside);
     for (const id of unkept)
       tried.add(id);
     const prepared = await this.preparedOfAsync(item, called);
@@ -412,7 +423,10 @@ export class ReplySustain {
         await this.noteAllOutAsync(run, teammate, own, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom), unkept);
         return null;
       }
-      const window = await this.windowOfAsync(entry.providerId, entry.model, entry.equals(own) ? prepared.contextWindow : null);
+      const next = entry.equals(own) ? null : await this.providers.findAsync(entry.providerId);
+      const { model, contextWindow } = Object.isNull(next) ? prepared
+        : (await this.fallbackSettingsAsync(teammate, entry, next, reply.chatId, isOutside)).requested;
+      const window = await this.windowOfAsync(entry.providerId, model, contextWindow);
       const most = await this.promptBytesOfAsync(entry.providerId);
       if (!Object.isNull(await context.createHandoverAsync(stopped, asked, stopped, item.handOffs, window, item.instructions, summary, most)))
         break;

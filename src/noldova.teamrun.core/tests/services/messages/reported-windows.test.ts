@@ -77,6 +77,24 @@ export class ReportedWindowsTests {
   }
 
   @TestMethod
+  public async findsAModelsOwnWindowOnlyFromAReplyThatBeganASessionWithNoneChosen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const replies: readonly Message[] = [
+      ReportedWindowsTests.reply(chat.id, 1, "fake", "small", 10, "2026-01-01"), ReportedWindowsTests.reply(chat.id, 2, "fake", "small", 20, "2026-01-02", 20),
+      ReportedWindowsTests.reply(chat.id, 3, "fake", "small", 30, "2026-01-03", null, true), ReportedWindowsTests.reply(chat.id, 4, "fake", "chosen", 40, "2026-01-04", 40)];
+    for (const reply of replies)
+      await host.messages.insertAsync(reply);
+
+    for (const windows of [host.context.messageTable.windows, new ReportedWindows(host.context.messageTable)])
+      Assert.areEqual("10,30,null,40", [await windows.findOwnAsync("fake", "small"), await windows.findAsync("fake", "small"), await windows.findOwnAsync("fake", "chosen"),
+        await windows.findAsync("fake", "chosen")].map(t => String(t)).join());
+    Assert.areEqual("10,null", [await host.messages.findOwnWindowTokensAsync(provider.id, "small"), await host.messages.findOwnWindowTokensAsync("none", "small")]
+      .map(t => String(t)).join());
+  }
+
+  @TestMethod
   public async bringsTheWindowOfEachReplySavedAfterTheFirstLookAlsoOfOneThatStillRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);
@@ -127,8 +145,10 @@ export class ReportedWindowsTests {
     return new ReplyUsage(10, 10, null, new ContextUsage(5, windowTokens, null));
   }
 
-  private static reply(chatId: string, sequence: number, kind: string, model: string | null, windowTokens: number | null, endedAt: string): Message {
-    const provenance = new Provenance(null, new RequestedSettings(kind, model, null), new ObservedSettings(null, null, null, null), null, false, null, null,
+  private static reply(chatId: string, sequence: number, kind: string, model: string | null, windowTokens: number | null, endedAt: string,
+    chosen: number | null = null, isResumed: boolean = false): Message {
+    const requested = new RequestedSettings(kind, model, null, null, null, false, chosen);
+    const provenance = new Provenance(null, requested, new ObservedSettings(null, null, null, null), isResumed ? "session" : null, isResumed, null, null,
       Object.isNull(windowTokens) ? null : ReportedWindowsTests.usage(windowTokens));
     return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, "t", "t", endedAt);
   }
