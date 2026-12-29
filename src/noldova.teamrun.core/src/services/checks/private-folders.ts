@@ -31,7 +31,18 @@ export class PrivateFolders {
     this.writer = new PrivateFolderWriter(this.reader, timer);
   }
 
-  public async standingOfAsync(folder: string): Promise<PrivateStanding> {
+  public async standingOfAsync(folder: string, signal: AbortSignal | null = null): Promise<PrivateStanding> {
+    for (let look = 0; look < Resources.privateFoldersLooks; look++) {
+      signal?.throwIfAborted();
+      const mark = this.reader.mark();
+      const standing = await this.lookAsync(folder);
+      if (this.reader.mark() === mark)
+        return standing;
+    }
+    return new PrivateStanding(PrivateStandingState.Unreadable);
+  }
+
+  private async lookAsync(folder: string): Promise<PrivateStanding> {
     const seen = await this.seenAsync();
     const list = await this.listAsync(seen);
     if (list.state === PrivateListState.Unreadable)

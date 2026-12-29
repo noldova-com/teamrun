@@ -111,6 +111,47 @@ export class PrivateFoldersTests {
   }
 
   @TestMethod
+  public async looksAgainWhenTheListChangedWhileItLooked(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [garden]);
+    const goneAsync: (this: PrivateFolders, ...values: unknown[]) => Promise<readonly string[]> = Reflect.get(PrivateFolders.prototype, "goneAsync");
+    Reflect.set(folders, "goneAsync", (...values: unknown[]) => {
+      PrivateFoldersTests.write(file, [garden, shop]);
+      return goneAsync.apply(folders, values);
+    });
+
+    Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(folders, shop));
+  }
+
+  @TestMethod
+  @TestData(false, "Unreadable", 5)
+  @TestData(true, "stopped", 1)
+  public async endsItsLooksAtAListThatChangesEachTime(stops: boolean, ending: string, count: number): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [garden]);
+    const goneAsync: (this: PrivateFolders, ...values: unknown[]) => Promise<readonly string[]> = Reflect.get(PrivateFolders.prototype, "goneAsync");
+    const stop = new AbortController();
+    let looks = 0;
+    Reflect.set(folders, "goneAsync", (...values: unknown[]) => {
+      looks++;
+      PrivateFoldersTests.write(file, Array.from({ length: looks + 1 }, () => garden));
+      if (stops)
+        stop.abort(new Error("stopped"));
+      return goneAsync.apply(folders, values);
+    });
+
+    const ended = await folders.standingOfAsync(shop, stop.signal).then(t => t.state, (error: unknown) => error instanceof Error ? error.message : null);
+
+    Assert.areEqual(`${ending} ${count}`, `${String(ended)} ${looks}`);
+  }
+
+  @TestMethod
   public async asksNothingAboutAFolderThatAClickTookOff(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const places = new PrivateFolderHost(host.directory);

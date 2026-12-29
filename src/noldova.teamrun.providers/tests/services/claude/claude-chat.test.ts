@@ -2949,6 +2949,48 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async asksWhetherAHeldMessageMayGoRightBeforeItGoes(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-15", "none", null, []),
+      SdkMessages.taskStarted("s-15", "tests", undefined, true, "npm test"),
+      new StampedStep(SdkMessages.success("s-15", "Started")),
+      SdkMessages.taskNotification("s-15", "tests", "failed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("Fixing")], "claude-opus-5"),
+      gate,
+      SdkMessages.success("s-15", "Fixed"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const woken = first.wakeTurn.follow(reply, new AbortController().signal);
+    const plain = host.createRequest("Check the logs", null, "s-15");
+    let asked = 0;
+
+    try {
+      await adapter.runTurn(host.createRequest("Test"), first, new AbortController().signal);
+      await Wait.until(() => reply.texts.includes("Fixing"), "The reply listener did not see 'Fixing'.");
+      const next = Assert.throwsAsync(() => adapter.runTurn(new TurnRequest(null, plain.workingDirectory, plain.prompt, plain.requested, "s-15", [], null, null,
+        {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [], null, true, undefined, undefined, null, false, false, () => {
+          asked += 1;
+          return asked === 1 ? Promise.resolve() : Promise.reject(new Error("It may no longer go."));
+        }), second, new AbortController().signal), Error);
+      await Wait.until(() => second.starts.length === 1, "The second listener did not see a turn start.");
+      gate.open();
+      await woken;
+
+      Assert.areEqual("It may no longer go. 2 1", `${(await next).message} ${asked} ${query.inputs.length}`);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async endsATurnStoppedWhileItWaitsForAWakeWithoutSendingIt(): Promise<void> {
     await ClaudeChatTests.stopDuringAWake(false);
   }

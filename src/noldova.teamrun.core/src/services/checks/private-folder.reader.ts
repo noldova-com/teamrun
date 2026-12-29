@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { statSync } from "node:fs";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
@@ -27,6 +28,16 @@ export class PrivateFolderReader {
   public constructor(dataDirectory: string, platform: string = process.platform) {
     this.file = join(dirname(dirname(dirname(dataDirectory))), Resources.privateFoldersFile);
     this.platform = platform;
+  }
+
+  public mark(): string {
+    try {
+      const { ino, size, mtimeNs, ctimeNs } = statSync(this.file, { bigint: true });
+      return [ino, size, mtimeNs, ctimeNs].join();
+    }
+    catch {
+      return String.empty;
+    }
   }
 
   public async readAsync(): Promise<PrivateFolderList> {

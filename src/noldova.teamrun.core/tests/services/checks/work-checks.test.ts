@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CheckerReach, ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
+import { CheckerReach, PrivateFolders, type PrivateStanding, ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import {
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatRewindParams, DetailKind, Harness, type Message, MessageIdParams, MessageSendParams, PlanWindow,
   PlanWindowName, PrivateFoldersParams, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
@@ -433,6 +433,55 @@ export class WorkChecksTests {
   }
 
   @TestMethod
+  @TestData("Start")
+  @TestData("Accept")
+  public async savesNoCheckWhenItsWaitEndsAfterTheChatWentBack(press: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    if (press === "Accept")
+      await work.checkAsync(reply);
+    const params = new WorkCheckStartParams(reply.id, work.checker.id, false, (await work.readAsync(reply)).commandsKey);
+    const waits = Promise.withResolvers<void>();
+    const wentBack = Promise.withResolvers<void>();
+    work.other.checkerReachAsync = async () => {
+      waits.resolve();
+      await wentBack.promise;
+      return CheckerReach.Folder;
+    };
+    const { connection } = host.context.database;
+    const queryAsync = connection.queryAsync.bind(connection);
+    const pressed: Promise<unknown>[] = [];
+    const listAsync = host.messages.listOutlinesAsync.bind(host.messages);
+    host.messages.listOutlinesAsync = async (...outline: Parameters<typeof listAsync>) => {
+      host.messages.listOutlinesAsync = listAsync;
+      connection.queryAsync = async statement => {
+        const rows = await queryAsync(statement);
+        if (press === "Accept" && statement.text.startsWith("SELECT json FROM workChecks WHERE messageId")) {
+          waits.resolve();
+          await wentBack.promise;
+        }
+        return rows;
+      };
+      const pressing = press === "Start" ? host.engine.startWorkCheckAsync(params) : host.engine.acceptWorkCheckAsync(new MessageIdParams(reply.id));
+      pressed.push(pressing);
+      await Promise.race([waits.promise, pressing.then(() => undefined, () => undefined)]);
+      return listAsync(...outline);
+    };
+
+    await host.engine.rewindAsync(new ChatRewindParams(work.chat.id, reply.id, false));
+    connection.queryAsync = queryAsync;
+    wentBack.resolve();
+    const refused = await Assert.throwsAsync(() => Promise.all(pressed), ServiceException);
+
+    Assert.areEqual(press === "Start" ? "The chat goes back to an earlier message now. Try again when it has." : Resources.formatMessageNotFound(reply.id),
+      refused.message);
+    Assert.areEqual(0, (await work.listAsync()).checks.length);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async asksTheAuthorNothingWhenItIsStoppedWhileTheRequestIsSaved(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
@@ -653,8 +702,10 @@ export class WorkChecksTests {
   @TestMethod
   @TestData("the first reading", "asked again", 1)
   @TestData("the first reading", "waiting for its provider", 0)
+  @TestData("the first reading", "starting its program", 0)
   @TestData("the second reading", "asked again", 2)
   @TestData("the second reading", "waiting for its provider", 1)
+  @TestData("the second reading", "starting its program", 1)
   public async asksTheCheckerNothingMoreOnceTheFolderIsPrivateMeanwhile(step: string, when: string, turns: number): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
@@ -665,6 +716,8 @@ export class WorkChecksTests {
     const usingAsync = host.registry.usingAsync.bind(host.registry);
     if (when === "asked again")
       work.other.holdTurn = () => Promise.resolve(work.other.requests.length === turns ? hide() : undefined);
+    else if (when === "starting its program")
+      work.other.holdStart = () => Promise.resolve(work.other.requests.length === turns ? hide() : undefined);
     else
       host.registry.usingAsync = (adapter, ask, signal) => usingAsync(adapter, () => {
         if (adapter === work.other && work.other.requests.length === turns)
@@ -676,6 +729,55 @@ export class WorkChecksTests {
 
     Assert.areEqual(`${step}, ${when}: Failed This folder is private, so TeamRun doesn't offer its work to another teammate. ${turns}`,
       `${step}, ${when}: ${check.state} ${check.step} ${work.other.requests.length}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("before its program starts", 3)
+  @TestData("right before the question", 4)
+  public async stopsAtOnceWhileItLooksAtThePrivateFolders(when: string, held: number): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    const folders: PrivateFolders = Reflect.get(host.engine, "privateFolders");
+    const lookAsync: (this: PrivateFolders, folder: string) => Promise<PrivateStanding> = Reflect.get(PrivateFolders.prototype, "lookAsync");
+    const reached = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    let looks = 0;
+    Reflect.set(folders, "lookAsync", async (folder: string) => {
+      looks++;
+      if (looks === held) {
+        reached.resolve();
+        await gate.promise;
+      }
+      return lookAsync.call(folders, folder);
+    });
+    await work.startAsync(reply);
+    await reached.promise;
+
+    await host.engine.stopWorkCheckAsync(new MessageIdParams(reply.id));
+    const check = await work.checkOfAsync(reply);
+    gate.resolve();
+    await host.engine.shutdown();
+
+    Assert.areEqual(`${when}: Stopped It was stopped. 0`, `${when}: ${check.state} ${check.step} ${work.other.requests.length}`);
+  }
+
+  @TestMethod
+  public async sendsNoChangeAloneOnceTheFolderIsPrivateWhileItsProviderStarts(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.other.checksWith(CheckerReach.Material);
+    work.other.runsIsolated();
+    work.answer([]);
+    const reply = await work.replyAsync();
+    work.other.holdStart = () => Promise.resolve(WorkChecksTests.writeList(join(host.directory.home, "private-folders.json"), [work.folder]));
+
+    const check = await work.checkAsync(reply);
+
+    Assert.areEqual("Failed This folder is private, so TeamRun doesn't offer its work to another teammate. 0",
+      `${check.state} ${check.step} ${work.other.requests.length}`);
     await host.engine.shutdown();
   }
 

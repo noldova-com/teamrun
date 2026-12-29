@@ -29,6 +29,7 @@ import { RunningCheck } from "../../models/running-check.js";
 import type { WorkChange } from "../../models/work-change.js";
 import type { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
+import { AbortableWait } from "../engine/abortable-wait.js";
 import type { EngineServices } from "../engine/engine-services.js";
 import type { TurnState } from "../engine/turn-state.js";
 import { AuthorRound } from "./author-round.js";
@@ -64,7 +65,7 @@ export class WorkChecks {
     this.starter = starter;
     this.timer = timer;
     this.planUsage = planUsage;
-    this.store = new WorkCheckStore(services.context);
+    this.store = new WorkCheckStore(services.context, callbacks);
   }
 
   public async listAsync({ chatId }: ChatIdParams): Promise<WorkChecksPayload> {
@@ -151,6 +152,7 @@ export class WorkChecks {
     if (this.running.has(params.messageId))
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRuns, [params.messageId]);
     const reply = await this.callbacks.requireMessageAsync(params.messageId);
+    this.requireNoRewind(reply.chatId, reply.id);
     const folder = await this.callbacks.requireWorkFolderAsync(await this.callbacks.requireChatAsync(reply.chatId), true);
     const refusal = await this.refusalOfAsync(reply, await this.privates.standingOfAsync(folder.path));
     if (!Object.isNull(refusal))
@@ -256,7 +258,7 @@ export class WorkChecks {
     this.showChange(running, change);
 
     const session = new CheckerSession(this.services, this.callbacks, this.planUsage, running, folder.path,
-      () => this.requireOpenAsync(folder.path));
+      () => this.requireOpenAsync(folder.path, running.signal));
     const wishes = await Promise.all([reply.inReplyTo].filter(t => t !== null).map(t => messages.findAsync(t)));
     let reading = await session.askAsync(CheckQuestions.reading(change, WorkChecks.textOf(wishes), WorkChecks.textOf([reply])));
     const found = reading.faults.map((t, i) => new CheckerFault(i + 1, t.file, t.line, t.text));
@@ -300,8 +302,11 @@ export class WorkChecks {
       ? Resources.workCheckFilesNotKept : null;
   }
 
-  private async requireOpenAsync(folder: string): Promise<void> {
-    const standing = await this.privates.standingOfAsync(folder);
+  private async requireOpenAsync(folder: string, signal: AbortSignal): Promise<void> {
+    const looking = this.privates.standingOfAsync(folder, signal);
+    await AbortableWait.untilAsync(looking, signal);
+    signal.throwIfAborted();
+    const standing = await looking;
     if (standing.state !== PrivateStandingState.Open)
       throw new WorkCheckException(Resources.formatWorkCheckPrivate(standing));
   }

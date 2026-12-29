@@ -11934,8 +11934,10 @@ export declare class ClaudeChat {
    * @param message The turn's message, with its uuid.
    * @param environment The environment of the processes the turn's reply starts, such as its sender token.
    * @param interrupted Called when the turn's interrupt reaches Claude Code.
+   * @param confirm Asks right before the message goes whether it may, or `null`, the default; a rejection closes the chat with nothing sent.
    */
-  public run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void): Promise<void>;
+  public run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void,
+    confirm?: (() => Promise<void>) | null): Promise<void>;
 
   /**
    * Asks the turn the frames go to whether a tool may run: the turn that started the sub-agent asking, also after that turn ended, since Core keeps its

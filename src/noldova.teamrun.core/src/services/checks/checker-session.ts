@@ -102,7 +102,7 @@ export class CheckerSession {
     turn: CheckerTurn): Promise<TurnResult> {
     const requested = new RequestedSettings(own.kind, own.model, own.effort, own.speed, adapter.explorerMode, false, own.contextWindow);
     const request = TurnRequest.reading(ReadOnlyLaunch.providerOf(provider), this.folder, Object.isNull(this.session) ? freshPrompt : question, requested,
-      this.session, freshPrompt);
+      this.session, freshPrompt, this.requireOpenAsync);
     await this.requireOpenAsync();
     const result = await adapter.runTurn(request, turn, this.running.signal);
     this.session = result.nativeSessionId;
@@ -115,7 +115,7 @@ export class CheckerSession {
     const folder = join(this.services.context.dataDirectory, Resources.checkSessionsDirectoryName);
     mkdirSync(folder, { recursive: true });
     const request = TurnRequest.answering(ReadOnlyLaunch.providerOf(provider), folder, prompt,
-      new RequestedSettings(own.kind, own.model, own.effort, own.speed, null, false, own.contextWindow));
+      new RequestedSettings(own.kind, own.model, own.effort, own.speed, null, false, own.contextWindow), this.requireOpenAsync);
     await this.requireOpenAsync();
     return adapter.askIsolated?.(request, turn, this.running.signal);
   }

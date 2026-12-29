@@ -10,6 +10,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { WorkCheck } from "@noldova/teamrun.protocol";
 
+import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import { CheckerFault } from "../../models/checker-fault.js";
 import { KeptCheck } from "../../models/kept-check.js";
 import { Resources } from "../../resources.js";
@@ -17,9 +18,11 @@ import type { DatabaseContext } from "../database-context.js";
 
 export class WorkCheckStore {
   private readonly context: DatabaseContext;
+  private readonly callbacks: IEngineCallbacks;
 
-  public constructor(context: DatabaseContext) {
+  public constructor(context: DatabaseContext, callbacks: IEngineCallbacks) {
     this.context = context;
+    this.callbacks = callbacks;
   }
 
   public async listAsync(chatId: string): Promise<readonly KeptCheck[]> {
@@ -40,7 +43,11 @@ export class WorkCheckStore {
       check: kept.check.toJson(), folder: kept.folder, marks: [...kept.marks].map(([path, mark]) => ({ path, mark })),
       open: kept.open.map(t => ({ number: t.number, file: t.file, line: t.line, text: t.text, reply: t.reply }))
     });
-    await this.executeAsync(Resources.saveWorkCheck, [kept.check.messageId, kept.check.chatId, json]);
+    const { messageId, chatId } = kept.check;
+    await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.callbacks.requireMessageAsync(messageId, transaction);
+      await transaction.executeAsync(new SqlQuery(Resources.saveWorkCheck, [messageId, chatId, json]));
+    });
   }
 
   public deleteAsync(messageId: string): Promise<void> {

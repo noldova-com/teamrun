@@ -5306,6 +5306,8 @@ export declare class Resources {
   public static readonly privateFoldersFile: string;
   /** The version of that file's form TeamRun reads: 1. */
   public static readonly privateFoldersVersion: number;
+  /** How many times TeamRun looks at a folder while the list keeps changing before it takes the list as unreadable. */
+  public static readonly privateFoldersLooks: number;
   /** The mark of a file whose content couldn't be read, which counts as changed. */
   public static readonly unreadFileMark: string;
   /** The longest text of one changed file a checker is shown: 40,000 characters. */
@@ -12768,6 +12770,11 @@ export declare class TurnRequest {
    * whose provider has no such rules ignores it.
    */
   public readonly leavesSecretFiles: boolean;
+  /**
+   * Asks once more whether the prompt may go out, or `null` when nothing has to be asked. The adapter calls it on every start, after everything it
+   * waits for and with no other wait before it sends; a rejection ends the turn with nothing sent.
+   */
+  public readonly confirmSending: (() => Promise<void>) | null;
   /** The requested JSON form for an isolated answer, or null for plain text. */
   public readonly answerSchema: JsonObject | null;
 
@@ -12801,6 +12808,7 @@ export declare class TurnRequest {
    * @param answerSchema The JSON schema to use for a structured answer from an isolated provider.
    * @param requiresCompleteAnswer Reject a truncated answer to a question from another program.
    * @param leavesSecretFiles Whether the provider's rules keep the turn from files that usually hold secrets; `false` by default.
+   * @param confirmSending Asks right before the prompt goes out whether it may; `null` by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -12831,7 +12839,8 @@ export declare class TurnRequest {
     selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>,
     answerSchema?: JsonObject | null,
     requiresCompleteAnswer?: boolean,
-    leavesSecretFiles?: boolean);
+    leavesSecretFiles?: boolean,
+    confirmSending?: (() => Promise<void>) | null);
 
   /**
    * Makes the request of a turn that only reads: without TeamRun's tools, shared servers, sub-agents, extra folders or memory, and away from
@@ -12842,9 +12851,10 @@ export declare class TurnRequest {
    * @param requested The settings, with a mode that only reads.
    * @param resumeNativeSessionId The session to resume, or `null`.
    * @param freshPrompt The question for a fresh session.
+   * @param confirmSending Asks right before the question goes out whether it may; `null` by default.
    */
   public static reading(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings, resumeNativeSessionId: string | null,
-    freshPrompt: string): TurnRequest;
+    freshPrompt: string, confirmSending?: (() => Promise<void>) | null): TurnRequest;
 
   /**
    * Makes the request of a turn that only answers from its question, with no tools, no shared servers and nothing to resume.
@@ -12852,8 +12862,10 @@ export declare class TurnRequest {
    * @param workingDirectory An empty folder of TeamRun's own; must not be blank.
    * @param prompt The question; must not be blank.
    * @param requested The settings.
+   * @param confirmSending Asks right before the question goes out whether it may; `null` by default.
    */
-  public static answering(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings): TurnRequest;
+  public static answering(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings,
+    confirmSending?: (() => Promise<void>) | null): TurnRequest;
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -27415,10 +27427,11 @@ export declare class PrivateFolders {
    */
   public constructor(context: DatabaseContext, timer: ITimer);
   /**
-   * Tells how a folder stands to the list. A list that is gone is put back first.
+   * Tells how a folder stands to the list. A list that is gone is put back first, and one that changes at every look counts as unreadable.
    * @param folder The folder.
+   * @param signal Ends the looks, or `null` for none; defaults to `null`.
    */
-  public standingOfAsync(folder: string): Promise<PrivateStanding>;
+  public standingOfAsync(folder: string, signal?: AbortSignal | null): Promise<PrivateStanding>;
   /**
    * Puts folders back on the list.
    * @param folders The folders.

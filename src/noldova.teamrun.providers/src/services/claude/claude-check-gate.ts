@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import type { SDKSystemMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { HookJSONOutput, SDKSystemMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { type ITimer, WorkCheckException } from "@noldova/teamrun.core";
@@ -19,12 +19,24 @@ import type { ClaudeInput } from "./claude-input.js";
 import { ClaudePrompt } from "./claude-prompt.js";
 
 export class ClaudeCheckGate {
-  public static async passAsync(input: ClaudeInput, query: IClaudeQuery, timer: ITimer, limit: number): Promise<void> {
+  private hasBlocked: boolean = false;
+
+  public static blocked(reason: string): HookJSONOutput {
+    return { decision: Resources.blockDecision, reason,
+      hookSpecificOutput: { hookEventName: Resources.userPromptSubmitHookEvent, suppressOriginalPrompt: true } };
+  }
+
+  public block(): HookJSONOutput {
+    this.hasBlocked = true;
+    return ClaudeCheckGate.blocked(Resources.claudeCheckGateReason);
+  }
+
+  public async passAsync(input: ClaudeInput, query: IClaudeQuery, timer: ITimer, limit: number): Promise<void> {
     input.push(ClaudePrompt.of(Resources.claudeCheckGateQuestion, [], randomUUID()));
     const waiting = new AbortController();
     try {
       const start = await Promise.race([ClaudeCheckGate.readStartAsync(query), timer.delayAsync(limit, waiting.signal).then(() => null)]);
-      if (Object.isNull(start) || !ClaudeCheckGate.isAsAsked(start))
+      if (Object.isNull(start) || !this.hasBlocked || !ClaudeCheckGate.isAsAsked(start))
         throw new WorkCheckException(Resources.claudeCheckNotAsAsked);
     }
     finally {
@@ -35,17 +47,17 @@ export class ClaudeCheckGate {
   private static async readStartAsync(query: IClaudeQuery): Promise<SDKSystemMessage | null> {
     const messages = query[Symbol.asyncIterator]();
     let start: SDKSystemMessage | null = null;
-    let hasEnded = false;
+    let turns: number | null = null;
     for (let next = await messages.next(); next.done !== true; next = await messages.next()) {
       const message = next.value;
       if (message.type === Resources.resultMessageType)
-        hasEnded = true;
+        turns = message.num_turns;
       if (message.type !== Resources.systemMessageType)
         continue;
       if (message.subtype === Resources.initSubtype)
         start = message;
-      if (hasEnded && message.subtype === Resources.sessionStateChangedSubtype && message.state === Resources.idleSessionState)
-        return start;
+      if (!Object.isNull(turns) && message.subtype === Resources.sessionStateChangedSubtype && message.state === Resources.idleSessionState)
+        return turns === 0 ? start : null;
     }
     return null;
   }

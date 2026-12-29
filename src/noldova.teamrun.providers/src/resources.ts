@@ -2203,6 +2203,9 @@ export class Resources {
   public static readonly authUrlField: string = "authUrl";
   public static readonly codexSignInHost: string = "auth.openai.com";
   public static readonly httpsProtocol: string = "https:";
+  public static readonly socketEvent: "socket" = "socket";
+  public static readonly connectEvent: string = "connect";
+  public static readonly secureConnectEvent: string = "secureConnect";
   public static readonly successField: string = "success";
   public static readonly modelListMethod: string = "model/list";
   public static readonly configReadMethod: string = "config/read";
