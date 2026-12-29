@@ -1577,10 +1577,10 @@ export class ChatStoreService {
     const provider = this.providers().find(t => t.id === providerId);
     if (Object.isUndefined(provider))
       return TeammateStopReason.ProviderDeleted;
-    if (!provider.enabled)
-      return TeammateStopReason.ProviderTurnedOff;
     if (this.isRetiredKind(provider.kind))
       return TeammateStopReason.KindMissing;
+    if (!provider.enabled)
+      return TeammateStopReason.ProviderTurnedOff;
     return provider.authStatus === AuthStatus.LoggedOut ? TeammateStopReason.SignedOut : null;
   }
 
@@ -1591,12 +1591,12 @@ export class ChatStoreService {
     return provider;
   }
 
-  public isTeammateProviderDisabled(teammate: Teammate): boolean {
-    return this.stopReasonOf(teammate) === TeammateStopReason.ProviderTurnedOff;
+  public isTeammateProviderDisabled(teammate: Teammate, conversationId: string | null = null): boolean {
+    return this.stopReasonOf(teammate, conversationId) === TeammateStopReason.ProviderTurnedOff;
   }
 
-  public disabledMarkedName(teammate: Teammate): string {
-    return this.isTeammateProviderDisabled(teammate) ? Resources.formatProviderDisabled(teammate.name) : teammate.name;
+  public disabledMarkedName(teammate: Teammate, conversationId: string | null = null): string {
+    return this.isTeammateProviderDisabled(teammate, conversationId) ? Resources.formatProviderDisabled(teammate.name) : teammate.name;
   }
 
   public listedName(teammate: Teammate): string {

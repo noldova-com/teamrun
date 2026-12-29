@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <div class="nol-teamrun-members">
   @for (teammate of members(); track teammate.id) {
-    <button type="button" class="nol-teamrun-member" #avatar [attr.aria-label]="store.disabledMarkedName(teammate)" [nolTooltip]="description(teammate)" [nolMenuTriggerFor]="memberMenu">
+    <button type="button" class="nol-teamrun-member" #avatar [attr.aria-label]="store.disabledMarkedName(teammate, conversationId())" [nolTooltip]="description(teammate)" [nolMenuTriggerFor]="memberMenu">
       <nol-teamrun-teammate-avatar [teammate]="teammate" [unavailable]="store.isTeammateUnavailable(teammate.id, conversationId())" [decorative]="true" />
     </button>
     <nol-teamrun-teammate-pull-requests #work [teammateId]="teammate.id" [name]="teammate.name" [chatId]="conversationId()" />

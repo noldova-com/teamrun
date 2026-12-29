@@ -103,7 +103,7 @@ export class ResourcesTests {
   public saysInOneLineWhoIsFullAndWhoGoesOnWhere(): void {
     Assert.areEqual("Monday is full, Bob goes on with Tuesday", Resources.formatSustainMoved("Monday", "Tuesday", "Bob"));
     Assert.areEqual("Monday is signed out, Bob goes on with Tuesday", Resources.formatSustainMoved("Monday", "Tuesday", "Bob", Resources.sustainSignedOut));
-    Assert.areEqual("Monday has usage again, Bob goes back to it", Resources.formatSustainReturned("Monday", "Bob"));
+    Assert.areEqual("Monday can be used again, Bob goes back to it", Resources.formatSustainReturned("Monday", "Bob"));
   }
 
   @TestMethod

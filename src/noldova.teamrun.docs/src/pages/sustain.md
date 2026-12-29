@@ -217,7 +217,7 @@ No memories are copied, either way.
 The reply shows a quiet line where the teammate moved, with its time, such as:
 
 - "6:36 PM · Monday is full, Builder goes on with Tuesday"
-- "9:00 AM · Monday has usage again, Builder goes back to it", for a return from another kind of provider
+- "9:00 AM · Monday can be used again, Builder goes back to it", for a return from another kind of provider
 - "9:00 AM · Builder goes on with Tuesday", when it moved in another chat or you chose another account
 - "9:00 AM · Monday is turned off, Builder goes on with Tuesday", or "is signed out", when that account can't reply
 

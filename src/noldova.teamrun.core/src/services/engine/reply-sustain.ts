@@ -178,9 +178,16 @@ export class ReplySustain {
     return this.accounts.choiceInAsync(chosen, chatId, outside, new ChatMemberSettings(prepared.model, prepared.effort), tried);
   }
 
-  public async canStartAsync(item: ReplyWork): Promise<boolean> {
+  public async turnedOffAsync(item: ReplyWork): Promise<Provider | null> {
+    const { providerId, requested } = item.provenance;
+    const prepared = Object.isNull(providerId) ? await this.providers.findUsualAsync(requested.kind) : await this.providers.findAsync(providerId);
+    if (prepared?.enabled === true)
+      return null;
     const choice = await this.chosenAsync(item);
-    return !Object.isNull(choice) && (await this.accounts.accountOfAsync(choice)).canReply;
+    if (Object.isNull(choice))
+      return prepared;
+    const stopped = prepared ?? await this.providers.findAsync(choice.own.providerId);
+    return stopped?.enabled === false && !(await this.accounts.accountOfAsync(choice)).canReply ? stopped : null;
   }
 
   public async nextOfKindAsync(teammate: Teammate, chosen: ChatMemberSettings, chatId: string): Promise<TeammateFallback | null> {

@@ -4987,7 +4987,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   With Sustain on, the first entry left that can reply and has a mode within the teammate's own (`ChatEngine.movedTeammateAsync`, which also gives each chat's mode) becomes the teammate's own; one that can't reply is taken only when no other fits.
   A teammate whose `worksOn` is on another provider keeps it; else `worksOn` becomes the entry `SustainRouter` takes next, so Core and the window name the same one, and a chat's own `worksOn` on the deleted provider is cleared.
   With Sustain off or no entry that fits, the teammate keeps the deleted provider's id and stops, as `TeammateStopReason.ProviderDeleted` says.
-  A reply prepared for the deleted provider that hasn't started takes the new own entry's settings when it starts (`ReplySustain.renewedOfAsync`), also when Sustain was switched off meanwhile.
+  A reply prepared for the deleted provider that hasn't started takes the new own entry's settings when it starts (`ReplySustain.renewedOfAsync`), also when Sustain was switched off meanwhile, and fails with that account's reason when it is turned off and no other entry can reply (`ReplySustain.turnedOffAsync`).
   The question names the entry `SustainRouter` gives for the reply after the removal, from the account in use and the one chosen by hand, which can differ from `worksOn`: once an account of the teammate's own kind has usage again, the next reply returns to it.
   Neither the question nor a line names an entry when the teammate keeps the deleted provider as its own, since it answers nowhere without one.
   Each chat's line names the entry its next reply takes there, asked of `ReplyAccounts` (below).
@@ -5137,7 +5137,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   The session texts are "The same session goes on there.", "A new session started there, with a handover of the chat.", the same with "since the earlier one was still running a task", and "Its earlier session there goes on, with what was said since."
   When the provider can't open the session that was to go on, it is "Its session couldn't go on there, so a new one started, with a handover of the chat."
   A new session that was sent no handover, such as one a provider started in place of a session carried over, says none: ", with a handover of the chat" is left out.
-- A return from another kind of provider reads "Monday has usage again, Builder goes back to it", with the session's text and no reset.
+- A return from another kind of provider reads "Monday can be used again, Builder goes back to it", whether it was out of usage, turned off or signed out, with the session's text and no reset.
 - A chat whose session was on another account than the one the teammate works on now, though that one has usage left, such as after a move in another chat or the person's own choice, reads "Builder goes on with Tuesday", also with the session's text and no reset.
 - The window puts the note's time before it, "6:36 PM · …", and its "Show details" opens the reset, the session's text and what the handover carried, each only when the note has it.
   `list-messages`, the command line and a copied chat give the same words; a note stored before this keeps its own, "Moved to …", and opens only its handover.

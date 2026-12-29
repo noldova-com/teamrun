@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
+import { ChatEngine, Resources, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, ErrorCode, Harness, MessageListParams,
   MessageSendParams, MessageStatus, MethodName, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderKind,
@@ -303,6 +303,35 @@ export class ProviderRemovalsTests {
     const request = host.adapter.requests.at(-1);
     Assert.areEqual("Third", before);
     Assert.areEqual("Work,model-b,low", [request?.provider?.label, request?.requested.model, request?.requested.effort].join());
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async failsAWaitingReplyOnceTheOneItsChatChoseIsRemovedAndTheTeammatesOwnOneIsTurnedOff(sustain: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
+    const alice = await ProviderRemovalsTests.teammateAsync(host, "Alice", third, []);
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, []);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { sustain }));
+    const chat = await ProviderRemovalsTests.chatWithAsync(host, bob);
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings(null, null, null, spare.id)));
+    const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = async () => {
+      started.resolve();
+      await gate.promise;
+    };
+    const { replies } = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice and @Bob go on", null, null, [], [alice.id, bob.id]));
+    await started.promise;
+
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(work.id, false));
+    await host.engine.deleteProviderAsync(new ProviderIdParams(spare.id));
+    gate.resolve();
+    await host.engine.waitForIdle();
+
+    const reply = await host.messages.findAsync(String(replies[1]?.id));
+    Assert.areEqual([MessageStatus.Failed, Resources.formatProviderDisabled("Work")].join(), [reply?.status, reply?.details.at(-1)?.text].join());
+    Assert.areEqual("Third", ProviderRemovalsTests.accountsOf(host));
   }
 
   @TestMethod

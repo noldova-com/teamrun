@@ -2982,7 +2982,7 @@ export class Resources {
   }
 
   public static formatSustainReturned(account: string, teammate: string): string {
-    return `${account} has usage again, ${teammate} goes back to it`;
+    return `${account} can be used again, ${teammate} goes back to it`;
   }
 
   public static formatSustainWoken(note: string): string {

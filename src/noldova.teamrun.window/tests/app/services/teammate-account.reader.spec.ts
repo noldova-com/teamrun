@@ -307,6 +307,13 @@ describe("TeammateAccountReader", () => {
     expect(await read(teammate(["a2", "a3"]), room, null, ["a2", "a3"])).toEqual([null, reason, true, "Alice"]);
   });
 
+  it("stops a teammate whose own account is turned off and of a kind TeamRun doesn't have, though another account can reply", async () => {
+    const gone = new Provider("a1", "gone", "A1", "D:/a1", AuthStatus.LoggedIn, null, null, null, null, "t", false);
+    await create(teammate(["a2"]), [plan("a2", 20)], null, [gone, provider("a2")]);
+
+    expect([store.teammateStopReason("alice", "c1"), store.isTeammateUnavailable("alice", "c1")]).toEqual([TeammateStopReason.KindMissing, true]);
+  });
+
   it("puts the teammate's own account right after the provider chosen in the chat", async () => {
     await create(teammate(["a3"]), [plan("a1", 10), plan("a2", 100), plan("a3", 10, readAt)], null, undefined,
       new ChatMemberSettings(null, null, null, "a2"));
