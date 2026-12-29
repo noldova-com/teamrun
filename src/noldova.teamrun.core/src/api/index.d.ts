@@ -26150,6 +26150,10 @@ export declare class ModeGateItem {
    * The handed teammate whose own Plan first a helper's ask is checked against, or `null` for the reply's own.
    */
   public readonly planner: HelperPlanner | null;
+  /**
+   * The replies that set the reminder or started the work a turn starts from, whose limits count instead of the reply's; empty where the reply's own count.
+   */
+  public readonly ownerIds: readonly string[];
 
   /**
    * Creates the item.
@@ -26160,9 +26164,10 @@ export declare class ModeGateItem {
    * @param planning Whether the reply plans first.
    * @param leftPlan Whether the reply planned first and has left its plan mode since the person approved the plan.
    * @param planner The handed teammate whose own Plan first the check reads for a helper's ask, or `null` (the default) for the reply's.
+   * @param ownerIds The replies that set the reminder or started the work a turn starts from, whose limits count instead of the reply's; none by default.
    */
   public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan?: boolean,
-    planner?: HelperPlanner | null);
+    planner?: HelperPlanner | null, ownerIds?: readonly string[]);
 }
 
 /**

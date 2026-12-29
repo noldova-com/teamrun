@@ -249,7 +249,7 @@ export class ReminderClock {
       return SessionOpening.FolderMissing;
     const provider = await this.callbacks.findProviderAsync(provenance.providerId);
     const teammate = await this.services.teammates.findAsync(source.teammateId);
-    const requested = (await this.callbacks.wakeRequestedAsync(source, provenance.requested))
+    const requested = (await this.callbacks.wakeRequestedAsync(source, provenance.requested, [reminder.setByMessageId]))
       .withPlanFirst(await this.callbacks.plansFirstAsync(chat.id, reminder.kind, source.teammateId));
     const steps = this.replyHops.get(chat.id) ?? new Map<string, ReplyStep>();
     if (!steps.has(source.id))

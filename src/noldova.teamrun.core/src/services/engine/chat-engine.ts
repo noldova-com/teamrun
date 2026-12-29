@@ -468,8 +468,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       nextSettingsAsync: member => this.replySettings.nextAsync(member),
       chatModeOfAsync: (teammate, kind, chatId, outside, transaction) => this.chatModeOfAsync(teammate, kind, chatId, outside, transaction),
       unkeptFallbacksAsync: (teammate, chatId, outside, transaction) => this.unkeptFallbacksAsync(teammate, chatId, outside, transaction),
-      modeCeilingRefusalAsync: (reply, requested, path) => this.modeGate.passAsync(new ModeGateItem(path, reply, requested.kind, requested.mode,
-        requested.planFirst)),
+      modeCeilingRefusalAsync: (reply, requested, path, ownerIds) => this.modeGate.passAsync(new ModeGateItem(path, reply, requested.kind, requested.mode,
+        requested.planFirst, false, null, ownerIds)),
       answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
       offeredOnAsync: (provider, settings) => this.offeredOnAsync(provider, settings),
       windowOnAsync: (teammate, provider, model) => this.windowOnAsync(teammate, provider, model),
@@ -485,8 +485,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       cancelPendingAsync: item => this.replyStops.cancelPendingAsync(item),
       findWorkFolderAsync: (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction),
       findProviderAsync: (id, transaction) => this.findProviderAsync(id, transaction),
-      wakeRequestedAsync: (source, requested, transaction) => this.wakeRequestedAsync(source, requested, transaction),
-      wakeReachAsync: (source, provenance) => this.wakeReachAsync(source, provenance),
+      wakeRequestedAsync: (source, requested, ownerIds) => this.wakeRequestedAsync(source, requested, ownerIds),
+      wakeReachAsync: (source, provenance, ownerIds) => this.wakeReachAsync(source, provenance, ownerIds),
       adoptSender: (token, own) => this.adoptSender(token, own),
       holdWake: (messageId, chatId, folder) => this.holdWake(messageId, chatId, folder),
       interruptUnstartedAsync: reply => this.replyStops.interruptUnstartedAsync(reply),
@@ -1765,7 +1765,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return null;
     const teammate = await this.chats.teammateInAsync(called, reply.chatId);
     const ownKind = await this.ownKindOfAsync(teammate);
-    const outside = await this.answersOutsideAsync(reply);
+    const outside = await this.answersOutsideAsync(reply, undefined, item.ownerIds);
     const level = await this.modeCeilingOfAsync(teammate, ownKind, reply.chatId, outside);
     const ownMode = Object.isNull(ownKind) ? null : await this.ownModeOfAsync(teammate, ownKind, reply.chatId, outside);
     const planner = item.planner;
@@ -1808,44 +1808,68 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return false;
   }
 
-  private async answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean> {
-    const sender = (await this.originOfAsync(reply, transaction)).sender;
-    return !Object.isNull(sender) && sender.outside && !sender.commandLine;
+  private async answersOutsideAsync(reply: Message, transaction?: SqlTransaction, ownerIds: readonly string[] = []): Promise<boolean> {
+    const origins = await this.originsOfAsync(reply, ownerIds, transaction);
+    return origins.some(({ sender }) => !Object.isNull(sender) && sender.outside && !sender.commandLine);
   }
 
-  private async originOfAsync(message: Message, transaction?: SqlTransaction): Promise<Message> {
-    const woken = message.details.map(t => t.payload).filter(JsonObjects.is).map(t => t[Resources.wakeSourceMessageField]);
-    for (const id of [message.inReplyTo, ...woken].filter(Object.isString)) {
-      const trigger = await this.messages.findAsync(id, transaction);
-      if (!Object.isNull(trigger))
-        return this.originOfAsync(trigger, transaction);
+  private async originsOfAsync(message: Message, ownerIds: readonly string[], transaction?: SqlTransaction): Promise<readonly Message[]> {
+    const owners = await this.foundAsync(ownerIds, transaction);
+    const found = owners.length === 0 ? [message] : [...owners];
+    const origins: Message[] = [];
+    for (const each of found) {
+      const triggers = await this.triggersOfAsync(each, transaction);
+      if (triggers.length === 0)
+        origins.push(each);
+      found.push(...triggers.filter(t => !found.some(u => u.id === t.id)));
     }
-    return message;
+    return origins;
+  }
+
+  private async triggersOfAsync(message: Message, transaction?: SqlTransaction): Promise<readonly Message[]> {
+    const payloads = message.details.map(t => t.payload).filter(JsonObjects.is);
+    const owners = await this.foundAsync(payloads.flatMap(t => ChatWakes.ownerIdsOf(t)), transaction);
+    if (owners.length > 0)
+      return owners;
+    const sources = payloads.map(t => t[Resources.wakeSourceMessageField]);
+    return (await this.foundAsync([message.inReplyTo, ...sources].filter(Object.isString), transaction)).slice(0, 1);
+  }
+
+  private async foundAsync(ids: readonly string[], transaction?: SqlTransaction): Promise<readonly Message[]> {
+    const found: Message[] = [];
+    for (const id of new Set(ids)) {
+      const message = await this.messages.findAsync(id, transaction);
+      if (!Object.isNull(message))
+        found.push(message);
+    }
+    return found;
   }
 
   private async startedRequestedAsync(reply: Message, transaction?: SqlTransaction): Promise<RequestedSettings> {
     return await this.currentRequestedAsync(reply, ReplyProvenance.of(reply).requested, transaction);
   }
 
-  private async currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings> {
+  private async currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction,
+    ownerIds: readonly string[] = []): Promise<RequestedSettings> {
     const teammate = await this.teammates.findAsync(reply.teammateId, transaction);
     const planFirst = await this.plansFirstAsync(reply.chatId, requested.kind, reply.teammateId, transaction);
     if (Object.isNull(teammate))
       return requested.withPlanFirst(planFirst);
-    const mode = await this.chatModeOfAsync(teammate, requested.kind, reply.chatId, await this.answersOutsideAsync(reply, transaction), transaction);
+    const outside = await this.answersOutsideAsync(reply, transaction, ownerIds);
+    const mode = await this.chatModeOfAsync(teammate, requested.kind, reply.chatId, outside, transaction);
     return (mode === requested.mode ? requested : new RequestedSettings(requested.kind, requested.model, requested.effort, requested.speed, mode, false,
       requested.contextWindow))
       .withPlanFirst(planFirst);
   }
 
-  private async wakeRequestedAsync(source: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings> {
-    const { mode } = await this.startedRequestedAsync(source, transaction);
+  private async wakeRequestedAsync(source: Message, requested: RequestedSettings, ownerIds: readonly string[]): Promise<RequestedSettings> {
+    const { mode } = await this.currentRequestedAsync(source, ReplyProvenance.of(source).requested, undefined, ownerIds);
     return mode === requested.mode ? requested
       : new RequestedSettings(requested.kind, requested.model, requested.effort, requested.speed, mode, requested.planFirst, requested.contextWindow);
   }
 
-  private async wakeReachAsync(source: Message, provenance: Provenance): Promise<WakeReach> {
-    const requested = await this.wakeRequestedAsync(source, provenance.requested);
+  private async wakeReachAsync(source: Message, provenance: Provenance, ownerIds: readonly string[]): Promise<WakeReach> {
+    const requested = await this.wakeRequestedAsync(source, provenance.requested, ownerIds);
     const planFirst = await this.plansFirstAsync(source.chatId, requested.kind, source.teammateId);
     const provider = await this.wakeProviderAsync(source);
     if (this.registry.has(requested.kind) && ReadOnlyLaunch.isReadOnly(requested.withPlanFirst(planFirst), this.registry.get(requested.kind)))
@@ -2892,7 +2916,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const messageOf = (reply: string | null): Message => new Message(id, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Text, body, {
           source: ProtocolResources.chatWakeSource, [Resources.wakeIdField]: wake.id, [Resources.wakeSourceMessageField]: wake.sourceMessageId, ...view,
-          ...ChatWakes.startedByOf(wake.sourceMessageId, together.flatMap(t => t.starterIds)),
+          ...ChatWakes.startedByOf(wake.sourceMessageId, together.flatMap(t => t.starterIds), together.flatMap(t => t.ownerIds)),
           ...Object.isNull(reply) ? {} : { [ProtocolResources.wakeReplyField]: reply }
         }, now)], null, now, null, now, [], null, null, [], sender);
       const message = messageOf(null);
@@ -2971,7 +2995,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const sharing = [wake];
     for (const other of others) {
       const started = await this.sourceOfAsync(other, transaction);
-      if (!Object.isNull(started) && await this.startsSameTurnAsync(source, started, transaction))
+      if (!Object.isNull(started) && await this.startsSameTurnAsync(wake, source, other, started, transaction))
         sharing.push(other);
     }
     return ReplyOrder.sortWakes(sharing);
@@ -3014,11 +3038,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return [...opening, ...texts.flatMap(t => t.slice(1, -1)), ...closing].join(Resources.transcriptSeparator);
   }
 
-  private async startsSameTurnAsync(one: Message, other: Message, transaction: SqlTransaction): Promise<boolean> {
-    if (one.id === other.id)
-      return true;
-    return one.teammateId === other.teammateId
-      && await this.answersOutsideAsync(one, transaction) === await this.answersOutsideAsync(other, transaction);
+  private async startsSameTurnAsync(wake: ChatWake, source: Message, other: ChatWake, started: Message, transaction: SqlTransaction): Promise<boolean> {
+    return source.teammateId === started.teammateId
+      && await this.answersOutsideAsync(source, transaction, wake.ownerIds) === await this.answersOutsideAsync(started, transaction, other.ownerIds);
   }
 
   private static hopOf(wake: ChatWake): number {

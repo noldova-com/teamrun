@@ -11,8 +11,10 @@ import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, FolderState, OutsideReplyState, Resources, TaskEnd, TaskStart, TurnOutcome, type TurnRequest } from "@noldova/teamrun.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import {
+  ChatEngine, FolderState, OutsideReplyState, ReminderReport, Resources, TaskEnd, TaskStart, TurnOutcome, TurnReminder, type TurnRequest, TurnResult, TurnWake
+} from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
@@ -35,6 +37,7 @@ import {
   MessageListParams,
   MessageSendParams,
   MessageStatus,
+  ObservedSettings,
   ProviderIdParams,
   ProviderKind,
   RequestedSettings,
@@ -49,6 +52,8 @@ import { EarlierOrganizationChat } from "../../fixtures/earlier-organization-cha
 
 @TestClass
 export class OutsideMessagesTests {
+  private static readonly minute: number = 60_000;
+
   @TestMethod
   public async sendsIntoOneChatPerTeammateAsAnOutsideSenderMarkedAsDataWithoutResolvingMentions(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -666,6 +671,59 @@ export class OutsideMessagesTests {
   }
 
   @TestMethod
+  @TestData("provider", true, "ask")
+  @TestData("provider", false, "bypass")
+  @TestData("clock", true, "ask")
+  @TestData("clock", false, "bypass")
+  @TestData("opened", true, "ask")
+  @TestData("opened", false, "bypass")
+  public async startsAReminderInTheModeOfTheReplyThatSetItAfterALaterReplyInAnotherMode(how: string, fromOutside: boolean, kept: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, alice } = await OutsideMessagesTests.unrestrictedAsync(host);
+    const opened: TurnRequest[] = [];
+    host.adapter.openSessionAsync = request => {
+      opened.push(request);
+      return Promise.resolve();
+    };
+    for (const outside of [fromOutside, !fromOutside]) {
+      await OutsideMessagesTests.askAsync(host, chat, alice, outside);
+      const session = (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.nativeSessionId ?? "none";
+      await host.adapter.lastListener?.onRemindersAsync?.(new ReminderReport(session, 0, host.timer.now(),
+        [new TurnReminder("r1", "3 7 22 12 *", false, "Check the runs", true, 10 * OutsideMessagesTests.minute)]));
+    }
+
+    const mode = how === "provider" ? await OutsideMessagesTests.wakeAsync(host, new TurnWake(null, null), 10)
+      : await OutsideMessagesTests.passAsync(host, how === "opened" ? 8 : 60, how === "opened" ? 2 : 3);
+
+    Assert.areEqual(kept, how === "opened" ? opened.at(0)?.requested.mode : mode);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsTheTurnOfAnEndedCommandInTheModeOfTheReplyThatStartedItAfterALaterReplyInAnotherMode(isKept: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, alice } = await OutsideMessagesTests.unrestrictedAsync(host);
+    host.adapter.holdTurn = async request => {
+      if (request === host.adapter.requests[0])
+        await host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("task-1", "npm test", () => Promise.resolve()));
+    };
+    await OutsideMessagesTests.askAsync(host, chat, alice, true);
+    await OutsideMessagesTests.askAsync(host, chat, alice, false);
+
+    const wake = new TurnWake("task-1", "npm test");
+    const mode = await OutsideMessagesTests.wakeAsync(host, isKept ? wake.launchedWith(() => true) : wake, 0);
+    if (isKept) {
+      await host.adapter.requested(3);
+      await host.engine.waitForIdle();
+    }
+
+    Assert.areEqual("ask,bypass", host.adapter.requests.slice(0, 2).map(t => String(t.requested.mode)).join());
+    Assert.areEqual(isKept ? "undefined ask" : "ask undefined", `${String(mode)} ${String(host.adapter.requests[2]?.requested.mode)}`);
+  }
+
+  @TestMethod
   public async asksThePersonBeforeASendFromTheReplyToAPostInAChatWhoseModeIsUnrestricted(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.allowsSends = false;
@@ -701,6 +759,46 @@ export class OutsideMessagesTests {
 
   private static async teammateAsync(host: CoreHost, mode: string | null, name: string): Promise<Teammate> {
     return await host.teammates.createAsync(new TeammateCreateParams(name, null, (await host.providerOfAsync()).id, Harness.Provider, null, null, null, mode));
+  }
+
+  private static async unrestrictedAsync(host: CoreHost): Promise<{ chat: Chat; alice: Teammate }> {
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const alice = await OutsideMessagesTests.teammateAsync(host, "bypass", "Alice");
+    const chat = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    return { chat, alice };
+  }
+
+  private static async askAsync(host: CoreHost, chat: Chat, teammate: Teammate, fromOutside: boolean): Promise<void> {
+    if (fromOutside)
+      await host.engine.sendOutsideAsync(null, "Go on", "Codex", chat.id);
+    else
+      await host.engine.sendAsync(new MessageSendParams(chat.id, `@${teammate.name} go on`, null, null, [], [teammate.id]));
+    await host.engine.waitForIdle();
+  }
+
+  private static async wakeAsync(host: CoreHost, wake: TurnWake, minutes: number): Promise<string | null | undefined> {
+    host.timer.advance(minutes * OutsideMessagesTests.minute);
+    const turn = await host.adapter.lastListener?.onWakeAsync(wake);
+    turn?.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    return turn?.mode;
+  }
+
+  private static async passAsync(host: CoreHost, minutes: number, requests: number): Promise<string | null | undefined> {
+    await OutsideMessagesTests.waitsAsync(host);
+    host.timer.advance(minutes * OutsideMessagesTests.minute);
+    await OutsideMessagesTests.waitsAsync(host);
+    await host.adapter.requested(requests);
+    await host.engine.waitForIdle();
+    return host.adapter.requests.at(-1)?.requested.mode;
+  }
+
+  private static async waitsAsync(host: CoreHost): Promise<void> {
+    const interval = Resources.reminderCheckInterval;
+    while (host.timer.pendingWithin(interval) === host.timer.pendingWithin(interval - 1))
+      await host.timer.delayed;
   }
 
   private static tagIdOf(prompt: string): string {
