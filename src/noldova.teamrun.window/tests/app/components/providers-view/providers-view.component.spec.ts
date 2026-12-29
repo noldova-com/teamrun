@@ -2467,7 +2467,7 @@ describe("ProvidersViewComponent", () => {
     const account = button(".nol-teamrun-account", row("Work"));
     await userEvent.hover(account);
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
-      .toContain("TeamRun doesn't check its sign-in or read its usage, and its teammates can't reply until you enable it."));
+      .toContain("TeamRun doesn't check its sign-in or read its usage, and its teammates reply only with another account until you enable it."));
     await userEvent.unhover(account);
 
     await choose(".nol-teamrun-enable", row("Work"));
