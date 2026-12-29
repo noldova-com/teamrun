@@ -8,13 +8,14 @@
 
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import type { JsonValue } from "@noldova/context.json";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, AutomationsService, Resources, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
 import {
   AccountOrder, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AutomationHoldParams, AutomationIdParams, AutomationRepeat,
   AutomationRule, AutomationRunState, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, AutomationTime, type Chat, ChatCreateParams,
-  ChatIdParams, ChatMemberParams, ErrorCode, EventName, Harness, MessageAuthor, MessageIdParams, MessageSendParams, MessageStatus, MethodName,
-  ProviderEnabledParams, Request, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateIdParams, TeammateUpdateParams
+  ChatIdParams, ChatMemberParams, ErrorCode, EventName, Harness, MessageAuthor, MessageIdParams, MessageSendParams, MessageSendResult, MessageStatus,
+  MethodName, ProviderEnabledParams, Request, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateIdParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -486,13 +487,21 @@ export class AutomationsServiceTests {
 
     host.timer.advance(AutomationsServiceTests.HOUR);
     await host.automations.checkAsync();
+    await host.automations.checkAsync();
     const waiting = await AutomationsServiceTests.runsAsync(host);
     const [approval] = await host.approvals.listPendingAsync(reply);
+    const ended = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => ended.promise;
     await host.engine.decideAsync(new ApprovalDecideParams(approval?.id ?? "", "yes"));
+    await host.until("the reply goes on", async () => (await host.messages.findAsync(reply))?.status === MessageStatus.Running);
+    await host.automations.checkAsync();
+    const decided = await AutomationsServiceTests.runsAsync(host);
+    ended.resolve();
     await host.engine.waitForIdle();
     await host.automations.checkAsync();
 
     Assert.areEqual(`Skipped: ${Resources.automationSkippedWaiting}; WaitsForPerson: -`, waiting);
+    Assert.areEqual(`Skipped: ${Resources.automationSkippedWaiting}; Working: -`, decided);
     Assert.areEqual(`Skipped: ${Resources.automationSkippedWaiting}; Done: -`, await AutomationsServiceTests.runsAsync(host));
   }
 
@@ -590,7 +599,10 @@ export class AutomationsServiceTests {
   @TestMethod
   public async startsByItsOwnClockAndNothingOnceTheClockStops(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    await AutomationsServiceTests.saveAsync(host, teammate);
+    const { automations } = await AutomationsServiceTests.saveAsync(host, teammate, { name: "Off" });
+    await host.automations.switchAsync(new AutomationSwitchParams(automations.find(t => t.rule.name === "Off")?.id ?? "", false));
 
     host.automations.start();
     host.automations.start();
@@ -621,6 +633,162 @@ export class AutomationsServiceTests {
 
     Assert.areEqual(2, reads);
     Assert.isTrue(host.log.lines.some(t => t.startsWith("The automations couldn't be checked: ")));
+  }
+
+  @TestMethod
+  public async keepsTheTimeThatIsDueWhenTheZoneChangesAtThatMoment(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"),
+      { time: new AutomationTime(AutomationRepeat.Daily, "09:00", null, [], null) });
+    host.timer.advance(9 * AutomationsServiceTests.HOUR);
+    host.zone.zone = "Asia/Tokyo";
+
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    Assert.areEqual("Done: -", await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(new Date(24 * AutomationsServiceTests.HOUR).toISOString(), (await host.automations.listAsync()).automations[0]?.nextAt ?? "",
+      "The next one is at nine in Tokyo.");
+  }
+
+  @TestMethod
+  public async followsARunToTheAccountThatTookItOver(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.reportLimits();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null)] }));
+    host.adapter.limits.set(teammate.providerId, new UsageLimit(new Date(5 * AutomationsServiceTests.HOUR).toISOString()));
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "No answer";
+    await AutomationsServiceTests.saveAsync(host, teammate);
+
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    const { runs: [run] } = await host.automations.listAsync();
+    Assert.areEqual(MessageStatus.Moved, (await host.messages.findAsync(run?.replyId ?? ""))?.status);
+    Assert.areEqual([teammate.providerId, spare.id].join(), host.adapter.requests.map(t => t.provider?.id).join());
+    Assert.areEqual("Failed: The provider's turn failed: No answer", await AutomationsServiceTests.runsAsync(host));
+  }
+
+  @TestMethod
+  public async saysThatAReplyFailedWhenItDoesNotSayWhy(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    const reply = await host.messages.findAsync((await host.automations.listAsync()).runs[0]?.replyId ?? "");
+    if (!Object.isNull(reply))
+      await host.messages.updateAsync(reply.withStatus(MessageStatus.Failed, reply.endedAt));
+
+    await host.automations.checkAsync();
+
+    Assert.areEqual(`Failed: ${Resources.automationReplyFailed}`, await AutomationsServiceTests.runsAsync(host));
+  }
+
+  @TestMethod
+  public async listsAStartThatBringsNoReplyOrBreaksOffAsFailed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const params = new AutomationIdParams(saved?.id ?? "");
+    const send = host.engine.sendAutomationAsync.bind(host.engine);
+
+    host.engine.sendAutomationAsync = async (automation, stopped) => {
+      return new MessageSendResult((await send(automation, stopped)).sent, []);
+    };
+    await host.automations.runNowAsync(params);
+    await host.engine.waitForIdle();
+    host.engine.sendAutomationAsync = () => Promise.reject(new Error("The disk is full"));
+    await host.automations.runNowAsync(params);
+
+    Assert.areEqual(`Failed: ${Resources.automationReplyFailed}; Failed: ${Resources.automationNoReply}`, await AutomationsServiceTests.runsAsync(host));
+  }
+
+  @TestMethod
+  @TestData(false, 1)
+  @TestData(true, 0)
+  public async stopsAStartThatIsUnderwayWhenEverythingStops(isBefore: boolean, asked: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.holdUntilAbort = true;
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const send = host.engine.sendAutomationAsync.bind(host.engine);
+    let held: Promise<AutomationsPayload> | null = null;
+    host.engine.sendAutomationAsync = async (automation, stopped) => {
+      if (isBefore)
+        held = host.automations.holdAsync(new AutomationHoldParams(true));
+      const result = await send(automation, stopped);
+      await host.adapter.requested(1);
+      held = host.automations.holdAsync(new AutomationHoldParams(true));
+      return result;
+    };
+
+    await host.automations.runNowAsync(new AutomationIdParams(saved?.id ?? ""));
+    await held;
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    const { automations, runs, isHeld } = await host.automations.listAsync();
+    Assert.isTrue(isHeld && automations[0]?.isOn === true);
+    Assert.areEqual(AutomationRunState.Stopped, runs.map(t => t.state).join());
+    Assert.areEqual(asked, host.adapter.requests.length);
+    Assert.areEqual(0, (await host.messages.listOpenAsync()).length);
+  }
+
+  @TestMethod
+  public async writesDownAReplyThatCouldNotBeStopped(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.holdUntilAbort = true;
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const params = new AutomationIdParams(saved?.id ?? "");
+    const { runs: [run] } = await host.automations.runNowAsync(params);
+    const cancel = host.engine.cancelAsync.bind(host.engine);
+
+    host.engine.cancelAsync = () => Promise.reject(new Error("The disk is full"));
+    const { runs: [kept] } = await host.automations.stopAsync(params);
+    host.engine.cancelAsync = cancel;
+    await host.automations.stopAsync(params);
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(kept?.isOpen ?? false);
+    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith(`The reply ${run?.replyId} of an automation wasn't stopped: `)).length);
+  }
+
+  @TestMethod
+  public async doesWhatTheWindowAsksForAndListsTwoOfOneNameInAFixedOrder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const askAsync = async (method: MethodName, params: JsonValue): Promise<AutomationsPayload> =>
+      AutomationsPayload.fromJson((await host.dispatcher.dispatch(new Request("1", method, params))).payload);
+    const save = new AutomationSaveParams(null, AutomationsServiceTests.ruleOf(teammate, {})).toJson();
+
+    const [first] = (await askAsync(MethodName.AutomationSave, save)).automations;
+    const both = (await askAsync(MethodName.AutomationSave, save)).automations.map(t => t.id);
+    const id = first?.id ?? "";
+    const off = await askAsync(MethodName.AutomationSwitch, new AutomationSwitchParams(id, false).toJson());
+    const saved = await askAsync(MethodName.AutomationSave, new AutomationSaveParams(id, AutomationsServiceTests.ruleOf(teammate, {})).toJson());
+    const started = await askAsync(MethodName.AutomationRunNow, new AutomationIdParams(id).toJson());
+    await askAsync(MethodName.AutomationStop, new AutomationIdParams(id).toJson());
+    await host.engine.waitForIdle();
+    const held = await askAsync(MethodName.AutomationHold, new AutomationHoldParams(true).toJson());
+    const listed = await askAsync(MethodName.AutomationList, null);
+
+    Assert.areEqual(both.toSorted().join(), both.join());
+    Assert.areEqual(2, both.length);
+    for (const { automations } of [off, saved]) {
+      const automation = automations.find(t => t.id === id);
+      Assert.isTrue(automation?.isOn === false && Object.isNull(automation.nextAt), "One that is off stays off when it's saved.");
+    }
+    Assert.areEqual(id, started.runs[0]?.automationId ?? "");
+    Assert.isTrue(held.isHeld && listed.isHeld);
+  }
+
+  @TestMethod
+  public wordsOneMissedTimeAndWhatHasNoTimeOrReason(): void {
+    Assert.areEqual("Missed one earlier time.", Resources.formatAutomationMissed(1));
+    Assert.areEqual("Waits: the account is used up.", Resources.formatAutomationUsedUp(null));
+    Assert.areEqual("Turned off after 3 failures in a row.", Resources.formatAutomationTurnedOff(3, null));
   }
 
   @TestMethod

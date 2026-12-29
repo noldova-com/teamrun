@@ -234,8 +234,10 @@ export class AutomationsService implements IAutomationsService {
 
   private async settleAsync(): Promise<boolean> {
     let isChanged = false;
-    for (const run of (await this.store.listRunsAsync()).filter(t => t.isOpen)) {
-      const next = AutomationsService.settledOf(run, Object.isNull(run.replyId) ? null : await this.lastReplyAsync(run.replyId), this.timer.now());
+    for (const run of await this.store.listRunsAsync()) {
+      if (!run.isOpen || Object.isNull(run.replyId))
+        continue;
+      const next = AutomationsService.settledOf(run, await this.lastReplyAsync(run.replyId), this.timer.now());
       if (next === run)
         continue;
       isChanged = true;
@@ -252,8 +254,11 @@ export class AutomationsService implements IAutomationsService {
     const reply = await this.messages.findAsync(replyId);
     if (reply?.status !== MessageStatus.Moved)
       return reply;
-    const trigger = reply.inReplyTo;
-    return (await this.engine.listAutomationRepliesAsync(null)).find(t => t.inReplyTo === trigger) ?? reply;
+    let lastId = replyId;
+    for (const later of await this.messages.listOutlinesAsync(reply.chatId, reply.sequence))
+      if (later.inReplyTo === reply.inReplyTo && later.teammateId === reply.teammateId)
+        lastId = later.id;
+    return await this.messages.findAsync(lastId);
   }
 
   private static settledOf(run: AutomationRun, reply: Message | null, now: number): AutomationRun {
@@ -348,15 +353,19 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private requireNext(rule: AutomationRule, zone: string): number | null {
-    const next = rule.time?.nextAfter(this.timer.now(), zone) ?? null;
+    const next = AutomationsService.nextOf(rule, this.timer.now(), zone);
     if (!Object.isNull(rule.time) && Object.isNull(next))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.automationTimePassed, []);
     return next;
   }
 
+  private static nextOf(rule: AutomationRule, after: number, zone: string): number | null {
+    return rule.time?.nextAfter(after, zone) ?? null;
+  }
+
   private static timesUntil({ rule, zone }: StoredAutomation, dueAt: number, now: number): readonly number[] {
     const times: number[] = [];
-    for (let next = rule.time?.nextAfter(dueAt, zone) ?? null; !Object.isNull(next) && next <= now; next = rule.time?.nextAfter(next, zone) ?? null)
+    for (let next = AutomationsService.nextOf(rule, dueAt, zone); !Object.isNull(next) && next <= now; next = AutomationsService.nextOf(rule, next, zone))
       times.push(next);
     return times;
   }
