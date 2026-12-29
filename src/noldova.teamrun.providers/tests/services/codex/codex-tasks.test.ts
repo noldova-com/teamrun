@@ -24,6 +24,32 @@ import { WaitingCodex } from "../../fixtures/waiting-codex.fixture.js";
 @TestClass
 export class CodexTasksTests {
   @TestMethod
+  public async listsAgainForACommandStartedDuringTheFirstListing(): Promise<void> {
+    await using host = new CodexTestHost();
+    const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "joined" });
+    await client.start();
+    const listener = new RecordingTurnListener();
+    const threadId = "thread-1";
+    const tasks = new CodexTasks(client, threadId, listener, 5_000, () => Promise.resolve());
+    client.subscribe(tasks);
+    client.subscribe({
+      handleNotificationAsync: async (method: string): Promise<void> => {
+        if (method === Resources.itemStartedNotification) {
+          await tasks.handleNotificationAsync(Resources.itemCompletedNotification, JsonReader.fromValue({ threadId,
+            item: { id: "first", type: "commandExecution", status: "completed", exitCode: 0 } }));
+          tasks.finishTurn();
+        }
+      }
+    });
+    await tasks.handleNotificationAsync(Resources.itemStartedNotification, JsonReader.fromValue({ threadId,
+      item: { id: "first", type: "commandExecution", status: "inProgress", command: "npm start", processId: "p-1" } }));
+    await tasks.handleNotificationAsync(Resources.itemStartedNotification, JsonReader.fromValue({ threadId, item: { id: "said", type: "agentMessage" } }));
+
+    await host.programs.untilAsync(() => listener.taskStarts.length > 0 || tasks.isIdle, "The second command was not listed.");
+    Assert.areEqual(JSON.stringify(["tests"]), JSON.stringify(listener.taskStarts.map(t => t.taskId)));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async keepsTheCommandBusyUntilItsResultIsSaved(listing: boolean): Promise<void> {

@@ -4313,7 +4313,7 @@ export class CodexAdapterTests {
     await using host = new CodexTestHost();
     const end = host.directory.resolve("work-ended");
     const log = new RecordingLog();
-    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", TEAMRUN_FAKE_CODEX_LIST: lateList ? "held" : "",
+    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", TEAMRUN_FAKE_CODEX_LIST: lateList ? "holdRepeat" : "",
       TEAMRUN_FAKE_CODEX_COMMAND_END: end, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end };
     const adapter = host.createAdapter(environment, host.command, host.timings, host.timer, log);
     const first = new SavingTaskListener();
@@ -4321,28 +4321,34 @@ export class CodexAdapterTests {
     const provider = host.createProvider().withOwnMcpServers(true);
     const signal = new AbortController().signal;
     const start = host.createRequest(command ? "background" : "subAgentWakes", provider, "kept", null, null, null, "auto");
-    await adapter.runTurn(start, first, signal);
+    let state = "not started";
+    const describe = (step: string): string => step + " " + JSON.stringify({ command, lateList, starts: first.taskStarts.map(t => t.taskId),
+      ends: first.taskEnds.map(t => t.taskId), log: log.lines, reply: state, repeatList: existsSync(join(provider.profileDir, "repeat-list")) });
+    await Wait.namedAsync(() => describe("first turn"), () => adapter.runTurn(start, first, signal));
     if (lateList) {
       await host.programs.untilAsync(() => existsSync(join(provider.profileDir, "list")), "Codex did not request the terminal list.");
       Assert.areEqual(0, first.taskStarts.length);
       writeFileSync(join(provider.profileDir, "list-release"), "");
     }
-    await host.programs.untilAsync(() => first.taskStarts.length === 1, "The listener did not see the background task start.");
+    await host.programs.untilAsync(() => first.taskStarts.length === 1, () => describe("task start"));
     writeFileSync(end, "completed");
-    await first.untilAsync(() => first.taskEnds.length === 1);
+    await Wait.namedAsync(() => describe("task end"), () => first.untilAsync(() => first.taskEnds.length === 1));
     const next = new RecordingTurnListener();
     const request = host.createRequest("role-payload", provider.withOwnMcpServers(false), "kept", null, null, null, "read-only");
+    state = "pending";
     const reply = adapter.runTurn(request, next, signal);
+    void reply.then(() => { state = "fulfilled"; }, () => { state = "rejected"; });
     const waits = (): boolean => log.lines.includes(Resources.formatCodexWaitForWork("kept"));
     try {
-      await Wait.untilOrSettled(waits, reply);
-      Assert.isTrue(waits(), "The new server must wait while the result is being saved.");
+      await Wait.namedAsync(() => describe("wait for work log"), () => Wait.untilOrSettled(waits, reply));
+      Assert.isTrue(waits(), describe("The new server must wait while the result is being saved."));
       Assert.areEqual(0, next.starts.length);
     }
     finally {
       first.saved.resolve();
     }
-    Assert.areEqual(TurnOutcome.Completed, (await reply).outcome);
+    Assert.areEqual(TurnOutcome.Completed, (await Wait.namedAsync(() => describe("reply after save"), () => reply)).outcome);
+    Assert.isFalse(existsSync(join(provider.profileDir, "repeat-list")));
     Assert.isTrue(existsSync(join(provider.profileDir, "unsubscribed")));
     Assert.isFalse(next.details.some(t => t.kind === DetailKind.Note && t.text.includes("Background tasks")));
     const result = command ? "> done" : "notes.txt says hello.";
