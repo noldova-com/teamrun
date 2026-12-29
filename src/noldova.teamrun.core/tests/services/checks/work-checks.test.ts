@@ -6,20 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
+import { ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import {
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatRewindParams, DetailKind, Harness, type Message, MessageIdParams, MessageSendParams, PlanWindow,
-  PlanWindowName, PrivateFoldersParams, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
+  PlanWindowName, PrivateFoldersParams, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CheckedChat } from "../../fixtures/checked-chat.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import { HeldSave } from "../../fixtures/held-save.fixture.js";
 
 @TestClass
 export class WorkChecksTests {
@@ -285,10 +287,192 @@ export class WorkChecksTests {
     await WorkChecksTests.executeAsync(host, "UPDATE workChecks SET json = ?", [json]);
 
     const found = await work.checkOfAsync(reply);
-    await host.engine.acceptWorkCheckAsync(new MessageIdParams(reply.id));
 
     Assert.areEqual("Failed TeamRun was closed during it.", `${found.state} ${found.step}`);
-    Assert.areEqual("Accepted", (await work.checkOfAsync(reply)).state);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("the first reading")
+  @TestData("the second reading")
+  @TestData("the build")
+  @TestData("the tests")
+  public async endsBeforeARewindAndLeavesNothingBehind(step: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    const reply = await WorkChecksTests.reachAsync(work, step);
+    const [asked] = await work.messagesAsync();
+    Assert.isDefined(asked);
+    const turns = host.adapter.requests.length;
+
+    await host.engine.rewindAsync(new ChatRewindParams(work.chat.id, asked.id, true));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${step}: 0 0 false`, `${step}: ${[(await work.messagesAsync()).length, (await work.listAsync()).checks.length,
+      existsSync(join(work.folder, "src/cart.ts"))].join(" ")}`);
+    Assert.areEqual(turns, host.adapter.requests.length);
+    Assert.areEqual(host.commands.started.length === 0 ? 0 : 1, host.commands.started.at(-1)?.stops ?? 0);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async goesOnWhenARewindIsRefusedDuringTheRound(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    const reply = await WorkChecksTests.reachAsync(work, "the round");
+
+    await Assert.throwsAsync(() => host.engine.rewindAsync(new ChatRewindParams(work.chat.id, reply.id, false)), ReplyInProgressException);
+
+    Assert.areEqual("Running", (await work.checkOfAsync(reply)).state);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async changesNoCheckWhileTheChatGoesBack(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    await work.checkAsync(reply);
+    work.write({ "src/cart.ts": "other\n" });
+    const refused: string[] = [];
+    const listAsync = host.messages.listOutlinesAsync.bind(host.messages);
+    host.messages.listOutlinesAsync = async (...params: Parameters<typeof listAsync>) => {
+      for (const changeAsync of refused.length > 0 ? [] : [() => work.startAsync(reply), () => host.engine.acceptWorkCheckAsync(new MessageIdParams(reply.id)),
+        () => host.engine.sendWorkBackAsync(new WorkCheckSendBackParams(reply.id, "Please finish it."))])
+        refused.push((await Assert.throwsAsync(changeAsync, ServiceException)).message);
+      return listAsync(...params);
+    };
+
+    await host.engine.rewindAsync(new ChatRewindParams(work.chat.id, reply.id, false));
+
+    Assert.areEqual(Array.from({ length: 3 }, () => "The chat goes back to an earlier message now. Try again when it has.").join("|"), refused.join("|"));
+    Assert.areEqual(0, (await work.listAsync()).checks.length);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async asksTheAuthorNothingWhenItIsStoppedWhileTheRequestIsSaved(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([CheckedChat.fault]);
+    const reply = await work.replyAsync();
+    using held = new HeldSave(host.context.database.connection, "INSERT INTO messages");
+    await work.startAsync(reply);
+    await held.reached.promise;
+
+    await host.engine.stopWorkCheckAsync(new MessageIdParams(reply.id));
+    held.release();
+    const check = await work.checkOfAsync(reply);
+    await host.engine.shutdown();
+
+    Assert.areEqual("Stopped It was stopped.", `${check.state} ${check.step}`);
+    Assert.areEqual("1 1", `${(await work.messagesAsync()).length} ${host.adapter.requests.length}`);
+  }
+
+  @TestMethod
+  @TestData("stopped", "Stopped")
+  @TestData("without an answer", "Failed")
+  @TestData("cut off by TeamRun's end", "Failed")
+  public async acceptsNoUnfinishedCheckAndStartsAnotherAfterIt(what: string, state: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    const reply = await work.replyAsync();
+    work.other.holdUntilAbort = what === "stopped";
+    await work.startAsync(reply);
+    if (what === "stopped")
+      await host.engine.stopWorkCheckAsync(new MessageIdParams(reply.id));
+    const ended = await work.endedAsync(reply);
+    if (what === "cut off by TeamRun's end")
+      await WorkChecksTests.executeAsync(host, "UPDATE workChecks SET json = ?",
+        [JSON.stringify({ check: { ...ended.toJson(), state: "Running" }, folder: work.folder, marks: [], open: [] })]);
+    const found = await work.checkOfAsync(reply);
+
+    const refused = await Assert.throwsAsync(() => host.engine.acceptWorkCheckAsync(new MessageIdParams(reply.id)), ServiceException);
+    work.other.holdUntilAbort = false;
+    work.write({ "src/cart.ts": "other\n" });
+    work.other.detailTexts = [CheckedChat.answerOf([])];
+    const again = await work.checkAsync(reply);
+
+    Assert.areEqual(`${what}: ${state} The check didn't finish, so there is nothing to accept. Done`,
+      `${what}: ${found.state} ${refused.message} ${again.state}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("sent back", "INSERT INTO messages")
+  @TestData("accepted", "INSERT INTO workChecks")
+  public async keepsTheNewCheckThatIsStartedWhileTheOldOneIsChanged(what: string, statement: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([], []);
+    const reply = await work.replyAsync();
+    const old = await work.checkAsync(reply);
+    work.write({ "src/cart.ts": "other\n" });
+    using held = new HeldSave(host.context.database.connection, statement);
+    const order: string[] = [];
+
+    const changing = (what === "accepted" ? host.engine.acceptWorkCheckAsync(new MessageIdParams(reply.id))
+      : host.engine.sendWorkBackAsync(new WorkCheckSendBackParams(reply.id, "Please finish it."))).then(() => order.push(what));
+    await held.reached.promise;
+    const starting = host.engine.startWorkCheckAsync(new WorkCheckStartParams(reply.id, work.checker.id, false, "")).then(() => order.push("started"));
+    held.release();
+    await Promise.all([changing, starting]);
+    const check = await work.endedAsync(reply);
+
+    Assert.areEqual(`${what},started`, order.join());
+    Assert.areEqual("Done true", `${check.state} ${check.at > old.at}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async sendsWorkBackOnlyToItsAuthorWhoeverTheWordsName(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    await work.checkAsync(reply);
+
+    await host.engine.sendWorkBackAsync(new WorkCheckSendBackParams(reply.id, "Please check with @Bob"));
+    await host.engine.waitForIdle();
+    const sent = (await work.messagesAsync()).at(-1);
+
+    Assert.areEqual("Please check with @Bob 0", `${CheckedChat.textOf(sent)} ${sent?.mentions.length}`);
+    Assert.areEqual("2 1", `${host.adapter.requests.length} ${work.other.requests.length}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("before the first reading", 0)
+  @TestData("during the round", 1)
+  public async endsWhenTheCheckerMovedToAnotherProvider(when: string, readings: number): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([CheckedChat.fault], []);
+    const reply = await work.replyAsync();
+    const third = new FakeProviderAdapter("third");
+    third.descriptor = ProviderKind.fromJson({ ...third.descriptor.toJson(), displayName: "Third provider" });
+    third.modeIds = ["read"];
+    third.readOnlyModes = ["read"];
+    host.registry.register(third);
+    const { id } = await host.createProviderAsync("third", "Third");
+    const moveAsync = (): Promise<unknown> => host.teammates.updateAsync(
+      new TeammateUpdateParams(work.checker.id, undefined, undefined, id, undefined, undefined, undefined));
+    const findAsync = host.messages.findAsync.bind(host.messages);
+    if (when === "during the round")
+      host.adapter.steps = [moveAsync];
+    if (when === "before the first reading")
+      host.messages.findAsync = async (...params: Parameters<typeof findAsync>) => {
+        if (params[0] === reply.inReplyTo)
+          await moveAsync();
+        return findAsync(...params);
+      };
+
+    const check = await work.checkAsync(reply);
+
+    Assert.areEqual(`${when}: Failed Bob uses another provider now. Start the check again if that one may read the change.`,
+      `${when}: ${check.state} ${check.step}`);
+    Assert.areEqual(`${readings} 0`, `${work.other.requests.length} ${third.requests.length}`);
     await host.engine.shutdown();
   }
 

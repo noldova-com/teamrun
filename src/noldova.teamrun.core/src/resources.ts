@@ -352,7 +352,8 @@ export class Resources {
   public static readonly workCheckHeld: string = "TeamRun holds all teammates now, so no check can start.";
   public static readonly workCheckReplyRuns: string = "The reply is still being written.";
   public static readonly workCheckNotFound: string = "This check isn't there any more.";
-  public static readonly workCheckSentBack: string = "This work is on its way back already.";
+  public static readonly workCheckUnfinished: string = "The check didn't finish, so there is nothing to accept.";
+  public static readonly workCheckRewinds: string = "The chat goes back to an earlier message now. Try again when it has.";
   public static readonly workCheckFilesNotKept: string = "The files from before this reply weren't kept, so TeamRun can't tell what changed.";
   public static readonly workCheckNoChange: string = "The files are the same as before this reply.";
   public static readonly workCheckNothingShown: string = "TeamRun can't show the text of any file that this reply changed, so there is nothing to check.";
@@ -6049,6 +6050,10 @@ export class Resources {
 
   public static formatWorkCheckGone(name: string): string {
     return `${name} can't answer now.`;
+  }
+
+  public static formatWorkCheckMoved(name: string): string {
+    return `${name} uses another provider now. Start the check again if that one may read the change.`;
   }
 
   public static formatWorkCheckBroken(name: string): string {

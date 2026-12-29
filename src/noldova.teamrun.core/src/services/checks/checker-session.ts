@@ -53,7 +53,7 @@ export class CheckerSession {
   }
 
   private async turnAsync(question: string, freshPrompt: string): Promise<CheckerReading | null> {
-    const { check: { chatId, checker, checkerId }, signal } = this.running;
+    const { check: { chatId, checker, checkerId, provider: chosen }, signal } = this.running;
     const teammate = await this.services.teammates.findAsync(checkerId);
     if (Object.isNull(teammate))
       throw new WorkCheckException(Resources.formatWorkCheckGone(checker));
@@ -61,10 +61,12 @@ export class CheckerSession {
     const provider = await this.services.providers.findAsync(providerId);
     if (Object.isNull(provider) || !this.callbacks.canReply(provider))
       throw new WorkCheckException(Resources.formatWorkCheckGone(checker));
+    const adapter = this.services.registry.get(provider.kind);
+    if (adapter.descriptor.displayName !== chosen)
+      throw new WorkCheckException(Resources.formatWorkCheckMoved(checker));
     if (provider.id !== this.providerId)
       this.session = null;
     this.providerId = provider.id;
-    const adapter = this.services.registry.get(provider.kind);
     const mode = CheckerSession.readingModeOf(adapter);
     if (Object.isNull(mode))
       throw new WorkCheckException(Resources.formatWorkCheckGone(checker));
