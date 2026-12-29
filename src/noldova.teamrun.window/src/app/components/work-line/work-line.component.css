@@ -599,7 +599,7 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
 }
 
 .work-body > nol-teamrun-activity-block ::ng-deep > .calls .call-glyph {
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
 }
 
 .work-body > nol-teamrun-activity-block.single ::ng-deep > .calls .call-row {

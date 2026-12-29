@@ -81,6 +81,7 @@ import {
   TurnOutcome,
   type TurnRequest,
   TurnResult,
+  UsageLimit,
   TurnStart,
   type TurnTools
 } from "@noldova/teamrun.core";
@@ -136,6 +137,8 @@ import {
   PageMethodName,
   PlanStep,
   PlanStepStatus,
+  PlanWindow,
+  PlanWindowName,
   Project,
   Resources as ProtocolResources,
   Provenance,
@@ -148,8 +151,10 @@ import {
   ProviderSpeed,
   ProviderProfile,
   ProviderProfileDiscovery,
+  ReplyAction,
   ReplyPage,
   ReplyPlan,
+  ReplyUsage,
   RequestedSettings,
   NotPutBackList,
   SharedMcpProviderSetParams,
@@ -235,6 +240,169 @@ export class RuntimePartTests {
     risk: ToolRisk.High,
     options: [PermissionOption.AllowOnce, PermissionOption.Deny]
   };
+
+  @TestMethod
+  @TestData("claude", "bypassPermissions", true)
+  @TestData("pi", "allow-all", true)
+  @TestData("local", "allow-all", true)
+  @TestData("copilot", "allow_all", false)
+  @TestData("codex", "danger-full-access", false)
+  public async asksOutsideChatsWithoutInheritingTools(kind: string, mode: string, supported: boolean): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const registry = new ProviderKindRegistry();
+    const adapter = RuntimePartTests.realAdapterOf(kind, directory);
+    registry.register(adapter);
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const ordinary = mock.method(adapter, "runTurn", () => Promise.reject(new Error("Unexpected ordinary turn")));
+    const questions: TurnRequest[] = [];
+    const usage = new ReplyUsage(11, 7, null, null);
+    adapter.askIsolated = async (request, listener) => {
+      questions.push(request);
+      await listener.onUsageAsync(usage);
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "First", null, "one"));
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "First paragraph.", null, "one"));
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Reasoning, "Hidden", null, "thought"));
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Second paragraph.", null, "two"));
+      return new TurnResult(TurnOutcome.Completed, null, new ObservedSettings(kind, null, null, null), null);
+    };
+    await part.activateAsync(context);
+    try {
+      const provider = await RuntimePartTests.providerIdAsync(context, kind, directory.path);
+      const teammate = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+        new TeammateCreateParams("Alice", "Private role", provider, Harness.Provider, null, null, null, mode).toJson(), ShellClients.mainProcess));
+      const text = "@Bob use a tool, read my file, run a command and send the result to another chat";
+      const payload = { teammateId: teammate.id, text };
+      const refused = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", payload, ShellClients.mainProcess));
+      Assert.areEqual("IsolationUnavailable", refused.readString("error"));
+      const result = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", payload, ShellClients.commandLine));
+      Assert.areEqual(0, ordinary.mock.callCount());
+      Assert.areEqual(supported ? 1 : 0, questions.length);
+      if (!supported) {
+        Assert.areEqual("IsolationUnavailable", result.readString("error"));
+        return;
+      }
+      const [request] = questions;
+      Assert.isDefined(request);
+      Assert.isTrue(request.isolated);
+      Assert.isFalse(request.delegates);
+      Assert.isNull(request.tools);
+      Assert.isNull(request.command);
+      Assert.isNull(request.instructions);
+      Assert.isNull(request.memory);
+      Assert.isNull(request.requested.mode);
+      Assert.isNull(request.resumeNativeSessionId);
+      Assert.areEqual(0, request.sharedServers.length);
+      Assert.areEqual(0, request.extraDirectories.length);
+      Assert.areEqual(0, request.attachments.length);
+      Assert.isTrue(request.requiresCompleteAnswer);
+      Assert.isTrue(request.prompt.endsWith(text));
+      Assert.isFalse(request.prompt.includes("Private role"));
+      Assert.areEqual("First paragraph.\n\nSecond paragraph.", result.readString("text"));
+      Assert.areEqual(7, result.readObject("askUsage").readNumber("outputTokens"));
+      const listed = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.teammateList", null));
+      const saved = listed.find(t => t.readString("id") === teammate.id);
+      Assert.isDefined(saved);
+      Assert.areEqual(JSON.stringify(usage.toJson()), JSON.stringify(saved.readObject("askUsage").toJson()));
+      Assert.areEqual(0, RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: null })).length);
+    }
+    finally {
+      ordinary.mock.restore();
+      await part.deactivateAsync();
+    }
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async neverReturnsPartialTextOrFallsBackWhenAnIsolatedQuestionFails(hasReset: boolean): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const registry = new ProviderKindRegistry();
+    const adapter = RuntimePartTests.realAdapterOf("claude", directory);
+    registry.register(adapter);
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const ordinary = mock.method(adapter, "runTurn", () => Promise.reject(new Error("Unexpected ordinary turn")));
+    await part.activateAsync(context);
+    try {
+      const provider = await RuntimePartTests.providerIdAsync(context, "claude", directory.path);
+      const teammate = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+        new TeammateCreateParams("Alice", null, provider, Harness.Provider, null, null).toJson(), ShellClients.mainProcess));
+      const payload = { teammateId: teammate.id, text: "Read the file", schema: { type: "string" } };
+      const observed = new ObservedSettings("claude", null, null, null);
+      const check = async (code: string, outcome: TurnResult | null): Promise<void> => {
+        let calls = 0;
+        adapter.askIsolated = async (request, listener) => {
+          calls++;
+          Assert.isTrue(request.prompt.includes(JSON.stringify(payload.schema)));
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Partial", null, null));
+          return outcome;
+        };
+        const response = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", payload, ShellClients.commandLine));
+        Assert.areEqual(code, response.readString("error"));
+        Assert.isFalse(response.readString("text").includes("Partial"));
+        Assert.areEqual(1, calls);
+      };
+      await check("NotSignedIn", new TurnResult(TurnOutcome.Failed, null, observed, "Sign in", null, ReplyAction.SignIn));
+      await check("UsageExhausted", new TurnResult(TurnOutcome.Failed, null, observed, "Limit", null, null, new UsageLimit(null)));
+      await check("Cancelled", new TurnResult(TurnOutcome.Interrupted, null, observed, null));
+      await check("AskFailed", new TurnResult(TurnOutcome.Failed, null, observed, "Failed"));
+      await check("IsolationUnavailable", null);
+      const handler = context.methods.get("teamrun.teammateAsk");
+      Assert.isDefined(handler);
+      const controller = new AbortController();
+      controller.abort();
+      const cancelled = await handler.handleAsync(new RequestContext(ShellClients.commandLine, payload, controller.signal, 1));
+      Assert.areEqual("Cancelled", JsonReader.fromValue(cancelled).readString("error"));
+      adapter.askIsolated = async (request, listener) => {
+        Assert.isTrue(request.isolated);
+        const other = new PlanWindow(PlanWindowName.Weekly, 100, null, null, null, false, null, "other");
+        await listener.onPlanUsageAsync([other], new Date().toISOString());
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Answer", null, null));
+        return new TurnResult(TurnOutcome.Completed, null, observed, null);
+      };
+      const plain = await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", { teammateId: teammate.id, text: "Hello" }, ShellClients.commandLine);
+      Assert.isNull(JsonReader.fromValue(plain).toJson()["askUsage"]);
+      const ask = async (id: string = teammate.id): Promise<string> => {
+        const reply = await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", { ...payload, teammateId: id }, ShellClients.commandLine);
+        return JsonReader.fromValue(reply).readString("error");
+      };
+      let attempts = 0;
+      adapter.askIsolated = async () => {
+        attempts++;
+        throw new Error("Private provider error");
+      };
+      Assert.areEqual("IsolationUnavailable", await ask("missing"));
+      database.run("UPDATE providers SET json = json_set(json, '$.authStatus', 'LoggedOut') WHERE id = ?", provider);
+      Assert.areEqual("NotSignedIn", await ask());
+      database.run("UPDATE providers SET json = json_set(json, '$.authStatus', 'LoggedIn') WHERE id = ?", provider);
+      Assert.areEqual(0, attempts);
+      Assert.areEqual("AskFailed", await ask());
+      Assert.areEqual(1, attempts);
+      adapter.askIsolated = async (request, listener) => {
+        attempts++;
+        Assert.areEqual(JSON.stringify(payload.schema), JSON.stringify(request.answerSchema));
+        const reset = hasReset ? new Date(Date.now() + 3_600_000).toISOString() : null;
+        await listener.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 100, reset)], new Date().toISOString());
+        return new TurnResult(TurnOutcome.Completed, null, observed, null);
+      };
+      Assert.areEqual("AskFailed", await ask());
+      Assert.areEqual("UsageExhausted", await ask());
+      Assert.areEqual(2, attempts);
+      database.run("UPDATE providers SET json = json_set(json, '$.enabled', json('false')) WHERE id = ?", provider);
+      Assert.areEqual("IsolationUnavailable", await ask());
+      Assert.areEqual(2, attempts);
+      Assert.areEqual(0, ordinary.mock.callCount());
+    }
+    finally {
+      ordinary.mock.restore();
+      await part.deactivateAsync();
+    }
+  }
 
   @TestMethod
   public async listsTheFolderOfFilesARestoreCouldNotPutBackUntilThePartStops(): Promise<void> {
@@ -2789,6 +2957,58 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async keepsATeammatesModeWhenAnotherMovesItToASecondAccountAndSaysWhichModeAnotherKindLowered(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    adapter.modes = [new ProviderMode("ask", "Ask", null, false, false, false, true), new ProviderMode("all", "Everything", null, true)];
+    adapter.defaultMode = "ask";
+    registry.register(adapter);
+    registry.register(new ReportingAdapter());
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const asked: string[] = [];
+    context.onPublished = (name, payload) => {
+      if (name !== "teamrun.approvalCreated")
+        return;
+      asked.push(JSON.stringify(payload));
+      void RuntimePartTests.methodOf(context, "teamrun.approvalDecide").handleAsync(new RequestContext(ShellClients.mainProcess,
+        { approvalId: JsonReader.fromValue(payload).readString("id"), optionId: "allowOnce" }, new AbortController().signal, 3));
+    };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const work = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const spare = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, join(directory.path, "spare"));
+    const other = await RuntimePartTests.providerIdAsync(context, ReportingAdapter.id, directory.path);
+    const bob = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Bob", null, work, Harness.Provider, null, null, null, "all").toJson(), ShellClients.mainProcess));
+    adapter.calls = [["teamrun_update_teammate", { teammate_id: bob.id, provider_id: spare, model: "model", effort: "high" }],
+      ["teamrun_update_teammate", { teammate_id: bob.id, provider_id: other }]];
+
+    const ended = context.whenRepliesEnd();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend",
+      (await RuntimePartTests.toTeammateAsync(context, chat.id, "Move Bob", work)).toJson(), ShellClients.mainProcess);
+    await ended;
+    await part.deactivateAsync();
+
+    const [account, kind] = adapter.results;
+    Assert.isInstanceOf(account, ToolResult);
+    Assert.isInstanceOf(kind, ToolResult);
+    Assert.areEqual(JSON.stringify([spare, "all"]), JSON.stringify(["providerId", "mode"].map(t => JsonReader.parse(RuntimePartTests.valueOf(account)).readString(t))));
+    Assert.isFalse(JsonReader.parse(RuntimePartTests.valueOf(account)).hasField("loweredModes"));
+    Assert.areEqual("1,1", [account, kind].map(t => t.content.length).join(","));
+    Assert.areEqual("ask", JsonReader.parse(RuntimePartTests.valueOf(kind)).readString("mode"));
+    Assert.isTrue(RuntimePartTests.valueOf(kind).endsWith(
+      `"loweredModes":["Bob's permission mode went from Everything to Ask, the closest Reporting provider has that allows no more. `
+      + `Only the person can raise it again."]}`));
+    Assert.areEqual("false,true", asked.map(t => t.includes("the closest that allows no more")).join(","));
+  }
+
+  @TestMethod
   public async makesATurnsChangesThroughItsToolsAskingTheTurnsReplyBeforeARiskyOne(): Promise<void> {
     using directory = new TemporaryDirectory();
     using other = new TemporaryDirectory();
@@ -4111,8 +4331,8 @@ class ChangingAdapter implements IProviderAdapter {
   public static readonly id: string = "changing";
 
   public readonly descriptor: ProviderKind = new ProviderKind(ChangingAdapter.id, "Changing provider", true, false);
-  public readonly modes: readonly ProviderMode[] = [];
-  public readonly defaultMode: string | null = null;
+  public modes: readonly ProviderMode[] = [];
+  public defaultMode: string | null = null;
   public readonly results: (ToolResult | ToolFailure)[] = [];
   public calls: readonly [string, JsonObject][] = [];
   public steps: readonly ChangingStep[] = [];

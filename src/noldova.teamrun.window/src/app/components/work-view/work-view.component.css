@@ -117,7 +117,7 @@
 
 .arrow,
 .chat {
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
 }
 
 .chat {

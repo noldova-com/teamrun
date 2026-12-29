@@ -11,6 +11,7 @@ import { Department, EventName, MethodName, OrganizationParent, TeammatePlacemen
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
+import { IconColor } from "../../../fixtures/icon-color.fixture";
 import { OrganizationCardPart } from "../../../fixtures/organization-card-part.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SelectChoice } from "../../../fixtures/select-choice.fixture";
@@ -29,7 +30,7 @@ describe("OrganizationCardComponent", () => {
     part.release();
   });
 
-  it("shows its teammate's name to message them, role, model and effort, and that nothing runs, with no edit controls", async () => {
+  it("shows its teammate's name to message them, role, model and effort, and that nothing runs with an icon in the icon color, with no edit controls", async () => {
     part = await OrganizationCardPart.createAsync(organization, design, false);
     const shown = [part.one("button.name").getAttribute("aria-label"), part.text(".role"), part.text(".model"), part.text(".now-text"),
       part.root.querySelector(".now-for"), part.root.querySelectorAll(".remove, .remove-from-organization, .move").length];
@@ -37,6 +38,7 @@ describe("OrganizationCardComponent", () => {
     part.one("button.name").click();
 
     expect([shown, part.messages]).toEqual([["Message Alice", "Review", "gpt-5 · high", "Nothing running", null, 0], 1]);
+    await IconColor.expectAsync(part.one(".now-icon"));
   });
 
   it("is 15rem wide, with its name inside it before its menu button", async () => {

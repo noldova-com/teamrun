@@ -25,6 +25,7 @@ import { RelativePathCase } from "../../../fixtures/relative-path-case.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
 import { ShownPath } from "../../../fixtures/shown-path.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("EditedFilesComponent", () => {
@@ -453,7 +454,7 @@ describe("EditedFilesComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("fills its folding summary row with the hover color, inside the card's rounded corners, while the pointer is over it, and clear at rest", async () => {
+    it("fills its folding summary row with the hover color, inside the card's rounded corners, while the pointer is over it, and clear at rest, with its chevron in the icon color", async () => {
       const edits = [EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")])];
       const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
       const header = files.button("button.header");
@@ -462,6 +463,8 @@ describe("EditedFilesComponent", () => {
       const park = await AppearanceFixture.parkPointerAsync();
       try {
         expect(getComputedStyle(header).backgroundColor).toMatch(/, 0\)$/);
+        if (forcedColors === "none")
+          expect(getComputedStyle(PartReads.one(header, ".chevron")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
       } finally {
         park.remove();
       }
@@ -546,6 +549,8 @@ describe("EditedFilesComponent", () => {
         expect(opened?.backgroundColor).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "panel"));
         expect([closed?.backgroundColor, getComputedStyle(files.element).backgroundColor])
           .toEqual(["rgba(0, 0, 0, 0)", AppearanceFixture.readColor(FixtureTheme.theme, mode, "raised")]);
+        (await AppearanceFixture.parkPointerAsync()).remove();
+        expect(getComputedStyle(files.one(".glyph")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
       }
       RowSize.expectCorners(Required.of(files.all(".files > li")[0]));
     });
@@ -724,7 +729,7 @@ describe("EditedFilesComponent", () => {
       AppearanceFixture.expectPixels(box(directory).left, box(path).left);
       AppearanceFixture.expectPixels(fileName.getBoundingClientRect().left, box(directory).right);
       AppearanceFixture.expectPixels(middle(fileName.getBoundingClientRect()), middle(box(directory)));
-      expect(getComputedStyle(directory).color).toBe(getComputedStyle(glyph).color);
+      expect(getComputedStyle(directory).color).toBe(forcedColors === "active" ? getComputedStyle(glyph).color : TokenColor.read("--nol-text-muted", directory));
       if (forcedColors === "none")
         expect(getComputedStyle(directory).color).not.toBe(getComputedStyle(path).color);
       const kind = PartReads.one(name, ".kind");

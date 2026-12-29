@@ -119,8 +119,12 @@ export class ReplySustain {
     const renewed = Object.isNull(teammate) ? null : await this.renewedOfAsync(item, teammate);
     if (Object.isNull(teammate) || (!teammate.sustain && Object.isNull(renewed)))
       return null;
-    return this.choiceOfAsync(teammate, renewed ?? item.provenance.requested, reply.chatId, await this.answersOutsideAsync(reply),
+    return this.choiceOfAsync(teammate, await this.preparedOfAsync(item, teammate), reply.chatId, await this.answersOutsideAsync(reply),
       await this.attempts.triedAsync(item.chain, teammate.id));
+  }
+
+  private async preparedOfAsync(item: ReplyWork, teammate: Teammate): Promise<RequestedSettings> {
+    return await this.renewedOfAsync(item, teammate) ?? item.provenance.requested;
   }
 
   private async renewedOfAsync(item: ReplyWork, chosen: Teammate): Promise<RequestedSettings | null> {
@@ -216,9 +220,8 @@ export class ReplySustain {
     const called = await this.chats.teammateInAsync(teammate, item.message.chatId);
     const pinned = (await this.chats.findMemberAsync(place))?.worksOn ?? null;
     if (!Object.isNull(pinned)) {
-      if (await this.sustain.holdsChoiceAsync(called, pinned))
+      if (await this.sustain.holdsChoiceAsync(called, pinned) || !await this.dropChoiceAsync(place, pinned))
         return;
-      await this.chats.setMemberWorksOnAsync(place, null);
       this.events.publish(new Event(EventName.StateInvalidated, null));
     }
     if (!teammate.isWorkingOn(worksOn) || !Object.isNull(called.ownEntry) || teammate.fallbacks.length === 0 && !teammate.worksOnChosen)
@@ -229,6 +232,16 @@ export class ReplySustain {
       ?? new TeammateFallback(teammate.providerId, teammate.model, teammate.effort);
     if (!await this.sustain.isEntryOutAsync(entry) && await this.teammates.setWorksOnAsync(teammate, entry))
       this.events.publish(new Event(EventName.StateInvalidated, null));
+  }
+
+  private async dropChoiceAsync(place: ChatMemberParams, ended: TeammateFallback): Promise<boolean> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const now = (await this.chats.findMemberAsync(place, transaction))?.worksOn ?? null;
+      if (Object.isNull(now) || !now.equals(ended))
+        return false;
+      await this.chats.setMemberWorksOnAsync(place, null, transaction);
+      return true;
+    });
   }
 
   private async leftModelAsync(reply: Message, left: Provider, own: TeammateFallback): Promise<string | null> {
@@ -330,7 +343,7 @@ export class ReplySustain {
     const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply));
     for (const id of unkept)
       tried.add(id);
-    const prepared = await this.renewedOfAsync(item, called) ?? item.provenance.requested;
+    const prepared = await this.preparedOfAsync(item, called);
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
     const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
     const summary = await context.compactedAsync(failed, failed)

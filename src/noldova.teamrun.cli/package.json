@@ -26,6 +26,11 @@
     "**/*.js.map",
     "api/index.d.ts"
   ],
+  "noldova": {
+    "isolatedTests": [
+      "services/app-image-ask-command.test.ts"
+    ]
+  },
   "dependencies": {
     "@noldova/teamrun.protocol": "__VERSION__"
   },

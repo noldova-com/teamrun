@@ -112,6 +112,9 @@ describe("CheckpointNoteComponent", () => {
       const row = card.one(".nol-teamrun-checkpoint-note-setting");
       const space = AppearanceFixture.measureLook("space-3");
 
+      if (forcedColors !== "active")
+        expect(getComputedStyle(card.one(".nol-teamrun-checkpoint-note-setting .nol-teamrun-checkpoint-note-glyph")).color)
+          .toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "icon-color"));
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       expect(space).toBeGreaterThan(0);
       AppearanceFixture.expectPixels(warning.left, outer.left + border + space);

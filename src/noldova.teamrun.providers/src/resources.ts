@@ -325,6 +325,7 @@ export class Resources {
   public static readonly piAssistantRole: string = "assistant";
   public static readonly piUserRole: string = "user";
   public static readonly piErrorStopReason: string = "error";
+  public static readonly piLengthStopReason: string = "length";
   public static readonly piHandledDisposition: string = "handled";
   public static readonly piImageType: string = "image";
   public static readonly piBase64Encoding: BufferEncoding = "base64";
@@ -367,6 +368,7 @@ export class Resources {
   public static readonly piChooseModel: string = "Pi has no default model yet: choose a model in Pi, then check again.";
   public static readonly piSignInUnavailable: string = "Pi signs in in a terminal: choose Sign in, which opens pi, and type /login there.";
   public static readonly piNoResult: string = "Pi ended the turn without a result.";
+  public static readonly piIncompleteAnswer: string = "Pi reached its output limit before finishing the answer.";
   public static readonly piCompacted: string = "Pi compacted its context.";
   public static readonly piForkCancelled: string = "A Pi extension cancelled the fork.";
   public static readonly piAlreadyStarted: string = "Pi has already started.";
@@ -1533,6 +1535,8 @@ export class Resources {
   public static readonly claudeTodoToolsVariable: string = "CLAUDE_CODE_ENABLE_TODO_TOOLS";
   public static readonly enabledValue: string = "1";
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
+  public static readonly claudeAttachmentsOffVariable: string = "CLAUDE_CODE_DISABLE_ATTACHMENTS";
+  public static readonly claudeIsolatedVersion: string = "2.1.290";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
   public static readonly claudeSettingsArgument: string = "--settings";
   public static readonly claudeSettingsDelivery: "argv" = "argv";

@@ -100,7 +100,7 @@
 
 .nol-teamrun-answer-folder-glyph {
   flex: none;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
 }
 

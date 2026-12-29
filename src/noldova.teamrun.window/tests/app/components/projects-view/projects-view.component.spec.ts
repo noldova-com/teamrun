@@ -3088,7 +3088,7 @@ describe("ProjectsViewComponent", () => {
         : [theme("text-muted"), theme("text-muted"), theme("text"), theme("text")]);
     });
 
-    it("stands each group's caret a quarter rem after its title, at the kit's section-header caret size in the title's text colour and centred on it, pointing down while open and turned a quarter while closed", async () => {
+    it("stands each group's caret a quarter rem after its title, at the kit's section-header caret size in the icon colour, or in the title's when forced, and centred on it, pointing down while open and turned a quarter while closed", async () => {
       conversations = [SampleData.conversation, second, scratch];
       await create();
       await choose(conversationRow(second.title), Resources.pinLabel);
@@ -3097,13 +3097,14 @@ describe("ProjectsViewComponent", () => {
       const height = box(projects).height;
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+      (await AppearanceFixture.parkPointerAsync()).remove();
       for (const label of [Resources.pinnedTitle, Resources.projectsViewTitle, Resources.chatsTitle]) {
         const caret = part(header(label), ".nol-section-header-caret");
         const title = part(header(label), ".nol-section-header-label");
         AppearanceFixture.expectPixels(box(caret).left - box(title).right, space(1));
         AppearanceFixture.expectPixels(box(caret).width, AppearanceFixture.measureLook("section-header-caret"));
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(caret).fontSize), AppearanceFixture.measureLook("section-header-caret"));
-        expect(getComputedStyle(caret).color).toBe(getComputedStyle(title).color);
+        expect(getComputedStyle(caret).color).toBe(forcedColors === "active" ? getComputedStyle(title).color : AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
         AppearanceFixture.expectPixels(box(caret).top + box(caret).height / 2, box(title).top + box(title).height / 2);
         expect(getComputedStyle(caret).rotate).toBe("none");
       }

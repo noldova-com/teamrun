@@ -226,7 +226,10 @@ describe("HistoryMessageComponent", () => {
     fixture.detectChanges();
   };
   const frames = async (done: () => boolean): Promise<void> => {
-    for (let frame = 0; frame < 600 && !done(); frame++) {
+    const end = performance.now() + FrameWait.hangGuard;
+    for (let frame = 0; !done(); frame++) {
+      if (frame >= 600 && performance.now() >= end)
+        throw new Error(`Still waiting after ${frame} frames for ${done}, with the step title "${textOf(".activity-step-title")}".`);
       await new Promise(resolve => requestAnimationFrame(resolve));
       fixture.detectChanges();
     }
@@ -1464,6 +1467,25 @@ describe("HistoryMessageComponent", () => {
       expect(box(".activity-step").bottom).toBeLessThanOrEqual(Math.min(box(".nol-message-content").bottom, box(".nol-message-footer").top) + 0.5);
       expect(Math.abs(middleOf(icon) - middleOf(box(".activity-step-title")))).toBeLessThanOrEqual(1);
       expect(icon.width / rem).toBeCloseTo(1, 2);
+    });
+
+    it("draws the icon at the icon's size where the spinner's is another, in a step that opens and in one that doesn't", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      const sizes = (selector: string): readonly number[] => {
+        const icon = one(`${selector} .activity-step-glyph`);
+        return [icon.getBoundingClientRect().width, Number.parseFloat(getComputedStyle(icon).fontSize)];
+      };
+      const icon = AppearanceFixture.measureLook("icon");
+      render(running(ls));
+      const opens = sizes(".step-live-toggle");
+      fixture.destroy();
+      render(running(detail(0, DetailKind.Reasoning, "Checking the build.")));
+      const plain = sizes(".step-live-words");
+
+      expect(icon).not.toBe(AppearanceFixture.measureLook("spinner"));
+      for (const size of [...opens, ...plain])
+        AppearanceFixture.expectPixels(size, icon);
     });
 
     it("keeps a long title on one line, cut with an ellipsis inside the reply, with the whole title still in the page", async () => {

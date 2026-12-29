@@ -37,6 +37,7 @@ export class PiTurn {
   private readonly approvedTools: readonly string[];
   private readonly scratch: string | null;
   private readonly timer: ITimer;
+  private readonly requiresCompleteAnswer: boolean;
   private readonly settled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly approvals: Map<string, AbortController> = new Map();
   private readonly toolCalls: Map<string, TypedCall> = new Map();
@@ -55,13 +56,14 @@ export class PiTurn {
   private failures: unknown[] = [];
 
   public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools: readonly string[] = [],
-    scratch: string | null = null, timer: ITimer = new NodeTimer()) {
+    scratch: string | null = null, timer: ITimer = new NodeTimer(), requiresCompleteAnswer: boolean = false) {
     this.listener = listener;
     this.stream = stream;
     this.reply = reply;
     this.approvedTools = approvedTools;
     this.scratch = scratch;
     this.timer = timer;
+    this.requiresCompleteAnswer = requiresCompleteAnswer;
   }
 
   public get outcome(): TurnOutcome | null {
@@ -231,7 +233,9 @@ export class PiTurn {
     await this.stream.flushAsync();
     if (PiTurn.field(message, Resources.roleField) !== Resources.piAssistantRole)
       return;
-    this.currentError = PiTurn.field(message, Resources.piStopReasonField) === Resources.piErrorStopReason ? PiTurn.text(message, Resources.piErrorMessageField) : null;
+    const reason = PiTurn.field(message, Resources.piStopReasonField);
+    this.currentError = reason === Resources.piErrorStopReason ? PiTurn.text(message, Resources.piErrorMessageField)
+      : this.requiresCompleteAnswer && reason === Resources.piLengthStopReason ? Resources.piIncompleteAnswer : null;
     const usage = message.hasField(Resources.usageField) ? message.readNullableObject(Resources.usageField) : null;
     if (Object.isNull(usage))
       return;
