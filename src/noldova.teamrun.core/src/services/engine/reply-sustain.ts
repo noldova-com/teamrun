@@ -295,6 +295,8 @@ export class ReplySustain {
     const order = Object.isNull(member?.worksOn ?? null) && !teammate.worksOnChosen ? await this.orders.followedByAsync(teammate) : null;
     if (Object.isNull(order) || left.id === provider.id || !order.accounts.includes(left.id) || !order.accounts.includes(provider.id))
       return null;
+    if (provider.id !== order.inUse && !Object.isNull(order.inUse) && await this.sustain.hasRoomAsync(new TeammateFallback(order.inUse, model)))
+      return null;
     const from = new TeammateFallback(left.id, model);
     const isOut = await this.sustain.isEntryOutAsync(from);
     const state = this.leftWhyOf(left);
@@ -316,7 +318,7 @@ export class ReplySustain {
     const place = new ChatMemberParams(item.message.chatId, teammate.id);
     const here = await this.chats.teammateInAsync(teammate, item.message.chatId);
     const order = await this.orders.followedByAsync(here);
-    const called = here.inOrder(order);
+    const called = await this.orders.followingAsync(here);
     if (!called.sustain)
       return;
     const pinned = (await this.chats.findMemberAsync(place))?.worksOn ?? null;
@@ -351,7 +353,8 @@ export class ReplySustain {
     }
     await this.keepOwnListAsync(current, called, called.ownListEntry(listed));
     const isLeft = !Object.isNull(order.inUse) && await this.sustain.hasRoomAsync(new TeammateFallback(order.inUse, model));
-    if (order.inUse !== provider.id && !isLeft && await this.orders.moveOnAsync(order.kind, order.inUse, provider.id))
+    if (order.inUse !== provider.id && !isLeft && !called.passedOver.includes(provider.id)
+      && await this.orders.moveOnAsync(order.kind, order.inUse, provider.id))
       this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 
@@ -542,6 +545,8 @@ export class ReplySustain {
     let first: string | null = null;
     let isDated = false;
     for (const entry of [own, ...teammate.takeOvers]) {
+      if (teammate.passesOver(entry) && !await this.sustain.isTriedAsync(entry, tried))
+        continue;
       const { key } = await this.sustain.accountOfAsync(entry);
       if (!Object.isNull(teammate.ownEntry) && named.has(key))
         continue;
@@ -568,7 +573,7 @@ export class ReplySustain {
       }
     }
     run.noteAllOut(new TimedText(Resources.formatSustainAllOut(entries), times), !isOnlyFull ? null
-      : FullAccounts.of(full, this.wholeKindOf(providers, [own, ...teammate.takeOvers]), first, now));
+      : FullAccounts.of(full, this.wholeKindOf(providers, [own, ...teammate.takeOvers].filter(t => !teammate.passesOver(t))), first, now));
   }
 
   private static earlierOf(first: string | null, reset: string | null): string | null {

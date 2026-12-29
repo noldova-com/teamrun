@@ -17848,10 +17848,12 @@ export declare class SustainRouter {
    * Tells whether a teammate can't go on: its own account is out and Sustain is off or has no usable fallback with usage left.
    * A fallback that can't keep the teammate's mode in the chat counts as none.
    * @param teammate The teammate.
+   * An account of an order that the teammate passes over counts as none too, unless the person chose it.
    * @param unkept The providers of the fallbacks that can't keep the teammate's mode in the chat.
+   * @param pinned The entries chosen by hand, as `pinnedOf` gives them; none by default.
    * @returns Whether it is out.
    */
-  public isOutAsync(teammate: Teammate, unkept?: ReadonlySet<string>): Promise<boolean>;
+  public isOutAsync(teammate: Teammate, unkept?: ReadonlySet<string>, pinned?: readonly TeammateFallback[]): Promise<boolean>;
 
 }
 

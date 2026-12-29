@@ -72,14 +72,19 @@ export class AccountOrder {
     return new AccountOrder(this.kind, next.enabled, next.providerIds, next.leftOut, next.resetsSoonestFirst, next.inUse);
   }
 
-  public fittedTo(providerIds: readonly string[]): AccountOrder {
+  public passedOverBy(teammate: Teammate, unread: readonly string[], lacking: readonly string[]): readonly string[] {
+    const chosen = teammate.worksOnChosen ? teammate.worksOn?.providerId : null;
+    return this.accounts.filter(t => t !== chosen && (t !== this.inUse && unread.includes(t) || t !== teammate.providerId && lacking.includes(t)));
+  }
+
+  public fittedTo(providerIds: readonly string[], unread: readonly string[] = []): AccountOrder {
     const added = providerIds.filter(t => !this.providerIds.includes(t));
     const kept = this.providerIds.filter(t => providerIds.includes(t));
     const leftOut = this.enabled ? [...this.leftOut, ...added] : this.leftOut;
     const accounts = [...kept, ...added].filter(t => !leftOut.includes(t));
     const at = this.providerIds.findIndex(t => t === this.inUse);
     const round = [...this.providerIds.slice(Math.max(at, 0)), ...this.providerIds.slice(0, Math.max(at, 0))];
-    const inUse = round.find(t => accounts.includes(t)) ?? accounts[0] ?? null;
+    const inUse = round.find(t => accounts.includes(t) && (t === this.inUse || !unread.includes(t))) ?? accounts.find(t => !unread.includes(t)) ?? null;
     return new AccountOrder(this.kind, this.enabled, [...kept, ...added], leftOut, this.resetsSoonestFirst, inUse);
   }
 

@@ -5050,6 +5050,12 @@ A person with two or more accounts of one provider can put them in an order, and
   `ReplySustain` stores the entry the teammate went on with as its `worksOn`, so it stays there while that entry has usage and the order's accounts are all out, and clears it once a reply runs on the order again.
 - The order leaves its account only when that one is used up, turned off or signed out, and doesn't go back once it has usage again.
   `ReplySustain.keepWorksOnAsync` moves the order on as a reply starts on another of its accounts, and `AccountOrders.moveOnAsync` does so only from the account the reply left, so several replies that stop at once move it once.
+- An account that doesn't offer the teammate's model is skipped; when none of the accounts left offers it, the teammate stays where it is, and its stopped line says why as always.
+  When that account is the one in use, only that teammate takes the next one, and the order stays.
+  A list of models that can't be read or is partial refuses nothing.
+- The order never moves by itself to an account whose limits TeamRun can't read, on a server address of its own or of a kind with `reportsLimits` off, as such an account is often paid per use; a teammate's Sustain list refuses it too.
+  The person can still switch to it by hand, and the order then stays there.
+  `AccountOrder.passedOverBy` names both kinds of accounts for a teammate, `Teammate.passedOver` holds them, and `SustainRouter` and `ProviderRemovals` leave them out.
 - The chat's line then names the order's move, such as "All Claude Code teammates moved to Work because Home reached its usage limit", in place of the teammate's own.
 - An account the person chose by hand, by Move to for a teammate or in a chat, holds for that teammate until it is used up; its next turn then follows the order.
   An edit that leaves the teammate's own account and its Sustain switch as they are keeps it, with Sustain off as well.
