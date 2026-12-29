@@ -228,6 +228,7 @@ export class Resources {
   public static readonly maximumPictureSizes: number = 32;
   public static readonly sizeField: string = "size";
   public static readonly attachmentLinkRefusal: string = "attachmentLink";
+  public static readonly messageSentRefusal: string = "messageSent";
   public static readonly attachmentSourceRequired: string = "An attachment requires exactly one of its bytes, a saved attachment path or a file grant.";
   public static readonly draftField: string = "draft";
   public static readonly writeField: string = "write";
@@ -317,6 +318,7 @@ export class Resources {
   public static readonly deniedField: string = "denied";
   public static readonly detachedField: string = "detached";
   public static readonly holdField: string = "hold";
+  public static readonly goingField: string = "going";
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly moveKind: string = "move";
   public static readonly jsonObjectStart: string = "{";

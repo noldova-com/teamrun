@@ -57,6 +57,7 @@ export class SteeredWaitingTests {
     Assert.areEqual(JSON.stringify([[Resources.urgentReadNote, { [ProtocolResources.readByField]: reader.id }]]),
       JSON.stringify(unread.details.map(t => [t.text, t.payload])));
     Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatReplyNotWaiting(unread.id)}`, SteeredChat.failureOf(late));
+    Assert.areEqual(JSON.stringify([unread.id, ProtocolResources.messageSentRefusal]), JSON.stringify(late.info?.arguments));
     const told = await chat.toldAsync();
     Assert.areEqual(1, told.length, told.join("|"));
     Assert.isTrue(told[0]?.includes(reader.id) === true, told.join("|"));

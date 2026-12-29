@@ -957,6 +957,7 @@ export class WaitingSendsTests {
 
     const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Steered"), MessageDelivery.Steer));
     await host.until("the steer in flight", () => steers.length === 1);
+    const shown = WaitingSendsTests.lastGoing(host);
     const kept = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM waitingMessages WHERE id = ?", [added.id]));
     const listed = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
     const edited = new WaitingMessageEditParams(added.id, await WaitingSendsTests.paramsAsync(host, chat.id, "Edited"));
@@ -970,10 +971,39 @@ export class WaitingSendsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([JSON.stringify(added.withFailure(Resources.steerUncertain).toJson())]), JSON.stringify(kept.map(t => t.readString("json"))));
-    Assert.areEqual(JSON.stringify([added.toJson()]), JSON.stringify(listed.map(t => t.toJson())));
+    Assert.areEqual(JSON.stringify([added.withGoing().toJson()]), JSON.stringify(listed.map(t => t.toJson())));
+    Assert.areEqual("true", shown);
+    Assert.areEqual(JSON.stringify(new Array(3).fill([added.id, ProtocolResources.messageSentRefusal])), JSON.stringify(refusals.map(t => t.info.arguments)));
     Assert.areEqual(new Array(3).fill(`${ErrorCode.Conflict}|${Resources.waitingMessageGoing}`).join(), refusals.map(t => `${t.info.name}|${t.message}`).join());
     Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
     Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async tellsEveryWindowThatASteerIsBeingSentAndOffersItAgainOnceTheReplyRefusesIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const answer = Promise.withResolvers<boolean>();
+    const during: string[] = [];
+    const release = WaitingSendsTests.offerSteer(host, () => {
+      during.push(WaitingSendsTests.lastGoing(host));
+      return answer.promise;
+    });
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Steered"),
+      MessageDelivery.Steer));
+    await host.until("the steer in flight", () => during.length === 1);
+
+    answer.resolve(false);
+    await host.until("the refused steer", () => WaitingSendsTests.lastGoing(host) === "false");
+    const edited = await host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, await WaitingSendsTests.paramsAsync(host, chat.id, "Edited")));
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("true", during.join());
+    Assert.areEqual("Edited", edited.message.text);
+    Assert.areEqual("First,Edited", await WaitingSendsTests.sentAsync(host, chat.id));
   }
 
   @TestMethod
@@ -2797,6 +2827,11 @@ export class WaitingSendsTests {
   private static async cardsAsync(host: CoreHost, chatId: string): Promise<readonly Approval[]> {
     const replies = (await host.messages.listAsync(new MessageListParams(chatId, null))).filter(t => t.author === MessageAuthor.Provider);
     return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
+  }
+
+  private static lastGoing(host: CoreHost): string {
+    return host.listener.events.filter(t => t.name === EventName.WaitingMessagesChanged).slice(-1)
+      .flatMap(t => WaitingMessagesPayload.fromJson(t.payload).messages).map(t => t.isGoing).join();
   }
 
   private static notifyOnEvents(host: CoreHost): void {
