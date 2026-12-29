@@ -64,7 +64,8 @@ import type {
   TurnWake,
   UsageLimit,
   WakeReach,
-  WakeTurn
+  WakeTurn,
+  CheckerReach
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
@@ -2858,6 +2859,10 @@ export declare class ThreadStartResult {
    * The model provider Codex runs the thread with, such as `openai` or `teamrun-server`; `null` when the answer has none.
    */
   public readonly modelProvider: string | null;
+  /**
+   * Whether Codex confirms that the thread started in its isolated mode; `false` when the answer leaves it out.
+   */
+  public readonly isIsolated: boolean;
 
   /**
    * Initializes the result.
@@ -2867,10 +2872,11 @@ export declare class ThreadStartResult {
    * @param serviceTier The service tier, `null` when none, or `undefined` when the answer leaves it out; `undefined` by default.
    * @param collaborationMode The thread's collaboration mode, or `null`; `null` by default.
    * @param modelProvider The thread's model provider, or `null`; `null` by default.
+   * @param isIsolated Whether Codex confirms the isolated mode; `false` by default.
    * @throws ArgumentException when the thread id or model is blank.
    */
   public constructor(threadId: string, model: string, reasoningEffort: string | null, serviceTier?: string | null, collaborationMode?: string | null,
-    modelProvider?: string | null);
+    modelProvider?: string | null, isIsolated?: boolean);
 
   /**
    * Reads the result from JSON.
@@ -3669,6 +3675,30 @@ export declare class Resources {
    * The Codex features a turn that delegates nothing turns off, Codex's own sub-agents, so a TeamRun sub-agent starts no sub-agent of its own.
    */
   public static readonly codexDelegationOff: JsonObject;
+  /**
+   * The first Codex version whose `agents.enabled` setting is set.
+   */
+  public static readonly codexAgentsSettingVersion: string;
+  /**
+   * The Codex setting that turns its own sub-agents off, for a turn that delegates nothing and for one with no tools.
+   */
+  public static readonly codexAgentsOff: JsonObject;
+  /**
+   * The first Codex version whose isolated mode a thread with no tools starts in.
+   */
+  public static readonly codexIsolatedVersion: string;
+  /**
+   * The field of a thread start that asks for Codex's isolated mode, and of its answer that confirms it.
+   */
+  public static readonly codexIsolatedField: string;
+  /**
+   * What a thread start in Codex's isolated mode adds: no tools, no environments and TeamRun's own base instructions.
+   */
+  public static readonly codexIsolatedStart: JsonObject;
+  /**
+   * Why a turn was not sent when Codex didn't confirm its isolated mode.
+   */
+  public static readonly codexNotIsolated: string;
   /**
    * The Codex settings of a thread with no tools.
    */
@@ -5550,6 +5580,8 @@ export declare class Resources {
    * The names of Claude Code's tool that starts a sub-agent: `Agent`, and `Task` from its earlier versions.
    */
   public static readonly claudeAgentTools: readonly string[];
+  /** The rules that keep Claude Code from reading files that usually hold secrets, in the chat's folder and elsewhere on the computer. */
+  public static readonly claudeSecretFileRules: readonly string[];
   /**
    * The Claude tools a turn that delegates nothing turns off: `claudeAgentTools`, and `Workflow`, `RemoteTrigger` and `Skill`, each of which can start
    * an agent.
@@ -10369,6 +10401,9 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   /** @inheritdoc */
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
 
+  /** @inheritdoc */
+  public checkerReachAsync(): Promise<CheckerReach>;
+
   /**
    * Runs one turn. Fails without starting when the executable is missing or the effort is not
    * one Claude Code accepts. An abort interrupts the session and, after the abort grace, aborts
@@ -11928,8 +11963,10 @@ export declare class ClaudeChat {
    * @param message The turn's message, with its uuid.
    * @param environment The environment of the processes the turn's reply starts, such as its sender token.
    * @param interrupted Called when the turn's interrupt reaches Claude Code.
+   * @param confirm Asks right before the message goes whether it may, or `null`, the default; a rejection closes the chat with nothing sent.
    */
-  public run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void): Promise<void>;
+  public run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void,
+    confirm?: (() => Promise<void>) | null): Promise<void>;
 
   /**
    * Asks the turn the frames go to whether a tool may run: the turn that started the sub-agent asking, also after that turn ended, since Core keeps its
@@ -16254,6 +16291,9 @@ export declare class LocalAdapter implements IProviderAdapter {
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
   public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+
+  /** @inheritdoc */
+  public checkerReachAsync(): Promise<CheckerReach>;
   /**
    * Waits for a turn running on the session, then rewrites its file: the system message, the summary as one user message,
    * and the latest whole turns that fit the budget, counting four characters a token.

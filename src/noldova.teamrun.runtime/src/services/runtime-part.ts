@@ -409,7 +409,8 @@ export class RuntimePart implements IRuntimePart {
     this.registry = registry;
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
-    const chats = new ChatsService(database, drafts, context.log, new ModuleDatabaseReader(context.database, new ConnectionReader(database)));
+    const background = new ModuleDatabaseReader(context.database, new ConnectionReader(database));
+    const chats = new ChatsService(database, drafts, context.log, background);
     const projects = new ProjectsService(database, chats, drafts, events, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), context.log);
     const messages = new MessagesService(database);
     const approvals = new ApprovalsService(database);
@@ -487,7 +488,7 @@ export class RuntimePart implements IRuntimePart {
     const remotes = new PushRemotes(() => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories));
     const recorder = new PushRecorder(database, messages, remotes, events, context.log);
     this.subscriptions.push(events.subscribe(recorder));
-    const issues = new IssueRecorder(database, messages, events, context.log);
+    const issues = new IssueRecorder(database, messages, events, context.log, background);
     this.subscriptions.push(events.subscribe(issues));
     const sweepStop = new AbortController();
     this.sweepStop = sweepStop;
@@ -542,7 +543,7 @@ export class RuntimePart implements IRuntimePart {
       async () => await context.database.findCheckedBackupAsync?.() ?? null, new Date(performance.timeOrigin), this.quiet, new DiskRoom(context.moduleFolder),
       context.log, this.databaseTimer);
     this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
-      new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
+      new EarlierPushes(database, recorder, remotes, context.log, background).runAsync(sweepStop.signal),
       new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal), issues.runAsync(sweepStop.signal), commitTexts.runAsync()]).then(() => undefined);
     context.onClientClosed(t => clients.close(t));
     context.onWindowKeys(t => drafts.sweepWritesAsync(t));

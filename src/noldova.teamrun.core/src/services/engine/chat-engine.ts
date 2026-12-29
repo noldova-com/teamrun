@@ -43,7 +43,13 @@ import {
   type ChatWork,
   type OwnReminderCancelParams,
   type OwnReminderListParams,
+  type PrivateFoldersParams,
   type ReminderCancelParams,
+  type WorkCheck,
+  type WorkCheckOptions,
+  type WorkCheckSendBackParams,
+  type WorkChecksPayload,
+  type WorkCheckStartParams,
   type ChatRewindParams,
   ChatRewindResult,
   type ChatRewindScope,
@@ -194,6 +200,8 @@ import { SettledWork } from "../../models/settled-work.js";
 import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import { ParticipantContext } from "./participant-context.js";
 import { ChatWake } from "../../models/chat-wake.js";
+import { PrivateFolders } from "../checks/private-folders.js";
+import { WorkChecks } from "../checks/work-checks.js";
 import { AccountMoves } from "./account-moves.js";
 import { AttachmentStore } from "./attachment-store.js";
 import { DefaultNotes } from "../teammates/default-notes.js";
@@ -345,6 +353,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   private readonly owedWakes: OwedWakes;
   private readonly replyOrigins: ReplyOrigins;
   private readonly lastingWorks: LastingWorks;
+  private readonly privateFolders: PrivateFolders;
+  private readonly workChecks: WorkChecks;
   private readonly organizationChats: OrganizationChats;
   private readonly summaries: HandoverSummaries;
   private readonly ownCompactions: OwnCompactions;
@@ -569,6 +579,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     this.state.watchReplies(t => this.urgentSends.tellSteerable(t));
     this.waitingNotes = new WaitingNotes(services, this.state, callbacks, this.waitingSends, this.urgentSends, timer);
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
+    this.privateFolders = new PrivateFolders(context, timer);
+    this.workChecks = new WorkChecks(services, this.state, callbacks, this.privateFolders, commandStarter, timer, planUsage);
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.chatWork = new ChatWorkReader(messages, this.runningWork, this.reminders, callbacks.nameOf);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
@@ -586,7 +598,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions, this.reminders);
     this.timer = timer;
-    this.reminderClock = new ReminderClock(services, this.state, callbacks, this.reminders, this.wakes, this.replyHops, timer, {
+    this.reminderClock = new ReminderClock(services, this.state, callbacks, this.reminders, this.wakes, this.accounts, this.replyHops, timer, {
       openSessionAsync: (item, folder, requested, reminder) => this.replyTurns.openSessionAsync(item, folder, requested, reminder),
       showAsync: async (wake, text) => {
         await this.deliverWakeAsync(wake, text, ProtocolResources.wakeNotStartedEnd);
@@ -598,7 +610,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       wakeSenderOfAsync: (wake, transaction) => this.wakeSenderOfAsync(wake, transaction)
     });
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
-      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer, sustain);
+      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer, sustain, this.accounts);
   }
 
   public get activeRunCount(): number {
@@ -755,6 +767,38 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   public async cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload> {
     const { chatId, teammateId } = this.runningReplyOf(params.senderToken);
     return await this.reminders.cancelOfAsync(chatId, teammateId, params.reminderId);
+  }
+
+  public listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload> {
+    return this.workChecks.listAsync(params);
+  }
+
+  public readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions> {
+    return this.workChecks.readAsync(params);
+  }
+
+  public startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
+    return this.workChecks.startAsync(params);
+  }
+
+  public stopWorkCheckAsync(params: MessageIdParams): Promise<void> {
+    return this.workChecks.stopAsync(params);
+  }
+
+  public acceptWorkCheckAsync(params: MessageIdParams): Promise<void> {
+    return this.workChecks.acceptAsync(params);
+  }
+
+  public sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void> {
+    return this.workChecks.sendBackAsync(params);
+  }
+
+  public keepPrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
+    return this.privateFolders.keepAsync(folders);
+  }
+
+  public freePrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
+    return this.privateFolders.freeAsync(folders);
   }
 
   public listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload> {
@@ -1254,7 +1298,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   public async rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
     this.ownCompactions.forget(params.chatId);
-    const rewound = await this.keptSessions.rewindAsync(params);
+    const rewound = await this.workChecks.rewindAsync(params.chatId, stopAsync => this.keptSessions.rewindAsync(params, stopAsync));
     const removed = new Set(rewound.removedMessageIds);
     this.tasks?.stopReplies(removed);
     this.childRuns.stopReplies(removed);
@@ -1265,8 +1309,9 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return this.keptSessions.rewindScopeAsync(params);
   }
 
-  public releaseFolderAsync(chatId: string): Promise<void> {
-    return this.keptSessions.releaseFolderAsync(chatId);
+  public async releaseFolderAsync(chatId: string): Promise<void> {
+    await this.workChecks.stopChatAsync(chatId);
+    await this.keptSessions.releaseFolderAsync(chatId);
   }
 
   public leaveFolderAsync<T>(chatId: string, change: (leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void>) => Promise<T>): Promise<T> {
@@ -1602,6 +1647,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       ...working.map(t => this.replyStops.stopAsync(t)),
       ...lasting.map(t => t.cancelAfterTurn()),
       ...[...this.state.unsaved.values()].map(t => t()),
+      this.workChecks.stopAllAsync(),
       this.childRuns.stopSubAgentsAsync(),
       this.ownCompactions.stopAllAsync()
     ]);
@@ -1772,6 +1818,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     this.state.agentStops.endUpdate();
     this.state.agentStops.resume();
     await this.reminderClock.stopAsync();
+    await this.workChecks.stopAllAsync();
     await this.titles.shutdown();
     await this.childRuns.stopAllAsync();
     await this.ownCompactions.stopAllAsync();

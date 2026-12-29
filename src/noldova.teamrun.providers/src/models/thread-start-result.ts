@@ -18,9 +18,10 @@ export class ThreadStartResult {
   public readonly serviceTier: string | null | undefined;
   public readonly collaborationMode: string | null;
   public readonly modelProvider: string | null;
+  public readonly isIsolated: boolean;
 
   public constructor(threadId: string, model: string, reasoningEffort: string | null, serviceTier?: string | null, collaborationMode: string | null = null,
-    modelProvider: string | null = null) {
+    modelProvider: string | null = null, isIsolated: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(threadId, Resources.threadIdParameterName);
     ArgumentException.throwIfNullOrWhitespace(model, Resources.modelParameterName);
 
@@ -30,6 +31,7 @@ export class ThreadStartResult {
     this.serviceTier = serviceTier;
     this.collaborationMode = collaborationMode;
     this.modelProvider = modelProvider;
+    this.isIsolated = isIsolated;
   }
 
   public static fromJson(value: unknown, path?: string): ThreadStartResult {
@@ -42,6 +44,7 @@ export class ThreadStartResult {
     const collaboration = reader.hasField(Resources.codexCollaborationModeField) ? reader.readNullableObject(Resources.codexCollaborationModeField) : null;
     const provider = reader.hasField(Resources.codexModelProviderField) ? reader.readNullableString(Resources.codexModelProviderField) : null;
     return new ThreadStartResult(threadId, reader.readNonBlankString(Resources.modelField), reasoningEffort, serviceTier,
-      collaboration?.readOptionalString(Resources.codexModeField) ?? null, provider);
+      collaboration?.readOptionalString(Resources.codexModeField) ?? null, provider,
+      reader.hasField(Resources.codexIsolatedField) && reader.readBoolean(Resources.codexIsolatedField));
   }
 }

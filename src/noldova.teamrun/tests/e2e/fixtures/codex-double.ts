@@ -136,7 +136,7 @@ export class CodexDouble {
   private static readonly STARTING: string = "terminal.starting";
   private static readonly RUN_ATTEMPTS: number = 4;
   private static readonly REFERENCE: RegExp = /\{\{(\w+)\.(\w+)\}\}/gu;
-  private static readonly VERSION: string = "0.140.0";
+  private static readonly VERSION: string = "0.179.0";
   private static readonly HELP: string = "Usage: codex app-server [OPTIONS]\n\nOptions:\n      --session-source <SOURCE>  Session source recorded for threads this server creates\n";
   private readonly threads: Map<string, JsonReader> = new Map();
   private readonly listed: Map<string, readonly string[]> = new Map();
@@ -263,7 +263,8 @@ export class CodexDouble {
     const threadId = `thread-${this.threadCounter}`;
     this.threads.set(threadId, params);
     const model = params.hasField("model") ? params.readValue("model") : null;
-    this.respond(id, { thread: { id: threadId }, model: model ?? "double-model", reasoningEffort: null, serviceTier: null });
+    const isolation = params.hasField("isolatedDynamicTools") ? { isolatedDynamicTools: params.readBoolean("isolatedDynamicTools") } : {};
+    this.respond(id, { thread: { id: threadId }, model: model ?? "double-model", reasoningEffort: null, serviceTier: null, ...isolation });
   }
 
   private handleThreadResume(id: number | string, params: JsonReader): void {

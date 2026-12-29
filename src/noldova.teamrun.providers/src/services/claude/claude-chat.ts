@@ -31,6 +31,7 @@ import { Deadline } from "../deadline.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
+import { ClaudeCheckGate } from "./claude-check-gate.js";
 import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeInput } from "./claude-input.js";
 import { ClaudeModes } from "./claude-modes.js";
@@ -121,6 +122,7 @@ export class ClaudeChat {
   private compaction: Deadline | null = null;
   private reminding: Deadline | null = null;
   private readonly reminders: ClaudeReminders = new ClaudeReminders();
+  public readonly checkGate: ClaudeCheckGate = new ClaudeCheckGate();
   private readonly sentPrompts: Set<string> = new Set();
   private refusedReminders: number = 0;
   public readonly openedAt: number;
@@ -424,7 +426,8 @@ export class ClaudeChat {
     return (await this.unlessGivenUp(query.setMcpServers(servers)))?.errors ?? null;
   }
 
-  public async run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void): Promise<void> {
+  public async run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void,
+    confirm: (() => Promise<void>) | null = null): Promise<void> {
     const query = this.query;
     if (Object.isNull(query))
       throw new InvalidOperationException(Resources.claudeChatNotStarted);
@@ -432,7 +435,7 @@ export class ClaudeChat {
     if (Object.isUndefined(uuid))
       throw new InvalidOperationException(Resources.claudeMessageWithoutId);
     const done = Promise.withResolvers<boolean>();
-    const pending = new ClaudePendingRun(turn, uuid, done, environment, interrupted);
+    const pending = new ClaudePendingRun(turn, uuid, done, environment, interrupted, confirm);
     this.pending = pending;
     this.reserved = false;
     this.clearGrace();
@@ -442,6 +445,8 @@ export class ClaudeChat {
     }
     if (!Object.isNull(this.init))
       await this.unlessGivenUp(turn.handle(this.init, query));
+    if (!Object.isNull(confirm))
+      await this.confirmAsync(pending, confirm);
     if (this.closed)
       await this.settleAsync(Resources.claudeNoResult);
     else if (turn.isInterrupted) {
@@ -1268,10 +1273,23 @@ export class ClaudeChat {
     this.applied = pending.turn;
     await this.unlessAborted(this.applySender(query, pending.environment, pending.turn.turnListener, pending.turn.stopSignal));
     this.rateLimit = null;
+    if (!Object.isNull(pending.confirm))
+      await this.confirmAsync(pending, pending.confirm);
     if (pending.turn.isInterrupted)
       await this.settleAsync(null);
     else if (!this.closed)
       this.sendPending(pending, message);
+  }
+
+  private async confirmAsync(pending: ClaudePendingRun, confirm: () => Promise<void>): Promise<void> {
+    try {
+      await this.unlessGivenUp(confirm());
+    }
+    catch (error) {
+      this.pending = null;
+      pending.done.reject(error);
+      this.close();
+    }
   }
 
   private async unlessGivenUp<T>(step: Promise<T>): Promise<T | null> {

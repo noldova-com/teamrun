@@ -400,5 +400,16 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WireDecoder);
     Assert.isDefined(api.WireMessage);
     Assert.isDefined(api.WireMessageKind);
+    Assert.isDefined(api.WorkCheckState);
+    Assert.isDefined(api.CheckedRunState);
+    Assert.isDefined(api.WorkCheck);
+    Assert.isDefined(api.CheckedPoint);
+    Assert.isDefined(api.CheckedRun);
+    Assert.isDefined(api.CheckCandidate);
+    Assert.isDefined(api.WorkCheckOptions);
+    Assert.isDefined(api.WorkChecksPayload);
+    Assert.isDefined(api.WorkCheckStartParams);
+    Assert.isDefined(api.WorkCheckSendBackParams);
+    Assert.isDefined(api.PrivateFoldersParams);
   }
 }

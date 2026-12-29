@@ -99,11 +99,6 @@ export class AutomationRunsTests {
   public async keepsWhatARunLeftInTheSessionWithinItsModeAfterAMessageOfThePerson(isReminder: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "all");
-    const remindAsync = async (): Promise<void> => {
-      const session = (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, ada.id)))?.nativeSessionId ?? "none";
-      await host.adapter.lastListener?.onRemindersAsync?.(new ReminderReport(session, 0, host.timer.now(),
-        [new TurnReminder("r1", "3 7 22 12 *", false, "Check the runs", true, 600_000)]));
-    };
     if (!isReminder)
       host.adapter.holdTurn = async request => {
         if (request === host.adapter.requests[0])
@@ -111,11 +106,11 @@ export class AutomationRunsTests {
       };
     await AutomationRunsTests.runAsync(host, chat, ada, AutomationRunsTests.asks);
     if (isReminder)
-      await remindAsync();
+      await AutomationRunsTests.remindAsync(host, chat, ada);
     await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", null, null, [], [], ada.id));
     await host.engine.waitForIdle();
     if (isReminder)
-      await remindAsync();
+      await AutomationRunsTests.remindAsync(host, chat, ada);
     host.timer.advance(600_000);
 
     const turn = await host.adapter.lastListener?.onWakeAsync(isReminder ? new TurnWake(null, null) : new TurnWake("task-1", "npm test"));
@@ -123,6 +118,42 @@ export class AutomationRunsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("ask,all ask", `${AutomationRunsTests.modesOf(host)} ${String(turn?.mode)}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData(false, true)
+  @TestData(false, false)
+  @TestData(true, true)
+  @TestData(true, false)
+  public async takesARunsReminderToTheNextAccountOnlyWithinItsModeOnceItsOwnIsOff(isOpen: boolean, fits: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "all");
+    const other = new FakeProviderAdapter("other");
+    AutomationRunsTests.mark(other);
+    if (!fits)
+      other.modeIds = ["all"];
+    host.registry.register(other);
+    const spare = await host.createProviderAsync("other", "Spare");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(ada.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null)] }));
+    await AutomationRunsTests.runAsync(host, chat, ada, AutomationRunsTests.asks);
+    await AutomationRunsTests.remindAsync(host, chat, ada);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", null, null, [], [], ada.id));
+    await host.engine.waitForIdle();
+    await AutomationRunsTests.remindAsync(host, chat, ada);
+    if (isOpen)
+      host.adapter.sessionOpenedAt = () => 0;
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(ada.providerId, false));
+
+    await AutomationRunsTests.passAsync(host, 600_000);
+    const turn = isOpen ? await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null)) : null;
+    await AutomationRunsTests.passAsync(host, 60_000);
+    await host.engine.waitForIdle();
+
+    const told = (await host.messages.listAsync(new MessageListParams(chat.id, null))).flatMap(t => t.details.map(u => u.text)).join("|");
+    Assert.isNull(turn);
+    Assert.areEqual(`ask,all|${fits ? "ask" : ""}`, `${AutomationRunsTests.modesOf(host)}|${AutomationRunsTests.modesOf(host, other)}`);
+    Assert.areEqual(!fits, told.includes(Resources.reminderProviderOff), told);
     await host.engine.shutdown();
   }
 
@@ -725,6 +756,25 @@ export class AutomationRunsTests {
   private static async runAsync(host: CoreHost, chat: Chat, teammate: Teammate, mode: AutomationMode): Promise<void> {
     await AutomationRunsTests.sendAsync(host, chat, teammate, mode);
     await host.engine.waitForIdle();
+  }
+
+  private static async remindAsync(host: CoreHost, chat: Chat, teammate: Teammate): Promise<void> {
+    const session = (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id)))?.nativeSessionId ?? "none";
+    await host.adapter.lastListener?.onRemindersAsync?.(new ReminderReport(session, 0, host.timer.now(),
+      [new TurnReminder("r1", "3 7 22 12 *", false, "Check the runs", true, 600_000),
+        new TurnReminder("r2", "3 7 23 12 *", false, "Look again", true, 86_400_000)]));
+  }
+
+  private static async passAsync(host: CoreHost, time: number): Promise<void> {
+    await AutomationRunsTests.waitsAsync(host);
+    host.timer.advance(time);
+    await AutomationRunsTests.waitsAsync(host);
+  }
+
+  private static async waitsAsync(host: CoreHost): Promise<void> {
+    const interval = Resources.reminderCheckInterval;
+    while (host.timer.pendingWithin(interval) === host.timer.pendingWithin(interval - 1))
+      await host.timer.delayed;
   }
 
   private static async waitAsync(host: CoreHost): Promise<{ bob: Teammate; other: Chat; ended: PromiseWithResolvers<void> }> {

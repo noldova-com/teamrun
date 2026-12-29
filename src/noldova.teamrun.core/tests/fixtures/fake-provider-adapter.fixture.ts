@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import "@noldova/context.core";
 import {
   type ApprovalAsk,
+  type CheckerReach,
   type ForkRequest,
   type IProviderAdapter,
   type IProviderKindInstallation,
@@ -95,6 +96,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public editsUnaskedModes: readonly string[] = [];
   public asksBeforeEditsModes: readonly string[] = [];
   public explorerMode?: string;
+  public checkerReachAsync?: () => Promise<CheckerReach>;
   public explorerUnavailable?: string;
   public subAgentUnavailable?: string;
   public answersPersonByTool?: boolean;
@@ -129,6 +131,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public questionPosts: readonly QuestionAsk[] = [];
   public afterDetails: (() => unknown) | null = null;
   public readonly plannedSessions: (readonly string[])[] = [];
+  public holdStart: (() => Promise<void>) | null = null;
   public holdTurn: ((request: TurnRequest, signal: AbortSignal) => Promise<void>) | null = null;
   public outcome: TurnOutcome = TurnOutcome.Completed;
   public sendsBeforeAbort: boolean = true;
@@ -210,6 +213,10 @@ export class FakeProviderAdapter implements IProviderAdapter {
     };
   }
 
+  public checksWith(reach: CheckerReach): void {
+    this.checkerReachAsync = () => Promise.resolve(reach);
+  }
+
   public runsIsolated(): void {
     this.askIsolated = (request, listener, signal) => this.runTurn(request, listener, signal);
   }
@@ -285,6 +292,10 @@ export class FakeProviderAdapter implements IProviderAdapter {
   }
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
+    if (!Object.isNull(this.holdStart))
+      await this.holdStart();
+    if (!Object.isNull(request.confirmSending))
+      await request.confirmSending();
     this.lastListener = listener;
     this.requests.push(request);
     ChangeSignal.notify();

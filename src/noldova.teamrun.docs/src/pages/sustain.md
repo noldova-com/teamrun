@@ -178,6 +178,8 @@ A message you sent meanwhile gets its own reply after that one.
 
 What the teammate started before the move isn't lost.
 When a background command or a sub-agent of the earlier account ends, or a reminder set there is due, the teammate answers it on the entry it uses now.
+The same goes for an account you turn off meanwhile.
+When no entry can reply, the chat shows the command's or sub-agent's result and says why no reply started.
 
 When every entry has been tried or is out, nothing more starts.
 The reply ends with a line such as "Stopped: Claude Code · Work reached its usage limit", which says why each entry was passed over, such as "Every Sustain entry is out: Claude Code · Work resets at 6:00 PM, Claude Code · Personal at 9:30 PM, Codex · Team on Nov 14, 9:00 AM".
