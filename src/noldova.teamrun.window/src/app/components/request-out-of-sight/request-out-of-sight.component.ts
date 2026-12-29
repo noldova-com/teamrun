@@ -38,7 +38,7 @@ export class RequestOutOfSightComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly formatter: FormatterService = inject(FormatterService);
-  private readonly sight: RequestSightService = inject(RequestSightService);
+  protected readonly sight: RequestSightService = inject(RequestSightService);
   private readonly injector: Injector = inject(Injector);
   private readonly changeDetector: ChangeDetectorRef = inject(ChangeDetectorRef);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -114,8 +114,10 @@ export class RequestOutOfSightComponent {
     });
     afterNextRender(() => {
       const viewport = this.viewport();
-      if (!Object.isNull(viewport))
+      if (!Object.isNull(viewport)) {
+        widths.observe(viewport);
         room.set(new RequestRoom(this.history(), viewport, () => untracked(this.isReaderAtEnd)));
+      }
     });
     afterRenderEffect(onCleanup => {
       const target = room();
@@ -207,6 +209,8 @@ export class RequestOutOfSightComponent {
     const height = this.cards().length === 0 || isUnplaced ? 0 : this.host.offsetHeight;
     const isLifting = height > this.height && Object.isNull(untracked(this.openId));
     this.height = height;
+    if (!Object.isNull(room))
+      this.sight.aboveCard(room.viewport, isUnplaced ? null : this.cards()[0]?.nativeElement ?? null, this.shown().map(t => t.approval.messageId));
     room?.want(height, isUnplaced || this.isRoomDue || isLifting || untracked(this.isOpening));
   }
 

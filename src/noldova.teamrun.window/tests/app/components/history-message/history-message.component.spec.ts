@@ -45,6 +45,7 @@ import {
   EventName,
   FileChangeSummary,
   Harness,
+  LimitPool,
   Message,
   LinkedFolderListParams,
   LinkedFile,
@@ -2997,7 +2998,7 @@ describe("HistoryMessageComponent", () => {
     expect([plain, notUsedUp]).toEqual([[], []]);
     expect(unknown).toEqual([Resources.formatUsedUpTurn("Codex · Work", Resources.usedUpLabel)]);
     expect(notes()).toEqual([Resources.formatUsedUpTurn("Codex · Work", TestBed.inject(UsageFormatterService).usedUpState(until))]);
-    expect(notes()[0]).toMatch(/^Codex · Work: used up, resets [^.]+\.$/);
+    expect(notes()[0]).toMatch(/^Codex · Work: used up, back [^.]+\.$/);
     expect(texts.map(t => Required.of(t.textContent).trim())).toEqual([notes()[0], "The provider's turn failed: You've hit your limit."]);
     const first = Required.of(texts[0]).getBoundingClientRect();
     const second = Required.of(texts[1]).getBoundingClientRect();
@@ -3007,6 +3008,16 @@ describe("HistoryMessageComponent", () => {
 
     await show(failed({ usedUp: true, usedUpUntil: new Date(clock.now() - 3_600_000).toISOString() }));
     expect(notes()[0]).toMatch(/^Codex · Work: was used up until [^.]+[.]$/);
+  });
+
+  it("names the limit pool of the reply's model above its error where the provider's limits hold for groups of models", async () => {
+    const limitPools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools }]);
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed,
+      [detail(0, DetailKind.Error, "The limit is reached.", { usedUp: true, usedUpUntil: null })]));
+
+    await Wait.until(() => expect(textOf(".reply-error-used-up")).toBe("Codex \u00B7 Work \u00B7 Rest: used up."));
   });
 
   it("says once that a reply failed for its model, in its red error, with no model button and no Failed chip", async () => {

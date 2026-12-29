@@ -69,7 +69,7 @@ export class OldRequests {
     const [id, at] = [`ask-${this.others.size}`, OtherChatsFeed.at(minute)];
     const reply = new Message(`r-${id}`, chatId, 1, MessageAuthor.Provider, null, MessageStatus.AwaitingApproval, [], SampleData.provenance, at, at, null, [], name.toLowerCase(), name);
     this.others.set(reply.id, reply);
-    this.approvals.set(id, new Approval(id, reply.id, kind, Resources.approvalCodexCommandKind, words, payload,
+    this.approvals.set(id, new Approval(id, reply.id, kind, kind === ApprovalKind.Permission ? Resources.controlAppAction : Resources.approvalCodexCommandKind, words, payload,
       kind === ApprovalKind.Question ? OldRequests.replies : OldRequests.options, ApprovalStatus.Pending, null, at, null, questions, null, true));
     return id;
   }
