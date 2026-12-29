@@ -63,6 +63,7 @@ export { AutomationWatch } from "../models/automation-watch.js";
 export { AutomationRule } from "../models/automation-rule.js";
 export { Automation } from "../models/automation.js";
 export { AutomationRun } from "../models/automation-run.js";
+export { SenderAutomation } from "../models/sender-automation.js";
 export { PlansClearedPayload } from "../models/events/plans-cleared-payload.js";
 export { MessageSendAbandonedPayload } from "../models/events/message-send-abandoned-payload.js";
 export { MessageSendingPayload } from "../models/events/message-sending-payload.js";

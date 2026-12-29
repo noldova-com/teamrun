@@ -15,6 +15,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import type { AnswerLimit } from "../../models/answer-limit.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { UsageHandOff } from "../../models/usage-hand-off.js";
 import { Resources } from "../../resources.js";
@@ -42,7 +43,7 @@ export class UsageHandOffs {
   private readonly cancelPendingAsync: IEngineCallbacks["cancelPendingAsync"];
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
-  private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
+  private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
 
   public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, callbacks: IEngineCallbacks, wakes: ChatWakes,
     readHopLimit: () => number, readTurnLimit: () => number) {
@@ -62,21 +63,21 @@ export class UsageHandOffs {
     this.cancelPendingAsync = callbacks.cancelPendingAsync;
     this.prepareTeammateReplyAsync = callbacks.prepareTeammateReplyAsync;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
-    this.answersOutsideAsync = callbacks.answersOutsideAsync;
+    this.answerLimitAsync = callbacks.answerLimitAsync;
   }
 
   public async handOffUsageAsync(item: ReplyWork, work: ReplyWork[], index: number): Promise<boolean> {
     const reply = item.message;
     const teammate = await this.teammates.findAsync(reply.teammateId);
-    const outside = await this.answersOutsideAsync(reply);
+    const answerLimit = await this.answerLimitAsync(reply);
     if (Object.isNull(teammate) || teammate.usageHandOffs.length === 0 || !Object.isNull((await this.chats.findAsync(reply.chatId))?.organizationChat ?? null)
-      || !await this.isOutAsync(teammate, reply.chatId, outside))
+      || !await this.isOutAsync(teammate, reply.chatId, answerLimit))
       return false;
     const order = teammate.usageHandOffs;
     const candidates: Teammate[] = [];
     for (const candidate of await this.teammates.listAsync())
       if (order.includes(candidate.id) && this.canReply(await this.providers.findAsync((await this.chats.teammateInAsync(candidate, reply.chatId)).providerId))
-        && !await this.isOutAsync(candidate, reply.chatId, outside))
+        && !await this.isOutAsync(candidate, reply.chatId, answerLimit))
         candidates.push(candidate);
     if (item.run.isStoppedByPerson) {
       await this.cancelPendingAsync(item);
@@ -125,8 +126,8 @@ export class UsageHandOffs {
     return true;
   }
 
-  private async isOutAsync(called: Teammate, chatId: string, outside: boolean): Promise<boolean> {
+  private async isOutAsync(called: Teammate, chatId: string, limit: AnswerLimit): Promise<boolean> {
     const teammate = await this.chats.teammateInAsync(called, chatId);
-    return await this.sustain.isOutAsync(teammate, await this.unkeptFallbacksAsync(teammate, chatId, outside));
+    return await this.sustain.isOutAsync(teammate, await this.unkeptFallbacksAsync(teammate, chatId, limit));
   }
 }

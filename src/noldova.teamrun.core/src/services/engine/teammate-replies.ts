@@ -14,6 +14,7 @@ import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
+import type { AnswerLimit } from "../../models/answer-limit.js";
 import { Guid } from "../../models/guid.js";
 import { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
@@ -27,7 +28,7 @@ export class TeammateReplies {
   private readonly messages: IMessagesService;
   private readonly registry: ProviderKindRegistry;
   private readonly canReply: IEngineCallbacks["canReply"];
-  private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
+  private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
 
@@ -37,7 +38,7 @@ export class TeammateReplies {
     this.messages = services.messages;
     this.registry = services.registry;
     this.canReply = callbacks.canReply;
-    this.answersOutsideAsync = callbacks.answersOutsideAsync;
+    this.answerLimitAsync = callbacks.answerLimitAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
   }
@@ -49,7 +50,7 @@ export class TeammateReplies {
     if (Object.isNull(provider) || !(this.canReply(provider) || (mayAnswer && provider.enabled && this.registry.has(provider.kind)))
       || await this.waitsForModeAsync(called, trigger.chatId, transaction))
       return null;
-    const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, await this.answersOutsideAsync(trigger, transaction), transaction);
+    const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, await this.answerLimitAsync(trigger, transaction), transaction);
     return this.replyOfAsync(teammate, provider, chosen, trigger, sequence, createdAt, hop, turns, chain, continued, transaction);
   }
 
@@ -88,10 +89,10 @@ export class TeammateReplies {
       || !Object.isNull(source) && (await this.messages.findAsync(source, transaction))?.isChatStarted === true;
   }
 
-  public async teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean,
+  public async teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, limit: AnswerLimit,
     transaction?: SqlTransaction): Promise<RequestedSettings> {
     const own = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.settings ?? null;
-    const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside, transaction);
+    const mode = await this.chatModeOfAsync(teammate, kind, chatId, limit, transaction);
     const here = teammate.inChat(own);
     const { model, effort, speed } = here.settingsWith(own);
     return new RequestedSettings(kind, model, effort, speed, mode, false, model === here.model ? here.contextWindow : null);

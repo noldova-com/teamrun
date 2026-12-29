@@ -16,6 +16,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { AnswerLimit } from "../../models/answer-limit.js";
 import { AccountMove } from "../../models/account-move.js";
 import { Resources } from "../../resources.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
@@ -101,12 +102,12 @@ export class AccountMoves {
 
   private async isUnfitAsync(teammate: Teammate, called: Teammate, provider: Provider, chatId: string | null): Promise<boolean> {
     if (!Object.isNull(chatId))
-      return (await this.unkeptFallbacksAsync(called, chatId, false)).has(provider.id);
+      return (await this.unkeptFallbacksAsync(called, chatId, AnswerLimit.none)).has(provider.id);
     const { chats, context } = this.services;
     const following = (await context.database.connection.runInTransactionAsync(t => chats.listMembersOfTeammateAsync(teammate.id, t)))
       .filter(t => !teammate.isOnAnotherProvider(t.settings));
     for (const member of following)
-      if (!(await this.unkeptFallbacksAsync(teammate, member.chatId, false)).has(provider.id))
+      if (!(await this.unkeptFallbacksAsync(teammate, member.chatId, AnswerLimit.none)).has(provider.id))
         return false;
     return following.length > 0;
   }

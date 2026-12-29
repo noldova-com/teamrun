@@ -28,6 +28,7 @@ import type { IProvidersService } from "../../interfaces/i-providers.service.js"
 import type { ISendMark } from "../../interfaces/i-send-mark.js";
 import type { ISendPlannerCallbacks } from "../../interfaces/i-send-planner-callbacks.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import { AnswerLimit } from "../../models/answer-limit.js";
 import { ChatWake } from "../../models/chat-wake.js";
 import { ChatTitle } from "../../models/chat-title.js";
 import type { GroupPlace } from "../../models/group-place.js";
@@ -89,6 +90,7 @@ export class SendPlanner {
   private readonly readTurnLimit: () => number;
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
+  private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly findGroup: IEngineCallbacks["findGroup"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
@@ -134,6 +136,7 @@ export class SendPlanner {
     this.readTurnLimit = readTurnLimit;
     this.canReply = callbacks.canReply;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
+    this.answerLimitAsync = callbacks.answerLimitAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.findGroup = callbacks.findGroup;
     this.findProviderAsync = callbacks.findProviderAsync;
@@ -534,7 +537,7 @@ export class SendPlanner {
         const provider = await this.startingProviderOfAsync(participant, plan.chat.id, transaction);
         if (Object.isNull(provider) || !this.canReply(provider))
           continue;
-        const mode = await this.chatModeOfAsync(participant, provider.kind, plan.chat.id, false, transaction);
+        const mode = await this.chatModeOfAsync(participant, provider.kind, plan.chat.id, AnswerLimit.of(plan.sender), transaction);
         const planFirst = await this.plansFirstAsync(plan.chat.id, provider.kind, participant.id, transaction);
         starts.push(participant.name);
         responders.push(this.responderOf(participant.name, provider, mode, planFirst));
@@ -585,7 +588,7 @@ export class SendPlanner {
   public async senderOfAsync(turn: ReplyWork, transaction?: SqlTransaction): Promise<MessageSender> {
     const reply = turn.message;
     const teammate = await this.requireTeammateAsync(reply.teammateId, transaction);
-    return new MessageSender(reply.chatId, teammate.id, teammate.name);
+    return new MessageSender(reply.chatId, teammate.id, teammate.name, false, false, (await this.answerLimitAsync(reply, transaction)).automation);
   }
 
   private async refuseDisabledAsync(participants: readonly Teammate[], transaction?: SqlTransaction): Promise<void> {

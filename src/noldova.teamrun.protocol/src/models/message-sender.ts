@@ -12,6 +12,7 @@ import { JsonException, JsonReader, type JsonObject } from "@noldova/context.jso
 
 import { Resources } from "../resources.js";
 import { TeammateName } from "../services/teammate-name.js";
+import { SenderAutomation } from "./sender-automation.js";
 
 export class MessageSender {
   public readonly chatId: string;
@@ -19,13 +20,15 @@ export class MessageSender {
   public readonly name: string;
   public readonly outside: boolean;
   public readonly commandLine: boolean;
+  public readonly automation: SenderAutomation | null;
 
   public constructor(
     chatId: string,
     teammateId: string | null,
     name: string,
     outside: boolean = false,
-    commandLine: boolean = false) {
+    commandLine: boolean = false,
+    automation: SenderAutomation | null = null) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (!Object.isNull(teammateId))
       ArgumentException.throwIfNullOrWhitespace(teammateId, Resources.teammateIdField);
@@ -33,6 +36,8 @@ export class MessageSender {
       throw new ArgumentException(Resources.outsideSenderWithTeammate, Resources.teammateIdField);
     if (commandLine && (!outside || name !== Resources.commandLineSenderLabel))
       throw new ArgumentException(Resources.commandLineSenderNotOutside, Resources.commandLineField);
+    if (outside && !Object.isNull(automation))
+      throw new ArgumentException(Resources.outsideSenderAutomation, Resources.automationField);
     if (outside)
       MessageSender.validateOutsideLabel(name);
     else if (Object.isNull(teammateId))
@@ -45,6 +50,7 @@ export class MessageSender {
     this.name = name;
     this.outside = outside;
     this.commandLine = commandLine;
+    this.automation = automation;
   }
 
   public static fromCommandLine(chatId: string): MessageSender {
@@ -69,7 +75,9 @@ export class MessageSender {
     }
     if (reader.hasField(Resources.commandLineField) && reader.readBoolean(Resources.commandLineField))
       throw new JsonException(Resources.commandLineSenderNotOutside, `${reader.path}.${Resources.commandLineField}`);
-    return new MessageSender(chatId, teammateId, Object.isNull(teammateId) ? MessageSender.readDefaultName(reader) : TeammateName.read(reader));
+    const automation = reader.hasField(Resources.automationField) ? SenderAutomation.fromReader(reader.readObject(Resources.automationField)) : null;
+    return new MessageSender(chatId, teammateId, Object.isNull(teammateId) ? MessageSender.readDefaultName(reader) : TeammateName.read(reader), false, false,
+      automation);
   }
 
   public static allowsOutsideLabel(label: string): boolean {
@@ -86,7 +94,8 @@ export class MessageSender {
       [Resources.teammateIdField]: this.teammateId,
       [Resources.nameField]: this.name,
       ...(this.outside ? { [Resources.outsideField]: true } : {}),
-      ...(this.commandLine ? { [Resources.commandLineField]: true } : {})
+      ...(this.commandLine ? { [Resources.commandLineField]: true } : {}),
+      ...(Object.isNull(this.automation) ? {} : { [Resources.automationField]: this.automation.toJson() })
     };
   }
 

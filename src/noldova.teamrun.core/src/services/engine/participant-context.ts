@@ -660,6 +660,8 @@ export class ParticipantContext {
         return Resources.transcriptUserPrefix;
       if (sender.commandLine)
         return Resources.commandLineSenderPrefix;
+      if (Object.isNull(sender.teammateId) && !Object.isNull(sender.automation))
+        return Resources.formatAutomationSenderPrefix(sender.name);
       if (sender.outside)
         return Resources.formatOutsideSenderPrefix(sender.name, answering);
       if (Object.isNull(sender.teammateId) && sender.name === Resources.wakeSenderName

@@ -15,6 +15,7 @@ import {
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import { AnswerLimit } from "../../models/answer-limit.js";
 import { LeavingTeammate } from "../../models/leaving-teammate.js";
 import type { MovedTeammate } from "../../models/moved-teammate.js";
 import type { PlacedMessage } from "../../models/placed-message.js";
@@ -133,7 +134,7 @@ export class ProviderRemovals {
   private async unfitAsync(teammate: Teammate, members: readonly ChatMember[], transaction: SqlTransaction): Promise<Set<string>> {
     const unkept: ReadonlySet<string>[] = [];
     for (const member of members.filter(t => ProviderRemovals.isFollowing(t)))
-      unkept.push(await this.unkeptFallbacksAsync(teammate, member.chatId, false, transaction));
+      unkept.push(await this.unkeptFallbacksAsync(teammate, member.chatId, AnswerLimit.none, transaction));
     return new Set([...unkept[0] ?? []].filter(t => unkept.every(u => u.has(t))));
   }
 
@@ -172,7 +173,7 @@ export class ProviderRemovals {
     if (!await this.canStartAsync(teammate, leftId, transaction))
       return null;
     const member = await this.services.chats.findMemberAsync(place, transaction);
-    const unkept = await this.unkeptFallbacksAsync(teammate, place.chatId, false, transaction);
+    const unkept = await this.unkeptFallbacksAsync(teammate, place.chatId, AnswerLimit.none, transaction);
     const { providerId } = await this.sustain.chooseAsync(teammate, ProviderRemovals.ownOf(teammate), unkept,
       await this.sustain.currentOfAsync(teammate, member, transaction), transaction, this.sustain.pinnedOf(teammate, member));
     return this.services.providers.findAsync(providerId, transaction);

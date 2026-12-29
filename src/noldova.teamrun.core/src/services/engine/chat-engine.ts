@@ -150,6 +150,10 @@ import type { IProvidersService } from "../../interfaces/i-providers.service.js"
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
+import { AutomationMode } from "../../models/automation-mode.js";
+import type { AutomationSend } from "../../models/automation-send.js";
+import type { IAutomationEngine } from "../../interfaces/i-automation-engine.js";
+import { AnswerLimit } from "../../models/answer-limit.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { CommandAsk } from "../../models/command-ask.js";
 import { GroupPlace } from "../../models/group-place.js";
@@ -272,7 +276,7 @@ import { SessionReminders } from "./session-reminders.js";
 import { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { StoppedCommands } from "./stopped-commands.js";
 
-export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
+export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
   ISenderTokens {
   private readonly adoptedSenders: Map<ReplyWork, string> = new Map();
   private readonly teammates: ITeammatesService;
@@ -427,7 +431,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       isHeldAsync: chatId => this.isHeldAsync(chatId),
       answeredAsync: (reply, transaction) => this.answeredAsync(reply, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
-      capEndsTasksAsync: (teammate, chatId) => this.capEndsTasksAsync(teammate, chatId),
+      capEndsTasksAsync: (teammate, chatId, limit) => this.capEndsTasksAsync(teammate, chatId, limit),
       sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark) =>
         this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark),
       toolModeOfAsync: open => this.toolModeOfAsync(open),
@@ -460,18 +464,18 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       changeWork: () => this.changeWork(),
       requireTurn: token => this.requireTurn(token),
       nextSettingsAsync: member => this.replySettings.nextAsync(member),
-      chatModeOfAsync: (teammate, kind, chatId, outside, transaction) => this.chatModeOfAsync(teammate, kind, chatId, outside, transaction),
-      unkeptFallbacksAsync: (teammate, chatId, outside, transaction) => this.unkeptFallbacksAsync(teammate, chatId, outside, transaction),
+      chatModeOfAsync: (teammate, kind, chatId, limit, transaction) => this.chatModeOfAsync(teammate, kind, chatId, limit, transaction),
+      unkeptFallbacksAsync: (teammate, chatId, limit, transaction) => this.unkeptFallbacksAsync(teammate, chatId, limit, transaction),
       modeCeilingRefusalAsync: (reply, requested, path) => this.modeGate.passAsync(new ModeGateItem(path, reply, requested.kind, requested.mode,
         requested.planFirst)),
-      answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
+      answerLimitAsync: (reply, transaction) => this.answerLimitAsync(reply, transaction),
       offeredOnAsync: (provider, settings) => this.offeredOnAsync(provider, settings),
       plansFirstAsync: (chatId, kind, teammateId, transaction) => this.plansFirstAsync(chatId, kind, teammateId, transaction),
       prepareTeammateReplyAsync: (teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction) =>
         this.teammateReplies.prepareTeammateReplyAsync(teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction),
-      teammateSettingsOfAsync: async (teammate, kind, chatId, outside) =>
+      teammateSettingsOfAsync: async (teammate, kind, chatId, limit) =>
         this.replySustain.offeredHereAsync(await this.chats.teammateInAsync(teammate, chatId),
-          await this.teammateReplies.teammateSettingsOfAsync(teammate, kind, chatId, outside)),
+          await this.teammateReplies.teammateSettingsOfAsync(teammate, kind, chatId, limit)),
       canReply: provider => this.canReply(provider),
       movedTeammateAsync: (current, next, isModeChosen, transaction) => this.movedTeammateAsync(current, next, isModeChosen, transaction),
       insertLineAsync: (chatId, line, transaction) => this.insertLineAsync(chatId, line, transaction),
@@ -1039,7 +1043,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (Object.isNull(kind))
       return null;
     const mode = Object.isNull(movedTo) ? await this.keptModeAsync(teammate, member, kind, transaction)
-      : await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
+      : await this.chatModeOfAsync(teammate, kind, member.chatId, AnswerLimit.none, transaction);
     const there = teammate.inChat(member.settings);
     if (Object.isNull(mode) && await this.limitsModeAsync(there, member, kind, transaction)) {
       const present = await this.findProviderAsync(there.providerId, transaction);
@@ -1050,7 +1054,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async keptModeAsync(teammate: Teammate, member: ChatMember, kind: string, transaction: SqlTransaction): Promise<string | null> {
-    const mode = await this.chatModeOfAsync(teammate, kind, member.chatId, false, transaction);
+    const mode = await this.chatModeOfAsync(teammate, kind, member.chatId, AnswerLimit.none, transaction);
     const source = await this.ownKindOfAsync(teammate.inChat(member.settings), transaction);
     return Object.isNull(mode) && source === kind ? this.registry.get(kind).defaultMode : mode;
   }
@@ -1061,7 +1065,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return false;
     const adapter = Object.isNull(source) ? null : this.registry.get(source);
     const isKnown = !Object.isNull(member.mode ?? teammate.mode) || adapter?.modes.some(t => t.id === adapter.defaultMode) === true;
-    return isKnown && await this.modeCeilingOfAsync(teammate, source, member.chatId, false, transaction) < Resources.handOffUnrestrictedLevel;
+    return isKnown && await this.modeCeilingOfAsync(teammate, source, member.chatId, AnswerLimit.none, transaction) < Resources.handOffUnrestrictedLevel;
   }
 
   private async stricterKindAsync(teammate: Teammate, member: ChatMember, isRemoved: boolean, transaction: SqlTransaction): Promise<string | null> {
@@ -1070,7 +1074,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (Object.isNull(own) || Object.isNull(source))
       return null;
     const [adapter, here] = [this.registry.get(own), this.registry.get(source)];
-    const mode = await this.ownModeOfAsync(there, source, member.chatId, false, transaction) ?? here.defaultMode;
+    const mode = await this.ownModeOfAsync(there, source, member.chatId, AnswerLimit.none, transaction) ?? here.defaultMode;
     const follows = await this.followedModeAsync(teammate, adapter, member.chatId, transaction) ?? adapter.defaultMode;
     if (!ChatEngine.countsMode(here, mode) || own === source && mode === follows)
       return null;
@@ -1605,6 +1609,46 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     await this.ownCompactions.idleAsync();
   }
 
+  public async sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult> {
+    const sender = new MessageSender(send.chatId, null, send.name, false, false, send.automation);
+    const teammate = await this.requireTeammateAsync(send.teammateId);
+    if (await this.capEndsTasksAsync(teammate, send.chatId, AnswerLimit.of(sender)))
+      throw new ServiceException(ErrorCode.Conflict, Resources.automationEndsTasks, [send.chatId]);
+    return await this.sendPlanner.sendMessageAsync(new MessageSendParams(send.chatId, send.text, null, null, [], [], teammate.id), null, null, undefined,
+      sender, false, stopped);
+  }
+
+  public async listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]> {
+    const replies: Message[] = [];
+    for (const reply of (await this.messages.listOpenAsync()).filter(t => t.author === MessageAuthor.Provider)) {
+      const { automation } = await this.answerLimitAsync(reply);
+      if (!Object.isNull(automation) && (Object.isNull(automationId) || automation.automationId === automationId))
+        replies.push(reply);
+    }
+    return replies;
+  }
+
+  public async automationModeAsync(teammateId: string, chatId: string | null, mode: string | null): Promise<AutomationMode> {
+    const called = await this.requireTeammateAsync(teammateId);
+    const teammate = Object.isNull(chatId) ? called : await this.chats.teammateInAsync(called, chatId);
+    const kind = await this.ownKindOfAsync(teammate);
+    if (Object.isNull(kind))
+      throw new ServiceException(ErrorCode.Conflict, Resources.providerWasDeleted, [teammateId]);
+    const adapter = this.registry.get(kind);
+    const current = Object.isNull(chatId) ? teammate.mode : await this.ownModeOfAsync(teammate, kind, chatId, AnswerLimit.none);
+    const level = ModeLevels.levelOf(adapter, current);
+    const id = mode ?? current ?? adapter.defaultMode;
+    if (!Object.isNull(mode) && mode !== current && !adapter.modes.some(t => t.id === mode && t.id !== adapter.planMode))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatAutomationModeUnkept(adapter.descriptor.displayName), [mode]);
+    if (!Object.isNull(mode) && mode !== current && ModeLevels.mostOf(adapter, mode) > level)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatAutomationModeTooHigh(teammate.name), [teammateId]);
+    return new AutomationMode(ModeLevels.mostOf(adapter, id), id, adapter.modes.find(t => t.id === id)?.name ?? null);
+  }
+
+  public async startedByItselfAsync(senderToken: string): Promise<boolean> {
+    return !Object.isNull((await this.answerLimitAsync(this.runningReplyOf(senderToken))).automation);
+  }
+
   public askPermissionAsync(session: string, module: string, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
     return this.permissions.askPermissionAsync(session, module, ask, signal);
   }
@@ -1700,30 +1744,30 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return !Object.isNull(provider) && provider.enabled && provider.authStatus !== AuthStatus.LoggedOut && this.registry.has(provider.kind);
   }
 
-  private async chatModeOfAsync(called: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null> {
+  private async chatModeOfAsync(called: Teammate, kind: string, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<string | null> {
     const teammate = await this.chats.teammateInAsync(called, chatId, transaction);
     const source = await this.ownKindOfAsync(teammate, transaction);
     if (source === kind)
-      return this.ownModeOfAsync(teammate, kind, chatId, outside, transaction);
-    return ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside, transaction));
+      return this.ownModeOfAsync(teammate, kind, chatId, limit, transaction);
+    return ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, limit, transaction));
   }
 
-  private async unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean,
+  private async unkeptFallbacksAsync(teammate: Teammate, chatId: string, limit: AnswerLimit,
     transaction?: SqlTransaction): Promise<ReadonlySet<string>> {
     const unkept = new Set<string>();
     for (const fallback of teammate.takeOvers) {
       const provider = await this.providers.findAsync(fallback.providerId, transaction);
-      if (!Object.isNull(provider) && this.registry.has(provider.kind) && !await this.keepsModeAsync(teammate, provider.kind, chatId, outside, transaction))
+      if (!Object.isNull(provider) && this.registry.has(provider.kind) && !await this.keepsModeAsync(teammate, provider.kind, chatId, limit, transaction))
         unkept.add(provider.id);
     }
     return unkept;
   }
 
-  private async keepsModeAsync(called: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<boolean> {
+  private async keepsModeAsync(called: Teammate, kind: string, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<boolean> {
     const teammate = await this.chats.teammateInAsync(called, chatId, transaction);
     const source = await this.ownKindOfAsync(teammate, transaction);
     return source === kind
-      || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside, transaction)));
+      || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, limit, transaction)));
   }
 
   private async withdrawRefusedAsync(teammateId: string | null, chatId: string | null): Promise<void> {
@@ -1745,9 +1789,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return null;
     const teammate = await this.chats.teammateInAsync(called, reply.chatId);
     const ownKind = await this.ownKindOfAsync(teammate);
-    const outside = await this.answersOutsideAsync(reply);
-    const level = await this.modeCeilingOfAsync(teammate, ownKind, reply.chatId, outside);
-    const ownMode = Object.isNull(ownKind) ? null : await this.ownModeOfAsync(teammate, ownKind, reply.chatId, outside);
+    const limit = await this.answerLimitAsync(reply);
+    const level = await this.modeCeilingOfAsync(teammate, ownKind, reply.chatId, limit);
+    const ownMode = Object.isNull(ownKind) ? null : await this.ownModeOfAsync(teammate, ownKind, reply.chatId, limit);
     const planner = item.planner;
     const plansFirst = Object.isNull(planner) ? await this.plansFirstAsync(reply.chatId, item.kind, teammate.id)
       : await this.plansFirstAsync(reply.chatId, planner.kind, planner.teammateId);
@@ -1759,37 +1803,46 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return Object.isNull(provider) || !this.registry.has(provider.kind) ? null : provider.kind;
   }
 
-  private async modeCeilingOfAsync(teammate: Teammate, source: string | null, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<number> {
+  private async modeCeilingOfAsync(teammate: Teammate, source: string | null, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<number> {
     return Object.isNull(source) ? Resources.handOffReadOnlyLevel
-      : ModeLevels.levelOf(this.registry.get(source), await this.ownModeOfAsync(teammate, source, chatId, outside, transaction));
+      : ModeLevels.levelOf(this.registry.get(source), await this.ownModeOfAsync(teammate, source, chatId, limit, transaction));
   }
 
-  private async ownModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null> {
+  private async ownModeOfAsync(teammate: Teammate, kind: string, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<string | null> {
     const chosen = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.mode ?? null;
     const adapter = this.registry.get(kind);
     const own = await this.outside.isOutsideAsync(chatId, transaction);
     const mode = ChatEngine.countsMode(adapter, chosen) ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
-    return outside && !own && adapter.modes.some(t => t.id === mode && t.unrestricted) ? adapter.defaultMode : mode;
+    const kept = limit.isOutside && !own && adapter.modes.some(t => t.id === mode && t.unrestricted) ? adapter.defaultMode : mode;
+    return Object.isNull(limit.automation) ? kept : ChatEngine.modeUpTo(adapter, kept, limit.automation.modeLevel);
+  }
+
+  private static modeUpTo(adapter: IProviderAdapter, mode: string | null, level: number): string | null {
+    if (ModeLevels.mostOf(adapter, mode ?? adapter.defaultMode) <= level)
+      return mode;
+    const lower = ModeLevels.translate(adapter, level);
+    if (Object.isNull(lower))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatAutomationModeUnkept(adapter.descriptor.displayName), []);
+    return lower;
   }
 
   private async followedModeAsync(teammate: Teammate, adapter: IProviderAdapter, chatId: string, transaction?: SqlTransaction): Promise<string | null> {
     return await this.outside.isOutsideAsync(chatId, transaction) ? adapter.defaultMode : teammate.mode;
   }
 
-  private async capEndsTasksAsync(called: Teammate, chatId: string): Promise<boolean> {
+  private async capEndsTasksAsync(called: Teammate, chatId: string, limit: AnswerLimit = AnswerLimit.outside): Promise<boolean> {
     if ((await this.runningWork.runningTasksAsync(chatId)).length === 0)
       return false;
     const teammate = await this.chats.teammateInAsync(called, chatId);
     for (const provider of await this.providers.listAsync())
       if (provider.id === teammate.providerId && this.registry.has(provider.kind)
-        && await this.chatModeOfAsync(teammate, provider.kind, chatId, true) !== await this.chatModeOfAsync(teammate, provider.kind, chatId, false))
+        && await this.chatModeOfAsync(teammate, provider.kind, chatId, limit) !== await this.chatModeOfAsync(teammate, provider.kind, chatId, AnswerLimit.none))
         return true;
     return false;
   }
 
-  private async answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean> {
-    const sender = (await this.originOfAsync(reply, transaction)).sender;
-    return !Object.isNull(sender) && sender.outside && !sender.commandLine;
+  private async answerLimitAsync(reply: Message, transaction?: SqlTransaction): Promise<AnswerLimit> {
+    return AnswerLimit.of((await this.originOfAsync(reply, transaction)).sender);
   }
 
   private async originOfAsync(message: Message, transaction?: SqlTransaction): Promise<Message> {
@@ -1811,7 +1864,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const planFirst = await this.plansFirstAsync(reply.chatId, requested.kind, reply.teammateId, transaction);
     if (Object.isNull(teammate))
       return requested.withPlanFirst(planFirst);
-    const mode = await this.chatModeOfAsync(teammate, requested.kind, reply.chatId, await this.answersOutsideAsync(reply, transaction), transaction);
+    const mode = await this.chatModeOfAsync(teammate, requested.kind, reply.chatId, await this.answerLimitAsync(reply, transaction), transaction);
     return (mode === requested.mode ? requested : new RequestedSettings(requested.kind, requested.model, requested.effort, requested.speed, mode, false,
       requested.contextWindow))
       .withPlanFirst(planFirst);
@@ -1938,7 +1991,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     for (const member of await this.chats.listMembersAsync(params)) {
       const teammate = await this.teammates.findAsync(member.teammateId);
       listed.push(Object.isNull(teammate) || !teammate.sustain ? member
-        : member.withUnfitProviders(await this.unkeptFallbacksAsync(teammate.inChat(member.settings), member.chatId, false)));
+        : member.withUnfitProviders(await this.unkeptFallbacksAsync(teammate.inChat(member.settings), member.chatId, AnswerLimit.none)));
     }
     return listed;
   }
@@ -2996,7 +3049,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (one.id === other.id)
       return true;
     return one.teammateId === other.teammateId
-      && await this.answersOutsideAsync(one, transaction) === await this.answersOutsideAsync(other, transaction);
+      && (await this.answerLimitAsync(one, transaction)).equals(await this.answerLimitAsync(other, transaction));
   }
 
   private static hopOf(wake: ChatWake): number {
