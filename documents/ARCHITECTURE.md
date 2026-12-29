@@ -583,9 +583,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Another host of TeamRun's packages does the same to drop its own links: it asks `ChatRead` for one chat, archived or not, and follows `ChatDeleted`.
 - An archived chat keeps its row, with `Chat.archive` in its JSON and the time in the column `archivedAt`, so every query that names a chat still finds it; only `ChatListPart` and `ChatListEmpty` leave it out, through an index of the rows that aren't archived, and `ChatListArchived` gives the archived ones in parts, the one archived last first.
   What needs the person brings a chat back, and what only ends in it doesn't.
-  `ArchivedChats` takes a chat back in the transaction that writes what brings it back: a message of the person, of another chat or of the command line, a question or permission request, a flag for the person (`PersonFlagAdd`), or a reminder that fires, also one the engine delivers as a message.
+  `ArchivedChats` takes a chat back in the transaction that writes what brings it back: a message of the person, of another chat, of the command line or of an automation, a question or permission request, a flag for the person (`PersonFlagAdd`), or a reminder that fires, also one the engine delivers as a message.
   The engine's own messages of what ended, a background command, a sub-agent or an answer from another chat that this chat waited for, leave it archived, and the reply they start shows as news.
-  `Chat.returnedBy` keeps the message from another chat or the command line that last brought it back, until the chat is archived again, and the reply to that message says so above its text.
+  `Chat.returnedBy` keeps the message from another chat, the command line or an automation that last brought it back, until the chat is archived again, and the reply to that message says so above its text.
   A reply that ends after the person last looked sets `ChatArchive.hasNews`, and `ChatArchiveSeen` takes it away.
   `ChatArchive` answers `Conflict` while a reply, a question, a background task or a reminder is open in the chat, unless its parameters say `anyway`, and looks for open replies and questions again in the transaction that archives.
   The window asks `ChatWorkRead` first to name them, and asks the person again when Core answers `Conflict`.

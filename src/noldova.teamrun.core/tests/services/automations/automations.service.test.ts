@@ -171,6 +171,21 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async bringsAnArchivedChatBackWhenItStartsInIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const chat = await AutomationsServiceTests.chatAsync(host, teammate);
+    await AutomationsServiceTests.saveAsync(host, teammate, { chatId: chat.id });
+    Assert.isTrue((await host.chats.archiveAsync(chat.id)).isArchived);
+
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    const back = await host.chats.findAsync(chat.id);
+    Assert.isFalse(back?.isArchived ?? true);
+    Assert.areEqual("Morning check", back?.returnedBy?.senderName);
+  }
+
+  @TestMethod
   public async tellsARunFromAReplyToThePerson(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
