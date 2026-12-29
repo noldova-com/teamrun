@@ -4678,6 +4678,12 @@ A coding agent running outside TeamRun on the same computer, such as a Codex or 
   A teammate whose outside chat is still answering refuses the next outside message, so an outside agent reads the reply before it sends again.
 - With `chat_id`, the message goes into that existing chat instead, any chat while the sessions are on, since the switch is the person's opt-in: to `teammate_id` when it is one of the chat's members, or to the chat's own teammate as `teamrun_list_chats` names it; an unknown or deleted chat, a teammate that isn't a member, or a chat with no teammate to answer is refused by name, and a chat still answering refuses it as busy, so it never queues.
   The reply runs in the teammate's mode in that chat, except that an unrestricted one, such as Full Access the person confirmed there or for the teammate, runs as the provider's default mode for that reply and every turn that follows from it, such as a wake or a sub-agent, also when the person changes the mode while it runs; the chat's mode stays as the person set it, and only the teammate's own outside chat keeps a mode the person raised by hand for outside messages.
+  A reminder and the end of a background command or sub-agent start a turn that follows from the reply that set the reminder or started the work, not from the chat's last one: their note and wake name those replies in `ownerIds` where they aren't the ones that get the answer.
+  A reply that tells of several pieces of work runs in the lowest of their modes.
+  Claude Code doesn't say which reminder a turn comes from, so every reminder that may have fired by then counts, late ones included and also beside ended work (`SessionReminders.possibleOwnerIdsAsync`); where the open session allows more than that, TeamRun starts each due reminder itself, in its own mode.
+  A reminder that ran, or that its session no longer lists, stays known for 35 minutes, hidden from the lists, and one that TeamRun started itself doesn't run a second time in its session.
+  Claude Code starts a due reminder only between two turns, so the time of the teammate's turns in that chat doesn't count towards the 35 minutes (`BusyTimes`).
+  Clearing the finished tasks hides their rows only: the replies that started them stay known.
   On a provider that learns its modes from its sessions (`ProviderKind.learnsModes`), such a reply runs in the default mode whichever mode is chosen.
   While any background task in that chat runs and the cap would change the mode, the post is refused as busy (`Conflict`): a provider session the tasks hold open, such as Claude's query, takes a turn in another mode only by restarting, which would end the person's tasks.
   A Codex thread held by its tasks or sub-agents ignores a resume's settings, so a turn in another mode than the held thread's sends its `approvalPolicy` and `sandboxPolicy` on `turn/start`, which Codex keeps for later turns, as its own client does when the person switches modes; a workspace-write sandbox set this way takes Codex's defaults, not the config's `sandbox_workspace_write`.
@@ -5090,6 +5096,36 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.
   With it on another account of the same kind, both menus list that account's models and defaults, and every choice there starts from the settings shown, not from the chat's saved ones.
   An account and its limit are told apart by the provider's `limitPools` and the entry's model (`ChatStoreService.limitPoolOf`), never by a usage reading, which may not be there yet.
+
+### An order of a provider's accounts
+
+A person with two or more accounts of one provider can put them in an order, and every teammate on one of them then works on the same account until it is used up.
+
+- `AccountOrder` is that order, one per provider kind: whether it is on, its accounts by place, those left out, whether the one that resets soonest goes first, and the account in use.
+  Core keeps it as JSON in the `accountOrders` table, `AccountOrderList`, `AccountOrderSet` and `AccountOrderUse` read, save and switch it, and nothing turns it on but the person.
+- `AccountOrder.fittedTo` fits a kept order to the providers there are each time it is read: a removed account leaves it, and one added while the order is on starts left out.
+  When the account in use is removed or left out, the next one of the list takes its place, and the first one after the last.
+- A teammate follows the order of its kind when its own account is in it and not left out, the order has at least two such accounts, and its chat chose no other account.
+  `Teammate.inOrder` gives the copy that follows it, which Core's `AccountOrders.followingAsync` finds and every choice of an account goes by: Sustain counts as on, the order's other accounts come first with the teammate's own model and effort, and the account in use is the one it works on.
+  The copy is never stored, so turning the order off leaves each teammate as it was.
+- The teammate's own Sustain list, when Sustain is on, comes after the order: `ownList` names its entries, and `SustainOrder` takes them only once every account of the order is out, in the list's own way.
+  An entry of the list on an account of the order with the same model is left out, so no account is tried twice.
+  `ReplySustain` stores the entry the teammate went on with as its `worksOn`, so it stays there while that entry has usage and the order's accounts are all out, and clears it once a reply runs on the order again.
+- The order leaves its account only when that one is used up, turned off or signed out, and doesn't go back once it has usage again.
+  `ReplySustain.keepWorksOnAsync` moves the order on as a reply starts on another of its accounts, and `AccountOrders.moveOnAsync` does so only from the account the reply left, so several replies that stop at once move it once.
+- An account that doesn't offer the teammate's model is skipped; when none of the accounts left offers it, the teammate stays where it is, and its stopped line says why as always.
+  When that account is the one in use, only that teammate takes the next one, and the order stays.
+  `ReplySustain` stores the account the teammate went on with as its `worksOn`, and `AccountOrder.accountFor` keeps the teammate on it while it has usage and the one in use is still skipped.
+  A list of models that can't be read or is partial refuses nothing.
+  No reply waits for another account's model list: Core goes by the lists it knows and reads a missing one in the background, and an account whose list it doesn't know yet counts as one that offers the model.
+- The order never moves by itself to an account whose limits TeamRun can't read, on a server address of its own or of a kind with `reportsLimits` off, as such an account is often paid per use; a teammate's Sustain list refuses it too.
+  The person can still switch to it by hand, and the order then stays there.
+  `AccountOrder.passedOverBy` names both kinds of accounts for a teammate, `Teammate.passedOver` holds them, and `SustainRouter` and `ProviderRemovals` leave them out.
+- The chat's line then names the order's move, such as "All Claude Code teammates moved to Work because Home reached its usage limit", in place of the teammate's own.
+- An account the person chose by hand, by Move to for a teammate or in a chat, holds for that teammate until it is used up; its next turn then follows the order.
+  An edit that leaves the teammate's own account and its Sustain switch as they are keeps it, with Sustain off as well.
+- `ProviderRemovals` goes by the order too: a teammate whose own account is removed goes on with the order's next one, with Sustain off as well.
+  The entries of its list with that account and model then leave the list, since they are its own now.
 
 ### The mode on another kind
 

@@ -33,6 +33,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.TeammateUsage);
     Assert.isDefined(api.SustainEntry);
     Assert.isDefined(api.SustainOrder);
+    Assert.isDefined(api.SustainList);
+    Assert.isDefined(api.AccountOrder);
     Assert.isDefined(api.ProviderUse);
     Assert.isDefined(api.ProviderRemovalEffect);
     Assert.isDefined(api.TeammateMoveRefusal);

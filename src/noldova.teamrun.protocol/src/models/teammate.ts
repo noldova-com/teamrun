@@ -13,8 +13,10 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Resources } from "../resources.js";
 import { ReplyUsage } from "./reply-usage.js";
 import { Harness } from "../enums/harness.js";
+import type { AccountOrder } from "./account-order.js";
 import { ChatMemberSettings } from "./chat-member-settings.js";
 import { ProviderContextWindows } from "./provider-context-windows.js";
+import { SustainList } from "./sustain-list.js";
 import { TeammateFallback } from "./teammate-fallback.js";
 import { TeammateName } from "../services/teammate-name.js";
 import { UsageHandOffs } from "../services/usage-hand-offs.js";
@@ -39,6 +41,8 @@ export class Teammate {
   public readonly worksOn: TeammateFallback | null;
   public readonly askUsage: ReplyUsage | null;
   public readonly worksOnChosen: boolean;
+  public readonly ownList: SustainList | null;
+  public readonly passedOver: readonly string[];
   public readonly createdAt: string;
   public readonly updatedAt: string;
 
@@ -63,7 +67,9 @@ export class Teammate {
     temporary: boolean = false,
     worksOn: TeammateFallback | null = null,
     worksOnChosen: boolean = false,
-    askUsage: ReplyUsage | null = null) {
+    askUsage: ReplyUsage | null = null,
+    ownList: SustainList | null = null,
+    passedOver: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     TeammateName.validate(name);
     if (!Object.isNull(role))
@@ -104,6 +110,8 @@ export class Teammate {
     this.temporary = temporary;
     this.worksOn = worksOn;
     this.askUsage = askUsage;
+    this.ownList = ownList;
+    this.passedOver = [...passedOver];
     this.worksOnChosen = worksOnChosen && !Object.isNull(worksOn);
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
@@ -165,6 +173,33 @@ export class Teammate {
     return new Teammate(this.id, this.name, this.role, providerId, this.harness, chosen.model, chosen.effort, this.createdAt, this.updatedAt,
       chosen.speed, null, null, this.usageHandOffs, this.sustain, this.fallbacks, this.resetsSoonestFirst,
       new TeammateFallback(this.providerId, this.model, this.effort), this.temporary, null, false, this.askUsage);
+  }
+
+  public inOrder(order: AccountOrder | null, unread: readonly string[] = [], lacking: readonly string[] = []): Teammate {
+    if (Object.isNull(order) || !order.isFollowedBy(this))
+      return this;
+    const others = order.after(this.providerId).map(t => new TeammateFallback(t, this.model, this.effort));
+    const listed = this.sustain ? this.fallbacks.filter(t => !order.accounts.includes(t.providerId) || t.model !== this.model) : [];
+    const listedOn = this.worksOnChosen ? null : listed.find(t => this.isWorkingOn(t)) ?? null;
+    const passedOver = order.passedOverBy(this, unread, lacking);
+    const worksOn = Object.isNull(listedOn) ? order.accountFor(this.worksOn, passedOver) : order.inUse;
+    const inUse = Object.isNull(worksOn) ? null : new TeammateFallback(worksOn, this.model, this.effort);
+    return new Teammate(this.id, this.name, this.role, this.providerId, this.harness, this.model, this.effort, this.createdAt, this.updatedAt, this.speed,
+      this.mode, this.contextWindow, this.usageHandOffs, true, [...others, ...listed], order.resetsSoonestFirst, null, this.temporary,
+      this.worksOnChosen ? this.worksOn : inUse, this.worksOnChosen, this.askUsage, new SustainList(listed, this.resetsSoonestFirst, listedOn),
+      passedOver);
+  }
+
+  public ownListEntry(entry: TeammateFallback | null): TeammateFallback | null {
+    return Object.isNull(entry) ? null : this.ownList?.entries.find(t => t.equals(entry)) ?? null;
+  }
+
+  public passesOver(entry: TeammateFallback): boolean {
+    return this.passedOver.includes(entry.providerId) && Object.isNull(this.ownListEntry(entry));
+  }
+
+  public restingEntries(own: TeammateFallback): readonly TeammateFallback[] {
+    return [...this.takeOvers.filter(t => this.isWorkingOn(t)), own, ...this.takeOvers].filter(t => !this.passesOver(t));
   }
 
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean {

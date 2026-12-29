@@ -14,7 +14,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import "@noldova/context.core";
 import { FolderState, type IChatEngine, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService,
   type ITeammatesService, ReachedFolder, Resources as CoreResources } from "@noldova/teamrun.core";
-import { type Chat, ChatPlace, ChatIdParams, ChatMemberParams, type ChatWork, MethodName, type Organization, OrganizationNodeKind, OrganizationParent,
+import { type Chat, ChatPlace, ChatIdParams, ChatMemberParams, ChatWork, MethodName, type Organization, OrganizationNodeKind, OrganizationParent,
   ProfileFolderPath, ProjectIdParams, Resources as ProtocolResources, type Teammate, TeammateMoveToParams } from "@noldova/teamrun.protocol";
 
 import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
@@ -23,6 +23,7 @@ import { ChangeView } from "../models/change-view.js";
 import { LocatedFolder } from "../models/located-folder.js";
 import type { TeamRunChange } from "../models/teamrun-change.js";
 import { Resources } from "../resources.js";
+import type { WrittenTimes } from "./written-times.js";
 
 export class ChangeSubjects {
   private static readonly placing: readonly MethodName[] = [MethodName.DepartmentCreate, MethodName.DepartmentMove, MethodName.TeammatePlace];
@@ -33,13 +34,14 @@ export class ChangeSubjects {
   private readonly providers: IProvidersService;
   private readonly organization: IOrganizationService;
   private readonly works: Pick<IChatEngine, "readChatWorkAsync">;
+  private readonly times: WrittenTimes;
   private readonly platform: string;
   private readonly realPathOfAsync: (path: string) => Promise<string>;
   private readonly path: typeof posix | typeof win32;
   private readonly views: ReadonlyMap<MethodName, (payload: Readonly<Record<string, JsonValue>>, chatId: string | null) => Promise<ChangeView | null>>;
 
   public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,
-    organization: IOrganizationService, works: Pick<IChatEngine, "readChatWorkAsync">, platform: string = process.platform,
+    organization: IOrganizationService, works: Pick<IChatEngine, "readChatWorkAsync">, times: WrittenTimes, platform: string = process.platform,
     realPathOfAsync: (path: string) => Promise<string> = realpath) {
     this.projects = projects;
     this.chats = chats;
@@ -47,6 +49,7 @@ export class ChangeSubjects {
     this.providers = providers;
     this.organization = organization;
     this.works = works;
+    this.times = times;
     this.platform = platform;
     this.realPathOfAsync = realPathOfAsync;
     this.path = platform === Resources.windowsPlatform ? win32 : posix;
@@ -230,7 +233,11 @@ export class ChangeSubjects {
     const view = await this.chatOfAsync(payload, Resources.formatArchiveChatRequest, false);
     const work = Object.isNull(view) ? null : await this.openWorkOfAsync(view.subject);
     return Object.isNull(view) || Object.isNull(work) ? view : new ChangeView(view.subject, view.title,
-      [...view.details, ChangeSubjects.detail(Resources.openWorkLabel, CoreResources.formatChatWork(work))], view.state);
+      [...view.details, ChangeSubjects.detail(Resources.openWorkLabel, CoreResources.formatChatWork(this.writtenOf(work)))], view.state);
+  }
+
+  private writtenOf(work: ChatWork): ChatWork {
+    return Object.isNull(work.reminderAt) ? work : new ChatWork(work.repliers, work.askers, work.taskCount, this.times.dateTimeOf(work.reminderAt));
   }
 
   public async openWorkOfAsync(chatId: string): Promise<ChatWork | null> {

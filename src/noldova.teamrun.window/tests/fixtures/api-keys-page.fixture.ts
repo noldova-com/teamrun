@@ -99,9 +99,7 @@ export class ApiKeysPage {
 
   public async renameAsync(id: string, label: string): Promise<void> {
     await userEvent.click(this.one(".nol-teamrun-api-key-rename-start", this.row(id)));
-    await userEvent.clear(this.field(".nol-teamrun-api-key-new-name", this.row(id)));
-    if (label.length > 0)
-      await userEvent.type(this.field(".nol-teamrun-api-key-new-name", this.row(id)), label);
+    await userEvent.fill(this.field(".nol-teamrun-api-key-new-name", this.row(id)), label);
     await userEvent.click(this.one(".nol-teamrun-api-key-save", this.row(id)));
   }
 
@@ -122,8 +120,8 @@ export class ApiKeysPage {
   }
 
   public async addAsync(label: string, value: string): Promise<void> {
-    await userEvent.type(this.field(".nol-teamrun-api-key-label"), label);
-    await userEvent.type(this.field(".nol-teamrun-api-key-value"), value);
+    await userEvent.fill(this.field(".nol-teamrun-api-key-label"), label);
+    await userEvent.fill(this.field(".nol-teamrun-api-key-value"), value);
     await userEvent.keyboard("{Enter}");
   }
 

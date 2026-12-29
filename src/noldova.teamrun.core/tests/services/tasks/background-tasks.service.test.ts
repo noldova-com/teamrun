@@ -227,6 +227,23 @@ export class BackgroundTasksServiceTests {
   }
 
   @TestMethod
+  public async keepsTheReplyThatStartedAClearedTaskKnownUntilItsChatIsGone(): Promise<void> {
+    const { service } = BackgroundTasksServiceTests.create();
+    for (const chat of ["1", "2"]) {
+      await service.startAsync(`conv-${chat}`, `msg-${chat}`, "codex", new TaskStart("item-1", "npm test", () => Promise.resolve()));
+      await service.endAsync(`msg-${chat}`, new TaskEnd("item-1", BackgroundTaskStatus.Completed));
+      await service.clearFinishedAsync(new BackgroundTaskClearParams(`conv-${chat}`, BackgroundTasksServiceTests.later));
+    }
+    const owners = (): string => ["conv-1", "conv-2"].map(t => service.ownersOf(t, ["item-1"]).join()).join(" ");
+
+    const known = owners();
+    service.forget(["conv-1"]);
+
+    Assert.areEqual("msg-1 msg-2| msg-2", `${known}|${owners()}`);
+    Assert.areEqual(0, (await service.listAsync(new ChatIdParams("conv-2"))).length);
+  }
+
+  @TestMethod
   public async stopsThroughTheProviderAndAnswersWithTheReportedEnd(): Promise<void> {
     const { service } = BackgroundTasksServiceTests.create();
     let stops = 0;
