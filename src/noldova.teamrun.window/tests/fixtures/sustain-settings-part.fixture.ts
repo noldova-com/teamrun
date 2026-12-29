@@ -15,9 +15,11 @@ import { AuthStatus, MethodName, Provider, ProviderKind, type TeammateFallback }
 
 import { SustainSettingsComponent } from "../../src/app/components/sustain-settings/sustain-settings.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { Resources } from "../../src/resources";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { SampleData } from "./sample-data.fixture";
+import { SelectChoice } from "./select-choice.fixture";
 import { Wait } from "./wait.fixture";
 
 @Component({
@@ -121,6 +123,11 @@ export class SustainSettingsPart {
     return PartReads.elementOf(this.rows[row]?.querySelector(`${selector} .nol-select-button`));
   }
 
+  public modelsRead(row: number): boolean {
+    const shown = PartReads.text(PartReads.elementOf(this.rows[row]), ".nol-teamrun-fallback-model .nol-select-value") ?? Resources.providerDefaultModel;
+    return shown !== Resources.providerDefaultModel && !shown.endsWith(Resources.formatUnlisted(String.empty));
+  }
+
   public heldControls(): boolean[] {
     const marked = [...this.root.querySelectorAll<HTMLElement>("nol-switch [role=switch], nol-checkbox .nol-checkbox-box, nol-select .nol-select-button")];
     const buttons = [this.add, this.button(1, ".nol-teamrun-fallback-down"), this.button(2, ".nol-teamrun-fallback-up"), this.button(1, ".nol-teamrun-fallback-remove"),
@@ -137,6 +144,11 @@ export class SustainSettingsPart {
     await Wait.until(() => expect(this.add.disabled).toBe(false));
     this.add.click();
     await Wait.until(() => expect(this.rows).toHaveLength(count + 1));
+  }
+
+  public async chooseAsync(row: number, selector: string, label: string): Promise<void> {
+    await Wait.until(() => expect(this.modelsRead(row)).toBe(true));
+    await SelectChoice.chooseAsync(this.choice(row, selector), label);
   }
 
   public async openAsync(choice: HTMLElement): Promise<void> {
