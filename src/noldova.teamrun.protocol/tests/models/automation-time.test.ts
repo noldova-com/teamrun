@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawnSync } from "node:child_process";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -78,28 +80,21 @@ export class AutomationTimeTests {
 
   @TestMethod
   public keepsTheTimeOfDayWhenTheClocksChangeAndStartsOnceInTheHourThatIsSkippedOrComesTwice(): void {
-    const before = process.env["TZ"];
-    try {
-      process.env["TZ"] = "America/New_York";
-      const nightly = new AutomationTime(AutomationRepeat.Daily, "02:30", null, [], null);
-      const early = new AutomationTime(AutomationRepeat.Daily, "01:30", null, [], null);
-      const startsOf = (time: AutomationTime, from: string): string[] => {
-        const starts: string[] = [];
-        for (let at = time.nextAfter(Date.parse(from)); !Object.isNull(at) && starts.length < 3; at = time.nextAfter(at))
-          starts.push(new Date(at).toISOString());
-        return starts;
+    const script = `import { AutomationRepeat, AutomationTime } from "@noldova/teamrun.protocol";
+      const startsOf = (clock, from) => {
+        const time = new AutomationTime(AutomationRepeat.Daily, clock, null, [], null);
+        const first = time.nextAfter(Date.parse(from));
+        const second = time.nextAfter(first);
+        return [first, second, time.nextAfter(second)].map(t => new Date(t).toISOString()).join();
       };
+      process.stdout.write([startsOf("09:00", "2026-03-07T12:00:00Z"), startsOf("02:30", "2026-03-07T06:00:00Z"), startsOf("01:30", "2026-10-31T04:00:00Z")].join("|"));`;
 
-      Assert.areEqual("2026-03-07T14:00:00.000Z,2026-03-08T13:00:00.000Z,2026-03-09T13:00:00.000Z", startsOf(AutomationTimeTests.daily, "2026-03-07T12:00:00Z").join());
-      Assert.areEqual("2026-03-07T07:30:00.000Z,2026-03-08T07:30:00.000Z,2026-03-09T06:30:00.000Z", startsOf(nightly, "2026-03-07T06:00:00Z").join());
-      Assert.areEqual("2026-10-31T05:30:00.000Z,2026-11-01T05:30:00.000Z,2026-11-02T06:30:00.000Z", startsOf(early, "2026-10-31T04:00:00Z").join());
-    }
-    finally {
-      if (Object.isUndefined(before))
-        delete process.env["TZ"];
-      else
-        process.env["TZ"] = before;
-    }
+    const run = spawnSync(process.execPath, ["--input-type=module", "--eval", script],
+      { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8", env: { ...process.env, TZ: "America/New_York" } });
+
+    Assert.areEqual(["2026-03-07T14:00:00.000Z,2026-03-08T13:00:00.000Z,2026-03-09T13:00:00.000Z",
+      "2026-03-07T07:30:00.000Z,2026-03-08T07:30:00.000Z,2026-03-09T06:30:00.000Z",
+      "2026-10-31T05:30:00.000Z,2026-11-01T05:30:00.000Z,2026-11-02T06:30:00.000Z"].join("|"), run.stdout, run.stderr);
   }
 
   private static at(year: number, month: number, day: number, hour: number, minute: number = 0): number {
