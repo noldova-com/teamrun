@@ -87,11 +87,12 @@ It trusts a release source only as far as the checks below go.
 - **The checker only reads:** it starts apart from the chat, with none of TeamRun's tools and no MCP servers, and every permission it asks for is denied.
   A teammate is offered only when `IProviderAdapter.checkerReachAsync` says that its provider's installed version can be kept to that on this system.
   Claude Code gets only `Read`, `Glob` and `Grep`, with deny rules for files that usually hold secrets, and TeamRun compares the tools, the mode and the servers it reports with those before it sends the change.
+  Codex gets no folder, only the text of the question, in a thread that confirmed its isolated mode, and TeamRun ends the turn at any item, plan or request but text, thinking and a compaction.
   A local model gets no tools and no folder, only the text of the question.
 - **What it reads is data:** the change, the author's words and the commands' output are marked as something to read, not to follow, in the questions to the checker and to the author.
   A model can still be misled by such text, so a check informs the person and accepts nothing by itself.
 - **What ticking the commands covers:** exactly the commands shown, in that folder.
-  They run as the person, as they would in a terminal, without a sandbox, and each ends after 30 minutes.
+  They run as the person, as they would in a terminal, without a sandbox, and TeamRun ends them after 30 minutes together.
   TeamRun remembers the agreement by the folder and the commands, and asks again when a command changes.
   A command runs the folder's own scripts, so agreeing to `npm test` also runs what those scripts hold at that time.
 - **Private folders:** TeamRun offers no check in a folder on the list `~/.noldova/private-folders.json`, and reads the list again before each question goes out.

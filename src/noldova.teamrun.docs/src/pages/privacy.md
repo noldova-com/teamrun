@@ -196,5 +196,5 @@ When you choose a teammate under [Have it checked](approving.md#have-it-checked)
 
 A checker on Claude Code can also read other files in the chat's folder, but not files that usually hold secrets, such as `.env` files and keys.
 A secret written into another file can still be read.
-A checker on a local model gets only the text above, at the address you gave.
+A checker on Codex or a local model gets only the text above, a local model at the address you gave.
 Nothing goes out before you choose the teammate, and nothing from a private folder.

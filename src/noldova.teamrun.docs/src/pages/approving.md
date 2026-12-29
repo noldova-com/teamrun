@@ -107,13 +107,13 @@ Nothing is checked until you choose who does it.
 ![The list under Have it checked: two teammates with their providers, the build and test commands to tick, and what goes to the checker](/screenshots/approving-check-list.png)
 
 The list names the teammates who can check it, those with another provider first.
-TeamRun offers only teammates whose provider it can keep to reading: now Claude Code 2.1.358 or newer on macOS, and [local models](providers.md#local-models).
+TeamRun offers only teammates whose provider it can keep to reading: now Claude Code 2.1.358 or newer and Codex CLI 0.180 or newer, both on macOS, and [local models](providers.md#local-models).
 **Build and test** shows the exact commands that run after the check, and they run only when you tick it.
 Once you did, the tick is there again for the same commands in the same folder; when a command changes, you're asked anew.
 
 The checker reads the change and names what it thinks is wrong.
 The teammate who wrote the work then fixes or answers each point, once, in the chat, and the checker looks again.
-After that the ticked commands run, each for at most 30 minutes.
+After that the ticked commands run, for at most 30 minutes together.
 
 ![The card of a finished check: one open point with the author's answer, the build and tests that passed, and the buttons Accept as it is and Send back](/screenshots/approving-check-card.png)
 
