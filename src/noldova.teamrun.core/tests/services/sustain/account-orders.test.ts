@@ -292,7 +292,7 @@ export class AccountOrdersTests {
 
   private static async inUseAsync(host: CoreHost): Promise<string | null> {
     const [order] = await host.engine.listAccountOrdersAsync();
-    return (await host.providers.findAsync(order?.inUse ?? null))?.label ?? null;
+    return (await host.providers.listAsync()).find(t => t.id === order?.inUse)?.label ?? null;
   }
 
   private static async shownAsync(host: CoreHost, chat: Chat): Promise<string> {

@@ -1527,7 +1527,7 @@ export class RequestDispatcherTests {
   public async savesAnOrderOfAccountsListsItAndUsesOneOfThemAndInvalidatesTheState(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
-    const none = await RequestDispatcherTests.succeed(host, MethodName.AccountOrderList);
+    const none = await RequestDispatcherTests.succeed(host, MethodName.AccountOrderList, null);
 
     const saved = AccountOrder.fromJson(await RequestDispatcherTests.succeed(host, MethodName.AccountOrderSet,
       new AccountOrder("fake", true, [spare.id, work.id]).toJson()));
@@ -1535,7 +1535,7 @@ export class RequestDispatcherTests {
 
     Assert.areEqual("[]", JSON.stringify(none));
     Assert.areEqual([spare.id, work.id].join(), [saved.inUse, used.inUse].join());
-    Assert.areEqual(JSON.stringify([used.toJson()]), JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.AccountOrderList)));
+    Assert.areEqual(JSON.stringify([used.toJson()]), JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.AccountOrderList, null)));
     Assert.areEqual(2, host.listener.count(EventName.StateInvalidated));
   }
 
