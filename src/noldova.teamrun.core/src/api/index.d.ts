@@ -24931,8 +24931,12 @@ export declare class PushRecorder implements IEventListener {
 /** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. The run looks at the
  * clones at most once a minute and reads a log again only when its file has changed. */
 export declare class EarlierPushes {
-  /** @param lookInterval How long, in milliseconds, the run goes on with what it saw of the clones and their log files; a minute by default. */
-  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer, lookInterval?: number);
+  /**
+   * @param background Reads the saved messages; the connection by default, which holds the app's other work until a read ends.
+   * @param lookInterval How long, in milliseconds, the run goes on with what it saw of the clones and their log files; a minute by default.
+   */
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, background?: IBackgroundReader, timer?: ITimer,
+    lookInterval?: number);
   /** Reads until every saved reply is read or the signal stops it. A reply that can't be recorded is left to `OwedPushes`. */
   public runAsync(signal: AbortSignal): Promise<void>;
 }
@@ -25132,7 +25136,8 @@ export declare class CommitTextReader implements IEventListener {
 
 /** Records which issues messages name to teammates: a reply's question when the reply starts, and a message that goes into a running reply. */
 export declare class IssueRecorder implements IEventListener {
-  public constructor(context: DatabaseContext, messages: MessagesService, events: IEventSink, log: ILog, timer?: ITimer);
+  /** @param background Reads the messages saved before; the connection by default, which holds the app's other work until a read ends. */
+  public constructor(context: DatabaseContext, messages: MessagesService, events: IEventSink, log: ILog, background?: IBackgroundReader, timer?: ITimer);
   public onEvent(event: Event): void;
   /** Settles when what was heard so far is recorded. */
   public whenIdleAsync(): Promise<void>;
