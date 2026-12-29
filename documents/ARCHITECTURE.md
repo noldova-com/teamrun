@@ -2513,6 +2513,16 @@ Product names and trademarks, such as the providers' names above, belong to thei
   While all agents are stopped, a reminder waits, and starts once they are resumed.
   A session that can't be opened, because the chat's folder is missing, a launch check refuses it, it fails or it ends at once, is written to the log with the reason, and its reminder then starts as a missed one, whose reply shows any error.
   The due time goes to the window as data, and the window writes it in the person's time format, with the date when it isn't the message's own day.
+- **An automation starts a teammate at a set time.**
+  `AutomationsService` keeps the automations and their runs in the `automations` and `automationRuns` tables through `AutomationStore`, at most 50 automations and the newest 50 runs.
+  Its clock checks at each due time, and at least every 30 seconds.
+  A run starts through `ChatEngine.sendAutomationAsync`, in the chat the rule names or in a chat of the automation's own, whose session starts anew with each run.
+  Of the times that passed while TeamRun was closed or the computer slept, the last one runs once, and the earlier ones are listed as missed.
+  At most two runs work at once; a time that comes while the automation's own run still works, or waits for the person, is listed as skipped, and one whose chat is busy or whose account has no usage left waits.
+  After three failures in a row, the automation is turned off with the reason.
+  Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too.
+  `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
+  Nothing in the window offers automations yet.
 - A provider may start a turn on its own, as Claude Code and Grok do when a background task ends: the turn shows as a new reply from the same teammate, in reply to the reply whose session woke, with that reply's requested settings and provider but the mode the chat holds when the wake starts (`WakeTurn.mode`): the teammate's `ChatMember.mode` in that chat.
   Claude Code switches the query to that mode, Codex runs the wake with that mode's sandbox policy, or the plan mode's read-only one when the member plans first, each taking the provider's default mode, Accept edits or Default, when the chat holds none rather than the mode its session held, and Grok, the one ACP agent whose wakes TeamRun follows, which starts the wake turn itself, gets `session/set_mode` for that mode, Default when the chat holds none, as the wake's first update arrives, sent without waiting for its answer, since the client handles an answer only after the update before it; the woken reply ends only once that answer, or the request's timeout, has come, and Grok counts as busy until then, so it isn't closed while the switch is pending.
   A Codex thread that held no mode either gets no policy with the wake, so it keeps the access of Codex's own settings.
