@@ -3287,6 +3287,7 @@ describe("ComposerComponent", () => {
       expect([buttonLabel(), summary(), providerLine()]).toEqual([Resources.chooseResponderLabel, Resources.formatPicker(Resources.chooseResponderLabel), undefined]);
       expect(root().classList.contains("nol-teamrun-composer-unanswered")).toBe(true);
       expect([access().disabled, getComputedStyle(access()).display]).toEqual([true, "none"]);
+      expect(getComputedStyle(Required.of(picker().querySelector(".nol-teamrun-composer-glyph"))).color).toBe(getComputedStyle(picker()).color);
       expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.NoTeammate]);
       expect([labels(), checked()]).toEqual([["Alice", "Bob", Resources.formatUnavailable("Offline"), Resources.newTeammateLabel], []]);
       expect(items().slice(0, 3).map(t => t.querySelector("nol-avatar")?.textContent?.trim())).toEqual(["A", "B", "O"]);
@@ -11128,7 +11129,7 @@ describe("ComposerComponent", () => {
         expect(getComputedStyle(glyph()).color).toBe(colorBefore);
     });
 
-    it("outlines the permission button in the border color, with its glyph and label muted, at the kit's button height and padding", async () => {
+    it("outlines the permission button in the border color, with its label muted and its glyphs in the icon color, at the kit's button height and padding", async () => {
       withModes();
       await show();
       const access = part(".nol-teamrun-composer-access");
@@ -11142,6 +11143,10 @@ describe("ComposerComponent", () => {
       if (forcedColors !== "active") {
         expect(style.borderTopColor).toBe(colorOf("border"));
         expect(style.color).toBe(colorOf("text-muted"));
+        (await AppearanceFixture.parkPointerAsync()).remove();
+        expect([...access.querySelectorAll(".nol-teamrun-composer-glyph")].map(t => getComputedStyle(t).color)).toEqual([colorOf("icon-color"), colorOf("icon-color")]);
+        AppearanceFixture.apply(DefaultTheme.theme, mode);
+        expect(AppearanceFixture.contrast(getComputedStyle(part(".nol-teamrun-composer-glyph", access)).color, AppearanceFixture.readColor(DefaultTheme.theme, mode, "raised"))).toBeGreaterThanOrEqual(3);
       }
     });
 
@@ -11159,6 +11164,10 @@ describe("ComposerComponent", () => {
       const middle = (rect: DOMRect): number => rect.top + rect.height / 2;
 
       expect([Required.of(label.textContent).trim().startsWith("@Alice · GPT-5"), picker().querySelector("nol-avatar")]).toEqual([true, null]);
+      if (forcedColors !== "active") {
+        (await AppearanceFixture.parkPointerAsync()).remove();
+        expect(getComputedStyle(part(".nol-teamrun-composer-summary .nol-teamrun-composer-glyph", picker())).color).toBe(colorOf("icon-color"));
+      }
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopWidth), 0);
       AppearanceFixture.expectPixels(button.height, AppearanceFixture.measureLook("button-height"));
       AppearanceFixture.expectPixels(button.height, box(Required.of(sendButton())).height);

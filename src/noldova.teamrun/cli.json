@@ -192,6 +192,21 @@
       ]
     },
     {
+      "name": "teamrun.ask",
+      "summary": "Asks a teammate for a text answer outside a chat.",
+      "description": "Reads the question from standard input. The teammate answers without tools or access to files or chats. If the provider cannot do that, the command fails.",
+      "arguments": [
+        { "name": "text", "description": "A single - to read the question from standard input." }
+      ],
+      "options": [
+        { "name": "teammate", "description": "The teammate's name or id.", "type": "Text", "required": true },
+        { "name": "schema", "description": "A JSON schema for the answer, given as text.", "type": "Text" }
+      ],
+      "examples": [
+        { "arguments": "--teammate Reviewer -", "description": "Asks Reviewer the question piped to the command." }
+      ]
+    },
+    {
       "name": "teamrun.send",
       "summary": "Sends a message to a chat.",
       "description": "Sends the message as the app does, with @mentions naming teammates, and prints the ids of the message and of the replies it started, without waiting for them. When it names no teammate, the teammate who answers in the chat does. Run from a teammate's process in a chat, it sends as that teammate and chat, only a teammate @mentioned at the start of the message or of a line answers, not one named inside a sentence, and a chat whose reply is running starts it after.",

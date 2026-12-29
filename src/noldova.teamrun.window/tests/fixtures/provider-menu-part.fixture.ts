@@ -43,6 +43,8 @@ export class ProviderMenuPart {
     this.fixture.componentRef.setInput("provider", provider);
     this.fixture.componentRef.setInput("context", context);
     this.fixture.componentRef.setInput("report", (message: string) => this.reports.push(message));
+    this.fixture.componentRef.setInput("setEnabled", (changed: Provider, enabled: boolean) =>
+      void store.setProviderEnabled(changed.id, enabled, message => this.reports.push(message)));
     this.fixture.componentRef.setInput("askRemove", (removed: Provider) => this.removals.push(removed.id));
     this.fixture.autoDetectChanges();
   }

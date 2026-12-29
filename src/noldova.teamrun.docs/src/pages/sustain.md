@@ -51,7 +51,8 @@ Moving a teammate to such a provider turns its Sustain off.
 
 ## What moves a teammate
 
-Only a usage limit.
+TeamRun can move a teammate to another entry by itself at a usage limit, when the account it went on with is turned off or signed out, or when you [remove the provider it's using](#removing-a-provider).
+You can also [move it yourself](#moving-a-teammate-yourself).
 Any other failure shows its error and moves nothing, such as:
 
 - an expired sign-in: sign in again;

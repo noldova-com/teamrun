@@ -12,7 +12,8 @@ export class PlanReads {
   private readonly read: (provider: Provider, isAgain: boolean) => Promise<void>;
   private readonly readAt: Map<string, number> = new Map();
   private readonly waiting: Map<string, Provider> = new Map();
-  private isReading: boolean = false;
+  private readonly runs: Map<string, Promise<unknown>> = new Map();
+  private reading: Promise<void> | null = null;
 
   public constructor(read: (provider: Provider, isAgain: boolean) => Promise<void>) {
     this.read = read;
@@ -23,38 +24,49 @@ export class PlanReads {
       return;
     if (!this.readAt.has(provider.id))
       this.note(provider.id, now);
-    void this.read(provider, false);
+    void this.run(provider, false);
   }
 
   public readIfOlder(provider: Provider, now: number, milliseconds: number): boolean {
     const readAt = this.readAt.get(provider.id);
     const isOlder = Object.isUndefined(readAt) || now - readAt >= milliseconds;
     if (isOlder)
-      this.readAgain(provider, now);
+      void this.readAgain(provider, now);
     return isOlder;
   }
 
-  public readAgain(provider: Provider, now: number): void {
+  public async readAgain(provider: Provider, now: number): Promise<void> {
     this.note(provider.id, now);
     this.waiting.set(provider.id, provider);
-    if (!this.isReading)
-      void this.readWaiting();
+    this.reading ??= this.readWaiting();
+    await this.reading;
+  }
+
+  public async whenRead(providerId: string): Promise<void> {
+    if (this.waiting.has(providerId))
+      await this.reading;
+    await this.runs.get(providerId);
   }
 
   public note(providerId: string, now: number): void {
     this.readAt.set(providerId, now);
   }
 
+  private run(provider: Provider, isAgain: boolean): Promise<void> {
+    const read = this.read(provider, isAgain);
+    this.runs.set(provider.id, Promise.allSettled([this.runs.get(provider.id), read]));
+    return read;
+  }
+
   private async readWaiting(): Promise<void> {
-    this.isReading = true;
     try {
       for (const [id, provider] of this.waiting) {
         this.waiting.delete(id);
-        await this.read(provider, true);
+        await this.run(provider, true);
       }
     }
     finally {
-      this.isReading = false;
+      this.reading = null;
     }
   }
 }

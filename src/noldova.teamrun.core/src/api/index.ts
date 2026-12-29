@@ -365,6 +365,8 @@ export { ModeGateItem } from "../models/mode-gate-item.js";
 export { HelperPlanner } from "../models/helper-planner.js";
 export { ModeGateVerdict } from "../models/mode-gate-verdict.js";
 export { ModeLevels } from "../models/mode-levels.js";
+export { LoweredMode } from "../models/lowered-mode.js";
+export { UpdatedTeammate } from "../models/updated-teammate.js";
 export { MovedTeammate } from "../models/moved-teammate.js";
 export { FullAccounts } from "../models/full-accounts.js";
 export { MoveNote } from "../models/move-note.js";

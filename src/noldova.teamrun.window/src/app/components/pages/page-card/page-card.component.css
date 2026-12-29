@@ -28,6 +28,10 @@
   font-size: var(--nol-icon);
 }
 
+.glyph {
+  color: var(--nol-icon-color);
+}
+
 .title {
   min-width: 0;
   margin: 0;

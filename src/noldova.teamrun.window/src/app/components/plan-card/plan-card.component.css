@@ -102,7 +102,7 @@
 .glyph,
 .chevron {
   flex-shrink: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
 }
 
 .progress {

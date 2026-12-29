@@ -29,6 +29,11 @@ import type { ResetNote } from "../../models/reset-note";
 export class ProviderListComponent {
   public readonly label: InputSignal<string> = input.required<string>();
   public readonly groups: InputSignal<readonly ProviderListGroup[]> = input<readonly ProviderListGroup[]>([]);
+  public readonly lowerGroups: InputSignal<readonly ProviderListGroup[]> = input<readonly ProviderListGroup[]>([]);
+  public readonly lowerLabel: InputSignal<string> = input<string>("");
+  public readonly lowerId: InputSignal<string> = input<string>("");
+  public readonly lowerShown: InputSignal<boolean> = input<boolean>(true);
+  public readonly between: InputSignal<TemplateRef<unknown> | null> = input<TemplateRef<unknown> | null>(null);
   public readonly empty: InputSignal<string> = input.required<string>();
   public readonly rowStep: InputSignal<TemplateRef<{ $implicit: ProviderRow }> | null> = input<TemplateRef<{ $implicit: ProviderRow }> | null>(null);
   public readonly rowActions: InputSignal<TemplateRef<{ $implicit: ProviderRow }> | null> = input<TemplateRef<{ $implicit: ProviderRow }> | null>(null);

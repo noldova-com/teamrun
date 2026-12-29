@@ -26,6 +26,7 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -65,6 +66,13 @@ describe("PlanViewComponent", () => {
 
     expect([root.querySelector("[role='feed']")?.getAttribute("aria-label"), context.count(MethodName.MessagePlanPage) > 0, context.count(MethodName.MessageActivityPage),
       context.count(MethodName.MessageChangesPage), text.width > 0, text.height > 0]).toEqual([Resources.plansTitle, true, 0, 0, true, true]);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    const root = PartReads.elementOf(fixture.nativeElement);
+    await Wait.until(() => expect(root.querySelector(".nol-markdown-view strong")?.textContent).toBe("plan"), MarkdownWait.coldImport);
+
+    expect(await PointedRow.changesAsync(PartReads.one(root, "[role='article']"))).toEqual([]);
   });
 
   it("gives the plans their own Markdown environment and closes it when it closes", async () => {

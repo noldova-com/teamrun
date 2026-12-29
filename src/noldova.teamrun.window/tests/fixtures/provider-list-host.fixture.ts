@@ -23,9 +23,11 @@ import { SampleData } from "./sample-data.fixture";
   imports: [ProviderListComponent],
   template: `
     <div style="inline-size: 50rem">
-      <nol-teamrun-provider-list label="Your providers" empty="None yet." [groups]="groups()" [asking]="asking()" question="Remove it?"
+      <nol-teamrun-provider-list label="Your providers" empty="None yet." [groups]="groups()" [lowerGroups]="lowerGroups()"
+        lowerLabel="Disabled" lowerId="test-lower" [lowerShown]="lowerShown()" [between]="between" [asking]="asking()" question="Remove it?"
         [rowStep]="step" [rowActions]="actions" [kindActions]="kindActionsShown() ? kindMenu : null" [foundActions]="foundMenu" />
     </div>
+    <ng-template #between><p class="test-between">Between</p></ng-template>
     <ng-template #step let-row><button type="button" class="test-step">Sign in {{ row.provider.label }}</button></ng-template>
     <ng-template #actions let-row><button type="button" class="test-menu">Menu {{ row.provider.label }}</button></ng-template>
     <ng-template #kindMenu let-group><button type="button" class="test-kind">Add {{ group.name }}</button></ng-template>
@@ -34,6 +36,8 @@ import { SampleData } from "./sample-data.fixture";
 })
 export class ProviderListHost {
   public readonly groups: WritableSignal<readonly ProviderListGroup[]> = signal([]);
+  public readonly lowerGroups: WritableSignal<readonly ProviderListGroup[]> = signal([]);
+  public readonly lowerShown: WritableSignal<boolean> = signal(false);
   public readonly asking: WritableSignal<string | null> = signal(null);
   public readonly kindActionsShown: WritableSignal<boolean> = signal(false);
 

@@ -62,6 +62,7 @@ import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PlansHeader } from "../../../fixtures/plans-header.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -168,6 +169,15 @@ describe("ReplyHistoryComponent", () => {
       Resources.formatActivitySummary([Resources.formatCommandCount(2)])
     ]);
     expect(texts(".nol-teamrun-reply-name > span:last-child")[0]).toMatch(/^\d{1,2}:\d{2} [AP]M$/u);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await create(ActivityViewComponent);
+    await Wait.until(() => expect(headers()).toHaveLength(3));
+
+    for (const row of element().querySelectorAll<HTMLElement>("[role='article']"))
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("writes each reply's time in Noldova Desktop's time format, the 12-hour default, a 24-hour one and then another, redrawing the times already shown", async () => {

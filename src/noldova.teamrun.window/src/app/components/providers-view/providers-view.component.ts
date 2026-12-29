@@ -23,6 +23,7 @@ import {
 } from "@angular/core";
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { AuthStatus, type DiscoveredProfile, NameOrder, ProfileFolderPath, type Provider, type ProviderKindInstallation, ProviderKindInstallState,
   type ProviderRemovalEffect }
@@ -57,6 +58,7 @@ import { ClockService } from "../../services/clock.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
 import { ProviderRemovalLines } from "../../services/provider-removal-lines";
 import { ProviderRows } from "../../services/provider-rows";
+import { SignInChecksService } from "../../services/sign-in-checks.service";
 import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { FirstTeammateComponent } from "../first-teammate/first-teammate.component";
@@ -87,12 +89,22 @@ export class ProvidersViewComponent {
   protected readonly groups: Signal<readonly ProviderGroup[]> = computed(() => {
     const providers = this.store.providers();
     return this.builder.kindsInOrder(providers.map(t => t.kind))
-      .map(kind => this.builder.groupOf(kind, providers.filter(t => t.kind === kind).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))));
+      .map(kind => this.builder.groupOf(kind, NameOrder.sort(providers.filter(t => t.kind === kind), t => t.label)));
   });
-  protected readonly yourGroups: Signal<readonly ProviderListGroup[]> = computed(() => this.groups().map(t => new ProviderListGroup(t.kind, t.name, t.rows, [],
-    this.noteOf(t.kind, t.installation), t.installation)));
+  protected readonly yourGroups: Signal<readonly ProviderListGroup[]> = computed(() => this.groups().filter(t => t.rows.some(u => u.provider.enabled))
+    .map(t => this.headed(t, t.rows.filter(u => u.provider.enabled))));
+  protected readonly disabledGroups: Signal<readonly ProviderListGroup[]> = computed(() => {
+    const headed = new Set(this.yourGroups().map(t => t.kind));
+    return this.groups().filter(t => t.rows.some(u => !u.provider.enabled)).map(t => {
+      const rows = t.rows.filter(u => !u.provider.enabled);
+      return headed.has(t.kind) || t.installation?.state === ProviderKindInstallState.Installing ? new ProviderListGroup(t.kind, t.name, rows, [])
+        : this.headed(t, rows);
+    });
+  });
+  protected readonly disabledCount: Signal<number> = computed(() => this.disabledGroups().reduce((sum, t) => sum + t.count, 0));
+  protected readonly disabledOpen: Signal<boolean> = computed(() => this.layout.layout().isGroupCollapsed(ProjectsGroup.OpenDisabledProviders));
   protected readonly installs: Signal<readonly ProviderInstallLine[]> = computed(() => this.installing()
-    .filter(t => !this.groups().some(u => u.kind === t.installation.kind)));
+    .filter(t => !this.yourGroups().some(u => u.kind === t.installation.kind)));
   protected readonly rows: Signal<readonly ProviderRow[]> = computed(() => this.groups().flatMap(t => t.rows));
   protected readonly found: Signal<readonly ProviderFoundRow[]> = computed(() => {
     const providers = this.store.providers();
@@ -138,10 +150,6 @@ export class ProvidersViewComponent {
       return this.lookingFor();
     return Object.isNull(this.searchedAt()) ? Resources.notSearchedText : Resources.noneFound;
   });
-  protected readonly checked: Signal<string | null> = computed(() => {
-    const times = this.store.enabledProviders().flatMap(t => Object.isNull(t.lastCheckedAt) ? [] : [Date.parse(t.lastCheckedAt)]);
-    return times.length === 0 ? null : Resources.formatChecked(this.agoOf(Math.min(...times)));
-  });
   protected readonly checkable: Signal<readonly string[]> = computed(() => this.store.enabledProviders()
     .filter(t => this.store.hasKind(t.kind) && !this.store.signingIn().has(t.id)).map(t => t.id));
   protected readonly finishing: WritableSignal<boolean> = signal(false);
@@ -165,6 +173,7 @@ export class ProvidersViewComponent {
   });
   protected readonly questionIdOf: (providerId: string) => string = ProviderListComponent.questionIdOf;
   protected readonly askRemove: (provider: Provider) => void = t => void this.askRemoveAsync(t);
+  protected readonly setEnabled: (provider: Provider, enabled: boolean) => void = (t, enabled) => void this.moveToPart(t.id, enabled);
   private readonly removalEffects: WritableSignal<readonly ProviderRemovalEffect[]> = signal([]);
   private readonly installing: Signal<readonly ProviderInstallLine[]> = computed(() => [...this.store.installations().values()]
     .filter(t => t.state === ProviderKindInstallState.Installing && !(this.addOpen() && t.kind === this.addKind())).map(t => {
@@ -186,8 +195,17 @@ export class ProvidersViewComponent {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly layout: ProjectsLayoutService = inject(ProjectsLayoutService);
   private readonly injector: Injector = inject(Injector);
+  private readonly signInChecks: SignInChecksService = inject(SignInChecksService);
+  private readonly signInsOpened: Set<string> = new Set();
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly plansOpened: Set<string> = new Set();
+  private readonly updateChoice: Signal<JsonValue | undefined> = this.settingOf(Resources.providerUpdatesSetting);
+  private readonly updateChecks: Signal<JsonValue | undefined> = this.settingOf(Resources.updateChecksSetting);
+  private readonly ownUpdates: Signal<string> = computed(() => {
+    if (this.updateChecks() === Resources.updateChecksOnRequest)
+      return Resources.kindUpdateChecksOff;
+    return this.updateChoice() === Resources.providerUpdatesAsk ? Resources.kindAsksToUpdate : Resources.kindUpdatesItself;
+  });
   private readonly unseenResetNotes: Set<string> = new Set();
   private readonly resetKinds: Signal<ReadonlySet<string>> = computed(() => new Set(this.store.kinds().filter(t => t.offersUsageResets).map(t => t.id)));
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown, { optional: true }) ?? signal(true);
@@ -213,6 +231,7 @@ export class ProvidersViewComponent {
       if (!this.isShown())
         return;
       this.plansOpened.clear();
+      this.signInsOpened.clear();
       untracked(() => this.dropResetNotes(() => true));
       this.unseenResetNotes.clear();
     });
@@ -220,6 +239,10 @@ export class ProvidersViewComponent {
       const kinds = this.resetKinds();
       for (const provider of this.isShown() ? this.withPlans() : [])
         untracked(() => this.readPlan(provider, kinds.has(provider.kind)));
+    });
+    effect(() => {
+      const ids = this.isShown() && this.store.kindsLoaded() ? this.checkable() : [];
+      untracked(() => void this.checkOpened(ids));
     });
     effect(() => {
       const live = new Map<string, string>();
@@ -248,6 +271,11 @@ export class ProvidersViewComponent {
         return;
     }
     this.store.plans.readOnce(provider, now);
+  }
+
+  private async readNewPlan(provider: Provider): Promise<void> {
+    this.readPlan(provider, this.resetKinds().has(provider.kind));
+    await this.store.plans.whenRead(provider.id);
   }
 
   private tick(): void {
@@ -282,6 +310,10 @@ export class ProvidersViewComponent {
     this.layout.collapseGroup(ProjectsGroup.FoundProviders, !open);
   }
 
+  protected openDisabled(open: boolean): void {
+    this.layout.collapseGroup(ProjectsGroup.OpenDisabledProviders, open);
+  }
+
   protected openUpdateSites(event: MouseEvent): void {
     if (event.type === Resources.auxclickEventName && event.button !== Resources.middleButton)
       return;
@@ -300,16 +332,47 @@ export class ProvidersViewComponent {
   protected async checkAll(): Promise<void> {
     this.checking.set(true);
     this.dropResetNotes(() => true);
-    for (const provider of this.withPlans())
-      this.store.plans.readAgain(provider, this.clock.now());
-    const left = [...this.checkable()];
-    const checkNext = async (): Promise<void> => {
-      for (let id = left.shift(); !Object.isUndefined(id); id = left.shift())
-        await this.store.checkProvider(id, this.report);
-    };
-    await Promise.all([this.store.checkInstallations(this.report), ...Array.from({ length: Resources.providerChecksAtOnce }, checkNext)]);
+    const known = this.withPlans();
+    const plans = known.map(t => this.store.plans.readAgain(t, this.clock.now()));
+    await Promise.all([...plans, this.store.checkInstallations(this.report), this.checkSignIns(this.checkable(), this.report)]);
+    await Promise.all(this.withPlans().filter(t => !known.some(u => u.id === t.id)).map(t => this.readNewPlan(t)));
     this.now.set(this.clock.now());
     this.checking.set(false);
+  }
+
+  private async checkOpened(ids: readonly string[]): Promise<void> {
+    const opened = ids.filter(t => !this.signInsOpened.has(t));
+    opened.forEach(t => this.signInsOpened.add(t));
+    const due = this.store.enabledProviders().filter(t => opened.includes(t.id) && this.signInChecks.isDue(t, this.store.checkAskedAt(t.id)));
+    await this.checkSignIns(due.map(t => t.id));
+  }
+
+  private async checkSignIns(ids: readonly string[], report?: (message: string) => void): Promise<void> {
+    const left = [...ids];
+    left.forEach(t => this.signInChecks.start(t));
+    const checkNext = async (): Promise<void> => {
+      for (let id = left.shift(); !Object.isUndefined(id); id = left.shift())
+        await this.store.recheckSignIn(id, report);
+    };
+    await Promise.all(Array.from({ length: Resources.providerChecksAtOnce }, checkNext));
+  }
+
+  private async moveToPart(providerId: string, enabled: boolean): Promise<void> {
+    const control = document.activeElement;
+    this.error.set(null);
+    await this.store.setProviderEnabled(providerId, enabled, this.report);
+    FocusAfterDelete.later(this.injector, control, () => this.isFolded(providerId) ? null : this.rowPart(providerId, ".nol-teamrun-row-menu"),
+      () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-disabled-header button"));
+  }
+
+  private isFolded(providerId: string): boolean {
+    return !this.disabledOpen() && this.store.providers().some(t => t.id === providerId && !t.enabled);
+  }
+
+  private settingOf(name: string): Signal<JsonValue | undefined> {
+    const value = signal(this.context.readSetting(name));
+    this.destroyRef.onDestroy(this.context.onSettingChanged(name, t => value.set(t)));
+    return value;
   }
 
   protected async addFound(row: ProviderFoundRow): Promise<void> {
@@ -474,14 +537,25 @@ export class ProvidersViewComponent {
       target.focus();
   }
 
+  private headed(group: ProviderGroup, rows: readonly ProviderRow[]): ProviderListGroup {
+    return new ProviderListGroup(group.kind, group.name, rows, [], this.noteOf(group.kind, group.installation), group.installation,
+      this.updatedOf(group.installation));
+  }
+
   private noteOf(kind: string, installation: ProviderKindInstallation | null): string | null {
     if (!Object.isNull(installation) && installation.state === ProviderKindInstallState.Installing)
       return Resources.formatInstalling(installation);
     if (!Object.isNull(installation) && installation.state === ProviderKindInstallState.Installed && !Object.isNull(installation.update))
       return Resources.formatKindUpdate(installation.update);
-    if (!Object.isNullOrUndefined(installation?.updatedVersion) && !Object.isNullOrUndefined(installation.updatedAt))
-      return Resources.formatUpdatedNote(installation.updatedVersion, this.times.shortDate(installation.updatedAt));
-    return this.store.tools().get(kind)?.updateHint ?? null;
+    const tool = this.store.tools().get(kind);
+    if (installation?.state !== ProviderKindInstallState.Installed)
+      return Resources.formatVersionNote(tool?.version ?? null, tool?.updateHint ?? null);
+    return Resources.formatVersionNote(installation.version ?? tool?.version ?? null, tool?.updateHint ?? this.ownUpdates());
+  }
+
+  private updatedOf(installation: ProviderKindInstallation | null): string | null {
+    return Object.isNullOrUndefined(installation?.updatedVersion) || Object.isNullOrUndefined(installation.updatedAt) ? null
+      : Resources.formatUpdatedNote(installation.updatedVersion, this.times.shortDate(installation.updatedAt));
   }
 
   private agoOf(at: number): string {

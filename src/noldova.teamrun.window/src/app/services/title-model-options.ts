@@ -50,7 +50,7 @@ export class TitleModelOptions {
 
   private read(): readonly SettingOption[] | null {
     const kinds = new Set(this.store.kinds().filter(t => t.namesChats).map(t => t.id));
-    const providers = this.store.providers().filter(t => t.enabled && t.authStatus !== AuthStatus.LoggedOut && kinds.has(t.kind));
+    const providers = this.store.enabledProviders().filter(t => t.authStatus !== AuthStatus.LoggedOut && kinds.has(t.kind));
     for (const provider of providers)
       this.load(provider);
     const options = [new SettingOption(String.empty, Resources.titleModelSameAsChat)];

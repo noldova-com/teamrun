@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
+import type { JsonObject } from "@noldova/context.json";
 import type { MessageAttachment, Provider, RequestedSettings, SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
@@ -39,6 +40,8 @@ export class TurnRequest {
   public readonly extraDirectories: readonly string[];
   public readonly memory: TurnMemory | null;
   public readonly delegates: boolean;
+  public readonly requiresCompleteAnswer: boolean;
+  public readonly answerSchema: JsonObject | null;
   public readonly instructionEdits: ReadonlyMap<string, string>;
   private readonly senderAdopter: (token: string) => boolean;
   private readonly serverSelector: (signal: AbortSignal) => Promise<SharedMcpSelection>;
@@ -68,7 +71,9 @@ export class TurnRequest {
     memory: TurnMemory | null = null,
     delegates: boolean = true,
     instructionEdits: ReadonlyMap<string, string> = Resources.noInstructionEdits,
-    selectServers: (signal: AbortSignal) => Promise<SharedMcpSelection> = () => Promise.resolve(SharedMcpSelection.none)) {
+    selectServers: (signal: AbortSignal) => Promise<SharedMcpSelection> = () => Promise.resolve(SharedMcpSelection.none),
+    answerSchema: JsonObject | null = null,
+    requiresCompleteAnswer: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(workingDirectory, Resources.workingDirectoryParameterName);
     ArgumentException.throwIfNullOrWhitespace(prompt, Resources.promptParameterName);
     if (!Object.isNull(resumeNativeSessionId))
@@ -109,6 +114,8 @@ export class TurnRequest {
     this.extraDirectories = [...extraDirectories];
     this.memory = memory;
     this.delegates = delegates;
+    this.answerSchema = answerSchema;
+    this.requiresCompleteAnswer = requiresCompleteAnswer;
     this.instructionEdits = instructionEdits;
     this.serverSelector = selectServers;
   }
@@ -125,21 +132,21 @@ export class TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.prompt, this.requested, this.resumeNativeSessionId, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, selection.servers, this.resumeAt, this.senderAdopter, selection.values,
       this.instructionsWithoutTools, this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory,
-      this.delegates, this.instructionEdits, this.serverSelector);
+      this.delegates, this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer);
   }
 
   public withRequested(requested: RequestedSettings): TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.prompt, requested, this.resumeNativeSessionId, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
       this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates,
-      this.instructionEdits, this.serverSelector);
+      this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer);
   }
 
   public withoutSession(): TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.freshPrompt ?? this.prompt, this.requested, null, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, null, this.senderAdopter, this.sharedValues,
       this.instructionsWithoutTools, this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory,
-      this.delegates, this.instructionEdits, this.serverSelector);
+      this.delegates, this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer);
   }
 
   public withoutImages(): TurnRequest {
@@ -150,6 +157,6 @@ export class TurnRequest {
       this.attachments.filter(t => !t.isImage), this.instructions, Object.isNull(this.freshPrompt) ? null : Resources.formatImagesLeftOut(this.freshPrompt, images, this.instructionEdits),
       this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
       this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates,
-      this.instructionEdits, this.serverSelector);
+      this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer);
   }
 }

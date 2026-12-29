@@ -7,6 +7,9 @@
  */
 
 import { ApprovalKind, ApprovalQuestion, MethodName, QuestionOption } from "@noldova/teamrun.protocol";
+import { DefaultTheme } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -258,11 +261,17 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     expect(await requests.timeAsync()).toBe(`${name}, 12:20 PM`);
   });
 
-  it("says the folder a command runs in when it isn't the chat's", async () => {
+  it("says the folder a command runs in when it isn't the chat's, its icon in the icon color, light and dark", async () => {
     requests.wait("Bob", "npm test", 20, ApprovalKind.Command, { command: "npm test", cwd: "/work/trails" });
     await requests.openAsync(1);
 
     expect(requests.texts()).toEqual(["pan_tool Bob npm test folder in /work/trails Allow Deny"]);
+    onTestFinished(() => AppearanceFixture.reset());
+    (await AppearanceFixture.parkPointerAsync()).remove();
+    for (const mode of AppearanceFixture.modes) {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      expect(getComputedStyle(Required.of(requests.feed.all(".folder-glyph")[0])).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "icon-color"));
+    }
   });
 
   it("opens the teammate's chat with the name, and names both on the buttons", async () => {

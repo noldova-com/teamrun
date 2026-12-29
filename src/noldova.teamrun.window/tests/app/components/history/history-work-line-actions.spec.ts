@@ -20,6 +20,7 @@ import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-s
 import { LineActions } from "../../../fixtures/line-actions.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -64,6 +65,37 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     await feed.clickAsync(".work-remove");
 
     expect(feed.context.allParametersOf(MethodName.MessageCancel)).toEqual([new MessageIdParams("m7").toJson()]);
+  });
+
+  it("moves, hides and covers nothing in the opened line, its messages and the one that waits, under the pointer", async () => {
+    PointedRow.applyLook();
+    LineActions.queue(feed);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
+    const rows = feed.all(".work-heading, .work-entry");
+
+    expect(rows.length).toBeGreaterThan(3);
+    for (const row of rows)
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
+  });
+
+  it("moves, hides and covers nothing in the opened line's cut message under the pointer", async () => {
+    PointedRow.applyLook();
+    await feed.from("Bob", "Compare the new coastal survey with the map of last year. ".repeat(6), 1).openAsync();
+    await feed.clickAsync(".work-open");
+    const row = Required.of(feed.all(".work-entry")[0]);
+
+    expect(await PointedRow.changesAsync(row)).toEqual([]);
+  });
+
+  it("moves, hides and covers nothing in the line as its Copy and statistics show under the pointer", async () => {
+    PointedRow.applyLook();
+    await new WorkingGroup(feed, [ended, ended], [WorkingGroup.quiet]).openAsync();
+    const line = Required.of(feed.all(`${WorkingGroup.line} .work-heading`)[0]);
+
+    expect(await PointedRow.changesAsync(line)).toEqual([]);
+    expect(feed.all(`${WorkingGroup.line} .work-copy`)[0]?.checkVisibility({ opacityProperty: true, visibilityProperty: true })).toBe(true);
   });
 
   it("opens a message's web link and a file in the chat's folder, and names a known chat, from its opened entry on the line", async () => {

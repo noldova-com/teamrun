@@ -121,20 +121,22 @@ export class ChangeSubjectsTests {
   }
 
   @TestMethod
-  public async showsAMoveToAnotherProviderPuttingTheModeBackToTheDefaultAndNoModeLineWhenTheTeammateHasNoModeOrKeepsItsProvider(): Promise<void> {
-    const subjects = new ChangeServices().createSubjects();
+  public async showsThatTheModeComesAlongToAnotherKindAsTheClosestAndNoModeLineOnTheSameKindOrWithoutAMode(): Promise<void> {
+    const services = new ChangeServices();
+    services.providers.push(ChangeServices.providerOf("v8", "claude", "Second account", null));
+    const subjects = services.createSubjects();
 
     const moved = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t1", "v2");
     const kept = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t1", "v1");
+    const account = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t1", "v8");
     const plain = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t2", "v2");
 
     Assert.areEqual(
-      JSON.stringify([[Resources.modeLabel, Resources.defaultModeValue, PermissionDetailKind.AgentText]]),
+      JSON.stringify([[Resources.modeLabel, Resources.closestModeValue, PermissionDetailKind.AgentText]]),
       JSON.stringify(moved.map(t => [t.label, t.value, t.kind]))
     );
-    Assert.areEqual(JSON.stringify(["Permission mode", "back to the default"]), JSON.stringify([Resources.modeLabel, Resources.defaultModeValue]));
-    Assert.areEqual("[]", JSON.stringify(kept));
-    Assert.areEqual("[]", JSON.stringify(plain));
+    Assert.areEqual(JSON.stringify(["Permission mode", "the closest that allows no more"]), JSON.stringify([Resources.modeLabel, Resources.closestModeValue]));
+    Assert.areEqual("[[],[],[]]", JSON.stringify([kept, account, plain]));
   }
 
   @TestMethod
@@ -173,7 +175,7 @@ export class ChangeSubjectsTests {
       { [Resources.teammateIdArgument]: "t1", [Resources.providerIdArgument]: "v1", [Resources.modelArgument]: "m2" });
     const other = await subjects.clearedOfAsync(ChangeSubjectsTests.changeOf(MethodName.TeammateCreate), { [Resources.providerIdArgument]: "v2" });
 
-    Assert.areEqual(JSON.stringify({ [Resources.speedField]: null, [Resources.modeField]: null, [Resources.contextWindowField]: null,
+    Assert.areEqual(JSON.stringify({ [Resources.speedField]: null, [Resources.contextWindowField]: null,
       [Resources.expectedProviderIdField]: "v1" }), JSON.stringify(provider));
     Assert.areEqual("{}", JSON.stringify(named));
     Assert.areEqual(JSON.stringify({ [Resources.expectedProviderIdField]: "v1" }), JSON.stringify(own));

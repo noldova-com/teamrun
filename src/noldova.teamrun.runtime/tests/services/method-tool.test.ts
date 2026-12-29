@@ -277,7 +277,7 @@ export class MethodToolTests {
   }
 
   @TestMethod
-  public async sendsOnlyWhatAnUpdateNamesClearingTheSpeedWithAModelOrProviderAndTheModeOnlyWithAMoveToAnotherProviderReadOnTheTeammatesProvider(): Promise<void> {
+  public async sendsOnlyWhatAnUpdateNamesClearingTheSpeedWithAModelOrProviderAndNeverNamingAModeReadOnTheTeammatesProvider(): Promise<void> {
     const services = new ChangeServices();
     const handler = new RecordingMethod(() => Promise.resolve(null));
     const tool = MethodToolTests.toolOf("teamrun_update_teammate", services, handler);
@@ -290,7 +290,7 @@ export class MethodToolTests {
 
     Assert.areEqual(JSON.stringify([
       { speed: null, expectedProviderId: "v1", model: "m2", teammateId: "t1" },
-      { speed: null, mode: null, contextWindow: null, expectedProviderId: "v1", providerId: "v2", teammateId: "t1" },
+      { speed: null, contextWindow: null, expectedProviderId: "v1", providerId: "v2", teammateId: "t1" },
       { expectedProviderId: "v1", providerId: "v1", teammateId: "t1" },
       { name: "Ghost", teammateId: "t9" }
     ]), JSON.stringify(handler.payloads));
