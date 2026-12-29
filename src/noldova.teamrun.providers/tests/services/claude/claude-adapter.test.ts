@@ -177,22 +177,25 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @TestData("2.1.357 (Claude Code)", CheckerReach.None)
-  @TestData("2.1.358 (Claude Code)", CheckerReach.Folder)
-  @TestData("2.2.0 (Claude Code)", CheckerReach.Folder)
-  @TestData("unknown", CheckerReach.None)
-  public async checksOnlyWithAVersionThatKeepsTheFileRules(version: string, reach: CheckerReach): Promise<void> {
+  @TestData("2.1.357 (Claude Code)", "darwin", CheckerReach.None)
+  @TestData("2.1.358 (Claude Code)", "darwin", CheckerReach.Folder)
+  @TestData("2.2.0 (Claude Code)", "darwin", CheckerReach.Folder)
+  @TestData("unknown", "darwin", CheckerReach.None)
+  @TestData("2.2.0 (Claude Code)", "linux", CheckerReach.None)
+  @TestData("2.2.0 (Claude Code)", "win32", CheckerReach.None)
+  public async checksOnlyWithAVersionAndOnASystemThatKeepTheFileRules(version: string, platform: string, reach: CheckerReach): Promise<void> {
     using host = new ClaudeTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CLAUDE_VERSION: version });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CLAUDE_VERSION: version }, host.command, host.timings, undefined, null, undefined,
+      platform);
 
-    Assert.areEqual(`${version} ${reach}`, `${version} ${await adapter.checkerReachAsync()}`);
+    Assert.areEqual(`${version} ${platform} ${reach}`, `${version} ${platform} ${await adapter.checkerReachAsync()}`);
     await adapter.shutdown();
   }
 
   @TestMethod
   public async checksNothingWhereItIsNotInstalled(): Promise<void> {
     using host = new ClaudeTestHost();
-    const adapter = host.createAdapter(host.environment, null);
+    const adapter = host.createAdapter(host.environment, null, host.timings, undefined, null, undefined, "darwin");
 
     Assert.areEqual(CheckerReach.None, await adapter.checkerReachAsync());
     await adapter.shutdown();

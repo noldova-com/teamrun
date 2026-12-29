@@ -407,7 +407,7 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   public async checkerReachAsync(): Promise<CheckerReach> {
     const command = this.commands.current;
-    if (Object.isNull(command))
+    if (Object.isNull(command) || !Resources.claudeCheckingPlatforms.includes(this.platform))
       return CheckerReach.None;
     const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
     const version = await this.steadyVersionAsync(command, ClaudeEnvironment.build(passed, this.ownFolderOf(passed, null), this.appVersion));

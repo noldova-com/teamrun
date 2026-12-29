@@ -1537,6 +1537,7 @@ export class Resources {
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAttachmentsOffVariable: string = "CLAUDE_CODE_DISABLE_ATTACHMENTS";
   public static readonly claudeCheckingVersion: string = "2.1.358";
+  public static readonly claudeCheckingPlatforms: readonly string[] = [Resources.macPlatform];
   public static readonly claudeCheckingTools: readonly string[] = ["Read", "Glob", "Grep"];
   public static readonly claudeCheckGateQuestion: string = "Ready to check?";
   public static readonly claudeCheckGateReason: string = "TeamRun only reads how Claude Code started.";
