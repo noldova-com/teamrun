@@ -17,6 +17,8 @@ import type { IEventListener } from "../../interfaces/i-event-listener.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { MessageQuery } from "../../models/message-query.js";
+import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import { ConnectionReader } from "../connection.reader.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -71,7 +73,8 @@ export class IssueRecorder implements IEventListener {
     try {
       while (!signal.aborted) {
         const started = performance.now();
-        const rows = await this.background.readAsync(new SqlQuery(Resources.selectEarlierIssueMessages, [Resources.earlierIssuesStep]), signal);
+        const read = new MessageQuery(Resources.selectEarlierIssueMessages, [Resources.earlierIssuesStep], MessageReach.none);
+        const rows = await this.background.readAsync(read.query, signal);
         if (rows.length === 0) {
           await this.context.database.connection.executeAsync(new SqlQuery(Resources.forgetEarlierIssues));
           break;

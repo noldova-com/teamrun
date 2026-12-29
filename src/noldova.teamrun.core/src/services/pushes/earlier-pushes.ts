@@ -13,6 +13,8 @@ import type { IBackgroundReader } from "../../interfaces/i-background.reader.js"
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IPushRemotes } from "../../interfaces/i-push-remotes.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { MessageQuery } from "../../models/message-query.js";
+import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import { ConnectionReader } from "../connection.reader.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -76,7 +78,8 @@ export class EarlierPushes {
 
   private async stepAsync(position: string, reader: PushLogReader, signal: AbortSignal): Promise<void> {
     const connection = this.context.database.connection;
-    const rows = await this.background.readAsync(new SqlQuery(Resources.selectEarlierReplies, [position, Resources.earlierRepliesStep]), signal);
+    const read = new MessageQuery(Resources.selectEarlierReplies, [position, Resources.earlierRepliesStep], MessageReach.none);
+    const rows = await this.background.readAsync(read.query, signal);
     for (const row of rows) {
       if (signal.aborted)
         return;
