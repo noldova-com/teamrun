@@ -319,6 +319,7 @@ export class ChatStoreService {
   private readonly steersSignal: WritableSignal<readonly Message[]> = signal([]);
   private readonly planReads: Set<string> = new Set();
   private readonly askedChecks: Map<string, Promise<void>> = new Map();
+  private readonly checksAskedAt: Map<string, number> = new Map();
   private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly membersKnownSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -2646,6 +2647,7 @@ export class ChatStoreService {
 
   public async checkProvider(providerId: string, report: (message: string) => void = this.providerFailed(ChatAction.CheckProvider, providerId)): Promise<boolean> {
     return this.perform(async () => {
+      this.checksAskedAt.set(providerId, Date.now());
       const check = this.readSignIn(providerId);
       this.askedChecks.set(providerId, check);
       try {
@@ -2656,6 +2658,10 @@ export class ChatStoreService {
           this.askedChecks.delete(providerId);
       }
     }, report);
+  }
+
+  public checkAskedAt(providerId: string): number {
+    return this.checksAskedAt.get(providerId) ?? 0;
   }
 
   public async recheckSignIn(providerId: string, report: (message: string) => void = () => undefined): Promise<void> {

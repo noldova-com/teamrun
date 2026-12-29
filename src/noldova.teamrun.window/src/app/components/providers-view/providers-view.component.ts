@@ -273,6 +273,11 @@ export class ProvidersViewComponent {
     this.store.plans.readOnce(provider, now);
   }
 
+  private async readNewPlan(provider: Provider): Promise<void> {
+    this.readPlan(provider, this.resetKinds().has(provider.kind));
+    await this.store.plans.whenRead(provider.id);
+  }
+
   private tick(): void {
     const now = this.clock.now();
     this.now.set(now);
@@ -327,8 +332,10 @@ export class ProvidersViewComponent {
   protected async checkAll(): Promise<void> {
     this.checking.set(true);
     this.dropResetNotes(() => true);
-    const plans = this.withPlans().map(t => this.store.plans.readAgain(t, this.clock.now()));
+    const known = this.withPlans();
+    const plans = known.map(t => this.store.plans.readAgain(t, this.clock.now()));
     await Promise.all([...plans, this.store.checkInstallations(this.report), this.checkSignIns(this.checkable(), this.report)]);
+    await Promise.all(this.withPlans().filter(t => !known.some(u => u.id === t.id)).map(t => this.readNewPlan(t)));
     this.now.set(this.clock.now());
     this.checking.set(false);
   }
@@ -336,7 +343,8 @@ export class ProvidersViewComponent {
   private async checkOpened(ids: readonly string[]): Promise<void> {
     const opened = ids.filter(t => !this.signInsOpened.has(t));
     opened.forEach(t => this.signInsOpened.add(t));
-    await this.checkSignIns(this.store.enabledProviders().filter(t => opened.includes(t.id) && this.signInChecks.isDue(t)).map(t => t.id));
+    const due = this.store.enabledProviders().filter(t => opened.includes(t.id) && this.signInChecks.isDue(t, this.store.checkAskedAt(t.id)));
+    await this.checkSignIns(due.map(t => t.id));
   }
 
   private async checkSignIns(ids: readonly string[], report?: (message: string) => void): Promise<void> {

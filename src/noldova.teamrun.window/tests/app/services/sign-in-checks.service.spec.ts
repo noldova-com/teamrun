@@ -30,17 +30,22 @@ describe("SignInChecksService", () => {
   });
 
   it("calls a sign-in due that was never checked, or last checked five minutes ago or more", () => {
-    expect([null, Resources.signInCheckMilliseconds, Resources.signInCheckMilliseconds - 1, 0].map(t => checks.isDue(provider("a1", t))))
+    expect([null, Resources.signInCheckMilliseconds, Resources.signInCheckMilliseconds - 1, 0].map(t => checks.isDue(provider("a1", t), 0)))
       .toEqual([true, true, false, false]);
   });
 
   it("calls none due for five minutes after its check started, whether it ended or not, and others as before", () => {
     checks.start("a1");
 
-    expect([checks.isDue(provider("a1", null)), checks.isDue(provider("a2", null))]).toEqual([false, true]);
+    expect([checks.isDue(provider("a1", null), 0), checks.isDue(provider("a2", null), 0)]).toEqual([false, true]);
     clock.advance(Resources.signInCheckMilliseconds - 1);
-    expect(checks.isDue(provider("a1", null))).toBe(false);
+    expect(checks.isDue(provider("a1", null), 0)).toBe(false);
     clock.advance(1);
-    expect(checks.isDue(provider("a1", null))).toBe(true);
+    expect(checks.isDue(provider("a1", null), 0)).toBe(true);
+  });
+
+  it("calls none due for five minutes after one was asked for, whatever came of it", () => {
+    expect([start, start - Resources.signInCheckMilliseconds + 1, start - Resources.signInCheckMilliseconds].map(t => checks.isDue(provider("a1", null), t)))
+      .toEqual([false, false, true]);
   });
 });

@@ -18,9 +18,9 @@ export class SignInChecksService {
   private readonly clock: ClockService = inject(ClockService);
   private readonly started: Map<string, number> = new Map();
 
-  public isDue(provider: Provider): boolean {
+  public isDue(provider: Provider, askedAt: number): boolean {
     const checkedAt = Object.isNull(provider.lastCheckedAt) ? 0 : Date.parse(provider.lastCheckedAt);
-    return this.clock.now() - Math.max(checkedAt, this.started.get(provider.id) ?? 0) >= Resources.signInCheckMilliseconds;
+    return this.clock.now() - Math.max(checkedAt, askedAt, this.started.get(provider.id) ?? 0) >= Resources.signInCheckMilliseconds;
   }
 
   public start(providerId: string): void {

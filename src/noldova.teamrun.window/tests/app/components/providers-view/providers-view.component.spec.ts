@@ -1001,6 +1001,29 @@ describe("ProvidersViewComponent", () => {
     expect([isTurning(), button(".nol-teamrun-check-all").disabled]).toEqual([false, false]);
   });
 
+  it.each([["with resets", true], ["without them", false]] as const)(
+    "turns its refresh's arrow until the usage of an account it found signed in arrived, asked for once, %s", async (_name, offersUsageResets) => {
+      const read = new DeferredResponse();
+      const install = new DeferredResponse();
+      const known = SampleData.provider;
+      providers = [known.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null)];
+      await create(t => t.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), offersUsageResets }])
+        .answer(MethodName.PlanUsageRead, () => read.promise)
+        .answer(MethodName.ProviderCheck, () => known.toJson()));
+      expect(context.count(MethodName.PlanUsageRead)).toBe(0);
+      context.answer(MethodName.ProviderKindInstallationCheck, () => install.promise);
+
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(context.count(MethodName.PlanUsageRead)).toBe(1));
+      install.resolve([]);
+      await settle();
+      expect([isTurning(), context.count(MethodName.PlanUsageRead)]).toEqual([true, 1]);
+      read.resolve(plan(60).toJson());
+      await settle();
+
+      expect([isTurning(), context.count(MethodName.PlanUsageRead), texts(".nol-teamrun-meter-text", row("Work"))[0]]).toEqual([false, 1, "40% left"]);
+    });
+
   it("offers its refresh only while a provider can be checked and nothing else runs, and only turns its arrow, with no words, while it checks", async () => {
     const checked = new DeferredResponse();
     providers = [home];
@@ -1083,6 +1106,23 @@ describe("ProvidersViewComponent", () => {
       await settle();
 
       expect([checkedIds(), statusOf("grok-spare")]).toEqual([["new-grok-spare"], Resources.providerStatusLabels[AuthStatus.LoggedOut]]);
+    });
+
+    it("checks a found provider once as it is added, also when that check fails before its row shows, and again by hand", async () => {
+      clock.advance(Date.now() - start);
+      providers = [checkedAt("n1", "Desk", 0)];
+      await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([spare]).toJson())
+        .fail(MethodName.ProviderCheck, "no connection"));
+
+      button(".nol-teamrun-add-found", foundRow(spare)).click();
+      await Wait.until(() => expect(nameOf("grok-spare")).toBe("Your providers"));
+      await settle();
+      expect(checkedIds()).toEqual(["new-grok-spare"]);
+      await reopen();
+      expect(checkedIds()).toEqual(["new-grok-spare"]);
+      await store.checkProvider("new-grok-spare", () => undefined);
+
+      expect(checkedIds()).toEqual(["new-grok-spare", "new-grok-spare"]);
     });
 
     it("keeps the rows and their actions usable while a check is slow, and says nothing when one can't run", async () => {
