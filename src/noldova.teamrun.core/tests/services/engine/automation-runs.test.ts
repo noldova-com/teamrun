@@ -268,6 +268,27 @@ export class AutomationRunsTests {
   }
 
   @TestMethod
+  @TestData("ask")
+  @TestData("all")
+  public async takesTheRunOfATeammateWithoutAModeToAnotherKindAtTheLevelOfTheFirstProvidersDefault(usual: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, null);
+    host.adapter.modeIds = [usual, ...AutomationRunsTests.MODES.filter(t => t !== usual)];
+    const other = new FakeProviderAdapter("other");
+    AutomationRunsTests.mark(other);
+    other.modeIds = ["all", ...AutomationRunsTests.MODES.filter(t => t !== "all")];
+    host.registry.register(other);
+    const spare = await host.createProviderAsync("other", "Spare");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(ada.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
+    const kept = await host.engine.automationModeAsync(ada.id, chat.id, null);
+    host.adapter.limits.set(ada.providerId, new UsageLimit(new Date(Date.now() + 3_600_000).toISOString()));
+
+    await AutomationRunsTests.runAsync(host, chat, ada, kept);
+
+    Assert.areEqual(`${usual} null|${usual}`, `${String(kept.id)} ${AutomationRunsTests.modesOf(host)}|${AutomationRunsTests.modesOf(host, other)}`);
+  }
+
+  @TestMethod
   public async leavesThePersonsOwnMessageInTheSameChatInTheTeammatesMode(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "all");
