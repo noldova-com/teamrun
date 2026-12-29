@@ -113,6 +113,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     this.interrupted = true;
     for (const id of [...this.pending.keys()].filter(t => !this.moved.has(t))) {
       this.stopped.add(id);
+      this.silenced.add(id);
       if (this.listing)
         this.listAgain = true;
     }
@@ -260,7 +261,6 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   private async endsWithTurnAsync(itemId: string, processId: JsonValue): Promise<boolean> {
     if (!this.stopped.has(itemId))
       return false;
-    this.silenced.add(itemId);
     try {
       if (this.running.has(itemId))
         await this.terminate(itemId, processId);

@@ -24,11 +24,13 @@ import { WaitingCodex } from "../../fixtures/waiting-codex.fixture.js";
 @TestClass
 export class CodexTasksTests {
   @TestMethod
-  @TestData(false, false)
-  @TestData(false, true)
-  @TestData(true, false)
-  @TestData(true, true)
-  public async stopsACommandWhileItsListingIsBeingHandled(refuseFirst: boolean, finishBeforePromotion: boolean): Promise<void> {
+  @TestData("queued", false)
+  @TestData("queued", true)
+  @TestData("refused", false)
+  @TestData("refused", true)
+  @TestData("completed", true)
+  public async stopsACommandWhileItsListingIsBeingHandled(order: string, finishBeforePromotion: boolean): Promise<void> {
+    const refuseFirst = order === "refused";
     await using host = new CodexTestHost();
     const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "oneCommand", TEAMRUN_FAKE_CODEX_TERMINATE: refuseFirst ? "failOnce" : "" });
     await client.start();
@@ -50,6 +52,9 @@ export class CodexTasksTests {
         tasks.interrupt(null);
       if (finishBeforePromotion)
         tasks.finishTurn();
+      if (order === "completed")
+        await tasks.handleNotificationAsync(Resources.itemCompletedNotification, JsonReader.fromValue({ threadId,
+          item: { id: "server", type: "commandExecution", status: "completed", exitCode: 0 } }));
     }
     finally {
       release.resolve();
@@ -60,7 +65,12 @@ export class CodexTasksTests {
       tasks.finishTurn();
     }
 
-    await Wait.until(() => tasks.isIdle, () => "Stop left commands running: " + JSON.stringify(tasks.activeCommands));
+    await host.programs.untilAsync(() => tasks.isIdle, () => "Stop left commands running: " + JSON.stringify(tasks.activeCommands));
+    if (order === "completed") {
+      Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Completed]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
+      Assert.areEqual(0, listener.owedTasks.length);
+      return;
+    }
     const listed = await tasks.readListedAsync(new AbortController().signal);
     Assert.areEqual(0, listed?.size);
     Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Stopped]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
